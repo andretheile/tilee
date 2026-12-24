@@ -13,7 +13,6 @@ use std::time::Duration;
 
 use tilee_check::gallery::{Files, Idea, Index, LICENCE, Listed, NotListed, Project};
 use tilee_check::{Problem, Reason};
-use tilee_kit::live::Event;
 use tilee_kit::{Answer, Kit};
 use tilee_net::{File, Net, Url};
 use tilee_rules::text;
@@ -35,6 +34,9 @@ const GALLERY: Duration = Duration::from_secs(2 * 60);
 const MOST: usize = 64 * 1024 * 1024;
 /// How much is said of what was missing in an answer.
 const PARTLY: (usize, usize) = (5, 600);
+
+/// The ideas that everybody is shown are others than before.
+pub struct IdeasChanged;
 
 pub struct Rounds {
     kit: Arc<Kit>,
@@ -172,7 +174,7 @@ impl Rounds {
         let place = Arc::new(Place { gallery: one.id.clone(), source });
         let Came { listed, failed, changed, partly } = self.take(&place, from, index).await?;
         if changed {
-            self.kit.live.tell_everybody(&Event::changed("library"));
+            self.kit.tell(&IdeasChanged);
         }
         let partly = partly.iter().take(PARTLY.0).map(String::as_str).collect::<Vec<_>>().join("; ");
         let partly = text::first_units(&partly, PARTLY.1);

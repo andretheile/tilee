@@ -23,6 +23,12 @@ pub struct Followed {
 }
 
 impl Followed {
+    /// Where it is, for people. The product's own is part of the product.
+    pub fn host(&self) -> Option<String> {
+        let address = self.address.as_deref().filter(|_| !self.id.is_product())?;
+        Url::parse(address).ok()?.host_str().map(str::to_owned)
+    }
+
     /// Reads `GALLERIES`, a list of https addresses and of `product` for the product's own gallery, and
     /// `PRODUCT_GALLERY_URL`, where that one is served. Without the first the product's own is followed, and with
     /// `none` no gallery is.

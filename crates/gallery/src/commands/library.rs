@@ -8,7 +8,7 @@ use super::{count, left_out, lifts, mark, marks, or, script, takes_down, wrong};
 use crate::Starters;
 use crate::followed::{Followed, Kept, Kind};
 use crate::ids::Id;
-use crate::library::Library;
+use crate::library::Offers;
 use crate::takedowns::Subject;
 
 pub fn commands() -> Commands {
@@ -33,8 +33,8 @@ async fn list(order: Order) -> Result<(), Failed> {
     let starters = starters(&order)?;
     let followed = Followed::read_all(&order.env).map_err(wrong)?;
     let lines = order.kit.look_at_all(move |all| {
-        let (library, kept) = (Library::of(all), Kept::of(all));
-        let (offers, about) = (library.offers()?, library.starters()?);
+        let (library, kept) = (Offers::of(all), Kept::of(all));
+        let (offers, about) = (library.records()?, library.starters()?);
         let mut lines = vec![format!("{} of people, {} starters:", count(offers.len(), "entry", "entries"), starters.iter().count())];
         for offer in offers {
             let (id, version, title, owner, handle, taken) = (offer.id, offer.version, offer.title, offer.owner, offer.handle, offer.taken);
@@ -42,7 +42,7 @@ async fn list(order: Order) -> Result<(), Failed> {
             lines.push(format!("  {id}  v{version}  \"{title}\" by {owner} ({handle}), offered {}, taken {taken}{marks}", moment(Some(&offer.at))));
         }
         for starter in starters.iter() {
-            let about = about.get(starter.name()).copied().unwrap_or_default();
+            let about = about.get(&**starter.name()).copied().unwrap_or_default();
             let (id, version, title) = (starter.id(), starter.version(), starter.title(Language::En));
             lines.push(format!("  {id}  v{version}  \"{title}\" (starter), taken {}{}", about.taken, marks([mark(about.hidden, "HIDDEN")])));
         }
@@ -118,7 +118,7 @@ async fn known(order: &Order) -> Result<Id, Failed> {
     let (of, starters) = (id.clone(), starters(order)?);
     let is_there = order.kit.look_at_all(move |all| {
         Ok(match &of {
-            Id::Offer(id) => Library::of(all).has(id)?,
+            Id::Offer(id) => Offers::of(all).has(id)?,
             Id::Starter(name) => starters.get(name).is_some(),
             Id::Idea(gallery, name) => Kept::of(all).has(Kind::Idea, gallery, name)?,
             Id::Project(gallery, name) => Kept::of(all).has(Kind::Project, gallery, name)?,

@@ -15,44 +15,69 @@ use std::sync::Arc;
 use rusqlite::Row;
 use rusqlite::types::Type;
 use serde::de::DeserializeOwned;
-use tilee_kit::Kit;
+use tilee_boards::Boards;
+use tilee_channels::Channels;
 use tilee_kit::settings::{Env, Wrong};
+use tilee_kit::{Account, Answer, Kit, Routes};
 use tilee_net::Net;
+use tilee_rules::projects;
 
 pub use commands::commands;
 pub use forget::forget;
 pub use ids::{GalleryId, Id, NoId};
+pub use library::{NotShown, Previewed};
 pub use starters::{Idea, IdeaWords, Starter, Starters};
 pub use takedowns::{Down, Subject, Was, lift, take_down};
 
 use followed::Followed;
+use library::{Library, Projects, Sources, Standing};
 
 /// The gallery of one hub. A copy of it is the same one.
 #[derive(Clone)]
 pub struct Gallery {
-    starters: Arc<Starters>,
+    /// One person's own hub has none, as there is nobody to offer something to.
+    library: Option<Arc<Library>>,
+}
+
+/// The projects of an account, until the workspaces' area says how they stand.
+struct NoProjects;
+
+impl Projects for NoProjects {
+    fn standing(&self, _: &Account<'_>, _: &projects::Name) -> Answer<Standing> {
+        Ok(Standing::None)
+    }
 }
 
 impl Gallery {
     /// Reads what comes with the product, takes down again whatever a database from before does not know to be down, and
     /// asks the galleries that `GALLERIES` names, from now on.
-    pub fn new(kit: &Arc<Kit>, env: &Env, net: &Net) -> Result<Self, Wrong> {
+    pub fn new(kit: &Arc<Kit>, env: &Env, net: &Net, channels: &Channels, boards: &Boards) -> Result<Self, Wrong> {
         let (folder, followed) = (folder(env)?, Followed::read_all(env)?);
         let starters = Starters::read(&folder, &kit.settings.name);
         for fault in starters.faults() {
             kit.log.warn("gallery.starter-failed", &[("why", fault)]);
         }
-        // One person's own hub has no library, and no administrator.
-        if !kit.settings.is_local() {
-            takedowns::begin(kit);
-            followed::begin(kit, net.clone(), &followed.into(), folder.join("shared"));
+        if kit.settings.is_local() {
+            return Ok(Self { library: None });
         }
-        Ok(Self { starters: Arc::new(starters) })
+        let sources = Sources { starters: Arc::new(starters), followed: followed.into(), product: kit.settings.name.as_str().into() };
+        let library = Library::new(kit, boards, channels, Arc::new(NoProjects), sources.clone());
+        takedowns::begin(kit);
+        followed::begin(kit, net.clone(), &sources.followed, folder.join("shared"));
+        Ok(Self { library: Some(library) })
     }
 
-    /// What comes with the product.
-    pub fn starters(&self) -> &Starters {
-        &self.starters
+    pub fn routes(&self) -> Routes {
+        self.library.as_ref().map(library::routes).unwrap_or_default()
+    }
+
+    /// The page that is shown at the address of a preview, `/l/<sealed>/`, to whoever it was made for. It is judged anew
+    /// each time: what is there may be another version by now, and the person may have signed out.
+    pub async fn previewed(&self, sealed: &str) -> Answer<Result<Previewed, NotShown>> {
+        match &self.library {
+            Some(library) => library.previewed(sealed).await,
+            None => Ok(Err(NotShown::Forbidden)),
+        }
     }
 }
 
@@ -64,5 +89,10 @@ fn folder(env: &Env) -> Result<PathBuf, Wrong> {
 /// What is in a column as JSON.
 fn json<T: DeserializeOwned>(row: &Row<'_>, column: usize) -> rusqlite::Result<T> {
     let text = row.get_ref(column)?.as_str()?;
-    serde_json::from_str(text).map_err(|error| rusqlite::Error::FromSqlConversionFailure(column, Type::Text, error.into()))
+    serde_json::from_str(text).map_err(|error| unreadable(column, error))
+}
+
+/// What is in a column is not what the hub writes there.
+fn unreadable(column: usize, why: impl std::error::Error + Send + Sync + 'static) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(column, Type::Text, why.into())
 }

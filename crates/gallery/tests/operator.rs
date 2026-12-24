@@ -6,10 +6,14 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
+use tilee_boards::Boards;
+use tilee_channels::Channels;
 use tilee_gallery::{Gallery, commands, forget};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Kit, Log, Tuning};
+use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_workspaces::Workspaces;
 
 /// Beside what the product brings. The id is the one of the address below.
 const THERE: &str = r#"
@@ -69,8 +73,10 @@ impl Hub {
         ];
         let hub = Self { env: named.into_iter().collect(), data };
         let kit = open(&hub.env);
-        let gallery = Gallery::new(&kit, &hub.env, &Net::new(Parts::default()).unwrap()).unwrap();
-        assert!(gallery.starters().get("st_todo").is_some());
+        let net = Net::new(Parts::default()).unwrap();
+        let post = Post::open(&kit, &hub.env, &net).unwrap();
+        let (channels, workspaces) = (Channels::open(&kit, &hub.env, &net, &post).unwrap(), Workspaces::new(&kit, &hub.env, &post).unwrap());
+        Gallery::new(&kit, &hub.env, &net, &channels, &Boards::new(&kit, &hub.env, &workspaces).unwrap()).unwrap();
         kit.work.settled().await;
         kit.change_all(|all| Ok(all.db().execute_batch(THERE)?)).await.unwrap();
         kit.close().await;

@@ -1966,6 +1966,8 @@ name = "tilee-gallery"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "futures-util",
+ "http-body-util",
  "indexmap",
  "jiff",
  "regex",
@@ -1973,15 +1975,20 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-boards",
+ "tilee-channels",
  "tilee-check",
  "tilee-disk",
  "tilee-document",
  "tilee-kit",
+ "tilee-mail",
  "tilee-net",
  "tilee-rules",
  "tilee-scripts",
  "tilee-stand-ins",
+ "tilee-workspaces",
  "tokio",
+ "tower-service",
 ]
 
 [[package]]

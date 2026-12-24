@@ -9,16 +9,18 @@ use std::fmt;
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, OptionalExtension as _, Params, Row, ToSql, params};
-use serde_json::to_string;
+use serde_json::{Value, to_string};
 use tilee_check::Problem;
 use tilee_check::gallery::{About, Card, Idea, Listed, Project, RULES};
 use tilee_kit::{Answer, Everyone, Time};
-use tilee_rules::taken::File;
+use tilee_rules::json::{parse, stringify_indented};
+use tilee_rules::projects::{Lock, Packages};
+use tilee_rules::taken::{File, MANIFEST};
 use tilee_rules::text;
 
 use super::Followed;
 use crate::ids::GalleryId;
-use crate::json;
+use crate::{json, unreadable};
 
 type Result<T> = rusqlite::Result<T>;
 
@@ -76,6 +78,30 @@ pub struct Refused<'a> {
     pub digest: &'a str,
     pub title: &'a str,
     pub problems: &'a [Problem],
+}
+
+#[derive(Clone)]
+/// Something that everybody is shown, without what it says of itself, which is the same for as long as `digest` is.
+pub struct Shown {
+    pub gallery: GalleryId,
+    pub name: String,
+    pub digest: String,
+    /// How often an idea was taken.
+    pub taken: u32,
+    source: Source,
+}
+
+/// What an idea has.
+pub struct StoredIdea {
+    pub card: Card,
+    pub files: Vec<File>,
+    pub has_script: bool,
+    /// Whom its script asks.
+    pub contacts: Vec<String>,
+    pub wants_secrets: Vec<String>,
+    /// The project of its gallery that it runs.
+    pub project: Option<String>,
+    pub size: usize,
 }
 
 /// An idea that is listed.
@@ -200,6 +226,14 @@ impl Kind {
             Self::Project => "gallery_project_refusals",
         }
     }
+
+    /// Where an administrator's marks are.
+    const fn marks(self) -> &'static str {
+        match self {
+            Self::Idea => "gallery_marks",
+            Self::Project => "gallery_project_marks",
+        }
+    }
 }
 
 impl NotTaken {
@@ -214,6 +248,30 @@ impl Sound {
             Self::Idea(_) => Kind::Idea,
             Self::Project(_) => Kind::Project,
         }
+    }
+}
+
+impl StoredIdea {
+    /// Its files as a tile gets them: its manifest has the words of the card in each language of it, so that the title
+    /// follows whoever looks, as that of a starter does.
+    pub fn files_to_take(&self) -> Vec<File> {
+        let with_words = |file: &File| if file.path == MANIFEST { self.with_words(&file.content) } else { None };
+        self.files.iter().map(|file| with_words(file).map_or_else(|| file.clone(), |content| File { path: file.path.clone(), content })).collect()
+    }
+
+    fn with_words(&self, manifest: &str) -> Option<String> {
+        let mut manifest = parse(manifest).ok()?;
+        let fields = manifest.as_object_mut()?;
+        for (language, words) in [("en", Some(&self.card.words.en)), ("de", self.card.words.de.as_ref())] {
+            let Some(words) = words else { continue };
+            let mut own = fields.get(language).and_then(Value::as_object).cloned().unwrap_or_default();
+            own.insert("title".into(), words.title.clone().into());
+            if !text::trim(&words.description).is_empty() {
+                own.insert("description".into(), words.description.clone().into());
+            }
+            fields.insert(language.into(), own.into());
+        }
+        Some(format!("{}\n", stringify_indented(&manifest)))
     }
 }
 
@@ -371,6 +429,68 @@ impl<'a> Kept<'a> {
         Ok(idea.without_project(|_| is_listed))
     }
 
+    // What everybody is shown
+
+    /// All that nobody hid, each in its highest version, in the order of the galleries and then by name; or only what has
+    /// this name in this gallery.
+    ///
+    /// An idea is here also when its project is not. Nobody may be shown it then.
+    pub fn shown(&self, kind: Kind, followed: &[Followed], only: Option<(&GalleryId, &str)>) -> Answer<Vec<Shown>> {
+        let taken = match kind {
+            Kind::Idea => "COALESCE(mark.taken, 0)",
+            Kind::Project => "0",
+        };
+        let sql = format!(
+            "SELECT gallery, name, digest, taken, source FROM (
+               SELECT l.gallery, l.name, l.digest, {taken} AS taken, l.source, followed.key AS place,
+                 ROW_NUMBER() OVER (PARTITION BY l.gallery, l.name ORDER BY l.version DESC, l.source) AS choice
+               FROM json_each(?1) followed JOIN {} l ON l.gallery = followed.value AND (?2 IS NULL OR (l.gallery = ?2 AND l.name = ?3))
+               LEFT JOIN {} mark ON mark.gallery = l.gallery AND mark.name = l.name
+               LEFT JOIN gallery_marks of_all ON of_all.gallery = l.gallery AND of_all.name = ''
+               WHERE mark.hidden_at IS NULL AND of_all.hidden_at IS NULL
+             ) WHERE choice = 1 ORDER BY place, name",
+            kind.listed(),
+            kind.marks()
+        );
+        let (gallery, name) = only.map(|(gallery, name)| (gallery.as_str(), name)).unzip();
+        let shown = self.all(&sql, params![ids(followed)?, gallery, name], |row| {
+            Ok(Shown { gallery: row.get(0)?, name: row.get(1)?, digest: row.get(2)?, taken: row.get(3)?, source: row.get(4)? })
+        })?;
+        Ok(shown)
+    }
+
+    /// None when it is another one meanwhile.
+    pub fn idea(&self, shown: &Shown) -> Result<Option<StoredIdea>> {
+        let sql = "SELECT card, files, has_script, contacts, wants_secrets, project, size FROM gallery_ideas WHERE gallery = ? AND name = ? AND source = ? AND digest = ?";
+        self.one(sql, shown, |row| {
+            Ok(StoredIdea {
+                card: json(row, 0)?,
+                files: json(row, 1)?,
+                has_script: row.get(2)?,
+                contacts: json(row, 3)?,
+                wants_secrets: json(row, 4)?,
+                project: row.get(5)?,
+                size: row.get::<_, u32>(6)? as usize,
+            })
+        })
+    }
+
+    /// None when it is another one meanwhile.
+    pub fn project(&self, shown: &Shown) -> Result<Option<Project>> {
+        let sql = "SELECT card, project_json, lock FROM gallery_projects WHERE gallery = ? AND name = ? AND source = ? AND digest = ?";
+        self.one(sql, shown, |row| {
+            let about: About = json(row, 0)?;
+            let lock = Lock::try_from(row.get::<_, String>(2)?).map_err(|error| unreadable(2, error))?;
+            let packages = Packages::new(about.package.clone(), lock).map_err(|error| unreadable(2, error))?;
+            Ok(Project { about, about_text: row.get(1)?, packages })
+        })
+    }
+
+    fn one<T>(&self, sql: &str, shown: &Shown, read: impl FnOnce(&Row<'_>) -> Result<T>) -> Result<Option<T>> {
+        let Shown { gallery, name, source, digest, .. } = shown;
+        self.db.prepare_cached(sql)?.query_row(params![gallery.as_str(), name, source.as_str(), digest], read).optional()
+    }
+
     // The galleries
 
     /// Forgets the galleries that are not followed any more, and what came from an address that a gallery has no more.
@@ -488,10 +608,11 @@ impl<'a> Kept<'a> {
 
     /// All that was not taken.
     pub fn not_taken(&self, kind: Kind, followed: &[Followed]) -> Answer<Vec<NotTaken>> {
-        let (title, marks) = match kind {
-            Kind::Idea => ("title", "gallery_marks"),
-            Kind::Project => ("name", "gallery_project_marks"),
+        let title = match kind {
+            Kind::Idea => "title",
+            Kind::Project => "name",
         };
+        let marks = kind.marks();
         let sql = format!(
             "SELECT r.gallery, r.name, r.source, r.version, r.{title}, r.problems, r.judged_at,
                EXISTS (SELECT 1 FROM {marks} m WHERE m.gallery = r.gallery AND m.name = r.name AND m.hidden_at IS NOT NULL)

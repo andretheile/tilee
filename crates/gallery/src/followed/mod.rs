@@ -9,6 +9,6 @@ mod settings;
 #[cfg(test)]
 mod tests;
 
-pub use kept::{Kept, Kind, LeftOut, NotTaken};
-pub use round::begin;
+pub use kept::{Kept, Kind, LeftOut, NotTaken, Shown, StoredIdea};
+pub use round::{IdeasChanged, begin};
 pub use settings::Followed;
