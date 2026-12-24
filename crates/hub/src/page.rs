@@ -13,7 +13,7 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::json;
-use tilee_boards::Part;
+use tilee_boards::{Boards, Part};
 use tilee_kit::live::{Event, Stream};
 use tilee_kit::settings::{Env, Settings, Wrong};
 use tilee_kit::{Answer, Caller, Kit, Routes, Who};
@@ -57,12 +57,12 @@ impl Page {
 
     /// The hub's own routes with the page around them. A file of the build is answered before anything asks who somebody
     /// is: it is the same for everybody.
-    pub fn around(self: &Arc<Self>, routes: Routes, kit: &Arc<Kit>) -> Router {
+    pub fn around(self: &Arc<Self>, routes: Routes, boards: &Boards, kit: &Arc<Kit>) -> Router {
+        let filled = State((Arc::clone(self), boards.clone()));
         // What a link leads to is found by trying secrets, so strangers ask for it only so often.
-        let page = Routes::new().at("/p/{*rest}", Who::STRANGERS, get(document).with_state(Arc::clone(self))).otherwise(Who::ANYBODY, {
-            let page = Arc::clone(self);
-            move |uri: Uri| document(State(page), uri)
-        });
+        let page = Routes::new()
+            .at("/p/{*rest}", Who::STRANGERS, get(document).with_state(filled.0.clone()))
+            .otherwise(Who::ANYBODY, move |caller: Option<Caller>, uri: Uri| document(filled, caller, uri));
         routes.and(page).serve(kit).layer(from_fn_with_state(Arc::clone(self), file))
     }
 
@@ -135,7 +135,7 @@ impl Part for SaysBuild {
     }
 }
 
-async fn document(State(page): State<Arc<Page>>, uri: Uri) -> Answer<Response> {
+async fn document(State((page, boards)): State<(Arc<Page>, Boards)>, caller: Option<Caller>, uri: Uri) -> Answer<Response> {
     let kept_by_nobody = [(header::CACHE_CONTROL, "no-store")];
     let name = uri.path().rsplit('/').next().unwrap_or_default();
     // What has a file's name and is none is not found: a page that was built anew has other files.
@@ -146,8 +146,12 @@ async fn document(State(page): State<Arc<Page>>, uri: Uri) -> Answer<Response> {
         let missing = format!("The page is not built yet ({}). Run \"pnpm build\".", page.build.folder().display());
         return Ok((StatusCode::SERVICE_UNAVAILABLE, page.headers(&[]), kept_by_nobody, missing).into_response());
     };
-    let frames = Vec::new();
-    let html = fill(&document, &page.settings.name, Shows::at(uri.path()), &frames);
+    let shows = Shows::at(uri.path());
+    let frames = match caller.filter(|caller| shows == Shows::App && caller.person().is_some()) {
+        Some(caller) => boards.frames(caller).await?.into_iter().collect(),
+        None => Vec::new(),
+    };
+    let html = fill(&document, &page.settings.name, shows, &frames);
     Ok((page.headers(&frames), kept_by_nobody, axum::response::Html(html)).into_response())
 }
 

@@ -32,7 +32,9 @@ serde_json = { version = "1", features = ["raw_value"] }
 serde_path_to_error = "0.1"
 tempfile = "3"
 thiserror = "2"
+tilee-apps = { path = "crates/apps" }
 tilee-boards = { path = "crates/boards" }
+tilee-channels = { path = "crates/channels" }
 tilee-chat = { path = "crates/chat" }
 tilee-check = { path = "crates/check" }
 tilee-clock = { path = "crates/clock" }
@@ -54,6 +56,7 @@ tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
 tilee-views = { path = "crates/views" }
 tilee-web = { path = "crates/web" }
+tilee-workbench = { path = "crates/workbench" }
 tilee-workspaces = { path = "crates/workspaces" }
 tokio = "1"
 url = "2"

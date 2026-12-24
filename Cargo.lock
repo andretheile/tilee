@@ -1738,6 +1738,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-apps"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-boards",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
+ "url",
+]
+
+[[package]]
 name = "tilee-boards"
 version = "0.1.0"
 dependencies = [
@@ -1762,6 +1785,28 @@ dependencies = [
  "tilee-storage",
  "tilee-views",
  "tilee-workspaces",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
+name = "tilee-channels"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures-util",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
  "tokio",
  "tower-service",
 ]
@@ -1928,7 +1973,9 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-apps",
  "tilee-boards",
+ "tilee-channels",
  "tilee-disk",
  "tilee-entry",
  "tilee-events",
@@ -1940,6 +1987,7 @@ dependencies = [
  "tilee-sharing",
  "tilee-storage",
  "tilee-web",
+ "tilee-workbench",
  "tilee-workspaces",
  "tokio",
 ]
@@ -2021,6 +2069,7 @@ dependencies = [
  "hyper-util",
  "if-addrs",
  "jiff",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -2264,18 +2313,21 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "futures-util",
  "http-body-util",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-boards",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
  "tilee-storage",
+ "tilee-views",
  "tilee-workspaces",
  "tokio",
  "tower-service",
@@ -2310,6 +2362,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-disk",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",

@@ -114,7 +114,7 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     maxPageAccounts: 5,
     dataLimitBytes: 200 * 1024 * 1024,
     admins: [],
-    // Tests make many accounts; the hub's own default of 8 places is tested in invitations.test.ts.
+    // Tests make many accounts; the hub's own default of 8 places is tested in e2e/api/entry/places.test.ts.
     maxWorkspaces: 100,
     registration: 'invite',
     // No provisioner unless a test gives one: provisioning.test.ts.

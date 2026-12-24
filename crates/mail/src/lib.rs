@@ -7,6 +7,7 @@
 //!   others take: a code that goes to nobody counts, waits and takes its place at the relay like any other.
 //! - The relay is given a mail once. When the hub ends while the relay may have one, that is given up.
 
+mod commands;
 mod hour;
 mod sending;
 mod settings;
@@ -23,6 +24,7 @@ use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::{Letter, Mail, Report};
 use tilee_storage::{Result, State};
 
+pub use commands::commands;
 use hour::{Hour, Share};
 use sending::{Asked, Sending};
 use settings::Settings;
@@ -97,7 +99,7 @@ impl Post {
         if is_told && !self.has_room(everyone, Share::Told) {
             return Ok(Posted::NotNow);
         }
-        let language = everyone.choices(person)?.and_then(|choices| choices.language?.parse().ok()).unwrap_or_default();
+        let language = everyone.language(person)?;
         self.write(everyone, if is_told { Share::Told } else { Share::Rest }, &address, mail.kind(), Some(mail.letter(self.app(), language)))
     }
 

@@ -7,13 +7,13 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_boards::Board;
 use tilee_kit::{Answer, Refusal, Sent};
 use tilee_rules::secrets::{MAX, SecretName, VALUE_MAX_BYTES};
 use tilee_storage::Time;
 use tilee_workspaces::Trigger;
 
 use crate::sealed::{Limit, PublicKey, Sealed};
-use crate::tile::Tiles;
 
 pub(crate) use workspace::{Secrets, routes};
 
@@ -80,11 +80,12 @@ pub(crate) fn deletes(name: &SecretName) -> Trigger {
 
 /// The secrets that the tiles' scripts get, each with the tiles that use it: of those that run at this connector, or
 /// without one of those that run in the workspace.
-pub(crate) fn used(tiles: &Tiles, connector: Option<&str>) -> BTreeMap<String, Vec<String>> {
+pub(crate) fn used(board: &Board, connector: Option<&str>) -> BTreeMap<String, Vec<String>> {
     let mut used: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (name, tile) in tiles.iter().filter(|(_, tile)| tile.runs_at.as_ref().map(|at| &*at.connector) == connector) {
-        for secret in tile.secrets() {
-            let by = used.entry(secret.clone()).or_default();
+    for (name, tile) in board.tiles.iter().map(|(name, tile)| (name, &tile.manifest)).filter(|(_, tile)| tile.runs_at.as_ref().map(|at| &*at.connector) == connector) {
+        let (refresh, connect) = (tile.refresh.iter().flat_map(|refresh| &refresh.secrets), tile.connect.iter().flat_map(|connect| &connect.secrets));
+        for secret in refresh.chain(connect) {
+            let by = used.entry(secret.to_string()).or_default();
             if by.last().is_none_or(|last| *last != **name) {
                 by.push(name.to_string());
             }

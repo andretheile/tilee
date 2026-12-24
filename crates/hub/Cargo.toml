@@ -13,7 +13,9 @@ rustix = { workspace = true, features = ["param"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
+tilee-apps.workspace = true
 tilee-boards.workspace = true
+tilee-channels.workspace = true
 tilee-disk.workspace = true
 tilee-entry.workspace = true
 tilee-events.workspace = true
@@ -25,6 +27,7 @@ tilee-scripts.workspace = true
 tilee-sharing.workspace = true
 tilee-storage.workspace = true
 tilee-web.workspace = true
+tilee-workbench.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
 

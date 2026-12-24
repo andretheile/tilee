@@ -1,6 +1,8 @@
 //! The scripts of a tile, each a file in its folder: the one that fetches its contents on a schedule, the one that
 //! connects a service, the one that reads a file, and the jobs that the person starts.
 
+use std::fmt;
+
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
@@ -9,6 +11,7 @@ use crate::clock::Zone;
 use crate::intake::Intake;
 use crate::jobs::Ask;
 use crate::names::ConnectorName;
+use crate::said::{HUB, Sentence};
 use crate::secrets::{self, SecretName};
 use crate::text::{code_points, first_units, trim};
 use crate::{json, say};
@@ -89,6 +92,13 @@ pub struct Place {
     pub label: String,
 }
 
+impl RunsAt {
+    /// Why its script runs nowhere, if it does not: what else the tile has that no connector runs.
+    pub fn refused(&self) -> Option<Sentence> {
+        self.refused.then(|| Sentence::joined(self.refused_for.iter().filter_map(|code| Some(HUB.code(code)?.say([])))))
+    }
+}
+
 impl Refresh {
     /// When the script runs next after a run that began at `last`; `ended` is when it last ended its window for the day.
     pub fn next_run(&self, last: i64, zone: &Zone, ended: Option<i64>) -> i64 {
@@ -122,6 +132,12 @@ impl Every {
 impl Serialize for Every {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.text)
+    }
+}
+
+impl fmt::Display for Every {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
     }
 }
 
