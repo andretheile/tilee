@@ -3,6 +3,7 @@
 // (support/fake-runner.ts) plays the workspace.
 
 import { apiCall, boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
+import { breakableStreams } from '../support/stream.ts';
 import { boardHistory, chooseInMenu, menuEntry, noticeOf, openNotices, openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 test('an invite leads to an account, its first visit and a board served from an uploaded snapshot', async ({ page, server, world }) => {
@@ -348,25 +349,7 @@ test('views open while the event stream was down show what changed meanwhile onc
   const { page, runner } = await world.user('rsy');
   await runner.connect();
   const context = page.context();
-  // The pages keep their event streams, so that the test can drop a live one as a lost network would.
-  await context.addInitScript(() => {
-    const Native = window.EventSource;
-    const streams: EventSource[] = [];
-    (window as unknown as { dropEvents: () => void }).dropEvents = () => {
-      for (const stream of streams.splice(0)) {
-        stream.close();
-        stream.dispatchEvent(new Event('error'));
-      }
-    };
-    window.EventSource = class extends Native {
-      constructor(url: string | URL, init?: EventSourceInit) {
-        super(url, init);
-        streams.push(this);
-      }
-    };
-  });
-  let cut = false;
-  await context.route('**/api/events', (route) => (cut ? route.abort('internetdisconnected') : route.continue()));
+  const streams = await breakableStreams(context);
 
   await page.goto('/');
   await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
@@ -382,18 +365,13 @@ test('views open while the event stream was down show what changed meanwhile onc
   await expect(assistant.getByRole('radio', { name: /^Search\s*default/ })).toBeChecked();
 
   // Both streams drop, and while they are down the page is switched on and the assistant's internet off.
-  cut = true;
-  for (const p of [page, other]) {
-    await p.evaluate(() => (window as unknown as { dropEvents: () => void }).dropEvents());
-    await expect(p.locator('.conn')).not.toHaveAttribute('data-connection', 'live');
-  }
+  await streams.cut();
   expect(await apiCall(page, server, 'PUT', '/api/me/page', { enabled: true })).toBe(200);
   expect(await apiCall(page, server, 'PUT', '/api/agents/models', { internet: { assistant: 'off' } })).toBe(200);
   await expect(show).not.toBeChecked();
 
   // The streams come back: both views show what changed.
-  cut = false;
-  for (const p of [page, other]) await expect(p.locator('.conn')).toHaveAttribute('data-connection', 'live', { timeout: 15_000 });
+  await streams.mend();
   await expect(show).toBeChecked();
   await expect(assistant.getByRole('radio', { name: /^Off/ })).toBeChecked();
 });

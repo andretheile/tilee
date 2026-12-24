@@ -134,9 +134,9 @@ for (const lang of ['en', 'de'] as const) {
     // The preview is the widget itself, fed with its example.
     await expect(entry.frameLocator('iframe').locator('#v')).toHaveText('count 7');
 
-    // The page's own tile first, then 18 starters, in the page's language, which their heading calls so; the To-do shows its example.
+    // The page's own two tiles first, then 18 starters, in the page's language, which their heading calls so; the To-do shows its example.
     const starters = page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card');
-    await expect(starters).toHaveCount(19);
+    await expect(starters).toHaveCount(20);
     await expect(starters.first().locator('.gallery-card-title')).toHaveText(say(lang, 'Memory'));
     const todo = card(page, 'st_todo');
     await expect(todo.locator('.gallery-facts')).toHaveCount(0);

@@ -20,6 +20,8 @@ export const ABILITIES = [
   'notes-look',
   /** A tile's own reader of a file. */
   'intake',
+  /** Tiles of a person's own scripts. */
+  'scripts',
 ] as const;
 export type Ability = (typeof ABILITIES)[number];
 

@@ -22,6 +22,7 @@ import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, Exter
  * as a page; `onRefresh`: runs its script or routine now; `onChat`: opens the chat about the tile (or
  * the folder, in a folder's menu), where it can have one; `onFile`: chooses a file whose contents the
  * assistant reads for the tile; `onChange`: the builder's chat with a request for this tile begun;
+ * `onScript`: the form of a script of the person's own;
  * `onAsk`: the window that asks the people who have the tile, for whoever may; `onJobs`: its list of jobs, under this
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
  * its steps is open; `onProjectSettings`: the settings of the project the tile names, at its card
@@ -46,6 +47,7 @@ export function TileMenu({
   onChat,
   onFile,
   onChange,
+  onScript,
   onShare,
   onAsk,
   phone,
@@ -69,6 +71,7 @@ export function TileMenu({
   onChat?: () => void;
   onFile?: () => void;
   onChange?: () => void;
+  onScript?: Omit<TileRefresh, 'label'>;
   onShare?: () => void;
   onAsk?: () => void;
   phone?: TilePhone;
@@ -109,6 +112,7 @@ export function TileMenu({
     // The device's own window for files, none of the page's.
     ...(onFile ? [{ key: 'file', label: t('Add from a file…'), icon: <PaperclipIcon size={14} />, run: back(onFile) }] : []),
     ...(onChange ? [{ key: 'change', label: t('Change this tile…'), icon: <PencilIcon size={14} />, title: t('Tell the builder in the chat what should be different'), run: back(onChange) }] : []),
+    ...(onScript ? [{ key: 'script', label: t('Change the script…'), icon: <PencilIcon size={14} />, dialog: true, disabled: onScript.disabled, title: onScript.title, run: back(onScript.run) }] : []),
     ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, rare: true, run: () => button.current && onJobs(button.current) }] : []),
     ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, rare: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
     ...(onProjectSettings ? [{ key: 'project-settings', label: t('Settings of the project'), icon: <SettingsIcon size={14} />, dialog: true, rare: true, run: back(onProjectSettings) }] : []),

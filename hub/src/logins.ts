@@ -83,7 +83,7 @@ export function allowedSignInLink(agent: AgentName, url: string): boolean {
   return rule.redirectUri !== undefined ? back[0] === rule.redirectUri : back[0]!.startsWith(rule.redirectStart!);
 }
 
-/** How long an ended sign-in is remembered (its id and user only), so a late step gets a clear answer. */
+/** How long an ended sign-in is remembered, so that a late step gets a clear answer, and a page that did not hear the end learns of it. */
 const ENDED_KEEP_MS = 10 * 60_000;
 
 interface Login {
@@ -97,6 +97,13 @@ interface Login {
   /** The runner asked for a code and has not been sent one for its current key. */
   waitingForCode: boolean;
   timer: NodeJS.Timeout;
+}
+
+interface Ended {
+  user: string;
+  until: number;
+  /** What the page was told of its end; absent for one that never started. */
+  event?: LoginEvent;
 }
 
 interface LoginHubOptions {
@@ -119,8 +126,8 @@ type CancelResult = { ok: true; trigger: string | null } | { ok: false; reason: 
 
 export class LoginHub {
   readonly #logins = new Map<string, Login>();
-  /** Sign-ins that ended lately: id to user and when to forget it. */
-  readonly #ended = new Map<string, { user: string; until: number }>();
+  /** Sign-ins that ended lately, by id. */
+  readonly #ended = new Map<string, Ended>();
   readonly #starts = new RateLimiter(LOGIN_STARTS, LOGIN_START_WINDOW_MS);
   readonly #options: LoginHubOptions;
   readonly #limitMs: number;
@@ -138,6 +145,12 @@ export class LoginHub {
   current(user: string): LoginInfo | null {
     const login = this.#find(user);
     return login ? { id: login.id, agent: login.agent, startedAt: login.startedAt, step: login.step, link: login.link } : null;
+  }
+
+  /** How the user's last sign-in ended, while it is remembered: for a page that did not hear it. */
+  ended(user: string): LoginEvent | undefined {
+    const now = Date.now();
+    return [...this.#ended.values()].findLast((ended) => ended.user === user && ended.event && ended.until > now)?.event;
   }
 
   /** Every sign-in in progress, whose and of which agent. */
@@ -267,14 +280,15 @@ export class LoginHub {
   #end(user: string, id: string, ok: boolean, message: Sentence, how: string): void {
     const login = this.#get(user, id);
     if (!login) return;
-    this.#drop(id);
-    this.#log(`sign-in ${id}: ended, ${how}`);
     // Why it ended, with its code.
-    this.#options.publish(user, { login: id, agent: login.agent, step: 'done', ok, ...wire('message', message) });
+    const event: LoginEvent = { login: id, agent: login.agent, step: 'done', ok, ...wire('message', message) };
+    this.#drop(id, event);
+    this.#log(`sign-in ${id}: ended, ${how}`);
+    this.#options.publish(user, event);
     if (ok) this.#options.onSignedIn?.(user, login.agent);
   }
 
-  #drop(id: string): void {
+  #drop(id: string, event?: LoginEvent): void {
     const login = this.#logins.get(id);
     if (!login) return;
     clearTimeout(login.timer);
@@ -282,6 +296,6 @@ export class LoginHub {
     this.#options.changed?.();
     const now = Date.now();
     for (const [old, ended] of this.#ended) if (ended.until <= now) this.#ended.delete(old);
-    this.#ended.set(id, { user: login.user, until: now + ENDED_KEEP_MS });
+    this.#ended.set(id, { user: login.user, until: now + ENDED_KEEP_MS, event });
   }
 }

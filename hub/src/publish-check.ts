@@ -36,6 +36,7 @@ type PublishFault =
   | 'embed'
   | 'site'
   | 'memory'
+  | 'script_tile'
   | 'jobs'
   | 'queries'
   | 'script'
@@ -77,6 +78,7 @@ const SENTENCES: Record<Exclude<PublishFault, 'widget_json' | 'invalid_json' | '
   embed: 'An embed cannot be published: a published widget is a page of its own.',
   site: 'A site is published at /api/publish/sites/<name>, never as a widget.',
   memory: 'A tile of what the assistant knows cannot be published: a published widget is a page of its own.',
+  script_tile: "A tile of a person's own script cannot be published: a published widget is a page of its own.",
   jobs: 'A published widget has no jobs: they would run in the workspace.',
   queries: "A published widget has no queries: they would read the workspace's database.",
   script: 'A published widget has no script that refreshes it, connects it or reads files: nothing of it runs in the workspace, and it gets no secret.',
@@ -119,6 +121,7 @@ export function manifestFaults(text: string): PublishProblem[] {
   if (raw.kind === 'site' || raw.site !== undefined) out.push(fault('widget.json', null, 'site'));
   else if (raw.kind === 'embed' || raw.embed !== undefined) out.push(fault('widget.json', null, 'embed'));
   else if (raw.kind === 'memory') out.push(fault('widget.json', null, 'memory'));
+  else if (raw.kind === 'script') out.push(fault('widget.json', null, 'script_tile'));
   if (raw.jobs !== undefined) out.push(fault('widget.json', null, 'jobs'));
   if (raw.queries !== undefined) out.push(fault('widget.json', null, 'queries'));
   if (raw.refresh !== undefined || raw.connect !== undefined || raw.intake !== undefined) out.push(fault('widget.json', null, 'script'));
