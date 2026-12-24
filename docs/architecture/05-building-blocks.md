@@ -78,9 +78,14 @@ flowchart TB
 
 ### Hub
 
-**Not built yet.** `crates/hub` is the program: it puts the areas together and answers on the two ports, and it has what only an operator sees, such as numbers, load, export and import. `tilee-hub admin` is the operator's command line, for the running server.
+**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. What only an operator sees, such as numbers, load, export and import, is to come.
 
-`tilee-trial` is to be the same hub as a program for the [tests from outside](08-concepts.md#tests): it holds many hubs in one process, with a clock that can be set and rounds that can be asked for. For the old hub it is there (`hub/trial/`).
+| Offers | Hides |
+|---|---|
+| `Hub::start`, `Hub::stop` | In which order the parts begin and end, and what is still said to who is connected |
+| `admin`: a command of an operator's | The commands, which each area gives as it gives its routes |
+
+**The trial** (`crates/trial`) is the same hub as a program for the [tests from outside](08-concepts.md#tests): it holds many hubs in one process, with a clock that can be set and rounds that can be asked for. No image has it.
 
 ### Areas
 
@@ -129,6 +134,8 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |
 | `limits`: how often something may be tried, and `Wait` for "not now, but after this long" | What a full table does, and that no network may fill it alone |
 | `secrets`: random secrets, their hashes, keys drawn from the server's one secret for each purpose | The secret's file, comparing in constant time |
+| `Commands` and `Order`: what an operator can have an area do on the server itself | Reading what was given, the help, the exit codes |
+| `log`, in which an area names an account by its number | That whoever reads it sees the handle |
 | `Cookie`: a value that a browser keeps for the server alone | Its name on `https` and without, its attributes, how it is forgotten |
 | `Settings` | Reading them, and that a wrong one stops the start and is named |
 
@@ -200,7 +207,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 | Crate | What it is for | |
 |---|---|---|
-| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for |
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, a board's look, snapshots, tiles that are taken, sites |
 | **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
@@ -289,14 +296,19 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, web, document | **There**, for the areas to come | `hub/src/`, `crates/front` |
+| kit, net, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
 | workspaces | **Begun** | `hub/src/` |
+| boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
-| day, sharing, tiles, chat, boards, channels | **Not built yet** | `hub/src/` |
-| hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
+| chat | **Not built yet** | `hub/src/` |
+| tiles | **Not built yet** | `hub/src/` |
+| day | **Not built yet** | `hub/src/` |
+| sharing | **Not built yet** | `hub/src/` |
+| channels | **Not built yet** | `hub/src/` |
+| hub | **Begun** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |

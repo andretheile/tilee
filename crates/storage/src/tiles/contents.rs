@@ -12,7 +12,7 @@ use tilee_clock::Time;
 use super::earlier::RunChanges;
 use crate::error::Result;
 use crate::json::Json;
-use crate::question::{Account, Answer, said};
+use crate::question::{Account, Answer, Own, said};
 
 /// What a row counts toward an account's limit besides its contents: its name, its times, itself.
 const ROW_BYTES: i64 = 100;
@@ -81,7 +81,7 @@ pub struct Writer {
 }
 
 /// Contents to be written.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewContents {
     pub tile: String,
@@ -107,37 +107,33 @@ fn given<'de, D: Deserializer<'de>>(value: D) -> std::result::Result<Option<Opti
     Option::deserialize(value).map(Some)
 }
 
-#[derive(Serialize)]
+/// What a tile holds.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Version {
+pub struct Contents {
+    /// JSON text, as `JSON.stringify` writes it.
+    #[serde(skip)]
+    pub json: String,
+    /// Its version: no two contents of a tile have the same.
     pub updated_at: Time,
+    /// The person who wrote it, by their id, where the tile may name them.
     pub by: Option<String>,
 }
 
 /// What became of a write.
-#[derive(Serialize)]
-#[serde(untagged, rename_all_fields = "camelCase")]
-enum Written {
-    /// `replaced`: the earlier contents that hold what was there before, if any were kept; `changed`: what
-    /// the run that writes changed so far.
+#[derive(Debug)]
+pub enum Written {
     Done {
-        ok: bool,
         updated_at: Time,
+        /// The earlier contents that hold what was there before, if any were kept.
         replaced: Option<i64>,
+        /// What the run that writes changed so far.
         changed: Option<RunChanges>,
     },
-    /// Somebody else changed them meanwhile: what is there now, its contents beside it.
-    Changed {
-        ok: bool,
-        reason: &'static str,
-        current: Option<Version>,
-    },
-    Full {
-        ok: bool,
-        reason: &'static str,
-        used: i64,
-        limit: i64,
-    },
+    /// Somebody else changed them meanwhile: what is there now.
+    Changed(Option<Contents>),
+    /// It would take the account beyond its limit, in bytes.
+    Full { limit: i64 },
 }
 
 /// A tile's row without its contents.
@@ -174,6 +170,15 @@ pub(super) fn list(names: &[String]) -> Result<String> {
     Ok(serde_json::to_string(names)?)
 }
 
+impl Own<'_> {
+    /// Writes a tile's contents with who wrote them. The new version is later than any the tile had, so that a base
+    /// names one version and a page can put what it hears in order. What was there before is kept, unless it comes
+    /// again by itself or belongs to the same change.
+    pub fn write_contents(&self, new: &NewContents, json: &str) -> Result<Written> {
+        self.write(new, json)
+    }
+}
+
 impl Account<'_> {
     pub(super) fn present(&self, tile: &str) -> Result<Option<Present>> {
         let mut row =
@@ -181,37 +186,54 @@ impl Account<'_> {
         Ok(row.query_one([tile], Present::of).optional()?)
     }
 
-    pub fn contents(&self, tile: &str) -> Result<Option<(Version, Option<String>)>> {
-        let mut row = self.db().prepare_cached("SELECT updated_at, by_id, json FROM tiles WHERE tile = ?")?;
-        Ok(row.query_one([tile], |row| Ok((Version { updated_at: row.get(0)?, by: row.get(1)? }, row.get(2)?))).optional()?)
+    pub fn contents(&self, tile: &str) -> Result<Option<Contents>> {
+        let mut row = self.db().prepare_cached("SELECT json, updated_at, by_id FROM tiles WHERE tile = ?")?;
+        Ok(row.query_one([tile], |row| Ok(Contents { json: row.get(0)?, updated_at: row.get(1)?, by: row.get(2)? })).optional()?)
     }
 
+    /// The tiles there are contents of, also those left behind.
     pub fn tiles_with_data(&self) -> Result<Vec<String>> {
         let mut rows = self.db().prepare_cached("SELECT tile FROM tiles ORDER BY tile LIMIT ?")?;
         Ok(rows.query_map([NAMED], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Writes a tile's contents with who wrote them. The new version is later than any the tile had, so
-    /// that a base names one version and a page can put what it hears in order.
-    pub fn write(&self, new: &NewContents, json: &str) -> Result<Answer> {
+    pub(super) fn write(&self, new: &NewContents, json: &str) -> Result<Written> {
         self.file.change(|| {
             let before = self.present(&new.tile)?;
             if let Some(base) = &new.base
                 && *base != before.as_ref().map(|before| before.updated_at.to_string())
             {
-                let (current, contents) = self.contents(&new.tile)?.unzip();
-                return Ok(Answer { contents: contents.flatten(), ..said(Written::Changed { ok: false, reason: "changed", current })? });
+                return Ok(Written::Changed(self.contents(&new.tile)?));
             }
             let (size, was, used) = (row_bytes(json), before.as_ref().map_or(0, |before| before.size), self.file.used()?);
             if size > was && used - was + size > self.options.data_limit {
-                return said(Written::Full { ok: false, reason: "full", used, limit: self.options.data_limit });
+                return Ok(Written::Full { limit: self.options.data_limit });
             }
             let at = before.as_ref().map_or(self.now, |before| self.now.max(Time(before.updated_at.0 + 1)));
             let replaced = self.replace(new, before, json, at)?;
             self.file.use_more(size - was);
             let changed = new.run.as_deref().map(|run| self.changes_of_run(&new.tile, run, new.by.as_deref())).transpose()?.flatten();
-            said(Written::Done { ok: true, updated_at: at, replaced, changed })
+            Ok(Written::Done { updated_at: at, replaced, changed })
         })
+    }
+
+    /// The same for a question in JSON.
+    pub(super) fn answer_write(&self, new: &NewContents, json: &str) -> Result<Answer> {
+        #[derive(Serialize)]
+        #[serde(untagged, rename_all_fields = "camelCase")]
+        enum Said {
+            Done { ok: bool, updated_at: Time, replaced: Option<i64>, changed: Option<RunChanges> },
+            Changed { ok: bool, reason: &'static str, current: Option<Contents> },
+            Full { ok: bool, reason: &'static str, used: i64, limit: i64 },
+        }
+        match self.write(new, json)? {
+            Written::Done { updated_at, replaced, changed } => said(Said::Done { ok: true, updated_at, replaced, changed }),
+            Written::Changed(current) => {
+                let contents = current.as_ref().map(|current| current.json.clone());
+                Ok(Answer { contents, ..said(Said::Changed { ok: false, reason: "changed", current })? })
+            }
+            Written::Full { limit } => said(Said::Full { ok: false, reason: "full", used: self.file.used()?, limit }),
+        }
     }
 
     /// The tiles that are there, after an upload: what every other one holds is marked as left behind, or
