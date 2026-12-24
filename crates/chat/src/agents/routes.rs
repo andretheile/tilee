@@ -155,7 +155,7 @@ async fn changes(
         let mut access = Access::of(own, agent)?;
         let trigger = change(&mut access, state, own.now());
         own.put(&access)?;
-        chat.tells_there(own, trigger);
+        chat.tells_of(own, agent, trigger);
         chat.tell(own, Event::changed("agents"));
         Ok(Json(json!({ "access": access.stand(own.now()) })))
     });

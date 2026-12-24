@@ -18,7 +18,7 @@ const HOUR: Duration = Duration::from_secs(60 * 60);
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Access {
-    agent: Agent,
+    pub agent: Agent,
     stay: StaySignedIn,
     signed_in_until: Option<Time>,
     /// Its time runs: it is signed in, as far as the hub knows.

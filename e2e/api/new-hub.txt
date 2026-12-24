@@ -1,2 +1,3 @@
+chat/opencode.test.ts
 entry/first.test.ts
 operator/monitoring.test.ts

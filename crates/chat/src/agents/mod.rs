@@ -4,13 +4,15 @@ mod access;
 mod report;
 mod routes;
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use tilee_kit::live::Event;
 use tilee_kit::{Account, Answer, Own, Record, Refusal};
 use tilee_rules::agents::Agent;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_workspaces::Trigger;
+use tilee_workspaces::{Outcome, Trigger};
 
 use crate::Chat;
 use crate::conversation::Conversation;
@@ -133,16 +135,28 @@ impl Chat {
         Ok(true)
     }
 
-    /// Keeps what an agent may, and tells the runner, which otherwise hears of it when it connects.
+    /// Keeps what an agent may, and tells the runner.
     fn sets(&self, own: &Own<'_>, access: &Access) -> Answer<()> {
         own.put(access)?;
-        self.tells_there(own, access.set());
+        self.tells_of(own, access.agent, access.set());
         Ok(())
     }
 
-    fn tells_there(&self, own: &Own<'_>, trigger: Trigger) {
-        let (workspaces, account) = (self.workspaces.clone(), own.id().to_owned());
-        own.after(move || _ = workspaces.tell(&account, trigger));
+    /// Tells the runner what an agent may, as it changed. A runner that is not there asks for all of it when it connects, so
+    /// it is only written down when this one does not do it.
+    fn tells_of(&self, own: &Own<'_>, agent: Agent, trigger: Trigger) {
+        let (chat, account, what) = (self.clone(), own.id().to_owned(), trigger.kind());
+        own.after(move || {
+            let kit = Arc::clone(&chat.kit);
+            kit.work.stay(async move {
+                let Ok(asked) = chat.workspaces.ask(&account, trigger).await else { return };
+                let Outcome { ok, message, timed_out, .. } = asked.outcome().await;
+                if !ok || timed_out {
+                    let why = if message.text.is_empty() { "not answered" } else { &message.text };
+                    chat.kit.log.warn(what, &[("account", &format_args!("@{account}")), ("agent", &agent), ("why", &why)]);
+                }
+            });
+        });
     }
 }
 

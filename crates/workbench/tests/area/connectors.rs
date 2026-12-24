@@ -343,7 +343,7 @@ async fn files_are_taken_of_a_tile_that_names_a_connector_and_as_many_as_there_i
         (json!({ "files": [file("widget.json"), file("a"), file("A")] }), "files[2].path: A is there twice"),
         (json!({ "files": [file("refresh.mjs")] }), "the files hold the tile's widget.json"),
         (json!({ "commit": "main", "files": [file("widget.json")] }), "commit must be a commit sha"),
-        (json!({ "files": [{ "path": "widget.json", "exec": false, "content": "no base64!" }] }), "files[0].content: content must be base64"),
+        (json!({ "files": [{ "path": "widget.json", "exec": false, "content": "no base64!" }] }), "files.0.content: content must be base64"),
     ] {
         let refused = send("plug", bad).await;
         assert_eq!((refused.code(), refused.body["error"]["message"].as_str().unwrap()), ((400, "invalid_body"), message));

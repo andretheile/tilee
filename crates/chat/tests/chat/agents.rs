@@ -200,3 +200,20 @@ async fn an_agent_is_paused_and_resumed() {
     }
     assert_eq!(hub.reads(&Conversation::Assistant.to_string()).await["queued"], 0);
 }
+
+#[tokio::test]
+async fn what_a_runner_does_not_do_is_written_down() {
+    let hub = Hub::new().await;
+    let mut runner = hub.runner().await;
+    hub.asks("POST", "/api/agents/claude/pause", json!({ "hours": null })).await;
+    hub.asks("POST", "/api/agents/claude/resume", Value::Null).await;
+    let [pause, resume] = [runner.hears().await, runner.hears().await];
+    hub.answers(&pause, false, "not\nnow").await;
+    hub.answers(&resume, true, "").await;
+    hub.kit.work.settled().await;
+    let written = async || hub.log().into_iter().filter(|line| line.contains("agent=claude why=")).map(|line| line[25..].to_owned()).collect::<Vec<_>>();
+    while written().await.is_empty() {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(written().await, [r#"warn  pause account=@anna agent=claude why="not now""#]);
+}

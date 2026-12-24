@@ -6,7 +6,7 @@ use tilee_kit::{Answer, Own, read_json};
 use tilee_rules::internet::Level;
 use tilee_rules::said::Said;
 use tilee_rules::say;
-use tilee_rules::text::{first, is_space, one_line, spaced, trim};
+use tilee_rules::text::{first, is_space, one_line, spaced, trim, units};
 use tilee_storage::Json;
 
 use crate::Chat;
@@ -48,11 +48,28 @@ enum Event {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Given {
+    /// As the runner understood it. What counts is what the hub asked for.
+    #[serde(rename = "asked")]
+    _asked: Level,
     given: Level,
     /// Why it is not what was asked for.
     #[serde(default)]
-    note: String,
+    note: Note,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(try_from = "String")]
+struct Note(String);
+
+impl TryFrom<String> for Note {
+    type Error = String;
+
+    fn try_from(note: String) -> Result<Self, String> {
+        // One that is only a little too long is cut.
+        if units(&note) > 4 * NOTE { Err(format!("a note has at most {NOTE} characters")) } else { Ok(Self(note)) }
+    }
 }
 
 /// A list that has at most `MOST` things.
@@ -128,7 +145,7 @@ impl Chat {
     }
 
     /// Keeps how much of the internet a run has. Whether that is more than it was started with, so that it must not go on.
-    fn begins_with(&self, own: &Own<'_>, kept: &mut Kept, Given { given, note }: Given, said: Option<Said>) -> Answer<bool> {
+    fn begins_with(&self, own: &Own<'_>, kept: &mut Kept, Given { given, note: Note(note), .. }: Given, said: Option<Said>) -> Answer<bool> {
         let Some(internet) = kept.run.internet.as_mut().filter(|internet| internet.given.is_none()) else { return Ok(false) };
         let line = one_line(&note, NOTE);
         internet.note_said = said.filter(|_| !line.is_empty() && line == note);

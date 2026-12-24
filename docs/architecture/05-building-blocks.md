@@ -98,7 +98,7 @@ flowchart TB
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
-| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
+| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, which agent answers and for how long it may, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
@@ -117,6 +117,17 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
 | `Lines`: the same connections for another kind of runner, such as a connector | |
+
+### Chat
+
+**Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went.
+
+| Offers | Hides |
+|---|---|
+| `start`: has the assistant do a routine, or says why no agent can now | Whose turn it is, which agent and with which model and how much internet, a run's token, a workspace that is away |
+| `underway`, `stop`: what waits and goes, and its end | That a workspace may not answer, and that a run of which nothing is heard is given up |
+| `notice`: a line of the hub's own in a conversation | |
+| `Ended`: news that a run is over, with its answer or why there is none | What its agent said on the way, and what is told a person of a run that was not started as they chose |
 
 ### Kit
 
@@ -304,7 +315,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
-| chat | **Not built yet** | `hub/src/` |
+| chat | **Begun** | `hub/src/` |
 | tiles | **Not built yet** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
 | channels | **Not built yet** | `hub/src/` |

@@ -38,6 +38,12 @@ impl Trigger {
         Self { kind, carries: Map::new(), pages: None, only_asks: false, within: None }
     }
 
+    /// What the runner is asked to do.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        self.kind
+    }
+
     /// Adds something it carries. `what` is something that can always be written as JSON.
     #[must_use]
     pub fn with(mut self, name: &str, what: impl Serialize) -> Self {
