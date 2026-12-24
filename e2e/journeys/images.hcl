@@ -1,4 +1,4 @@
-# The four images of a Tilee for the journeys on GitHub (the job "Journeys" of test.yml), built side by
+# The four images of a Tilee for the journeys on GitHub (the jobs "Journeys" of test.yml), built side by
 # side: two of them compile Rust. Layers that a change left alone come from GitHub's cache, where runs for
 # dev put them: the workspace's from workspace-image.yml, the hub's from hub-image.yml, the other two from
 # "Layers of the images" of test.yml. On your own machine `pnpm journeys` builds the images by itself
