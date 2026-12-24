@@ -34,7 +34,7 @@ pub(crate) enum Proof {
 }
 
 impl Proof {
-    const ALL: [Self; 3] = [Self::None, Self::ClientSecretBasic, Self::ClientSecretPost];
+    pub const ALL: [Self; 3] = [Self::None, Self::ClientSecretBasic, Self::ClientSecretPost];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -178,10 +178,18 @@ impl Registration {
     }
 }
 
-/// What an app's document says of it, or why it is none. It never has a secret here, as its document is public.
-pub(crate) fn read_document(id: &str, bytes: &[u8]) -> Result<(String, Vec<String>), &'static str> {
+/// What an app's document says of it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Document {
+    pub name: String,
+    pub returns: Vec<String>,
+}
+
+/// Reads the document of the app whose address is `id`, or says why it is none. The app never has a secret here, as its
+/// document is public.
+pub(crate) fn read_document(id: &str, bytes: &[u8]) -> Result<Document, &'static str> {
     #[derive(Deserialize)]
-    struct Document {
+    struct Sent {
         client_id: String,
         client_name: Option<Value>,
         redirect_uris: Vec<Value>,
@@ -196,7 +204,7 @@ pub(crate) fn read_document(id: &str, bytes: &[u8]) -> Result<(String, Vec<Strin
     }
 
     let document: Value = serde_json::from_slice(bytes).map_err(|_| "the app's metadata document is not JSON")?;
-    let document = Document::deserialize(document).ok().filter(|document| (1..=10).contains(&document.redirect_uris.len()));
+    let document = Sent::deserialize(document).ok().filter(|document| (1..=10).contains(&document.redirect_uris.len()));
     let document = document.ok_or("the app's metadata document needs client_id and 1 to 10 redirect_uris")?;
     if document.client_id != id {
         return Err("the app's metadata document names another client_id than its own address");
@@ -222,7 +230,7 @@ pub(crate) fn read_document(id: &str, bytes: &[u8]) -> Result<(String, Vec<Strin
         }
     }
     let host = Url::parse(id).map(|url| url.authority().to_owned()).unwrap_or_default();
-    Ok((name_of(document.client_name.as_ref(), &host), returns))
+    Ok(Document { name: name_of(document.client_name.as_ref(), &host), returns })
 }
 
 #[cfg(test)]
@@ -285,9 +293,9 @@ mod tests {
         let read = |document: Value| read_document(id, document.to_string().as_bytes());
         assert_eq!(
             read(json!({ "client_id": id, "client_name": "Claude\n(the app)", "redirect_uris": [BACK, BACK], "logo_uri": "https://app.example/logo.png" })),
-            Ok(("Claude (the app)".into(), vec![BACK.into()]))
+            Ok(Document { name: "Claude (the app)".into(), returns: vec![BACK.into()] })
         );
-        assert_eq!(read(json!({ "client_id": id, "redirect_uris": [BACK], "token_endpoint_auth_method": ["none"] })).unwrap().0, "app.example");
+        assert_eq!(read(json!({ "client_id": id, "redirect_uris": [BACK], "token_endpoint_auth_method": ["none"] })).unwrap().name, "app.example");
         // As ChatGPT's: it can do without a secret, and would rather have a key.
         let both = json!({ "client_id": id, "redirect_uris": [BACK], "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"], "token_endpoint_auth_method": "private_key_jwt" });
         assert!(read(both).is_ok());
@@ -315,12 +323,25 @@ mod tests {
         let register = |sent: Value| {
             Registration::read(&sent, |address| if address.host() == "evil.example" { Err("this server does not send people back to evil.example".into()) } else { Ok(()) })
         };
-        let taken = register(json!({ "redirect_uris": [BACK, BACK, "https://claude.ai/2"], "client_name": 4, "grant_types": ["authorization_code", "password"], "response_types": ["code", "token"], "x": 1 }));
-        let expected = Registration { name: "claude.ai".into(), returns: vec![BACK.into(), "https://claude.ai/2".into()], proof: Proof::ClientSecretBasic, grant_types: vec!["authorization_code"] };
+        let taken = register(
+            json!({ "redirect_uris": [BACK, BACK, "https://claude.ai/2"], "client_name": 4, "grant_types": ["authorization_code", "password"], "response_types": ["code", "token"], "x": 1 }),
+        );
+        let expected = Registration {
+            name: "claude.ai".into(),
+            returns: vec![BACK.into(), "https://claude.ai/2".into()],
+            proof: Proof::ClientSecretBasic,
+            grant_types: vec!["authorization_code"],
+        };
         assert_eq!(taken, Ok(expected));
         assert_eq!(register(json!({ "redirect_uris": [BACK], "token_endpoint_auth_method": "none" })).unwrap().proof, Proof::None);
         let refused = |sent: Value| register(sent).unwrap_err().0;
-        for wrong in [json!({}), json!({ "redirect_uris": [] }), json!({ "redirect_uris": vec![BACK; 6] }), json!({ "redirect_uris": ["http://claude.ai/x"] }), json!({ "redirect_uris": [4] })] {
+        for wrong in [
+            json!({}),
+            json!({ "redirect_uris": [] }),
+            json!({ "redirect_uris": vec![BACK; 6] }),
+            json!({ "redirect_uris": ["http://claude.ai/x"] }),
+            json!({ "redirect_uris": [4] }),
+        ] {
             assert_eq!(refused(wrong), "invalid_redirect_uri");
         }
         assert_eq!(

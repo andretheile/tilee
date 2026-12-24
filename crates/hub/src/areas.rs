@@ -31,7 +31,9 @@ impl Areas {
         let workspaces = Workspaces::new(kit);
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
+        // The names of sites come with the area of the tiles.
+        let apps = tilee_apps::routes(kit, env, net, |_| false)?;
+        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?).and(apps);
         Ok(Self { routes, tiles: Router::new() })
     }
 }

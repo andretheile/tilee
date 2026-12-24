@@ -24,7 +24,7 @@ use serde_json::json;
 use tilee_kit::secrets::{hash, is_same, random, random_secret};
 use tilee_kit::{Answer, Everyone, Time};
 
-use crate::app::{App, Proof, RIGHTS, Registration};
+use crate::app::{App, Document, Proof, RIGHTS, Registration};
 
 /// What a token for access begins with.
 pub(crate) const ACCESS: &str = "bma_";
@@ -130,7 +130,7 @@ impl<'a> Store<'a> {
     }
 
     /// Keeps what an app's document said just now.
-    pub fn keep_document(&self, id: &str, name: String, returns: Vec<String>) -> Answer<App> {
+    pub fn keep_document(&self, id: &str, Document { name, returns }: Document) -> Answer<App> {
         // Only somebody who is signed in has a document read, so a new one is kept even where there is no room.
         if self.app(id)?.is_none() {
             self.make_room()?;
@@ -190,9 +190,8 @@ impl<'a> Store<'a> {
         if over == 0 {
             return Ok(true);
         }
-        let mut drop = self.db.prepare_cached(&format!(
-            "DELETE FROM oauth_clients WHERE id IN (SELECT id FROM oauth_clients WHERE NOT {IS_NAMED} ORDER BY last_used_at, id LIMIT :over)"
-        ))?;
+        let mut drop =
+            self.db.prepare_cached(&format!("DELETE FROM oauth_clients WHERE id IN (SELECT id FROM oauth_clients WHERE NOT {IS_NAMED} ORDER BY last_used_at, id LIMIT :over)"))?;
         Ok(drop.execute(named_params! { ":now": self.now.0, ":over": over })? >= over as usize)
     }
 
@@ -280,9 +279,8 @@ impl<'a> Store<'a> {
         let mut find = self.db.prepare_cached(
             "SELECT t.expires_at, t.used_at, g.id, g.client_id, g.scope, g.rotates FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.hash = ? AND t.kind = 'refresh'",
         )?;
-        let found = find.query_one([&kept], |row| {
-            Ok(Refresh { until: row.get(0)?, used: row.get(1)?, grant: row.get(2)?, app: row.get(3)?, scope: row.get(4)?, rotates: row.get(5)? })
-        });
+        let found =
+            find.query_one([&kept], |row| Ok(Refresh { until: row.get(0)?, used: row.get(1)?, grant: row.get(2)?, app: row.get(3)?, scope: row.get(4)?, rotates: row.get(5)? }));
         let Some(old) = found.optional()?.filter(|old| old.until > self.now.0 && old.app == app) else { return Ok(Err(NoTokens::Invalid)) };
         let refresh = if old.rotates {
             if old.used.is_some_and(|used| Time(used) + TAKEN_AGAIN < self.now) {
@@ -364,7 +362,8 @@ impl<'a> Store<'a> {
 
     /// Whom a person let in, the first one first.
     pub fn grants(&self, account: &str) -> Answer<Vec<Grant>> {
-        let mut find = self.db.prepare_cached("SELECT id, client_name, redirect_host, scope, created_at, last_used_at FROM oauth_grants WHERE user_id = ? ORDER BY created_at, id")?;
+        let mut find =
+            self.db.prepare_cached("SELECT id, client_name, redirect_host, scope, created_at, last_used_at FROM oauth_grants WHERE user_id = ? ORDER BY created_at, id")?;
         let grants = find.query_map([account], |row| {
             Ok(Grant {
                 id: row.get(0)?,
@@ -391,9 +390,9 @@ impl<'a> Store<'a> {
             return Ok(());
         }
         // An app that nobody lets in goes a day after its last use, so this keeps it for as long as it is to stay.
-        let mut keep = self.db.prepare_cached(
-            "UPDATE oauth_clients SET last_used_at = MAX(last_used_at, ?1) WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE client_id = ?2)",
-        )?;
+        let mut keep = self
+            .db
+            .prepare_cached("UPDATE oauth_clients SET last_used_at = MAX(last_used_at, ?1) WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE client_id = ?2)")?;
         keep.execute(params![(self.now + (ENDED_STAYS - UNUSED_STAYS)).0, app])?;
         Ok(())
     }
@@ -404,7 +403,8 @@ impl<'a> Store<'a> {
         for ran_out in ["DELETE FROM oauth_codes WHERE expires_at <= ?", "DELETE FROM oauth_tokens WHERE expires_at <= ?"] {
             self.db.prepare_cached(ran_out)?.execute([self.now.0])?;
         }
-        let mut find = self.db.prepare_cached("SELECT id, client_id FROM oauth_grants g WHERE NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.kind = 'refresh')")?;
+        let mut find =
+            self.db.prepare_cached("SELECT id, client_id FROM oauth_grants g WHERE NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.kind = 'refresh')")?;
         for ended in find.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()? {
             self.end(&ended.0, &ended.1)?;
         }

@@ -166,8 +166,8 @@ fn a_document_is_kept_with_when_it_was_read() {
     let id = "https://claude.ai/oauth/client-metadata";
     let mut keep = |name: &str| {
         server.now += HOUR;
-        let name = name.to_owned();
-        let kept = server.with(move |store| store.keep_document(id, name, vec![BACK.to_owned()]));
+        let document = Document { name: name.to_owned(), returns: vec![BACK.to_owned()] };
+        let kept = server.with(move |store| store.keep_document(id, document));
         assert_eq!(server.with(move |store| store.app(id)), Some(kept.clone()));
         (kept.name, kept.read_at)
     };

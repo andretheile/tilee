@@ -1913,6 +1913,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-apps",
  "tilee-boards",
  "tilee-disk",
  "tilee-entry",

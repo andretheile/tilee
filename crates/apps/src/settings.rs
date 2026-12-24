@@ -14,8 +14,6 @@ pub(crate) struct Settings {
     pub issuer: String,
     /// What they are let into: the address of the tools.
     pub resource: String,
-    /// The server's name and port, as a request from outside names it.
-    pub host: String,
     pub returns: Returns,
 }
 
@@ -54,7 +52,7 @@ impl Settings {
             )));
         }
         let returns = Returns::read(env.get("MCP_REDIRECT_HOSTS"))?;
-        Ok(Some(Self { issuer: origin.to_string(), resource: format!("{origin}{TOOLS}"), host: origin.host().to_owned(), returns }))
+        Ok(Some(Self { issuer: origin.to_string(), resource: format!("{origin}{TOOLS}"), returns }))
     }
 
     /// Whether this names the tools: the host in any case, and with a `/` at the end or without.
@@ -115,9 +113,7 @@ impl Place {
             return None;
         }
         let path = path.trim_end_matches('/');
-        let is_step = |step: &str| {
-            !matches!(step, "" | "." | "..") && step.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._~!$&'()*+,;=:@-".contains(&byte))
-        };
+        let is_step = |step: &str| !matches!(step, "" | "." | "..") && step.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._~!$&'()*+,;=:@-".contains(&byte));
         if !path.is_empty() && !path[1..].split('/').all(is_step) {
             return None;
         }
