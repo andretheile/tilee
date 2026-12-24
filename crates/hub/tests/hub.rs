@@ -26,8 +26,9 @@ impl World {
     fn env(&self, more: &[(&str, &str)]) -> Env {
         let [page, tiles] = self.ports.map(|port| port.to_string());
         let at = |name: &str| self.folder.path().join(name).to_str().unwrap().to_owned();
-        let (data, build) = (at("data"), at("build"));
-        [("MODE", "server"), ("DATA_DIR", &data), ("SHELL_DIST_DIR", &build), ("PORT", &page), ("WIDGET_PORT", &tiles)].iter().chain(more).copied().collect()
+        let (data, build, gallery) = (at("data"), at("build"), concat!(env!("CARGO_MANIFEST_DIR"), "/../../gallery"));
+        let all = [("MODE", "server"), ("DATA_DIR", &data), ("SHELL_DIST_DIR", &build), ("GALLERY_DIR", gallery), ("PORT", &page), ("WIDGET_PORT", &tiles)];
+        all.iter().chain(more).copied().collect()
     }
 
     async fn start(&self, more: &[(&str, &str)]) -> Result<Hub, NotStarted> {
@@ -81,9 +82,12 @@ async fn the_page_its_files_and_the_api_are_at_one_address() {
     assert!(world.asks(1, "/").await.starts_with("HTTP/1.1 404"));
     let about = hub.about().await.unwrap();
     assert!(about.starts_with("Tilee hub, server mode\n  Board      http://localhost:") && about.contains("\n  Accounts   none yet"), "{about}");
+    hub.kit().work.settled().await;
     hub.stop().await;
     assert!(TcpStream::connect(("127.0.0.1", world.ports[0])).await.is_err());
-    assert_eq!(*world.log.lock().unwrap(), [""; 0]);
+    // All that it says of itself is what it found in the gallery that comes with it.
+    let log = world.log.lock().unwrap();
+    assert!(log.len() == 1 && log[0].contains(" info  gallery.round gallery=product from=build ") && log[0].contains(" failed=0 "), "{log:?}");
 }
 
 #[tokio::test]

@@ -7,6 +7,7 @@ use axum::routing::{any, get};
 use serde_json::json;
 use tilee_boards::{Boards, View};
 use tilee_channels::Channels;
+use tilee_gallery::Gallery;
 use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
@@ -48,6 +49,7 @@ impl Areas {
         read_the_unread(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
+        Gallery::new(kit, env, net)?;
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
         let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
@@ -61,7 +63,7 @@ impl Areas {
 
 /// What an operator can have done on the server. `net` is the way out to other machines.
 pub(crate) fn commands(net: &Net) -> Commands {
-    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands()).and(tilee_boards::commands()).and(tilee_mail::commands(net))
+    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands()).and(tilee_boards::commands()).and(tilee_gallery::commands()).and(tilee_mail::commands(net))
 }
 
 /// What the areas have in an account's archive.

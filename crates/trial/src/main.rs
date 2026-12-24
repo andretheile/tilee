@@ -151,6 +151,9 @@ async fn start(State(trial): State<Arc<Trial>>, Json(NewHub { env, settings }): 
     let log = Lines::default();
     let hub = Hub::start(&env.into_iter().collect(), settings.into_parts(trial.clock.clone(), &log)).await;
     let hub = hub.map_err(|error| Refused(StatusCode::UNPROCESSABLE_ENTITY, error.to_string()))?;
+    // What a hub does by itself at its start, such as reading the gallery that comes with it, pages hear of once it is
+    // done. So it is done before anybody connects, however busy the machine is.
+    hub.kit().work.settled().await;
     let id = trial.made.fetch_add(1, Ordering::Relaxed) + 1;
     trial.hubs().insert(id, Running { hub: Arc::new(hub), log });
     Ok(Json(json!({ "id": id.to_string() })))

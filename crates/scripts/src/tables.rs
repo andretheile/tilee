@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension as _, Params, Row, params};
 use tilee_kit::{Everyone, Time};
-use tilee_rules::hash::sha256;
+use tilee_rules::hash::{Sha256, sha256};
 use tilee_views::View;
 
 use crate::address::ScriptPath;
+use crate::admin::Blocked;
 use crate::bounds::{Amount, Stock, Whose};
 use crate::failed::Reason;
 
@@ -44,6 +45,10 @@ pub struct Fetcher {
 impl<'a> Tables<'a> {
     pub fn of(everyone: &'a Everyone<'_>) -> Self {
         Self { db: everyone.db(), now: everyone.now() }
+    }
+
+    pub fn now(&self) -> Time {
+        self.now
     }
 
     // The names
@@ -198,11 +203,11 @@ impl<'a> Tables<'a> {
 
     /// Takes down a script, and every other one that has its bytes. They are what is stored of it, or else `known`. What
     /// comes back are the bytes' hash and the others.
-    pub fn block(&self, script: &str, known: Option<&str>) -> Result<(Option<String>, Vec<String>)> {
-        let had: Option<String> = self.one("SELECT sha256 FROM tile_library_files WHERE path = ? AND sha256 <> ''", [script], |row| row.get(0))?;
-        let sha256 = had.or_else(|| known.map(str::to_owned));
+    pub fn block(&self, script: &str, known: Option<&Sha256>) -> Result<(Option<Sha256>, Vec<String>)> {
+        let had = self.one("SELECT sha256 FROM tile_library_files WHERE path = ?", [script], |row| hash(row, 0))?.flatten();
+        let sha256 = had.or_else(|| known.cloned());
         self.put_blocked(script, sha256.as_deref().unwrap_or_default())?;
-        let others = self.all("SELECT path FROM tile_library_files WHERE sha256 = ? AND sha256 <> '' AND state = 'kept' ORDER BY path", [&sha256], |row| row.get(0))?;
+        let others = self.all("SELECT path FROM tile_library_files WHERE sha256 = ? AND sha256 <> '' AND state = 'kept' ORDER BY path", [sha256.as_deref()], |row| row.get(0))?;
         for other in &others {
             let other: &String = other;
             self.put_blocked(other, sha256.as_deref().unwrap_or_default())?;
@@ -229,8 +234,11 @@ impl<'a> Tables<'a> {
         self.all(sql, params![script, sha256], |row| row.get(0))
     }
 
-    pub fn blocked(&self) -> Result<Vec<String>> {
-        self.all("SELECT path FROM tile_library_files WHERE state = 'blocked' ORDER BY path", [], |row| row.get(0))
+    /// All that are down, with the hash of their bytes if it is known, and since when.
+    pub fn blocked(&self) -> Result<Vec<Blocked>> {
+        self.all("SELECT path, sha256, at FROM tile_library_files WHERE state = 'blocked' ORDER BY path", [], |row| {
+            Ok(Blocked { path: row.get(0)?, sha256: hash(row, 1)?, since: Time(row.get(2)?) })
+        })
     }
 
     // What is counted
@@ -301,6 +309,11 @@ impl<'a> Tables<'a> {
 
 fn amount(row: &Row<'_>, at: usize) -> Result<Amount> {
     Ok(Amount { scripts: row.get(at)?, bytes: row.get(at + 1)? })
+}
+
+/// The hash of a script's bytes; there is none as long as nobody knows them.
+fn hash(row: &Row<'_>, at: usize) -> Result<Option<Sha256>> {
+    Ok(Sha256::try_from(row.get::<_, String>(at)?).ok())
 }
 
 /// A day in UTC, `2026-12-24`.

@@ -1,0 +1,560 @@
+//! What is stored of the galleries, as one question about all accounts sees it.
+//!
+//! `gallery_ideas` and `gallery_projects` have what is listed, `gallery_refusals` and `gallery_project_refusals` what was
+//! not taken, with what is wrong with it. Something can be in both: a version that is listed, and a newer one that was
+//! not taken. What an administrator hid is in `gallery_marks` and `gallery_project_marks`, which no gallery changes.
+
+use std::collections::HashMap;
+use std::fmt;
+
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
+use rusqlite::{Connection, OptionalExtension as _, Params, Row, ToSql, params};
+use serde_json::to_string;
+use tilee_check::Problem;
+use tilee_check::gallery::{About, Card, Idea, Listed, Project, RULES};
+use tilee_kit::{Answer, Everyone, Time};
+use tilee_rules::taken::File;
+use tilee_rules::text;
+
+use super::Followed;
+use crate::ids::GalleryId;
+use crate::json;
+
+type Result<T> = rusqlite::Result<T>;
+
+pub struct Kept<'a> {
+    db: &'a Connection,
+    now: Time,
+}
+
+/// A gallery as it comes with the product, or as it is at its address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub gallery: GalleryId,
+    pub source: Source,
+}
+
+/// Of two that have the same version of something, the first is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Source {
+    Build,
+    Fetch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Idea,
+    Project,
+}
+
+/// Something of a gallery that is as it should be.
+pub enum Sound {
+    Idea(Box<Idea>),
+    Project(Box<Project>),
+}
+
+/// What there is of something already, when its gallery is read again.
+#[derive(Default)]
+pub struct Before {
+    pub listed: Option<Version>,
+    /// The digests that these rules judged: of the version that is listed, and of the one that was not taken.
+    judged: Vec<String>,
+}
+
+pub struct Version {
+    pub version: u32,
+    pub digest: String,
+    pub bytes: usize,
+}
+
+/// Something that was not taken.
+pub struct Refused<'a> {
+    pub name: &'a str,
+    /// 0 when nobody can tell.
+    pub version: u32,
+    /// So that the same is not judged again; empty when it is.
+    pub digest: &'a str,
+    pub title: &'a str,
+    pub problems: &'a [Problem],
+}
+
+/// An idea that is listed.
+pub struct ListedIdea {
+    pub gallery: GalleryId,
+    pub name: String,
+    pub source: Source,
+    pub version: u32,
+    pub card: Card,
+    pub has_script: bool,
+    /// Whom its script asks.
+    pub contacts: Vec<String>,
+    pub project: Option<String>,
+    pub taken: u32,
+    /// An administrator hid it, or its gallery.
+    pub hidden: bool,
+    pub left_out: Option<LeftOut>,
+}
+
+/// Why nobody is shown an idea that names a project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftOut {
+    Hidden,
+    Failed,
+    Missing,
+}
+
+/// A project that is listed.
+pub struct ListedProject {
+    pub gallery: GalleryId,
+    pub name: String,
+    pub source: Source,
+    pub version: u32,
+    pub about: About,
+    pub hidden: bool,
+    /// The ideas that name it.
+    pub ideas: Vec<String>,
+}
+
+/// Something that was not taken, for an administrator.
+pub struct NotTaken {
+    pub kind: Kind,
+    pub gallery: GalleryId,
+    pub name: String,
+    pub source: Source,
+    pub version: u32,
+    pub title: String,
+    pub faults: Vec<Fault>,
+    pub at: String,
+    pub hidden: bool,
+    /// Another version of it stays listed.
+    pub beside_listed: bool,
+}
+
+/// What an administrator is told of a problem.
+#[derive(serde::Deserialize)]
+pub struct Fault {
+    pub file: String,
+    pub line: Option<u32>,
+    pub message: String,
+}
+
+/// How it goes with a gallery that is followed.
+pub struct State {
+    pub hidden: bool,
+    pub listed: u32,
+    pub failed: u32,
+    /// None when it has no address.
+    pub asked: Option<Asked>,
+}
+
+/// How it went when a gallery was asked for what it has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Went {
+    Well,
+    /// This was missing.
+    Partly(String),
+    /// This is why it gave nothing.
+    Not(String),
+}
+
+/// The same, as it is told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub at: Option<String>,
+    pub answered: Option<String>,
+    pub failed: Option<String>,
+    /// Why it failed, or what was missing in its answer.
+    pub why: Option<String>,
+    /// When an administrator wanted it asked.
+    pub wanted: Option<String>,
+}
+
+impl Source {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Build => "build",
+            Self::Fetch => "fetch",
+        }
+    }
+}
+
+impl Kind {
+    /// The id of something of a gallery, as [`crate::Id`] reads it.
+    pub fn id(self, gallery: &GalleryId, name: &str) -> String {
+        match self {
+            Self::Idea => format!("gi_{gallery}_{name}"),
+            Self::Project => format!("gj_{gallery}_{name}"),
+        }
+    }
+
+    const fn listed(self) -> &'static str {
+        match self {
+            Self::Idea => "gallery_ideas",
+            Self::Project => "gallery_projects",
+        }
+    }
+
+    const fn refused(self) -> &'static str {
+        match self {
+            Self::Idea => "gallery_refusals",
+            Self::Project => "gallery_project_refusals",
+        }
+    }
+}
+
+impl NotTaken {
+    pub fn id(&self) -> String {
+        self.kind.id(&self.gallery, &self.name)
+    }
+}
+
+impl Sound {
+    fn kind(&self) -> Kind {
+        match self {
+            Self::Idea(_) => Kind::Idea,
+            Self::Project(_) => Kind::Project,
+        }
+    }
+}
+
+impl Before {
+    /// Whether these rules judged this very state of it.
+    pub fn is_judged(&self, digest: &str) -> bool {
+        self.judged.iter().any(|judged| judged == digest)
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.listed.as_ref().map_or(0, |listed| listed.bytes)
+    }
+}
+
+impl<'a> Kept<'a> {
+    pub fn of(everyone: &'a Everyone<'_>) -> Self {
+        Self { db: everyone.db(), now: everyone.now() }
+    }
+
+    // What a gallery has
+
+    /// What there is of a gallery already, by name.
+    pub fn before(&self, kind: Kind, place: &Place) -> Result<HashMap<String, Before>> {
+        let sql = format!(
+            "SELECT name, digest, judged_by = ?3, version, bytes FROM {} WHERE gallery = ?1 AND source = ?2
+             UNION ALL SELECT name, digest, judged_by = ?3, NULL, NULL FROM {} WHERE gallery = ?1 AND source = ?2",
+            kind.listed(),
+            kind.refused()
+        );
+        let mut all = HashMap::<String, Before>::new();
+        let rows = self.all(&sql, params![place.gallery.as_str(), place.source.as_str(), RULES], |row| {
+            let listed = row.get::<_, Option<u32>>(3)?.map(|version| Ok::<_, rusqlite::Error>((version, row.get::<_, u32>(4)?))).transpose()?;
+            Ok((row.get(0)?, row.get::<_, String>(1)?, row.get(2)?, listed))
+        })?;
+        for (name, digest, is_judged, listed) in rows {
+            let before = all.entry(name).or_default();
+            if is_judged {
+                before.judged.push(digest.clone());
+            }
+            if let Some((version, bytes)) = listed {
+                before.listed = Some(Version { version, digest, bytes: bytes as usize });
+            }
+        }
+        Ok(all)
+    }
+
+    /// Lists something in the place of what was listed of it.
+    pub fn list(&self, place: &Place, listed: &Listed, sound: &Sound) -> Answer<()> {
+        let (digest, at) = (listed.digest().to_string(), self.now.to_string());
+        let Place { gallery, source } = place;
+        match sound {
+            Sound::Idea(idea) => {
+                let copy = &idea.copy;
+                let files: Vec<_> = std::iter::once(File { path: Card::FILE.into(), content: idea.card_text.clone() }).chain(copy.files.iter().cloned()).collect();
+                let values = params![
+                    gallery.as_str(),
+                    listed.name,
+                    source.as_str(),
+                    listed.version,
+                    digest,
+                    RULES,
+                    to_string(listed)?,
+                    to_string(&idea.card)?,
+                    to_string(&files)?,
+                    copy.has_script(),
+                    to_string(&copy.contacts)?,
+                    to_string(&copy.wants_secrets)?,
+                    idea.project(),
+                    copy.size() as i64,
+                    listed.size() as i64,
+                    at
+                ];
+                self.change(
+                    "INSERT OR REPLACE INTO gallery_ideas
+                       (gallery, name, source, version, digest, judged_by, entry, card, files, has_script, contacts, wants_secrets, project, size, bytes, judged_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    values,
+                )?;
+            }
+            Sound::Project(project) => {
+                let (main, lock) = (project.packages.main(), project.packages.lock());
+                let values = params![
+                    gallery.as_str(),
+                    listed.name,
+                    source.as_str(),
+                    listed.version,
+                    digest,
+                    RULES,
+                    to_string(listed)?,
+                    to_string(&project.about)?,
+                    &*main.name,
+                    &**lock,
+                    lock.sha256().to_string(),
+                    project.about_text,
+                    listed.size() as i64,
+                    at
+                ];
+                self.change(
+                    "INSERT OR REPLACE INTO gallery_projects
+                       (gallery, name, source, version, digest, judged_by, entry, card, package, lock, lock_sha256, project_json, bytes, judged_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    values,
+                )?;
+            }
+        }
+        let sql = format!("DELETE FROM {} WHERE gallery = ? AND name = ? AND source = ?", sound.kind().refused());
+        self.change(&sql, params![gallery.as_str(), listed.name, source.as_str()])?;
+        Ok(())
+    }
+
+    /// Keeps what was wrong with something that was not taken.
+    pub fn refuse(&self, kind: Kind, place: &Place, refused: &Refused<'_>) -> Answer<()> {
+        let title = match kind {
+            Kind::Idea => Some(text::first_units(refused.title, 200)),
+            Kind::Project => None,
+        };
+        let sql = format!(
+            "INSERT OR REPLACE INTO {} (gallery, name, source, version, digest, judged_by, problems, judged_at{}) VALUES (?, ?, ?, ?, ?, ?, ?, ?{})",
+            kind.refused(),
+            if title.is_some() { ", title" } else { "" },
+            if title.is_some() { ", ?" } else { "" }
+        );
+        let Refused { name, version, digest, problems, .. } = refused;
+        let (gallery, source, problems, at) = (place.gallery.as_str(), place.source.as_str(), to_string(problems)?, self.now.to_string());
+        let mut values: Vec<&dyn ToSql> = vec![&gallery, name, &source, version, digest, &RULES, &problems, &at];
+        values.extend(title.as_ref().map(|title| title as &dyn ToSql));
+        self.change(&sql, &values[..])?;
+        Ok(())
+    }
+
+    /// Takes something off the list.
+    pub fn unlist(&self, kind: Kind, place: &Place, name: &str) -> Result<()> {
+        let sql = format!("DELETE FROM {} WHERE gallery = ? AND name = ? AND source = ?", kind.listed());
+        self.change(&sql, params![place.gallery.as_str(), name, place.source.as_str()]).map(drop)
+    }
+
+    /// Forgets all that a gallery has no more, which is all but `names`. Whether any of it was listed.
+    pub fn keep_only(&self, kind: Kind, place: &Place, names: &[String]) -> Answer<bool> {
+        let names = to_string(names)?;
+        let mut gone = [kind.refused(), kind.listed()].into_iter().map(|table| {
+            let sql = format!("DELETE FROM {table} WHERE gallery = ? AND source = ? AND name NOT IN (SELECT value FROM json_each(?))");
+            self.change(&sql, params![place.gallery.as_str(), place.source.as_str(), names])
+        });
+        let (_, listed) = (gone.next().transpose()?, gone.next().transpose()?);
+        Ok(listed > Some(0))
+    }
+
+    /// What is wrong with an idea because of the project that it names: its gallery has none, or none that is as it should
+    /// be.
+    pub fn lacks_project(&self, place: &Place, sound: &Sound) -> Result<Option<Problem>> {
+        let Sound::Idea(idea) = sound else { return Ok(None) };
+        let sql = "SELECT MAX(listed) FROM (SELECT 1 AS listed FROM gallery_projects WHERE gallery = ?1 AND name = ?2
+                   UNION ALL SELECT 0 FROM gallery_project_refusals WHERE gallery = ?1 AND name = ?2)";
+        let is_listed = self.db.prepare_cached(sql)?.query_row(params![place.gallery.as_str(), idea.project()], |row| row.get(0))?;
+        Ok(idea.without_project(|_| is_listed))
+    }
+
+    // The galleries
+
+    /// Forgets the galleries that are not followed any more, and what came from an address that a gallery has no more.
+    pub fn follow(&self, followed: &[Followed]) -> Answer<()> {
+        let ids = ids(followed)?;
+        let addresses: Vec<_> = followed.iter().filter_map(|one| Some([one.id.as_str(), one.address.as_deref()?])).collect();
+        let addresses = to_string(&addresses)?;
+        self.change("DELETE FROM gallery_sources WHERE (gallery, url) NOT IN (SELECT value ->> 0, value ->> 1 FROM json_each(?))", [&addresses])?;
+        for table in [Kind::Idea, Kind::Project].iter().flat_map(|kind| [kind.listed(), kind.refused()]) {
+            let sql =
+                format!("DELETE FROM {table} WHERE gallery NOT IN (SELECT value FROM json_each(?)) OR (source = 'fetch' AND gallery NOT IN (SELECT gallery FROM gallery_sources))");
+            self.change(&sql, [&ids])?;
+        }
+        self.change("INSERT OR IGNORE INTO gallery_sources (gallery, url) SELECT value ->> 0, value ->> 1 FROM json_each(?)", [&addresses])?;
+        Ok(())
+    }
+
+    /// A gallery is asked for what it has.
+    pub fn asks(&self, gallery: &GalleryId) -> Result<()> {
+        self.change("UPDATE gallery_sources SET asked_at = ? WHERE gallery = ?", [&self.now.to_string(), gallery.as_str()]).map(drop)
+    }
+
+    /// How that went.
+    pub fn went(&self, gallery: &GalleryId, went: &Went) -> Result<()> {
+        let why = match went {
+            Went::Well => None,
+            Went::Partly(why) | Went::Not(why) => Some(why),
+        };
+        let sql =
+            "UPDATE gallery_sources SET answered_at = CASE WHEN ?4 THEN ?2 ELSE answered_at END, failed_at = CASE WHEN ?3 IS NOT NULL THEN ?2 END, failure = ?3 WHERE gallery = ?1";
+        self.change(sql, params![gallery.as_str(), self.now.to_string(), why, !matches!(went, Went::Not(_))]).map(drop)
+    }
+
+    /// An administrator wants all of them asked. How many have an address.
+    pub fn want(&self) -> Result<usize> {
+        self.change("UPDATE gallery_sources SET requested_at = ?", [self.now.to_string()])
+    }
+
+    /// Whether an administrator wants them asked and they were not since.
+    pub fn is_wanted(&self) -> Result<bool> {
+        self.db.prepare_cached("SELECT 1 FROM gallery_sources WHERE requested_at > COALESCE(asked_at, '')")?.exists([])
+    }
+
+    // For an administrator
+
+    /// Whether the hub has something at all, listed or not.
+    pub fn has(&self, kind: Kind, gallery: &GalleryId, name: &str) -> Result<bool> {
+        let sql = format!("SELECT 1 FROM {} WHERE gallery = ?1 AND name = ?2 UNION ALL SELECT 1 FROM {} WHERE gallery = ?1 AND name = ?2", kind.listed(), kind.refused());
+        self.db.prepare_cached(&sql)?.exists([gallery.as_str(), name])
+    }
+
+    pub fn state(&self, gallery: &GalleryId) -> Result<State> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM gallery_marks WHERE gallery = ?1 AND name = '' AND hidden_at IS NOT NULL),
+                     (SELECT COUNT(DISTINCT name) FROM gallery_ideas WHERE gallery = ?1), (SELECT COUNT(*) FROM gallery_refusals WHERE gallery = ?1)";
+        let (hidden, listed, failed) = self.db.prepare_cached(sql)?.query_row([gallery.as_str()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        let sql = "SELECT asked_at, answered_at, failed_at, failure, requested_at FROM gallery_sources WHERE gallery = ?";
+        let asked = self
+            .db
+            .prepare_cached(sql)?
+            .query_row([gallery.as_str()], |row| Ok(Asked { at: row.get(0)?, answered: row.get(1)?, failed: row.get(2)?, why: row.get(3)?, wanted: row.get(4)? }));
+        Ok(State { hidden, listed, failed, asked: asked.optional()? })
+    }
+
+    /// All ideas that are listed, from both places, those that nobody is shown as well.
+    pub fn ideas(&self, followed: &[Followed]) -> Answer<Vec<ListedIdea>> {
+        let sql = "SELECT i.gallery, i.name, i.source, i.version, i.card, i.has_script, i.contacts, i.project, COALESCE(mark.taken, 0),
+                     mark.hidden_at IS NOT NULL OR of_all.hidden_at IS NOT NULL,
+                     CASE WHEN i.project IS NULL THEN NULL
+                       WHEN EXISTS (SELECT 1 FROM gallery_project_marks p WHERE p.gallery = i.gallery AND p.name = i.project) THEN 'hidden'
+                       WHEN EXISTS (SELECT 1 FROM gallery_projects p WHERE p.gallery = i.gallery AND p.name = i.project) THEN NULL
+                       WHEN EXISTS (SELECT 1 FROM gallery_project_refusals p WHERE p.gallery = i.gallery AND p.name = i.project) THEN 'failed'
+                       ELSE 'missing' END
+                   FROM json_each(?) followed JOIN gallery_ideas i ON i.gallery = followed.value
+                   LEFT JOIN gallery_marks mark ON mark.gallery = i.gallery AND mark.name = i.name
+                   LEFT JOIN gallery_marks of_all ON of_all.gallery = i.gallery AND of_all.name = ''
+                   ORDER BY followed.key, i.name, i.source";
+        let ideas = self.all(sql, [ids(followed)?], |row| {
+            Ok(ListedIdea {
+                gallery: row.get(0)?,
+                name: row.get(1)?,
+                source: row.get(2)?,
+                version: row.get(3)?,
+                card: json(row, 4)?,
+                has_script: row.get(5)?,
+                contacts: json(row, 6)?,
+                project: row.get(7)?,
+                taken: row.get(8)?,
+                hidden: row.get(9)?,
+                left_out: row.get(10)?,
+            })
+        })?;
+        Ok(ideas)
+    }
+
+    /// All projects that are listed, from both places.
+    pub fn projects(&self, followed: &[Followed]) -> Answer<Vec<ListedProject>> {
+        let sql = "SELECT p.gallery, p.name, p.source, p.version, p.card,
+                     EXISTS (SELECT 1 FROM gallery_project_marks m WHERE m.gallery = p.gallery AND m.name = p.name)
+                       OR EXISTS (SELECT 1 FROM gallery_marks m WHERE m.gallery = p.gallery AND m.name = '' AND m.hidden_at IS NOT NULL),
+                     (SELECT json_group_array(name) FROM (SELECT DISTINCT name FROM gallery_ideas i WHERE i.gallery = p.gallery AND i.project = p.name ORDER BY name))
+                   FROM json_each(?) followed JOIN gallery_projects p ON p.gallery = followed.value ORDER BY followed.key, p.name, p.source";
+        let projects = self.all(sql, [ids(followed)?], |row| {
+            Ok(ListedProject {
+                gallery: row.get(0)?,
+                name: row.get(1)?,
+                source: row.get(2)?,
+                version: row.get(3)?,
+                about: json(row, 4)?,
+                hidden: row.get(5)?,
+                ideas: json(row, 6)?,
+            })
+        })?;
+        Ok(projects)
+    }
+
+    /// All that was not taken.
+    pub fn not_taken(&self, kind: Kind, followed: &[Followed]) -> Answer<Vec<NotTaken>> {
+        let (title, marks) = match kind {
+            Kind::Idea => ("title", "gallery_marks"),
+            Kind::Project => ("name", "gallery_project_marks"),
+        };
+        let sql = format!(
+            "SELECT r.gallery, r.name, r.source, r.version, r.{title}, r.problems, r.judged_at,
+               EXISTS (SELECT 1 FROM {marks} m WHERE m.gallery = r.gallery AND m.name = r.name AND m.hidden_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM gallery_marks m WHERE m.gallery = r.gallery AND m.name = '' AND m.hidden_at IS NOT NULL),
+               EXISTS (SELECT 1 FROM {} l WHERE l.gallery = r.gallery AND l.name = r.name AND l.source = r.source)
+             FROM json_each(?) followed JOIN {} r ON r.gallery = followed.value ORDER BY followed.key, r.name, r.source",
+            kind.listed(),
+            kind.refused()
+        );
+        let refused = self.all(&sql, [ids(followed)?], |row| {
+            Ok(NotTaken {
+                kind,
+                gallery: row.get(0)?,
+                name: row.get(1)?,
+                source: row.get(2)?,
+                version: row.get(3)?,
+                title: row.get(4)?,
+                faults: json(row, 5)?,
+                at: row.get(6)?,
+                hidden: row.get(7)?,
+                beside_listed: row.get(8)?,
+            })
+        })?;
+        Ok(refused)
+    }
+
+    fn all<T>(&self, sql: &str, values: impl Params, read: impl FnMut(&Row<'_>) -> Result<T>) -> Result<Vec<T>> {
+        self.db.prepare_cached(sql)?.query_map(values, read)?.collect()
+    }
+
+    fn change(&self, sql: &str, values: impl Params) -> Result<usize> {
+        self.db.prepare_cached(sql)?.execute(values)
+    }
+}
+
+/// Their ids, in their order.
+fn ids(followed: &[Followed]) -> serde_json::Result<String> {
+    to_string(&followed.iter().map(|one| one.id.as_str()).collect::<Vec<_>>())
+}
+
+impl FromSql for Source {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "build" => Ok(Self::Build),
+            "fetch" => Ok(Self::Fetch),
+            _ => Err(FromSqlError::InvalidType),
+        }
+    }
+}
+
+impl fmt::Display for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromSql for LeftOut {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "hidden" => Ok(Self::Hidden),
+            "failed" => Ok(Self::Failed),
+            "missing" => Ok(Self::Missing),
+            _ => Err(FromSqlError::InvalidType),
+        }
+    }
+}

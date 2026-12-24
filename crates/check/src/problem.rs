@@ -1,5 +1,7 @@
 //! One thing that is wrong with a file, or that would be better.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::text;
@@ -61,6 +63,7 @@ pub enum Reason {
     // What a gallery says of an idea or a project, and what stands beside the tile there.
     Name,
     Index,
+    Version,
     Hash,
     IdeaJson,
     Licence,
@@ -76,6 +79,13 @@ pub enum Reason {
     // What would be better.
     CoverField,
     CoverSize,
+}
+
+/// As a program reads it.
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.serialize(f)
+    }
 }
 
 impl Problem {

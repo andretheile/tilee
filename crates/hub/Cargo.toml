@@ -19,6 +19,7 @@ tilee-channels.workspace = true
 tilee-disk.workspace = true
 tilee-entry.workspace = true
 tilee-events.workspace = true
+tilee-gallery.workspace = true
 tilee-kit.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true

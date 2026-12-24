@@ -1940,15 +1940,23 @@ dependencies = [
 name = "tilee-gallery"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "indexmap",
  "jiff",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "tilee-check",
+ "tilee-disk",
  "tilee-document",
+ "tilee-kit",
+ "tilee-net",
  "tilee-rules",
+ "tilee-scripts",
+ "tilee-stand-ins",
+ "tokio",
 ]
 
 [[package]]
@@ -1980,6 +1988,7 @@ dependencies = [
  "tilee-disk",
  "tilee-entry",
  "tilee-events",
+ "tilee-gallery",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",

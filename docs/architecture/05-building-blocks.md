@@ -99,7 +99,7 @@ flowchart TB
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the program that checks a gallery's folder (`pnpm gallery:check`) |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, what the galleries elsewhere have, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
@@ -120,6 +120,18 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `find`: the script at a path | That one which is being fetched is waited for. Nothing is ever fetched because of a request, as anybody can make one |
 | `block`, `unblock`, `report`: for an administrator | That the same bytes are blocked under every path, also one that is fetched later |
 | `Unread`: news that nobody ever said what a board names | The round every hour, in which what nobody names any more goes |
+
+### Gallery
+
+**Begun.** `crates/gallery` has what tiles are made from. One gallery comes with the product, in the folder `gallery/`; an operator may name others by their addresses.
+
+| Offers | Hides |
+|---|---|
+| `starters`: what comes with the product, for the library and the assistant | Their files, and that one with a fault is left out |
+| Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
+| `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
+| `forget`: an account is deleted, in the change that deletes it | What still named it |
+| `commands`: `library`, `mirror` and `galleries` for an operator | That what strangers wrote does nothing to a terminal |
 
 ### Apps
 
