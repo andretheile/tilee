@@ -1,7 +1,7 @@
 // A stand-in for the docker command, for tools/deploy/test: it keeps images, tags, containers and
 // volumes in docker-state.json beside it and notes every call in docker-calls.jsonl. It knows only
 // what the deployer and the test repository's stand-in scripts ask:
-//   image inspect, container inspect, volume inspect, tag, image rm, build, exec … admin.js busy,
+//   image inspect, container inspect, volume inspect, tag, image rm, build, exec … tilee-hub admin busy,
 //   run --rm … (the deployer's reads of the database, the schema and the provisioner's state),
 //   compose up (what scripts/up does: the hub and the provisioner start from their :latest images,
 //   the hub migrates the database to its schema, and does not get healthy on one it cannot read).
@@ -9,7 +9,7 @@
 // stateVersion, healthy, revision) and build-fails (the kinds that fail after their build stage, or
 // all when empty). A build
 // notes the modes of the context's files. docker-state.json's failRead names a read that fails
-// ("db", "schema", "prov"); failReadAfterUp sets it at the next compose up.
+// ("db", "prov"); failReadAfterUp sets it at the next compose up.
 //
 // A build is the classic builder's: it prints "Step i/n : …" and " ---> <id>" lines and keeps an
 // untagged image of every step (step: true), their ids made from the kind and the step's input, so
@@ -142,6 +142,7 @@ if (cmd === 'image' && sub === 'inspect') {
 } else if (cmd === 'exec') {
   if (args.includes('busy')) {
     if (!container(args[1])) fail(`Error: No such container: ${args[1]}`);
+    if (args[2] !== (state.hubProgram ?? 'tilee-hub')) fail(`OCI runtime exec failed: exec: "${args[2]}": executable file not found in $PATH`, 127);
     if (state.busy) out(state.busy);
     process.exit(state.busyCode ?? 0);
   }
@@ -163,18 +164,16 @@ if (cmd === 'image' && sub === 'inspect') {
   if (!id) fail(`Unable to find image '${image}' locally`);
   if (!/^board-/.test(options['--name'] ?? '')) fail('a container of the deployer without a board- name');
   const none = (v) => v === null || v === undefined;
-  if (rest.includes('PRAGMA user_version')) {
+  if (rest === 'tilee-hub data-versions') {
     if (state.failRead === 'db') fail('Error: disk I/O error (stand-in)');
-    out(none(state.db) ? 'none' : String(state.db));
-  } else if (rest.includes('SCHEMA_VERSION')) {
-    if (state.failRead === 'schema') fail('Error: no space left on device (stand-in)');
-    const s = state.images[id];
-    if (s?.schema !== undefined) out(`${s.schema} ${s.lowest ?? 1}`);
+    const { schema, lowest } = state.images[id] ?? {};
+    if (schema === undefined) fail('exec: "tilee-hub": executable file not found in $PATH', 127);
+    out(`${none(state.db) || !options['--volume'] ? 'none' : state.db} ${schema} ${lowest ?? 1}`);
   } else if (options['--entrypoint'] === 'cat') {
     out(JSON.stringify({ version: state.provState }));
   } else if (rest.includes('state.json')) {
     if (state.failRead === 'prov') fail('Error (stand-in)');
-    out(none(state.provState) ? 'none' : String(state.provState));
+    out(none(state.provState) ? 'none' : JSON.stringify({ version: state.provState }));
   }
 } else if (cmd === 'compose' && sub === 'up') {
   const hubId = state.tags['board-hub:latest'];

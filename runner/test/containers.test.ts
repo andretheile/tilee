@@ -4529,11 +4529,10 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       const stub = fs.mkdtempSync(path.join(os.tmpdir(), 'board-acc-stub-'));
       const out = fs.mkdtempSync(path.join(os.tmpdir(), 'board-acc-backup-'));
       try {
-        fs.mkdirSync(path.join(stub, 'hub', 'dist'), { recursive: true });
-        fs.writeFileSync(path.join(stub, 'hub', 'dist', 'admin.js'), "if (process.argv[2] !== 'workspace-token') { console.log('ok'); process.exit(0); }\nfetch('http://127.0.0.1:4400/mock/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: process.argv[3] }) }).then((r) => r.json()).then((j) => console.log('token: ' + j.token));\n");
+        fs.writeFileSync(path.join(stub, 'tilee-hub'), "#!/usr/bin/env node\nif (process.argv[3] !== 'workspace-token') { console.log('ok'); process.exit(0); }\nfetch('http://127.0.0.1:4400/mock/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: process.argv[4] }) }).then((r) => r.json()).then((j) => console.log('token: ' + j.token));\n", { mode: 0o755 });
         const stubHub = `${P}-stubhub7`;
         made.containers.add(stubHub);
-        must(['run', '-d', '--name', stubHub, '-v', `${path.join(RUNNER_DIR, 'test')}:/mock:ro`, '-v', `${path.join(RUNNER_DIR, 'src')}:/src:ro`, '-v', `${path.join(RUNNER_DIR, '..', 'rules')}:/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub', '-e', 'HOST=0.0.0.0', '--entrypoint', 'node', NEW, '/mock/mock-hub-cli.ts']);
+        must(['run', '-d', '--name', stubHub, '-v', `${path.join(RUNNER_DIR, 'test')}:/mock:ro`, '-v', `${path.join(RUNNER_DIR, 'src')}:/src:ro`, '-v', `${path.join(RUNNER_DIR, '..', 'rules')}:/rules:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`, '-e', 'HOST=0.0.0.0', '--entrypoint', 'node', NEW, '/mock/mock-hub-cli.ts']);
         // Only this test's workspace is backed up, and no hub volume (none of this name exists).
         const env: NodeJS.ProcessEnv = { ...process.env, BOARD_HUB_CONTAINER: stubHub, BOARD_HUB_VOLUME: `${P}-no-hub-volume`, BOARD_WORKSPACE_IMAGE: NEW, BOARD_BACKUP_IMAGE: NEW, BOARD_WS_ALLOWANCE: '100m', BOARD_REMOVED_DIR: path.join(out, 'removed') };
         const script = (name: string, ...args: string[]) => runScript(name, args, env, [names.container, `board-prep-${handle}`]);
@@ -4771,11 +4770,10 @@ truncate coach.seen;
       const stub = fs.mkdtempSync(path.join(os.tmpdir(), 'board-acc-dump-stub-'));
       const out = fs.mkdtempSync(path.join(os.tmpdir(), 'board-acc-dump-out-'));
       try {
-        fs.mkdirSync(path.join(stub, 'hub', 'dist'), { recursive: true });
-        fs.writeFileSync(path.join(stub, 'hub', 'dist', 'admin.js'), "if (process.argv[2] !== 'workspace-token') { console.log('ok'); process.exit(0); }\nfetch('http://127.0.0.1:4400/mock/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: process.argv[3] }) }).then((r) => r.json()).then((j) => console.log('token: ' + j.token));\n");
+        fs.writeFileSync(path.join(stub, 'tilee-hub'), "#!/usr/bin/env node\nif (process.argv[3] !== 'workspace-token') { console.log('ok'); process.exit(0); }\nfetch('http://127.0.0.1:4400/mock/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: process.argv[4] }) }).then((r) => r.json()).then((j) => console.log('token: ' + j.token));\n", { mode: 0o755 });
         const stubHub = `${P}-dump-stubhub`;
         made.containers.add(stubHub);
-        must(['run', '-d', '--name', stubHub, '-v', `${path.join(RUNNER_DIR, 'test')}:/mock:ro`, '-v', `${path.join(RUNNER_DIR, 'src')}:/src:ro`, '-v', `${path.join(RUNNER_DIR, '..', 'rules')}:/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub', '-e', 'HOST=0.0.0.0', '--entrypoint', 'node', NEW, '/mock/mock-hub-cli.ts']);
+        must(['run', '-d', '--name', stubHub, '-v', `${path.join(RUNNER_DIR, 'test')}:/mock:ro`, '-v', `${path.join(RUNNER_DIR, 'src')}:/src:ro`, '-v', `${path.join(RUNNER_DIR, '..', 'rules')}:/rules:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`, '-e', 'HOST=0.0.0.0', '--entrypoint', 'node', NEW, '/mock/mock-hub-cli.ts']);
         const env = { ...process.env, BOARD_HUB_CONTAINER: stubHub, BOARD_HUB_VOLUME: `${P}-no-hub-volume`, BOARD_WORKSPACE_IMAGE: NEW, BOARD_BACKUP_IMAGE: NEW, BOARD_REMOVED_DIR: path.join(out, 'removed') };
         const script = (name: string, ...args: string[]) => runScript(name, args, env, all.flatMap((n) => [n.container, `board-prep-${n.handle}`]));
         for (const n of all) {

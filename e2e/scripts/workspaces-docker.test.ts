@@ -216,10 +216,10 @@ describe.skipIf(!ON)('a workspace recreated and workspaces updated on a real Doc
 
     // The stand-in hub, with its stand-in admin CLI where the scripts look for the hub's.
     const stub = tmpDir('bp-up-stub-');
-    fs.mkdirSync(path.join(stub, 'hub', 'dist'), { recursive: true });
     fs.writeFileSync(
-      path.join(stub, 'hub', 'dist', 'admin.js'),
-      `const [command, ...args] = process.argv.slice(2);
+      path.join(stub, 'tilee-hub'),
+      `#!/usr/bin/env node
+const [command, ...args] = process.argv.slice(3);
 const base = 'http://127.0.0.1:4499/control';
 (async () => {
   if (command === 'workspace-token') {
@@ -249,6 +249,7 @@ const base = 'http://127.0.0.1:4499/control';
   }
 })().catch((error) => { console.error(String(error)); process.exitCode = 1; });
 `,
+      { mode: 0o755 },
     );
     made.networks.add(HUB_NET);
     must(['network', 'create', HUB_NET]);
@@ -256,7 +257,7 @@ const base = 'http://127.0.0.1:4499/control';
     must([
       // As this test's own user, which can read the checkout and the stand-in's folder (mode 0700).
       'run', '-d', '--name', HUB, '--network', HUB_NET, '--user', `${process.getuid!()}:${process.getgid!()}`, '-p', '127.0.0.1::4499',
-      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
+      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`,
       '--entrypoint', 'node', IMAGE, '/work/e2e/scripts/support/stand-in-workspace-hub.ts',
     ]);
     const port = must(['port', HUB, '4499']).trim().split('\n')[0]!.split(':').pop();

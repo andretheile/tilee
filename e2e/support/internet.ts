@@ -1,25 +1,22 @@
 // An internet of the test's own, for Tilee servers that talk to each other: each server has a name
 // (`anna.test`, its tiles at `tiles.anna.test`) with a certificate for it, behind one HTTPS listener
-// that stands where each server's proxy would. Hubs are on it as whole processes of the production
-// build (internet-join.ts), browsers by a rule for these names. A server can be cut off and come back,
-// and anything can stand at a name: one that misbehaves is played by hub/test/server-by-hand.ts.
+// that stands where each server's proxy would. Hubs are on it by the network that a trial gives them
+// (e2e/api/support/trial.ts, Reach), this process by internet-join.ts, browsers by a rule for these names.
+// A server can be cut off and come back, and anything can stand at a name: one that misbehaves is played by
+// e2e/api/support/server-by-hand.ts.
 
 import http from 'node:http';
 import https from 'node:https';
-import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 import tls from 'node:tls';
 import type { Browser } from '@playwright/test';
-import type { AtName } from '../../hub/test/servers-world.ts';
-import type { Net } from '../../hub/src/net-request.ts';
-import { makeCertificate } from '../../hub/test/smtp-stand-in.ts';
+import { askAt, type Ask } from '../api/support/https-ask.ts';
+import type { AtName } from '../api/support/servers-world.ts';
+import { makeCertificate } from '../api/support/smtp-stand-in.ts';
+import type { Reach } from '../api/support/trial.ts';
 import { startServerHub, type ServerHub } from './hub.ts';
-import { join, type Joined } from './internet-join.ts';
+import { join } from './internet-join.ts';
 import { test as base, serverWorld, type World } from './server.ts';
-import { tempFolder } from './temp.ts';
-
-const JOIN = new URL('./internet-join.ts', import.meta.url).href;
 
 export interface Internet {
   /** A Tilee server at `<name>.test` that takes part between servers. */
@@ -29,7 +26,7 @@ export interface Internet {
   /** Cuts a hub off, or puts it back: nobody reaches it, and it reaches nobody. */
   plug(name: string, on: boolean): void;
   /** What a server played by the test reaches the others with. */
-  net: Net;
+  ask: Ask;
   /** What a browser is started with to be on it. */
   browserArgs: string[];
   close(): Promise<void>;
@@ -41,9 +38,6 @@ const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding']);
 export async function startInternet(names: readonly string[]): Promise<Internet> {
   const hosts = names.flatMap((name) => [`${name}.test`, `tiles.${name}.test`]);
   const { cert, key } = makeCertificate(hosts);
-  const temp = tempFolder('pa-e2e-internet-');
-  const ca = path.join(temp, 'ca.pem');
-  fs.writeFileSync(ca, cert);
 
   const ports = new Map<string, number>();
   const played = new Map<string, AtName>();
@@ -84,20 +78,18 @@ export async function startInternet(names: readonly string[]): Promise<Internet>
   const { port } = listener.address() as AddressInfo;
 
   // Addresses nobody has asked for here: they only have to look public, since no connection to one leaves the machine.
-  const joined: Joined = { names: Object.fromEntries(hosts.map((host, i) => [host, `44.4.4.${i + 1}`])), port };
-  join(joined);
+  const addresses = hosts.map((host, i) => [host, `44.4.4.${i + 1}`] as const);
+  const reach: Reach = {
+    names: Object.fromEntries(addresses.map(([host, address]) => [host, [address]])),
+    stands: Object.fromEntries(addresses.map(([, address]) => [`${address}:443`, `127.0.0.1:${port}`])),
+    authority: cert,
+  };
+  join({ names: Object.fromEntries(addresses), port });
   tls.setDefaultCACertificates([...tls.getCACertificates('default'), cert]);
 
   return {
     async hub(name) {
-      const { hub, stop } = await startServerHub({
-        SERVERS: 'on',
-        PUBLIC_ORIGIN: `https://${name}.test`,
-        WIDGET_ORIGIN: `https://tiles.${name}.test`,
-        NODE_EXTRA_CA_CERTS: ca,
-        NODE_OPTIONS: `--import ${JOIN}`,
-        TEST_INTERNET: JSON.stringify(joined),
-      });
+      const { hub, stop } = await startServerHub({ SERVERS: 'on', PUBLIC_ORIGIN: `https://${name}.test`, WIDGET_ORIGIN: `https://tiles.${name}.test` }, { trial: { reach } });
       stops.push(stop);
       ports.set(`${name}.test`, hub.port);
       ports.set(`tiles.${name}.test`, hub.widgetPort);
@@ -111,14 +103,13 @@ export async function startInternet(names: readonly string[]): Promise<Internet>
       if (on) off.delete(`${name}.test`);
       else off.add(`${name}.test`);
     },
-    net: { policy: { allows: () => true }, lookup: async (host) => [{ address: joined.names[host]!, family: 4 }], ca: cert },
+    ask: askAt(port, cert),
     // Never by a proxy of the machine the tests run on: nothing asked for here is on the real internet.
     browserArgs: ['--no-proxy-server', `--host-resolver-rules=${hosts.map((host) => `MAP ${host}:443 127.0.0.1:${port}`).join(',')}`],
     async close() {
       for (const stop of stops) await stop();
       listener.closeAllConnections();
       await new Promise<void>((resolve) => listener.close(() => resolve()));
-      fs.rmSync(temp, { recursive: true, force: true });
     },
   };
 }

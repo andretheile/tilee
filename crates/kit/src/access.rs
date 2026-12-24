@@ -144,7 +144,8 @@ impl Routes {
     /// signed in.
     pub fn serve(self, kit: &Arc<Kit>) -> Router {
         let nothing = |path: &'static str, who| Self::new().at(path, who, any(nothing));
-        self.and(nothing("/api/{*rest}", Who::PERSON)).and(nothing("/api/workspace/{*rest}", Who::WORKSPACE)).serve_elsewhere(kit)
+        let pages = ["/api", "/api/", "/api/{*rest}"].into_iter().fold(self, |routes, path| routes.and(nothing(path, Who::PERSON)));
+        pages.and(nothing("/api/workspace/{*rest}", Who::WORKSPACE)).serve_elsewhere(kit)
     }
 
     /// The same at another address of the hub, which has no API.
