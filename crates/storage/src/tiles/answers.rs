@@ -6,13 +6,13 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::contents::{list, row_bytes};
-use super::question::Account;
 use crate::error::Result;
+use crate::question::Account;
 use crate::time::Time;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct NewAnswer {
+pub struct NewAnswer {
     tile: String,
     query: String,
     asker: Asker,
@@ -26,7 +26,7 @@ pub(super) struct NewAnswer {
 /// A tile's query and the hash of its text.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Query {
+pub struct Query {
     tile: String,
     query: String,
     sql_hash: String,
@@ -51,7 +51,7 @@ impl Asker {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Kept {
+pub struct Kept {
     as_of: Time,
 }
 

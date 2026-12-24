@@ -637,7 +637,7 @@ describe('what is kept, and for how long', () => {
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['Bring the red sledge.'] });
     await store.setShownCopies(idFor('ann'), [{ ...other, entry: 'f-orphan01' }], [...copies.map((copy) => `${copy.entry} ${copy.sha}`), `f-orphan01 ${other.sha}`]);
     expect(filesWith('FORGED')).not.toEqual([]);
-    for (const owner of (await store.sweep()).showing) await server().entryShares.sweep(owner);
+    for (const owner of (await world.hub.context.accountFiles.sweep()).showing) await server().entryShares.sweep(owner);
     expect((await store.shownCopies(idFor('ann'))).map((copy) => copy.entry)).not.toContain('f-orphan01');
   });
 

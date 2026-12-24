@@ -23,7 +23,7 @@ beforeAll(async () => {
   hub = createHub(testConfig(workspace, await tempDir('hub-data-')));
 });
 afterAll(async () => {
-  await hub.context.store.close();
+  await hub.context.accountFiles.close();
   await removeTempDirs();
 });
 

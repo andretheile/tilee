@@ -493,7 +493,7 @@ export class AskHub {
       if (need !== ASK_NEED_ALL && need > found.length) return { ok: false, reason: 'ask_need' };
       const change = this.#changeOf({ owner, widget, change: ask.change }, stored);
       if (typeof change === 'string') return { ok: false, reason: change };
-      const from = this.#db.prepare("SELECT routine_id, routine_title FROM chat_runs WHERE id = ? AND user_id = ? AND origin = 'routine'").get(run, person) as { routine_id: string | null; routine_title: string | null } | undefined;
+      const from = this.#server.chat.routineOf(person, run);
       const id = newId('pa');
       const refused = transaction(this.#db, (): PrepareRefusal | null => {
         const same = this.#db.prepare('SELECT id FROM ask_prepared WHERE asker_id = ? AND owner_id = ? AND widget = ? AND text = ? AND ask_id IS NULL').get(person, owner, widget, checked.text) as { id: string } | undefined;
@@ -502,13 +502,13 @@ export class AskHub {
         if (same) this.#db.prepare('DELETE FROM ask_prepared WHERE id = ?').run(same.id);
         this.#db
           .prepare('INSERT INTO ask_prepared (id, asker_id, owner_id, widget, text, answers, need, until_at, change, run, routine_id, routine_title, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(id, person, owner, widget, checked.text, JSON.stringify(checked.answers), need, until === null ? null : checked.until, change ? JSON.stringify(change.change) : null, run, from?.routine_id ?? null, from?.routine_title ?? null, this.#iso());
+          .run(id, person, owner, widget, checked.text, JSON.stringify(checked.answers), need, until === null ? null : checked.until, change ? JSON.stringify(change.change) : null, run, from?.id ?? null, from?.title ?? null, this.#iso());
         const insert = this.#db.prepare('INSERT INTO ask_prepared_people (prepared_id, person_id) VALUES (?, ?)');
         for (const one of found) insert.run(id, one);
         return null;
       });
       if (refused) return { ok: false, reason: refused };
-      this.#publish([person], from?.routine_id ? [person] : []);
+      this.#publish([person], from ? [person] : []);
       const row = this.#preparedRow(person, id)!;
       return { ok: true, prepared: { ...this.#preparedView(row, language)!, ...(await this.#carried(row)) } };
     } finally {

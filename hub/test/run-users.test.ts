@@ -10,6 +10,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runTokenMay } from '@tilee/rules/run-paths';
 import { hashSecret } from '../src/secrets.ts';
 import type { ChatResponse, PostMessageResponse, Routine } from '../src/shared/types.ts';
+import { keptIn } from './chat-records.ts';
+import { dataFile, everyRow } from './data-files.ts';
 import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -193,7 +195,7 @@ describe("what a builder's run token may not do (refusals first)", () => {
     expect((await withRun(three.token, 'GET', '/api/now')).status).toBe(200);
     expect((await world.api('POST', `/api/chat/runs/${three.run}/cancel`, { as: 'alice' })).body).toMatchObject({ run: { status: 'cancelled' } });
     expect((await withRun(three.token, 'GET', '/api/now')).status).toBe(401);
-    expect(world.hub.context.server!.db.prepare('SELECT COUNT(*) AS n FROM run_tokens').get()).toEqual({ n: 0 });
+    expect((await keptIn(world).runs(idFor('alice'), [one.run, two.run, three.run])).map((run) => 'token' in run)).toEqual([false, false, false]);
   });
 
   it('stops working when the hub gives its run up', async () => {
@@ -248,15 +250,9 @@ describe("what a builder's run token may do", () => {
     expect(builder.trigger).toMatchObject({ mode: 'builder', origin: 'chat', runToken: expect.stringMatching(/^br_[A-Za-z0-9_-]{43}$/) });
     expect(assistant.trigger).toMatchObject({ mode: 'assistant', runToken: expect.stringMatching(/^br_[A-Za-z0-9_-]{43}$/) });
     expect(builder.token).not.toBe(assistant.token);
-    const db = world.hub.context.server!.db;
-    const stored = db.prepare('SELECT hash, user_id, run_id FROM run_tokens ORDER BY run_id').all();
-    expect(stored).toEqual(
-      [
-        { hash: hashSecret(builder.token), user_id: idFor('alice'), run_id: builder.run },
-        { hash: hashSecret(assistant.token), user_id: idFor('alice'), run_id: assistant.run },
-      ].sort((a, b) => (a.run_id < b.run_id ? -1 : 1)),
-    );
-    expect(JSON.stringify(db.prepare('SELECT * FROM chat_runs').all())).not.toContain(builder.token.slice(3));
+    for (const { run, token } of [builder, assistant]) expect((await keptIn(world).runs(idFor('alice'), [run]))[0]!.token).toBe(hashSecret(token));
+    const stored = JSON.stringify(everyRow(dataFile(world.dataDir, idFor('alice'))));
+    for (const { token } of [builder, assistant]) expect(stored).not.toContain(token.slice(3));
     // The next builder run gets a new one.
     await end(builder.run);
     const next = await running('builder');
@@ -417,9 +413,9 @@ describe('the list, in one place', () => {
 });
 
 describe('one builder run and one assistant-or-routine run at a time', () => {
-  const runningNow = () =>
-    world.hub.context.server!.db.prepare(`SELECT conversation, origin FROM chat_runs WHERE user_id = '${idFor('alice')}' AND status = 'running' ORDER BY conversation`).all();
-  const liveTokens = () => (world.hub.context.server!.db.prepare(`SELECT COUNT(*) AS n FROM run_tokens WHERE user_id = '${idFor('alice')}'`).get() as { n: number }).n;
+  const going = async () => (await keptIn(world).underway()).flatMap(({ runs }) => runs.map(({ run }) => run)).filter((run) => run.status === 'running');
+  const runningNow = async () => (await going()).map(({ conversation, origin }) => ({ conversation, origin })).sort((a, b) => a.conversation.localeCompare(b.conversation));
+  const liveTokens = async () => (await going()).filter((run) => run.token).length;
 
   it('a second builder run waits for the first, with a token of its own once it starts', async () => {
     const first = await running('builder');
@@ -429,7 +425,7 @@ describe('one builder run and one assistant-or-routine run at a time', () => {
     await end(first.run);
     const trigger = await triggerOf(runner, second.body.run.id);
     expect(trigger.runToken).not.toBe(first.token);
-    expect(liveTokens()).toBe(1);
+    expect(await liveTokens()).toBe(1);
   });
 
   it('a routine run waits behind an assistant chat run, a chat run behind a routine run, and the builder goes alongside', async () => {
@@ -439,7 +435,7 @@ describe('one builder run and one assistant-or-routine run at a time', () => {
     // The routine waits behind the chat's run.
     const routineRun = await world.api<{ run: { id: string; status: string } }>('POST', `/api/routines/${own.id}/run`, { as: 'alice' });
     expect(routineRun.body.run.status).toBe('queued');
-    expect(runningNow()).toEqual([
+    expect(await runningNow()).toEqual([
       { conversation: 'assistant', origin: 'chat' },
       { conversation: 'builder', origin: 'chat' },
     ]);
@@ -450,14 +446,14 @@ describe('one builder run and one assistant-or-routine run at a time', () => {
     const waiting = await send('Anything new?', 'assistant');
     expect(waiting.status).toBe(202);
     expect(waiting.body.run.status).toBe('queued');
-    expect(runningNow()).toEqual([
+    expect(await runningNow()).toEqual([
       { conversation: 'assistant', origin: 'routine' },
       { conversation: 'builder', origin: 'chat' },
     ]);
-    expect(liveTokens()).toBe(2);
+    expect(await liveTokens()).toBe(2);
     await end(routine.run);
     await triggerOf(runner, waiting.body.run.id);
-    expect(runningNow()).toEqual([
+    expect(await runningNow()).toEqual([
       { conversation: 'assistant', origin: 'chat' },
       { conversation: 'builder', origin: 'chat' },
     ]);

@@ -41,6 +41,7 @@ import { readSettings, type SettingWords } from '@tilee/rules/project-settings';
 import {
   AGENT_NAMES,
   type Ask,
+  conversationMode,
   folderName,
   folderOf,
   manifestTitle,
@@ -327,17 +328,19 @@ export class NoticeStore {
     // --- the routines: waiting for a yes or for more, a run that failed or was skipped, a result that tells.
     const routines = this.#db
       .prepare(
-        `SELECT r.id, r.title, r.widget, r.enabled, r.approved, r.orphaned, r.wants_writes, r.wants_on_event, r.on_event, r.tell, r.wants_tell, r.last_run,
-           (SELECT c.conversation FROM chat_runs c WHERE c.user_id = r.user_id AND c.id = r.proposed_run) AS proposed_in
+        `SELECT r.id, r.title, r.widget, r.enabled, r.approved, r.orphaned, r.wants_writes, r.wants_on_event, r.on_event, r.tell, r.wants_tell, r.last_run, r.proposed_run
          FROM routines r WHERE r.user_id = ? ORDER BY r.rowid`,
       )
       .all(account) as unknown as RoutineRow[];
+    const proposers = routines.flatMap((row) => (row.approved !== 1 && row.proposed_run !== null ? [row.proposed_run] : []));
+    const proposedIn = new Map(proposers.length > 0 ? (await server.chatStore.runs(account, proposers)).map((run) => [run.id, run.conversation]) : []);
     for (const row of routines) {
       const routine = { id: row.id, title: row.title };
       const routineTile = row.widget ? tile(row.widget) : null;
       if (row.approved !== 1) {
         // Who proposed it: the builder's conversation, else the assistant's (a tile chat is the assistant's too).
-        const by = row.proposed_in === null ? null : row.proposed_in === 'builder' ? 'builder' : 'assistant';
+        const conversation = row.proposed_run === null ? undefined : proposedIn.get(row.proposed_run);
+        const by = conversation === undefined ? null : conversationMode(conversation);
         add('waiting', `routine:${row.id}`, null, { kind: 'routine-proposed', routine, tile: routineTile, by });
         continue;
       }
@@ -361,20 +364,10 @@ export class NoticeStore {
       }
     }
     // The newest answer of each routine that tells its results, within the days New entries are listed.
-    const told = this.#db
-      .prepare(
-        `SELECT r.id, r.routine_id, t.title, r.ended_at,
-           (SELECT m.text FROM chat_messages m WHERE m.user_id = r.user_id AND m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1) AS answer
-         FROM chat_runs r JOIN routines t ON t.id = r.routine_id AND t.user_id = r.user_id
-         WHERE r.user_id = ? AND r.status = 'done' AND r.routine_id IS NOT NULL AND r.ended_at >= ? AND t.tell <> '[]'
-         ORDER BY r.seq DESC LIMIT 200`,
-      )
-      .all(account, newSince) as { id: string; routine_id: string; title: string; ended_at: string; answer: string | null }[];
-    const toldRoutines = new Set<string>();
-    for (const row of told) {
-      if (row.answer === null || toldRoutines.has(row.routine_id)) continue;
-      toldRoutines.add(row.routine_id);
-      add('new', `told:${row.id}`, row.ended_at, { kind: 'routine-told', routine: { id: row.routine_id, title: row.title }, run: row.id, excerpt: excerptOf(row.answer) });
+    const telling = new Map(routines.filter((row) => channelsOf(row.tell).length > 0).map((row) => [row.id, row.title]));
+    for (const { run, answer } of telling.size > 0 && !asker.waitingOnly ? await server.chatStore.reports(account, [...telling.keys()], newSince) : []) {
+      const { id } = run.routine!;
+      add('new', `told:${run.id}`, run.endedAt, { kind: 'routine-told', routine: { id, title: telling.get(id)! }, run: run.id, excerpt: excerptOf(answer.text) });
     }
 
     // --- jobs: the builder's requests, and the newest ended run of each job that was not put away.
@@ -705,7 +698,7 @@ interface RoutineRow {
   wants_tell: string;
   last_run: string | null;
   /** The conversation of the run that proposed or changed it, while that run is kept. */
-  proposed_in: string | null;
+  proposed_run: string | null;
 }
 
 /** New entries, problems and the mail-address nudge can be dismissed; what waits for an answer and the administrator's entries cannot. */

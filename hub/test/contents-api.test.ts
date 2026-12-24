@@ -270,7 +270,7 @@ describe('putting earlier contents back', () => {
       await call('POST', `/api/widgets/todo/contents/${body.earlier[0]!.id}/restore`, { base: body.updatedAt });
       expect((await call('GET', OWN)).data).toEqual({ n: 1 });
     } finally {
-      await hub.context.store.close();
+      await hub.context.accountFiles.close();
     }
   });
 });
@@ -446,7 +446,7 @@ describe('what an answer says its run changed', () => {
     await put(bearer(token), items('Milk'));
     await end(run);
     expect(JSON.stringify(await answered())).toContain('marmalade');
-    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, idFor('alice'), { withTokens: true, withLogins: true });
+    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.accountFiles, world.dataDir, idFor('alice'), { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).toContain('Done.');
     expect(JSON.stringify(archive)).not.toContain('marmalade');
   });

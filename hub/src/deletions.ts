@@ -34,7 +34,7 @@ import type { HubContext, ServerParts } from './context.ts';
 import type { JobRow } from './provisioning.ts';
 import { accountDeletedMail, ADMIN_MAILS, adminMail } from './mail-texts.ts';
 import { repeat, type Repeated } from './repeat.ts';
-import type { LargeFile } from './store.ts';
+import type { LargeFile } from './account-files.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
 import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
@@ -424,7 +424,7 @@ export class AccountDeletions {
     this.#cleanupNow(cleanup);
   }
 
-  /** What forgetWriter's scrubs came to: those held back are tried again with the log, a large one is said in the log. */
+  /** What forgetPerson's scrubs came to: those held back are tried again with the log, a large one is said in the log. */
   #scrubbed(result: { held: string[]; large: LargeFile[] }): void {
     for (const { account, bytes } of result.large) this.#largeFile(account, bytes);
     this.#scrubLater(result.held);
@@ -470,7 +470,7 @@ export class AccountDeletions {
     cleanup.running = true;
     try {
       for (const user of [...cleanup.files]) {
-        const answer = await this.#ctx.store.scrub(user).catch((error: Error) => ({ failed: error.message }));
+        const answer = await this.#ctx.accountFiles.scrub(user).catch((error: Error) => ({ failed: error.message }));
         if (this.#closed) return;
         if (answer === 'busy') continue;
         cleanup.files.delete(user);
@@ -638,7 +638,6 @@ export class AccountDeletions {
     const sources = (db.prepare('SELECT id FROM publish_sources WHERE user_id = ?').all(user) as { id: string }[]).map((r) => r.id);
     secureDelete(db, () => transaction(db, () => {
       db.prepare('DELETE FROM workspace_tokens WHERE user_id = ?').run(user);
-      db.prepare('DELETE FROM run_tokens WHERE user_id = ?').run(user);
       db.prepare('DELETE FROM publish_sources WHERE user_id = ?').run(user);
       db.prepare('DELETE FROM push_addresses WHERE owner_id = ?').run(user);
     }));
@@ -654,7 +653,7 @@ export class AccountDeletions {
       });
     }
     server.triggers.disconnect(user);
-    // The two run tokens of a check that is going, and a run's that only memory holds.
+    // The tokens of its runs, and the two of a check that is going.
     server.checks.forget(user);
     server.chat.forget(user);
     server.jobs.forget(user);
@@ -699,14 +698,14 @@ export class AccountDeletions {
    * In one transaction, the account and everything in the hub's database that refers to it. Its
    * invitation stays, marked as used by an account that was deleted. Before it, while the shares and
    * lists still say so, its name as the last writer goes from the data of the owners whose tiles it
-   * could change, in pieces (DataStore.forgetWriter); the disk step looks at every other account's data
+   * could change, in pieces (AccountFiles.forgetPerson); the disk step looks at every other account's data
    * after. False when the lease was lost meanwhile.
    */
   async #database(mark: DeletionRecord, signal: AbortSignal): Promise<boolean> {
     const server = this.#server;
     const db = server.db;
     const user = mark.user;
-    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle: mark.handle }, this.#couldWrite(user), false));
+    this.#scrubbed(await this.#ctx.accountFiles.forgetPerson({ id: user, handle: mark.handle }, this.#couldWrite(user), false));
     if (signal.aborted) return false;
     // What memory holds of rows that go, read before they go: the library's entries (and their vectors
     // in every process's index), the waiting mails to the account's address.
@@ -781,7 +780,7 @@ export class AccountDeletions {
   }
 
   /**
-   * What the hub's disk holds of the account: its folder (its widgets' data, snapshots, sites,
+   * What the hub's disk holds of the account: its folder (its widgets' data, its chat, snapshots, sites,
    * history, given files and pictures, the board's hand-over, its background), its waiting uploads,
    * publishes on their way, its hold, its host names; its name as the last writer in other accounts'
    * data; and the snapshots' files only it used (collected by the snapshot store's collector, which lets
@@ -791,10 +790,10 @@ export class AccountDeletions {
     if (!isAccountId(user)) return;
     const server = this.#server;
     const dataDir = this.#ctx.config.dataDir;
-    await this.#ctx.store.forgetAccount(user);
+    await this.#ctx.accountFiles.forget(user);
     // In pieces, the loop let run between them; also where a share that ended earlier let the person
     // write.
-    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle }, [], true));
+    this.#scrubbed(await this.#ctx.accountFiles.forgetPerson({ id: user, handle }, [], true));
     server.snapshots.forget(user);
     server.sites.store.forget(user);
     await server.hubBoards.history.clear(user);
@@ -852,7 +851,7 @@ export class AccountDeletions {
     server.busyNow.changed();
     // What a late request of this process wrote after the disk's step (a file arriving when its token
     // ended) goes too: the account's row is gone, so nothing of the folder is anyone's.
-    await ctx.store.forgetAccount(user);
+    await ctx.accountFiles.forget(user);
     if (isAccountId(user) && !server.accounts.user(user)) {
       const dataDir = this.#ctx.config.dataDir;
       for (const dir of [path.join(dataDir, 'users', user), path.join(dataDir, 'uploads', user), path.join(dataDir, 'publish', user)]) fs.rmSync(dir, { recursive: true, force: true });

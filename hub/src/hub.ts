@@ -13,6 +13,7 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
+import { AccountFiles } from './account-files.ts';
 import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accounts.ts';
 import { idOf, withHandles } from './account-ids.ts';
 import { registerAccountCheck } from './account-stands.ts';
@@ -34,11 +35,12 @@ import { createShellApp } from './api.ts';
 import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
+import { ChatStore } from './chat-store.ts';
 import { TileChatStore } from './tile-chats.ts';
 import { RefreshWakes } from './refresh-wakes.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { reported, say } from './said.ts';
-import { BusyNowFile, type InProgress } from './busy.ts';
+import { BusyNowFile, runInProgress, type InProgress } from './busy.ts';
 import { ConnectHub } from './connects.ts';
 import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, serverName, type HubConfig } from './config.ts';
 import { PairingNotices } from './pairing.ts';
@@ -301,7 +303,7 @@ const OAUTH_SWEEP_MS = 10 * 60_000;
 const FILES_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
-function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
+function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, options: HubOptions, files: AccountFiles, store: DataStore, workers: HubWorkers): ServerParts {
   const secret = loadOrCreateSecret(config.dataDir);
   // A retired handle is taken, for every way an account is made.
   const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret), options.newAccountId);
@@ -409,7 +411,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       // switches off of instructions for the assistant that waited for it go first, and its runs wait for them.
       if (online) {
         parts.playbooks.runnerBack(user);
-        parts.chat.dispatch(user);
+        void parts.chat.dispatch(user);
         // A channel's message that waited for the runner goes on.
         parts.channels.runnerBack(user);
         // What a source published while the workspace slept goes now.
@@ -451,8 +453,9 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
   const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
   /** The tiles' playbooks the working board holds, as far as this process holds it. */
   const playbooksOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.playbooks ?? {};
+  const chatStore = new ChatStore(files);
   const chat = new ChatHub({
-    db,
+    store: chatStore,
     triggers,
     models,
     onSettings: (user) => {
@@ -461,13 +464,15 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       bus.publish(user, { event: 'agents', data: {} });
     },
     publish: (user, event) => bus.publish(user, { event: 'chat', data: event }),
+    onUnderway: () => busyNow.changed(),
     onRunEnded: (user, run) => {
       parts.routines.runEnded(user, run);
       // An answer to a channel's message goes back there, a routine's result where its `tell` says.
       parts.channels.runEnded(user, run);
       // An app's tool call that waits for this run goes on.
       parts.mcpWaits?.ended(user, run.id);
-      events?.tell('run.ended', { account: user, cause: run.routine ? 'routine' : 'chat', outcome: run.status, seconds: run.seconds });
+      const ran = run.startedAt === null ? 0 : (options.now ?? Date.now)() - Date.parse(run.startedAt);
+      events?.tell('run.ended', { account: user, cause: run.routine ? 'routine' : 'chat', outcome: run.status, seconds: Math.max(0, Math.round(ran / 1000)) });
       // It may have deleted a note that somebody else sees.
       lookAtShown(user);
     },
@@ -560,7 +565,8 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
   const usage = new UsageStore(db, options.now);
   const adminBus = new EventBus();
   /** What is in progress only in this process's memory, of every account: it keeps a workspace awake, and `hub admin busy` tells it. */
-  const inProgress = (): InProgress[] => [
+  const inProgress = (only?: string): InProgress[] => [
+    ...Array.from(chat.underway(only), ({ user, run }) => runInProgress(user, run)),
     ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
     ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
     ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
@@ -650,6 +656,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     models,
     access,
     chat,
+    chatStore,
     tileChats,
     routines: new RoutineHub({
       db,
@@ -695,14 +702,14 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       changed: (user, ended) => {
         bus.publish(user, { event: 'agents', data: {} });
         // Runs that waited for the check go now.
-        if (ended) chat.dispatch(user);
+        if (ended) void chat.dispatch(user);
       },
     }),
     logins: new LoginHub({
       triggers,
       publish: (user, event) => bus.publish(user, { event: 'login', data: event }),
       onSignedIn: (user, agent) => {
-        chat.signedIn(user, agent);
+        unasked('chat.signed-in', chat.signedIn(user, agent));
         // A sign-in that ends well ends the first visit, with a greeting.
         parts.onboarding.signedIn(user, agent);
         // The end of a guided sign-in is when the hub learns of it; the
@@ -869,7 +876,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
         noticesChanged(bus, user);
       },
       // The runs that waited for a switch off go now.
-      released: (user) => parts.chat.dispatch(user),
+      released: (user) => void parts.chat.dispatch(user),
       language: (user) => accounts.language(user) ?? 'en',
       standing: (entry) => parts.galleries.store.standing(entry),
       wake: (user) => void parts.sleep.awake(user, 'setting'),
@@ -1042,10 +1049,11 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     provisioning: parts.provisioning,
     times: { afterMs: config.sleepAfterMs ?? 30 * 60_000, refreshEveryMs: config.sleepRefreshEveryMs ?? 60 * 60_000, ...options.sleepTimes },
     inProgress,
+    runWaits: (user) => chat.firstWaiting(user),
     checking: (user) => parts.checks.going(user) !== null,
     refreshWakes,
     awakeAgain: (user) => {
-      chat.dispatch(user);
+      void chat.dispatch(user);
       parts.publishes.dispatch(user);
     },
     publish: (user) => {
@@ -1073,7 +1081,8 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
   const options: HubOptions = { ...given, log: db ? (line) => write(withHandles(db, line)) : write };
   // Events are handed on in slices; all at once with the work inline (tests).
   const bus = new EventBus({ slices: !options.workersInline });
-  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now: options.now });
+  const files = new AccountFiles(config.dataDir, { limitBytes: config.dataLimitBytes, now: options.now });
+  const store = new DataStore(files);
   // The numbers for Prometheus, counted as things happen (the workers' times, the listeners' answers).
   let metricsRef: HubMetrics | null = null;
   // Started with the hub (start), or as a task needs one before; ended with it.
@@ -1084,7 +1093,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
     inline: options.workersInline,
     onTaskDuration: (kind, ms) => metricsRef?.recordWorkerTaskDuration(kind, ms),
   });
-  const server = db ? createServerParts(config, db, bus, options, store, workers) : null;
+  const server = db ? createServerParts(config, db, bus, options, files, store, workers) : null;
   // What `hub admin load` reads, every account's counts together. All of
   // it is in memory but the workspaces' states, which are read from the database when a report is made.
   const memoryCounts = (): Omit<LoadCounts, 'sleep'> => {
@@ -1156,6 +1165,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
   });
   const context: HubContext = {
     config,
+    accountFiles: files,
     store,
     nowZone: new NowZone(store, options.now),
     nowLines: new NowLines(store, options.now),
@@ -1295,6 +1305,8 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       const events = server?.events && config.eventsTokenFile ? { events: server.events, tokenHash: eventsTokenHash(config.eventsTokenFile, metricsHash) } : null;
       // Fails loudly here, not on the first widget request, if the SDK file is broken.
       sdkSource();
+      // Before anything asks of a run: those that waited or went when the hub stopped.
+      await server?.chat.load();
       workers.start();
       load.start();
       // Whether pictures can be drawn here, said once in the log (and by `hub admin load`).
@@ -1441,7 +1453,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       // contents past their days, and copies of notes that nobody sees any more, which a hub that stopped in
       // between left behind.
       const sweepFiles = async () => {
-        const { showing } = await context.store.sweep();
+        const { showing } = await context.accountFiles.sweep();
         for (const owner of showing) await server?.entryShares.sweep(owner);
       };
       const files = repeat({ name: 'files.sweep', everyMs: FILES_SWEEP_MS, work: sweepFiles, log: options.log });
@@ -1526,7 +1538,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       await workers.close();
       await mailClosed;
       await channelsClosed;
-      await context.store.close();
+      await context.accountFiles.close();
       unregisterAccountCheck();
       if (context.server) {
         try {

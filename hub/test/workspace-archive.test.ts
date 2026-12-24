@@ -7,19 +7,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { FitRule } from '@tilee/rules/fits';
+import { AccountFiles } from '../src/account-files.ts';
 import { AccountStore, openHubDb } from '../src/accounts.ts';
 import { ARCHIVE_COMMANDS, runAdmin, runArchiveCommand } from '../src/admin-commands.ts';
 import { AgentStore } from '../src/agents.ts';
+import { ChatStore } from '../src/chat-store.ts';
 import { EntryShares } from '../src/entry-shares.ts';
 import { PageStore } from '../src/pages.ts';
 import { hashPassword, hashSecret } from '../src/secrets.ts';
 import { SecretReports } from '../src/secret-reports.ts';
-import { AGENT_CHOSEN_BY } from '../src/shared/types.ts';
+import { AGENT_CHOSEN_BY, type ChatMessage } from '../src/shared/types.ts';
 import { SharingStore } from '../src/sharing.ts';
 import { checkSnapshotUpload, SnapshotStore } from '../src/snapshots.ts';
 import { DataStore } from '../src/store.ts';
 import { hubJsonMaxBytes, validateAccountArchive, type HubAccountArchiveInput as HubAccountArchive } from '../src/workspace-archive.ts';
 import { archiveMac, heldNow, serverId } from '../src/workspace-hold.ts';
+import { allMessages, aMessage, inChatOf } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -57,11 +60,40 @@ function framed(json: string, signedBy: string | null, manifestPatch: Record<str
   return `board-archive-import 1\nmac ${mac}\nmanifest ${manifest.length}\n${manifest.toString()}\n${json}`;
 }
 
+/** What was said in Alice's chat, with everything that can stand with a message. */
+const SAID: ChatMessage[] = [
+  aMessage('Build a tasks widget', {
+    conversation: 'builder',
+    role: 'user',
+    at: '2026-12-01T11:00:00.000Z',
+    run: 'run_built',
+    channel: 'telegram',
+    app: 'Notes on her phone',
+    attachments: [{ id: `up_${'a'.repeat(32)}`, name: 'list.png', size: 3, type: 'image/png', preview: `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64')}` }],
+  }),
+  aMessage('Built it', {
+    conversation: 'builder',
+    at: '2026-12-01T11:01:00.000Z',
+    run: 'run_built',
+    model: 'sonnet',
+    offers: [{ entry: 'st_todo', sentence: 'A list to tick off.' }],
+    prepared: ['tasks'],
+    changedOffered: ['clock'],
+    playbooks: ['tasks'],
+    next: ['Show me tomorrow'],
+    contents: [{ tile: 'tasks', changes: null }],
+    proposed: [{ id: 1, tile: 'tasks' }],
+  }),
+  aMessage('Rain from 15:00.', { at: '2026-12-01T11:02:00.000Z', run: 'run_morning', routine: { id: 'r_alice', title: 'Morning briefing' }, suggestion: { request: 'Build an umbrella tile' } }),
+  aMessage('Welcome', { at: '2026-12-01T11:03:00.000Z', role: 'notice', notice: 'welcome', textSaid: { code: 'chat.welcome' }, suggestions: ['What can you do?'], suggestionsSaid: [{ code: 'chat.welcome.ask' }] }),
+];
+
 /** Alice on server A, with everything an account can have that an archive carries. */
 async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken: string }> {
   const dir = await tempDir('archive-a-');
   const db = openHubDb(dir);
-  const store = new DataStore(dir);
+  const files = new AccountFiles(dir);
+  const store = new DataStore(files);
   try {
     for (const h of ['alice', 'bob', 'carol']) account(db, h);
     new AccountStore(db).createWorkspaceToken(idFor('alice'));
@@ -75,11 +107,8 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
          on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell)
        VALUES ('r_alice', '${idFor('alice')}', 'Morning briefing', 'Summarize my tasks', ?, 1, 0, '2026-12-04T08:00:00.000Z', NULL, '2026-12-01T08:00:00.000Z', 'tasks', '["tasks"]', '[]', 0, 1, '{"title":"Morning briefing"}', 'open', 1, 0, 6, '[]', '["telegram"]', '[]')`,
     ).run(JSON.stringify({ kind: 'daily', times: ['09:00'], days: ['mon', 'fri'] }));
-    db.prepare(
-      `INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('m1', '${idFor('alice')}', 'user', 'Build a tasks widget', '2026-12-01T11:00:00.000Z', 'builder'),
-         ('m2', '${idFor('alice')}', 'agent', 'Built it', '2026-12-01T11:01:00.000Z', 'builder'), ('m3', '${idFor('bob')}', 'user', 'Bob private', '2026-12-01T11:02:00.000Z', 'builder')`,
-    ).run();
-    db.prepare(`INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES ('${idFor('alice')}', 'builder', 'sess-1', 0)`).run();
+    await new ChatStore(files).import(idFor('alice'), { messages: SAID, sessions: [{ conversation: 'builder', session: 'sess-1', fresh: false }] });
+    await new ChatStore(files).keep(idFor('bob'), null, [aMessage('Bob private')]);
     const secrets = new SecretReports(db);
     secrets.setMarked(idFor('alice'), true);
     secrets.report(idFor('alice'), [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
@@ -106,7 +135,7 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
     db.prepare(`INSERT INTO push_addresses (owner_id, widget, token, hash, created_at) VALUES ('${idFor('alice')}', 'tasks', ?, ?, '2026-12-01T12:00:00.000Z')`).run(pushToken, hashSecret(pushToken));
     return { dir, publicToken, pushToken };
   } finally {
-    await store.close();
+    await files.close();
     db.close();
   }
 }
@@ -127,7 +156,7 @@ describe('what an archive of the hub holds', () => {
     // The login of codex ran out: named, so that the export leaves its home out.
     expect(JSON.parse(full.err).summary.loginsEnded).toEqual(['codex']);
     // The role of an agent's answer is the agent's, not a notice.
-    expect((JSON.parse(full.out) as HubAccountArchive).chat.messages.map((m) => m.role)).toEqual(['user', 'agent']);
+    expect((JSON.parse(full.out) as HubAccountArchive).chat.messages.map((m) => m.role)).toEqual(['user', 'agent', 'agent', 'notice']);
   });
 
   it('the server\'s id is drawn once, kept in the data folder, and says nothing else of the server', async () => {
@@ -158,7 +187,11 @@ describe('a restore and a move', () => {
         approved: 1, internet: 'open', on_event: 1, writes: '["tasks"]', tell: '["telegram"]', next_run: '2026-12-04T08:00:00.000Z',
       });
       expect(db.prepare(`SELECT signed_in_until, counting FROM agent_access WHERE user_id = '${idFor('alice')}' AND agent = 'claude'`).get()).toEqual({ signed_in_until: '2099-01-01T00:00:00.000Z', counting: 1 });
-      expect(db.prepare(`SELECT session FROM chat_sessions WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ session: 'sess-1' });
+      const [routine] = db.prepare(`SELECT id FROM routines WHERE user_id = '${idFor('alice')}'`).all() as { id: string }[];
+      const { messages, sessions } = await inChatOf(dir, async (chat) => ({ messages: await chat.messages(idFor('alice'), null, 100), sessions: await chat.sessions(idFor('alice')) }));
+      expect(sessions).toEqual([{ conversation: 'builder', session: 'sess-1', fresh: false }]);
+      // Every message, but for the runs, which are in no archive, and what these did in tiles.
+      expect(messages).toEqual(SAID.map(({ contents: _contents, proposed: _proposed, ...m }) => ({ ...m, id: expect.stringMatching(/^m_/), run: null, ...(m.routine ? { routine: { ...m.routine, id: routine!.id } } : {}) })));
     } finally {
       db.close();
     }
@@ -256,18 +289,18 @@ describe('every check before the first change', () => {
     expect(refused.code).toBe(1);
     expect(refused.err).toMatch(/give --replace/);
     const since = new Date().toISOString();
-    const store = new DataStore(dir);
+    const files = new AccountFiles(dir);
     try {
-      await store.write(idFor('alice'), 'tasks', '{"items":["written by the new runner"]}', { by: idFor('alice') });
+      await new DataStore(files).write(idFor('alice'), 'tasks', '{"items":["written by the new runner"]}', { by: idFor('alice') });
     } finally {
-      await store.close();
+      await files.close();
     }
     const done = await admin(dir, ['import-account', 'alice', '--replace', '--keep-since', since], json);
     expect(done.code, done.err).toBe(0);
     expect(JSON.parse(done.out).keptNewer).toEqual(['tasks']);
-    const after = new DataStore(dir);
+    const after = new AccountFiles(dir);
     try {
-      expect((await after.get(idFor('alice'), 'tasks'))?.json).toBe('{"items":["written by the new runner"]}');
+      expect((await new DataStore(after).get(idFor('alice'), 'tasks'))?.json).toBe('{"items":["written by the new runner"]}');
     } finally {
       await after.close();
     }
@@ -275,7 +308,8 @@ describe('every check before the first change', () => {
 
   it('the running hub counts an account\'s data anew after an import from another process', async () => {
     const { dir } = await aliceOnA();
-    const running = new DataStore(dir, { limitBytes: 2000 });
+    const files = new AccountFiles(dir, { limitBytes: 2000 });
+    const running = new DataStore(files);
     try {
       expect((await running.write(idFor('alice'), 'small', '{"a":1}', {})).ok).toBe(true);
       const archive = JSON.parse((await admin(dir, ['export-account', 'alice'])).out) as HubAccountArchive;
@@ -284,7 +318,7 @@ describe('every check before the first change', () => {
       // 1,500 bytes are stored now; a write of 600 more passes the limit of 2,000.
       expect(await running.write(idFor('alice'), 'more', JSON.stringify({ pad: 'z'.repeat(600) }), {})).toMatchObject({ ok: false, reason: 'full' });
     } finally {
-      await running.close();
+      await files.close();
     }
   });
 });
@@ -320,17 +354,12 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     expect(archive.chat.messages.some((m) => m.text.includes('\u001b[31m'))).toBe(true);
     const done = await admin(world.dataDir, ['import-account', 'alice', '--replace'], exported.out);
     expect(done.code, done.err).toBe(0);
-    const db = openHubDb(world.dataDir);
-    try {
-      const rows = db.prepare(`SELECT text, attachments FROM chat_messages WHERE user_id = '${idFor('alice')}' ORDER BY seq`).all() as { text: string; attachments: string | null }[];
-      expect(rows.find((r) => r.attachments)?.attachments).toContain('data:image/jpeg;base64');
-      expect(rows.some((r) => r.text.includes('\u001b[31m'))).toBe(true);
-    } finally {
-      db.close();
-    }
+    const messages = await allMessages(world, idFor('alice'));
+    expect(messages.find((m) => m.attachments)?.attachments?.[0]?.preview).toBe(jpeg);
+    expect(messages.some((m) => m.text.includes('\u001b[31m'))).toBe(true);
   });
 
-  it('a routine is held to the routines API: no interval under 15 minutes, and a preview that is not one is dropped', async () => {
+  it('a routine is held to the routines API: no interval under 15 minutes, and a schedule of a shape it knows', async () => {
     const { dir } = await aliceOnA();
     const archive = JSON.parse((await admin(dir, ['export-account', 'alice'])).out) as HubAccountArchive & { routines: Record<string, unknown>[] };
     for (const minutes of [1, 0, -5]) {
@@ -340,6 +369,7 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
       expect(r.err).toMatch(/routines\.0\.schedule.*minutes must be at least 15/);
     }
     expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], internet: 'everything' }] })).toThrow(/internet/);
+    expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], schedule: JSON.stringify({ kind: 'daily' }) }] })).toThrow(/schedule/);
   });
 
   it('the routine that goes through the notes keeps its mark, so that its runs still only look at them; an archive without one has no word of it', async () => {
@@ -375,6 +405,18 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
       // The runner's rule for a session id: at most 128, never an option.
       [{ ...a, withLogins: true, chat: { ...a.chat, sessions: [{ conversation: 'builder', session: `x${'y'.repeat(128)}`, fresh: false }] } }, /not a session id/],
       [{ ...a, withLogins: true, chat: { ...a.chat, sessions: [{ conversation: 'builder', session: '-c', fresh: false }] } }, /not a session id/],
+      // What stands with a message is what the hub puts there.
+      ...(
+        [
+          [{ notice: 'other' }, /messages\.0\.notice/],
+          [{ textSaid: { code: 'no code' } }, /not the code of a text/],
+          [{ attachments: [{ id: 'up_1', name: 'x.png', size: 1, type: 'image/png', preview: 'data:text/html;base64,PGI+' }] }, /not a preview the page makes/],
+          [{ offers: [{ entry: '../x', sentence: '' }] }, /not an entry of a library/],
+          [{ prepared: ['../x'] }, /not a widget name/],
+          [{ next: ['two\nlines'] }, /not a next step/],
+          [{ contents: [] }, /messages\.0/],
+        ] as const
+      ).map(([part, message]): [unknown, RegExp] => [{ ...a, chat: { ...a.chat, messages: [{ ...a.chat.messages[0], ...part }] } }, message]),
     ];
     for (const [raw, message] of bad) {
       const r = await admin(dir, ['import-account', 'alice', '--replace', '--check-only'], JSON.stringify(raw));
@@ -389,14 +431,16 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     try {
       db.prepare(`INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id) VALUES ('${idFor('alice')}', 'tasks', 'tc_aaaaaaaaa', 'My tasks', '2026-12-01T12:00:00.000Z', 77)`).run();
       db.prepare(`INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES ('${idFor('alice')}', '', 'Short answers.', '2026-12-01T12:00:00.000Z'), ('${idFor('alice')}', 'tasks', 'No jokes.', '2026-12-02T12:00:00.000Z')`).run();
-      db.prepare(
-        `INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('t1', '${idFor('alice')}', 'user', 'What is due?', '2026-12-01T12:01:00.000Z', 'assistant:tasks'),
-           ('t2', '${idFor('alice')}', 'agent', 'Ship archive', '2026-12-01T12:02:00.000Z', 'assistant:tasks'), ('t3', '${idFor('alice')}', 'user', 'Of a chat removed', '2026-12-01T12:03:00.000Z', 'assistant:gone')`,
-      ).run();
-      db.prepare(`INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES ('${idFor('alice')}', 'assistant:tasks', 'sess-tile', 0), ('${idFor('alice')}', 'assistant:gone', 'sess-gone', 0)`).run();
     } finally {
       db.close();
     }
+    const conversation = 'assistant:tasks';
+    await inChatOf(dir, (chat) =>
+      chat.import(idFor('alice'), {
+        messages: [aMessage('What is due?', { conversation, role: 'user' }), aMessage('Ship archive', { conversation }), aMessage('Of a chat removed', { conversation: 'assistant:gone', role: 'user' })],
+        sessions: [{ conversation, session: 'sess-tile', fresh: false }, { conversation: 'assistant:gone', session: 'sess-gone', fresh: false }],
+      }),
+    );
     const json = (await admin(dir, ['export-account', 'alice', '--with-tokens', '--with-logins'])).out;
     const a = JSON.parse(json) as HubAccountArchive;
     expect(a.chat.tileChats).toEqual([{ widget: 'tasks', title: 'My tasks', createdAt: '2026-12-01T12:00:00.000Z' }]);
@@ -421,16 +465,16 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
       // The topic of the replaced tile chat is marked as removed (alice reads German), and nothing goes into the imported one that was meant for the old.
       expect(db.prepare(`SELECT chat_id, thread_id, name FROM telegram_topic_ends WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ chat_id: '70001', thread_id: 77, name: 'My tasks (entfernt)' }]);
       expect(db.prepare(`SELECT body FROM telegram_outbox WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ body: 'for the chat' }]);
-      expect(db.prepare(`SELECT text FROM chat_messages WHERE user_id = '${idFor('alice')}' AND conversation = 'assistant:tasks' ORDER BY seq`).all()).toEqual([{ text: 'What is due?' }, { text: 'Ship archive' }]);
-      expect(db.prepare(`SELECT session FROM chat_sessions WHERE user_id = '${idFor('alice')}' AND conversation = 'assistant:tasks'`).get()).toEqual({ session: 'sess-tile' });
     } finally {
       db.close();
     }
+    expect((await inChatOf(dir, (chat) => chat.messages(idFor('alice'), null, 100))).map((m) => [m.conversation, m.text])).toEqual([[conversation, 'What is due?'], [conversation, 'Ship archive']]);
+    expect(await inChatOf(dir, (chat) => chat.sessions(idFor('alice')))).toEqual([{ conversation, session: 'sess-tile', fresh: false }]);
     const bad: [unknown, RegExp][] = [
-      [{ ...a, chat: { ...a.chat, tileChats: [...a.chat.tileChats!, ...a.chat.tileChats!] } }, /twice/],
+      [{ ...a, chat: { ...a.chat, tileChats: [...a.chat.tileChats, ...a.chat.tileChats] } }, /twice/],
       [{ ...a, chat: { ...a.chat, tileChats: [] } }, /names the tile chat of "tasks"/],
-      [{ ...a, chat: { ...a.chat, wishes: [...a.chat.wishes!, ...a.chat.wishes!] } }, /twice/],
-      [{ ...a, chat: { ...a.chat, wishes: [{ ...a.chat.wishes![0]!, text: 'x'.repeat(1001) }] } }, /not words on how an assistant should be/],
+      [{ ...a, chat: { ...a.chat, wishes: [...a.chat.wishes, ...a.chat.wishes] } }, /twice/],
+      [{ ...a, chat: { ...a.chat, wishes: [{ ...a.chat.wishes[0]!, text: 'x'.repeat(1001) }] } }, /not words on how an assistant should be/],
       [{ ...a, chat: { ...a.chat, messages: [...a.chat.messages, { ...a.chat.messages[0]!, conversation: 'assistant:Bad Name' }] } }, /hub\.json/],
     ];
     for (const [raw, message] of bad) {
@@ -785,7 +829,7 @@ describe('a restore is proved, not claimed', () => {
     const db = openHubDb(dir);
     try {
       expect((db.prepare(`SELECT token FROM public_links WHERE owner_id = '${idFor('alice')}'`).get() as { token: string }).token).not.toBe(publicToken);
-      expect(db.prepare(`SELECT COUNT(*) AS n FROM chat_sessions WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
+      expect(await inChatOf(dir, (chat) => chat.sessions(idFor('alice')))).toEqual([]);
       expect(db.prepare(`SELECT signed_in_until, counting FROM agent_access WHERE user_id = '${idFor('alice')}' AND agent = 'claude'`).get()).toEqual({ signed_in_until: null, counting: 0 });
     } finally {
       db.close();

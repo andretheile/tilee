@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
-use super::question::Account;
 use crate::error::Result;
+use crate::question::Account;
 
 /// Of each kind the text, or the texts by tile.
 #[derive(Default, Serialize)]
-pub(super) struct Today {
+pub struct Today {
     /// The entries and the assistant's note.
     entries: Option<String>,
     /// What the tiles' pages said for this person.

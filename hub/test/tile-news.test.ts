@@ -377,9 +377,9 @@ describe('what goes with it', () => {
     };
     await remove('zoe');
     expect(looks().map((row) => row.person)).toEqual(['alice', 'mira']);
-    const { archive } = await exportAccountArchive(server().db, world.hub.context.store, world.dataDir, idFor('alice'), { withTokens: true, withLogins: true });
+    const { archive } = await exportAccountArchive(server().db, world.hub.context.accountFiles, world.dataDir, idFor('alice'), { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).not.toContain('looked_at');
-    await importAccountArchive(server().db, world.hub.context.store, world.dataDir, idFor('alice'), archive, { replace: true });
+    await importAccountArchive(server().db, world.hub.context.accountFiles, world.dataDir, idFor('alice'), archive, { replace: true });
     expect(looks()).toEqual([]);
     await publish('alice', { todo: TODO });
     await give('mira', 'edit');

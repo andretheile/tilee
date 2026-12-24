@@ -15,6 +15,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { QUEUE_MAX, QueryHub, RUNNING_MAX, VISITOR_WIDGET_PER_MINUTE, VISITORS_PER_MINUTE, VISITORS_RUNNING_MAX, type QueryAsker } from '../src/queries.ts';
 import type { WidgetQuery } from '../src/shared/types.ts';
+import { AccountFiles } from '../src/account-files.ts';
 import { DataStore } from '../src/store.ts';
 import { keptAnswers } from './data-files.ts';
 import type { TriggerHub } from '../src/triggers.ts';
@@ -30,6 +31,7 @@ const SPEC: WidgetQuery = { sql: 'select week, km from weekly where week >= $1 o
 const day = (i: number) => new Date(Date.UTC(2001, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
 
 describe('turns and lines', () => {
+  let files: AccountFiles;
   let store: DataStore;
   let hub: QueryHub;
   let pushed: Trigger[];
@@ -38,7 +40,8 @@ describe('turns and lines', () => {
 
   beforeEach(async () => {
     clock = Date.parse('2026-11-27T10:00:00Z');
-    store = new DataStore(await tempDir('fair-'));
+    files = new AccountFiles(await tempDir('fair-'));
+    store = new DataStore(files);
     pushed = [];
     auto = false;
     const triggers = {
@@ -53,7 +56,7 @@ describe('turns and lines', () => {
   });
   afterEach(async () => {
     hub.close();
-    await store.close();
+    await files.close();
   });
 
   const ask = (asker: QueryAsker, i: number, widget = 'runs') => hub.ask({ owner: idFor('alice'), widget, query: 'weeks', spec: SPEC, params: [day(i)], asker });
@@ -127,7 +130,8 @@ describe('turns and lines', () => {
 describe('kept answers are a cache', () => {
   it('do not count toward the limit for stored data; the owner\'s own sets are kept apart from visitors\'', async () => {
     const dir = await tempDir('kept-');
-    const store = new DataStore(dir, { limitBytes: 64 * 1024 });
+    const files = new AccountFiles(dir, { limitBytes: 64 * 1024 });
+    const store = new DataStore(files);
     try {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(10_000)]] });
       expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', 'own-key', 'h', answer('own'), '2026-11-27T10:00:00.000Z', 'owner')).toBe(true);
@@ -141,13 +145,14 @@ describe('kept answers are a cache', () => {
       expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v0', 'h')).toBeNull();
       expect((await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v11', 'h'))?.json).toContain('visitor-11');
     } finally {
-      await store.close();
+      await files.close();
     }
   });
 
   it('have a budget of their own: the oldest go first, visitors\' before the owner\'s own', async () => {
     const dir = await tempDir('budget-');
-    const store = new DataStore(dir, { budgets: { answers: 100_000 } });
+    const files = new AccountFiles(dir, { budgets: { answers: 100_000 } });
+    const store = new DataStore(files);
     try {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(30_000)]] });
       let second = 0;
@@ -169,7 +174,7 @@ describe('kept answers are a cache', () => {
       // An answer larger than the whole budget is not kept.
       expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', 'huge', 'h', JSON.stringify({ rows: ['z'.repeat(120_000)] }), at(), 'owner')).toBe(false);
     } finally {
-      await store.close();
+      await files.close();
     }
   });
 });

@@ -245,30 +245,22 @@ export class NotesHub {
       .run(user, set ?? '', text, new Date(this.#now()).toISOString());
     return true;
   }
+}
 
-  /**
-   * The runs that wrote the notes of a page, by the characters their marks have, among the account's
-   * own, each with its answer while the chat still shows it. One that is gone, or that two runs could
-   * be, is left out.
-   */
-  runs(user: string, marks: readonly string[]): Record<string, NoteRun> {
-    const wanted = [...new Set(marks.filter((mark) => /^[A-Za-z0-9_-]{8}$/.test(mark)))];
-    if (wanted.length === 0) return {};
-    const rows = this.#db
-      .prepare(
-        `SELECT substr(r.id, 5, 8) AS mark, r.conversation, r.created_at, r.origin, r.routine_title,
-                (SELECT m.id FROM (SELECT id, seq, run, role FROM chat_messages WHERE user_id = r.user_id AND conversation = r.conversation ORDER BY seq DESC LIMIT ?) m
-                  WHERE m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1) AS message
-           FROM chat_runs r WHERE r.user_id = ? AND substr(r.id, 5, 8) IN (SELECT value FROM json_each(?))`,
-      )
-      .all(MESSAGES_SHOWN, user, JSON.stringify(wanted)) as { mark: string; conversation: string; created_at: string; origin: string; routine_title: string | null; message: string | null }[];
-    const found = new Map<string, NoteRun | null>();
-    for (const row of rows) {
-      const run = { conversation: row.conversation as NoteRun['conversation'], message: row.message, at: row.created_at, routine: row.origin === 'routine' ? (row.routine_title ?? '') : null };
-      found.set(row.mark, found.has(row.mark) ? null : run);
-    }
-    return Object.fromEntries([...found].filter((entry): entry is [string, NoteRun] => entry[1] !== null));
+/**
+ * The runs that wrote the notes of a page, by the characters their marks have, among the account's
+ * own, each with its answer while the chat still shows it. One that is gone, or that two runs could
+ * be, is left out.
+ */
+async function writers(server: ServerParts, user: string, marks: readonly string[]): Promise<Record<string, NoteRun>> {
+  const wanted = [...new Set(marks.filter((mark) => /^[A-Za-z0-9_-]{8}$/.test(mark)))];
+  if (wanted.length === 0) return {};
+  const found = new Map<string, NoteRun | null>();
+  for (const { run, answer } of await server.chatStore.marked(user, wanted, MESSAGES_SHOWN)) {
+    const mark = run.id.slice('run_'.length, 'run_'.length + 8);
+    found.set(mark, found.has(mark) ? null : { conversation: run.conversation, message: answer, at: run.takenAt, routine: run.routine?.title ?? null });
   }
+  return Object.fromEntries([...found].filter((entry): entry is [string, NoteRun] => entry[1] !== null));
 }
 
 /** Why the runner said nothing: it is not connected, it is from before these questions, or it took too long. */
@@ -324,12 +316,13 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   /** A page as its owner gets it: with the runs its notes came from, with what others may change marked as theirs, and with who else sees any of it. */
-  const pageFor = (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null, readers: NoteReader[] = []): NotePageResponse => {
+  const pageFor = async (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null, readers: NoteReader[] = []): Promise<NotePageResponse> => {
     if (!page || !mayRead(reader, entry)) return { page: null, runs: {} };
     const shared = server.sharing.editedByOthers(entry.owner);
     const facts = page.parts.flatMap((part) => ('fact' in part ? [part.fact] : []));
     for (const fact of facts) if (shared.has(tileIn(fact.source)?.tile ?? '')) fact.other = true;
-    return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs: server.notes.runs(entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : []))), ...(readers.length > 0 && { readers }) };
+    const runs = await writers(server, entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : [])));
+    return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs, ...(readers.length > 0 && { readers }) };
   };
 
   /** Who else sees anything of the page at `path`, by what the workspace has of it now. */
@@ -341,10 +334,10 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   /** What the runner refused, in the hub's words; a page that changed meanwhile comes with it. */
-  const refusal = (c: Context<Env>, entry: { owner: string; set: SetKey }, answer: unknown): Response => {
+  const refusal = async (c: Context<Env>, entry: { owner: string; set: SetKey }, answer: unknown): Promise<Response> => {
     const said = refusedAnswer.safeParse(answer);
     const [status, code, message] = REFUSED[said.success ? said.data.error.code : 'unavailable'];
-    const now = said.success && said.data.page ? pageFor({ user: c.get('user') }, entry, said.data.page) : null;
+    const now = said.success && said.data.page ? await pageFor({ user: c.get('user') }, entry, said.data.page) : null;
     return now ? c.json({ error: { code, message }, ...now }, status) : apiError(c, status, code, message);
   };
 
@@ -376,7 +369,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-page', id, set: body.set, path: body.path }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const page = pageAnswer.safeParse(answer);
-    return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page, await readersOf(entry, body.path))) : refusal(c, entry, answer);
+    return page.success ? c.json(await pageFor({ user: c.get('user') }, entry, page.data.page, await readersOf(entry, body.path))) : refusal(c, entry, answer);
   });
 
   // A page's text goes up whole, and JSON may write a character of it in six.
@@ -406,7 +399,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const { page, was = [], now = [] } = changed.data;
     // Without the two (a workspace that went back to an older version) nothing is known to be there any more.
     if (shown.length > 0) await server.entryShares.follow(entry.owner, entry.set, shown, was, now);
-    return c.json(pageFor({ user: c.get('user') }, entry, page, page ? await readersOf(entry, page.path, now) : []));
+    return c.json(await pageFor({ user: c.get('user') }, entry, page, page ? await readersOf(entry, page.path, now) : []));
   });
 
   // --- what others see of them ----------------------------------------------------------------------
