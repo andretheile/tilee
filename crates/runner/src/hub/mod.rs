@@ -17,6 +17,8 @@ pub use patience::Patience;
 
 /// How long a request and its answer may take together.
 const WITHIN: Duration = Duration::from_secs(60);
+/// And so much longer for this many bytes, on the slowest line that a workspace is taken to have.
+const BYTES_PER_SECOND: usize = 64 * 1024;
 /// More than any answer of the hub's has.
 const MOST: usize = 64 << 20;
 /// So much is read of an answer that says no.
@@ -42,12 +44,26 @@ pub enum HubFailure {
 }
 
 impl HubFailure {
-    /// Whether the same request may work later: the hub is away or busy, or does not take the workspace just now.
+    /// Whether the same request may work later: the hub is away or busy, does not take the workspace just now, or waits for
+    /// it to take over a board.
     pub fn may_pass(&self) -> bool {
         match self {
             Self::Away { .. } | Self::Unreadable { .. } => true,
-            Self::Refused { status, .. } => status.is_server_error() || matches!(*status, StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT | StatusCode::UNAUTHORIZED),
+            Self::Refused { status, code, .. } => {
+                let is_busy = matches!(*status, StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT | StatusCode::UNAUTHORIZED);
+                status.is_server_error() || is_busy || code.starts_with("handover_")
+            }
         }
+    }
+
+    /// Whether the hub said no with this word.
+    pub fn is(&self, word: &str) -> bool {
+        matches!(self, Self::Refused { code, .. } if code == word)
+    }
+
+    /// Whether the hub has nothing at that path, or nothing any more.
+    pub fn is_missing(&self) -> bool {
+        matches!(self, Self::Refused { status, .. } if matches!(*status, StatusCode::NOT_FOUND | StatusCode::GONE))
     }
 
     fn wait(&self) -> Option<Duration> {
@@ -85,44 +101,67 @@ impl Hub {
 
     /// What the hub has at a path.
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, HubFailure> {
+        let bytes = self.get_bytes(path, MOST).await?;
+        serde_json::from_slice(&bytes).map_err(|error| HubFailure::Unreadable { asked: format!("GET {path}"), why: error.to_string() })
+    }
+
+    /// The same as it is, of `most` bytes at most.
+    pub async fn get_bytes(&self, path: &str, most: usize) -> Result<Vec<u8>, HubFailure> {
         let asked = format!("GET {path}");
-        let answer = self.ask(Method::GET, path, &asked, None, WITHIN).await?;
-        let bytes = answer.bytes(MOST).await.map_err(|why| HubFailure::Away { asked: asked.clone(), why })?;
-        serde_json::from_slice(&bytes).map_err(|error| HubFailure::Unreadable { asked, why: error.to_string() })
+        let within = WITHIN + slowest(most.min(MOST));
+        let answer = self.send(Method::GET, path, &asked, HeaderMap::new(), Vec::new(), within).await?;
+        answer.bytes(most).await.map(Into::into).map_err(|why| HubFailure::Away { asked, why })
     }
 
     /// Puts something in the place of what the hub had at a path.
     pub async fn put(&self, path: &str, body: &impl Serialize) -> Result<(), HubFailure> {
-        self.tell(Method::PUT, path, body).await
+        self.tell(Method::PUT, path, json(path, body)?, HeaderMap::from_iter([JSON])).await
+    }
+
+    /// The same, saying that it takes over the board that the hub handed over by this name.
+    pub async fn put_taking(&self, path: &str, body: &impl Serialize, handed_over: Option<&str>) -> Result<(), HubFailure> {
+        let taking = handed_over.and_then(|id| Some((TAKES, HeaderValue::from_str(id).ok()?)));
+        self.tell(Method::PUT, path, json(path, body)?, [JSON].into_iter().chain(taking).collect()).await
+    }
+
+    /// The same for something that is no JSON.
+    pub async fn put_bytes(&self, path: &str, body: Vec<u8>) -> Result<(), HubFailure> {
+        self.tell(Method::PUT, path, body, HeaderMap::from_iter([(CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"))])).await
     }
 
     pub async fn post(&self, path: &str, body: &impl Serialize) -> Result<(), HubFailure> {
-        self.tell(Method::POST, path, body).await
+        self.tell(Method::POST, path, json(path, body)?, HeaderMap::from_iter([JSON])).await
     }
 
-    async fn tell(&self, method: Method, path: &str, body: &impl Serialize) -> Result<(), HubFailure> {
-        let asked = format!("{method} {path}");
-        let body = serde_json::to_vec(body).map_err(|error| HubFailure::Unreadable { asked: asked.clone(), why: error.to_string() })?;
-        self.ask(method, path, &asked, Some(body), WITHIN).await.map(drop)
+    pub async fn delete(&self, path: &str) -> Result<(), HubFailure> {
+        self.tell(Method::DELETE, path, Vec::new(), HeaderMap::new()).await
+    }
+
+    async fn tell(&self, method: Method, path: &str, body: Vec<u8>, headers: HeaderMap) -> Result<(), HubFailure> {
+        let (asked, within) = (format!("{method} {path}"), WITHIN + slowest(body.len()));
+        self.send(method, path, &asked, headers, body, within).await.map(drop)
     }
 
     /// One request, answered once the hub says that it did it.
-    async fn ask(&self, method: Method, path: &str, asked: &str, body: Option<Vec<u8>>, within: Duration) -> Result<Answer, HubFailure> {
-        let mut headers = HeaderMap::from_iter([(ACCEPT, HeaderValue::from_static("application/json"))]);
-        if body.is_some() {
-            headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        }
-        self.send(method, path, asked, headers, body.unwrap_or_default(), within).await
-    }
-
     async fn send(&self, method: Method, path: &str, asked: &str, mut headers: HeaderMap, body: Vec<u8>, within: Duration) -> Result<Answer, HubFailure> {
         let away = |why| HubFailure::Away { asked: asked.to_owned(), why };
         let at = &self.0.at;
         let url = Url::parse(&format!("{at}{path}")).map_err(|_| away(Failure::Address { at: at.clone(), problem: "no address" }))?;
+        headers.entry(ACCEPT).or_insert(HeaderValue::from_static("application/json"));
         headers.insert(AUTHORIZATION, self.0.token.clone());
         let answer = self.0.net.ask_configured(Ask { method, url, headers, body: body.into() }, within).await.map_err(away)?;
         if answer.status.is_success() { Ok(answer) } else { Err(refused(asked, answer).await) }
     }
+}
+
+const JSON: (HeaderName, HeaderValue) = (CONTENT_TYPE, HeaderValue::from_static("application/json"));
+
+fn json(path: &str, body: &impl Serialize) -> Result<Vec<u8>, HubFailure> {
+    serde_json::to_vec(body).map_err(|error| HubFailure::Unreadable { asked: path.to_owned(), why: error.to_string() })
+}
+
+fn slowest(bytes: usize) -> Duration {
+    Duration::from_secs((bytes / BYTES_PER_SECOND) as u64)
 }
 
 /// What the hub said instead of doing it.
@@ -152,6 +191,8 @@ async fn refused(asked: &str, answer: Answer) -> HubFailure {
 
 /// `x-board-knows`: what a runner says that it can do.
 const KNOWS: HeaderName = HeaderName::from_static("x-board-knows");
+/// `x-board-handover`: the board that what is sent was made from.
+const TAKES: HeaderName = HeaderName::from_static("x-board-handover");
 
 #[cfg(test)]
 pub mod tests {

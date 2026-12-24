@@ -16,12 +16,11 @@ use crate::checked::{Not, checked_text};
 use crate::fields::Version;
 use crate::manifest::{COLUMNS, Size};
 use crate::names::{TileName, check_tile};
+use crate::snapshot::TILES_MAX;
 
 pub use document::{Document, Merged, NoBoard};
 pub use reading::{layout_from_page, order_from_page};
 
-/// The most tiles that a board has, those in its folders among them. A board with more is not laid out.
-const TILES_MAX: usize = 200;
 /// The last row in which an entry begins.
 const ROW_MAX: u32 = 10_000;
 

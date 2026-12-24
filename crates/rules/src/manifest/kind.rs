@@ -34,7 +34,7 @@ pub enum Reach {
 impl Kind {
     /// The kind that a manifest names, checked or not: a tile with a page of its own when it names none, or
     /// one nobody knows.
-    pub(crate) fn of(manifest: &Map<String, Value>) -> Self {
+    pub fn of(manifest: &Map<String, Value>) -> Self {
         manifest.get("kind").and_then(|kind| Self::deserialize(kind).ok()).unwrap_or_default()
     }
 

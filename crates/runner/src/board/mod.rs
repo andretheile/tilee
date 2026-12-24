@@ -1,0 +1,95 @@
+//! The board: what of it goes to the hub, and what the person changes of it on the page.
+
+mod changes;
+mod elsewhere;
+mod export;
+mod history;
+mod offers;
+mod sites;
+mod unsent;
+mod views;
+mod watch;
+
+use std::convert::Infallible;
+use std::sync::Arc;
+
+use tilee_log::Log;
+
+use crate::hub::Hub;
+use crate::repo::{Held, Repository};
+use crate::reports::{Kind, Reporter, Reports};
+use crate::secrets::Secrets;
+use changes::Edits;
+use unsent::Unsent;
+use views::{Awaited, Public, Shown};
+use watch::Watch;
+
+/// What goes up of the latest commit, and the draft, which names it.
+const OF_COMMIT: [Kind; 6] = [Kind::Draft, Kind::Published, Kind::TileRuns, Kind::Sites, Kind::Offers, Kind::History];
+
+/// A copy of it is the same one.
+#[derive(Clone)]
+pub struct Board {
+    repository: Arc<Repository>,
+    secrets: Secrets,
+    reports: Reports,
+    unsent: Unsent,
+    awaited: Arc<Awaited>,
+    public: Arc<Public>,
+    edits: Arc<Edits>,
+    hub: Hub,
+    log: Log,
+}
+
+impl Board {
+    /// `held` is the board that the hub held for the workspace, and `commit` the one that has it.
+    pub fn new(repository: Arc<Repository>, secrets: Secrets, reports: Reports, hub: Hub, held: Option<Held>, commit: Option<String>, log: Log) -> Self {
+        let unsent = Unsent::new(reports.clone(), log.clone());
+        Self { repository, secrets, reports, unsent, awaited: Arc::new(Awaited::new(held, commit)), public: Arc::default(), edits: Arc::default(), hub, log }
+    }
+
+    pub fn report(&self, reporter: &mut Reporter) {
+        reporter.add(Kind::Draft, Shown::draft(self.clone()));
+        reporter.add(Kind::Published, Shown::published(self.clone()));
+        reporter.add(Kind::TileRuns, elsewhere::Elsewhere::new(self.clone()));
+        reporter.add(Kind::Sites, sites::Sites::new(self.clone()));
+        reporter.add(Kind::Offers, offers::Offers::new(self.clone()));
+        reporter.add(Kind::History, history::History::new(self.clone()));
+    }
+
+    /// Begins to notice what anybody changes in the folder, and gives what reports it for as long as it is held. What went up
+    /// of the board before this began may be of an older one, and nobody would notice.
+    pub async fn watch(self) -> impl Future<Output = Infallible> + Send + 'static {
+        let mut watch = Watch::on(self.repository.folder().to_owned(), &self.log).await;
+        let mut latest = self.repository.latest().await.ok();
+        async move {
+            let mut is_old = false;
+            loop {
+                let changed = watch.changed().await;
+                if changed.files {
+                    self.reports.changed(Kind::Draft);
+                }
+                if changed.sites {
+                    self.reports.changed(Kind::Sites);
+                }
+                is_old |= changed.commits;
+                if is_old && let Ok(now) = self.repository.latest().await {
+                    is_old = false;
+                    if latest.as_ref() != Some(&now) {
+                        self.log.info("git.head-changed", &[("commit", &now.as_deref().unwrap_or("none"))]);
+                        latest = Some(now);
+                        self.committed();
+                    }
+                }
+            }
+        }
+    }
+
+    /// There is another latest commit.
+    fn committed(&self) {
+        OF_COMMIT.into_iter().for_each(|kind| self.reports.changed(kind));
+    }
+}
+
+#[cfg(test)]
+mod tests;
