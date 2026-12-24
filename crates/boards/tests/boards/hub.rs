@@ -13,6 +13,8 @@ use tempfile::TempDir;
 use tilee_boards::{Board, Boards, Full, Stored, TileId, View, Written};
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
 use tilee_storage::State;
 use tilee_views::{File, Head, Views};
 use tilee_workspaces::Workspaces;
@@ -77,7 +79,8 @@ impl Hub {
         });
         let hears = Arc::clone(&news);
         kit.on(move |Full { account, would_be, most }: &Full| hears.lock().unwrap().push(format!("{account} is full: {} of {most}", would_be > most)));
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit)).unwrap();
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
         let router = boards.routes().and(tokens()).serve(&kit);
         Self { kit, boards, clock, news, log, router, data }
     }

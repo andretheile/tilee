@@ -16,6 +16,8 @@ use tilee_boards::Boards;
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
 use tilee_sharing::{Later, Line, Needs, Sharing};
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
@@ -97,7 +99,8 @@ impl Hub {
             [("MODE", "server"), ("PAGES", "on"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].into_iter().collect();
         let clock = Clock::new();
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap();
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit)).unwrap();
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
         let others = Arc::new(Others::default());
         let sharing = Sharing::new(&kit, &boards, Arc::clone(&others) as Arc<dyn Needs>);
         let router = sharing.routes().and(boards.routes()).and(tokens()).serve(&kit);

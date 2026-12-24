@@ -36,19 +36,8 @@ pub(crate) fn seen(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
     Ok(is_first)
 }
 
-fn last_seen(everyone: &Everyone<'_>, account: &str) -> Answer<Option<Time>> {
+pub(crate) fn last_seen(everyone: &Everyone<'_>, account: &str) -> Answer<Option<Time>> {
     time(everyone, "SELECT last_seen_at FROM workspace_state WHERE user_id = ?", account)
-}
-
-/// Since when it counts that the workspace itself says that it runs with separate users; `None` when it does not count at all.
-pub(crate) fn believed_since(everyone: &Everyone<'_>, account: &str) -> Answer<Option<Time>> {
-    if everyone.db().prepare_cached("SELECT 1 FROM separate_users WHERE user_id = ?")?.exists([account])? {
-        return Ok(Some(Time(0)));
-    }
-    if mode(everyone, account)? != Some(WorkspaceMode::Byo) {
-        return Ok(None);
-    }
-    time(everyone, "SELECT created_at FROM workspace_tokens WHERE user_id = ?", account)
 }
 
 fn mode(everyone: &Everyone<'_>, account: &str) -> Answer<Option<WorkspaceMode>> {
