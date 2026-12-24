@@ -16,7 +16,7 @@ use crate::agents::{self, held_back};
 use crate::conversation::{Conversation, Mode};
 use crate::ending::End;
 use crate::going::Its;
-use crate::message::Message;
+use crate::message::{Message, Notice, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
 use crate::told::notes::Notes;
@@ -56,6 +56,8 @@ struct Goes {
     prompt: Option<String>,
     /// It says to its agent session which tile the chat is about.
     introduces: bool,
+    /// The names of files that its message brought and that waited too long to go with it.
+    left_out: Vec<String>,
     agent_run: Trigger,
     /// How long it waited, in milliseconds.
     waited: i64,
@@ -81,7 +83,8 @@ impl Chat {
 
     /// Whether there may be another one whose turn it is now.
     async fn next(&self, account: &Arc<str>, mode: Mode) -> Answer<bool> {
-        let next = move |own: &Account<'_>| Ok(Underway::of(own)?.next(mode).map(|(kept, _)| kept.wakes_for()));
+        let chat = self.clone();
+        let next = move |own: &Account<'_>| Ok(chat.turn(own, mode)?.map(|(kept, _)| kept.wakes_for()));
         let Some(why) = self.kit.look(account, next).await? else { return Ok(false) };
         // One that sleeps is woken, and one that falls asleep keeps awake: its runner takes nothing any more.
         if !self.workspaces.wake(account, why).await {
@@ -94,10 +97,13 @@ impl Chat {
             (Some(which), Some(asks)) => asks(Arc::clone(account), which.clone()).await?,
             _ => Vec::new(),
         };
-        let (of, chat) = (Arc::clone(account), self.clone());
+        let (of, asks, chat) = (Arc::clone(account), self.clone(), self.clone());
         let begins = self.kit.change_if(
             account,
-            move |everyone| Between::of(everyone, &of, ahead, settled),
+            move |everyone| {
+                let may = mode == Mode::Builder || asks.follows_what_it_may(everyone, &of)?;
+                if may { Between::of(everyone, &of, ahead, settled) } else { Ok(None) }
+            },
             move |own, between| match between {
                 Some(between) => chat.begin(own, mode, &board, &between),
                 None => Ok(Begun::None),
@@ -110,8 +116,13 @@ impl Chat {
         }
     }
 
+    /// Whose turn it is. Nobody's while an agent is checked, whose runs that would end.
+    fn turn(&self, own: &Account<'_>, mode: Mode) -> Answer<Option<(Kept, Option<Message>)>> {
+        if self.checks.is_going(own.id()) { Ok(None) } else { Ok(Underway::of(own)?.next(mode)) }
+    }
+
     fn ahead(&self, own: &Account<'_>, mode: Mode, board: &Board) -> Answer<Option<Ahead>> {
-        let Some((kept, _)) = Underway::of(own)?.next(mode) else { return Ok(None) };
+        let Some((kept, _)) = self.turn(own, mode)? else { return Ok(None) };
         let settled = match self.notes(own, &kept, board)?.filter(|_| !kept.raw) {
             Some(notes) => Some(SettledSince { since: told::since(own, &kept)?, tiles: notes.tiles(), most: told::SETTLED }),
             None => None,
@@ -131,7 +142,7 @@ impl Chat {
 
     /// Takes the run whose turn it is. It is stored as one that goes before it does, so that it is never sent twice.
     fn begin(&self, own: &Own<'_>, mode: Mode, board: &Board, between: &Between) -> Answer<Begun> {
-        let Some((mut kept, message)) = Underway::of(own)?.next(mode) else { return Ok(Begun::None) };
+        let Some((mut kept, message)) = self.turn(own, mode)? else { return Ok(Begun::None) };
         if kept.run.id != between.run {
             return Ok(Begun::Again);
         }
@@ -185,6 +196,12 @@ impl Chat {
         if kept.raw {
             agent_run = agent_run.with("raw", true);
         }
+        let brought = message.map(|message| message.attachments).unwrap_or_default();
+        let files = self.files.waiting(own, &brought)?;
+        let left_out = brought.into_iter().filter(|file| files.iter().all(|there| there.id != file.id)).map(|file| file.name).collect();
+        if !files.is_empty() {
+            agent_run = agent_run.with("attachments", files);
+        }
         if let Some(language) = &between.language {
             agent_run = agent_run.with("language", language);
         }
@@ -200,10 +217,10 @@ impl Chat {
         let going = Arc::clone(&self.going);
         own.after(move || going.begins(its, hash, now));
         self.show_run(own, &kept.run)?;
-        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, agent_run })))
+        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, left_out, agent_run })))
     }
 
-    async fn send(&self, account: &Arc<str>, Goes { run, prompt, introduces, agent_run, waited }: Goes) -> Answer<()> {
+    async fn send(&self, account: &Arc<str>, Goes { run, prompt, introduces, left_out, agent_run, waited }: Goes) -> Answer<()> {
         let id = run.id.clone();
         let Ok(asked) = self.workspaces.ask(account, agent_run).await else {
             // The workspace went away just now.
@@ -220,13 +237,15 @@ impl Chat {
         };
         let origin = if origin == Origin::Routine { "routine" } else { "chat" };
         self.kit.log.info("chat.dispatched", &[("run", &id), ("agent", &run.agent), ("mode", &mode), ("origin", &origin), ("ms", &waited)]);
-        let (chat, account) = (self.clone(), Arc::clone(account));
-        self.kit.work.stay(async move {
-            let outcome = asked.outcome().await;
-            let _going = chat.kit.work.going();
-            chat.answered(&account, &id, outcome).await;
-        });
-        Ok(())
+        let (chat, whose) = (self.clone(), Arc::clone(account));
+        asked.then(async move |outcome| chat.answered(&whose, &id, outcome).await);
+        if left_out.is_empty() {
+            return Ok(());
+        }
+        let which = if left_out.len() == 1 { "one" } else { "many" };
+        let says = one_of("chat.attachment_dropped", which, [("files", left_out.join(", ").into())]);
+        let chat = self.clone();
+        self.kit.change(account, move |own| chat.notice_of(own, &run, Notice::Attachment, says)).await
     }
 
     /// It did not reach the workspace.

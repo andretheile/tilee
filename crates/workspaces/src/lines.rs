@@ -10,7 +10,7 @@ use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tilee_kit::live::{Event, Line, Stream, Topic};
-use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Sent, secrets};
+use tilee_kit::{Answer, Caller, Everyone, Going, Kit, Refusal, Sent, secrets};
 use tilee_rules::abilities::{Abilities, Ability};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
@@ -67,7 +67,7 @@ struct Runner {
     /// It was heard that it came, and not yet that it left.
     heard: bool,
     /// What it was asked and has not said the outcome of.
-    asked: HashMap<String, Waiting<oneshot::Sender<Outcome>>>,
+    asked: HashMap<String, Waiting<oneshot::Sender<(Outcome, Going)>>>,
     /// Those questions that it answers in a form of their own.
     questions: HashMap<String, Waiting<Takes>>,
 }
@@ -180,20 +180,20 @@ impl Lines {
         let (says, said) = oneshot::channel();
         let (question, account) = self.put(id, &trigger, says, |runner| &mut runner.asked)?;
         let (done, outcome) = oneshot::channel();
-        let asked = Asked { id: question.clone(), outcome };
+        let asked = Asked { id: question.clone(), outcome, work: kit.work.clone() };
         let (lines, id): (_, Arc<str>) = (self.clone(), id.into());
         kit.work.stay(async move {
-            let outcome = match timeout(wait, said).await {
-                Ok(Ok(outcome)) => outcome,
+            let (outcome, going) = match timeout(wait, said).await {
+                Ok(Ok(said)) => said,
                 _ => {
                     lines.take(&id, &question, |runner| &mut runner.asked);
-                    Outcome::late(wait)
+                    (Outcome::late(wait), lines.0.kit.work.going())
                 }
             };
             if let Some(names) = trigger.pages {
                 lines.0.kit.live.tell(&Topic::Account(account), &outcome.event(&question, trigger.kind, names));
             }
-            let _ = done.send(outcome);
+            let _ = done.send((outcome, going));
         });
         Some(asked)
     }
@@ -221,7 +221,7 @@ impl Lines {
         let report: Report = sent.json(64 * 1024).await?;
         let says = self.take(id, question, |runner| &mut runner.asked);
         let says = says.ok_or_else(|| Refusal::missing("unknown_trigger", "no trigger with this id is waiting for an answer (it may have timed out)"))?;
-        let _ = says.send(report.into());
+        let _ = says.send((report.into(), self.0.kit.work.going()));
         Ok(Json(json!({ "ok": true })))
     }
 

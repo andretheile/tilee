@@ -29,6 +29,7 @@ tempfile.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-stand-ins.workspace = true
+tilee-workbench.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tower-service = "0.3"
 
