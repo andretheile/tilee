@@ -7,7 +7,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AccountStore } from '../src/accounts.ts';
 import { LOCAL_USER, type HubConfig } from '../src/config.ts';
-import type { CheckedUpload } from '../src/snapshots.ts';
 
 export const FIXTURE = fileURLToPath(new URL('./fixtures/workspace', import.meta.url));
 
@@ -51,11 +50,6 @@ export async function copyFixture(): Promise<string> {
 
 export async function removeTempDirs(): Promise<void> {
   await Promise.all(created.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
-}
-
-export async function writeJson(dir: string, rel: string, value: unknown): Promise<void> {
-  await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
-  await fs.writeFile(path.join(dir, rel), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 }
 
 /** An invitation's code, made as the admin CLI does, with places for everyone. */
@@ -258,15 +252,6 @@ export function moment(): Moment {
   }
   return { at: performance.now(), waited };
 }
-
-/** SHA-256 of a text, as the names in the store of the boards' files are. */
-export const hashOf = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
-
-/** The path of the store's copy of a text. */
-export const storedCopyOf = (dataDir: string, text: string): string => path.join(dataDir, 'snapshots', 'blobs', hashOf(text).slice(0, 2), hashOf(text));
-
-/** The upload with one more file that no disk takes (its name is too long), so that writing it fails after the others. */
-export const unwritable = (upload: CheckedUpload): CheckedUpload => ({ ...upload, files: [...upload.files, [`widgets/${'x'.repeat(300)}/index.html`, '']] });
 
 /** The body of a site's upload, as the runner makes it. */
 export function siteUploadBody(upload: { commit: string | null; hash: string; manifestText: string; files: { path: string; bytes: Uint8Array }[] }): Buffer {

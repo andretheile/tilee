@@ -2184,7 +2184,7 @@ export interface OnboardingResponse {
 
 /**
  * The agents /welcome offers: those with a guided sign-in, in the page's
- * order. hub/test/onboarding.test.ts checks them against the vendors' sign-in hosts (logins.ts).
+ * order. hub/test/agent-lists.test.ts checks them against the vendors' sign-in hosts (logins.ts).
  */
 export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok'];
 
@@ -3890,7 +3890,7 @@ type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonl
 /**
  * The hub's copy of what each CLI cannot do at all: the points the runner's
  * adapters (runner/src/agents/*.ts, `separation`) call `not_possible`, by the way the runner runs the
- * CLI. The page shows them without a check; hub/test/checks.test.ts checks that the two agree.
+ * CLI. The page shows them without a check; hub/test/agent-lists.test.ts checks that the two agree.
  */
 export const SEPARATION_NOT_POSSIBLE: SeparationList = {
   claude: { 1: [] },
@@ -3913,7 +3913,7 @@ export const SEPARATION_NOT_POSSIBLE: SeparationList = {
 /**
  * The hub's copy of what the runner has not built for a CLI yet: the
  * points its adapters call `not_built`, by the way the runner runs the CLI. Such a point is
- * `not_built` in `GET /api/agents`, whatever a stored result says; hub/test/checks.test.ts checks
+ * `not_built` in `GET /api/agents`, whatever a stored result says; hub/test/agent-lists.test.ts checks
  * that the list agrees with the adapters.
  */
 export const SEPARATION_NOT_BUILT: SeparationList = {

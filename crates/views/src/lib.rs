@@ -66,7 +66,8 @@ impl View {
         }
     }
 
-    fn name(self) -> &'static str {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Draft => "draft",
             Self::Published => "published",

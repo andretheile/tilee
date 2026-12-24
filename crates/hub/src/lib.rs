@@ -20,7 +20,7 @@ use tilee_boards::Boards;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Clock, Console, Kit, Log, Tuning};
 use tilee_net::Net;
-use tilee_web::{Ports, Serving};
+use tilee_web::{Door, Ports, Serving};
 use tilee_workspaces::Printed;
 use tokio::time::sleep;
 
@@ -69,10 +69,10 @@ impl Hub {
         let ports = Ports::read(env, &kit.settings)?;
         let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles, boards, sharing, workspaces } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, is_site, boards, sharing, workspaces } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
-        let serving = listening.serve(&kit, page.around(routes, &boards, &sharing, &kit), tiles, |_| false);
+        let serving = listening.serve(&kit, page.around(routes, &boards, &sharing, &kit), tiles, is_site);
         monitoring.begin(&kit, &serving, for_monitoring);
         let (env, clock) = (env.clone(), kit.clock.clone());
         // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.
@@ -83,7 +83,9 @@ impl Hub {
                 Printed { code, ..std::mem::take(&mut *printer.printed()) }
             }
         };
-        workspaces.listen(commands).await?;
+        if let Some((socket, provisioners)) = workspaces.listen(commands).await? {
+            serving.also(Door::Socket(socket), provisioners);
+        }
         look_who_may(&kit);
         Ok(Self { kit, boards, serving, ports: of_ports })
     }
