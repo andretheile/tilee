@@ -52,9 +52,10 @@ export async function seedStore(dataDir, count) {
     db.exec('PRAGMA synchronous = NORMAL');
     for (let i = 1; i <= count; i++) {
       const handle = handleOf(i);
-      const code = accounts.createInvite(handle);
+      const invited = accounts.createInvitation({ handle, note: null, madeBy: null, total: count, registration: 'invite' });
+      if (!invited.ok) throw new Error(`no invitation for ${handle}: ${invited.reason}`);
       const address = parseAddress(`${handle}@example.org`);
-      const accepted = accounts.acceptInvite(code, { handle, name: `Person ${i}`, password: hash, language: 'en', timezone: 'Europe/Berlin' }, { registration: 'invite', workspaceMode: 'provisioned', address });
+      const accepted = accounts.acceptInvite(invited.code, { handle, name: `Person ${i}`, password: hash, language: 'en', timezone: 'Europe/Berlin', address });
       if (!accepted.ok) throw new Error(`the account ${handle} was not made: ${accepted.reason}`);
       const { id } = accepted.user;
       const token = accounts.createWorkspaceToken(id);

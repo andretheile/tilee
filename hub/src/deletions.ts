@@ -213,7 +213,8 @@ export class AccountDeletions {
   /** Data files held back for all the tries, which the next deletion's tries take up again (in this process). */
   readonly #heldFiles = new Set<string>();
   readonly #rounds: Repeated;
-  #closed = false;
+  /** Ends the waits of the steps under way when the hub closes. */
+  readonly #closing = new AbortController();
 
   constructor(ctx: HubContext, options: AccountDeletionsOptions) {
     if (!ctx.server) throw new Error('deleting an account needs server mode');
@@ -301,7 +302,7 @@ export class AccountDeletions {
 
   /** Looks at every mark: goes on with those nobody works on here, and forgets what is past `disk`. */
   sync(): void {
-    if (this.#closed) return;
+    if (this.#closing.signal.aborted) return;
     let marks: DeletionRecord[];
     try {
       marks = this.#server.accounts.deletions();
@@ -383,11 +384,16 @@ export class AccountDeletions {
     while (this.#running.size > 0) await Promise.all([...this.#running.values()]);
   }
 
-  close(): void {
-    this.#closed = true;
+  /**
+   * Resolves once no step is under way any more: until then the database and the accounts' files stay open,
+   * and afterwards nothing is written to the disk. A step cut short is done again at the next start.
+   */
+  async close(): Promise<void> {
+    this.#closing.abort();
     this.#rounds.close();
     if (this.#cleanup?.timer) clearTimeout(this.#cleanup.timer);
     this.#cleanup = null;
+    await this.settled();
   }
 
   /**
@@ -469,12 +475,12 @@ export class AccountDeletions {
   }
 
   async #cleanupTry(cleanup: Cleanup): Promise<void> {
-    if (this.#closed || this.#cleanup !== cleanup) return;
+    if (this.#closing.signal.aborted || this.#cleanup !== cleanup) return;
     cleanup.running = true;
     try {
       for (const user of [...cleanup.files]) {
         const answer = await this.#ctx.accountFiles.scrub(user).catch((error: Error) => ({ failed: error.message }));
-        if (this.#closed) return;
+        if (this.#closing.signal.aborted) return;
         if (answer === 'busy') continue;
         cleanup.files.delete(user);
         if (answer === 'done') continue;
@@ -522,9 +528,10 @@ export class AccountDeletions {
    */
   async #work(user: string): Promise<void> {
     const accounts = this.#server.accounts;
-    if (this.#closed || this.#stopped.has(user)) return;
+    if (this.#closing.signal.aborted || this.#stopped.has(user)) return;
     if (!accounts.takeDeletionLease(user, this.#owner, Date.now(), this.#times.leaseMs)) return;
     const lease = new AbortController();
+    const signal = AbortSignal.any([lease.signal, this.#closing.signal]);
     const renew = setInterval(() => {
       try {
         if (!accounts.takeDeletionLease(user, this.#owner, Date.now(), this.#times.leaseMs)) lease.abort();
@@ -535,7 +542,7 @@ export class AccountDeletions {
     renew.unref();
     try {
       for (;;) {
-        if (this.#closed || this.#stopped.has(user) || lease.signal.aborted) return;
+        if (signal.aborted || this.#stopped.has(user)) return;
         const mark = accounts.deletion(user);
         if (!mark) return;
         const next = DELETION_STEPS[stepIndex(mark.step) + 1];
@@ -548,7 +555,7 @@ export class AccountDeletions {
           this.#ended(mark);
           return;
         }
-        const done = await this.#step(next, mark, lease.signal);
+        const done = await this.#step(next, mark, signal);
         if (!done || lease.signal.aborted) return;
         // `mailed` is recorded by the step itself, with its mail.
         if (next !== 'mailed' && !accounts.deletionStepIf(user, mark.step, next, this.#owner)) {
@@ -571,14 +578,17 @@ export class AccountDeletions {
     }
   }
 
-  /** Does one step; false while it waits for something (the next look goes on), or when it was not recorded. */
+  /**
+   * Does one step; false while it waits for something (the next look goes on), when it was cut short, or
+   * when it was not recorded.
+   */
   async #step(step: DeletionStep, mark: DeletionRecord, signal: AbortSignal): Promise<boolean> {
     switch (step) {
       case 'marked':
         return true;
       case 'logout':
         await this.#logout(mark, signal);
-        return true;
+        return !signal.aborted;
       case 'tokens':
         this.#tokens(mark.user);
         return true;
@@ -587,8 +597,8 @@ export class AccountDeletions {
       case 'database':
         return this.#database(mark, signal);
       case 'disk':
-        await this.#disk(mark);
-        return true;
+        await this.#disk(mark, signal);
+        return !signal.aborted;
       case 'memory':
         await this.#forget(mark.user);
         return true;
@@ -611,6 +621,7 @@ export class AccountDeletions {
     const { triggers, accountRecords } = this.#server;
     if (mark.workspace !== 'provisioned' || !triggers.isOnline(user)) return;
     const report = agentReport(await accountRecords.last(user));
+    if (signal.aborted) return;
     const waits: Promise<unknown>[] = [];
     for (const agent of AGENT_NAMES) {
       if (report[agent]?.signedIn !== true) continue;
@@ -780,7 +791,7 @@ export class AccountDeletions {
    * data; and the snapshots' files only it used (collected by the snapshot store's collector, which lets
    * the loop run between its pieces).
    */
-  async #disk({ user, handle }: DeletionRecord): Promise<void> {
+  async #disk({ user, handle }: DeletionRecord, signal: AbortSignal): Promise<void> {
     if (!isAccountId(user)) return;
     const server = this.#server;
     const dataDir = this.#ctx.config.dataDir;
@@ -806,7 +817,7 @@ export class AccountDeletions {
     await fs.promises.rm(path.join(dataDir, 'uploads', user), { recursive: true, force: true });
     await fs.promises.rm(path.join(dataDir, 'publish', user), { recursive: true, force: true });
     // The files of the snapshots that only this account's views linked.
-    await server.snapshots.collect();
+    await server.snapshots.collect({ signal });
   }
 
   /** What this process's memory holds of the account, and its streams. */

@@ -1448,7 +1448,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
 
     async close() {
       metricsServer = null;
-      context.server?.deletions.close();
+      const deletionsClosed = context.server?.deletions.close();
       context.server?.others?.close();
       const channelsClosed = context.server?.channels.close();
       telegramRun?.abort();
@@ -1510,6 +1510,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
         ),
       );
       servers.length = 0;
+      await deletionsClosed;
       await context.server?.events?.close();
       await load.close();
       await workers.close();
