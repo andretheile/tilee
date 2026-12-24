@@ -138,7 +138,7 @@ impl Everyone<'_> {
         Ok(act.execute(params![session, account])? > 0)
     }
 
-    fn end_session(&self, session: &str) -> Result<bool> {
+    pub fn end_session(&self, session: &str) -> Result<bool> {
         Ok(self.db.prepare_cached("DELETE FROM sessions WHERE hash = ?")?.execute([session])? > 0)
     }
 

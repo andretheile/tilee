@@ -1,30 +1,30 @@
 [package]
 name = "tilee-entry"
-description = "How people and their apps get into Tilee: passkeys, identity providers, codes by mail and what an app is allowed"
+description = "How people and their apps get into Tilee: passwords, passkeys, identity providers, codes by mail and what an app is allowed"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 aws-lc-rs.workspace = true
+axum.workspace = true
 base64.workspace = true
 minicbor = { version = "2", features = ["alloc"] }
 rusqlite.workspace = true
+scrypt = { version = "0.12", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
-tilee-events.workspace = true
 tilee-kit.workspace = true
-tilee-log.workspace = true
+tilee-rules.workspace = true
 tilee-storage.workspace = true
-tokio = { workspace = true, features = ["sync"] }
-url = "2"
+tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
+http-body-util.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
+tower-service = "0.3"
 
 [lints]
 workspace = true
