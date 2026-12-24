@@ -35,7 +35,7 @@ import type { HubContext, ServerParts } from './context.ts';
 import type { JobRow } from './provisioning.ts';
 import { accountDeletedMail, ADMIN_MAILS, adminMail } from './mail-texts.ts';
 import { repeat, type Repeated } from './repeat.ts';
-import { SCRUB_VACUUM_MAX_BYTES } from './sqlite-scrub.ts';
+import type { LargeFile } from './store.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
 import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
@@ -426,19 +426,18 @@ export class AccountDeletions {
   }
 
   /** What forgetWriter's scrubs came to: those held back are tried again with the log, a large one is said in the log. */
-  #scrubbed(result: { held: string[]; large: { user: string; bytes: number }[] }): void {
-    for (const { user, bytes } of result.large) this.#largeFile(user, bytes);
+  #scrubbed(result: { held: string[]; large: LargeFile[] }): void {
+    for (const { account, bytes } of result.large) this.#largeFile(account, bytes);
     this.#scrubLater(result.held);
   }
 
   /**
-   * A data file above SCRUB_VACUUM_MAX_BYTES is not written anew (its VACUUM would hold the person's
-   * writes); its log is emptied, and the log says so.
+   * A data file that is not written anew, as that would hold the person's writes for too long (crates/storage):
+   * its log is emptied, and the hub's log says so.
    */
   #largeFile(user: string, bytes: number): void {
-    const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
     this.#options.log(
-      `account.scrub-large @${user}: users/${user}/data.sqlite is ${mb(bytes)} MB, more than ${mb(SCRUB_VACUUM_MAX_BYTES)} MB, and is not written anew; its log is emptied, and what it freed before its connections overwrote freed bytes may remain`,
+      `account.scrub-large @${user}: users/${user}/data.sqlite is ${(bytes / 1024 / 1024).toFixed(1)} MB, too large to be written anew; its log is emptied, and what it freed before its connections overwrote freed bytes may remain`,
     );
   }
 
@@ -472,12 +471,13 @@ export class AccountDeletions {
     cleanup.running = true;
     try {
       for (const user of [...cleanup.files]) {
-        const answer = await this.#ctx.store.scrub(user);
+        const answer = await this.#ctx.store.scrub(user).catch((error: Error) => ({ failed: error.message }));
         if (this.#closed) return;
         if (answer === 'busy') continue;
         cleanup.files.delete(user);
-        if (answer.startsWith('failed')) this.#options.log(`account.scrub-failed @${user}: ${answer}`);
-        if (answer.startsWith('large: ')) this.#largeFile(user, Number(answer.slice('large: '.length)));
+        if (answer === 'done') continue;
+        if ('failed' in answer) this.#options.log(`account.scrub-failed @${user}: ${answer.failed}`);
+        else this.#largeFile(user, answer.large);
       }
       if (cleanup.hub) {
         const db = this.#server.db;
@@ -707,7 +707,7 @@ export class AccountDeletions {
     const server = this.#server;
     const db = server.db;
     const user = mark.user;
-    this.#scrubbed(await this.#ctx.store.forgetWriter(user, this.#couldWrite(user), false));
+    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle: user }, this.#couldWrite(user), false));
     if (signal.aborted) return false;
     // What memory holds of rows that go, read before they go: the library's entries (and their vectors
     // in every process's index), the waiting mails to the account's address.
@@ -795,7 +795,7 @@ export class AccountDeletions {
     await this.#ctx.store.forgetAccount(user);
     // In pieces, the loop let run between them; also where a share that ended earlier let the person
     // write.
-    this.#scrubbed(await this.#ctx.store.forgetWriter(user, [], true));
+    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle: user }, [], true));
     server.snapshots.forget(user);
     server.sites.store.forget(user);
     await server.hubBoards.history.clear(user);

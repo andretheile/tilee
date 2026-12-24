@@ -7,7 +7,7 @@
 // tile's owner either. "Looked" is the page's word (tile-news-api.ts): the tile was opened, changed, or in
 // view for some seconds; never on a wall, where whoever looks is not the account.
 //
-// What changed is read from the summaries kept with a tile's earlier contents (earlier-data.ts), never
+// What changed is read from the summaries kept with a tile's earlier contents (store.ts), never
 // from the contents. What counts is what other people did, themselves or through an assistant in a chat
 // or an app of theirs; not a script, a push, a routine or a builder, which nobody did just now.
 //
@@ -20,7 +20,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import type { HubContext, ServerParts } from './context.ts';
-import type { ChangeSince } from './earlier-data.ts';
+import type { ChangeSince } from './store.ts';
 import { writerOf } from './people.ts';
 import { asUser, namesTold } from './sharing.ts';
 import { parseWidgetRef, widgetRef, type TileNews, type WidgetInfo } from './shared/types.ts';
