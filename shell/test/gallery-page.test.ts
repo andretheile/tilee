@@ -4,7 +4,6 @@
 // needs the script step and what it names, and the consent text, whose English is the hub's.
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   changeRequest,
@@ -28,10 +27,18 @@ import {
   searchWords,
   secretsItGets,
   visibleSegments,
-} from '../../shell/src/gallery.ts';
-import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
-import { wordsOf } from '../src/embed-api.ts';
-import { GALLERY_PROJECT_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_TEXT, LIBRARY_CONSENT_TEXT, libraryStartFromLine, type GalleryIdea, type LibraryEntry } from '../src/shared/types.ts';
+} from '../src/gallery.ts';
+import { loadGerman, setLanguage } from '../src/i18n/index.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine, type EntryProjectView, type GalleryIdea, type LibraryEntry } from '@tilee/hub/shared';
+
+/** What the hub holds as the page does. */
+const alike = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/gallery.json', import.meta.url), 'utf8')) as {
+  offer: { version: string; text: string };
+  proposal: { version: string; text: string };
+  project: { project: Pick<EntryProjectView, 'name' | 'package' | 'version' | 'packages' | 'hosts'>; text: string };
+  filler: string[];
+  searches: [string, string[]][];
+};
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
 beforeAll(loadGerman);
@@ -63,15 +70,9 @@ describe('live previews', () => {
 describe('the search of the ideas by their words on the page', () => {
   const idea: GalleryIdea = { id: 'run', title: 'My running week', text: 'This week\'s runs from your sports watch.', ask: 'Show my running week from my watch.', needs: 'Your sports watch\'s account, connected' };
 
-  it('counts words as the hub\'s search by words does (embed-api.ts), its list of filler words included', () => {
-    const source = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'src', 'embed-api.ts'), 'utf8');
-    const block = /const FILLER = new Set\(\s*\(([\s\S]*?)\)\.split\(' '\)/.exec(source)?.[1] ?? '';
-    const hub = [...block.matchAll(/'([^']*)'/g)].map((m) => m[1]).join('').split(' ');
-    expect(hub.length).toBeGreaterThan(50);
-    expect([...FILLER_WORDS].sort()).toEqual([...new Set(hub)].sort());
-    for (const q of ['Build me a weather widget, please', 'Ein Countdown bis Weihnachten', 'to-do list for my week', 'Zähler 2026 · Strom', 'a']) {
-      expect(searchWords(q), q).toEqual(wordsOf(q));
-    }
+  it('counts words as the hub\'s search by words does, its list of filler words included', () => {
+    expect([...FILLER_WORDS].sort()).toEqual([...alike.filler].sort());
+    for (const [q, words] of alike.searches) expect(searchWords(q), q).toEqual(words);
   });
 
   it('fit when every counted word is in the title, the sentence, the request or what it needs', () => {
@@ -133,9 +134,8 @@ describe('the script step of a take', () => {
 describe('the consent of the offer dialog', () => {
   it('is in English the hub\'s text of its version, and in German the catalog\'s', () => {
     setLanguage('en');
-    expect(consentText()).toBe(LIBRARY_CONSENT_TEXT);
+    expect({ version: LIBRARY_CONSENT_VERSION, text: consentText() }).toEqual(alike.offer);
     setLanguage('de');
-    expect(consentText()).not.toBe(LIBRARY_CONSENT_TEXT);
     expect(consentText()).toMatch(/^Ich biete /);
   });
 });
@@ -166,17 +166,16 @@ describe('ideas of galleries on the page', () => {
 
   it('the consent of a proposal is in English the hub’s text of its version, and in German the catalog’s', () => {
     setLanguage('en');
-    expect(galleryProposalConsentText()).toBe(GALLERY_PROPOSAL_CONSENT_TEXT);
+    expect({ version: GALLERY_PROPOSAL_CONSENT_VERSION, text: galleryProposalConsentText() }).toEqual(alike.proposal);
     setLanguage('de');
     expect(galleryProposalConsentText()).toMatch(/^Ich gebe .*Benutzername/);
     setLanguage('en');
   });
 
   it('the sentence of the consent for a tile with a project names the project, its package, the number of packages (one or many alike) and the hosts; in English the hub\'s text', () => {
-    const project = { name: 'example_sync', package: 'example-sync', version: '1.2.0', packages: [{ name: 'example-sync', version: '1.2.0' }, { name: 'requests', version: '2.32.3' }], hosts: ['api.example.org', '*.cdn.example.org'] };
+    const { project, text } = alike.project;
     setLanguage('en');
-    const values: Record<string, string> = { name: 'example_sync', package: 'example-sync', version: '1.2.0', n: '2', hosts: 'api.example.org, *.cdn.example.org' };
-    expect(galleryProjectConsentText(project)).toBe(GALLERY_PROJECT_CONSENT_TEXT.replace(/\{(\w+)\}/g, (_, k: string) => values[k]!));
+    expect(galleryProjectConsentText(project)).toBe(text);
     const one = { ...project, packages: project.packages.slice(0, 1) };
     expect(galleryProjectConsentText(one)).toContain('which names the package example-sync at version 1.2.0 and every package from PyPI it installs (in all: 1), each with its hashes');
     setLanguage('de');

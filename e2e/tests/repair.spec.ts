@@ -2,7 +2,7 @@
 // matter and what helps first, and "Have it repaired", which opens the builder's chat with the request
 // in its input and sends nothing. When it is offered, what the request leaves out, the history first
 // after a change, no repair without a builder, and German. How a cause is guessed is
-// hub/test/refresh-trouble.test.ts, whether a change came before it hub/test/notices.test.ts.
+// shell/test/refresh-trouble.test.ts, whether a change came before it hub/test/notices.test.ts.
 
 import type { Page } from '@playwright/test';
 import type { Files } from '../support/fake-runner.ts';

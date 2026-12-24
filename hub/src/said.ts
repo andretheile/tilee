@@ -3,7 +3,7 @@
 // code here with its English, and goes out as both: the English text, which a page shows for a code
 // it does not know, for the agents and for logs, and beside it `xSaid`, the code with its values,
 // from which the page makes its own sentence in its language (shell/src/i18n/said.ts).
-// runner/src/said.ts is the same for the runner's sentences; hub/test/said.test.ts checks that the
+// runner/src/said.ts is the same for the runner's sentences; shell/test/said.test.ts checks that the
 // page knows every code of both, with the same English. Both make a sentence with rules/said-engine.ts.
 //
 // How to add a sentence: give it a code under the heading of its part (a new part gets a heading of
