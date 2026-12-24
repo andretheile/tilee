@@ -17,14 +17,14 @@ use crate::workspace::{Folder, Workspace, note_page};
 
 const NOTHING: Value = Value::Null;
 const TRIP: &str = "lindau.md";
-const HOTEL: &str = "hotel.md";
-const TRAIN: &str = "f-train001";
+pub const HOTEL: &str = "hotel.md";
+pub const TRAIN: &str = "f-train001";
 const SLEDGE: &str = "f-sledge01";
-const HUT: &str = "f-hotel001";
+pub const HUT: &str = "f-hotel001";
 
-struct World {
-    hub: Hub,
-    anna: Workspace,
+pub struct World {
+    pub hub: Hub,
+    pub anna: Workspace,
 }
 
 fn files() -> Arc<Mutex<Folder>> {
@@ -47,8 +47,11 @@ fn is_told(answer: &Value, words: &[&str]) -> bool {
 }
 
 impl World {
-    async fn new() -> Self {
-        let hub = Hub::empty().await;
+    pub async fn new() -> Self {
+        Self::on(Hub::empty().await).await
+    }
+
+    pub async fn on(hub: Hub) -> Self {
         let anna = Workspace::opens(&hub, "anna", files()).await;
         hub.told();
         Self { hub, anna }
@@ -63,7 +66,7 @@ impl World {
         world
     }
 
-    async fn page(&self, file: &str) -> Value {
+    pub async fn page(&self, file: &str) -> Value {
         self.hub.does("anna", "POST", "/api/notes/page", json!({ "set": null, "path": file })).await
     }
 
@@ -74,7 +77,7 @@ impl World {
     }
 
     /// Anna shows the page as it is now to somebody, as its window does.
-    async fn shows(&self, person: &str, file: &str, facts: &[&str], beside: Option<bool>) -> (u16, Value) {
+    pub async fn shows(&self, person: &str, file: &str, facts: &[&str], beside: Option<bool>) -> (u16, Value) {
         let sha = self.page(file).await["page"]["sha"].clone();
         let mut show = json!({ "set": null, "path": file, "sha": sha, "person": person, "facts": facts });
         if let Some(head) = beside {
@@ -83,7 +86,7 @@ impl World {
         self.hub.asks("anna", "POST", "/api/notes/show", show).await
     }
 
-    async fn show(&self, person: &str, facts: &[&str]) -> Value {
+    pub async fn show(&self, person: &str, facts: &[&str]) -> Value {
         let (status, answer) = self.shows(person, if facts == [HUT] { HOTEL } else { TRIP }, facts, None).await;
         assert_eq!(status, 200, "{answer}");
         answer
@@ -131,11 +134,11 @@ impl World {
         self.hub.settles().await;
     }
 
-    async fn says(&self, who: &str, answer: &str) -> Value {
+    pub async fn says(&self, who: &str, answer: &str) -> Value {
         self.hub.does(who, "PUT", "/api/shown-notes/anna", json!({ "answer": answer })).await
     }
 
-    async fn shown(&self, who: &str) -> Value {
+    pub async fn shown(&self, who: &str) -> Value {
         self.hub.does(who, "GET", "/api/shown-notes", NOTHING).await
     }
 
@@ -500,28 +503,6 @@ async fn a_page_can_be_linked_with_one_that_somebody_shows() {
 }
 
 #[tokio::test]
-async fn a_page_says_who_wrote_what() {
-    let world = World::new().await;
-    world.anna.has(
-        "runs.md",
-        &note_page("p-runs0001", "Runs", "", &["2026-12-01: Ten kilometres. <!-- f-runs0001 tile:todo abcd1234 -->", "2026-12-02: Shoes are old. <!-- f-shoes001 you -->"]),
-    );
-    let other = async || {
-        let page = world.page("runs.md").await;
-        json!([page["page"]["others"], page["page"]["parts"][0]["fact"]["other"], page["runs"]])
-    };
-    let runs = json!({ "abcd1234": { "conversation": "assistant", "message": "m1", "at": "2026-12-01T08:00:00.000Z", "routine": null } });
-    assert_eq!(other().await, json!([0, false, runs]));
-    // What a tile says that others may change is not her own word.
-    world.hub.publishes("anna", [("todo", crate::hub::page("TODO"))]).await;
-    world.hub.gives("todo", "ben", "edit").await;
-    assert_eq!(other().await, json!([1, true, runs]));
-    world.hub.does("anna", "POST", "/api/notes/list", json!({ "set": null })).await;
-    let asked = world.anna.notes.lock().unwrap().asked.clone();
-    assert_eq!(asked.iter().rev().find(|asked| asked["type"] == "notes-list").unwrap()["theirs"], json!(["todo"]));
-}
-
-#[tokio::test]
 async fn whoever_is_shown_something_is_asked_once() {
     let world = World::new().await;
     world.show("ben", &[TRAIN]).await;
@@ -581,19 +562,6 @@ async fn whoever_is_suspended_shows_nothing_and_is_shown_nothing() {
     assert!(world.sees("ben").await.is_empty());
     world.hub.suspends("anna", false).await;
     assert_eq!(world.sees("ben").await, TRAIN_AND_SLEDGE);
-}
-
-#[tokio::test]
-async fn the_assistant_reads_it_in_the_chat_of_the_board_alone() {
-    let world = World::with_ben().await;
-    let path = "/api/workspace/shown-notes";
-    let read = world.hub.does("br_ben_board", "GET", path, NOTHING).await;
-    assert_eq!(read, json!({ "from": world.shown("ben").await["from"] }));
-    for (who, why) in
-        [("br_ben_tile", "403 board_chat_only"), ("bw_ben", "403 board_chat_only"), ("br_ben_routine", "403 token_not_allowed"), ("br_ben_builder", "403 token_not_allowed")]
-    {
-        assert_eq!(world.hub.refuses(who, "GET", path, NOTHING).await, why, "{who}");
-    }
 }
 
 #[tokio::test]

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tilee_boards::{Board, NotChanged, TileId, View, Writer};
+use tilee_channels::TileLine;
 use tilee_kit::limits::Rate;
 use tilee_kit::{Answer, Deleting, Everyone, Refusal, secrets};
 use tilee_rules::item_change::{ItemChange, NotMade, Place, Word, Words};
@@ -17,8 +18,7 @@ use super::prepared::drop_written;
 use super::times::in_daytime;
 use super::words::outcome;
 use super::{DAYS, Done, EVERYBODY, Ending, Entered, KEPT_DAYS, Not, Presser};
-use crate::needs::Line;
-use crate::tells::Tells;
+use crate::tells::{Again, Tells};
 use crate::{Sharing, people};
 
 /// How often the hub looks what is due.
@@ -48,6 +48,22 @@ pub(crate) fn begin(sharing: &Arc<Sharing>) {
             this.clone().aside("ask.leave-failed", async move { this.leaves_questions(&account).await });
         }
     });
+    let (says, does) = (Arc::downgrade(sharing), Arc::downgrade(sharing));
+    sharing.channels.asks(
+        move |person, question| {
+            let this = says.upgrade();
+            async move { if let Some(this) = this { this.in_telegram(&person, &question).await } else { Ok(None) } }
+        },
+        move |pressed| {
+            let this = does.upgrade();
+            async move { if let Some(this) = this { this.pressed(pressed).await } else { Ok(None) } }
+        },
+    );
+    let settled = Arc::downgrade(sharing);
+    sharing.chat.asks_settled(move |person, which| {
+        let this = settled.upgrade();
+        async move { if let Some(this) = this { this.settled(&person, which).await } else { Ok(Vec::new()) } }
+    });
     let weak = Arc::downgrade(sharing);
     sharing.kit.work.every("asks", ROUND, move || {
         let this = weak.upgrade();
@@ -64,9 +80,9 @@ pub(crate) fn begin(sharing: &Arc<Sharing>) {
 
 /// Has everybody whom the question concerns ask for their questions again, and these for what waits for them.
 pub(super) fn tell_all(everyone: &Everyone<'_>, question: &Question, notices: &[String], tells: &mut Tells) -> Answer<()> {
-    tells.again("asks", kept::asked(everyone, &question.id)?.into_iter().map(|one| one.person));
-    tells.again("asks", [&question.asker, &question.owner]);
-    tells.again("notices", notices);
+    tells.again(Again::Asks, kept::asked(everyone, &question.id)?.into_iter().map(|one| one.person));
+    tells.again(Again::Asks, [&question.asker, &question.owner]);
+    tells.again(Again::Notices, notices);
     Ok(())
 }
 
@@ -117,8 +133,8 @@ pub(super) fn end_due(everyone: &Everyone<'_>, tells: &mut Tells) -> Answer<()> 
 /// Takes people off a question with their answers. It may be decided then.
 fn take_off(everyone: &Everyone<'_>, question: &Question, people: &[String], tells: &mut Tells) -> Answer<()> {
     kept::take_off(everyone, &question.id, people)?;
-    tells.again("asks", people);
-    tells.again("notices", people);
+    tells.again(Again::Asks, people);
+    tells.again(Again::Notices, people);
     if !end_if_decided(everyone, question, tells)? {
         tell_all(everyone, question, &[], tells)?;
     }
@@ -158,7 +174,7 @@ pub(crate) fn follow(everyone: &Everyone<'_>, owner: &str, board: &Arc<Board>, t
             drop_written(everyone, &written, tells)?;
         } else {
             // It may go to others now than before.
-            tells.again("asks", [&written.asker]);
+            tells.again(Again::Asks, [&written.asker]);
         }
     }
     Ok(())
@@ -174,7 +190,7 @@ fn remind(everyone: &Everyone<'_>, tells: &mut Tells) -> Answer<()> {
             continue;
         }
         kept::reminded(everyone, &question, &person)?;
-        tells.again("notices", [&person]);
+        tells.again(Again::Notices, [&person]);
         tells.phone(&person, &question);
     }
     Ok(())
@@ -308,7 +324,7 @@ impl Sharing {
                 drop_written(everyone, &written, &mut tells)?;
             }
             kept::sweep(everyone, now - DAY * KEPT_DAYS, now - DAY)?;
-            tells.once_kept(everyone, &this, "");
+            tells.once_kept(everyone, &this, "")?;
             kept::to_be_entered(everyone)
         });
         for question in left.await? {
@@ -326,7 +342,7 @@ impl Sharing {
         let ended = self.kit.change_all(move |everyone| {
             let mut tells = Tells::default();
             end_due(everyone, &mut tells)?;
-            tells.once_kept(everyone, &this, "");
+            tells.once_kept(everyone, &this, "")?;
             Ok(())
         });
         ended.await
@@ -347,7 +363,7 @@ impl Sharing {
                 let mut tells = Tells::default();
                 let noted = found.enter(everyone, entered)?;
                 tell_all(everyone, &found, std::slice::from_ref(&found.asker), &mut tells)?;
-                tells.once_kept(everyone, &this, &found.owner);
+                tells.once_kept(everyone, &this, &found.owner)?;
                 Ok(noted)
             });
             if !noted.await? {
@@ -412,15 +428,12 @@ impl Sharing {
         let ended = self.kit.look_at_all(move |everyone| Ok(kept::question(everyone, &id)?.filter(|question| !matches!(question.ended, None | Some((_, Ending::Closed))))));
         let Some(Question { asker, id, .. }) = ended.await? else { return Ok(()) };
         let Some(ask) = self.question(&asker, &id).await? else { return Ok(()) };
-        let language = self
-            .kit
-            .look_at_all({
-                let asker = asker.clone();
-                move |everyone| Ok(everyone.language(&asker)?)
-            })
-            .await?;
-        let text = outcome(&ask, language);
-        self.needs.tells(&asker, Line { owner: (!ask.is_own()).then_some(ask.owner), tile: ask.address, title: ask.title, text });
+        let channels = self.channels.clone();
+        let tell = self.kit.change_all(move |everyone| {
+            let (text, owner) = (outcome(&ask, everyone.language(&asker)?), (!ask.is_own()).then_some(&ask.owner[..]));
+            Ok(channels.show_line(everyone, &asker, &TileLine { tile: &ask.address, title: &ask.title, owner, text: &text })?)
+        });
+        tell.await?;
         Ok(())
     }
 
@@ -440,10 +453,10 @@ impl Sharing {
                 drop_written(everyone, &written, &mut tells)?;
             }
             for written in kept::unsent_to(everyone, &account)? {
-                tells.again("asks", [&written.asker]);
-                tells.again("notices", [&written.asker]);
+                tells.again(Again::Asks, [&written.asker]);
+                tells.again(Again::Notices, [&written.asker]);
             }
-            tells.once_kept(everyone, &this, &account);
+            tells.once_kept(everyone, &this, &account)?;
             Ok(())
         });
         left.await

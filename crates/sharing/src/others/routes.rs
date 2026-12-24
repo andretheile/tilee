@@ -19,6 +19,7 @@ use tilee_storage::{Access, Named, Visitor, Way};
 use super::Theirs;
 use crate::Sharing;
 use crate::people::Knows;
+use crate::tells::Again;
 
 pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
     let this = || Arc::clone(sharing);
@@ -134,7 +135,7 @@ async fn leave(State(this): State<Arc<Sharing>>, caller: Caller, Path(owner): Pa
             if !everyone.leave(&person, &account)?.is_empty() {
                 // Whoever left by themself is not told that the owner stopped.
                 everyone.forget_titles(&person, &account)?;
-                tells.again("shares", [&account, &person]);
+                tells.again(Again::Shares, [&account, &person]);
                 tells.shared([person]);
                 tells.page();
             }

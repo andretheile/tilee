@@ -31,11 +31,11 @@ pub(crate) use routes::routes;
 const AT_ONCE: usize = 50;
 
 /// A tile of somebody else's, for one person who has it.
-struct Theirs {
-    owner: Named,
+pub(crate) struct Theirs {
+    pub owner: Named,
     /// Only what others may know of it.
-    manifest: Manifest,
-    look: Look,
+    pub manifest: Manifest,
+    pub look: Look,
     via: Vec<Way>,
     access: Access,
     /// Whether they are told who changed it.
@@ -62,7 +62,7 @@ impl Theirs {
         }))
     }
 
-    fn address(&self) -> String {
+    pub fn address(&self) -> String {
         reference(&self.owner.handle, &self.look.tile.name)
     }
 }
@@ -121,7 +121,8 @@ pub(crate) fn frame(embed: &Embed) -> Value {
     json!({ "url": embed.url, "host": embed.host(), "allowed": true })
 }
 
-fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, tile }: SharedTile, boards: &HashMap<String, Arc<Board>>) -> Answer<Option<Theirs>> {
+/// `None` whatever the reason that the viewer does not have it.
+pub(crate) fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, tile }: SharedTile, boards: &HashMap<String, Arc<Board>>) -> Answer<Option<Theirs>> {
     let (Some(board), Ok(name)) = (boards.get(&owner), tile.try_into()) else { return Ok(None) };
     Theirs::of(everyone, viewer, TileId { owner: owner.into(), name }, board)
 }

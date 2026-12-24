@@ -19,7 +19,7 @@ use tilee_kit::{Answer, Everyone, Refusal};
 use tilee_rules::text::in_order;
 use tilee_storage::sharing::Share;
 
-use crate::tells::Tells;
+use crate::tells::{Again, Tells};
 use crate::{Sharing, address, handle_of};
 use kept::{Kept, Marks};
 use tilee_boards::origins::{Author, whose};
@@ -216,7 +216,7 @@ pub(crate) fn follow(everyone: &Everyone<'_>, owner: &str, board: &Board, tells:
             people.kept.end(tells)?;
             everyone.log_share(owner, &tile, why)?;
             people.tell(tells, people.accounts.clone());
-            tells.again("shares", [owner]);
+            tells.again(Again::Shares, [owner]);
             continue;
         }
         let gone = people.kept.keep_only(&everyone.people(owner, &tile)?, tells)?;

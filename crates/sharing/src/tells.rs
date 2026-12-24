@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use tilee_kit::Everyone;
+use tilee_channels::AskedBy;
 use tilee_kit::live::{Event, Line, Topic};
+use tilee_kit::{Answer, Everyone};
 
 use crate::Sharing;
 
@@ -12,7 +13,7 @@ use crate::Sharing;
 #[derive(Default)]
 pub(crate) struct Tells {
     /// Whose pages ask for something again, and for what.
-    again: BTreeSet<(&'static str, String)>,
+    again: BTreeSet<(Again, String)>,
     events: Vec<(Topic, Event)>,
     /// What one of those hears who have a page open.
     lines: Vec<(Line, Event)>,
@@ -27,6 +28,29 @@ pub(crate) struct Tells {
     page: Option<Page>,
 }
 
+/// What a page has a list of, and asks for again when that changed. They are told in this order: the lists of what is shared
+/// come before what follows from them.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Again {
+    /// What the account shares.
+    Shares,
+    /// What others share with it.
+    Shared,
+    Asks,
+    Notices,
+}
+
+impl Again {
+    fn event(self) -> Event {
+        Event::changed(match self {
+            Self::Shares => "shares",
+            Self::Shared => "shared",
+            Self::Asks => "asks",
+            Self::Notices => "notices",
+        })
+    }
+}
+
 /// What became of the owner's page.
 enum Page {
     Changed,
@@ -34,8 +58,8 @@ enum Page {
 }
 
 impl Tells {
-    /// These accounts' pages ask for something again (`shares`, `asks`).
-    pub fn again<S: Into<String>>(&mut self, what: &'static str, accounts: impl IntoIterator<Item = S>) {
+    /// These accounts' pages ask for this again.
+    pub fn again<S: Into<String>>(&mut self, what: Again, accounts: impl IntoIterator<Item = S>) {
         self.again.extend(accounts.into_iter().map(|account| (what, account.into())));
     }
 
@@ -43,8 +67,8 @@ impl Tells {
     pub fn shared<S: Into<String>>(&mut self, accounts: impl IntoIterator<Item = S>) {
         for account in accounts {
             let account = account.into();
-            self.again("notices", [account.clone()]);
-            self.again("shared", [account]);
+            self.again(Again::Notices, [account.clone()]);
+            self.again(Again::Shared, [account]);
         }
     }
 
@@ -95,7 +119,10 @@ impl Tells {
     }
 
     /// Has all of it told once the change is kept, about the tiles of `owner`.
-    pub fn once_kept(self, everyone: &Everyone<'_>, sharing: &Arc<Sharing>, owner: &str) {
+    pub fn once_kept(self, everyone: &Everyone<'_>, sharing: &Arc<Sharing>, owner: &str) -> Answer<()> {
+        for (person, question) in &self.phones {
+            sharing.channels.ask(everyone, person, question, AskedBy::Others)?;
+        }
         let happened = everyone.logged();
         let (sharing, owner) = (Arc::clone(sharing), owner.to_owned());
         everyone.after(move || {
@@ -104,9 +131,8 @@ impl Tells {
                 // It is done before anything that is asked of the account from now on.
                 drop(kit.change(&owner, move |own| Ok(own.forget_writers(&tile, &persons)?)));
             }
-            // So the lists of what is shared (`shares`, `shared`) come before what follows from them (`notices`, `asks`).
-            for (what, account) in self.again.into_iter().rev() {
-                kit.live.tell(&Topic::Account(account.into()), &Event::changed(what));
+            for (what, account) in self.again {
+                kit.live.tell(&Topic::Account(account.into()), &what.event());
             }
             for (topic, event) in self.events {
                 kit.live.tell(&topic, &event);
@@ -123,9 +149,6 @@ impl Tells {
             for link in self.links {
                 kit.live.end(&Topic::Link(link.into()));
             }
-            for (person, question) in self.phones {
-                sharing.needs.asks_on_phone(&person, &question);
-            }
             for question in self.over {
                 let this = Arc::clone(&sharing);
                 sharing.aside("ask.enter-failed", async move { this.follow_up(&question).await });
@@ -134,6 +157,7 @@ impl Tells {
                 kit.happened(kind, [("account", owner.as_str().into()), ("with", with.into())]);
             }
         });
+        Ok(())
     }
 }
 

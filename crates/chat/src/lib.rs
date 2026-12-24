@@ -43,6 +43,7 @@ mod tile_chats;
 mod told;
 mod turns;
 
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -50,7 +51,7 @@ use serde_json::{Value, json};
 use tilee_boards::{Board, Boards};
 use tilee_channels::Channels;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Routes, RunKind, Time};
+use tilee_kit::{Account, Answer, Deleting, Kit, Own, Routes, RunKind, Time};
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
@@ -97,7 +98,7 @@ struct Asks {
 }
 
 type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
-type AsksSettled = dyn Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync;
+type AsksSettled = dyn Fn(Arc<str>, SettledSince) -> Pin<Box<dyn Future<Output = Answer<Vec<Settled>>> + Send>> + Send + Sync;
 
 /// How a routine stands.
 #[derive(Clone, Debug, Default)]
@@ -196,8 +197,8 @@ impl Chat {
     }
 
     /// Says once how the chat learns what came of the questions that an account asked other people, the newest first.
-    pub fn asks_settled(&self, how: impl Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync + 'static) {
-        _ = self.asks.settled.set(Box::new(how));
+    pub fn asks_settled<F: Future<Output = Answer<Vec<Settled>>> + Send + 'static>(&self, how: impl Fn(Arc<str>, SettledSince) -> F + Send + Sync + 'static) {
+        _ = self.asks.settled.set(Box::new(move |account, which| Box::pin(how(account, which))));
     }
 
     /// Has the assistant do a routine, as soon as no other run of it is in the way; or says why no agent can now. `board`

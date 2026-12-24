@@ -225,6 +225,8 @@ pub struct File {
     pub unnamed: RefCell<HashMap<String, Unnamed>>,
     /// The version of the file when that was asked last ([`Self::was_changed_by_others`]).
     seen: Cell<Option<i64>>,
+    /// The log is to be emptied once the change that goes on is kept.
+    empties: Cell<bool>,
 }
 
 impl File {
@@ -257,7 +259,7 @@ impl File {
 
     fn of(db: Connection, path: Option<PathBuf>) -> Self {
         db.set_prepared_statement_cache_capacity(STATEMENTS);
-        Self { db, path, used: Cell::new(None), unnamed: RefCell::default(), seen: Cell::new(None) }
+        Self { db, path, used: Cell::new(None), unnamed: RefCell::default(), seen: Cell::new(None), empties: Cell::new(false) }
     }
 
     pub fn db(&self) -> &Connection {
@@ -285,6 +287,10 @@ impl File {
             // What was noted beside the file may be of the change that did not happen.
             self.used.set(None);
             self.unnamed.borrow_mut().clear();
+        }
+        if self.empties.take() && done.is_ok() {
+            // The change is kept, whatever becomes of its log.
+            _ = self.empty_log();
         }
         done
     }
@@ -323,8 +329,13 @@ impl File {
     }
 
     /// Writes the log back and empties it, as it holds what was deleted. Not while another process reads
-    /// the file: the log is then written back later, as after any write.
+    /// the file: the log is then written back later, as after any write. Within a change it is done right after that,
+    /// and is not done yet when this returns.
     pub fn empty_log(&self) -> Result<bool> {
+        if !self.db.is_autocommit() {
+            self.empties.set(true);
+            return Ok(false);
+        }
         self.without_waiting(|db| Ok(db.query_one("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, i64>(0))? == 0))
     }
 

@@ -1,16 +1,15 @@
 //! What the areas are told of others that are not in the hub yet: the answers of a hub where nobody uses those. Each goes
 //! when its area comes.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::future::ready;
 
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
-use tilee_sharing::{Later, Line, Look, Picture, Writer};
+use tilee_sharing::{Later, Look, Picture};
 
 use crate::page::SaysBuild;
 
-/// `workbench`, `gallery`, `tiles`, `channels` and `day`, as sharing knows them.
+/// `workbench`, `gallery`, `tiles` and `day`, as sharing knows them.
 pub(crate) struct ForSharing(pub SaysBuild);
 
 impl tilee_sharing::Needs for ForSharing {
@@ -33,18 +32,6 @@ impl tilee_sharing::Needs for ForSharing {
     fn greets(&self, stream: Stream) -> Stream {
         self.0.greets(stream)
     }
-
-    fn writers(&self, _: &str, _: BTreeSet<String>) -> Later<BTreeMap<String, Writer>> {
-        Box::pin(ready(Ok(BTreeMap::new())))
-    }
-
-    fn is_for_the_board(&self, _: &str, _: &str) -> Later<bool> {
-        Box::pin(ready(Ok(false)))
-    }
-
-    fn asks_on_phone(&self, _: &str, _: &str) {}
-
-    fn tells(&self, _: &str, _: Line) {}
 
     fn routine(&self, _: &str, _: &str) -> Later<Option<String>> {
         Box::pin(ready(Ok(None)))

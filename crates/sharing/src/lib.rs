@@ -9,11 +9,13 @@
 //! this crate changes something there: it has the owner's published board at hand, does what follows from the change
 //! (`follow`), and tells pages once all of it is kept.
 
+mod archived;
 mod asks;
 mod naming;
 mod needs;
 mod news;
 mod notes;
+mod notices;
 mod others;
 mod own;
 mod pages;
@@ -25,6 +27,8 @@ use std::sync::Arc;
 
 use futures_util::future::try_join_all;
 use tilee_boards::{Board, Boards, Reshared, TileId, View};
+use tilee_channels::Channels;
+use tilee_chat::Chat;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
 use tilee_storage::Admission;
@@ -34,15 +38,27 @@ use naming::Naming;
 use people::Marking;
 use tells::Tells;
 
-pub use asks::{Ask, Button, Came, Message, Outcome, Prepared, Pressed, Waits};
-pub use needs::{Later, Line, Look, Needs, Picture, Site, Writer};
+pub use archived::archive;
+pub use needs::{Later, Look, Needs, Picture, Site};
 pub use pages::Document;
+
+/// What sharing builds on.
+pub struct On<'a> {
+    pub kit: &'a Arc<Kit>,
+    pub workspaces: &'a Workspaces,
+    pub boards: &'a Boards,
+    pub channels: &'a Channels,
+    pub chat: &'a Chat,
+    pub needs: Arc<dyn Needs>,
+}
 
 /// This area. The hub has it once.
 pub struct Sharing {
     kit: Arc<Kit>,
     workspaces: Workspaces,
     boards: Boards,
+    channels: Channels,
+    chat: Chat,
     needs: Arc<dyn Needs>,
     naming: Naming,
     marking: Marking,
@@ -84,11 +100,14 @@ impl From<&Caller> for Actor {
 }
 
 impl Sharing {
-    pub fn new(kit: &Arc<Kit>, env: &Env, workspaces: &Workspaces, boards: &Boards, needs: Arc<dyn Needs>) -> Result<Arc<Self>, Wrong> {
+    pub fn new(env: &Env, on: On<'_>) -> Result<Arc<Self>, Wrong> {
+        let On { kit, workspaces, boards, channels, chat, needs } = on;
         let this = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
+            channels: channels.clone(),
+            chat: chat.clone(),
             needs,
             naming: Naming::new(&kit.settings.origin),
             marking: Marking::default(),
@@ -107,6 +126,7 @@ impl Sharing {
         pages::begin(&this);
         asks::begin(&this);
         notes::begin(&this);
+        notices::begin(&this);
         Ok(this)
     }
 
@@ -162,7 +182,7 @@ impl Sharing {
             let board = this.boards.here(&account, View::Published).unwrap_or(board);
             let mut tells = Tells::default();
             let made = work(everyone, &board, &mut tells)?;
-            tells.once_kept(everyone, &this, &account);
+            tells.once_kept(everyone, &this, &account)?;
             Ok(made)
         });
         made.await

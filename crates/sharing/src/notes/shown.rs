@@ -11,7 +11,8 @@ use axum::routing::{get, put};
 use futures_util::future::try_join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Who};
+use tilee_channels::Notice;
+use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
 use tilee_storage::Named;
 
 use super::kept::{self, Reply};
@@ -29,17 +30,34 @@ pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
     )
 }
 
+/// Somebody wants to show notes. It says how many pages, and nothing of what is on them.
+#[derive(Serialize)]
+struct Offer {
+    owner: Named,
+    pages: usize,
+    at: Time,
+}
+
 #[derive(Default, Serialize)]
-struct FromOthers {
-    /// Who wants to show something, how many pages, and nothing of what is on them.
-    offers: Vec<Value>,
+pub(crate) struct FromOthers {
+    offers: Vec<Offer>,
     from: Vec<Value>,
     /// From whom the person wants nothing.
     never: Vec<Named>,
 }
 
+impl FromOthers {
+    /// What waits for the person to say whether they want to look, at most so much.
+    pub fn notices(self, most: usize) -> impl Iterator<Item = Notice> {
+        self.offers.into_iter().take(most).map(|Offer { owner, pages, at }| {
+            let facts = json!({ "kind": "shown-notes", "owner": owner, "pages": pages });
+            Notice::waiting(format!("shown:{}:{at}", owner.handle), &facts).at(at)
+        })
+    }
+}
+
 impl Sharing {
-    async fn shown_to(&self, reader: &str) -> Answer<FromOthers> {
+    pub(crate) async fn shown_to(&self, reader: &str) -> Answer<FromOthers> {
         let me = reader.to_owned();
         let askers = self.kit.look_at_all(move |everyone| kept::askers(everyone, &me)).await?;
         let shown = askers.into_iter().map(async |(owner, reply, at)| {
@@ -52,7 +70,7 @@ impl Sharing {
                 None if reply == Reply::Never => all.never.push(owner),
                 Some((_, sight)) if sight.is_empty() => (),
                 Some((Reply::Yes, sight)) => all.from.push(json!({ "owner": owner, "pages": sight.pages() })),
-                Some((_, sight)) => all.offers.push(json!({ "owner": owner, "pages": sight.page_count(), "at": at })),
+                Some((_, sight)) => all.offers.push(Offer { owner, pages: sight.page_count(), at }),
                 None => (),
             }
         }
@@ -66,7 +84,10 @@ async fn shown(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<
 
 async fn for_run(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
     let is_for_the_board = match &caller.by {
-        By::Run(run) => this.needs.is_for_the_board(&caller.account, &run.id).await?,
+        By::Run(run) => {
+            let (chat, run) = (this.chat.clone(), run.id.clone());
+            this.kit.look(&caller.account, move |own| chat.is_for_the_board(own, &run)).await?
+        }
         _ => false,
     };
     if !is_for_the_board {

@@ -1,6 +1,6 @@
 //! A small hub with a few people, what they have published, and what their pages are told.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,15 +14,19 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
+use tilee_channels::Channels;
+use tilee_chat::Chat;
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
-use tilee_net::{Net, Parts};
-use tilee_sharing::{Later, Line, Look, Needs, Picture, Sharing, Writer};
+use tilee_net::{Net, Parts, Reach};
+use tilee_sharing::{Later, Look, Needs, On, Picture, Sharing};
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
+
+use crate::phones::Phones;
 
 const PAGE: &str = "https://tilee.example";
 
@@ -30,7 +34,9 @@ pub struct Hub {
     pub kit: Arc<Kit>,
     pub clock: Clock,
     pub sharing: Arc<Sharing>,
+    pub channels: Channels,
     pub others: Arc<Others>,
+    pub phones: Option<Phones>,
     pub asks: Asks,
     /// The live connections that are open, each with whose it is.
     pages: Mutex<Vec<(String, Body)>>,
@@ -70,8 +76,6 @@ pub struct Others {
     pub pictures: Mutex<BTreeMap<String, &'static str>>,
     /// The picture that everybody has behind their board.
     pub behind: Mutex<Option<&'static str>>,
-    /// What went to people's phones: `ben is asked as_…`, `anna: Rides: …`.
-    phones: Mutex<Vec<String>>,
 }
 
 impl Needs for Others {
@@ -104,26 +108,6 @@ impl Needs for Others {
     fn greets(&self, stream: Stream) -> Stream {
         stream.line().tell(&Event::changed("build"));
         stream
-    }
-
-    fn writers(&self, _: &str, marks: BTreeSet<String>) -> Later<BTreeMap<String, Writer>> {
-        let at = "2026-12-01T08:00:00.000Z".parse().unwrap();
-        let writer = move |mark: String| (mark, Writer { conversation: "assistant".to_owned(), message: Some("m1".to_owned()), at, routine: None });
-        Box::pin(async move { Ok(marks.into_iter().map(writer).collect()) })
-    }
-
-    fn is_for_the_board(&self, _: &str, run: &str) -> Later<bool> {
-        let is = run == "board";
-        Box::pin(async move { Ok(is) })
-    }
-
-    fn asks_on_phone(&self, person: &str, question: &str) {
-        self.phones.lock().unwrap().push(format!("{person} is asked {question}"));
-    }
-
-    fn tells(&self, person: &str, Line { tile, title, owner, text }: Line) {
-        let whose = owner.map(|owner| format!(" of {owner}")).unwrap_or_default();
-        self.phones.lock().unwrap().push(format!("{person}: {title}{whose} ({tile}): {text}"));
     }
 
     fn routine(&self, _: &str, routine: &str) -> Later<Option<String>> {
@@ -159,19 +143,34 @@ impl Hub {
         Self::set(&[("PAGES", "on")]).await
     }
 
-    /// The same on a server that is set so.
+    /// The same on a server that is set so. Its runs are those that a token names ([`runs`]).
     pub async fn set(more: &[(&str, &str)]) -> Self {
+        Self::make(more, |_| runs()).await
+    }
+
+    /// The same, and the four can write to their assistants. Runs are those of the chat.
+    pub async fn with_chat() -> Self {
+        Self::make(&[], Chat::routes).await
+    }
+
+    async fn make(more: &[(&str, &str)], runs: fn(&Chat) -> Routes) -> Self {
         let data = tempfile::tempdir().unwrap();
         let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].iter().chain(more).copied().collect();
         let clock = Clock::new();
-        let kit = Kit::open(&env, Tuning::default(), clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap();
-        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let gathers = HashMap::from([("device-waits-gather".to_owned(), Duration::ZERO)]);
+        let kit =
+            Kit::open(&env, Tuning::trial(HashMap::new(), gathers, HashMap::new()), clock.clone(), Log::new(Box::new(|line| assert!(line.contains(" info "), "{line}")))).unwrap();
+        let net = Net::new(Parts { reach: Reach::only(|_| true), ..Parts::default() }).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let others = Arc::new(Others::default());
-        let sharing = Sharing::new(&kit, &env, &workspaces, &boards, Arc::clone(&others) as Arc<dyn Needs>).unwrap();
-        let router = sharing.routes().and(boards.routes()).and(workspaces.routes()).and(runs()).serve(&kit);
-        let hub = Self { kit, clock, sharing, others, asks: Asks(router), pages: Mutex::default(), told: Mutex::default(), data };
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels);
+        let needs = Arc::clone(&others) as Arc<dyn Needs>;
+        let sharing = Sharing::new(&env, On { kit: &kit, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs }).unwrap();
+        let router = sharing.routes().and(channels.routes()).and(boards.routes()).and(workspaces.routes()).and(runs(&chat)).serve(&kit);
+        let hub = Self { kit, clock, sharing, channels, others, phones: None, asks: Asks(router), pages: Mutex::default(), told: Mutex::default(), data };
         for (handle, name) in [("anna", "Anna"), ("ben", "Ben"), ("carl", "Carl"), ("dora", "Dora")] {
             hub.has_person(handle, name).await;
             hub.opens(handle, Topic::Account(handle.into()));
@@ -344,11 +343,6 @@ impl Hub {
     /// Some time goes by.
     pub fn later(&self, by: Duration) {
         self.clock.move_by(by.as_millis() as i64);
-    }
-
-    /// What went to people's phones since this was asked last.
-    pub fn phones(&self) -> Vec<String> {
-        std::mem::take(&mut self.others.phones.lock().unwrap())
     }
 
     /// The hub looks what is due.
