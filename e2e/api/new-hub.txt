@@ -3,7 +3,9 @@ apps/endpoint.test.ts
 apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
+boards/api.test.ts
 boards/assets.test.ts
+boards/compression-caching.test.ts
 boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
@@ -23,13 +25,6 @@ day/first.test.ts
 day/now.test.ts
 day/routine-sleep.test.ts
 day/routine-widgets.test.ts
-e2e/api/boards/api.test.ts
-e2e/api/boards/compression-caching.test.ts
-e2e/api/workbench/connector-lines.test.ts
-e2e/api/workbench/project-proposals.test.ts
-e2e/api/workspaces/needed-meanwhile.test.ts
-e2e/api/workspaces/runner.test.ts
-e2e/api/workspaces/staying-awake.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
@@ -49,6 +44,7 @@ sharing/told.test.ts
 workbench/assistant-tables-asked.test.ts
 workbench/assistant-tables.test.ts
 workbench/connector-board.test.ts
+workbench/connector-lines.test.ts
 workbench/connector-refresh.test.ts
 workbench/connector-secrets.test.ts
 workbench/connector-tiles.test.ts
@@ -61,6 +57,7 @@ workbench/jobs-asked.test.ts
 workbench/jobs.test.ts
 workbench/kept.test.ts
 workbench/mailbox.test.ts
+workbench/project-proposals.test.ts
 workbench/project-settings.test.ts
 workbench/projects.test.ts
 workbench/publish-asleep.test.ts
@@ -81,6 +78,9 @@ workbench/woken.test.ts
 workspaces/asked-for.test.ts
 workspaces/full-machine.test.ts
 workspaces/making.test.ts
+workspaces/needed-meanwhile.test.ts
+workspaces/runner.test.ts
 workspaces/sleep-operator.test.ts
 workspaces/sleeping.test.ts
+workspaces/staying-awake.test.ts
 workspaces/stopping.test.ts
