@@ -1,16 +1,18 @@
-//! What reaches people by mail and on their devices, at stand-ins for the services in between, and what waits for them.
+//! What reaches people by mail, in Telegram and on their devices, at stand-ins for the services in between, and what waits for them.
 
 mod hub;
 mod notices;
+mod telegram;
 mod waiting;
 
 use hub::{Hub, MINUTE, World, subscription};
 use serde_json::{Value, json};
-use tilee_channels::{Channel, Message, TileChat, To, WhyNot};
+use tilee_channels::{Channel, Message, TileChat, TileLine, To, WhyNot};
 use tilee_kit::{Refusal, Time};
 use tilee_stand_ins::Device;
 
 const DEVICE: To<'static> = To::These(&[Channel::Device]);
+const BINS: TileLine<'static> = TileLine { tile: "bins", title: "Bins", owner: None, text: "Out" };
 const BOTH: To<'static> = To::These(&[Channel::Mail, Channel::Device]);
 
 fn chat_of(tile: &str, title: &str) -> TileChat {
@@ -122,9 +124,11 @@ async fn a_message_reads_well_on_each_way() {
     assert_eq!(world.shown_on(&bos)[0][0], "Bos Brett");
 
     // A tile's line for today is not told on the board when it does not go.
-    let line = |who: &'static str| hub.step(move |channels, everyone| Ok(channels.show_line(everyone, who, "@bo/bins", "Bins of Bo", "Out today")?));
+    let line = |who: &'static str| {
+        hub.step(move |channels, everyone| Ok(channels.show_line(everyone, who, &TileLine { tile: "@bo/bins", title: "Bins", owner: Some("Bo"), text: "Out today" })?))
+    };
     assert_eq!([line("anna").await.unwrap(), line("bo").await.unwrap()], [true, true]);
-    assert_eq!(world.shown_on(&phone).pop().unwrap(), ["Bins of Bo", "Out today", "/shared/bo/bins", "0"].map(String::from));
+    assert_eq!(world.shown_on(&phone).pop().unwrap(), ["Bins von Bo", "Out today", "/shared/bo/bins", "0"].map(String::from));
     assert_eq!(hub.news(), Vec::<String>::new());
 }
 
@@ -146,7 +150,7 @@ async fn an_assistant_writes_only_where_it_may() {
     assert_eq!(json!(hub.tell("bo", BOTH, Message::new("Hi")).await.unwrap())[1], json!({ "channel": "device", "sent": false, "reason": "not_available" }));
     hub.sql("UPDATE users SET suspended_at = '2026-01-01T00:00:00.000Z' WHERE id = 'anna'".into()).await;
     assert_eq!(tells("Hi".into()).await.unwrap()[0].why_not, Some(WhyNot::NotAvailable));
-    assert!(!hub.step(|channels, everyone| Ok(channels.show_line(everyone, "anna", "bins", "Bins", "Out")?)).await.unwrap());
+    assert!(!hub.step(|channels, everyone| Ok(channels.show_line(everyone, "anna", &BINS)?)).await.unwrap());
     assert_eq!((world.shown_on(&phone).len(), hub.news()), (1, vec![]));
 }
 
@@ -215,7 +219,7 @@ async fn a_push_service_that_is_away_is_tried_again() {
     world.push.answer(&phone, 400, None);
     hub.tell("anna", DEVICE, Message::new("Hi")).await.unwrap();
     assert_eq!(hub.news(), ["anna: Not sent to a device of yours: its push service refused it. It stays here on the board."]);
-    let line = hub.step(|channels, everyone| Ok(channels.show_line(everyone, "anna", "bins", "Bins", "Out")?));
+    let line = hub.step(|channels, everyone| Ok(channels.show_line(everyone, "anna", &BINS)?));
     assert!(line.await.unwrap());
     assert_eq!(hub.news(), Vec::<String>::new());
 

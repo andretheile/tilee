@@ -1,4 +1,5 @@
-//! A hub that has nothing but its channels, with a stand-in for the relay of its mails and one for the push services.
+//! A hub that has nothing but its channels, with stand-ins for the relay of its mails, for the push services and for
+//! Telegram.
 
 use std::collections::HashMap;
 use std::fs;
@@ -16,7 +17,7 @@ use tilee_kit::{Answer, Clock, Everyone, Kit, Log, Refusal, Time, Tuning, secret
 use tilee_mail::Post;
 use tilee_net::{Lookup, Net, Parts, Reach};
 use tilee_rules::Language;
-use tilee_stand_ins::{Certificate, Device, PushStandIn, RELAY_PASSWORD, RELAY_USER, RelayStandIn};
+use tilee_stand_ins::{Certificate, Device, PushStandIn, RELAY_PASSWORD, RELAY_USER, RelayStandIn, TelegramStandIn};
 use tower_service::Service as _;
 
 pub const PAGE: &str = "https://board.example.org";
@@ -28,6 +29,7 @@ const IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) App
 pub struct World {
     pub relay: RelayStandIn,
     pub push: PushStandIn,
+    pub telegram: TelegramStandIn,
     authorities: Vec<Vec<u8>>,
     data: TempDir,
 }
@@ -48,22 +50,30 @@ impl World {
         let data = tempfile::tempdir().unwrap();
         fs::write(data.path().join("password"), RELAY_PASSWORD).unwrap();
         let (relay, push) = (RelayStandIn::start(&of_relay).await, PushStandIn::start(&of_push).await);
-        Self { relay, push, authorities: vec![of_relay.pem(), of_push.pem()], data }
+        let telegram = TelegramStandIn::start().await;
+        fs::write(data.path().join("token"), telegram.token()).unwrap();
+        Self { relay, push, telegram, authorities: vec![of_relay.pem(), of_push.pem()], data }
     }
 
     /// Anna, who reads German and has a confirmed address, and Bo, who has none, signed in with sessions of their names.
     pub async fn with_people() -> (Self, Hub) {
         let world = Self::new().await;
         let hub = world.hub(&[]).await;
-        let sessions = ["anna", "bo"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
-        hub.sql(format!(
-            "INSERT INTO users (id, handle, name, password, created_at, language) VALUES
-               ('anna', 'anna', 'Anna', 'x', '2026-01-01T00:00:00.000Z', 'de'), ('bo', 'bo', 'Bo', 'x', '2026-01-01T00:00:00.000Z', NULL);
-             INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ('anna', 'anna@example.org', 'Anna@example.org', '2026-01-01T00:00:00.000Z');
-             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};"
-        ))
-        .await;
+        hub.people().await;
         (world, hub)
+    }
+
+    /// The same, and the server has its bot.
+    pub async fn with_bot() -> (Self, Hub) {
+        let world = Self::new().await;
+        let hub = world.hub_with_bot().await;
+        hub.people().await;
+        (world, hub)
+    }
+
+    pub async fn hub_with_bot(&self) -> Hub {
+        let token = self.data.path().join("token").display().to_string();
+        self.hub(&[("TELEGRAM_TOKEN_FILE", &token), ("TELEGRAM_API_URL", &self.telegram.url())]).await
     }
 
     pub async fn hub(&self, more: &[(&str, &str)]) -> Hub {
@@ -86,7 +96,7 @@ impl World {
         let lines = Arc::clone(&log);
         let clock = Clock::new();
         clock.set(Some(NOW));
-        let waits = HashMap::from([("device-waits-gather".to_owned(), Duration::from_millis(5))]);
+        let waits = HashMap::from([("device-waits-gather".to_owned(), Duration::from_millis(5)), ("telegram-offline-again".to_owned(), Duration::from_millis(5))]);
         let log_to = Log::new(Box::new(move |line| lines.lock().unwrap().push(line[25..].replacen("info  ", "", 1).replacen("warn  ", "", 1))));
         let kit = Kit::open(&env, Tuning::trial(HashMap::new(), waits, HashMap::new()), clock, log_to).unwrap();
         let hears = Arc::clone(&news);
@@ -114,6 +124,17 @@ impl World {
 }
 
 impl Hub {
+    pub async fn people(&self) {
+        let sessions = ["anna", "bo"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
+        self.sql(format!(
+            "INSERT INTO users (id, handle, name, password, created_at, language) VALUES
+               ('anna', 'anna', 'Anna', 'x', '2026-01-01T00:00:00.000Z', 'de'), ('bo', 'bo', 'Bo', 'x', '2026-01-01T00:00:00.000Z', NULL);
+             INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ('anna', 'anna@example.org', 'Anna@example.org', '2026-01-01T00:00:00.000Z');
+             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};"
+        ))
+        .await;
+    }
+
     /// Does something in one step.
     pub async fn step<T: Send + 'static>(&self, step: impl FnOnce(&Channels, &Everyone<'_>) -> Answer<T> + Send + 'static) -> Answer<T> {
         let channels = self.channels.clone();
@@ -157,7 +178,7 @@ impl Hub {
     /// Lets time go by, and what is due then happen.
     pub async fn later(&self, ms: i64) {
         self.kit.clock.move_by(ms);
-        for round in ["mail", "device-waits", "devices"] {
+        for round in ["mail", "device-waits", "devices", "telegram", "telegram-inbox", "telegram-topics"] {
             self.kit.work.round(round).await;
             self.kit.work.settled().await;
         }

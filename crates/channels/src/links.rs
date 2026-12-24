@@ -63,12 +63,18 @@ pub struct Link {
     pub waits: Switch,
     /// Whether they are told there what somebody asks them.
     pub asks: Switch,
+    /// The person's chat with the bot, where the channel is that.
+    pub chat: Option<i64>,
+    pub since: String,
 }
 
 impl Link {
     pub fn of(everyone: &Everyone<'_>, person: &str, channel: Channel) -> Result<Option<Self>> {
-        let mut link = everyone.db().prepare_cached("SELECT assistant, waits, asks FROM channel_links WHERE user_id = ? AND channel = ?")?;
-        let read = |row: &rusqlite::Row<'_>| Ok(Self { assistant: row.get(0)?, waits: Switch::of(row.get(1)?), asks: Switch::of(row.get(2)?) });
+        let mut link = everyone.db().prepare_cached("SELECT assistant, waits, asks, chat_id, since FROM channel_links WHERE user_id = ? AND channel = ?")?;
+        let read = |row: &rusqlite::Row<'_>| {
+            let chat = row.get::<_, Option<String>>(3)?.and_then(|chat| chat.parse().ok());
+            Ok(Self { assistant: row.get(0)?, waits: Switch::of(row.get(1)?), asks: Switch::of(row.get(2)?), chat, since: row.get(4)? })
+        };
         Ok(link.query_one([person, channel.as_str()], read).optional()?)
     }
 

@@ -16,6 +16,7 @@ use tilee_rules::text;
 
 use crate::links::{self, Channel, Link};
 use crate::notices::{self, Asker, Marks, NOTICES, Notice, Stays};
+use crate::telegram::{self, Telegram};
 use crate::{Channels, OnDevices, devices, waiting};
 
 const SWITCHES: usize = 1024;
@@ -34,6 +35,12 @@ pub fn routes(channels: &Channels) -> Routes {
         .at("/api/notices/seen", Who::PERSON, post(see).with_state(on()))
         .at("/api/notices/dismiss", Who::PERSON, post(put_away).with_state(on()))
         .at("/api/notices/clear", Who::PERSON, post(clear).with_state(on()));
+    // The page asks for a code only where there is a bot; whoever asks all the same is told.
+    let routes = routes.at("/api/channels/telegram", Who::PERSON, patch(set_telegram).delete(unpair_telegram).with_state(on())).at(
+        "/api/channels/telegram/pairing",
+        Who::PERSON,
+        post(pair_telegram).with_state(on()),
+    );
     if channels.0.on_devices.is_none() {
         return routes;
     }
@@ -47,6 +54,21 @@ pub fn routes(channels: &Channels) -> Routes {
 impl Channels {
     /// How the channels of an account stand: `ChannelsResponse` in the page's types.
     fn state(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Value> {
+        let telegram = if let Some(telegram) = &self.0.telegram {
+            let (link, bot) = (Link::of(everyone, account, Channel::Telegram)?, telegram.itself());
+            json!({
+                "bot": bot.name.as_deref(),
+                "paired": link.is_some(),
+                "since": link.as_ref().map(|link| &link.since),
+                "assistant": link.as_ref().is_some_and(|link| link.assistant),
+                "asks": link.as_ref().is_none_or(|link| link.asks.is_on()),
+                "pairingUntil": telegram::open_until(everyone, account)?,
+                "sentToday": links::sent_today(everyone, account, Channel::Telegram)?,
+                "topics": bot.topics,
+            })
+        } else {
+            Value::Null
+        };
         let mail = if self.0.post.is_set_up() {
             let link = Link::of(everyone, account, Channel::Mail)?;
             json!({
@@ -72,7 +94,7 @@ impl Channels {
         } else {
             Value::Null
         };
-        Ok(json!({ "telegram": null, "mail": mail, "device": device, "perDay": links::A_DAY }))
+        Ok(json!({ "telegram": telegram, "mail": mail, "device": device, "perDay": links::A_DAY }))
     }
 
     /// Has a person change something of their channels, and tells their pages. The answer is how they stand then.
@@ -91,6 +113,52 @@ impl Channels {
 async fn channels_of(State(channels): State<Channels>, caller: Caller) -> Answer<Json<Value>> {
     let kit = Arc::clone(&channels.0.shared.kit);
     kit.look_at_all(move |everyone| channels.state(everyone, &caller.account)).await.map(Json)
+}
+
+impl Channels {
+    fn telegram(&self, or_else: &'static str) -> Answer<Arc<Telegram>> {
+        self.0.telegram.clone().ok_or_else(|| Refusal::missing("channel_not_set_up", or_else))
+    }
+}
+
+async fn pair_telegram(State(channels): State<Channels>, caller: Caller) -> Answer<(StatusCode, Json<Value>)> {
+    let telegram = channels.telegram("this server has no Telegram bot; its administrator sets one up")?;
+    let change = channels.0.shared.kit.change_all(move |everyone| {
+        caller.still(everyone)?;
+        Ok(json!(telegram.show_code(everyone, &caller.account)?))
+    });
+    Ok((StatusCode::CREATED, Json(change.await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TelegramSwitches {
+    assistant: Option<bool>,
+    asks: Option<bool>,
+}
+
+async fn set_telegram(State(channels): State<Channels>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+    let TelegramSwitches { assistant, asks } = sent.json(SWITCHES).await?;
+    channels.telegram("this server has no Telegram bot")?;
+    let set = move |_: &Channels, everyone: &Everyone<'_>, account: &str| {
+        if Link::of(everyone, account, Channel::Telegram)?.is_none() {
+            return Err(Refusal::conflict("not_paired", "pair a chat with the bot first"));
+        }
+        if let Some(assistant) = assistant {
+            Link::set_assistant(everyone, account, Channel::Telegram, assistant)?;
+        }
+        if let Some(asks) = asks {
+            telegram::set_asks(everyone, account, asks)?;
+        }
+        Ok(())
+    };
+    channels.set(caller, set).await
+}
+
+async fn unpair_telegram(State(channels): State<Channels>, caller: Caller) -> Answer<Json<Value>> {
+    let telegram = channels.telegram("this server has no Telegram bot")?;
+    let set = move |_: &Channels, everyone: &Everyone<'_>, account: &str| Ok(telegram.unpair(everyone, &account.into())?);
+    channels.set(caller, set).await
 }
 
 #[derive(Deserialize)]

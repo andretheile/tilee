@@ -1749,7 +1749,9 @@ name = "tilee-channels"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bytes",
  "futures-util",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2006,6 +2008,7 @@ dependencies = [
  "hyper-util",
  "if-addrs",
  "jiff",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",

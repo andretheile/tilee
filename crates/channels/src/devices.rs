@@ -12,14 +12,11 @@ use tilee_net::{Notice, Pushed, Pushes, Subscription};
 use tilee_rules::{Language, say, text};
 use tilee_storage::{Result, State, Text};
 
+use crate::again::{LATE, next_try};
 use crate::links::{Channel, Link};
 use crate::{Remark, Shared};
 
 pub const MOST: i64 = 10;
-/// How long after it was asked for a message is tried, each time.
-const TRIES: [i64; 4] = [0, 10_000, 60_000, 5 * 60_000];
-/// How long after it was asked for a message is of no use any more.
-const LATE: i64 = 60 * 60_000;
 /// How many go to the push services at once. A device gets its own one after the other.
 const PLACES: usize = 20;
 /// The first line of what is said, up to so many characters.
@@ -230,7 +227,7 @@ pub fn remove(shared: &Arc<Shared>, everyone: &Everyone<'_>, account: &str, id: 
     if !has(everyone, account)? {
         Link::delete(everyone, account, Channel::Device)?;
         everyone.db().prepare_cached("DELETE FROM device_waits WHERE user_id = ?")?.execute([account])?;
-        shared.phone_gone(everyone, account);
+        shared.phone_way_gone(everyone, account)?;
     }
     shared.changed(everyone, account);
     Ok(true)
@@ -315,9 +312,9 @@ fn went(shared: &Arc<Shared>, everyone: &Everyone<'_>, going: &Going, pushed: Pu
         Pushed::Later { after: Some(after), .. } => {
             later(going.tries, now.0 + (after.as_millis() as i64).min(LATE))?;
         }
-        Pushed::Later { after: None, why } => match TRIES.get(going.tries as usize + 1) {
-            Some(after) => {
-                later(going.tries + 1, going.asked_at.0 + after)?;
+        Pushed::Later { after: None, why } => match next_try(going.asked_at, going.tries) {
+            Some(due) => {
+                later(going.tries + 1, due)?;
             }
             None => {
                 over()?;

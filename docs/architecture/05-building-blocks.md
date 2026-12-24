@@ -103,7 +103,7 @@ flowchart TB
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
-| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. **There so far:** mail, notifications on devices, and the list behind the bell |
+| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too. **There so far:** all but files, and questions with buttons, in Telegram |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
 
@@ -121,15 +121,17 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Channels
 
-**Begun.** `crates/channels` tells a person something outside the page. Whoever has something for them says it once, in the step in which it happened, and says what it is and not how it gets there.
+**Begun.** `crates/channels` tells a person something outside the page. Whoever has something for them says it once, in the step in which it happened, and says what it is and not how it gets there. Files, and questions with buttons, in Telegram are to come.
 
 | Offers | Hides |
 |---|---|
 | `tell`: a message to a person, on the ways chosen for it or wherever they let their assistant write | What each way makes of Markdown and of a long text, the day's limit by the person's own clock, queues and second tries, a device that is gone |
 | `lists`: an area says what waits for a person, what is broken and what is new for them | What a person has read and put away, how long that is kept, the order. What waits longer than two minutes is told on their devices, several things as one |
-| `show_line`, `reaches_phone`: a tile's line for today on a phone | |
+| `hears`: the chat takes what people write to their assistants in Telegram, and answers what they are told at once | Whose chat it is, a message that comes too late or while the workspace starts, that none is passed on twice, and why one was not, in the person's language |
+| `show_line`, `reaches_phone`: a tile's line for today on a phone | How the hub frames it, and that nobody puts a link into it |
+| `TileChat`, `tile_chat_removed`, `address_of_topic`: a chat about a tile, and its topic in Telegram | When a topic is made, renamed or made anew |
 | `Remark`: news that there is something to read on the board, such as why a message did not arrive | |
-| The routes of Settings, Notifications, and of the bell | Whose browser a device was before, and what is told of it to nobody |
+| The routes of Settings, Notifications, and of the bell | Whose browser a device was before, how a code pairs a chat, and what strangers are told |
 
 ### Kit
 

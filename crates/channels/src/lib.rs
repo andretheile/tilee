@@ -1,4 +1,5 @@
-//! What reaches a person who does not look at their board, by mail or on their own devices, and what waits for them there.
+//! What reaches a person who does not look at their board, by mail, in Telegram or on their own devices, and what they say to
+//! their assistant from there; and what waits for them on the board.
 //!
 //! Whoever wants to tell a person something says what it is and in which step it happened. The person decided which way it
 //! goes; the rest is known here: how it reads on each way, how much goes there in a day, when it is tried again, and that
@@ -14,6 +15,8 @@
 //!     Ok(())
 //! }
 //! ```
+//!
+//! What they write to their assistant in Telegram comes to whoever takes it ([`Channels::hears`]).
 //!
 //! What waits for a person, what is broken and what is new is said by every area of its own, whenever somebody looks
 //! ([`Channels::lists`]). Its devices are told of what starts to wait from the same.
@@ -35,11 +38,14 @@
 //! }
 //! ```
 
+mod again;
 mod devices;
 mod links;
 mod notices;
 mod routes;
+mod telegram;
 mod tile_chats;
+mod tile_line;
 mod waiting;
 mod words;
 
@@ -60,11 +66,14 @@ use tilee_storage::{Result, State};
 use devices::Devices;
 use links::Link;
 use notices::Notices;
+use telegram::{Goes, Telegram};
 use waiting::Waiting;
 
 pub use links::Channel;
 pub use notices::{Asker, Notice};
+pub use telegram::{Fetched, Said, SentFile};
 pub use tile_chats::TileChat;
+pub use tile_line::TileLine;
 
 /// What is said on a channel has at most so many characters, counted as Telegram does.
 const MOST: usize = 4000;
@@ -76,6 +85,8 @@ pub struct Channels(Arc<Inner>);
 struct Inner {
     shared: Arc<Shared>,
     post: Post,
+    /// `None` where the operator set up no bot.
+    telegram: Option<Arc<Telegram>>,
     /// `None` where the operator switched it off, or no browser would do it.
     on_devices: Option<OnDevices>,
 }
@@ -93,6 +104,8 @@ type Titles = Box<dyn Fn(Arc<str>, Option<String>, Language) -> Titled + Send + 
 /// What each way needs besides itself.
 struct Shared {
     kit: Arc<Kit>,
+    /// The ways that the server has.
+    ways: Vec<Channel>,
     notices: Notices,
     titles: OnceLock<Titles>,
 }
@@ -201,17 +214,25 @@ pub struct PhoneGone {
 impl Channels {
     /// As the operator set them up. A hub without accounts has none.
     pub fn open(kit: &Arc<Kit>, env: &Env, net: &Net, post: &Post) -> std::result::Result<Self, Wrong> {
-        let shared = Arc::new(Shared { kit: Arc::clone(kit), notices: Notices::default(), titles: OnceLock::new() });
+        let bot = telegram::bot(kit, env, net)?;
         let origin = &kit.settings.origin;
         let has_devices = env.switch("DEVICE_NOTIFICATIONS", true)? && !kit.settings.is_local() && origin.is_secure();
         let pushes = has_devices.then(|| Pushes::open(&kit.settings.data_dir, origin.as_str(), net.clone())).transpose();
         let pushes = pushes.map_err(|error| Wrong(format!("the key for notifications on devices cannot be used: {error}")))?;
+        let has = |way: &Channel| match way {
+            Channel::Telegram => bot.is_some(),
+            Channel::Mail => post.is_set_up(),
+            Channel::Device => pushes.is_some(),
+        };
+        let ways = Channel::ALL.into_iter().filter(has).collect();
+        let shared = Arc::new(Shared { kit: Arc::clone(kit), ways, notices: Notices::default(), titles: OnceLock::new() });
+        let telegram = bot.map(|bot| Telegram::begin(&shared, bot));
         let on_devices = pushes.map(|pushes| {
             let (devices, round) = Devices::begin(&shared, pushes);
             let waiting = Waiting::begin(&shared, &devices, round.clone());
             OnDevices { devices, round, waiting }
         });
-        Ok(Self(Arc::new(Inner { shared, post: post.clone(), on_devices })))
+        Ok(Self(Arc::new(Inner { shared, post: post.clone(), telegram, on_devices })))
     }
 
     /// What a person sets in Settings, Notifications, and the list behind the bell.
@@ -231,7 +252,7 @@ impl Channels {
         let text = cut(&message.text, everyone.language(person)?);
         let mut went = Vec::new();
         for channel in to {
-            let why_not = if is_served && self.has(everyone, person, channel)? { self.go(everyone, person, channel, message)? } else { Some(WhyNot::NotAvailable) };
+            let why_not = if is_served && self.0.shared.has(everyone, person, channel)? { self.go(everyone, person, channel, message)? } else { Some(WhyNot::NotAvailable) };
             went.push(Went { channel, sent: why_not.is_none(), why_not, text: text.clone() });
         }
         Ok(went)
@@ -240,7 +261,7 @@ impl Channels {
     fn where_assistant_may(&self, everyone: &Everyone<'_>, person: &str) -> Answer<Vec<Channel>> {
         let mut channels = Vec::new();
         for channel in Channel::ALL {
-            if self.has(everyone, person, channel)? && Link::of(everyone, person, channel)?.is_some_and(|link| link.assistant) {
+            if self.0.shared.has(everyone, person, channel)? && Link::of(everyone, person, channel)?.is_some_and(|link| link.assistant) {
                 channels.push(channel);
             }
         }
@@ -250,24 +271,15 @@ impl Channels {
         Ok(channels)
     }
 
-    /// Whether the server has this way and the person switched it on.
-    fn has(&self, everyone: &Everyone<'_>, person: &str, channel: Channel) -> Result<bool> {
-        let is_there = match channel {
-            Channel::Telegram => false,
-            Channel::Mail => self.0.post.is_set_up(),
-            Channel::Device => self.0.on_devices.is_some() && devices::has(everyone, person)?,
-        };
-        Ok(is_there && Link::of(everyone, person, channel)?.is_some())
-    }
-
     fn go(&self, everyone: &Everyone<'_>, person: &str, channel: Channel, message: &Message) -> Result<Option<WhyNot>> {
         let why_not = match channel {
             Channel::Mail => self.write(everyone, person, message)?,
             Channel::Device => self.notify(everyone, person, message)?,
-            Channel::Telegram => None,
+            Channel::Telegram => self.write_in_chat(everyone, person, message)?,
         };
         let sentence = match (channel, why_not) {
-            (_, None) | (Channel::Telegram, _) => return Ok(why_not),
+            (_, None) => return Ok(None),
+            (Channel::Telegram, Some(_)) => say!("channel.telegram.daily_limit", n = links::A_DAY),
             (Channel::Mail, Some(WhyNot::DailyLimit)) => say!("channel.mail.daily_limit", n = links::A_DAY),
             (Channel::Mail, Some(WhyNot::NotAvailable)) => say!("channel.mail.not_available"),
             (Channel::Mail, Some(WhyNot::NoAddress)) => say!("channel.mail.no_address"),
@@ -296,6 +308,20 @@ impl Channels {
         })
     }
 
+    fn write_in_chat(&self, everyone: &Everyone<'_>, person: &str, message: &Message) -> Result<Option<WhyNot>> {
+        let text = match &message.about {
+            Some(title) => &format!("{title}\n\n{}", message.text),
+            None => &message.text,
+        };
+        let tile = message.tile_chat();
+        self.say_in_chat(everyone, person, &Goes { text: &cut(text, everyone.language(person)?), is_told: true, tile: tile.as_deref(), topic: None })
+    }
+
+    fn say_in_chat(&self, everyone: &Everyone<'_>, person: &str, goes: &Goes<'_>) -> Result<Option<WhyNot>> {
+        let (Some(telegram), Some(chat)) = (&self.0.telegram, telegram::chat_of(everyone, person)?) else { return Ok(Some(WhyNot::NotAvailable)) };
+        Ok((!telegram.queue(everyone, person, chat, goes)?).then_some(WhyNot::DailyLimit))
+    }
+
     fn notify(&self, everyone: &Everyone<'_>, person: &str, message: &Message) -> Result<Option<WhyNot>> {
         let tile = message.tile.clone().or_else(|| message.tile_chat().map(|tile| tile.to_string()));
         let said = devices::Said {
@@ -321,20 +347,51 @@ impl Channels {
         Ok(None)
     }
 
-    /// Whether what tiles say can reach a person's phone.
+    /// Whether what tiles say can reach a person's phone: in their chat with the bot, or on a device.
     pub fn reaches_phone(&self, everyone: &Everyone<'_>, person: &str) -> Result<bool> {
-        self.has(everyone, person, Channel::Device)
+        self.0.shared.reaches_phone(everyone, person)
     }
 
-    /// Shows a line that a tile says for today on a person's phone: `title` names the tile, and whose it is. Their board
-    /// says nothing about one that does not go; `false` when it goes nowhere.
-    pub fn show_line(&self, everyone: &Everyone<'_>, person: &str, tile: &str, title: &str, line: &str) -> Result<bool> {
-        if everyone.state(person)? != State::Served || !self.reaches_phone(everyone, person)? {
+    /// Shows a line that a tile says for today on a person's phone. Their board says nothing about one that does not go;
+    /// `false` when it goes nowhere.
+    pub fn show_line(&self, everyone: &Everyone<'_>, person: &str, line: &TileLine<'_>) -> Result<bool> {
+        if everyone.state(person)? != State::Served {
             return Ok(false);
         }
-        let (title, body, opens) = (Some(title.to_owned()), line.to_owned(), words::place_of(tile));
+        let language = everyone.language(person)?;
+        let framed = line.framed(language);
+        // Nobody else puts a link into what the hub says there.
+        let in_chat = self.0.shared.has(everyone, person, Channel::Telegram)? && !telegram::makes_link(&framed);
+        let is_in_chat = in_chat && self.say_in_chat(everyone, person, &Goes::of_hub(&framed))?.is_none();
+        if !self.0.shared.has(everyone, person, Channel::Device)? {
+            return Ok(is_in_chat);
+        }
+        let (title, body, opens) = (Some(line.above(language)), line.text.to_owned(), words::place_of(line.tile));
         let said = devices::Said { kind: devices::Kind::Line, title, widget: None, body, opens, said_in: "assistant".into() };
-        Ok(self.say_on_devices(everyone, person, said, false)?.is_none())
+        Ok(self.say_on_devices(everyone, person, said, false)?.is_none() || is_in_chat)
+    }
+
+    /// Has the chat take what people say to their assistants away from the board, and answer what the person is told at once,
+    /// as Markdown. Until then all of it waits. An answer that takes time is told to them when it is there ([`Self::tell`]). The person hears why it was
+    /// refused by its code; for a workspace that is not connected, it comes again for a while.
+    pub fn hears<F: Future<Output = Answer<Option<String>>> + Send + 'static>(&self, hears: impl Fn(Said) -> F + Send + Sync + 'static) {
+        if let Some(telegram) = &self.0.telegram {
+            telegram.hears(hears);
+        }
+    }
+
+    /// A chat about a tile was removed. What was to be said in it goes nowhere, and its topic is called removed.
+    pub fn tile_chat_removed(&self, everyone: &Everyone<'_>, account: &str, chat: &TileChat) -> Result<()> {
+        if let Some(telegram) = &self.0.telegram {
+            telegram.tile_chat_removed(everyone, account, chat)?;
+        }
+        Ok(())
+    }
+
+    /// Opens the topic of a chat about a tile in Telegram, if it has one, for the person whose chat it is.
+    #[must_use]
+    pub fn address_of_topic(&self, chat: &TileChat) -> Option<String> {
+        self.0.telegram.as_ref()?.address_of(chat)
     }
 
     /// Has an area say what there is of its own for a person's list: what waits for them, what is broken, what is new. It is
@@ -368,10 +425,22 @@ impl Shared {
         everyone.after(move || kit.tell(&remark));
     }
 
-    /// The last of a person's ways to their phone went.
-    fn phone_gone(&self, everyone: &Everyone<'_>, account: &str) {
-        let (kit, gone) = (Arc::clone(&self.kit), PhoneGone { account: account.into() });
-        everyone.after(move || kit.tell(&gone));
+    /// Whether the server has this way and the person switched it on.
+    fn has(&self, everyone: &Everyone<'_>, person: &str, channel: Channel) -> Result<bool> {
+        Ok(self.ways.contains(&channel) && Link::of(everyone, person, channel)?.is_some())
+    }
+
+    fn reaches_phone(&self, everyone: &Everyone<'_>, person: &str) -> Result<bool> {
+        Ok(self.has(everyone, person, Channel::Telegram)? || self.has(everyone, person, Channel::Device)?)
+    }
+
+    /// One of a person's ways to their phone went, which may have been the last.
+    fn phone_way_gone(&self, everyone: &Everyone<'_>, account: &str) -> Result<()> {
+        if !self.reaches_phone(everyone, account)? {
+            let (kit, gone) = (Arc::clone(&self.kit), PhoneGone { account: account.into() });
+            everyone.after(move || kit.tell(&gone));
+        }
+        Ok(())
     }
 
     async fn title(&self, account: Arc<str>, tile: Option<String>, language: Language) -> Option<String> {
