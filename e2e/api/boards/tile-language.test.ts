@@ -4,7 +4,7 @@
 // tile's page is served in is in widget-server.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { takeStarter } from '../../../gallery/render.mjs';
+import { starters } from '../../../gallery/starters.mjs';
 import { takenHash } from '../../../rules/taken.ts';
 import { boardFiles, boardOf, publish, shownTo } from '../support/board.ts';
 import { manifestConnect, manifestStep, manifestTitle, type LibraryEntry, type PlaybooksResponse, type SearchResponse } from '../support/types.ts';
@@ -103,7 +103,7 @@ describe("a page's strings block among the board's problems", () => {
 describe("a taken starter, named to a German account", () => {
   it('by its German title: a tile chat the page opens without a title, its instructions, the search, "On your board"', async () => {
     // The to-do list as a take writes it (the same for everyone, its widget.json's own title English), with its record.
-    const taken = takeStarter('todo').files.map((f) => ({ path: f.path, content: f.content }));
+    const taken = starters().todo!.files;
     const manifest = JSON.parse(taken.find((f) => f.path === 'widget.json')!.content);
     manifest.from.hash = takenHash(taken);
     const files = boardFiles({

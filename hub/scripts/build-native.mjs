@@ -1,8 +1,9 @@
 // Builds the hub's parts written in Rust: the web front (crates/front) and the program that draws a
 // picture (crates/pictures), which the hub starts from where Cargo puts them, and the addon (crates/node),
 // which goes where src/native.ts loads it from, native/tilee.node. With them it builds the provisioner
-// (crates/provisioner), which the tests from outside start beside a hub. Cargo builds only what changed, so
-// this takes a moment when nothing did. With NATIVE_BUILT=1 it builds nothing: on GitHub one job builds them
+// (crates/provisioner), which the tests from outside start beside a hub, and the gallery's program
+// (crates/gallery), from which tests have the starters (gallery/starters.mjs). Cargo builds only what changed,
+// so this takes a moment when nothing did. With NATIVE_BUILT=1 it builds nothing: on GitHub one job builds them
 // for all (.github/actions/native), and the others need no Rust.
 //
 // With TILEE_TRIAL=new it is the hub in Rust that the tests from outside want (e2e/api/README.md), and of the
@@ -21,14 +22,14 @@ const runner = process.env.TILEE_RUNNER === 'new' ? ['tilee-runner', 'tilee-work
 const programs = path.join(process.env.CARGO_TARGET_DIR ?? path.join(root, 'target'), 'release');
 
 if (process.env.NATIVE_BUILT === '1') {
-  const needed = [isNew ? path.join(programs, 'tilee-trial') : path.join(native, 'tilee.node'), ...runner.map((name) => path.join(programs, name))];
+  const needed = [isNew ? path.join(programs, 'tilee-trial') : path.join(native, 'tilee.node'), ...['tilee-gallery', ...runner].map((name) => path.join(programs, name))];
   const missing = needed.filter((file) => !fs.existsSync(file));
   if (missing.length === 0) process.exit(0);
   console.error(`NATIVE_BUILT says that the parts written in Rust are built, but ${missing.join(' and ')} is missing.`);
   process.exit(1);
 }
 
-const packages = ['tilee-provisioner', ...(isNew ? ['tilee-trial'] : ['tilee-front', 'tilee-pictures', 'tilee-node']), ...runner];
+const packages = ['tilee-provisioner', 'tilee-gallery', ...(isNew ? ['tilee-trial'] : ['tilee-front', 'tilee-pictures', 'tilee-node']), ...runner];
 const env = isNew ? { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', ...process.env } : process.env;
 const { status, error } = spawnSync('cargo', ['build', '--release', '--locked', ...packages.flatMap((name) => ['--package', name])], { cwd: root, stdio: 'inherit', env });
 if (error?.code === 'ENOENT') {

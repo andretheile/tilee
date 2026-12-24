@@ -13,7 +13,7 @@
 # The program for the tests from outside (tilee-trial, e2e/api/README.md) is among them, and so are the
 # workspace's runner in Rust and its helpers (e2e/workspace/README.md).
 name: The hub's parts written in Rust
-description: Restores tilee-front, tilee-picture, tilee-provisioner, tilee-trial, tilee-runner, tilee-workspace and the addon from the cache, or builds and keeps them.
+description: Restores tilee-front, tilee-picture, tilee-provisioner, tilee-gallery, tilee-trial, tilee-runner, tilee-workspace and the addon from the cache, or builds and keeps them.
 runs:
   using: composite
   steps:

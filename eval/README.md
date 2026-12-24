@@ -155,7 +155,7 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 
 - `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet`.
 - `message`, or `messages`: a list of up to five sent one after another in the same conversation.
-- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `gallery/render.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words. A token as a whole string in the data is made a date too.
+- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `lib/dates.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words. A token as a whole string in the data is made a date too.
 - `tiles` names the gallery starters the board starts with (`gallery/starters/<name>`) and the data each gets; `lang` (`en`, the default, or `de`) is the language of the starters and of the message, and the account's language is set to it for the task (the agents answer in the account's language, which the page saves from the browser at the first sign-in); at the end the account gets back the language it had.
 - The checks are in `lib/checks.mjs`:
   - `run-ok`;
