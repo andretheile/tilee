@@ -9,11 +9,15 @@ import type { World } from './world.ts';
 export interface AgentRun {
   run: string;
   token: string;
+  /** What the agent is asked, as its runner gets it. */
+  prompt: string;
 }
 
 export class Agents {
   readonly #world: World;
   readonly #runners = new Map<string, EventStream>();
+  /** The runs that were given out. */
+  readonly #seen = new Set<string>();
 
   constructor(world: World) {
     this.#world = world;
@@ -34,23 +38,47 @@ export class Agents {
 
   /** A new routine of the person's own that runs now; `more` of what a routine has, such as `writes`. */
   async routine(handle: string, more: Record<string, unknown> = {}): Promise<AgentRun> {
+    return this.runs(handle, await this.newRoutine(handle, more));
+  }
+
+  /** A new routine of the person's own: its id. */
+  async newRoutine(handle: string, more: Record<string, unknown> = {}): Promise<string> {
     const made = await this.#world.api('POST', '/api/routines', { as: handle, body: { title: 'Lists', prompt: 'Keep the lists.', schedule: { kind: 'every', minutes: 60 }, ...more } });
     if (made.status !== 201) throw new Error(`the routine was refused: ${made.text}`);
-    return this.#begun(handle, await this.#world.api('POST', `/api/routines/${made.body.id}/run`, { as: handle }));
+    return made.body.id;
+  }
+
+  /** A routine runs now. */
+  async runs(handle: string, routine: string): Promise<AgentRun> {
+    return this.#begun(handle, await this.#world.api('POST', `/api/routines/${routine}/run`, { as: handle }));
   }
 
   async #begun(handle: string, { status, body, text }: { status: number; body: any; text: string }): Promise<AgentRun> {
     if (status !== 202) throw new Error(`no run: ${status} ${text}`);
-    const run: string = body.run.id;
-    const { data } = await this.#runners.get(handle)!.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === run);
-    const trigger = data as { id: string; runToken: string };
-    await this.#world.answer(handle, trigger.id, true);
-    return { run, token: trigger.runToken };
+    return this.#taken(handle, (run) => run === body.run.id);
   }
 
-  /** The run ends well. */
-  async end(handle: string, { run }: AgentRun): Promise<void> {
-    const { status, text } = await this.#world.api('POST', `/api/workspace/runs/${run}/events`, { token: handle, body: { events: [{ type: 'end', ok: true, text: 'Done.', error: null, commit: null }] } });
-    if (status !== 200) throw new Error(`the end was refused: ${text}`);
+  /** How many runs the person's workspace was asked for so far. */
+  asked(handle: string): number {
+    return this.#runners.get(handle)!.events.filter(({ event, data }) => event === 'trigger' && (data as { type: string }).type === 'agent-run').length;
+  }
+
+  /** The run that something else began for the person, such as their message in Telegram. */
+  comes(handle: string): Promise<AgentRun> {
+    return this.#taken(handle, (run) => !this.#seen.has(run));
+  }
+
+  async #taken(handle: string, which: (run: string) => boolean): Promise<AgentRun> {
+    const { data } = await this.#runners.get(handle)!.waitFor(({ event, data }) => event === 'trigger' && (data as { type: string }).type === 'agent-run' && which((data as { run: string }).run));
+    const { id, run, runToken, prompt } = data as { id: string; run: string; runToken: string; prompt: string };
+    this.#seen.add(run);
+    await this.#world.answer(handle, id, true);
+    return { run, token: runToken, prompt };
+  }
+
+  /** The run ends well, with this answer. */
+  async end(handle: string, { run }: Pick<AgentRun, 'run'>, text = 'Done.'): Promise<void> {
+    const ended = await this.#world.api('POST', `/api/workspace/runs/${run}/events`, { token: handle, body: { events: [{ type: 'end', ok: true, text, error: null, commit: null }] } });
+    if (ended.status !== 200) throw new Error(`the end was refused: ${ended.text}`);
   }
 }

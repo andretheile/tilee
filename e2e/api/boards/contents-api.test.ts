@@ -244,7 +244,7 @@ describe('undoing what a run changed', () => {
     const { run, token } = await agents.chat('alice');
     await put(bearer(token), items('Milk'));
     await put(bearer(token), items('Eggs'));
-    await agents.end('alice', { run, token });
+    await agents.end('alice', { run });
     const res = await undo(run);
     expect(res.status, res.text).toBe(200);
     expect((await now()).data).toEqual(items('Milk', 'Flour'));
@@ -337,7 +337,7 @@ describe('what an answer says its run changed', () => {
     const { run, token } = await agents.chat('alice');
     await put(bearer(token), items('Milk'));
     await put(bearer(token), items('Milk'));
-    await agents.end('alice', { run, token });
+    await agents.end('alice', { run });
     expect((await answered()).contents).toEqual([{ tile: 'todo', changes: changed(['Milk'], ['Flour']) }]);
     expect((await undo(run)).status).toBe(200);
     expect((await answered()).contents).toMatchObject([{ tile: 'todo', stands: 'back' }]);
@@ -366,7 +366,7 @@ describe('what an answer says its run changed', () => {
     for (const n of names) await put({ as: 'alice' }, items(), `/api/data/${n}`);
     const { run, token } = await agents.chat('alice');
     for (const n of names) await put(bearer(token), items('a', 'b', 'c', 'd', 'e'), `/api/data/${n}`);
-    await agents.end('alice', { run, token });
+    await agents.end('alice', { run });
     const { contents } = await answered();
     expect(contents!.map((c) => c.tile)).toEqual(['one', 'two', 'three']);
     expect(contents![0]!.changes).toEqual({ lists: [{ list: 'items', added: { count: 5, names: ['a', 'b', 'c'] } }], other: false });
@@ -393,7 +393,7 @@ describe('what an answer says its run changed', () => {
     await put({ as: 'alice' }, items('Flour'));
     const { run, token } = await agents.chat('bob');
     await put(bearer(token), items('Milk'), SHARED);
-    await agents.end('bob', { run, token });
+    await agents.end('bob', { run });
     expect((await answered('bob')).contents).toEqual([{ tile: '@alice/todo', changes: changed(['Milk'], ['Flour']) }]);
     expect((await world.api('GET', '/api/chat', { as: 'alice' })).text).not.toContain('Flour');
     await share('view');
@@ -407,7 +407,7 @@ describe('what an answer says its run changed', () => {
     await put({ as: 'alice' }, items('marmalade'));
     const { run, token } = await agents.chat('alice');
     await put(bearer(token), items('Milk'));
-    await agents.end('alice', { run, token });
+    await agents.end('alice', { run });
     expect(JSON.stringify(await answered())).toContain('marmalade');
     const archive = await world.admin('export-account', 'alice');
     expect(archive).toContain('Done.');
