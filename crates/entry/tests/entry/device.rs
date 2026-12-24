@@ -8,7 +8,6 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use minicbor::Encoder;
 use serde_json::{Map, Value, json};
-use tilee_entry::passkeys::{Assertion, Made};
 
 pub const PRESENT: u8 = 1;
 pub const VERIFIED: u8 = 4;
@@ -92,11 +91,11 @@ impl Device {
         }
     }
 
-    pub fn make(&mut self, options: &Value) -> Made {
+    pub fn make(&mut self, options: &Value) -> Value {
         self.make_with(options, |_| {})
     }
 
-    pub fn make_with(&mut self, options: &Value, change: impl FnOnce(&mut Sent)) -> Made {
+    pub fn make_with(&mut self, options: &Value, change: impl FnOnce(&mut Sent)) -> Value {
         let mut sent = self.sent("webauthn.create", options, PRESENT | VERIFIED | HAS_CREDENTIAL);
         change(&mut sent);
         self.user_handle = options["user"]["id"].as_str().map(str::to_owned);
@@ -111,28 +110,27 @@ impl Device {
         attestation.extend(&sent.statement);
         attestation.extend(cbor(|to| _ = to.str("authData").unwrap().bytes(&data).unwrap()));
         let id = URL_SAFE_NO_PAD.encode(&self.credential);
-        let made = json!({
+        json!({
             "id": id,
             "rawId": id,
             "type": "public-key",
             "authenticatorAttachment": "platform",
             "clientExtensionResults": sent.is_discoverable.map_or_else(|| json!({}), |rk| json!({ "credProps": { "rk": rk } })),
             "response": { "clientDataJSON": URL_SAFE_NO_PAD.encode(client), "attestationObject": URL_SAFE_NO_PAD.encode(attestation), "transports": sent.transports },
-        });
-        serde_json::from_value(made).unwrap()
+        })
     }
 
-    pub fn sign_in(&self, options: &Value) -> Assertion {
+    pub fn sign_in(&self, options: &Value) -> Value {
         self.sign_in_with(options, |_| {})
     }
 
-    pub fn sign_in_with(&self, options: &Value, change: impl FnOnce(&mut Sent)) -> Assertion {
+    pub fn sign_in_with(&self, options: &Value, change: impl FnOnce(&mut Sent)) -> Value {
         let mut sent = self.sent("webauthn.get", options, PRESENT | VERIFIED);
         change(&mut sent);
         let (data, client) = ([sent.data(), sent.rest.clone()].concat(), sent.client());
         let signature = sent.signature.unwrap_or_else(|| self.sign(&data, &client));
         let id = URL_SAFE_NO_PAD.encode(&self.credential);
-        let assertion = json!({
+        json!({
             "id": id,
             "rawId": id,
             "type": "public-key",
@@ -143,8 +141,7 @@ impl Device {
                 "signature": URL_SAFE_NO_PAD.encode(signature),
                 "userHandle": sent.user_handle,
             },
-        });
-        serde_json::from_value(assertion).unwrap()
+        })
     }
 
     fn sign(&self, data: &[u8], client: &[u8]) -> Vec<u8> {

@@ -30,6 +30,17 @@ pub fn random_secret() -> String {
     random::<32>()
 }
 
+/// An id that nothing else has, in the form of a UUID (version 4).
+#[must_use]
+pub fn random_id() -> String {
+    let mut bytes = [0; 16];
+    rand::fill(&mut bytes).expect("the system gives random bytes");
+    bytes[6] = bytes[6] & 0x0f | 0x40;
+    bytes[8] = bytes[8] & 0x3f | 0x80;
+    let id = hex(&bytes);
+    [&id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..]].join("-")
+}
+
 /// The form in which a secret is kept and looked up, so that a copy of the database lets nobody in.
 #[must_use]
 pub fn hash(secret: &str) -> String {
@@ -159,6 +170,9 @@ mod tests {
         assert!(secret.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte)));
         assert_ne!(secret, random_secret());
         assert_eq!(random::<12>().len(), 16);
+        let id = random_id();
+        assert_eq!(id.split('-').map(str::len).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+        assert!(id.as_bytes()[14] == b'4' && b"89ab".contains(&id.as_bytes()[19]) && id != random_id(), "{id}");
     }
 
     #[test]

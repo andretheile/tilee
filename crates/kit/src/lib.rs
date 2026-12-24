@@ -47,6 +47,7 @@ mod caller;
 pub mod clients;
 mod commands;
 mod confirm;
+mod cookies;
 pub mod limits;
 pub mod live;
 mod names;
@@ -54,7 +55,6 @@ mod news;
 mod refusal;
 pub mod secrets;
 mod sent;
-mod session;
 pub mod settings;
 mod tuning;
 mod work;
@@ -79,10 +79,10 @@ pub use access::{Inside, Routes, Token, Who};
 pub use caller::{By, Caller, Run, RunKind};
 pub use commands::{Commands, Console, Failed, Order};
 pub use confirm::{Asks, Confirmed, Password, Place};
+pub use cookies::{Cookie, SessionCookie};
 pub use news::{Deleted, Deleting};
 pub use refusal::{Answer, Broke, Refusal};
 pub use sent::{Parts, Sent};
-pub use session::SessionCookie;
 pub use tilee_log::Log;
 pub use tilee_storage::{Account, Clock, DueRecord, Everyone, Own, Record, Time};
 pub use tuning::Tuning;
@@ -112,7 +112,8 @@ pub struct Kit {
 const STRANGERS: usize = 120;
 
 impl Kit {
-    /// Opens what is stored. A data folder that has nothing yet gets what it needs.
+    /// Opens what is stored. A data folder that has nothing yet gets what it needs. This is done inside the async runtime,
+    /// where all [`Work`] goes on then.
     pub fn open(env: &Env, tuning: Tuning, clock: Clock, log: Log) -> Result<Arc<Self>, Wrong> {
         let settings = Settings::read(env)?;
         let data = settings.data_dir.as_path();
@@ -134,7 +135,7 @@ impl Kit {
             directory,
             store: Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone()),
             events: events.transpose().map_err(|error| cannot(&error))?,
-            session: SessionCookie::new(settings.origin.is_https()),
+            session: SessionCookie::new(&settings),
             live: Live::new(),
             news: News::default(),
             confirming: Confirming::default(),
