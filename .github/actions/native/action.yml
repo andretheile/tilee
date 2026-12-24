@@ -12,7 +12,7 @@
 #
 # The program for the tests from outside (tilee-trial, e2e/api/README.md) is among them.
 name: The hub's parts written in Rust
-description: Restores tilee-front, tilee-picture, tilee-trial and the addon from the cache, or builds and keeps them.
+description: Restores tilee-front, tilee-picture, tilee-provisioner, tilee-trial and the addon from the cache, or builds and keeps them.
 runs:
   using: composite
   steps:

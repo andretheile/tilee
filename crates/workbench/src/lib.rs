@@ -36,6 +36,7 @@ use tilee_workspaces::{Arrived, Need, Trigger, When, Workspaces};
 
 pub use connectors::NewConnector;
 pub use refresh::RefreshFailed;
+pub use sealed::{Limit, PublicKey, Sealed};
 pub use stands::{Refreshed, Stand};
 
 use connectors::Connectors;

@@ -10,6 +10,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
+use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_day::Day;
 use tilee_kit::settings::Env;
@@ -62,9 +63,12 @@ impl Hub {
             Log::new(Box::new(move |line: String| log.lock().unwrap().push(line)))
         };
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), writes).unwrap();
-        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
-        let day = Day::new(&kit, &boards, &Chat::new(&kit));
+        let net = Net::new(Parts::default()).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let day = Day::new(&kit, &boards, &Chat::new(&kit, &workspaces, &boards, &channels));
         let router = boards.routes().and(day.routes()).and(tokens()).serve(&kit);
         Self { kit, clock, log, router, _data: data }
     }
