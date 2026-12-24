@@ -24,6 +24,7 @@ use tokio::time::{Instant, sleep};
 use tokio_util::io::ReaderStream;
 
 use crate::connection::Cut;
+use crate::negotiate::{self, text};
 
 /// What is in memory of a file for each one who loads it.
 const PIECE: usize = 64 * 1024;
@@ -38,10 +39,14 @@ const LEAST_RATE: u64 = 16 * 1024;
 const STRETCH: Duration = Duration::from_secs(30);
 const LOOK_EVERY: Duration = Duration::from_secs(5);
 
-/// Sends the file at `path` to somebody who may have it, with `headers` on the answer. 404 `file_gone` when it is not
-/// there; a link counts as no file.
-pub async fn send(path: &Path, headers: HeaderMap) -> Answer<Response> {
-    start(path, headers, None).await
+/// Sends the file at `path` to somebody who may have it and `asked` for it with these headers, with `headers` on the
+/// answer. Whoever holds it already by the `ETag` among them is told so. 404 `file_gone` when it is not there; a link
+/// counts as no file.
+pub async fn send(asked: &HeaderMap, path: &Path, headers: HeaderMap) -> Answer<Response> {
+    match held(&text(asked, &header::IF_NONE_MATCH), headers) {
+        Ok(held) => Ok(held),
+        Err(headers) => start(path, headers, None).await,
+    }
 }
 
 /// Files that anybody may load who knows the address. Nobody can keep the hub busy with many slow loads: each has one of a
@@ -52,6 +57,8 @@ pub struct ForAnybody(Arc<Mutex<HashMap<Client, usize>>>);
 /// Who loads such a file. A handler takes it from the request.
 pub struct Loads {
     client: Client,
+    /// The versions that the client has.
+    holds: String,
     cut: Cut,
 }
 
@@ -60,13 +67,17 @@ impl<S: Sync> FromRequestParts<S> for Loads {
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Answer<Self> {
         let Ok(client) = Client::from_request_parts(parts, state).await;
-        Ok(Self { client, cut: parts.extensions.get().cloned().unwrap_or_default() })
+        Ok(Self { client: site_of(client), holds: text(&parts.headers, &header::IF_NONE_MATCH), cut: parts.extensions.get().cloned().unwrap_or_default() })
     }
 }
 
 impl ForAnybody {
     /// As [`send`], or 503 `busy` while too many load something.
     pub async fn send(&self, to: Loads, path: &Path, headers: HeaderMap) -> Answer<Response> {
+        let headers = match held(&to.holds, headers) {
+            Ok(held) => return Ok(held),
+            Err(headers) => headers,
+        };
         let Some(place) = self.take(to) else {
             let busy = Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "too many files are being sent; try again in a moment");
             return Err(instead(busy.retry_after(Wait(Duration::from_secs(5))), headers));
@@ -74,7 +85,7 @@ impl ForAnybody {
         start(path, headers, Some(place)).await
     }
 
-    fn take(&self, Loads { client, cut }: Loads) -> Option<Place> {
+    fn take(&self, Loads { client, cut, .. }: Loads) -> Option<Place> {
         let mut held = self.lock();
         let of_one = held.get(&client).copied().unwrap_or(0);
         if of_one >= PLACES_OF_ONE || held.values().sum::<usize>() >= PLACES {
@@ -89,6 +100,21 @@ impl ForAnybody {
     fn lock(&self) -> MutexGuard<'_, HashMap<Client, usize>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Whom a place is counted for. Of an IPv6 address that is its /48 and not its /64, as elsewhere: anybody gets a /48 for
+/// nothing, and with a few readers in each /64 of it would hold all the places.
+fn site_of(client: Client) -> Client {
+    match client {
+        Client::V6([a, b, c, _]) => Client::V6([a, b, c, 0]),
+        client => client,
+    }
+}
+
+/// The answer to somebody who holds the version that `headers` name, or else the headers again.
+fn held(holds: &str, headers: HeaderMap) -> Result<Response, HeaderMap> {
+    let is_held = headers.get(header::ETAG).and_then(|etag| etag.to_str().ok()).is_some_and(|etag| negotiate::holds(holds, etag));
+    if is_held { Ok((StatusCode::NOT_MODIFIED, headers).into_response()) } else { Err(headers) }
 }
 
 /// One load; its place is free again when this is dropped.
@@ -173,7 +199,7 @@ mod tests {
     use super::*;
 
     fn loads(client: usize) -> Loads {
-        Loads { client: Ipv4Addr::from(u32::try_from(client).unwrap()).into(), cut: Cut::default() }
+        Loads { client: Ipv4Addr::from(u32::try_from(client).unwrap()).into(), holds: String::new(), cut: Cut::default() }
     }
 
     #[tokio::test]
@@ -187,17 +213,41 @@ mod tests {
             (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
             (header::ETAG, HeaderValue::from_static("\"a\"")),
         ]);
-        let answer = send(&file, headers.clone()).await.unwrap();
+        let answer = send(&HeaderMap::new(), &file, headers.clone()).await.unwrap();
         assert_eq!((&answer.headers()[header::CONTENT_LENGTH], &answer.headers()[header::CONTENT_TYPE]), (&HeaderValue::from(200_000), &HeaderValue::from_static("image/png")));
         assert_eq!(to_bytes(answer.into_body(), 1 << 20).await.unwrap(), vec![7; 200_000]);
 
         for path in [&link, &folder.path().join("c.png"), &file.join("d.png"), &folder.path().to_owned()] {
-            let refusal = send(path, headers.clone()).await.unwrap_err();
+            let refusal = send(&HeaderMap::new(), path, headers.clone()).await.unwrap_err();
             assert_eq!(refusal.code(), "file_gone", "{path:?}");
             let answer = refusal.into_response();
             assert_eq!(answer.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
             assert!(!answer.headers().contains_key(header::ETAG) && answer.headers()[header::CONTENT_TYPE] == "application/json");
         }
+    }
+
+    #[tokio::test]
+    async fn whoever_has_the_version_is_told_so_without_the_file() {
+        let headers = HeaderMap::from_iter([(header::ETAG, HeaderValue::from_static("\"a\""))]);
+        let places = ForAnybody::default();
+        for holds in ["\"a\"", "W/\"a\"", "\"b\", \"a\"", "*"] {
+            let asked = HeaderMap::from_iter([(header::IF_NONE_MATCH, HeaderValue::from_static(holds))]);
+            let to = Loads { holds: holds.to_owned(), ..loads(0) };
+            for answer in [send(&asked, Path::new("/none"), headers.clone()).await, places.send(to, Path::new("/none"), headers.clone()).await] {
+                let answer = answer.unwrap();
+                assert_eq!((answer.status(), &answer.headers()[header::ETAG]), (StatusCode::NOT_MODIFIED, &headers[header::ETAG]), "{holds}");
+            }
+        }
+        let asked = HeaderMap::from_iter([(header::IF_NONE_MATCH, HeaderValue::from_static("\"b\""))]);
+        assert_eq!(send(&asked, Path::new("/none"), headers).await.unwrap_err().code(), "file_gone");
+    }
+
+    #[test]
+    fn who_has_many_addresses_is_one() {
+        let of = |address: &str| site_of(address.parse::<std::net::IpAddr>().unwrap().into());
+        assert_eq!(of("2001:db8:1:2::1"), of("2001:db8:1:ffff::1"));
+        assert_ne!(of("2001:db8:1::1"), of("2001:db8:2::1"));
+        assert_ne!(of("192.0.2.1"), of("192.0.2.2"));
     }
 
     #[tokio::test]

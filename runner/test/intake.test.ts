@@ -12,6 +12,7 @@ import { plainSpawn } from '../src/exec.ts';
 import type { HubClient } from '../src/hub.ts';
 import { filePath, Intakes } from '../src/intake.ts';
 import { agentWorkspace, startAgentRunner } from './agents-helpers.ts';
+import { intakeTakes } from '@tilee/rules/intake';
 import { cleanupTmp, memoryLogger, RUNNER_DIR, runBoard, TEMPLATE_DIR, tmpDir, write } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
@@ -105,6 +106,11 @@ function world(opts: { spawner?: false } = {}) {
 }
 
 const page = (more: object) => ({ id: 'in_1', type: 'intake', widget: 'duties', name: 'plan.txt', ...more });
+
+it('a reader takes a file by the end of its name, as the hub decides it (crates/rules/src/intake.rs)', () => {
+  const { files, names } = JSON.parse(fs.readFileSync(path.join(RUNNER_DIR, '..', 'docs', 'test-vectors', 'intake.json'), 'utf8')) as { files: string[]; names: [string, boolean][] };
+  for (const [name, takes] of names) expect(intakeTakes({ files }, name), JSON.stringify(name)).toBe(takes);
+});
 
 describe('a file from the page', () => {
   it('goes to the file space, is read against what the tile holds now, and the hub gets the contents, what was not known and where the file lies', async () => {

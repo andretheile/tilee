@@ -18,7 +18,7 @@ use crate::lines::{Lines, Says, Shown};
 use crate::placed::{Entry, Note, Placed, Wanted};
 use crate::said::{Line, read_note};
 use crate::who::Actor;
-use crate::{Day, SAID_A_MINUTE, tiles_on};
+use crate::{Day, SAID_A_MINUTE, phone, tiles_on};
 
 const SMALL: usize = 4 * 1024;
 /// Three lines, each with how it is finished, or four entries.
@@ -161,6 +161,7 @@ async fn page_says(State(day): State<Day>, caller: Caller, headers: HeaderMap, s
     let says = day.0.kit.change_as(&caller, move |own| {
         if Lines::change(own, Says::Page { tile: &tile, person: &person }, |lines| lines.say(said))? {
             on.tell(own);
+            phone::says(own, &tile)?;
         }
         Ok(())
     });
@@ -183,6 +184,7 @@ async fn script_says(State(day): State<Day>, caller: Caller, Path(tile): Path<St
         Ok(is_new.then(|| tile.clone()))
     });
     if let Some(tile) = says.await? {
+        day.script_says_on_phones(tile.clone());
         day.tell_all_who_see(tile).await?;
     }
     Ok(Json(Kept { lines }))
@@ -269,7 +271,7 @@ impl Day {
 }
 
 /// A tile as the person's board names it: one of their own, or somebody else's.
-fn named(tile: &str) -> Answer<TileRef> {
+pub(crate) fn named(tile: &str) -> Answer<TileRef> {
     tile.try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget must be a widget name or a shared widget such as \"@alex/shopping\""))
 }
 

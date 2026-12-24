@@ -110,7 +110,7 @@ fn unknown() -> Refusal {
 }
 
 /// Hands a file to the workspace.
-async fn fetch(State(chat): State<Chat>, caller: Caller, Path(id): Path<String>) -> Answer<Response> {
+async fn fetch(State(chat): State<Chat>, caller: Caller, Path(id): Path<String>, asked: HeaderMap) -> Answer<Response> {
     /// What stands in an address as it is.
     const PLAIN: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'!').remove(b'~').remove(b'*').remove(b'\'').remove(b'(').remove(b')');
     let files = chat.files.clone();
@@ -130,7 +130,7 @@ async fn fetch(State(chat): State<Chat>, caller: Caller, Path(id): Path<String>)
     for (about, says) in [("x-upload-name", utf8_percent_encode(&name, PLAIN).to_string()), ("x-upload-type", kind)] {
         headers.insert(about, says.try_into().map_err(Refusal::broken)?);
     }
-    tilee_web::send(&place, headers).await
+    tilee_web::send(&asked, &place, headers).await
 }
 
 /// The workspace has it.
