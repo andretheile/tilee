@@ -191,10 +191,9 @@ async fn a_code_is_sent_again_only_while_the_invitation_is_open() {
     let world = World::new().await;
     let invite = world.invites(&[]).await;
     let (nora, late) = (world.browser(), world.browser());
-    for (browser, address) in [(&nora, "nora@example.org"), (&late, "late@example.org")] {
-        browser.wants_account(Some(&invite), address).await;
-    }
-    let code: String = world.letters().await[0].subject.chars().filter(char::is_ascii_digit).collect();
+    nora.wants_account(Some(&invite), "nora@example.org").await;
+    let code = world.code_for("nora@example.org").await;
+    late.wants_account(Some(&invite), "late@example.org").await;
     world.later(Duration::from_secs(30));
     assert_eq!(nora.asks("POST", "/api/codes/current/resend", json!(null)).await.body["sendsLeft"], 1);
     nora.types(&code).await;
