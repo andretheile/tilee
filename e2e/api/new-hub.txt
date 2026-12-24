@@ -3,6 +3,7 @@ apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
 boards/assets.test.ts
+boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
 boards/phone-order.test.ts
@@ -11,6 +12,7 @@ boards/widget-server.test.ts
 chat/chat.test.ts
 chat/opencode.test.ts
 day/first.test.ts
+day/now.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
@@ -34,6 +36,7 @@ workbench/mailbox.test.ts
 workbench/project-settings.test.ts
 workbench/projects.test.ts
 workbench/push.test.ts
+workbench/queries-page.test.ts
 workbench/queries-visitors.test.ts
 workbench/queries.test.ts
 workbench/refresh-asleep.test.ts
