@@ -161,7 +161,7 @@ test('an expired code, and a code used already in another tab', async ({ browser
     const page = await context.newPage();
     const address = fresh('late');
     const code = await invitedWithCode(page, mail, address);
-    // Ten minutes are not waited for here: the hub's answer after them (hub/test/codes.test.ts).
+    // Ten minutes are not waited for here: the hub's answer after them (e2e/api/entry/codes.test.ts).
     await page.route('**/api/codes/current/verify', (route) =>
       route.fulfill({ status: 410, contentType: 'application/json', body: JSON.stringify({ error: { code: 'code_expired', message: 'the code has expired' }, reason: 'time' }) }),
     );
