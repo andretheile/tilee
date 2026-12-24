@@ -20,6 +20,7 @@ pub mod mails;
 pub mod manifest;
 pub mod markdown;
 pub mod names;
+pub mod notes;
 pub mod passed_files;
 pub mod playbook;
 pub mod private_text;
