@@ -150,11 +150,13 @@ impl Work {
         }
     }
 
-    /// Ends all of it, at whatever it waits for. Nothing of what it was done with is kept.
-    pub fn end(&self) {
+    /// Ends all of it, at whatever it waits for, and waits until it is over. Nothing of what it was done with is kept.
+    pub async fn end(&self) {
         self.0.ends.send_replace(true);
         let rounds = std::mem::take(&mut *self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner));
         drop(rounds);
+        // Each task has a receiver, which goes after all else that it has.
+        self.0.ends.closed().await;
     }
 }
 
@@ -358,11 +360,10 @@ mod tests {
         queue.now().await;
         assert!(Arc::strong_count(&kept) > 2);
         drop(queue);
-        work.end();
+        work.end().await;
+        assert_eq!(Arc::strong_count(&kept), 1, "a hub that starts now finds nothing of this one going on");
         drop(work);
-        while inner.strong_count() + Arc::strong_count(&kept) > 1 {
-            tokio::task::yield_now().await;
-        }
+        assert_eq!(inner.strong_count(), 0);
     }
 
     #[tokio::test]
@@ -398,7 +399,7 @@ mod tests {
         work.settled().await;
         assert_eq!(began.elapsed().as_secs(), 5);
         work.begin(std::future::pending());
-        work.end();
+        work.end().await;
         work.settled().await;
         assert_eq!(began.elapsed().as_secs(), 5);
     }
