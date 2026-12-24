@@ -217,14 +217,12 @@ jobs:
       - run: pnpm gallery:check
       - run: pnpm gallery:test
 
-  # The browser tests, in three jobs: one run of all of them took 20 to 28 minutes and held every
-  # deployment back. Playwright splits by files and by their number of tests, not by time; with the
-  # logged durations of the last runs the three shards came to 7.2, 7.8 and 7.5 minutes of tests
-  # (about 8 minutes with the set-up, as long as the hub's suite). Each shard starts its own hubs and
-  # has two workers, as the whole run had. A fourth shard would not shorten a run that waits for the
-  # hub's suite anyway.
+  # The browser tests, in four jobs: one run of all of them took 20 to 28 minutes and held every
+  # deployment back. Playwright splits by files and by their number of tests, not by time. Each shard
+  # starts its own hubs. Three workers and not the configuration's two: with two, a runner's four
+  # processors were busy to a third; a fourth worker made each test slower and the whole hardly faster.
   browser-shard:
-    name: Browser suite, shard ${{ matrix.shard }} of 3
+    name: Browser suite, shard ${{ matrix.shard }} of 4
     needs: [tree, native]
     if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
@@ -233,7 +231,7 @@ jobs:
       # One shard's failure must not hide the others': a pull request shows every failing test at once.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -244,8 +242,8 @@ jobs:
       - uses: ./.github/actions/native
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
-      # The 3 stands here and in the job's name and matrix.
-      - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/3 --reporter=list,html
+      # The 4 stands here and in the job's name and matrix.
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --workers=3 --shard=${{ matrix.shard }}/4 --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Keep the report
