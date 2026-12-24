@@ -13,6 +13,7 @@ mod phone;
 mod placed;
 mod readers;
 mod routes;
+mod routines;
 mod said;
 mod viewer;
 mod who;
@@ -30,12 +31,14 @@ use tilee_kit::{Answer, Kit, Own, Routes};
 use tilee_rules::board::TileRef;
 use tilee_storage::tiles::TodayText;
 use tilee_workbench::RefreshFailed;
+use tilee_workspaces::Workspaces;
 
 pub use archived::archive;
 use finish::Finished;
 use fits::Fits;
 use phone::Phones;
 use placed::Placed;
+use routines::Routines;
 
 /// The scripts of a workspace say their tiles' lines at most this often, all of them together. One that runs every few
 /// minutes says them once a run; one that loops is held here.
@@ -49,6 +52,7 @@ struct Inner {
     kit: Arc<Kit>,
     boards: Boards,
     chat: Chat,
+    routines: Arc<Routines>,
     finished: Finished,
     fits: Fits,
     phones: Phones,
@@ -57,13 +61,15 @@ struct Inner {
 }
 
 impl Day {
-    /// From now on Today is on every board that is shown, rules are looked at, and lines go to phones.
+    /// From now on Today is on every board that is shown, routines run when they are due, rules are looked at, and lines
+    /// go to phones.
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, channels: &Channels, boards: &Boards, chat: &Chat) -> Self {
+    pub fn new(kit: &Arc<Kit>, channels: &Channels, boards: &Boards, workspaces: &Workspaces, chat: &Chat) -> Self {
         let day = Self(Arc::new(Inner {
             kit: Arc::clone(kit),
             boards: boards.clone(),
             chat: chat.clone(),
+            routines: Routines::new(kit, boards, workspaces, chat),
             finished: Finished::default(),
             fits: Fits::new(kit),
             phones: Phones::new(channels),
@@ -82,13 +88,15 @@ impl Day {
         day
     }
 
-    /// The person chose another time zone, which is kept already: what must fit in the days to come does so by their days.
-    pub fn zone_changed(&self, account: &Arc<str>) {
+    /// The person chose another time zone, which is kept already: what runs at a time of the day runs at that time there,
+    /// and what must fit in the days to come does so by their days.
+    pub async fn zone_changed(&self, account: &Arc<str>) -> Answer<()> {
         self.rules_move(account);
+        self.0.routines.move_to_their_zone(account).await
     }
 
     pub fn routes(&self) -> Routes {
-        routes::routes(self).and(fits::routes(self)).and(phone::routes(self))
+        routes::routes(self).and(self.0.routines.routes()).and(fits::routes(self)).and(phone::routes(self))
     }
 
     async fn add_to(&self, shown: &mut Shown) -> Answer<()> {
@@ -97,12 +105,17 @@ impl Day {
         let look = self.0.kit.look(&account, move |own| {
             let today = own.today()?;
             let of_others: Vec<String> = today.pages().filter(|tile| tile.starts_with('@')).map(str::to_owned).collect();
-            Ok((Placed::of(&today, now), of_others))
+            Ok((Placed::of(&today, now), of_others, Routines::on_tiles(own)?))
         });
-        let (placed, mut gone) = look.await?;
+        let (placed, mut gone, routines) = look.await?;
         // The tiles that an entry names count for what the page may show, whoever asks for the board.
         shown.now = placed.entries.iter().map(|entry| entry.widget.to_string()).collect();
         let To::Page { .. } = shown.to else { return Ok(()) };
+        for (tile, routine) in routines {
+            if let Some(tile) = shown.tiles.get_mut(&*tile) {
+                tile.set("routine", routine);
+            }
+        }
 
         let board = &shown.board;
         let viewer = self.viewer(&account, tiles_on(board)).await?;
