@@ -2,6 +2,7 @@
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_rules::Language;
 
 use super::Everyone;
 use super::people::Profile;
@@ -98,18 +99,18 @@ pub struct Count {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Choices {
-    language: Option<String>,
-    timezone: Option<String>,
+    pub language: Option<String>,
+    pub timezone: Option<String>,
     /// The terms of use that the person accepted last.
-    terms: Option<Terms>,
-    has_password: bool,
+    pub terms: Option<Terms>,
+    pub has_password: bool,
     /// The person may use the builder. For a page account that depends on who acts for it.
-    builder: bool,
+    pub builder: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Terms {
-    hash: String,
+    pub hash: String,
     at: String,
 }
 
@@ -187,7 +188,8 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn choices(&self, account: &str) -> Result<Option<Choices>> {
+    /// What an account has set, or is allowed.
+    pub fn choices(&self, account: &str) -> Result<Option<Choices>> {
         let mut choices =
             self.db.prepare_cached("SELECT language, timezone, terms_hash, terms_accepted_at, password <> '', kind = 'page' OR builder_off_at IS NULL FROM users WHERE id = ?")?;
         let choices = choices.query_one([account], |row| {
@@ -201,6 +203,13 @@ impl Everyone<'_> {
             })
         });
         Ok(choices.optional()?)
+    }
+
+    /// The language an account reads, which is English until it chose one.
+    pub fn language(&self, account: &str) -> Result<Language> {
+        let mut language = self.db.prepare_cached("SELECT language FROM users WHERE id = ?")?;
+        let language: Option<Option<String>> = language.query_one([account], |row| row.get(0)).optional()?;
+        Ok(language.flatten().and_then(|language| language.parse().ok()).unwrap_or_default())
     }
 
     fn set_language(&self, account: &str, language: &str, first: bool) -> Result<()> {

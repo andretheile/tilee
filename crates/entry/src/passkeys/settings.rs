@@ -1,9 +1,10 @@
 //! Whether a server has passkeys, and which kinds of signature it accepts.
 
-use anyhow::{Context, Result, bail, ensure};
-use url::{Host, Url};
+use tilee_kit::settings::{Env, Origin, Wrong};
 
 use super::cose::Algorithm;
+
+pub(super) const ALGORITHMS: &str = "PASSKEY_ALGORITHMS";
 
 /// The address of the server, to which a passkey belongs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,54 +17,53 @@ pub(super) struct Site {
 
 /// What a server with passkeys has set.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Settings {
-    pub(super) site: Site,
+pub(super) struct Settings {
+    pub site: Site,
     /// The best first; never empty.
-    pub(super) algorithms: Vec<Algorithm>,
+    pub algorithms: Vec<Algorithm>,
 }
 
 impl Settings {
-    /// `PASSKEYS` and `PASSKEY_ALGORITHMS` for a server at `PUBLIC_ORIGIN`. `None` when they are off, whatever else is set.
+    /// `PASSKEYS` and `PASSKEY_ALGORITHMS` for a server at `origin`. `None` when they are off, whatever else is set.
     ///
     /// A browser makes a passkey only for a page that has a name for a host and comes over https, or from this very
     /// computer. A server with another address does not start with passkeys on, as they could not work.
-    pub fn read(on: bool, algorithms: Option<&str>, public_origin: &str) -> Result<Option<Self>> {
-        if !on {
+    pub fn read(env: &Env, origin: &Origin) -> Result<Option<Self>, Wrong> {
+        if !env.switch("PASSKEYS", false)? {
             return Ok(None);
         }
-        let algorithms = read_algorithms(algorithms.unwrap_or_default())?;
-        let url = Url::parse(public_origin).with_context(|| format!("PUBLIC_ORIGIN is no address: {public_origin}"))?;
-        let host = match url.host() {
-            Some(Host::Domain(host)) if host.contains('.') || host == "localhost" => host,
-            _ => bail!("PASSKEYS=on needs PUBLIC_ORIGIN with a host name (a passkey belongs to a name, never to an IP address); got {public_origin}"),
+        let algorithms = read_algorithms(env)?;
+        let Some(host) = origin.name().filter(|name| name.contains('.') || *name == "localhost") else {
+            return Err(Wrong(format!("PASSKEYS=on needs PUBLIC_ORIGIN with a host name (a passkey belongs to a name, never to an IP address); got {origin}")));
         };
-        let is_here = host == "localhost" || host.ends_with(".localhost");
-        ensure!(
-            url.scheme() == "https" || is_here,
-            "PASSKEYS=on needs PUBLIC_ORIGIN on https (or http://localhost on one's own computer): browsers make passkeys only there; got {public_origin}"
-        );
-        Ok(Some(Self { site: Site { origin: url.origin().ascii_serialization(), host: host.to_owned() }, algorithms }))
+        if !origin.is_secure() {
+            let needs = "PASSKEYS=on needs PUBLIC_ORIGIN on https (or http://localhost on one's own computer): browsers make passkeys only there";
+            return Err(Wrong(format!("{needs}; got {origin}")));
+        }
+        Ok(Some(Self { site: Site { origin: origin.to_string(), host: host.to_owned() }, algorithms }))
     }
 }
 
 /// Names with commas between them, the best first. RSA and the ones that hold against quantum computers are there for
 /// whoever asks for them.
-fn read_algorithms(names: &str) -> Result<Vec<Algorithm>> {
-    if names.trim().is_empty() {
+fn read_algorithms(env: &Env) -> Result<Vec<Algorithm>, Wrong> {
+    if env.get(ALGORITHMS).is_none() {
         return Ok(vec![Algorithm::Es256, Algorithm::EdDsa]);
     }
     let mut algorithms = Vec::new();
-    for name in names.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+    for name in env.list(ALGORITHMS) {
         let known = Algorithm::ALL.into_iter().find(|algorithm| algorithm.name().eq_ignore_ascii_case(name));
-        let algorithm = known.with_context(|| {
+        let algorithm = known.ok_or_else(|| {
             let all = Algorithm::ALL.map(Algorithm::name).join(", ");
-            format!("PASSKEY_ALGORITHMS names algorithms separated by commas, from {all}; \"{name}\" is not one of them")
+            Wrong(format!("{ALGORITHMS} names algorithms separated by commas, from {all}; \"{name}\" is not one of them"))
         })?;
         if !algorithms.contains(&algorithm) {
             algorithms.push(algorithm);
         }
     }
-    ensure!(!algorithms.is_empty(), "PASSKEY_ALGORITHMS names at least one algorithm, such as ES256,EdDSA");
+    if algorithms.is_empty() {
+        return Err(Wrong(format!("{ALGORITHMS} names at least one algorithm, such as ES256,EdDSA")));
+    }
     Ok(algorithms)
 }
 
@@ -72,7 +72,8 @@ mod tests {
     use super::*;
 
     fn read(algorithms: &str, origin: &str) -> Result<Settings, String> {
-        Settings::read(true, Some(algorithms), origin).map(Option::unwrap).map_err(|error| error.to_string())
+        let env = [("PASSKEYS", "on"), (ALGORITHMS, algorithms)].into_iter().collect();
+        Settings::read(&env, &origin.parse().unwrap()).map(Option::unwrap).map_err(|Wrong(why)| why)
     }
 
     #[test]
@@ -110,6 +111,7 @@ mod tests {
 
     #[test]
     fn a_server_without_passkeys_does_not_mind_the_rest() {
-        assert_eq!(Settings::read(false, Some("no such thing"), "http://192.168.1.5").unwrap(), None);
+        let env = [(ALGORITHMS, "no such thing")].into_iter().collect();
+        assert_eq!(Settings::read(&env, &"http://192.168.1.5".parse().unwrap()).unwrap(), None);
     }
 }

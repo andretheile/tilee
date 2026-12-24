@@ -188,6 +188,8 @@ pub struct Settings {
     pub kind: HubKind,
     /// People may have pages.
     pub pages: bool,
+    /// Tiles can be shared with people on other servers.
+    pub other_servers: bool,
     /// The handles of those who run the server.
     pub admins: Vec<String>,
 }
@@ -208,6 +210,14 @@ impl Settings {
             return Err(Wrong("WIDGET_ORIGIN must differ from PUBLIC_ORIGIN: widgets never run on the shell origin".into()));
         }
         let is_server = env.one_of("MODE", &[("local", false), ("server", true)])?;
+        let other_servers = is_server && env.switch("SERVERS", false)?;
+        // They find this one at its address, and believe it because of that address's certificate.
+        if other_servers && !origin.is_https() {
+            return Err(Wrong(format!("SERVERS=on needs an https PUBLIC_ORIGIN, which other servers can check; it is {origin}")));
+        }
+        if other_servers && origin.name().is_none() {
+            return Err(Wrong(format!("SERVERS=on needs a PUBLIC_ORIGIN with a name, by which other servers know this one; it is {origin}")));
+        }
         Ok(Self {
             name: env.get("APP_NAME").unwrap_or("Tilee").to_owned(),
             origin,
@@ -215,6 +225,7 @@ impl Settings {
             data_dir: env.folder("DATA_DIR", "data")?,
             kind: if is_server { HubKind::Server } else { HubKind::Local { workspace: env.folder("WORKSPACE_DIR", "dev-workspace")? } },
             pages: is_server && env.switch("PAGES", false)?,
+            other_servers,
             admins: admins(env)?,
         })
     }
@@ -277,6 +288,14 @@ mod tests {
         assert_eq!(env.megabytes("C", 5).unwrap_err().0, "C must be a whole number of megabytes from 1 to 1000000, got \"0\"");
         assert_eq!(env.minutes("D", 0, 30).unwrap_err().0, "D must be a whole number of minutes from 0 to 10080, got \"10081\"");
         assert_eq!((env.megabytes("E", 5), env.minutes("E", 0, 30)), (Ok(5 * 1024 * 1024), Ok(Duration::from_secs(1800))));
+    }
+
+    #[test]
+    fn other_servers_need_a_name_and_a_certificate() {
+        let read = |origin| read(&[("MODE", "server"), ("SERVERS", "on"), ("PUBLIC_ORIGIN", origin)]).map(|settings| settings.other_servers);
+        assert_eq!(read("https://tilee.example"), Ok(true));
+        assert_eq!(read("http://tilee.example").unwrap_err(), "SERVERS=on needs an https PUBLIC_ORIGIN, which other servers can check; it is http://tilee.example");
+        assert_eq!(read("https://192.0.2.1").unwrap_err(), "SERVERS=on needs a PUBLIC_ORIGIN with a name, by which other servers know this one; it is https://192.0.2.1");
     }
 
     #[test]

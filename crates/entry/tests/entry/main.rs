@@ -2,4 +2,5 @@
 
 mod device;
 mod passkeys;
+mod passwords;
 mod world;

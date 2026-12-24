@@ -17,8 +17,8 @@ mod time;
 mod worker;
 
 pub use directory::{
-    Access, Acts, Admission, Back, Count, Directory, Everyone, Kind, Known, LOCAL, Moved, Named, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor,
-    Way, WorkspaceMode, open as open_directory, pages, sharing,
+    Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Moved, Named, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables,
+    TokenOf, Visitor, Way, WorkspaceMode, open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};
 pub use json::Json;

@@ -1,6 +1,14 @@
 //! The document that shows a tile in its frame, made from the tile's page: in the language of the one who
 //! looks, with the hub's address in the place of a code host's, and with the SDK before the page's first script.
 
+/// An expression that is made once, when it is first used.
+macro_rules! regex {
+    ($name:ident, $pattern:expr) => {
+        static $name: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new($pattern).expect("the expression is one"));
+    };
+}
+
+mod scripts;
 mod sdk;
 mod strings;
 mod versions;
@@ -10,10 +18,9 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use tilee_rules::Language;
 
-pub use strings::page_problems;
-pub(crate) use strings::{Strings, in_language};
+pub use scripts::ScriptsFrom;
+pub use strings::{page_problems, with_strings};
 
-use crate::libraries::{ScriptsFrom, script_sources, with_own_address};
 use versions::Versions;
 
 /// Makes the documents of one server.
@@ -91,11 +98,11 @@ impl Documents {
 
     fn make<Theme>(&self, tile: &Tile<Theme>, settings: &str) -> String {
         let language = tile.language.unwrap_or(Language::En);
-        let (mut page, _) = in_language(tile.page, language);
+        let (mut page, _) = strings::in_language(tile.page, language);
         if tile.lacks_scripts {
             page = with_notice(&page, language);
         }
-        sdk::put_into(&with_own_address(page, &self.tiles_origin, self.scripts), settings)
+        sdk::put_into(&scripts::with_own_address(page, &self.tiles_origin, self.scripts), settings)
     }
 }
 
@@ -103,11 +110,11 @@ impl Documents {
 /// ends in `/` allows that path and what lies under it, and nothing under `/f/` ever answers with a redirect,
 /// after which a browser would compare the origin alone. The sandbox is the one of the board's frames, so that a
 /// document stays in it however it is loaded.
-fn headers(board_origin: &str, tiles_origin: &str, scripts: ScriptsFrom) -> Vec<(&'static str, String)> {
+fn headers(board_origin: &str, tiles_origin: &str, from: ScriptsFrom) -> Vec<(&'static str, String)> {
     let policy = format!(
         "default-src 'none'; script-src 'unsafe-inline' {}; style-src 'unsafe-inline'; img-src data: blob: {tiles_origin}/f/; media-src data: blob:; font-src data:; \
          connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors {board_origin}; sandbox allow-scripts allow-forms",
-        script_sources(tiles_origin, scripts)
+        scripts::sources(tiles_origin, from)
     );
     vec![
         ("content-security-policy", policy),
