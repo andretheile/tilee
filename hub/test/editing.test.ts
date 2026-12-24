@@ -357,32 +357,3 @@ describe('what an editor may do', () => {
     expect(server().sharing.audience('alice', 'todo').lists.map((l) => l.access)).toEqual(['edit', 'view']);
   });
 });
-
-describe('stored data without who wrote it', () => {
-  it('a data file without that column, or without the sizes, is not opened, and nothing in it is changed', async () => {
-    const { DatabaseSync } = await import('node:sqlite');
-    const { DataStore } = await import('../src/store.ts');
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const forms: [string, string][] = [
-      ['widget TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL', 'widget_data without by_id, size, gone_since'],
-      ['widget TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL, by_id TEXT', 'widget_data without size, gone_since'],
-    ];
-    for (const [columns, found] of forms) {
-      const dir = path.join(world.dataDir, `other-store-${forms.findIndex(([c]) => c === columns)}`);
-      const file = path.join(dir, 'users', 'erin', 'data.sqlite');
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const other = new DatabaseSync(file);
-      other.exec(`CREATE TABLE widget_data (${columns}) STRICT`);
-      other.prepare('INSERT INTO widget_data (widget, json, updated_at) VALUES (?, ?, ?)').run('todo', '{"items":[1]}', '2026-11-01T00:00:00.000Z');
-      other.close();
-      const bytes = fs.readFileSync(file);
-      const store = new DataStore(dir);
-      const refused = `users/erin/data.sqlite has another form than this hub writes (${found}); it was not opened, and nothing in it was changed`;
-      await expect(store.get('erin', 'todo'), found).rejects.toThrow(refused);
-      await expect(store.write('erin', 'todo', '{}', { base: '2026-11-01T00:00:00.000Z', by: 'bob' }), found).rejects.toThrow(refused);
-      await store.close();
-      expect(fs.readFileSync(file).equals(bytes), found).toBe(true);
-    }
-  });
-});

@@ -10,6 +10,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
 import type { HubOptions } from '../src/hub.ts';
+import { readerOf } from './data-files.ts';
 import { freePort, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { inventoryOf, StandInProvisioner } from './stand-in-provisioner.ts';
@@ -296,9 +297,7 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     w.session('quintessa');
     await written(w);
     // Another process reads rosa's file and keeps its snapshot.
-    const reader = new DatabaseSync(path.join(w.dataDir, 'users', 'rosa', 'data.sqlite'), { readOnly: true });
-    reader.exec('BEGIN');
-    reader.prepare('SELECT COUNT(*) FROM widget_data').get();
+    const reader = await readerOf(w.dataDir, 'rosa');
     try {
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
       await server.deletions.settled();
@@ -306,8 +305,7 @@ describe('the data files of other accounts hold the deleted handle no more', () 
       // Her rows name nobody at once; the bytes wait for the reader.
       expect((await w.hub.context.store.get('rosa', 'todo0'))?.by).toBeNull();
     } finally {
-      reader.exec('COMMIT');
-      reader.close();
+      await reader.letGo();
     }
     await waitFor(() => (rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa']).length === 0 ? true : undefined), 10_000);
     expect(w.log.filter((line) => line.startsWith('account.scrub'))).toEqual([]);
@@ -321,17 +319,14 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     await w.person('rosa', 'rosa@example.org');
     await w.person('zed', 'zed@example.org');
     await written(w);
-    const reader = new DatabaseSync(path.join(w.dataDir, 'users', 'rosa', 'data.sqlite'), { readOnly: true });
-    reader.exec('BEGIN');
-    reader.prepare('SELECT COUNT(*) FROM widget_data').get();
+    const reader = await readerOf(w.dataDir, 'rosa');
     try {
       w.session('quintessa');
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
       await server.deletions.settled();
       await waitFor(() => (w.log.includes('account.scrub-held: another connection held 1 data file back; the next deletion asks again') ? true : undefined), 25_000);
     } finally {
-      reader.exec('COMMIT');
-      reader.close();
+      await reader.letGo();
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa']).length).toBeGreaterThan(0);

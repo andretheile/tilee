@@ -12,6 +12,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
+| `crates/storage` | Where the hub keeps what the tiles hold: one SQLite file per account, asked through `DataStore` (`hub/src/store.ts`) |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
 
@@ -43,7 +44,7 @@ The check "Rust" of `.github/workflows/test.yml` runs these three. `cargo test -
 
 - **What a part knows is behind a small interface.** A crate is a library that holds everything the part does, with tests. A program (`main.rs`) or a binding for Node is thin: it reads settings and calls the library.
 - **A part moves over in one go.** First the TypeScript around it gets one small interface that all callers use. Then the part is designed anew in Rust behind that interface, the same tests run against both, and the old code is deleted. Two versions of a part never stay side by side.
-- **A rule that several sides decide is written once.** The page, the hub and the runner share `rules/`. A Rust part that needs one of these rules does not copy it: it gets the answer from the side that has it, or the rule moves over for every side.
+- **A rule that several sides decide is written once.** The page, the hub and the runner share `rules/`. A Rust part that needs one of these rules does not copy it: it gets the answer from the side that has it, or the rule moves over for every side. A rule that has to be in both languages has its cases in `docs/test-vectors/`, and both are held to them.
 - **Dependencies.** What more than one crate uses stands in `[workspace.dependencies]` of the root `Cargo.toml`, and a crate names it with `workspace = true`. Take a crate only for what would be hard to get right, and only the features in use.
 - **Cryptography is `aws-lc-rs`**, for signatures as well as for TLS (`rustls` with its `aws-lc-rs` provider), so that a program holds one such library and not two.
 - **Errors.** A library's error is a type of its own (`thiserror`) when its callers decide by it, and `anyhow` when somebody only reads it. Nothing that comes from outside may cause a panic. A panic unwinds, so it ends one task or one call and not the server.
