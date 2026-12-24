@@ -7,7 +7,7 @@ import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
 import { PAGE_ACCOUNTS_PER_DAY } from '../src/accounts.ts';
@@ -366,6 +366,65 @@ describe('nothing is written into the folders of an account that is deleted or b
     w.session('quentin');
     expect((await w.api('GET', '/api/assets', { as: 'quentin' })).body.background).toBeNull();
     expect((await w.api('GET', '/api/data/todo', { as: 'quentin' })).status).not.toBe(200);
+  });
+});
+
+describe('a hub that closes while it deletes an account', () => {
+  it('has closed only once the step under way ended: nothing is written after that, and the next hub finishes', async () => {
+    const config = { registration: 'invite' as const };
+    const first = await createMailWorld({ config, hub: { deletionTimes: TIMES } });
+    const { deletions, hubBoards } = first.hub.context.server!;
+    await first.person('quentin', 'quentin@example.org');
+    first.session('quentin');
+    const clear = hubBoards.history.clear.bind(hubBoards.history);
+    let goOn!: () => void;
+    const held = new Promise<void>((resolve) => (goOn = resolve));
+    const cleared = vi.spyOn(hubBoards.history, 'clear').mockImplementation(async (user) => {
+      await held;
+      await clear(user);
+    });
+    expect((await first.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
+    await waitFor(() => (cleared.mock.calls.length > 0 ? true : undefined));
+    let closed = false;
+    const closing = first.close().then(() => (closed = true));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(closed).toBe(false);
+    goOn();
+    await closing;
+    const left = fs.readdirSync(first.dataDir, { recursive: true }).sort();
+    await deletions.settled();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fs.readdirSync(first.dataDir, { recursive: true }).sort()).toEqual(left);
+    expect(first.log.filter((line) => /failed/.test(line))).toEqual([]);
+
+    const second = await createMailWorld({ config, hub: { deletionTimes: TIMES, dataDir: first.dataDir } as HubOptions });
+    worlds.push(second);
+    await waitFor(() => (second.log.includes('account.deleted @quentin') ? true : undefined), 4000);
+    await first.settle();
+    await second.settle();
+    expect([...(await deletedMails(first, 'quentin@example.org')), ...(await deletedMails(second, 'quentin@example.org'))]).toHaveLength(1);
+  });
+
+  it('does not wait for the answers to a `logout`; the next hub does that step again', async () => {
+    const config = { registration: 'invite' as const, workspaceMode: 'provisioned' as const };
+    const first = await createMailWorld({ config, hub: { deletionTimes: { ...TIMES, logoutMs: 60_000 } } });
+    await first.person('quentin', 'quentin@example.org');
+    first.session('quentin');
+    first.hub.context.server!.accounts.moveWorkspace(idFor('quentin'), 'provisioned');
+    const runner = await first.runner('quentin');
+    streams.push(runner);
+    expect((await first.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
+    expect((await first.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
+    await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type: string }).type === 'logout');
+    const began = Date.now();
+    await first.close();
+    expect(Date.now() - began).toBeLessThan(5000);
+    expect(stepsOf(first, 'quentin')).toEqual([]);
+
+    const second = await createMailWorld({ config, hub: { deletionTimes: TIMES, dataDir: first.dataDir } as HubOptions });
+    worlds.push(second);
+    await waitFor(() => (second.log.includes('account.deleted @quentin') ? true : undefined), 4000);
+    expect(stepsOf(second, 'quentin')).toEqual(['logout', 'tokens', 'remove', 'database', 'disk', 'memory', 'workspace', 'mailed']);
   });
 });
 
