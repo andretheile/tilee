@@ -17,7 +17,7 @@
 import { performance } from 'node:perf_hooks';
 import { Worker, type Transferable } from 'node:worker_threads';
 
-export type TaskKind = 'judge' | 'search' | 'events' | 'prepare' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'compress' | 'gallery' | 'library' | 'archive';
+export type TaskKind = 'judge' | 'search' | 'events' | 'prepare' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'gallery' | 'library' | 'archive';
 
 export interface KindLimit {
   /** Tasks that may wait for a worker; one more is refused. */
@@ -41,9 +41,6 @@ export interface KindLimit {
  *   one batch at a time per run, every 300 ms; a page watches them come;
  * - publish: reading and checking a widget a source publishes, up to 8 MB of
  *   JSON, at most 30 a source an hour and one at a time per name;
- * - compress: compressing a widget document of more than 64 KB, at most once at a time per version
- *   and encoding and two at a time per account; nobody waits for it, the document
- *   goes out as it is meanwhile, and one refused is tried again at the next request.
  * - gallery: reading a gallery's index (1 MB at most) and judging one of its ideas (its files
  *   against their hashes, and as an offer is judged), one at a time per gallery in
  *   a round; also a take's judgment again and a person's contribution, which the takes' and the
@@ -65,14 +62,13 @@ const TASK_LIMITS: Record<TaskKind, KindLimit> = {
   snapshot: { waiting: 16, timeoutMs: 10_000 },
   prepare: { waiting: 4, timeoutMs: 5_000 },
   publish: { waiting: 16, timeoutMs: 5_000 },
-  compress: { waiting: 8, timeoutMs: 5_000 },
   gallery: { waiting: 16, timeoutMs: 5_000 },
   library: { waiting: 16, timeoutMs: 5_000 },
   archive: { waiting: 4, timeoutMs: 20_000 },
 };
 
 /** The order in which waiting tasks get a free worker. */
-const PRIORITY: readonly TaskKind[] = ['search', 'judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library', 'archive', 'compress', 'prepare'];
+const PRIORITY: readonly TaskKind[] = ['search', 'judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library', 'archive', 'prepare'];
 
 export const TASK_KINDS: readonly TaskKind[] = PRIORITY;
 

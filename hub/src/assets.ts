@@ -209,14 +209,9 @@ export class AssetStore {
     }
   }
 
-  async read(user: string, name: 'background'): Promise<{ info: AssetInfo; bytes: Buffer } | null> {
-    const info = await this.info(user, name);
-    if (!info) return null;
-    try {
-      return { info, bytes: await fs.readFile(path.join(this.#dir(user), name)) };
-    } catch {
-      return null;
-    }
+  /** Where the picture lies. */
+  file(user: string, name: 'background'): string {
+    return path.join(this.#dir(user), name);
   }
 
   /** Replaces the picture: file first, then its description, each written aside and renamed. */

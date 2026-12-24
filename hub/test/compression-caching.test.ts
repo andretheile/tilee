@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as zlib from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { CompressedBodies, etagFor, matchesIfNoneMatch, negotiateEncoding, SUPPORTED_ENCODINGS } from '../src/compress.ts';
+import { etagFor, matchesIfNoneMatch } from '../src/etag.ts';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
@@ -34,32 +34,11 @@ function decompress(buf: Uint8Array, encoding: string | null): string {
   return Buffer.from(buf).toString('utf8');
 }
 
-describe('compression & ETag primitives', () => {
-  it('negotiates Accept-Encoding respecting quality weights, q=0 refusals, and server priority', () => {
-    expect(negotiateEncoding(undefined)).toBeNull();
-    expect(negotiateEncoding('identity')).toBeNull();
-    expect(negotiateEncoding('br;q=0, gzip;q=0, zstd;q=0')).toBeNull();
-    expect(negotiateEncoding('gzip, br')).toBe('br');
-    expect(negotiateEncoding('gzip;q=1.0, br;q=0.5')).toBe('gzip');
-    expect(negotiateEncoding('gzip, br;q=0')).toBe('gzip');
-    expect(negotiateEncoding('x-gzip')).toBe('gzip');
-    if (SUPPORTED_ENCODINGS.includes('zstd')) {
-      expect(negotiateEncoding('gzip, br, zstd')).toBe('zstd');
-      expect(negotiateEncoding('zstd;q=0, br, gzip')).toBe('br');
-    }
-  });
-
-  it('skips tiny payloads and matches RFC 9110 If-None-Match', () => {
-    const tiny = Buffer.from('hello world', 'utf8');
-    expect(new CompressedBodies({ compressBeside: async (data) => data }).body('alice', '/w/alice/tiny', 'a digest', () => tiny, 'br').encoding).toBeNull();
-
-    const tag = etagFor(tiny, 'br');
-    expect(matchesIfNoneMatch(tag, tag)).toBe(true);
-    expect(matchesIfNoneMatch(`W/${tag}`, tag)).toBe(true);
-    expect(matchesIfNoneMatch(`"other", ${tag}`, tag)).toBe(true);
-    expect(matchesIfNoneMatch('*', tag)).toBe(true);
-    expect(matchesIfNoneMatch('"other"', tag)).toBe(false);
-  });
+it('an If-None-Match names an ETag as RFC 9110 has it', () => {
+  const tag = etagFor('hello world');
+  expect(tag).toMatch(/^"[0-9a-f]{24}"$/);
+  for (const held of [tag, `W/${tag}`, `"other", ${tag}`, '*']) expect(matchesIfNoneMatch(held, tag)).toBe(true);
+  for (const held of [undefined, '', '"other"']) expect(matchesIfNoneMatch(held, tag)).toBe(false);
 });
 
 describe('shell static asset caching, pre-compression, and BREACH guards', () => {
@@ -75,10 +54,7 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
     // Emit pre-compressed .br and .gz sidecars as shell/scripts/precompress.mjs does.
     fs.writeFileSync(`${bundlePath}.br`, zlib.brotliCompressSync(Buffer.from(bundleText)));
     fs.writeFileSync(`${bundlePath}.gz`, zlib.gzipSync(Buffer.from(bundleText)));
-    if (SUPPORTED_ENCODINGS.includes('zstd')) {
-      const zstdFn = (zlib as unknown as { zstdCompressSync: (b: Uint8Array) => Buffer }).zstdCompressSync;
-      fs.writeFileSync(`${bundlePath}.zst`, zstdFn(Buffer.from(bundleText)));
-    }
+    fs.writeFileSync(`${bundlePath}.zst`, zlib.zstdCompressSync(Buffer.from(bundleText)));
 
     // A font: hashed under /assets/ (Vite's names), unhashed outside it; never compressed again.
     fs.writeFileSync(path.join(shellDir, 'fonts', 'inter.woff2'), Buffer.from('wOF2'.repeat(300)));

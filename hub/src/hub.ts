@@ -1228,7 +1228,10 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
   server?.deletions.alsoForget((user) => server.fits.forget(user));
   const shellApp = createShellApp(context);
   const widgetApp = createWidgetApp(context);
-  server?.deletions.alsoForget((user) => widgetApp.compressedBodies.forget(user));
+  server?.deletions.alsoForget((user) => {
+    widgetApp.documents.forget(user);
+    front?.forget(user);
+  });
   const watchers: WorkspaceWatcher[] = [];
   const servers: http.Server[] = [];
   let metricsServer: http.Server | null = null;

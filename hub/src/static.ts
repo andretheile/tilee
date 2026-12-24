@@ -21,7 +21,7 @@ import path from 'node:path';
 import type { Context } from 'hono';
 import { idOf } from './account-ids.ts';
 import { sessionUser } from './auth.ts';
-import { etagFor, matchesIfNoneMatch } from './compress.ts';
+import { etagFor, matchesIfNoneMatch } from './etag.ts';
 import type { HubConfig } from './config.ts';
 import type { HubContext } from './context.ts';
 import type { ShellFiles } from './front.ts';

@@ -249,13 +249,13 @@ export class UploadStore {
   }
 
   /** The file for the user's own runner (GET /api/workspace/uploads/:id), or null. */
-  open(user: string, id: string): { info: UploadInfo; stream: fs.ReadStream } | null {
+  open(user: string, id: string): { info: UploadInfo; file: string } | null {
     if (!UPLOAD_ID_PATTERN.test(id)) return null;
     const row = this.#db.prepare('SELECT * FROM chat_uploads WHERE id = ? AND user_id = ?').get(id, user) as Row | undefined;
     if (!row) return null;
     const file = this.#file(user, id);
     if (!fs.existsSync(file)) return null;
-    return { info: { id: row.id, name: row.name, size: row.size, type: row.type }, stream: fs.createReadStream(file) };
+    return { info: { id: row.id, name: row.name, size: row.size, type: row.type }, file };
   }
 
   /** The runner has it in the workspace (DELETE /api/workspace/uploads/:id): the hub's copy goes. */
