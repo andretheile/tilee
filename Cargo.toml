@@ -1,5 +1,5 @@
 # The parts of Tilee's backend that are written in Rust, each a crate of its own under crates/.
-# docs/rust.md has the rules they share.
+# docs/architecture/08-concepts.md has the rules they share, docs/architecture/05-building-blocks.md what each is for.
 [workspace]
 members = ["crates/*"]
 resolver = "3"
