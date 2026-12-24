@@ -1878,6 +1878,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-check",
  "tilee-document",
  "tilee-rules",
 ]

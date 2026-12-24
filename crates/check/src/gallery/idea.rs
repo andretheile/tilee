@@ -76,6 +76,18 @@ impl Idea {
         self.copy.manifest.as_ref()?.project.as_deref()
     }
 
+    /// What is wrong with it if its gallery lacks the project that it runs. `passed` says whether a project of the
+    /// gallery is as it should be, and nothing of one that the gallery does not have.
+    pub fn without_project(&self, passed: impl FnOnce(&str) -> Option<bool>) -> Option<Problem> {
+        let name = self.project()?;
+        let sentence = match passed(name) {
+            Some(true) => return None,
+            Some(false) => say!("gallery.problem.project_failed", name = name),
+            None => say!("gallery.problem.project_missing", name = name),
+        };
+        Some(Problem::new(MANIFEST, None, Reason::Project, sentence))
+    }
+
     /// `wrong` is what is wrong with its files already, and `compared` what else speaks against a card.
     fn read(name: &str, mut texts: Texts, licence: Option<&str>, mut wrong: Vec<Problem>, compared: impl FnOnce(&Card) -> Vec<String>) -> Result<Self, Vec<Problem>> {
         let not_accepted = |problem: &str| Problem::new(Card::FILE, None, Reason::IdeaJson, say!("gallery.problem.idea_json", problem = problem));
