@@ -5,9 +5,11 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Json, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use serde::Deserialize;
 use serde_json::{Value, json};
+use tilee_boards::{Attached, Reading, Source};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, spaced, trim};
@@ -23,11 +25,10 @@ const KIND: usize = 100;
 const WHOLE: Duration = Duration::from_secs(15 * 60);
 
 pub(crate) fn routes(chat: &Chat) -> Routes {
-    Routes::new().at("/api/chat/uploads", Who::PERSON, get(state).post(receive).with_state(chat.clone())).at(
-        "/api/workspace/uploads/{id}",
-        Who::WORKSPACE,
-        get(fetch).delete(fetched).with_state(chat.clone()),
-    )
+    Routes::new()
+        .at("/api/chat/uploads", Who::PERSON, get(state).post(receive).with_state(chat.clone()))
+        .at("/api/workspace/uploads/{id}", Who::WORKSPACE, get(fetch).delete(fetched).with_state(chat.clone()))
+        .at("/api/widgets/{tile}/intake", Who::PERSON, post(has_read).with_state(chat.clone()))
 }
 
 impl Chat {
@@ -103,6 +104,38 @@ fn kind(sent: &str) -> String {
     };
     let is_kind = kind.len() <= KIND && kind.split_once('/').is_some_and(|(kind, of)| is_word(kind) && is_word(of));
     if is_kind { kind } else { "application/octet-stream".to_owned() }
+}
+
+/// Has a tile read a file by itself, which is attached for that and goes with no message.
+async fn has_read(State(chat): State<Chat>, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Reading>)> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Asked {
+        upload: Option<String>,
+        /// It read the file of this before, and is to read it again.
+        proposal: Option<i64>,
+    }
+    let Asked { upload, proposal } = sent.json(1024).await?;
+    if upload.is_some() == proposal.is_some() {
+        let why = "expected { \"upload\" }, a file attached before, or { \"proposal\" }, one to be read again";
+        return Err(Refusal::invalid("invalid_body", why));
+    }
+    let source = async {
+        if let Some(refusal) = chat.refuses_files(&caller.account).await? {
+            return Err(refusal);
+        }
+        if let Some(proposal) = proposal {
+            return Ok(Source::Proposal(proposal));
+        }
+        let id = upload.unwrap_or_default();
+        let files = chat.files.clone();
+        let unsent = chat.kit.look(&caller.account, move |own| Ok(files.get(own, &id)?.filter(|upload| upload.message.is_none()))).await?;
+        let gone = || Refusal::missing("unknown_upload", "this file is no longer here; choose it again");
+        let Attachment { id, name, size, kind, .. } = unsent.ok_or_else(gone)?.file;
+        Ok(Source::Attached(Attached { id, name, size, kind }))
+    };
+    let reading = chat.boards.read_file(&caller.account, &tile, source).await?;
+    Ok((StatusCode::ACCEPTED, Json(reading)))
 }
 
 fn unknown() -> Refusal {
