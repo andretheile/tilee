@@ -87,7 +87,7 @@ describe('what a runner says it can do', () => {
   it('reaches the hub whole, whatever else a newer runner says before it and however many words that are', () => {
     expect([...abilitiesOf(abilitiesHeader(ABILITIES))]).toEqual([...ABILITIES]);
     const newer = Array.from({ length: 20 }, (_, i) => `later-${i}`);
-    expect([...abilitiesOf([...newer, 'scripts', 'BAD WORD', 'intake'].join(','))]).toEqual(['scripts', 'intake']);
+    expect([...abilitiesOf([...newer, 'scripts', 'BAD WORD', 'intake'].join(','))]).toEqual(['intake', 'scripts']);
   });
 
   it('is nothing for a runner that says nothing, or only words this hub does not know', () => {
