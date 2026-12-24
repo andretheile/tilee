@@ -67,7 +67,7 @@ flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
     Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels"]
     Common["<b>What every area uses</b><br/>kit, web, net, storage"]
-    Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, zip, pictures"]
+    Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
     Hub --> Areas
     Areas --> Common --> Ground
@@ -92,14 +92,26 @@ flowchart TB
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the document that shows a tile, with the SDK in it |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
-| **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
+| **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
-| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine |
+| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
+
+### Workspaces
+
+**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection.
+
+| Offers | Hides |
+|---|---|
+| `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
+| `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
+| `Lines`: the same connections for another kind of runner, such as a connector | |
 
 ### Kit
 
@@ -117,6 +129,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |
 | `limits`: how often something may be tried, and `Wait` for "not now, but after this long" | What a full table does, and that no network may fill it alone |
 | `secrets`: random secrets, their hashes, keys drawn from the server's one secret for each purpose | The secret's file, comparing in constant time |
+| `Cookie`: a value that a browser keeps for the server alone | Its name on `https` and without, its attributes, how it is forgotten |
 | `Settings` | Reading them, and that a wrong one stops the start and is named |
 
 ### Web
@@ -168,6 +181,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | **search** | Finding a tile by meaning: the text that gets a vector, and comparing vectors | How texts are prepared, and that the model may be another one |
 | **servers** | What this server is to others: its key, the servers it knows, what is shared with whom, what is still to be said | [The whole protocol](../between-servers.md). It never touches the network: the hub carries its messages |
 | **events** | [What happens here](../events.md), for a monitoring program | That an account stands in it under a name only this server can lead back. A text cannot be in an event, because there is no field for one |
+| **document** | The document that shows a tile: its page in the language of whoever looks, with the tile SDK in it | How strings, the SDK and the hub's address for scripts get into a page somebody else wrote, the policy the document is sent with, and that it is made once and sent many times |
 | **zip** | An archive, sent while it is made | The format |
 | **pictures** | A picture drawn anew from its pixels | Every decoder, and that nothing else of the file goes on |
 
@@ -264,11 +278,13 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, web | **There**, for the areas to come | `hub/src/`, `crates/front` |
+| kit, net, web, document | **There**, for the areas to come | `hub/src/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
-| day, sharing, tiles, chat, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
+| workspaces | **Begun** | `hub/src/` |
+| workbench | **Begun** | `hub/src/` |
+| day, sharing, tiles, chat, boards, channels | **Not built yet** | `hub/src/` |
 | hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
