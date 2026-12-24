@@ -16,6 +16,7 @@ serde.workspace = true
 # and with every number read to the nearest one there is.
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
 thiserror.workspace = true
+url = "2"
 
 [lints]
 workspace = true
