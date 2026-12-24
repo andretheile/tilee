@@ -75,7 +75,8 @@ export class TileNewsHub {
     const tiles = Object.entries(widgets).flatMap(([key, info]) => {
       if (!hasOwnPage(info.manifest)) return [];
       const ref = tileIn(this.#db, key);
-      if (ref ? !info.shared : !editable.has(key)) return [];
+      // What changes on another server is not told as news: only the tile as it is comes from there.
+      if (ref ? !info.shared || info.shared.server : !editable.has(key)) return [];
       return [{ info, owner: ref?.owner ?? person, widget: ref?.name ?? key, named: ref ? namesTold(info.shared!.via) : true }];
     });
     if (tiles.length === 0) return;

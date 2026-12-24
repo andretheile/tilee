@@ -82,6 +82,7 @@ import { JobHub } from './jobs.ts';
 import { checkShown, NotesHub } from './notes-api.ts';
 import { EntryShares } from './entry-shares.ts';
 import { HandleMisses } from './handle-misses.ts';
+import { OtherServers, type OtherServersOptions } from './other-servers.ts';
 import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
 import { usageOf } from './usage.ts';
@@ -111,8 +112,9 @@ import { SleepHub, type SleepTimes } from './sleep.ts';
 import { heldNow, holdReason } from './workspace-hold.ts';
 import { HubWorkers, type KindLimit, type TaskKind } from './workers.ts';
 import { LOAD_FILE, LoadMonitor, type LoadCounts } from './load.ts';
+import { EventsOut, type EventsOutOptions } from './events-out.ts';
 import { createMetricsServer, HubMetrics } from './metrics.ts';
-import { METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
+import { eventsTokenHash, METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
 import { logOperatorTexts, readOperatorTexts } from './operator-texts.ts';
 import { BODY_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, uploadTimeout } from './http.ts';
 import { SourceStore } from './sources.ts';
@@ -233,6 +235,13 @@ export interface HubOptions {
    * no setting of the environment reaches this.
    */
   galleryFetch?: GalleryFetchOptions;
+  /**
+   * How the hub reaches other Tilee servers. Tests only, in code, like galleryFetch: without it the hub
+   * talks to servers at public addresses only, with the system's authorities.
+   */
+  otherServers?: Partial<OtherServersOptions>;
+  /** Tests only, in code: how long what is counted is counted together. */
+  events?: Partial<EventsOutOptions>;
   /** Tests only, in code: the fetch and the bounds of the requests to the gallery's host (their stand-in is at GALLERY_API_URL). */
   galleryHost?: { fetch?: typeof fetch; limits?: Partial<typeof HOST_LIMITS> };
   /**
@@ -459,6 +468,8 @@ function createServerParts(config: HubConfig, db: Database, bus: EventBus, optio
       parts.channels.runEnded(own, run);
       // An app's tool call that waits for this run goes on.
       parts.mcpWaits?.ended(user, run.id);
+      const ran = run.startedAt === null ? 0 : (options.now ?? Date.now)() - Date.parse(run.startedAt);
+      events?.tell('run.ended', { account: user, cause: run.routine ? 'routine' : 'chat', outcome: run.status, seconds: Math.max(0, Math.round(ran / 1000)) });
       // It may have deleted a note that somebody else sees.
       lookAtShown(user);
     },
@@ -571,6 +582,7 @@ function createServerParts(config: HubConfig, db: Database, bus: EventBus, optio
     account: (user) => ({ timeZone: parts.routines.timezone(user), language: accounts.language(user) ?? 'en' }),
     now: options.now,
   });
+  const events = config.eventsTokenFile ? new EventsOut(config.dataDir, { log, ...options.events }) : null;
   // The authorization server of apps with access: its apps, grants, codes and tokens, only while MCP is on.
   const oauth = config.mcp ? new OauthStore(db, options.now) : null;
   const parts: ServerParts = {
@@ -613,7 +625,7 @@ function createServerParts(config: HubConfig, db: Database, bus: EventBus, optio
     pictures: new PictureLane({ program: config.pictureProgram, log: options.log ?? ((line) => console.error(line)) }),
     signer: new UrlSigner(secret),
     // Whether pages exist is read on every check, so that "off" means off everywhere.
-    sharing: new SharingStore(db),
+    sharing: new SharingStore(db, Date.now, (owner, change) => events?.shareChanged(owner, change)),
     // A yes that ends leaves no name on the tile's data.
     people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => unasked('data.forget-writers', store.forgetWriters(owner, widget, persons)) }),
     sealer: new Sealer(secret),
@@ -939,6 +951,8 @@ function createServerParts(config: HubConfig, db: Database, bus: EventBus, optio
           })
         : null,
     mcpWaits: config.mcp ? new RunWaits() : null,
+    others: null,
+    events,
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.
   busyNow.write();
@@ -1209,6 +1223,9 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       else if (event.event === 'board' || event.event === 'widget' || event.event === 'shares' || event.event === 'shared' || event.event === 'shared-widget') fits.changed(user);
     });
   }
+  if (server && config.servers) {
+    server.others = new OtherServers(context, { net: { policy: PUBLIC_ONLY, lookup: systemLookup() }, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.otherServers });
+  }
   if (server) server.tileNews = new TileNewsHub({ db: server.db, context, now: options.now });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
@@ -1218,6 +1235,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
   // When an account is deleted, the fetches of tile libraries waiting for it are let go.
   server?.deletions.alsoForget((user) => libraries.forget(user));
   server?.deletions.alsoForget((user) => server.fits.forget(user));
+  server?.deletions.alsoForget((user) => server.others?.forgetAccount(user));
   const shellApp = createShellApp(context);
   const widgetApp = createWidgetApp(context);
   server?.deletions.alsoForget((user) => {
@@ -1265,6 +1283,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       // listener for Prometheus on any address but a loopback one needs the token file.
       const metricsHost = config.metricsHost ?? METRICS_DEFAULT_HOST;
       const metricsHash = config.metricsPort !== undefined && config.metricsPort !== null ? metricsTokenHash(metricsHost, config.metricsTokenFile) : null;
+      const events = server?.events && config.eventsTokenFile ? { events: server.events, tokenHash: eventsTokenHash(config.eventsTokenFile, metricsHash) } : null;
       // Fails loudly here, not on the first widget request, if the SDK file is broken.
       sdkSource();
       // Before anything asks of a run: those that waited or went when the hub stopped.
@@ -1309,8 +1328,8 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
         res.once('finish', () => metrics.recordHttpResponse('shell', res.statusCode));
         const url = req.url ?? '/';
         const pathname = url.split('?')[0] ?? '/';
-        // With apps with access, the documents under /.well-known/ are the hub's, also in dev mode.
-        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH || (config.mcp && pathname.startsWith('/.well-known/'))) {
+        // With apps with access or other servers, the documents under /.well-known/ are the hub's, also in dev mode.
+        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH || ((config.mcp || config.servers) && pathname.startsWith('/.well-known/'))) {
           void honoShell(req, res);
           return;
         }
@@ -1349,9 +1368,9 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
         servers.push(socketServer);
       }
 
-      // The listener for Prometheus, apart from both origins.
+      // The listener for Prometheus and for who reads the events, apart from both origins.
       if (config.metricsPort !== undefined && config.metricsPort !== null) {
-        const mServer = createMetricsServer(metrics, serverOptions, metricsHash);
+        const mServer = createMetricsServer(metrics, serverOptions, metricsHash, events);
         mServer.on('clientError', answerClientError);
         await listen(mServer, config.metricsPort, metricsHost);
         metricsServer = mServer;
@@ -1378,6 +1397,10 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       // Notifications on devices are sent by the hub's one process, until close().
       server?.devices?.start();
       server?.deviceWaits?.start();
+
+      // Other servers are talked to by the hub's one process, until close().
+      server?.others?.start();
+      server?.events?.start();
 
       // The collector of snapshot files runs by itself; what it removes no view links.
       if (server) {
@@ -1428,6 +1451,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
     async close() {
       metricsServer = null;
       context.server?.deletions.close();
+      context.server?.others?.close();
       const channelsClosed = context.server?.channels.close();
       telegramRun?.abort();
       telegramRun = null;
@@ -1488,6 +1512,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
         ),
       );
       servers.length = 0;
+      await context.server?.events?.close();
       await load.close();
       await workers.close();
       await mailClosed;

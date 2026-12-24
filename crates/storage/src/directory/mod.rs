@@ -16,6 +16,7 @@ mod tables;
 mod ways_in;
 mod workspaces;
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 
@@ -143,13 +144,15 @@ pub struct Everyone<'a> {
     db: &'a Connection,
     now: Time,
     settings: Settings,
+    /// The codes of the lines that the question wrote in the owner's log of shares.
+    logged: RefCell<Vec<String>>,
 }
 
 impl<'a> Everyone<'a> {
     /// As this connection ([`open`]) sees them, within its transaction if it is in one.
     #[must_use]
     pub fn at(db: &'a Connection, now: Time, settings: Settings) -> Self {
-        Self { db, now, settings }
+        Self { db, now, settings, logged: RefCell::default() }
     }
 
     /// Answers in JSON what is asked in JSON.

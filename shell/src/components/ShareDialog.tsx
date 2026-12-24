@@ -6,13 +6,14 @@
 // here: sharing needs a session, never the workspace token.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type SiteInfo, type ThemeTokens } from '@tilee/hub/shared';
+import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type ShareProposal, type SiteInfo, type ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { CheckIcon, CloseIcon, CopyIcon, GlobeIcon, LinkIcon, PageIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
 import { PeopleSwitch } from './People.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
+import { FarConfirm, farPerson, FarRows, givenOf } from './OtherServers.tsx';
 import { ShareCopies } from './ShareCopies.tsx';
 import { peopleText } from './Sharing.tsx';
 import { shownTitle } from '../tile-names.ts';
@@ -56,7 +57,7 @@ export function useSharing(board: BoardResponse, state: ClientState, client: Boa
     if (board.widgets[asked.widget]) setOpen({ name: asked.widget, copies: true });
   }, [asked, client, board.widgets]);
   const tileProps = (name: string) =>
-    server && !name.startsWith('@') ? { audience: state.shares?.widgets[name], onShare } : {};
+    server && !name.startsWith('@') ? { audience: state.shares?.widgets[name], away: givenOf(state, name), onShare } : {};
   const pages = server && board.pages === true;
   const widget = open ? board.widgets[open.name] : undefined;
   // Copies for others are the builder's work: only of a tile with a page of its own, not without a workspace,
@@ -151,6 +152,9 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
   const personField = useRef<HTMLInputElement>(null);
   /** What was just done with a person, said to a screen reader and shown under the field. */
   const [told, setTold] = useState<string | null>(null);
+  /** Somebody on another server is to have the tile, and the user has yet to confirm what is shown. */
+  const [proposal, setProposal] = useState<ShareProposal | null>(null);
+  const away = givenOf(state, name);
   /** "More ways": open when the dialog was asked for at the copies; what is in it is made when it first opens, and stays. */
   const [more, setMore] = useState({ open: copiesAt, seen: copiesAt });
 
@@ -216,6 +220,20 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
     } finally {
       setBusy(null);
     }
+  };
+  const proposeFar = async (address: string) => {
+    setTold(null);
+    try {
+      setProposal(await client.proposeFar(name, address));
+    } catch (failure) {
+      if (failure instanceof HubError && failure.code === 'not_published') setPublished(false);
+      throw failure;
+    }
+  };
+  const backToField = (said: string | null) => {
+    setProposal(null);
+    setTold(said);
+    window.setTimeout(() => personField.current?.focus({ preventScroll: true }));
   };
   const setPersonAccess = (handle: string, access: ShareAccess) => {
     setTold(null);
@@ -365,6 +383,16 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
           <h3 id="share-people" className="share-heading">
             {t('People')}
           </h3>
+          {proposal ? (
+            <FarConfirm
+              key={proposal.code}
+              proposal={proposal}
+              client={client}
+              onAgain={setProposal}
+              onDone={(share) => backToField(t('Offered to {name}. They see it once they take it.', { name: farPerson(share) }))}
+              onBack={() => backToField(null)}
+            />
+          ) : (
           <PersonField
             field={personField}
             known={known}
@@ -373,7 +401,9 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
             disabled={blocked}
             action={t('Share')}
             onShare={sharePerson}
+            onShareFar={state.otherServers ? proposeFar : undefined}
           />
+          )}
           <p className="share-status share-told" role="status">
             {told && (
               <>
@@ -382,6 +412,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
             )}
           </p>
           <PersonRows persons={persons} disabled={busy !== null} onAccess={setPersonAccess} onStop={stopPerson} />
+          <FarRows shares={away} client={client} onStopped={(share) => backToField(t('No longer shared with {name}.', { name: farPerson(share) }))} />
         </section>
         )}
 

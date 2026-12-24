@@ -99,19 +99,29 @@ export interface Share {
 export type SharedResult = 'done' | 'noList' | 'own' | 'tooMany' | { noPerson: string };
 
 /** The sentences about sharing that name nobody. */
-type SharingCode = Extract<HubCode, `share.${string}`>;
+export type SharingCode = Extract<HubCode, `share.${string}`>;
 
 export class SharingStore {
   readonly #db: Database;
   readonly #now: () => number;
+  readonly #onChange: (owner: string, change: SharingCode) => void;
 
-  constructor(db: Database, now: () => number = Date.now) {
+  /** `onChange` hears of every line that a change here wrote in the owner's log, by its code. */
+  constructor(db: Database, now: () => number = Date.now, onChange: (owner: string, change: SharingCode) => void = () => {}) {
     this.#db = db;
     this.#now = now;
+    this.#onChange = onChange;
   }
 
   #ask<T>(question: Record<string, object>): T {
     return this.#db.ask<T>({ sharing: question }, this.#now());
+  }
+
+  /** Asks for a change of what `owner` shares, which may write lines in their log. */
+  #change<T>(owner: string, question: Record<string, object>): T {
+    const { answer, logged } = this.#ask<{ answer: T; logged: SharingCode[] }>(question);
+    for (const change of logged) this.#onChange(owner, change);
+    return answer;
   }
 
   // --- lists ------------------------------------------------------------------
@@ -143,7 +153,7 @@ export class SharingStore {
 
   /** Deletes a list `owner` owns, and what is shared with it. Returns who was on it, or null for any other list. */
   deleteList(owner: string, id: string): { members: string[] } | null {
-    return this.#ask({ deleteList: { owner, list: id } });
+    return this.#change(owner, { deleteList: { owner, list: id } });
   }
 
   /** The widgets of `owner` that are shared with one of their lists. */
@@ -193,7 +203,7 @@ export class SharingStore {
    * stay (sharePerson, stopPerson).
    */
   setAudience(owner: string, widget: string, lists: readonly Share[], everyone: ShareAccess | null, page?: boolean): 'done' | 'noList' {
-    return this.#ask({ setAudience: { owner, tile: widget, lists: lists.map(shareOf), everyone, page: page ?? null } });
+    return this.#change(owner, { setAudience: { owner, tile: widget, lists: lists.map(shareOf), everyone, page: page ?? null } });
   }
 
   /**
@@ -203,17 +213,17 @@ export class SharingStore {
    * together). Nothing changes when any of it is refused.
    */
   shareMany(owner: string, widgets: readonly string[], lists: readonly Share[], persons: readonly Share[], everyone: ShareAccess | null): SharedResult {
-    return this.#ask({ shareMany: { owner, tiles: widgets, lists: lists.map(shareOf), persons: persons.map(shareOf), everyone } });
+    return this.#change(owner, { shareMany: { owner, tiles: widgets, lists: lists.map(shareOf), persons: persons.map(shareOf), everyone } });
   }
 
   /** Shares `widget` with one account, or changes what they may do. Whom else it is shared with stays. */
   sharePerson(owner: string, widget: string, person: string, access: ShareAccess): SharedResult {
-    return this.#ask({ sharePerson: { owner, tile: widget, person, access } });
+    return this.#change(owner, { sharePerson: { owner, tile: widget, person, access } });
   }
 
   /** Stops sharing `widget` with one person. False when it was not shared with them this way. A list they are on still shows it. */
   stopPerson(owner: string, widget: string, person: string): boolean {
-    return this.#ask({ stopPerson: { owner, tile: widget, person } });
+    return this.#change(owner, { stopPerson: { owner, tile: widget, person } });
   }
 
   /**
@@ -221,7 +231,7 @@ export class SharingStore {
    * removeMember). Returns the widgets it ended for.
    */
   leaveOwner(person: string, owner: string): string[] {
-    return this.#ask({ leave: { person, owner } });
+    return this.#change(owner, { leave: { person, owner } });
   }
 
   /** The widgets `owner` shares with `person` without a list. */
@@ -236,7 +246,7 @@ export class SharingStore {
 
   /** Deletes the whole audience of a widget, public link included, for this reason. Returns what it was, or null when the widget had none. */
   removeAudience(owner: string, widget: string, reason: SharingCode): AudienceRecord | null {
-    return this.#ask({ endAudience: { owner, tile: widget, reason } });
+    return this.#change(owner, { endAudience: { owner, tile: widget, reason } });
   }
 
   /**
@@ -244,7 +254,7 @@ export class SharingStore {
    * pages are off, for this reason: a later widget of the same name must not inherit it.
    */
   dropPageShares(owner: string, keep: Iterable<string>, reason: SharingCode): void {
-    this.#ask({ keepOnPage: { owner, tiles: [...keep], reason } });
+    this.#change(owner, { keepOnPage: { owner, tiles: [...keep], reason } });
   }
 
   // --- public links ---------------------------------------------------------------------------------
@@ -252,12 +262,12 @@ export class SharingStore {
   /** A new public link for the widget, replacing an existing one. Returns its token and the replaced one. */
   createPublicLink(owner: string, widget: string): { token: string; replaced: PublicLinkRecord | null } {
     const token = randomSecret();
-    return { token, replaced: this.#ask({ createLink: { owner, tile: widget, token, hash: hashSecret(token) } }) };
+    return { token, replaced: this.#change(owner, { createLink: { owner, tile: widget, token, hash: hashSecret(token) } }) };
   }
 
   /** Revokes the widget's public link. Returns the revoked link, or null when there was none. */
   revokePublicLink(owner: string, widget: string): PublicLinkRecord | null {
-    return this.#ask({ revokeLink: { owner, tile: widget } });
+    return this.#change(owner, { revokeLink: { owner, tile: widget } });
   }
 
   /** The link behind a public token, or null for an unknown or revoked one. */
@@ -353,7 +363,7 @@ export class SharingStore {
 
   /** Records a change made elsewhere (the switch that lets a tile know its people, people.ts). */
   note(owner: string, widget: string, change: SharingCode): void {
-    this.#ask({ note: { owner, tile: widget, change } });
+    this.#change(owner, { note: { owner, tile: widget, change } });
   }
 }
 

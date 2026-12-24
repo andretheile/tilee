@@ -9,11 +9,13 @@ import { handleOf, idOf } from './account-ids.ts';
 import { AccountStore, handleProblemMessage, normalizeHandle, openHubDb, RESET_TTL_MS, type HandleProblem, type UserRecord } from './accounts.ts';
 import { adminDeletionCheck, DELETION_STEPS, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, syncRetiredHandles } from './deletions.ts';
 import { maskAddress, parseAddress } from './addresses.ts';
-import type { HubConfig } from './config.ts';
+import { serverName, type HubConfig } from './config.ts';
+import { native } from './native.ts';
 import { readMailStatus, smtpSettings } from './mail.ts';
 import { adminMail, noticeMail, type NoticeKind } from './mail-texts.ts';
 import { buildMessage, sendMessage, SmtpError } from './smtp.ts';
 import { randomBytes } from 'node:crypto';
+import { parseServerName } from '@tilee/rules/addresses';
 import {
   cleanJobMessage,
   DEFAULT_MACHINE,
@@ -47,6 +49,7 @@ import { archiveCounts, archiveTarget, exportAccountArchive, hubJsonMaxBytes, im
 import { ARCHIVE_MAC_ALGORITHM, ARCHIVE_MAC_KEY, archiveMac, HOLD_MAX_MS, heldNow, holdReason, holdWorkspace, releaseWorkspace } from './workspace-hold.ts';
 import { HandoverState, type LeftFile } from './handover-state.ts';
 import { readInside, realRoot } from './files.ts';
+import { readEvents } from './events-out.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { blockLibraryFile, HUB_RESERVE, libraryReport, SMALL_ACCOUNT, unblockLibraryFile } from './tile-libraries.ts';
 import { mirrorSha, mirrorUnblocks, noteTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY, type Takedown } from './takedowns.ts';
@@ -174,6 +177,19 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
                                within 30 seconds, and \`galleries\` shows how it went.
   galleries hide <gallery>     Hide a whole gallery (product, or its id as \`galleries\` lists it), or
   galleries show <gallery>     show it again; hidden stays hidden across fetches and updates.
+  servers [list]               The other Tilee servers this one knows (SERVERS=on): what each says of
+                               its build, how many tiles are shared or offered between the two, its
+                               key's id, and which are shut out or in doubt. First this server's
+                               own name and key's id, for another operator to compare.
+  servers trust <server>       Take over the key a server shows now in place of the one it had, after
+                               you asked its operator whether it is theirs: compare the key's id.
+  servers block <server>       Shut a server out: every share with it ends, and nothing it says is
+                               heard. \`servers unblock <server>\` lets it in again; what ended stays
+                               ended.
+  servers new-key              Make this server a new key, which the old one vouches for, when
+                               somebody else may have the old one. Restart the hub after it.
+  event-account <handle>       What an account is called in the events that a monitoring program
+                               reads (docs/events.md), or, given that name (acc_...), whose it is.
   site-host [<handle> <name> <host> | --remove <host>]
                                Give a public site of an account (sites/<name>/ of its workspace) a host
                                name of its own: the hub then answers that host with the site and
@@ -211,7 +227,7 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
                                every hour, and shares new files then; safe to run while it runs. It
                                never removes a file a board uses.
 
-Reads DATA_DIR, PUBLIC_ORIGIN, MAX_PAGE_ACCOUNTS, MAX_WORKSPACES, REGISTRATION, PROVISIONER_SOCKET, PASSKEYS, PASSKEY_ALGORITHMS and the mail settings like the hub. Exit codes: 0 ok, 1 failed, 2 usage error.`;
+Reads DATA_DIR, PUBLIC_ORIGIN, MAX_PAGE_ACCOUNTS, MAX_WORKSPACES, REGISTRATION, PROVISIONER_SOCKET, PASSKEYS, PASSKEY_ALGORITHMS, SERVERS and the mail settings like the hub. Exit codes: 0 ok, 1 failed, 2 usage error.`;
 
 /**
  * How to run admin `command` where this hub runs, for its start lines. With the hub's sources here
@@ -477,6 +493,18 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         } else {
           io.err(changed ? `Took the mark away from the workspace of "${handle}": it offers no secrets, Connect or Check.` : `The workspace of "${handle}" was not marked.`);
         }
+        return 0;
+      }
+      case 'event-account': {
+        // Whoever reads the events knows accounts by these names alone (docs/events.md).
+        const named = rest[0] ?? '';
+        const inEvents = rest.length === 1 && named.startsWith('acc_');
+        const handle = inEvents ? '' : singleHandle(rest, command);
+        const events = readEvents(config.dataDir);
+        if (!events) throw new Error('this server keeps no events (EVENTS_TOKEN_FILE; docs/events.md)');
+        const whose = inEvents ? accounts.users().find((user) => events.account(user.id) === named) : accounts.byHandle(handle);
+        if (!whose) throw new Error(inEvents ? `no account of this server is called ${named} in the events: it may have been deleted since` : `there is no user "${handle}"`);
+        io.out(inEvents ? whose.handle : events.account(whose.id));
         return 0;
       }
       case 'library': {
@@ -914,6 +942,8 @@ export async function runCommand(args: readonly string[], config: HubConfig, io:
       return runGcSnapshotsCommand(rest, config, io);
     case 'delete-account':
       return runDeleteAccount(rest, config, io, { now });
+    case 'servers':
+      return runServersCommand(rest, config, io);
     case 'busy':
     case 'agents':
     case 'export-account':
@@ -1490,6 +1520,56 @@ export async function runGcSnapshotsCommand(args: readonly string[], config: Hub
     return 0;
   } catch (error) {
     io.err(`gc-snapshots failed: ${(error as Error).message}`);
+    return 1;
+  }
+}
+
+/**
+ * `servers`: the other Tilee servers, in the file the running hub works with, which follows within a
+ * minute. A new key counts from the hub's next start.
+ */
+export async function runServersCommand(args: readonly string[], config: HubConfig, io: AdminIo): Promise<number> {
+  const [command = 'list', named, ...more] = args;
+  const takesServer = ['trust', 'block', 'unblock'].includes(command);
+  const server = parseServerName(named ?? '');
+  if (more.length > 0 || !(takesServer ? server : named === undefined && ['list', 'new-key'].includes(command))) {
+    io.err(`servers takes list, trust <server>, block <server>, unblock <server> or new-key\n\n${ADMIN_USAGE}`);
+    return 2;
+  }
+  if (!config.servers) {
+    io.err('This server shares nothing with other ones: SERVERS is off.');
+    return 1;
+  }
+  try {
+    const servers = native.Servers.open(config.dataDir, serverName(config), config.ownBuild ?? null);
+    switch (command) {
+      case 'list': {
+        const known = await servers.known();
+        io.err(`This server is ${serverName(config)}, its key ${await servers.keyId()}.${known.length === 0 ? ' It knows no other one yet.' : ''}`);
+        for (const one of known) {
+          const state = one.blockedAt !== null ? 'shut out' : one.doubted !== null ? `IN DOUBT: it shows the key ${one.doubted}` : (one.standing ?? 'unknown');
+          io.out(`${one.server.padEnd(30)} ${state}  ${one.shares} ${one.shares === 1 ? 'share' : 'shares'}  key ${one.key ?? 'unknown'}  met ${formatTime(one.metAt === null ? null : new Date(one.metAt).toISOString())}`);
+        }
+        return 0;
+      }
+      case 'trust':
+        if (await servers.trust(server!)) io.err(`The key that ${server} shows now is its key from here on.`);
+        else throw new Error(`${server} shows no other key than the one it had`);
+        return 0;
+      case 'block':
+        await servers.block(server!);
+        io.err(`${server} is shut out: every share with it ended, and nothing it says is heard. \`servers unblock ${server}\` lets it in again.`);
+        return 0;
+      case 'unblock':
+        io.err((await servers.unblock(server!)) ? `${server} may take part again. What was shared before stays ended.` : `${server} was not shut out.`);
+        return 0;
+      default:
+        io.out(await servers.renewKey());
+        io.err('This is the id of the new key. Restart the hub: it speaks with the old one until then.');
+        return 0;
+    }
+  } catch (error) {
+    io.err(`servers ${command} failed: ${(error as Error).message}`);
     return 1;
   }
 }

@@ -50,6 +50,7 @@ import type { BusyNowFile } from './busy.ts';
 import type { CopyJudge, TakeWaits } from './library-api.ts';
 import type { PlaybookStore } from './playbooks.ts';
 import type { EventBus } from './events.ts';
+import type { EventsOut } from './events-out.ts';
 import type { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import type { RuntimeErrorLog } from './runtime-errors.ts';
 import type { SecretReports } from './secret-reports.ts';
@@ -59,6 +60,7 @@ import type { Sealer, UrlSigner } from './secrets.ts';
 import type { PeopleStore } from './people.ts';
 import type { EntryShares } from './entry-shares.ts';
 import type { HandleMisses } from './handle-misses.ts';
+import type { OtherServers } from './other-servers.ts';
 import type { SharingStore, Visitor } from './sharing.ts';
 import type { BoardView, DataBy, PublicEvent, WorkspaceStatus } from './shared/types.ts';
 import type { SnapshotStore } from './snapshots.ts';
@@ -260,6 +262,10 @@ export interface ServerParts {
   oauthClients: ClientDocuments | null;
   /** The tool calls of apps that wait for a run of the assistant to end; null while MCP is off. */
   mcpWaits: RunWaits | null;
+  /** Other Tilee servers, and the tiles shared with people there; null while SERVERS is off. Set once the hub's context exists. */
+  others: OtherServers | null;
+  /** What a monitoring program beside the hub reads; null without EVENTS_TOKEN_FILE. */
+  events: EventsOut | null;
 }
 
 /**

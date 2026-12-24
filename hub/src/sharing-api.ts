@@ -29,6 +29,7 @@ import {
   notifySharedNotices,
   notifyShares,
   pageChanged,
+  receivedWidgets,
   sharedWidget,
   sharedWidgetBody,
   sharedWithMe,
@@ -442,10 +443,12 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   app.get('/api/shared', async (c) => {
     const viewer = c.get('user');
     const widgets = (await sharedWithMe(ctx, viewer)).map((target) => sharedWidgetBody(ctx, viewer, target));
-    return c.json({ widgets } satisfies SharedResponse);
+    return c.json({ widgets: [...widgets, ...(await receivedWidgets(ctx, viewer))] } satisfies SharedResponse);
   });
 
   app.get('/api/shared/:owner/:widget/data', async (c) => {
+    const received = await server.others?.tile(c.get('user'), c.req.param('owner') ?? '', c.req.param('widget') ?? '');
+    if (received) return c.json(await server.others!.data(received));
     const target = await sharedWidget(ctx, c.get('user'), ownerIn(c), c.req.param('widget') ?? '');
     // One answer for every reason: not shared, no such user or widget, not published, your own.
     if (!target) return notShared(c);
@@ -517,7 +520,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   });
 
   app.get('/api/workspace/shared-with-me', async (c) => {
-    const widgets = (await sharedWithMe(ctx, c.get('user'))).map(({ ref, owner, name, manifest, revision, via, access }) => ({
+    const tiles = [...(await sharedWithMe(ctx, c.get('user'))), ...(await receivedWidgets(ctx, c.get('user')))];
+    const widgets = tiles.map(({ ref, owner, name, manifest, revision, via, access }) => ({
       ref,
       owner,
       name,

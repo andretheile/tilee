@@ -11,6 +11,11 @@ impl Server {
         self.ask(NOW, &json!({ "sharing": question }))
     }
 
+    /// The answer of a question that writes lines in the owner's log.
+    fn changes(&self, question: &Value) -> Value {
+        self.shares(question)["answer"].take()
+    }
+
     /// A list of Anna's with these people.
     fn makes_list(&self, id: &str, name: &str, people: &[&str]) {
         assert_eq!(self.shares(&json!({ "createList": { "owner": "1", "id": id, "name": name } })), "done");
@@ -25,13 +30,13 @@ impl Server {
 
     /// Shares a tile of Anna's with one person.
     fn shares_with(&self, tile: &str, person: &str, access: &str) -> Value {
-        self.shares(&json!({ "sharePerson": { "owner": "1", "tile": tile, "person": person, "access": access } }))
+        self.changes(&json!({ "sharePerson": { "owner": "1", "tile": tile, "person": person, "access": access } }))
     }
 
     /// Shares it with lists, with everyone, and on the page, in the place of what it was.
     fn sets(&self, tile: &str, lists: &[(&str, &str)], everyone: Option<&str>, page: Option<bool>) -> Value {
         let lists: Vec<Value> = lists.iter().map(|(id, access)| json!({ "id": id, "access": access })).collect();
-        self.shares(&json!({ "setAudience": { "owner": "1", "tile": tile, "lists": lists, "everyone": everyone, "page": page } }))
+        self.changes(&json!({ "setAudience": { "owner": "1", "tile": tile, "lists": lists, "everyone": everyone, "page": page } }))
     }
 
     fn audience(&self, tile: &str) -> Value {
@@ -136,11 +141,12 @@ fn a_list_is_its_owners_alone() {
     for question in [
         json!({ "renameList": { "owner": "2", "list": "l", "name": "Mine" } }),
         json!({ "addMember": { "owner": "2", "list": "l", "person": "3" } }),
-        json!({ "setAudience": { "owner": "2", "tile": "todo", "lists": [{ "id": "l", "access": "view" }], "everyone": null, "page": null } }),
     ] {
         assert_eq!(server.shares(&question), "noList", "{question}");
     }
-    assert_eq!(server.shares(&json!({ "deleteList": { "owner": "2", "list": "l" } })), json!(null));
+    let sets = json!({ "setAudience": { "owner": "2", "tile": "todo", "lists": [{ "id": "l", "access": "view" }], "everyone": null, "page": null } });
+    assert_eq!(server.shares(&sets), json!({ "answer": "noList", "logged": [] }));
+    assert_eq!(server.changes(&json!({ "deleteList": { "owner": "2", "list": "l" } })), json!(null));
     assert_eq!(server.shares(&json!({ "members": { "owner": "2", "list": "l" } })), json!([]));
 
     // Berta may leave it, and take nobody else off.
@@ -183,8 +189,8 @@ fn a_change_is_told_once_and_only_when_something_changed() {
     server.shares_with("todo", "2", "edit");
     server.shares_with("todo", "2", "edit");
     server.shares_with("todo", "2", "view");
-    server.shares(&json!({ "stopPerson": { "owner": "1", "tile": "todo", "person": "2" } }));
-    server.shares(&json!({ "stopPerson": { "owner": "1", "tile": "todo", "person": "2" } }));
+    server.changes(&json!({ "stopPerson": { "owner": "1", "tile": "todo", "person": "2" } }));
+    server.changes(&json!({ "stopPerson": { "owner": "1", "tile": "todo", "person": "2" } }));
     server.sets("todo", &[], None, Some(false));
     let list = json!({ "list": "Family" });
     let berta = json!({ "name": "Berta", "handle": "berta" });
@@ -208,10 +214,24 @@ fn a_change_is_told_once_and_only_when_something_changed() {
 }
 
 #[test]
+fn a_change_answers_with_the_lines_it_wrote() {
+    let server = Server::with_people();
+    server.makes_list("l", "Family", &["2"]);
+    let (list, berta) = (json!([{ "id": "l", "access": "view" }]), json!([{ "id": "2", "access": "edit" }]));
+    let many = json!({ "shareMany": { "owner": "1", "tiles": ["notes", "todo"], "lists": list, "persons": berta, "everyone": null } });
+    let logged = ["share.person_shared_edit", "share.list_shared", "share.person_shared_edit", "share.list_shared"];
+    assert_eq!(server.shares(&many), json!({ "answer": "done", "logged": logged }));
+    assert_eq!(server.shares(&many), json!({ "answer": "done", "logged": [] }));
+    let stop = json!({ "stopPerson": { "owner": "1", "tile": "todo", "person": "2" } });
+    assert_eq!(server.shares(&stop), json!({ "answer": true, "logged": ["share.person_stopped"] }));
+    assert_eq!(server.shares(&stop), json!({ "answer": false, "logged": [] }));
+}
+
+#[test]
 fn the_newest_two_hundred_lines_are_kept() {
     let server = Server::with_people();
     for n in 0..205 {
-        server.shares(&json!({ "note": { "owner": "1", "tile": "todo", "change": format!("share.n{n}") } }));
+        server.changes(&json!({ "note": { "owner": "1", "tile": "todo", "change": format!("share.n{n}") } }));
     }
     let told = server.told();
     assert_eq!((told.len(), told[0].0.as_str(), told[199].0.as_str()), (200, "share.n204", "share.n5"));
@@ -225,7 +245,8 @@ fn many_tiles_are_shared_at_one_moment_or_not_at_all() {
     server.sets("todo", &[("l", "view")], Some("view"), None);
     let share = |now: Time, lists: &[&str], persons: &[&str]| {
         let named = |ids: &[&str]| ids.iter().map(|id| json!({ "id": id, "access": "edit" })).collect::<Vec<_>>();
-        server.ask(now, &json!({ "sharing": { "shareMany": { "owner": "1", "tiles": ["notes", "todo"], "lists": named(lists), "persons": named(persons), "everyone": null } } }))
+        let question = json!({ "sharing": { "shareMany": { "owner": "1", "tiles": ["notes", "todo"], "lists": named(lists), "persons": named(persons), "everyone": null } } });
+        server.ask(now, &question)["answer"].take()
     };
     assert_eq!(share(NOW, &["l", "x"], &["2"]), "noList");
     assert_eq!(share(NOW, &["l"], &["2", "x"]), json!({ "noPerson": "x" }));
@@ -256,7 +277,7 @@ fn a_tile_is_shared_with_fifty_people_at_most() {
     }
     assert_eq!((server.shares_with("todo", "2", "view"), server.shares_with("todo", "100", "edit")), (json!("tooMany"), json!("done")));
     let many = json!({ "shareMany": { "owner": "1", "tiles": ["notes", "todo"], "lists": [], "persons": [{ "id": "2", "access": "view" }], "everyone": null } });
-    assert_eq!(server.shares(&many), "tooMany");
+    assert_eq!(server.changes(&many), "tooMany");
     assert_eq!(server.audience("notes")["persons"], json!([]));
 }
 
@@ -270,12 +291,12 @@ fn who_no_longer_wants_what_somebody_shares_leaves_it() {
     assert_eq!(server.shares(&json!({ "personOwners": { "person": "2" } })), json!([{ "id": "1", "handle": "anna", "name": "Anna" }]));
     let knows = || server.shares(&json!({ "knows": { "owner": "1", "person": "2" } }));
     assert_eq!((knows(), server.shares(&json!({ "known": { "owner": "1" } }))), (json!(true), json!([{ "handle": "berta", "name": "Berta" }])));
-    assert_eq!(server.shares(&json!({ "leave": { "person": "2", "owner": "1" } })), json!(["notes", "todo"]));
+    assert_eq!(server.changes(&json!({ "leave": { "person": "2", "owner": "1" } })), json!(["notes", "todo"]));
     assert_eq!(server.shares(&json!({ "personTiles": { "owner": "1", "person": "2" } })), json!([]));
     // The list still shows what is shared with it.
     assert!(server.admits(user("2"), "lunch").is_some() && server.admits(user("2"), "todo").is_none());
     assert_eq!(knows(), json!(true));
-    let deleted = server.shares(&json!({ "deleteList": { "owner": "1", "list": "l" } }));
+    let deleted = server.changes(&json!({ "deleteList": { "owner": "1", "list": "l" } }));
     assert_eq!((deleted, knows()), (json!({ "members": ["2"] }), json!(false)));
     assert_eq!(server.told()[0], ("share.list_deleted".to_owned(), json!({ "list": "Family" })));
 }
@@ -283,7 +304,7 @@ fn who_no_longer_wants_what_somebody_shares_leaves_it() {
 #[test]
 fn a_link_works_until_another_takes_its_place() {
     let server = Server::with_people();
-    let creates = |token: &str| server.shares(&json!({ "createLink": { "owner": "1", "tile": "todo", "token": token, "hash": format!("#{token}") } }));
+    let creates = |token: &str| server.changes(&json!({ "createLink": { "owner": "1", "tile": "todo", "token": token, "hash": format!("#{token}") } }));
     let link = |hash: &str| server.shares(&json!({ "link": { "hash": hash } }));
     assert_eq!(creates("a"), json!(null));
     let first = json!({ "owner": "1", "tile": "todo", "token": "a", "hash": "#a", "createdAt": NOW.to_string() });
@@ -291,7 +312,7 @@ fn a_link_works_until_another_takes_its_place() {
     assert_eq!(creates("b"), first);
     assert_eq!((link("#a"), link("#b")["token"].clone()), (json!(null), json!("b")));
     let revoke = json!({ "revokeLink": { "owner": "1", "tile": "todo" } });
-    assert_eq!((server.shares(&revoke)["token"].clone(), server.shares(&revoke), link("#b")), (json!("b"), json!(null), json!(null)));
+    assert_eq!((server.changes(&revoke)["token"].clone(), server.changes(&revoke), link("#b")), (json!("b"), json!(null), json!(null)));
     assert_eq!(server.told().iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["share.link_revoked", "share.link_replaced", "share.link_created"]);
 }
 
@@ -302,17 +323,17 @@ fn all_sharing_of_a_tile_ends_with_it() {
     server.shares_with("todo", "2", "view");
     server.sets("todo", &[("l", "view")], Some("view"), Some(true));
     server.sets("notes", &[], None, Some(true));
-    server.shares(&json!({ "createLink": { "owner": "1", "tile": "todo", "token": "a", "hash": "h" } }));
+    server.changes(&json!({ "createLink": { "owner": "1", "tile": "todo", "token": "a", "hash": "h" } }));
     let end = json!({ "endAudience": { "owner": "1", "tile": "todo", "reason": "share.unpublished" } });
     let before = server.audience("todo");
     let lines = server.told().len();
-    assert_eq!((server.shares(&end), server.shares(&end)), (before, json!(null)));
+    assert_eq!((server.changes(&end), server.changes(&end)), (before, json!(null)));
     assert_eq!((server.told().len(), server.told()[0].0.as_str()), (lines + 1, "share.unpublished"));
     assert_eq!(server.admits(user("2"), "todo"), None);
 
-    server.shares(&json!({ "keepOnPage": { "owner": "1", "tiles": ["notes"], "reason": "share.unpublished" } }));
+    server.changes(&json!({ "keepOnPage": { "owner": "1", "tiles": ["notes"], "reason": "share.unpublished" } }));
     assert_eq!(server.audience("notes")["page"], true);
-    server.shares(&json!({ "keepOnPage": { "owner": "1", "tiles": [], "reason": "share.unpublished" } }));
+    server.changes(&json!({ "keepOnPage": { "owner": "1", "tiles": [], "reason": "share.unpublished" } }));
     assert_eq!((server.audience("notes")["page"].clone(), server.told().len()), (json!(false), lines + 2));
 }
 

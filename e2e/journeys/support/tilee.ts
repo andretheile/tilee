@@ -122,7 +122,26 @@ export class Tilee {
     await this.#reachable();
   }
 
-  /** People find it, now or again: after a start its server has another port on this computer. */
+  /** The server is cut off: no person reaches it, and no other server, nor does it reach one. */
+  unplug(): Promise<void> {
+    return this.machine.unplug();
+  }
+
+  async plugIn(): Promise<void> {
+    await this.machine.plugIn();
+    await this.#reachable();
+  }
+
+  /**
+   * Its operator builds the hub from code they changed, whose repository they name, as
+   * docker/README.md ("Official builds") tells them to.
+   */
+  async runChanged(): Promise<void> {
+    await this.machine.run('docker build --quiet --tag board-hub:latest -', { input: 'FROM board-hub:latest\nENV BUILD_SOURCE=https://git.internal/somebody/tilee\n' });
+    await this.up();
+  }
+
+  /** People find it, now or again: after a start, or once it is plugged in, its server has another port on this computer. */
   async #reachable(): Promise<void> {
     announce([this.host, this.tilesHost], await this.machine.port());
   }

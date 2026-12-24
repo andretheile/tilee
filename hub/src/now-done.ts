@@ -19,8 +19,8 @@ import { tileIn } from './account-ids.ts';
 import type { HubContext } from './context.ts';
 import { changeItem, takeBackItem, type ItemTile, type ItemWriter, type NotChanged } from './item-write.ts';
 import { boardNowLines, isShown, timeZoneOf } from './now.ts';
-import { sharedWidget } from './shares.ts';
-import { type NowLine, type NowLineInput, type PinnedEntry, type ShareAccess } from './shared/types.ts';
+import { othersTile } from './shares.ts';
+import { isFarOwner, type NowLine, type NowLineInput, type PinnedEntry, type ShareAccess } from './shared/types.ts';
 
 /** How long a line finished from Today can be taken back: longer than the page offers it. */
 const UNDO_MS = 10 * 60_000;
@@ -83,7 +83,7 @@ const inputOf = ({ text, from, until, due, done }: NowLine): NowLineInput => ({ 
 async function linesOf(ctx: HubContext, user: string, widget: string): Promise<NowLine[]> {
   const ref = tileIn(ctx.server?.db, widget);
   let access: ShareAccess | null;
-  if (ref) access = ref.owner === user ? null : ((await sharedWidget(ctx, user, ref.owner, ref.name))?.access ?? null);
+  if (ref) access = (await othersTile(ctx, user, ref))?.access ?? null;
   else access = (await ctx.boards.widgetExists(user, widget)) ? 'edit' : null;
   const lines = await boardNowLines(ctx, user, await ctx.store.today(user), [{ widget } as PinnedEntry], () => access, false);
   const now = ctx.nowLines.time();
@@ -133,7 +133,7 @@ export async function putLineOff(ctx: HubContext, user: string, widget: string, 
   const tile = tileOf(ctx, user, widget);
   // The page's line and the script's with that text alike, as when the person hides one.
   await ctx.nowLines.putOff(user, widget, text, until);
-  await ctx.tileLines.putOff(tile.owner, tile.widget, user, text, until);
+  if (!isFarOwner(tile.owner)) await ctx.tileLines.putOff(tile.owner, tile.widget, user, text, until);
   if (ctx.server) {
     const own = await ctx.server.accountRecords.of(user);
     ctx.server.fits.putOff(own, widget, text, until);

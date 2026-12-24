@@ -1,0 +1,51 @@
+//! A part's own SQLite file: opened the same way by every part, and taken step by step to the form the part knows.
+
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Store(#[from] rusqlite::Error),
+    #[error("the file was written by a newer Tilee")]
+    Newer,
+}
+
+/// Opens `file` and makes it the first time. Each step takes it one version further. A step that was
+/// released is never changed; a new one goes to the end.
+///
+/// What is committed is on the disk; a part that can bear to lose its last moments says so itself.
+pub fn open(file: &Path, steps: &[&str]) -> Result<Connection, Error> {
+    let mut db = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;")?;
+    let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version: u32 = change.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let left = steps.get(version as usize..).ok_or(Error::Newer)?;
+    for (step, version) in left.iter().zip(version + 1..) {
+        change.execute_batch(step)?;
+        change.pragma_update(None, "user_version", version)?;
+    }
+    change.commit()?;
+    Ok(db)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_is_made_once_goes_on_from_where_it_is_and_a_newer_one_is_left_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("part.sqlite");
+        let steps = ["CREATE TABLE a (x)", "ALTER TABLE a ADD COLUMN y"];
+        open(&file, &steps[..1]).unwrap().execute("INSERT INTO a VALUES (1)", []).unwrap();
+        for _ in 0..2 {
+            let db = open(&file, &steps).unwrap();
+            assert_eq!(db.query_row("SELECT count(*), max(y) FROM a", [], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))).unwrap(), (1, None));
+        }
+        assert!(matches!(open(&file, &steps[..1]), Err(Error::Newer)));
+    }
+}

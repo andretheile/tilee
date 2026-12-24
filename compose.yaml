@@ -76,6 +76,8 @@ services:
       # owner's to add, best as oauth-redirect.googleusercontent.com/r/<project> (.env.example).
       MCP: ${MCP:-}
       MCP_REDIRECT_HOSTS: ${MCP_REDIRECT_HOSTS:-}
+      # Tiles shared with people on other Tilee servers: off unless switched on.
+      SERVERS: ${SERVERS:-}
       # Notifications on people's own devices (web push): on unless switched off.
       DEVICE_NOTIFICATIONS: ${DEVICE_NOTIFICATIONS:-}
       # The galleries of shared tile ideas the hub follows, and the product's own gallery's address:

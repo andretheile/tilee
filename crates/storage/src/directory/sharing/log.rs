@@ -36,6 +36,13 @@ pub struct Line {
     said: Option<Value>,
 }
 
+/// What a change of the sharing answers, with the codes of the lines it wrote in the owner's log.
+#[derive(Debug, Serialize)]
+struct Logged<T> {
+    answer: T,
+    logged: Vec<String>,
+}
+
 impl Everyone<'_> {
     pub(super) fn log(&self, owner: &str) -> Result<Vec<Line>> {
         let mut lines = self.db.prepare_cached("SELECT at, widget, change, said FROM share_log WHERE owner_id = ? ORDER BY id DESC LIMIT ?")?;
@@ -53,7 +60,13 @@ impl Everyone<'_> {
         let mut forget =
             self.db.prepare_cached("DELETE FROM share_log WHERE owner_id = ?1 AND id NOT IN (SELECT id FROM share_log WHERE owner_id = ?1 ORDER BY id DESC LIMIT ?2)")?;
         forget.execute(params![owner, LINES])?;
+        self.logged.borrow_mut().push(said.code.clone());
         Ok(())
+    }
+
+    /// The answer of a question that may have written such lines.
+    pub(super) fn with_logged<T: Serialize>(&self, answer: T) -> serde_json::Result<String> {
+        serde_json::to_string(&Logged { answer, logged: self.logged.take() })
     }
 
     /// A person as such a line names them. It goes with their account, by the handle.

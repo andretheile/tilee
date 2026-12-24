@@ -331,6 +331,7 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
           return apiError(c, 400, result.reason === 'reserved' ? 'reserved_handle' : 'invalid_handle', handleProblemMessage(handle, result.reason));
       }
     }
+    server.events?.tell('account.made', { account: result.account.id, how: 'page' });
     return c.json(accountBody(result.account), 201);
   });
 

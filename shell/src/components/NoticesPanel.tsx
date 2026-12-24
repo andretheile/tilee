@@ -22,7 +22,7 @@ import { saidText } from '../i18n/said.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
-import { endedSentence, joinAnd, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { endedSentence, endedText, joinAnd, sharedTitle, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.tsx';
 import { PreparedAskWindow } from './AskPrepared.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
@@ -474,6 +474,15 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         also: { label: t('No…'), run: () => ctx.openDialog({ kind: 'no-notes', owner }) },
       };
     }
+    case 'tile-offer': {
+      const { offer } = notice;
+      const from = t('From @{address}.', { address: offer.owner.handle });
+      return {
+        title: t('{name} offers you “{title}”', { name: offer.owner.name, title: sharedTitle(offer.title) }),
+        sentence: offer.server.standing === 'unproven' ? `${from} ${t('{server} cannot prove that it runs an unchanged Tilee.', { server: offer.server.name })}` : from,
+        action: { label: t('Look at it'), run: () => goTo('/shared', `[data-offer="${CSS.escape(offer.ref)}"]`) },
+      };
+    }
     case 'ask-ended':
       return {
         title: outcomeText(notice.ask),
@@ -665,6 +674,12 @@ function pageProblems(ctx: Context): Entry[] {
     const key = `page:problem:${markOf(occurrence)}`;
     // A tile of another account that is not shared any more: who stopped, by its last title, never its reference.
     const gone = problem.messageSaid?.code === 'problem.not_shared' ? String(problem.messageSaid.values?.ref ?? '') : '';
+    // One from another server that has not come: nothing for the person to do.
+    const waits = problem.messageSaid?.code === 'problem.server_waits' ? board.ended?.[String(problem.messageSaid.values?.ref ?? '')] : undefined;
+    if (waits) {
+      out.push({ ...entry(key, endedSentence(waits), endedText(waits), null), quiet: true });
+      continue;
+    }
     if (gone) {
       const ended = board.ended?.[gone];
       out.push({
