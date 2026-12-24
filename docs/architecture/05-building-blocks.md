@@ -67,7 +67,7 @@ flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
     Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels,<br/>scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
-    Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>zip, pictures"]
+    Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
     Hub --> Areas
     Areas --> Common --> Ground
@@ -97,7 +97,7 @@ flowchart TB
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
@@ -213,6 +213,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | **servers** | What this server is to others: its key, the servers it knows, what is shared with whom, what is still to be said | [The whole protocol](../between-servers.md). It never touches the network: the hub carries its messages |
 | **events** | [What happens here](../events.md), for a monitoring program | That an account stands in it under a name only this server can lead back. A text cannot be in an event, because there is no field for one |
 | **document** | The document that shows a tile: its page in the language of whoever looks, with the tile SDK in it | How strings, the SDK and the hub's address for scripts get into a page somebody else wrote, the policy the document is sent with, and that it is made once and sent many times |
+| **check** | What is wrong with a tile before others get it: a copy that its owner offers, and what a program publishes from outside | How an address, a key or the owner's own words are found, also where the text hides them; what a tile that others get may hold; the hash of what its owner was shown. It reads hostile texts and never fails on one, in a time that grows with their length only |
 | **zip** | An archive, sent while it is made | The format |
 | **pictures** | A picture drawn anew from its pixels | Every decoder, and that nothing else of the file goes on |
 
@@ -309,7 +310,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, web, document, scripts, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
+| kit, net, web, document, scripts, check, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |

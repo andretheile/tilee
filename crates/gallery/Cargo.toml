@@ -1,13 +1,12 @@
 [package]
 name = "tilee-gallery"
-description = "What tiles are made from and handed on by: the gallery's starters and ideas, and the check of a tile before others get it"
+description = "What tiles are made from: the gallery's starters, and ideas in words"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-aho-corasick = "1"
 indexmap = { workspace = true, features = ["serde"] }
 jiff.workspace = true
 regex.workspace = true
