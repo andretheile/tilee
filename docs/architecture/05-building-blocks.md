@@ -121,7 +121,14 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Web
 
-**Not built yet.** `crates/web` sends files and tiles' documents and keeps the documents compressed. It decides nothing about who may have what.
+**There**, and used by nobody yet. `crates/web` is how browsers reach the hub, and everything that is sent to them as files. It decides nothing about who may have what: the area does whose route it is.
+
+| Offers | Hides |
+|---|---|
+| `Ports`: the two ports, one for the page and one for the tiles | Under which names each answers, whom a request is counted as behind a proxy, connections that go nowhere, stopping without breaking off what is under way |
+| `Build`: the files of the page, and its document | Which of them a browser may keep and for how long, the compressed ones beside them, films in pieces |
+| `Compressed`: a tile's document on its way | That a version is compressed once, however many get it, and what of it is kept |
+| `send`, `ForAnybody`: a file from the disk | That one who loads slowly holds up nobody |
 
 ### Net
 
@@ -257,9 +264,8 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net | **There**, for the areas to come | `hub/src/` |
+| kit, net, web | **There**, for the areas to come | `hub/src/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
-| web | **Not built yet** | `hub/src/`, `crates/front` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
 | day, sharing, tiles, chat, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
