@@ -27,4 +27,4 @@ pub use pending::Pending;
 pub use question::{Account, Answer, Own};
 pub use records::Record;
 pub use store::{AccountRuns, Asked, Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};
-pub use time::Time;
+pub use time::{Text, Time};

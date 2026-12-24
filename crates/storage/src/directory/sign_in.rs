@@ -89,7 +89,7 @@ impl Everyone<'_> {
 
     /// Starts a session. False for whoever cannot sign in: a page account, whose managers act for it, or an account
     /// that is not served.
-    fn start_session(&self, person: &str, session: &str) -> Result<bool> {
+    pub fn start_session(&self, person: &str, session: &str) -> Result<bool> {
         let mut start =
             self.db.prepare_cached("INSERT INTO sessions (hash, user_id, created_at, last_used_at) SELECT ?1, id, ?3, ?3 FROM standing WHERE id = ?2 AND kind = 'person'")?;
         Ok(start.execute(params![session, person, Text(self.now)])? > 0)
