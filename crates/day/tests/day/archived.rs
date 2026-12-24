@@ -15,7 +15,7 @@ impl Hub {
 
     /// Puts an archive into Ben's account, and answers what is said to be left out.
     async fn bens(&self, file: Map<String, Value>, is_restore: bool, keep_since: Option<Time>) -> Answer<Vec<String>> {
-        let read = tilee_day::archive().read(file, With::default()).unwrap();
+        let read = tilee_day::archive().read(file).unwrap();
         let (judged, how) = (read.clone(), How::new(&self.kit, "ben".into(), is_restore, With::default(), keep_since));
         let (says, how) = self.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await?;
         read.put(&self.kit, how).await?;
@@ -75,7 +75,7 @@ async fn entries_and_watched_rules_come_into_another_account() {
     let mut archive = hub.archive("anna").await;
     assert_eq!((archive["nowZone"]["updatedAt"].as_str(), &archive["rules"]), (Some(NOON), &json!([])));
     archive["rules"] = json!([rule("On", "plan"), rule("Off", "plan"), rule("Of others", "@ben/plan")]);
-    let about = |archive| tilee_day::archive().read(archive, With::default()).unwrap().about(With::default(), Time(0)).is_content;
+    let about = |archive| tilee_day::archive().read(archive).unwrap().about(With::default(), Time(0)).is_content;
     assert!(about(archive.clone()) && about(file(&[rule("On", "plan")])) && !about(file(&[])));
 
     let left_out = hub.bens(archive.clone(), false, None).await.unwrap();
@@ -154,7 +154,7 @@ async fn what_was_put_into_today_since_then_stays() {
 
 #[test]
 fn what_no_hub_has_written_is_refused() {
-    let why = |file: Map<String, Value>| tilee_day::archive().read(file, With::default()).err().unwrap();
+    let why = |file: Map<String, Value>| tilee_day::archive().read(file).err().unwrap();
     let with = |change: fn(&mut Value)| {
         let mut one = rule("On", "plan");
         change(&mut one);
@@ -166,7 +166,7 @@ fn what_no_hub_has_written_is_refused() {
     for change in
         [|rule: &mut Value| rule["watched"] = json!(true), |rule: &mut Value| rule["rule"]["then"] = json!("mail"), |rule: &mut Value| rule["tiles"][0]["by"] = json!("x")]
     {
-        assert!(with(change).starts_with("rules.1."));
+        assert!(with(change).starts_with("rules: "));
     }
     assert_eq!(why(file(&vec![rule("On", "plan"); 21])), "rules: more than 20");
     let entries = |text: &str| why(serde_json::from_value(json!({ "nowZone": { "entries": text, "updatedAt": NOON }, "routines": [], "rules": [] })).unwrap());

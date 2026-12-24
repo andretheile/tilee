@@ -81,10 +81,6 @@ impl Archived for Card {
         Ok(())
     }
 
-    fn tokens(&self) -> Vec<Option<&str>> {
-        vec![self.card.as_deref()]
-    }
-
     fn says(&self, _: &Everyone<'_>, how: &How) -> Answer<Says> {
         let left_out = if how.is_restore { vec![] } else { vec![Item { tile: None, text: "the card is left out".into() }] };
         Ok(Says { left_out, ..Says::default() })
@@ -130,7 +126,7 @@ const TWO: fn() -> Value = || json!({ "wishes": [{ "id": "a", "text": "a boat" }
 #[tokio::test]
 async fn what_one_account_has_is_put_into_another() {
     let world = World::new().await;
-    let read = archive().read(fields(TWO()), With::default()).unwrap();
+    let read = archive().read(fields(TWO())).unwrap();
     let how = |account: &str| How::new(&world.kit, account.into(), true, With::default(), None);
     let told = read.clone().put(&world.kit, how("1")).await.unwrap();
     let wishes = world.wishes("1").await;
@@ -145,14 +141,14 @@ async fn what_one_account_has_is_put_into_another() {
     assert!(about.is_content && about.counts == [("wishes", 2.into())]);
     let written = taken.write().unwrap();
     assert_eq!(written.keys().collect::<Vec<_>>(), ["wishes", "card", "first"]);
-    archive().read(written, With::default()).unwrap().put(&world.kit, how("2")).await.unwrap();
+    archive().read(written).unwrap().put(&world.kit, how("2")).await.unwrap();
     assert_eq!(world.wishes("2").await.len(), 2);
 }
 
 #[tokio::test]
 async fn what_was_replaced_is_known_between_the_accounts() {
     let world = World::new().await;
-    let read = archive().read(fields(TWO()), With::default()).unwrap();
+    let read = archive().read(fields(TWO())).unwrap();
     let put = || read.clone().put(&world.kit, How::new(&world.kit, "1".into(), true, With::default(), None));
     let gone =
         || world.kit.look_at_all(|everyone| Ok(everyone.db().query_one("SELECT group_concat(wish, ', ' ORDER BY wish) FROM gone", [], |row| row.get::<_, Option<String>>(0))?));
@@ -167,7 +163,7 @@ async fn what_was_replaced_is_known_between_the_accounts() {
 #[tokio::test]
 async fn it_is_put_in_whole_or_not_at_all() {
     let world = World::new().await;
-    let read = archive().read(fields(json!({ "wishes": [{ "id": "a", "text": "a boat" }], "card": null, "first": null })), With::default()).unwrap();
+    let read = archive().read(fields(json!({ "wishes": [{ "id": "a", "text": "a boat" }], "card": null, "first": null }))).unwrap();
     let how = How::new(&world.kit, "1".into(), false, With::default(), None);
     let judged = read.clone();
     let (says, how) = world.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await.unwrap();
@@ -178,16 +174,14 @@ async fn it_is_put_in_whole_or_not_at_all() {
 
 #[test]
 fn a_file_that_no_export_wrote_is_refused() {
-    let why_with = |tokens: bool, change: fn(&mut Value)| {
+    let why = |change: fn(&mut Value)| {
         let mut file = TWO();
         change(&mut file);
-        archive().read(fields(file), With { tokens, logins: false }).err().unwrap()
+        archive().read(fields(file)).err().unwrap()
     };
-    let why = |change| why_with(false, change);
     assert_eq!(why(|file| _ = file.as_object_mut().unwrap().remove("card")), "it has no \"card\"");
     assert_eq!(why(|file| file["more"] = 1.into()), "it has \"more\", which no export writes");
     assert_eq!(why(|file| file["wishes"][0]["text"] = "".into()), "wishes: one is empty");
-    assert_eq!(why(|file| file["wishes"][1]["by"] = "me".into()), "wishes.1.by: unknown field `by`, expected `id` or `text`");
-    assert_eq!(why(|file| file["card"] = "of Anna".into()), "it says that it holds no tokens, and holds some");
-    assert_eq!(why_with(true, |_| ()), "it says that it holds the tokens, and some are missing");
+    let unknown = why(|file| file["wishes"][0]["by"] = "me".into());
+    assert!(unknown.starts_with("wishes: unknown field `by`"), "{unknown}");
 }

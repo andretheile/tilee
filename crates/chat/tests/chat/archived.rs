@@ -17,7 +17,7 @@ impl Hub {
 
     /// Puts an archive into the account `club`, and answers what is said to be left out.
     async fn clubs(&self, file: Map<String, Value>, is_restore: bool, with: With) -> Vec<String> {
-        let read = tilee_chat::archive().read(file, With::default()).unwrap();
+        let read = tilee_chat::archive().read(file).unwrap();
         let (judged, how) = (read.clone(), How::new(&self.kit, "club".into(), is_restore, with, None));
         let (says, how) = self.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await.unwrap();
         read.put(&self.kit, how).await.unwrap();
@@ -26,13 +26,13 @@ impl Hub {
 }
 
 fn about(file: &Map<String, Value>, now: &str) -> About {
-    tilee_chat::archive().read(file.clone(), LOGINS).unwrap().about(LOGINS, now.parse::<Time>().unwrap())
+    tilee_chat::archive().read(file.clone()).unwrap().about(LOGINS, now.parse::<Time>().unwrap())
 }
 
 fn wrong(file: &Map<String, Value>, at: &str, value: Value) -> String {
     let mut file = Value::Object(file.clone());
     *file.pointer_mut(at).unwrap_or_else(|| panic!("{at} is not there")) = value;
-    tilee_chat::archive().read(serde_json::from_value(file).unwrap(), With::default()).map(drop).expect_err(at)
+    tilee_chat::archive().read(serde_json::from_value(file).unwrap()).map(drop).expect_err(at)
 }
 
 /// Anna wrote to her assistant in two chats, and decided this and that.
@@ -170,7 +170,7 @@ async fn what_no_hub_writes_is_refused() {
     // An older hub wrote what stands for nothing.
     let mut older = file.clone();
     older["chat"]["messages"] = with("next", json!([]));
-    assert!(tilee_chat::archive().read(older, With::default()).is_ok());
+    assert!(tilee_chat::archive().read(older).is_ok());
 
     let twice = |of: &Value| json!([of[0], of[0]]);
     let (chat, agents) = (&file["chat"], &file["agents"]);
@@ -189,11 +189,11 @@ async fn what_no_hub_writes_is_refused() {
         ("/chat/wishes/0/text", json!("Short\u{202e}."), "not words on how an assistant should be"),
         ("/agents/chosen/agent", json!("cursor"), "agents.chosen.agent: not an agent"),
         ("/agents/chosen/by", json!("auto"), "unknown variant `auto`"),
-        ("/agents/chosen/by", Value::Null, "agents.chosen.by: "),
+        ("/agents/chosen/by", Value::Null, "agents: "),
         ("/agents/settings", twice(&agents["settings"]), "the settings of the agent \"claude\" twice"),
         ("/agents/access", twice(&agents["access"]), "the access of the agent \"claude\" twice"),
         ("/agents/access/0/stay", json!(2), "a time to stay signed in"),
-        ("/agents/internet/assistant", json!("everything"), "agents.internet.assistant: "),
+        ("/agents/internet/assistant", json!("everything"), "agents: "),
         ("/agents/internet/sites", json!(["https://tilee.example"]), "is an address"),
         ("/agents/internet/sites", json!(vec!["tilee.example"; 51]), "agents.internet.sites: more than 50"),
     ] {

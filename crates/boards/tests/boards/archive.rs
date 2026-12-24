@@ -22,7 +22,7 @@ impl Hub {
 
     /// Puts an archive into Anna's account, and answers what the script that reads it is told.
     async fn takes_in(&self, file: Map<String, Value>, is_restore: bool, keep_since: Option<Time>) -> Answer<Vec<(&'static str, Value)>> {
-        let read = tilee_boards::archive().read(file, With::default()).unwrap();
+        let read = tilee_boards::archive().read(file).unwrap();
         let (judged, how) = (read.clone(), How::new(&self.kit, "anna".into(), is_restore, With::default(), keep_since));
         let how = self.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how).1)).await?;
         read.put(&self.kit, how).await
@@ -95,7 +95,7 @@ async fn where_a_tile_is_from_is_known_only_of_the_board_that_was_there() {
 
 #[test]
 fn what_no_hub_has_written_is_refused() {
-    let why = |file: Map<String, Value>| tilee_boards::archive().read(file, With::default()).err().unwrap();
+    let why = |file: Map<String, Value>| tilee_boards::archive().read(file).err().unwrap();
     assert_eq!(why(file(&[("todo", "1"), ("No!", "1")])), "widgetData.1.widget: not a widget name");
     assert_eq!(why(file(&[("todo", "{")])), "widgetData.0.json: not JSON");
     assert_eq!(why(file(&[("todo", &" ".repeat(1024 * 1024 + 1))])), "widgetData.0.json: longer than 1048576 bytes");

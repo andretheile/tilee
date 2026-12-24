@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tilee_kit::archive::{About, Archive, Archived, How, Item, Read, With, read_part};
+use tilee_kit::archive::{About, Archive, Archived, How, Item, Read, With};
 use tilee_kit::secrets::{is_same, random_id};
 use tilee_kit::{Answer, Commands, Everyone, Failed, Kit, Order, Refusal, Time};
 use tilee_rules::Language;
@@ -121,12 +121,6 @@ struct File {
     read: Read,
 }
 
-impl Head {
-    fn with(&self) -> With {
-        With { tokens: self.with_tokens, logins: self.with_logins }
-    }
-}
-
 impl File {
     fn read(text: &[u8]) -> Result<Self, Failed> {
         let wrong = |why: String| Failed::Because(format!("hub.json: {why}"));
@@ -140,13 +134,17 @@ impl File {
         for name in ["version", "exportedAt", "server", "withTokens", "withLogins"] {
             head.extend(file.remove_entry(name));
         }
-        let head: Head = read_part(head).map_err(wrong)?;
+        let head: Head = serde_json::from_value(Value::Object(head)).map_err(|error| wrong(error.to_string()))?;
         if !is_server_id(&head.server) {
             return Err(wrong("server: not a server id".into()));
         }
-        let Owner { account: owner } = read_part(file.get_key_value("account").map(|(name, account)| (name.clone(), account.clone())).into_iter().collect()).map_err(wrong)?;
-        let read = whole().read(file, head.with()).map_err(wrong)?;
+        let Owner { account: owner } = serde_json::from_value(json!({ "account": file.get("account") })).map_err(|error| wrong(format!("account: {error}")))?;
+        let read = whole().read(file).map_err(wrong)?;
         Ok(Self { head, owner, read })
+    }
+
+    fn with(&self) -> With {
+        With { tokens: self.head.with_tokens, logins: self.head.with_logins }
     }
 }
 
@@ -294,7 +292,7 @@ async fn import(mut order: Order) -> Result<(), Failed> {
 
     let not_restore = why_not_restore(&kit, &file, text, manifest.as_ref(), &account)?;
     // What lets somebody in is only believed from an archive that was opened just now.
-    let with = if was_encrypted { file.head.with() } else { With::default() };
+    let with = if was_encrypted { file.with() } else { With::default() };
     let how = How::new(&kit, account.id.as_str().into(), not_restore.is_none(), with, keep_since);
     let About { counts, told, .. } = file.read.about(with, now);
     let judged = file.read.clone();
