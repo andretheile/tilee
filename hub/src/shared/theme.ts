@@ -11,7 +11,7 @@
 // on the tile and the page, and `accentFg` is whichever of white and ink reads on it. When tiles are
 // translucent over a background, the text colours are also checked against the darkest (light mode)
 // or lightest (dark mode) colour a tile can take: the shell compresses what is behind a tile into a
-// known band with its backdrop filter (TILE_BACKDROP), so that colour is known. hub/test/theme.test.ts
+// known band with its backdrop filter (TILE_BACKDROP), so that colour is known. shell/test/theme.test.ts
 // checks all of this for every preset, both modes and a spread of accents.
 
 import type {
@@ -779,7 +779,7 @@ const GAPS: Record<ThemeDensity, number> = { comfortable: 16, compact: 10 };
  * sRGB: contrast(c) maps v to (v - 0.5) c + 0.5, brightness(b) multiplies, and each step is clamped.
  * Saturation is raised first, so the band still holds after it. Light: (v - 0.5) 0.42 + 0.5 in
  * 0.29..0.71, times 1.4 in 0.406..0.994. Dark: times 0.6 in 0.174..0.426. The darkest (light mode) or
- * lightest (dark mode) end is what text must read on. hub/test/theme.test.ts checks the arithmetic,
+ * lightest (dark mode) end is what text must read on. shell/test/theme.test.ts checks the arithmetic,
  * and an end-to-end test measures it in the browser.
  */
 export const TILE_BACKDROP = {

@@ -66,7 +66,7 @@ pub struct Budgets {
     /// An account's kept answers; how many of one query for the owner, and as many for visitors.
     pub answers: i64,
     pub answers_per_query: i64,
-    /// Files that are open: each takes three descriptors and about 130 KB.
+    /// Files that are open, if the machine lets the program have so many: each takes three descriptors and about 300 KB.
     pub open_files: usize,
 }
 
@@ -74,7 +74,7 @@ const MB: i64 = 1024 * 1024;
 
 impl Default for Budgets {
     fn default() -> Self {
-        Self { earlier: 16 * MB, proposed: 8 * MB, proposed_per_tile: 3, proposed_rows: 200, answers: 16 * MB, answers_per_query: 10, open_files: 256 }
+        Self { earlier: 16 * MB, proposed: 8 * MB, proposed_per_tile: 3, proposed_rows: 200, answers: 16 * MB, answers_per_query: 10, open_files: 1000 }
     }
 }
 

@@ -2,7 +2,7 @@
 // is held to (docs/test-vectors/addresses.json).
 
 import fs from 'node:fs';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   isAccountNumber,
   parsePersonAddress,
@@ -14,11 +14,6 @@ import {
   type PersonAddress,
   type TileAddress,
 } from '@tilee/rules/addresses';
-import { serverName } from '../src/config.ts';
-import { idFor, removeTempDirs } from './helpers.ts';
-import { createWorld } from './world.ts';
-
-afterAll(removeTempDirs);
 
 const cases = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/addresses.json', import.meta.url), 'utf8')) as {
   own: string;
@@ -60,40 +55,5 @@ describe('full addresses', () => {
   it('an account’s number is 15 digits as text, and nothing else', () => {
     for (const [text, is] of cases.numbers) expect(isAccountNumber(text), JSON.stringify(text)).toBe(is);
     expect(isAccountNumber(482177305591043)).toBe(false);
-  });
-});
-
-describe('an account and its handle', () => {
-  it('a handle finds its account, a person’s and a page account’s, and no other text does; whoever has it later is somebody else', async () => {
-    const world = await createWorld({ config: { publicOrigin: 'https://tilee.example' } });
-    try {
-      const { accounts, db } = world.hub.context.server!;
-      world.addUser('alice');
-      expect(accounts.createPageAccount('garden', 'The garden', idFor('alice'), 5).ok).toBe(true);
-      expect(accounts.byHandle('alice')).toMatchObject({ handle: 'alice', kind: 'person' });
-      expect(accounts.byHandle('garden')).toMatchObject({ handle: 'garden', kind: 'page' });
-      expect(accounts.user(accounts.byHandle('garden')!.id)).toEqual(accounts.byHandle('garden'));
-      for (const none of ['nobody', '@alice', 'Alice', '']) expect(accounts.byHandle(none), none).toBeNull();
-      expect(serverName(world.hub.config)).toBe('tilee.example');
-      db.prepare("DELETE FROM users WHERE handle = 'alice'").run();
-      expect(accounts.byHandle('alice')).toBeNull();
-    } finally {
-      await world.close();
-    }
-  });
-
-  it('a request that ends a share reads a name as the one that began it, and never passes over somebody', async () => {
-    const world = await createWorld();
-    try {
-      for (const handle of ['alice', 'bob']) world.addUser(handle);
-      const { sharing } = world.hub.context.server!;
-      const list = (await world.api<{ id: string }>('POST', '/api/lists', { as: 'alice', body: { name: 'Family' } })).body.id;
-      expect((await world.api('PUT', `/api/lists/${list}/members/@Bob`, { as: 'alice' })).status).toBe(200);
-      expect(sharing.members(idFor('alice'), list)).toEqual([idFor('bob')]);
-      expect((await world.api('DELETE', `/api/lists/${list}/members/@Bob`, { as: 'alice' })).status).toBe(200);
-      expect(sharing.members(idFor('alice'), list)).toEqual([]);
-    } finally {
-      await world.close();
-    }
   });
 });

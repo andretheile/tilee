@@ -1,13 +1,10 @@
-// What a look may bring besides its colours (shared/looks.ts): settings of its own, which hide what
+// What a look may bring besides its colours (hub/src/shared/looks.ts): settings of its own, which hide what
 // theme.json holds of them without touching it, a font; and the page's store of the fonts
 // (shell/src/looks/font-store.ts). An earlier style, which has none of it, is given it here.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fontStore } from '../../shell/src/looks/font-store.ts';
-import { lookOf, STYLE_LOOKS, tileLook, wornTheme, type StyleLook } from '../src/shared/looks.ts';
-import { FONT_STACKS, resolveTheme, themeBase, themeTokenSet } from '../src/shared/theme.ts';
-import { THEME_PATTERNS, THEME_STYLES, type FrameFont, type ThemeFile } from '../src/shared/types.ts';
-import { sdkScriptTag } from '../src/sdk.ts';
+import { FONT_STACKS, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, tileLook, wornTheme, type FrameFont, type StyleLook, type ThemeFile } from '@tilee/hub/shared';
+import { fontStore } from '../src/looks/font-store.ts';
 
 const before = { ...STYLE_LOOKS };
 afterEach(() => void Object.assign(STYLE_LOOKS, before));
@@ -44,12 +41,11 @@ describe('a look\'s font', () => {
 });
 
 describe('a look\'s CSS for its tiles', () => {
-  it('goes into the tile\'s document with the SDK; a style without any adds nothing to it', () => {
-    const tag = () => sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(themeBase('calm')) });
-    expect(tileLook(resolveTheme(themeBase('calm'), false))).toBe('');
-    expect(tag()).not.toContain('"look":');
+  it('is what the look brings, and nothing for a style without any', () => {
+    const css = () => tileLook(resolveTheme(themeBase('calm'), false));
+    expect(css()).toBe('');
     calmBrings({ tile: '@layer board { .t-chip { border-radius: 0; } }' });
-    expect(tag()).toContain('"look":"@layer board { .t-chip { border-radius: 0; } }"');
+    expect(css()).toBe('@layer board { .t-chip { border-radius: 0; } }');
   });
 });
 

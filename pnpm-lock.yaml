@@ -75,6 +75,9 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@25.9.12)
       vitest:
         specifier: ^5.1.1
         version: 5.1.2(@types/node@25.9.12)(vite@8.3.8(@types/node@25.9.12))
@@ -87,6 +90,9 @@ importers:
       '@tilee/hub':
         specifier: workspace:*
         version: link:../hub
+      '@tilee/rules':
+        specifier: workspace:*
+        version: link:../rules
       react:
         specifier: ^19.3.1
         version: 19.3.1
