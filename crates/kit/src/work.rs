@@ -11,7 +11,7 @@ use tokio::sync::{Notify, Semaphore, watch};
 use tokio::time::{MissedTickBehavior, interval};
 
 use crate::Tuning;
-use crate::refusal::Answer;
+use crate::refusal::{Answer, Refusal};
 
 type Rounds = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Answer<()>> + Send>> + Send + Sync>;
 
@@ -166,6 +166,11 @@ impl Drop for Going {
     fn drop(&mut self) {
         self.0.going.send_modify(|going| *going -= 1);
     }
+}
+
+/// Does what takes the processor or the disk for a while beside the threads that answer.
+pub async fn aside<T: Send + 'static>(work: impl FnOnce() -> Answer<T> + Send + 'static) -> Answer<T> {
+    tokio::task::spawn_blocking(work).await.unwrap_or_else(|error| Err(Refusal::broken(error)))
 }
 
 /// Work that is done again and again.

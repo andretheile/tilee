@@ -125,6 +125,23 @@ fn a_record_is_due_when_the_clock_says_so() {
 }
 
 #[test]
+fn a_record_that_another_process_brought_is_due_once_the_account_is_asked_for_anything() {
+    let hub = hub();
+    let due = || hub.store.due_now::<Wish>().wait().unwrap().into_iter().map(|due| due.id).collect::<Vec<_>>();
+    hub.put("anna", wish("a", "", Some(Time(0))));
+    assert_eq!(due(), ["a"]);
+    let options: Options = serde_json::from_str(r#"{"dataLimit":1000,"earlierPerTile":1,"earlierDays":1,"proposedDays":1,"messagesPerConversation":1}"#).unwrap();
+    let other = Store::new(hub.folder.path(), &options, hub.clock.clone());
+    let replaces = other.change("anna", |own| {
+        own.delete::<Wish>("a")?;
+        own.put(&wish("b", "", Some(Time(0))))
+    });
+    replaces.wait().unwrap();
+    hub.store.look("anna", |_| Ok::<_, Error>(())).wait().unwrap();
+    assert_eq!(due(), ["b"]);
+}
+
+#[test]
 fn nothing_is_written_of_an_account_that_was_deleted() {
     let hub = hub();
     hub.put("anna", wish("a", "", Some(Time(0))));
