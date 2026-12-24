@@ -31,6 +31,13 @@ impl Stored {
     }
 }
 
+/// News: others may see other tiles of an account now, or see them with another right. `sharing` tells it, also when it is
+/// not sure.
+#[derive(Debug)]
+pub struct Reshared {
+    pub owner: Arc<str>,
+}
+
 impl Boards {
     /// Does something to boards to its end, also when nobody waits for it any more, so that whoever has to learn of a new
     /// board does.
