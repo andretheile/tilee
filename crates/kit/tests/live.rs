@@ -61,6 +61,7 @@ async fn who_hears_a_topic_is_told_in_order() {
     assert_eq!((live.hearing(&account("anna")), live.hearing(&account("ben"))), (1, 1));
     drop(anna);
     assert_eq!((live.hearing(&account("anna")), live.hearing(&account("ben"))), (0, 1));
+    assert_eq!(live.present(), ["ben".into()]);
 }
 
 #[tokio::test(start_paused = true)]

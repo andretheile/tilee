@@ -2031,6 +2031,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-sharing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-rules",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
 name = "tilee-sites"
 version = "0.1.0"
 dependencies = [
