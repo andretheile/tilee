@@ -1,7 +1,246 @@
-//! What every area of Tilee's hub uses.
+//! What every area of Tilee's hub uses: who asks and what they may, how something is refused, what is stored, and how
+//! pages are told what happened.
+//!
+//! An area is made with the [`Kit`] and gives its [`Routes`]:
+//!
+//! ```
+//! use std::sync::Arc;
+//!
+//! use axum::extract::{Path, State};
+//! use axum::routing::put;
+//! use serde::{Deserialize, Serialize};
+//! use tilee_kit::live::{Event, Topic};
+//! use tilee_kit::{Answer, Caller, Kit, Record, Routes, Sent, Who};
+//!
+//! #[derive(Deserialize, Serialize)]
+//! struct Wish {
+//!     id: String,
+//!     text: String,
+//! }
+//!
+//! impl Record for Wish {
+//!     const KIND: &'static str = "wish";
+//!
+//!     fn id(&self) -> &str {
+//!         &self.id
+//!     }
+//! }
+//!
+//! pub fn routes(kit: &Arc<Kit>) -> Routes {
+//!     Routes::new().at("/api/wishes/{wish}", Who::PERSON, put(wish).with_state(Arc::clone(kit)))
+//! }
+//!
+//! async fn wish(State(kit): State<Arc<Kit>>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<()> {
+//!     let wish = Wish { id, text: sent.json(1000).await? };
+//!     let (live, pages) = (kit.live.clone(), Topic::Account(caller.account.clone()));
+//!     let change = kit.change_as(&caller, move |own| {
+//!         own.put(&wish)?;
+//!         own.after(move || live.tell(&pages, &Event::changed("wishes")));
+//!         Ok(())
+//!     });
+//!     change.await
+//! }
+//! ```
 
+mod access;
+mod caller;
 pub mod clients;
 pub mod limits;
+pub mod live;
+mod news;
+mod refusal;
 pub mod secrets;
+mod sent;
+mod session;
+pub mod settings;
+mod tuning;
+mod work;
 
-pub use tilee_storage::{Clock, Time};
+use std::any::Any;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Map, Value};
+use tilee_events::Events;
+use tilee_storage::{Directory, Options, Pending, RetiredKey, Store};
+
+use clients::Client;
+use limits::Rate;
+use live::Live;
+use news::News;
+use secrets::ServerSecret;
+use settings::{Env, Settings, Wrong};
+
+pub use access::{Inside, Routes, Token, Who};
+pub use caller::{By, Caller, Run, RunKind};
+pub use refusal::{Answer, Broke, Refusal};
+pub use sent::{Parts, Sent};
+pub use session::SessionCookie;
+pub use tilee_log::Log;
+pub use tilee_storage::{Account, Clock, DueRecord, Everyone, Own, Record, Time};
+pub use tuning::Tuning;
+pub use work::{Going, Round, Work};
+
+/// What there is once in a hub.
+pub struct Kit {
+    pub settings: Settings,
+    pub tuning: Tuning,
+    pub clock: Clock,
+    pub log: Log,
+    pub secret: ServerSecret,
+    pub session: SessionCookie,
+    pub live: Live,
+    pub work: Work,
+    directory: Directory,
+    store: Store,
+    news: News,
+    events: Option<Events>,
+    strangers: Rate<Client>,
+}
+
+/// How often a client may ask for what strangers find, a minute.
+const STRANGERS: usize = 120;
+
+impl Kit {
+    /// Opens what is stored. A data folder that has nothing yet gets what it needs.
+    pub fn open(env: &Env, tuning: Tuning, clock: Clock, log: Log) -> Result<Arc<Self>, Wrong> {
+        let settings = Settings::read(env)?;
+        let data = settings.data_dir.as_path();
+        let cannot = |what: &dyn std::fmt::Display| Wrong(format!("DATA_DIR {} cannot be used: {what}", data.display()));
+        std::fs::create_dir_all(data).map_err(|error| cannot(&error))?;
+        let secret = ServerSecret::load_or_make(data).map_err(|error| cannot(&error))?;
+        let directory = if settings.is_local() {
+            Directory::alone(data, clock.clone())
+        } else {
+            Directory::open(data, tilee_storage::Settings { pages: settings.pages, retired: RetiredKey::of(secret.bytes()) }, clock.clone())
+        };
+        let events = env.get("EVENTS_TOKEN_FILE").map(|_| {
+            let now = clock.clone();
+            Events::open(tilee_events::Options { file: &data.join("events.sqlite"), clock: Box::new(move || now.now().0), count_for: 60_000 })
+        });
+        Ok(Arc::new(Self {
+            directory: directory.map_err(|error| cannot(&error))?,
+            store: Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone()),
+            events: events.transpose().map_err(|error| cannot(&error))?,
+            session: SessionCookie::new(settings.origin.is_https()),
+            live: Live::new(),
+            news: News::default(),
+            work: Work::new(tuning.clone(), log.clone()),
+            strangers: Rate::new(STRANGERS, Duration::from_secs(60)).forgetting(),
+            settings,
+            tuning,
+            clock,
+            log,
+            secret,
+        }))
+    }
+
+    /// Has `work` find something of an account, after all that was asked of it before.
+    pub fn look<T: Send + 'static>(&self, account: &str, work: impl FnOnce(&Account<'_>) -> Answer<T> + Send + 'static) -> Pending<T, Refusal> {
+        self.store.look(account, work)
+    }
+
+    /// Has `work` change something of an account: all of it, or nothing when it refuses. No other change of the account
+    /// comes between.
+    pub fn change<T: Send + 'static>(&self, account: &str, work: impl FnOnce(&Own<'_>) -> Answer<T> + Send + 'static) -> Pending<T, Refusal> {
+        self.store.change(account, work)
+    }
+
+    /// Has `work` find something in what is between the accounts, after all that was asked before.
+    pub fn look_at_all<T: Send + 'static>(&self, work: impl FnOnce(&Everyone<'_>) -> Answer<T> + Send + 'static) -> Pending<T, Refusal> {
+        self.directory.look(work)
+    }
+
+    /// Has `work` change something between the accounts: all of it, or nothing when it refuses. No other change comes
+    /// between.
+    pub fn change_all<T: Send + 'static>(&self, work: impl FnOnce(&Everyone<'_>) -> Answer<T> + Send + 'static) -> Pending<T, Refusal> {
+        self.directory.change(work)
+    }
+
+    /// Changes something of an account if `may` allows it, which is decided by what is between the accounts, such as a
+    /// share. Once that is taken back, no change that it allowed comes any more: whatever is asked of the account after
+    /// that finds this change done.
+    pub async fn change_if<R, T>(
+        self: &Arc<Self>,
+        account: &str,
+        may: impl FnOnce(&Everyone<'_>) -> Answer<R> + Send + 'static,
+        work: impl FnOnce(&Own<'_>, R) -> Answer<T> + Send + 'static,
+    ) -> Answer<T>
+    where
+        R: Send + 'static,
+        T: Send + 'static,
+    {
+        let (kit, account) = (Arc::clone(self), account.to_owned());
+        let change = self.look_at_all(move |everyone| {
+            let right = may(everyone)?;
+            Ok(kit.change(&account, move |own| work(own, right)))
+        });
+        change.await?.await
+    }
+
+    /// Changes something of the caller's own account, if they may still act for it: what they sent may have taken its
+    /// time.
+    pub async fn change_as<T: Send + 'static>(self: &Arc<Self>, caller: &Caller, work: impl FnOnce(&Own<'_>) -> Answer<T> + Send + 'static) -> Answer<T> {
+        let asks = caller.clone();
+        self.change_if(&caller.account, move |everyone| asks.still(everyone), |own, ()| work(own)).await
+    }
+
+    /// Tells the other areas that something happened. `news` is a type of the area that tells it. What belongs to a change
+    /// is told once that is kept: `own.after(move || kit.tell(&NewPassword { … }))`.
+    pub fn tell<N: Any + Send + Sync>(&self, news: &N) {
+        self.news.tell(news);
+    }
+
+    /// Has `hears` do something about each piece of news of this type. It is called where the news is told, mostly on the
+    /// thread of a change, so it has to be quick; what takes time goes into [`Work::begin`].
+    pub fn on<N: Any + Send + Sync>(&self, hears: impl Fn(&N) + Send + Sync + 'static) {
+        self.news.on(hears);
+    }
+
+    /// The records of this kind that are due now, of every account.
+    pub fn due_now<R: Record>(&self) -> Pending<Vec<DueRecord>> {
+        self.store.due_now::<R>()
+    }
+
+    /// Ends the live connections whose session or token holds no longer: of this account or person, or all.
+    pub async fn end_those_who_may_not(&self, only: Option<&str>) {
+        self.live.recheck(&self.directory, only).await;
+    }
+
+    /// Tells the server's monitoring that something happened (`docs/events.md`), if there is one. An account goes in by
+    /// its id, and comes out under a name that leads nobody back to it.
+    pub fn happened<const N: usize>(&self, kind: &str, fields: [(&str, Value); N]) {
+        let Some(events) = &self.events else { return };
+        let fields: Map<String, Value> = fields.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
+        if let Err(error) = events.tell(kind, fields) {
+            self.log.warn("event-lost", &[("error", &error)]);
+        }
+    }
+
+    /// What was told to the monitoring.
+    #[must_use]
+    pub fn events(&self) -> Option<&Events> {
+        self.events.as_ref()
+    }
+
+    /// Ends all work and closes what is stored, after what was asked before.
+    pub async fn close(&self) {
+        self.work.end();
+        let (done, closed) = tokio::sync::oneshot::channel();
+        self.store.close(move |end| _ = done.send(end));
+        if let Ok(Err(error)) = closed.await {
+            self.log.warn("store-not-closed", &[("error", &error)]);
+        }
+        self.directory.close();
+    }
+}
+
+/// By chance, from 0 up to 1.
+fn chance() -> f64 {
+    let mut bytes = [0; 4];
+    // Without chance it is the middle.
+    if aws_lc_rs::rand::fill(&mut bytes).is_err() {
+        return 0.5;
+    }
+    f64::from(u32::from_le_bytes(bytes)) / (f64::from(u32::MAX) + 1.0)
+}

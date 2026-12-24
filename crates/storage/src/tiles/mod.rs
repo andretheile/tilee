@@ -2,7 +2,6 @@
 //! answers of their queries, the texts of the account's Today, and copies of the notes it shows to others.
 
 mod answers;
-mod changes;
 mod contents;
 mod earlier;
 mod proposed;
