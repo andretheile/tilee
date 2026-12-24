@@ -32,6 +32,12 @@ impl Sent {
         Self { until: Instant::now() + limit, ..self }
     }
 
+    /// How many bytes it says it is, if it says so.
+    #[must_use]
+    pub fn declared(&self) -> Option<u64> {
+        self.declared
+    }
+
     /// How much it is at the most, as far as that is known before it is read, when no more than `most` is taken.
     #[must_use]
     pub fn at_most(&self, most: usize) -> usize {

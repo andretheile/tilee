@@ -8,6 +8,8 @@ boards/assets.test.ts
 boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
+boards/given-files-limits.test.ts
+boards/given-pictures.test.ts
 boards/history.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts

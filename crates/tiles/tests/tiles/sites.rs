@@ -9,9 +9,10 @@ use tilee_boards::View;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::Env;
 use tilee_kit::{Console, Deleted, Kit, Log, Tuning};
+use tilee_tiles::{ShownAnew, ToOthers};
 use tilee_views::File;
 
-use crate::hub::{Got, Hub, PAGE, TILES};
+use crate::hub::{Got, Hub, PAGE, TILES, tile};
 
 const DRAFT: &str = "/api/workspace/sites/draft/budget";
 const PUBLISHED: &str = "/api/workspace/sites/published/budget";
@@ -103,6 +104,9 @@ async fn a_workspace_sends_its_sites_whole_and_takes_them_away() {
     let heard = Arc::new(Mutex::new(Vec::new()));
     let hears = Arc::clone(&heard);
     hub.kit.live.watch(move |topic, event| hears.lock().unwrap().push((topic.clone(), event.clone())));
+    let anew = Arc::new(Mutex::new(Vec::new()));
+    let hears = Arc::clone(&anew);
+    hub.kit.on(move |ShownAnew(tile)| hears.lock().unwrap().push(tile.clone()));
     let (status, answer) = hub.asks("bw_anna", "PUT", DRAFT, sent(&site("one"))).await;
     assert_eq!((status, &answer["ok"], answer["version"].as_str().unwrap().len()), (200, &json!(true), 16));
     assert_eq!(hub.asks("bw_anna", "PUT", PUBLISHED, sent(&site("one"))).await, (200, answer));
@@ -114,9 +118,11 @@ async fn a_workspace_sends_its_sites_whole_and_takes_them_away() {
         assert_eq!(hub.asks("bw_anna", "DELETE", DRAFT, "").await, (200, json!({ "ok": true })));
     }
     assert_eq!(hub.asks("bw_anna", "GET", "/api/workspace/sites", "").await.1["draft"], json!({}));
-    // The board hears of each change, and of what is published whoever looks at the page.
+    // The board hears of each change, and of what is published whoever shows the tile to others.
     let of = |view: &str| (Topic::Account("anna".into()), Event::new("board", &json!({ "view": view })));
-    assert_eq!(*heard.lock().unwrap(), [of("draft"), of("published"), (Topic::Page("anna".into()), Event::changed("page")), of("draft")]);
+    assert_eq!(*heard.lock().unwrap(), [of("draft"), of("published"), of("draft")]);
+    hub.kit.work.settled().await;
+    assert_eq!(*anew.lock().unwrap(), [tile("anna", "money")]);
 }
 
 #[tokio::test]
@@ -492,4 +498,23 @@ async fn an_operator_gives_a_site_a_host_of_its_own() {
     assert!(!hub.is_site("a.example.org:8443") && hub.is_site(HOST));
     assert_eq!(site_host(&hub, &["--remove", HOST]).await.0, 0);
     assert!(!hub.is_site(HOST));
+}
+
+#[tokio::test]
+async fn others_see_a_site_where_everybody_does() {
+    let hub = with_site().await;
+    let shown = async || {
+        let published = hub.boards.board("anna", View::Published).await.unwrap();
+        let mut all = hub.area.to_others(&[(tile("anna", "money"), Arc::clone(&published)), (tile("anna", "gone"), published)]).await.unwrap();
+        assert_eq!(all.pop(), Some(ToOthers { revision: String::new(), site: None }));
+        all.pop().unwrap()
+    };
+    let first = shown().await;
+    assert_eq!((first.site.as_deref(), first.revision.len()), (Some("https://tiles.example/sites/anna/budget/"), 12));
+    hub.asks("bw_anna", "PUT", PUBLISHED, sent(&site("another"))).await;
+    let second = shown().await;
+    assert!(second.site == first.site && second.revision != first.revision);
+    hub.sql("UPDATE pages SET enabled = 0").await;
+    let hidden = shown().await;
+    assert!(hidden.site.is_none() && ![first.revision, second.revision].contains(&hidden.revision));
 }
