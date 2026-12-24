@@ -158,7 +158,7 @@ describe('the queue', () => {
     const { hub, relay, log } = await mailHub();
     relay.fail('message-later');
     hub.queueNotice('password-changed', anna, 'en', { handle: 'anna' });
-    await hub.idle();
+    await waitFor(() => (hub.waiting === 0 ? true : undefined));
     expect(log.at(-1)).toMatch(/try=3, given up$/);
     expect(relay.connections).toBe(3);
 
@@ -180,7 +180,7 @@ describe('the queue', () => {
     for (const failure of ['rcpt-later', 'mail', 'message', 'message-later'] as const) {
       relay.fail(failure);
       for (const local of ['d', 'e']) hub.queueNotice('password-changed', parseAddress(`${local}@example.org`)!, 'en', { handle: 'x' });
-      await hub.idle();
+      await waitFor(() => (hub.waiting === 0 ? true : undefined));
       expect(hub.down, failure).toBe(false);
       expect(hub.available(), failure).toBe(true);
     }
