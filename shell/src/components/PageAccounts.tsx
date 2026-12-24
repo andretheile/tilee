@@ -12,6 +12,7 @@ import { t, tx } from '../i18n/index.ts';
 import { FlagIcon, PlusIcon, SpinnerIcon, SwitchIcon, TrashIcon } from './icons.tsx';
 import { DeletePageAccount } from './DeleteAccount.tsx';
 import { initials } from './people.ts';
+import { useUnsaved } from './settings-foot.tsx';
 
 const HANDLE = /^[a-z0-9][a-z0-9_-]{2,39}$/;
 
@@ -58,6 +59,7 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
   }, [client]);
 
   const full = data !== null && data.accounts.length >= data.max;
+  useUnsaved(handle !== '' || name !== '');
   const canCreate = HANDLE.test(handle) && name.trim().length > 0 && !full;
 
   return (

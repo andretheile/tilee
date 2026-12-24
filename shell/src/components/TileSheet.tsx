@@ -13,6 +13,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import { focusByPage } from '../focus.ts';
+import { useWindow } from '../windows.ts';
 
 /** The tile's title on the page under the sheet, where the focus goes when nothing else opened it. */
 function titleOf(name: string): HTMLElement | null {
@@ -83,6 +84,7 @@ export function TileSheet({
       if (back) focusByPage(back);
     };
   }, [name, open]);
+  useWindow(ref, open);
   return (
     <dialog
       ref={ref}

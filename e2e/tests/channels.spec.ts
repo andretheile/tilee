@@ -72,7 +72,7 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
 
   telegram.text(chat, 'Ping from my phone');
   await expect.poll(() => telegram.to(chat).map((m) => m.text)).toContain('Pong from your board.');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await panel.getByRole('tab', { name: 'Assistant' }).click();

@@ -209,7 +209,7 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
   expect(scrolled).toBeGreaterThan(0);
   await page.setViewportSize(KEYBOARD);
   await expect.poll(async () => (await box(dialog)).y + (await box(dialog)).height).toBeLessThanOrEqual(KEYBOARD.height + 0.5);
-  await expect(dialog.getByRole('button', { name: 'Done' })).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
   // The page behind it stays where it was, whatever the finger does over the dimmed part.
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
   // (Mobile WebKit has no wheel.)
@@ -219,7 +219,7 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
     await page.waitForTimeout(200);
   }
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
 
   // The chat: a long answer wraps, and the input and Send stay above the keyboard while it has the focus.

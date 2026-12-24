@@ -14,6 +14,7 @@ import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { CheckIcon, LockIcon, MailIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** claude.ai's page of connectors, where Claude Code's mail and calendar are connected. */
 const CLAUDE_CONNECTORS = 'https://claude.ai/settings/connectors';
@@ -325,6 +326,7 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
   const chosen = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0]!;
   const server = (chosen.server ?? typed).trim().toLowerCase();
   const app = chosen.appPassword?.();
+  useUnsaved(user !== '' || password !== '');
   const submit = async () => {
     if (busy) return;
     if (!MAIL_SERVER_PATTERN.test(server)) {

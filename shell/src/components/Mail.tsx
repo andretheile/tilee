@@ -21,6 +21,7 @@ import { AuthLayout } from './AuthLayout.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, usePasswordAgain, useSignupIdentity, confirmationFor, type SignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 const PASSWORD_MIN = 10;
 /** After this long without the right code, the page says where the mail may be. */
@@ -804,6 +805,7 @@ export function AddressPanel({ address, appName, client }: { address: string | n
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
   const asked = usePasswordAgain(client, 'address', () => ({ address: typed }));
+  useUnsaved(step.kind === 'form' && (typed !== '' || password !== ''));
 
   const start = async (event: React.FormEvent) => {
     event.preventDefault();

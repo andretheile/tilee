@@ -10,7 +10,9 @@ import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type Sh
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { CheckIcon, CloseIcon, CopyIcon, GlobeIcon, LinkIcon, PageIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { CheckIcon, CopyIcon, GlobeIcon, LinkIcon, PageIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
 import { PeopleSwitch } from './People.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
 import { FarConfirm, farPerson, FarRows, givenOf } from './OtherServers.tsx';
@@ -182,6 +184,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
       active = false;
     };
   }, [client, name, pages, copiesAt]);
+  useWindow(ref);
 
   useEffect(() => {
     if (!copied) return;
@@ -359,9 +362,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
                   )}
             </p>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
 
         {blocked && (

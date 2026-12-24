@@ -141,7 +141,6 @@ test('a copy for others from the builder’s chat: asked in words, offered under
 
   // After a reload the answers show the state of now: offered, with no button left to press.
   await page.reload();
-  await page.getByRole('button', { name: 'Chat' }).click();
   await page.getByRole('tab', { name: 'Builder' }).click();
   await expect(stage(chat.locator('.chat-copy[data-widget="echo"]'), 'server')).toContainText('Version 2. People here can take it.');
   await expect(chat.getByRole('button', { name: /Offer/ })).toHaveCount(0);

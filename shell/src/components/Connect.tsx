@@ -9,7 +9,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BoardClient, ConnectView } from '../client.ts';
 import { t } from '../i18n/index.ts';
-import { AlertIcon, CheckIcon, CloseIcon, ExternalIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { AlertIcon, CheckIcon, ExternalIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { saidText, toldText } from '../i18n/said.ts';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { settingsPlace } from '../settings-place.ts';
@@ -36,10 +38,7 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
   // A start sent while the workspace wakes waits for it at the hub, and says so.
   const waking = useWaking(client);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
 
   // A fresh key means the script asks (again): the field starts empty and gets the focus.
   const key = connect.publicKey?.x;
@@ -70,9 +69,7 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
               })}
             </p>
           </div>
-          <button type="button" className="icon-button" aria-label={ended ? t('Close') : t('Cancel connection')} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton label={ended ? undefined : t('Cancel connection')} onClick={close} />
         </header>
 
         {!ended && !connect.url && !wantsCode && (

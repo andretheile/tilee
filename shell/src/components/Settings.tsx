@@ -55,6 +55,7 @@ import { GRADIENTS } from './Backdrop.tsx';
 import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { LookCards, lookText, PatternCards, VariantCards } from './StylePicker.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** The look is sent this long after the last change. */
 const SEND_AFTER_MS = 600;
@@ -743,6 +744,7 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
   useEffect(() => {
     void client.loadPageSettings();
   }, [client]);
+  useUnsaved(about !== null && about !== settings?.about);
   if (!settings) return <p className="share-hint settings-body">{t('Loading…')}</p>;
   const shown = about ?? settings.about;
   const picture = state.board?.theme.background.kind === 'image';

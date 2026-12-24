@@ -289,7 +289,7 @@ test('it is not offered with thirty pages, and never again after "No, thanks"; t
   expect(await routines(page)).toEqual([]);
 
   await page.goto('/settings/routines');
-  const panel = page.locator('.routines-panel');
+  const panel = page.locator('dialog.settings-dialog');
   await panel.getByRole('button', { name: 'Add a routine' }).click();
   await panel.getByLabel('Title').fill('Notes');
   await panel.getByRole('radio', { name: 'Once a month' }).check({ force: true });
@@ -297,11 +297,11 @@ test('it is not offered with thirty pages, and never again after "No, thanks"; t
   await panel.getByLabel('What the assistant does').fill('Look through the notes.');
   await panel.getByRole('switch', { name: 'Goes through the notes' }).check({ force: true });
   await shot(page, 'routine-form-1440');
-  await panel.getByRole('button', { name: 'Add routine' }).click();
+  await panel.getByRole('button', { name: 'Create routine' }).click();
   // Every month has the 28th; the field itself says so where the browser does.
   await expect(panel.locator('.routine-row')).toHaveCount(0);
   await panel.getByLabel('Day of the month').fill('15');
-  await panel.getByRole('button', { name: 'Add routine' }).click();
+  await panel.getByRole('button', { name: 'Create routine' }).click();
   const made = panel.locator('.routine-row');
   await expect(made.getByTestId('routine-tidies')).toHaveText('Goes through the notes');
   await expect(made.locator('.routine-schedule')).toContainText('On day 15 of the month at 10:00');
@@ -311,7 +311,7 @@ test('it is not offered with thirty pages, and never again after "No, thanks"; t
   await panel.getByLabel('Title').fill('Others');
   await panel.getByLabel('What the assistant does').fill('Look through the notes.');
   await panel.getByRole('switch', { name: 'Goes through the notes' }).check({ force: true });
-  await panel.getByRole('button', { name: 'Add routine' }).click();
+  await panel.getByRole('button', { name: 'Create routine' }).click();
   await expect(made).toHaveCount(2);
   await expect(made.getByTestId('routine-tidies')).toHaveCount(1);
   await expect(made.filter({ hasText: 'Others' }).getByTestId('routine-tidies')).toBeVisible();

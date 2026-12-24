@@ -137,7 +137,7 @@ test('the real runner: a device-code sign-in, a pasted-code sign-in and a chat m
     // Nothing of the account reaches the page: the fake CLI prints an email address in its status.
     expect(await (await page.request.get('/api/agents')).text()).not.toContain('@example.invalid');
     await claude.getByRole('radio', { name: 'Chat' }).check();
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
     // A chat message to the builder: the fake agent edits a file, the answer streams in, and the
     // runner commits.
@@ -478,7 +478,7 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     await row.getByRole('button', { name: 'Extend' }).click();
     const extended = await agreedEnd(page, ws, first);
     expect(Date.parse(extended)).toBeGreaterThan(Date.parse(first));
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
     // 3. A run is going when the pause comes: the runner stops it, and it ends as `unavailable`, a
     //    calm notice with Resume. Then nothing starts: the hub refuses, and the stand-in CLI is not
@@ -493,7 +493,7 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Pause' }).click();
     await agents.getByRole('group', { name: 'Pause Claude Code' }).getByRole('button', { name: 'Until I resume' }).click();
     await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-availability', 'paused');
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
     const stopped = panel.locator('.chat-notice[data-notice="unavailable"]').last();
     await expect(stopped).toHaveText(/Stopped because Claude Code was paused\./, { timeout: 30_000 });
     await expect(panel.locator('.chat-live')).toHaveCount(0);
@@ -541,14 +541,14 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     await expect.poll(() => claudeRecord(ws), { timeout: 30_000 }).toMatchObject({ staySignedIn: 4, signedInUntil: null });
     expect(await runnerView(server, ws)).toMatchObject({ staySignedIn: 4, signedInUntil: null });
     expect(await postMessage(page, server, 'Hello? [fake:say hi]')).toEqual({ status: 409, code: 'not_signed_in' });
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
     // 6. The end cannot be waited for: sign in again (the last choice is preselected), stop the
     //    runner, move the end in its record to a minute ago, and start it with no hub to reach. It
     //    signs Claude Code out by itself. Then, against the hub, the page and the hub's view agree.
     await signInFor4Hours(page, true);
     const third = await agreedEnd(page, ws, extended);
-    await page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Close', exact: true }).click();
     expect(claudeLoggedIn(ws)).toBe(true);
     await stopProcess(child);
     const stored = record(ws)!;

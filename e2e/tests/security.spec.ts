@@ -171,7 +171,7 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   await expect(dialog.locator('.routine-schedule')).toContainText('next');
   await dialog.getByRole('button', { name: 'Run Weather now' }).click();
   await runner.waitForTrigger('agent-run', (t) => t.origin === 'routine');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   // The chat's card says it is allowed.
   await expect(panel.locator('.routine-proposal[data-state="allowed"]')).toContainText('You allowed the routine Weather');
 });

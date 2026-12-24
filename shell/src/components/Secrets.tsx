@@ -16,6 +16,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, KeyIcon, LockIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { shownTitle } from '../tile-names.ts';
 
@@ -250,6 +251,7 @@ export function ValueForm({
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const waking = useWaking(client);
+  useUnsaved(value !== '');
   const submit = async () => {
     if (!value.trim() || busy) return;
     setBusy(true);
@@ -395,6 +397,7 @@ function AddSecret({ client, taken, noteId, connector }: { client: BoardClient; 
   const [outcome, setOutcome] = useState<Outcome>(null);
   const ids = { name: useId(), value: useId() };
   const waking = useWaking(client);
+  useUnsaved(open && (name !== '' || value !== ''));
   if (!open) {
     return (
       <div>

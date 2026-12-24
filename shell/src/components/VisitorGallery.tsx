@@ -16,7 +16,7 @@ import { linkTo, navigate } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { SignInPage } from './Account.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
-import { CardFace, GalleryFilters, GallerySection, useLivePreviews } from './GalleryCards.tsx';
+import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
 import { BoardMark, SearchIcon } from './icons.tsx';
 import { noBoardLeft } from './Mail.tsx';
 
@@ -74,9 +74,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
     setReloads((n) => n + 1);
   }, []);
 
-  const [filter, setFilter] = useState<GalleryFilter>('all');
-  const [query, setQuery] = useState('');
-  const q = query.trim();
+  const { filter, setFilter, query, setQuery, q } = useGalleryView(FILTERS);
   const shown = useMemo(() => (entries ? entriesFor(filter, entries).filter((e) => entryMatches(e, q)) : []), [entries, filter, q]);
   const starters = shown.filter((e) => e.starter);
   const shared = shown.filter((e) => e.gallery);
@@ -121,7 +119,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
           <label className="gallery-search">
             <span className="sr-only">{t('Search the gallery')}</span>
             <SearchIcon size={14} />
-            <input className="input" type="search" value={query} maxLength={500} placeholder={t('Search the gallery')} onChange={(event) => setQuery(event.target.value)} />
+            <input className="input" type="search" value={query} maxLength={SEARCH_MAX} placeholder={t('Search the gallery')} onChange={(event) => setQuery(event.target.value)} />
           </label>
         </div>
         <p className="sr-only" role="status" aria-live="polite">

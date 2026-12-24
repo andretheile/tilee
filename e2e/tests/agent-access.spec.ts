@@ -116,7 +116,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await expect(row).toHaveAttribute('data-availability', 'paused');
   await expect(row.getByTestId('agent-access')).toHaveText(/^Paused until (tomorrow at )?\d{1,2}:\d\d( [AP]M)?\. The chat and routines wait; refresh scripts keep running\.$/);
   await expect(row.getByRole('button', { name: 'Extend' })).toHaveCount(0);
-  await agents.getByRole('button', { name: 'Done' }).click();
+  await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The chat says so, offers Resume, and sends nothing meanwhile; the hub refuses too.
   expect(await apiCall(page, server, 'PUT', '/api/agents/active', { agent: 'claude' })).toBe(200);
@@ -193,7 +193,7 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   const run = await page.request.fetch(`/api/routines/${routine.id}/run`, { method: 'POST', headers: { origin: server.url } });
   expect(run.status()).toBe(409);
   expect((await run.json()).error.code).toBe('agent_unavailable');
-  await routines.getByRole('button', { name: 'Done' }).click();
+  await routines.getByRole('button', { name: 'Close', exact: true }).click();
   expect(runner.received.filter((t) => t.type === 'agent-run')).toEqual([]);
 
   // Resumed in the panel; then signed out at once.

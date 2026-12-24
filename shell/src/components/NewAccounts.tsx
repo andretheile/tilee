@@ -13,6 +13,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** "4 people have a board, 1 invitation is waiting, 3 places are left". */
 function placesText(places: Places): string {
@@ -66,6 +67,7 @@ function errorText(error: unknown): string {
 export function NewAccountsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const data = state.newAccounts;
   const [note, setNote] = useState('');
+  useUnsaved(note !== '');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [builderError, setBuilderError] = useState<string | null>(null);

@@ -26,6 +26,7 @@ import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { accountMark } from '../marks.ts';
 import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { SpinnerIcon } from './icons.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** The package's words in the page's language, else in English. */
 function words(text: SettingWords | undefined): string | null {
@@ -423,6 +424,8 @@ export function ProjectSettingsForm({ project, client, summary, place, handle }:
   useEffect(() => {
     void load();
   }, [load, key]);
+
+  useUnsaved(view !== null && view.settings.some((s) => edits[s.env] !== undefined && edits[s.env] !== s.value));
 
   if (!view) {
     return loadError ? (
