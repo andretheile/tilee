@@ -11,8 +11,8 @@ use crate::{fits, routines};
 /// The most that the entries of an archive take.
 const LARGEST: usize = 1024 * 1024;
 
-/// What was put into Today, the routines, and the rules of what must fit that the person watches. What tiles said for a day and what the
-/// checks found stays out: it is said and found again.
+/// What was put into Today, the routines, and the rules of what must fit that the person watches. What tiles said for a day
+/// and what the checks found stays out: it is said and found again.
 #[must_use]
 pub fn archive() -> Archive {
     Archive::new().with::<Entries>().with::<routines::Archived>().with::<fits::Archived>()

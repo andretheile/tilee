@@ -1,3 +1,4 @@
+apps/day.test.ts
 apps/endpoint.test.ts
 apps/known.test.ts
 apps/tokens.test.ts
@@ -9,6 +10,8 @@ boards/tile-collapse.test.ts
 chat/chat.test.ts
 chat/opencode.test.ts
 day/first.test.ts
+day/routine-sleep.test.ts
+day/routine-widgets.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
