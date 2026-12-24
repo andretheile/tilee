@@ -25,6 +25,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/servers` | What this server is to other ones: its key, the servers it knows, signed messages and the tiles shared between them ([Between servers](between-servers.md)) |
 | `crates/sqlite` | Opening the one database file of a part (`crates/events`, `crates/servers`) and bringing it up to date |
 | `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`), the chat (`ChatStore`, `hub/src/chat-store.ts`) and its small things, such as its routines (`AccountRecords`, `hub/src/account-records.ts`) |
+| `crates/workspaces` | The hub's side of the workspaces: the line to each, what is asked of it and what it answers, and whether it is there |
 | `crates/workspace` | What a workspace's container is made of: one program, `tilee-workspace`, called by many names, each of which does one thing as one of the workspace's users. It takes the place of `runner/exec` once all of it is there |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
