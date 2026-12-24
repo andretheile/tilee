@@ -74,7 +74,7 @@ impl Projects {
         let trigger = request.trigger(own)?;
         request.answer(own, Status::Applying, None)?;
         // The last thing that can refuse it: nothing is carried out of which no workspace was told.
-        if !self.workspaces.tell(own.id(), &trigger) {
+        if !self.workspaces.tell(own.id(), trigger) {
             let message = "Your workspace is not connected right now; try again in a minute.";
             return Err(Refusal::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "workspace_offline", message));
         }
