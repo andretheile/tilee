@@ -216,7 +216,7 @@ fi
 hub_flags=()
 if [[ "$encrypt" == 1 ]]; then hub_flags+=(--with-tokens); fi
 if [[ "$with_logins" == 1 ]]; then hub_flags+=(--with-logins); fi
-docker exec "$HUB_CONTAINER" node --max-old-space-size=2048 --disable-warning=ExperimentalWarning hub/dist/admin.js export-account "$handle" ${hub_flags[@]+"${hub_flags[@]}"} \
+docker exec "$HUB_CONTAINER" node --max-old-space-size=2048 hub/dist/admin.js export-account "$handle" ${hub_flags[@]+"${hub_flags[@]}"} \
   >"$stage/hub.json" 2>"$stage/hub.err" || die "the hub's rows of \"$handle\" could not be exported: $(grep -v '^{"summary"' "$stage/hub.err" | head -c 400 | terminal_safe)"
 grep '^{"summary"' "$stage/hub.err" | tail -n 1 >"$stage/summary.json"
 echo "  hub.json ($(human_bytes "$(wc -c <"$stage/hub.json")"))"
@@ -316,7 +316,7 @@ print(json.dumps({'handle': handle, 'accountCreatedAt': summary['accountCreatedA
 PY
 python3 -I "$here/archive-tool.py" pack-manifest --parts-dir "$stage" --manifest "$stage/manifest.in" --output "$stage/manifest.json" \
   || die "the manifest could not be written"
-docker exec -i "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js archive-mac <"$stage/manifest.json" >"$stage/manifest.mac" 2>"$stage/err" \
+docker exec -i "$HUB_CONTAINER" node hub/dist/admin.js archive-mac <"$stage/manifest.json" >"$stage/manifest.mac" 2>"$stage/err" \
   || die "the hub could not sign the archive: $(head -c 300 "$stage/err" | terminal_safe)"
 
 partial="$out_dir/.$(basename "$out_abs").partial-$$"

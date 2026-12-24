@@ -22,7 +22,7 @@ export async function picturesChanged(ctx: HubContext, owner: string, widget: st
   const revision = shownRevision(server.givenFiles, owner, widget, published.revision);
   const ref = refOf(server.db, owner, widget);
   for (const viewer of audienceOf(ctx, owner, widget)) ctx.bus.publish(viewer.user, { event: 'shared-widget', data: { ref, revision } });
-  const link = server.sharing.audience(owner, widget).public;
+  const link = server.sharing.audience(owner, widget).link;
   if (link) server.publicBus.publish(link.hash, { event: 'widget', data: { revision } });
   server.pageBus.publish(owner, { kind: 'widget', name: widget, revision });
 }

@@ -3,7 +3,7 @@
 // limits per invitation and account, tries counted only at live codes, and a log that tells nothing.
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { memoryDir, moment, removeTempDirs, waitFor } from './helpers.ts';
+import { createInvite, memoryDir, moment, removeTempDirs, waitFor } from './helpers.ts';
 import { HostileRelay, type HostileOptions } from './hostile-relay.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld, type MailWorldOptions } from './mail-world.ts';
 
@@ -98,7 +98,7 @@ describe('the arrival and the Date of one’s own mail', () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
         // The other places taken: 19 mails of other people, each a whole session.
         if (full) for (let i = 0; i < 19; i++) mail.queueNotice('password-changed', { lookup: `filler${trial}-${i}@example.org`, display: `filler${trial}-${i}@example.org` }, 'en', { handle: 'x' });
-        const invite = server().accounts.createInvite(null);
+        const invite = createInvite(server().accounts, null);
         expect((await w().browser().api('POST', '/api/codes', { purpose: 'signup', invite, address: own })).status).toBe(202);
         await waitFor(() => relay!.received.find((m) => m.to === own), 10_000);
         const received = relay!.received.find((m) => m.to === own)!;
@@ -126,7 +126,7 @@ describe('the arrival and the Date of one’s own mail', () => {
 describe('what an invitation link and an account can send', () => {
   it('an invitation sends at most 10 code mails a day, to at most 5 addresses; plus tags are one address', { timeout: 60_000 }, async () => {
     await setUp();
-    const invite = server().accounts.createInvite(null);
+    const invite = createInvite(server().accounts, null);
     let accepted = 0;
     const limits = new Set<string>();
     for (let hour = 0; hour < 2; hour++) {
@@ -152,7 +152,7 @@ describe('what an invitation link and an account can send', () => {
     expect(toVictim).toHaveLength(10);
     expect([...limits]).toEqual(['address']);
     // Five different addresses in its life: a sixth is refused, a known one still goes.
-    const fresh = server().accounts.createInvite(null);
+    const fresh = createInvite(server().accounts, null);
     for (let i = 0; i < 5; i++) expect((await w().browser().api('POST', '/api/codes', { purpose: 'signup', invite: fresh, address: `person${i}@example.com` })).status).toBe(202);
     const sixth = await w().browser().api('POST', '/api/codes', { purpose: 'signup', invite: fresh, address: 'person5@example.com' });
     expect(sixth.status).toBe(429);
@@ -184,7 +184,7 @@ describe('what an invitation link and an account can send', () => {
     await setUp();
     await w().person('kim', 'kim@example.org');
     for (const address of ['kim@example.org', 'nobody@example.org']) {
-      const invite = server().accounts.createInvite(null);
+      const invite = createInvite(server().accounts, null);
       const local = address.split('@')[0];
       const statuses: number[] = [];
       for (let i = 0; i < 6; i++) statuses.push((await w().browser().api('POST', '/api/codes', { purpose: 'signup', invite, address: `${local}+${i}@example.org` })).status);
@@ -193,13 +193,13 @@ describe('what an invitation link and an account can send', () => {
   });
 
   it('withdrawing an invitation ends its challenges', async () => {
-    await setUp({ config: { admins: ['root'] } });
-    w().addUser('root');
-    const made = await w().api('POST', '/api/admin/invitations', { as: 'root', body: {} });
+    await setUp({ config: { admins: ['ruth'] } });
+    w().addUser('ruth');
+    const made = await w().api('POST', '/api/admin/invitations', { as: 'ruth', body: {} });
     const invite = made.body.link.split('/').at(-1);
     const browser = w().browser();
     expect((await browser.api('POST', '/api/codes', { purpose: 'signup', invite, address: 'late@example.org' })).status).toBe(202);
-    expect((await w().api('DELETE', `/api/admin/invitations/${made.body.invitation.id}`, { as: 'root' })).status).toBe(200);
+    expect((await w().api('DELETE', `/api/admin/invitations/${made.body.invitation.id}`, { as: 'ruth' })).status).toBe(200);
     expect((await browser.api('GET', '/api/codes/current')).status).toBe(404);
     expect((await browser.api('POST', '/api/codes/current/resend')).status).toBe(404);
   });
@@ -229,7 +229,7 @@ describe('mail being down', () => {
       { hub: { mailTimes: { tries: [0, 0, 0] } } },
     );
     await w().person('kim', 'kim@example.org');
-    const invite = server().accounts.createInvite(null);
+    const invite = createInvite(server().accounts, null);
     expect((await w().browser().api('POST', '/api/codes', { purpose: 'signup', invite, address: 'x@blackhole.example.org' })).status).toBe(202);
     await w().settle();
     expect(w().log.filter((l) => l.startsWith('mail.refused code reply=rcpt 450 4.1.2'))).toHaveLength(3);
@@ -262,7 +262,7 @@ describe('the hour’s allowance', () => {
     expect(accepted).toBe(15);
     await w().settle();
     expect(w().relay.mails).toHaveLength(0);
-    const signup = await w().browser().api('POST', '/api/codes', { purpose: 'signup', invite: server().accounts.createInvite(null), address: 'new@example.org' });
+    const signup = await w().browser().api('POST', '/api/codes', { purpose: 'signup', invite: createInvite(server().accounts, null), address: 'new@example.org' });
     expect(signup.status).toBe(202);
   });
 });
@@ -300,7 +300,7 @@ describe('tries at codes', () => {
 describe('sending again checks the invitation and REGISTRATION', () => {
   it('a used invitation, and registration closed since', async () => {
     await setUp();
-    const invite = server().accounts.createInvite(null);
+    const invite = createInvite(server().accounts, null);
     const browser = w().browser();
     expect((await browser.api('POST', '/api/codes', { purpose: 'signup', invite, address: 'again@example.org' })).status).toBe(202);
     w().clock.advance(30_000);

@@ -97,7 +97,7 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
       '-v', `${path.join(ROOT, 'provisioner')}:/work/provisioner:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
       // As the provisioner mounts it: the image's own empty folder must not give the volume its owner.
       '--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision,volume-nocopy`,
-      '--entrypoint', 'node', PROVISIONER_IMAGE, '--disable-warning=ExperimentalWarning', '/work/provisioner/test/stand-in-hub-cli.ts',
+      '--entrypoint', 'node', PROVISIONER_IMAGE, '/work/provisioner/test/stand-in-hub-cli.ts',
     ]);
     const port = must(['port', HUB, '4499']).trim().split('\n')[0]!.split(':').pop();
     control = `http://127.0.0.1:${port}`;

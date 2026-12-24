@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import type { Audience, BoardResponse, HubEvent, ListsResponse, NoticesResponse, PeopleState, SharedResponse, SharesResponse } from '../src/shared/types.ts';
-import { boardFiles, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 
@@ -18,7 +18,7 @@ const server = () => hub.context.server!;
 
 function addUser(handle: string): void {
   const accounts = server().accounts;
-  const result = accounts.acceptInvite(accounts.createInvite(null), { handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`, password: 'not used here' });
+  const result = accounts.acceptInvite(createInvite(accounts, null), { handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`, password: 'not used here' });
   if (!result.ok) throw new Error(`could not create ${handle}`);
   cookies.set(handle, `board_session=${accounts.createSession(idFor(handle))}`);
   tokens.set(handle, accounts.createWorkspaceToken(idFor(handle)));

@@ -252,7 +252,7 @@ describe('a return to the hub that did not finish', () => {
     for (const [kind, board] of [['published', published], ['draft', draft]] as const) expect((await put(w, token, kind, board)).status).toBe(200);
     server(w).accounts.revokeWorkspaceToken(idFor('alice'));
     // The move is written; the process ends before boardCameToHub ran.
-    expect(server(w).accounts.moveWorkspace(idFor('alice'), 'hub')?.toHub).toEqual({ handedOver: true });
+    expect(server(w).accounts.moveWorkspace(idFor('alice'), 'hub')?.back).toBe('taken');
     expect(server(w).accounts.boardBack(idFor('alice'))).toBe('taken');
   }
 
@@ -288,7 +288,7 @@ describe('a return to the hub that did not finish', () => {
     snapshots.put = async () => {
       throw new Error('no space left on the device');
     };
-    await boardCameToHub(world.hub.context, idFor('alice'), { from: 'byo', to: 'hub', toHub: { handedOver: true } });
+    await boardCameToHub(world.hub.context, idFor('alice'), { from: 'byo', to: 'hub', back: 'taken' });
     expect(server(world).accounts.boardBack(idFor('alice'))).toBe('taken');
     snapshots.put = put;
     world.session('alice');
@@ -305,7 +305,7 @@ describe('a return to the hub that did not finish', () => {
     // The workspace's draft that named the hand-over; then the token goes before it was taken.
     expect((await put(world, token, 'draft', { ...handed.files, 'widgets/wip/index.html': '<p>wip</p>', 'widgets/wip/widget.json': '{"version":1,"title":"WIP"}' }, handed.id)).status).toBe(200);
     server(world).accounts.revokeWorkspaceToken(idFor('alice'));
-    expect(server(world).accounts.moveWorkspace(idFor('alice'), 'hub')?.toHub).toEqual({ handedOver: false });
+    expect(server(world).accounts.moveWorkspace(idFor('alice'), 'hub')?.back).toBe('waited');
     expect(server(world).accounts.boardBack(idFor('alice'))).toBe('waited');
     const dataDir = world.dataDir;
     await world.close();

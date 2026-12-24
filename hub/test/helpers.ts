@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AccountStore } from '../src/accounts.ts';
 import { LOCAL_USER, type HubConfig } from '../src/config.ts';
 import type { CheckedUpload } from '../src/snapshots.ts';
 
@@ -55,6 +56,13 @@ export async function removeTempDirs(): Promise<void> {
 export async function writeJson(dir: string, rel: string, value: unknown): Promise<void> {
   await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
   await fs.writeFile(path.join(dir, rel), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+}
+
+/** An invitation's code, made as the admin CLI does, with places for everyone. */
+export function createInvite(accounts: AccountStore, handle: string | null): string {
+  const made = accounts.createInvitation({ handle, note: null, madeBy: null, total: 1_000_000, registration: 'invite' });
+  if (!made.ok) throw new Error(`no invitation for "${handle}": ${made.reason}`);
+  return made.code;
 }
 
 /** Whether a server can listen on `port` of this machine right now. */

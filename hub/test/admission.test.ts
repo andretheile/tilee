@@ -5,9 +5,11 @@
 // hears of a change to a tile, which is asked of that check.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openHubDb } from '../src/accounts.ts';
 import { audienceViewers } from '../src/shares.ts';
 import { ANONYMOUS, asUser, SharingStore, type Visitor } from '../src/sharing.ts';
 import type { ShareAccess } from '../src/shared/types.ts';
+import type { Database } from '../src/sqlite-db.ts';
 import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { askedOnPurpose } from './numbers-only.ts';
 import { createWorld, type World } from './world.ts';
@@ -26,6 +28,9 @@ const TILES = ['todo', 'notes'];
 
 let world: World;
 let sharing: SharingStore;
+/** The same database, as a server that has no pages reads it (PAGES). */
+let pageless: SharingStore;
+let opened: Database[];
 let pagesOn: boolean;
 const server = () => world.hub.context.server!;
 
@@ -54,36 +59,36 @@ function expected(visitor: Visitor, owner: string, shared: Shared, ownerPage: bo
 
 /** Asks both forms of everybody, and compares them with each other and with the test's own rule. */
 function check(owner: string, tile: string, shared: Shared, ownerPage: boolean, where: string): void {
-  const among = sharing.admittedAmong(owner, tile, ASKED);
+  const asked = pagesOn ? sharing : pageless;
+  const among = asked.admittedAmong(owner, tile, ASKED);
   for (const id of ASKED) {
-    const one = sharing.admission(asUser(id), owner, tile);
+    const one = asked.admission(asUser(id), owner, tile);
     expect(one, `${where}: "${id}" and @${owner}/${tile}`).toEqual(expected(asUser(id), owner, shared, ownerPage));
     expect(among.get(id) ?? null, `${where}: "${id}" among many and @${owner}/${tile}`).toEqual(one);
   }
   // Nobody comes back who was not asked about, and nobody twice.
   expect([...among.keys()].every((id) => ASKED.includes(id))).toBe(true);
   // Whoever is admitted together is admitted alone as well.
-  for (const id of ASKED) expect([...sharing.admittedAmong(owner, tile, [id])], where).toEqual(among.has(id) ? [[id, among.get(id)]] : []);
+  for (const id of ASKED) expect([...asked.admittedAmong(owner, tile, [id])], where).toEqual(among.has(id) ? [[id, among.get(id)]] : []);
   const ids = shared.lists.map((list) => list.id);
   for (const visitor of [ANONYMOUS, ...[[], ids, ids.slice(0, 1), ['AAAAAAAAAAAAAAAA']].map((lists): Visitor => ({ kind: 'stand-in', lists }))]) {
-    expect(sharing.admission(visitor, owner, tile), `${where}: ${JSON.stringify(visitor)} and @${owner}/${tile}`).toEqual(expected(visitor, owner, shared, ownerPage));
+    expect(asked.admission(visitor, owner, tile), `${where}: ${JSON.stringify(visitor)} and @${owner}/${tile}`).toEqual(expected(visitor, owner, shared, ownerPage));
   }
 }
 
 const nothing = (): Shared => ({ persons: new Map(), lists: [], everyone: null, page: false });
 
-/** Makes the hub's shares of a tile what `shared` says, from whatever they were. A place on the page is given and taken with PAGES on only. */
+/** Makes the hub's shares of a tile what `shared` says, from whatever they were. */
 function share(owner: string, tile: string, shared: Shared): void {
-  pagesOn = true;
   for (const { id } of sharing.audience(owner, tile).persons) sharing.stopPerson(owner, tile, id);
-  for (const [id, access] of shared.persons) expect(sharing.sharePerson(owner, tile, id, access)).toBe('ok');
-  expect(sharing.setAudience(owner, tile, shared.lists.map(({ id, access }) => ({ id, access })), shared.everyone ?? false, shared.page)).toEqual({ ok: true });
+  for (const [id, access] of shared.persons) expect(sharing.sharePerson(owner, tile, id, access)).toBe('done');
+  expect(sharing.setAudience(owner, tile, shared.lists.map(({ id, access }) => ({ id, access })), shared.everyone, shared.page)).toBe('done');
 }
 
 function newList(owner: string, name: string, ...members: string[]): { id: string; members: Set<string> } {
   const made = sharing.createList(owner, name);
   if (!made.ok) throw new Error(`no list "${name}"`);
-  for (const member of members) expect(sharing.addMember(owner, made.list.id, member)).toBe('added');
+  for (const member of members) expect(sharing.addMember(owner, made.list.id, member)).toBe('done');
   return { id: made.list.id, members: new Set(members) };
 }
 
@@ -97,10 +102,11 @@ beforeEach(async () => {
   db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, 'me', 'Me', 'none', '2026-01-01T00:00:00.000Z')").run(me);
   accounts.setSuspended(suspended, true);
   expect(accounts.beginDeletion(leaving, { by: 'person', pageAccounts: 'all' }).ok).toBe(true);
-  pagesOn = true;
-  sharing = new SharingStore(db, Date.now, () => pagesOn);
+  opened = [true, false].map((pages) => openHubDb(world.dataDir, { pages }));
+  [sharing, pageless] = opened.map((db) => new SharingStore(db)) as [SharingStore, SharingStore];
 });
 afterEach(async () => {
+  for (const db of opened) db.close();
   await world.close();
 });
 afterAll(removeTempDirs);
@@ -156,7 +162,7 @@ describe('the access check, for one and for many', () => {
       if (list.members.has(member)) {
         sharing.removeMember(owner, list.id, member);
         list.members.delete(member);
-      } else if (sharing.addMember(owner, list.id, member) === 'added') list.members.add(member);
+      } else if (sharing.addMember(owner, list.id, member) === 'done') list.members.add(member);
       const tile = oneOf(TILES);
       const shared: Shared = {
         persons: new Map(some(others, oneOf([0, 0.3])).map((id) => [id, access()])),
@@ -188,7 +194,7 @@ describe('who hears of a change', () => {
     const ctx = world.hub.context;
     const { sharing: hubs } = server();
     const family = newList(olga, 'Family', ann, ben);
-    hubs.setAudience(olga, 'todo', [{ id: family.id, access: 'view' }], false);
+    hubs.setAudience(olga, 'todo', [{ id: family.id, access: 'view' }], null);
     hubs.sharePerson(olga, 'notes', ann, 'edit');
     hubs.setAudience(olga, 'notes', [], 'view');
     // Shared with everyone, a tile is heard of by those who have the board open and those it is shared with by name.

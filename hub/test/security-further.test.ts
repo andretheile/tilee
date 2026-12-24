@@ -22,7 +22,7 @@ import { Sealer } from '../src/secrets.ts';
 import { compactLayout } from '../src/shares.ts';
 import { closeGaps, type PinnedEntry, type PinnedTile, type PostMessageResponse, type Problem } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
-import { boardFiles, freePort, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { fakeEncrypted, runnerKey } from './runner-key.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -42,7 +42,7 @@ async function listening(options: HubOptions = {}): Promise<{ hub: Hub; base: st
 
 function person(hub: Hub, id: string): { cookie: string; session: string; token: string } {
   const accounts = hub.context.server!.accounts;
-  accounts.acceptInvite(accounts.createInvite(null), { handle: id, name: `${id[0]!.toUpperCase()}${id.slice(1)}`, password: 'not used here' });
+  accounts.acceptInvite(createInvite(accounts, null), { handle: id, name: `${id[0]!.toUpperCase()}${id.slice(1)}`, password: 'not used here' });
   const session = accounts.createSession(idFor(id));
   return { cookie: `board_session=${session}`, session, token: accounts.createWorkspaceToken(idFor(id)) };
 }

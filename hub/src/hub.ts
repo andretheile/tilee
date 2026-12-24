@@ -5,17 +5,17 @@
 import { ChannelHub } from './channels.ts';
 import { Devices } from './devices.ts';
 import { DeviceWaits } from './device-waits.ts';
+import type { Database } from './sqlite-db.ts';
 import { loadOrCreateVapidKey, WebPush, type PushNet } from './web-push.ts';
 import { PUBLIC_ONLY, systemLookup } from './net-guard.ts';
 import type { TelegramTimes } from './telegram.ts';
 import http from 'node:http';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
 import { AccountFiles } from './account-files.ts';
 import { AccountRecords } from './account-records.ts';
-import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accounts.ts';
+import { AccountStore, openHubDb } from './accounts.ts';
 import { idOf, withHandles } from './account-ids.ts';
 import { registerAccountCheck } from './account-stands.ts';
 import { AccountDeletions, type DeletionStep, type DeletionTimes } from './deletions.ts';
@@ -300,10 +300,9 @@ const OAUTH_SWEEP_MS = 10 * 60_000;
 const FILES_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
-function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, options: HubOptions, files: AccountFiles, store: DataStore, workers: HubWorkers): ServerParts {
+function createServerParts(config: HubConfig, db: Database, bus: EventBus, options: HubOptions, files: AccountFiles, store: DataStore, workers: HubWorkers): ServerParts {
   const secret = loadOrCreateSecret(config.dataDir);
-  // A retired handle is taken, for every way an account is made.
-  const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret), options.newAccountId);
+  const accounts = new AccountStore(db, Date.now, options.newAccountId);
   accounts.prune();
   const log = options.log ?? ((line: string) => console.error(line));
   // Only persons are administrators. Said once, at start.
@@ -626,13 +625,13 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     pictures: new PictureLane({ program: config.pictureProgram, log: options.log ?? ((line) => console.error(line)) }),
     signer: new UrlSigner(secret),
     // Whether pages exist is read on every check, so that "off" means off everywhere.
-    sharing: new SharingStore(db, Date.now, () => config.pages, (owner, change) => events?.shareChanged(owner, change)),
+    sharing: new SharingStore(db, Date.now, (owner, change) => events?.shareChanged(owner, change)),
     // A yes that ends leaves no name on the tile's data.
     people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => unasked('data.forget-writers', store.forgetWriters(owner, widget, persons)) }),
     sealer: new Sealer(secret),
     publicBus: new EventBus<PublicEvent>(),
     publicClients: new OpenCounts(),
-    pages: new PageStore(db, Date.now, () => config.pages),
+    pages: new PageStore(db),
     pageBus: new EventBus<PageSignal>(),
     pageClients: new OpenCounts(),
     maxPageAccounts: config.maxPageAccounts,
@@ -1057,7 +1056,7 @@ interface ViteLike {
 }
 
 export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
-  const db = config.mode === 'server' ? openHubDb(config.dataDir) : null;
+  const db = config.mode === 'server' ? openHubDb(config.dataDir, { pages: config.pages }) : null;
   // Inside the hub a line names an account by its id; whoever reads the log knows it by its handle.
   const write = given.log ?? ((line: string) => console.error(line));
   const options: HubOptions = { ...given, log: db ? (line) => write(withHandles(db, line)) : write };
@@ -1126,7 +1125,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
           // Nothing is fetched for an account suspended or being deleted.
           paused: (user: string) => server.accounts.suspended(user),
           // What only such accounts name is neither served nor kept.
-          active: notSuspended,
+          active: (alias: string) => `EXISTS (SELECT 1 FROM standing s WHERE s.id = ${alias}.id)`,
           // A suspension, or a mark of deletion, made by any
           // process, starts a collector's round, which drops what only such accounts name.
           suspensions: () => {
@@ -1451,7 +1450,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
 
     async close() {
       metricsServer = null;
-      context.server?.deletions.close();
+      const deletionsClosed = context.server?.deletions.close();
       context.server?.others?.close();
       const channelsClosed = context.server?.channels.close();
       telegramRun?.abort();
@@ -1513,6 +1512,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
         ),
       );
       servers.length = 0;
+      await deletionsClosed;
       await context.server?.events?.close();
       await load.close();
       await workers.close();

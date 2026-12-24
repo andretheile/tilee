@@ -25,7 +25,7 @@ import type {
   WorkspaceSharesResponse,
 } from '../src/shared/types.ts';
 import { entryKey } from '../src/shared/types.ts';
-import { boardFiles, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const WIDGETS = 'http://localhost:4401';
@@ -41,7 +41,7 @@ const server = () => hub.context.server!;
 /** A user without the cost of scrypt; signed in with a session of their own. */
 function addUser(handle: string, name = `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`): void {
   const accounts = server().accounts;
-  const result = accounts.acceptInvite(accounts.createInvite(null), { handle, name, password: 'not used in these tests' });
+  const result = accounts.acceptInvite(createInvite(accounts, null), { handle, name, password: 'not used in these tests' });
   if (!result.ok) throw new Error(`could not create ${handle}`);
   cookies.set(handle, `board_session=${accounts.createSession(idFor(handle))}`);
 }

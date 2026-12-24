@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { native, type EventFields, type EventPage, type Events, type SharedWith } from './native.ts';
 import { repeat, type Repeated } from './repeat.ts';
-import type { Sentence } from './said.ts';
+import type { SharingCode } from './sharing.ts';
 
 const EVENTS_FILE = 'events.sqlite';
 /** What waits in memory is written down this often. */
@@ -20,7 +20,7 @@ const COUNT_FOR_MS = 60_000;
 const LAST = /^\d{1,18}$/;
 
 /** What a change in a tile's record of shares means for who has it; nothing for a change of what they may do with it. */
-const SHARES: Readonly<Record<string, readonly ['tile.shared' | 'tile.unshared', SharedWith | 'all']>> = {
+const SHARES: Readonly<Partial<Record<SharingCode, readonly ['tile.shared' | 'tile.unshared', SharedWith | 'all']>>> = {
   'share.person_shared': ['tile.shared', 'person'],
   'share.person_shared_edit': ['tile.shared', 'person'],
   'share.person_stopped': ['tile.unshared', 'person'],
@@ -73,8 +73,8 @@ export class EventsOut {
   }
 
   /** A line of an account's record of shares. */
-  shareChanged(account: string, change: Sentence): void {
-    const share = SHARES[change.said?.code ?? ''];
+  shareChanged(account: string, change: SharingCode): void {
+    const share = SHARES[change];
     if (!share) return;
     const [kind, shared] = share;
     if (kind === 'tile.unshared') this.tell(kind, { account, with: shared });

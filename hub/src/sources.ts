@@ -8,7 +8,6 @@
 // nothing about a stored hash can be timed. A source whose last day is over, or that was ended (its
 // row is gone), answers exactly as a token that never existed: `byToken` gives null for all three.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import { toldOf } from './account-ids.ts';
 import type { AccountStore } from './accounts.ts';
@@ -22,6 +21,7 @@ import {
   type PublishSource,
   type SourcePublish,
 } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 
 const SOURCE_TOKEN_PREFIX = 'bs_';
 const HOUR_MS = 60 * 60_000;
@@ -99,11 +99,11 @@ type MakeOutcome = { ok: true; source: PublishSource; token: string } | { ok: fa
 export type CountedKind = 'widget' | 'site';
 
 export class SourceStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #accounts: AccountStore;
   readonly #now: () => number;
 
-  constructor(db: DatabaseSync, accounts: AccountStore, now: () => number = Date.now) {
+  constructor(db: Database, accounts: AccountStore, now: () => number = Date.now) {
     this.#db = db;
     this.#accounts = accounts;
     this.#now = now;

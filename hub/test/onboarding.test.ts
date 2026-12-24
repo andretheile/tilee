@@ -23,9 +23,9 @@ let world: World;
 const PASSWORD = 'correct horse battery staple';
 
 beforeEach(async () => {
-  world = await createWorld({ routineTickMs: 0, triggerTimeoutMs: 400, config: { admins: ['root'], maxWorkspaces: 8 } });
+  world = await createWorld({ routineTickMs: 0, triggerTimeoutMs: 400, config: { admins: ['ruth'], maxWorkspaces: 8 } });
   // An administrator and an account without an onboarding record.
-  for (const handle of ['root', 'olds']) world.addUser(handle);
+  for (const handle of ['ruth', 'olds']) world.addUser(handle);
 });
 afterEach(() => world.close());
 afterAll(removeTempDirs);
@@ -34,7 +34,7 @@ const server = () => world.hub.context.server!;
 
 /** A new account, made by an invitation from the page; its cookie. */
 async function invited(handle: string, name = 'Pia Example'): Promise<string> {
-  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'root', body: { note: name } });
+  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'ruth', body: { note: name } });
   expect(made.status).toBe(201);
   const res = await world.request('POST', `/api/invites/${made.body.link.split('/').at(-1)}/accept`, { body: { handle, name, password: PASSWORD } });
   expect(res.status).toBe(201);
@@ -162,7 +162,7 @@ describe('the workspace', () => {
   it('is none until the account’s runner connects, then ready; the account and the administrators hear it', async () => {
     const pia = await invited('pia');
     const events = await stream(pia);
-    const admin = await world.shell('root');
+    const admin = await world.shell('ruth');
     const runner = await world.runner('pia');
     const event = await events.waitFor((e) => e.event === 'onboarding');
     expect(event.data).toEqual({ state: 'agent', agent: null, skipped: false, first: true, workspace: READY });
@@ -188,7 +188,7 @@ describe('the workspace', () => {
       setup: (user) => (user === idFor('olds') ? failed : null),
     });
     expect(hub.workspace(idFor('olds'))).toEqual(failed);
-    expect(hub.workspace(idFor('root'))).toEqual(READY);
+    expect(hub.workspace(idFor('ruth'))).toEqual(READY);
   });
 });
 

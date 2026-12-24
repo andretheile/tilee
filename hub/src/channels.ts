@@ -43,13 +43,12 @@
 //   compare-and-set in the same transaction that takes the update, so no update is taken twice.
 
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { handleOf } from './account-ids.ts';
 import type { Records } from './account-records.ts';
 import type { AccountStore } from './accounts.ts';
 import { askPress, pressSaid, type AskMessage, type AskPress } from './ask-telegram.ts';
 import type { EndedRun } from './chat.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { removedTopicName, TILE_CHAT, type TileChatRecord } from './tile-chats.ts';
 import { CHAT_TEXT_MAX } from './chat.ts';
 import { submitMessage } from './chat-api.ts';
@@ -372,7 +371,7 @@ function fileOf(message: Record<string, unknown>, maxBytes: number): InFile | nu
 }
 
 interface ChannelHubOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   /** The hub's secret: the keys of the codes' hashes and of the chats' limits come from it. */
   secret: Buffer;
@@ -392,7 +391,7 @@ interface ChannelHubOptions {
 }
 
 export class ChannelHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: ChannelHubOptions;
   readonly #now: () => number;
   readonly #times: TelegramTimes;

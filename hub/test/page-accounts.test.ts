@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { hashPassword } from '../src/secrets.ts';
-import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
+import { boardFiles, createInvite, idFor, removeTempDirs } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 let world: World;
@@ -102,10 +102,10 @@ describe('a page account can never be signed in to', () => {
     expect(() => server.accounts.createSession(idFor('projectx'))).toThrow();
     expect(() => server.accounts.createPasswordReset(idFor('projectx'))).toThrow();
     // An invite cannot take its handle.
-    const code = server.accounts.createInvite(null);
+    const code = createInvite(server.accounts, null);
     const accept = await world.api('POST', `/api/invites/${code}/accept`, { body: { handle: 'projectx', name: 'Me', password: 'long enough password' } });
     expect(accept.body.error.code).toBe('handle_taken');
-    expect(() => server.accounts.createInvite('projectx')).toThrow();
+    expect(() => createInvite(server.accounts, 'projectx')).toThrow();
     // A session row for it, if one appeared, counts for nothing.
     server.db.prepare(`INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('x', '${idFor('projectx')}', '2026-11-25T00:00:00Z', '2026-11-25T00:00:00Z')`).run();
     expect(server.accounts.session('x')).toBeNull();

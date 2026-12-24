@@ -713,7 +713,7 @@ function main() {
     // A hub of the tests answers with its real admin CLI, on its own data.
     if (s.hubAdmin && !['provisioner-token'].includes(command)) {
       unlock();
-      const r = require('node:child_process').spawnSync(s.hubAdmin.node, ['--disable-warning=ExperimentalWarning', s.hubAdmin.script, command, ...commandArgs], {
+      const r = require('node:child_process').spawnSync(s.hubAdmin.node, [s.hubAdmin.script, command, ...commandArgs], {
         encoding: 'utf8',
         env: { PATH: process.env.PATH, ...s.hubAdmin.env },
         timeout: 30_000,

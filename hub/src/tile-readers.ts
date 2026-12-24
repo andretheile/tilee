@@ -2,11 +2,11 @@
 // (line-tells.ts), kept both ways: every write to any tile asks for its readers, who are few or none,
 // however many people there are. A tile is `owner/widget`, its owner by their id.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { tileIn } from './account-ids.ts';
+import type { Database } from './sqlite-db.ts';
 
 /** The tile that `user` calls `widget`: one of their own, or `@owner/name`. */
-export function tilePlace(db: DatabaseSync, user: string, widget: string): string {
+export function tilePlace(db: Database, user: string, widget: string): string {
   const ref = tileIn(db, widget);
   return ref ? `${ref.owner}/${ref.name}` : `${user}/${widget}`;
 }

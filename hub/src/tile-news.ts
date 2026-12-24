@@ -16,7 +16,6 @@
 // writerOf): whoever the tile may not name is "Someone", and so is everyone to a person who sees the tile
 // through its owner's page alone.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { tileIn } from './account-ids.ts';
@@ -25,7 +24,7 @@ import type { ChangeSince } from './store.ts';
 import { writerOf } from './people.ts';
 import { asUser, namesTold } from './sharing.ts';
 import { type TileNews, type WidgetInfo } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /** At most this many people are named; whoever else changed something is "and others". */
 const NAMES_MAX = 2;
@@ -41,13 +40,13 @@ interface LookRow {
 }
 
 interface TileNewsOptions {
-  db: DatabaseSync;
+  db: Database;
   context: HubContext;
   now?: () => number;
 }
 
 export class TileNewsHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #ctx: HubContext;
   readonly #now: () => number;
 
@@ -160,15 +159,15 @@ export class TileNewsHub {
     const editable = sharing.editedByOthers(owner);
     transaction(this.#db, () => {
       const rows = this.#db.prepare('SELECT person_id, widget FROM tile_looks WHERE owner_id = ?').all(owner) as { person_id: string; widget: string }[];
-      const viewers = new Map<string, { users: ReadonlySet<string>; all: boolean }>();
+      const viewers = new Map<string, { accounts: ReadonlySet<string>; everyone: boolean }>();
       const drop = this.#db.prepare('DELETE FROM tile_looks WHERE person_id = ? AND owner_id = ? AND widget = ?');
       for (const { person_id: person, widget } of rows) {
         let who = viewers.get(widget);
         if (!who) {
-          const { users, instance } = sharing.viewers(owner, widget);
-          viewers.set(widget, (who = { users: new Set(users), all: instance }));
+          const { accounts, everyone } = sharing.viewers(owner, widget);
+          viewers.set(widget, (who = { accounts: new Set(accounts), everyone }));
         }
-        if (person === owner ? !editable.has(widget) : !who.all && !who.users.has(person)) drop.run(person, owner, widget);
+        if (person === owner ? !editable.has(widget) : !who.everyone && !who.accounts.has(person)) drop.run(person, owner, widget);
       }
       const begin = this.#db.prepare('INSERT OR IGNORE INTO tile_looks (person_id, owner_id, widget, looked_at) VALUES (?, ?, ?, ?)');
       const at = this.#iso();

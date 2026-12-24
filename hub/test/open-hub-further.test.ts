@@ -5,14 +5,14 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
 import { refreshStatus } from '../src/refresh-status.ts';
 import { secretNames } from '../src/secret-reports.ts';
-import { boardFiles, idFor, readEvents, tempDir } from './helpers.ts';
+import { Database } from '../src/sqlite-db.ts';
+import { boardFiles, createInvite, idFor, readEvents, tempDir } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { BASE } from './world.ts';
 
@@ -75,7 +75,7 @@ describe('the workspace token paths are a person’s own', () => {
       expect(res.status, `${method} ${url}`).toBe(403);
       expect(res.body.error.code).toBe('acting_for_another');
     }
-    expect(server.accounts.workspaceTokenInfo(idFor('bobpage')).hasToken).toBe(false);
+    expect(server.accounts.workspaceToken(idFor('bobpage'))).toBeNull();
     expect(server.accounts.places(8)).toEqual(before);
   });
 
@@ -119,7 +119,7 @@ describe('invitations on a byo server, and the administrator’s token', () => {
   it('with WORKSPACE_MODE=byo an invitation makes a board on the hub, which uses no place and may connect a workspace of its own', async () => {
     world = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'byo', maxWorkspaces: 2 } });
     const server = world.hub.context.server!;
-    const invitation = server.accounts.createInvite(null);
+    const invitation = createInvite(server.accounts, null);
     const zoe = world.browser();
     expect((await zoe.api('POST', '/api/codes', { purpose: 'signup', invite: invitation, address: 'zoe@example.org' })).status).toBe(202);
     const code = codeIn((await world.mailsTo('zoe@example.org')).at(-1));
@@ -135,7 +135,7 @@ describe('invitations on a byo server, and the administrator’s token', () => {
   it('not set, WORKSPACE_MODE is provisioned, with or without a provisioner: an invitation makes a managed account', async () => {
     world = await createMailWorld({ config: { registration: 'invite' } });
     const server = world.hub.context.server!;
-    const invitation = server.accounts.createInvite(null);
+    const invitation = createInvite(server.accounts, null);
     const ann = world.browser();
     expect((await ann.api('POST', '/api/codes', { purpose: 'signup', invite: invitation, address: 'ann@example.org' })).status).toBe(202);
     const code = codeIn((await world.mailsTo('ann@example.org')).at(-1));
@@ -157,7 +157,7 @@ describe('invitations on a byo server, and the administrator’s token', () => {
     expect(err.join('\n')).toContain('it is managed now');
     const server = world.hub.context.server!;
     expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('provisioned');
-    expect(server.accounts.workspaceTokenInfo(idFor('alice'))).toMatchObject({ hasToken: true, own: false });
+    expect(server.accounts.workspaceToken(idFor('alice'))).toMatchObject({ own: false });
     expect((await world.request('GET', '/api/check', { headers: bearer(own) })).status).toBe(401);
     expect((await world.request('GET', '/api/check', { headers: bearer(out[0]!) })).status).toBe(200);
     // Managed now, the account makes no token of its own.
@@ -226,7 +226,7 @@ describe('a stolen session alone makes no token, a new password ends one, and th
     const minted = await thief.api('POST', '/api/me/workspace/token', {});
     expect(minted.status).toBe(400);
     expect(minted.body.error.code).toBe('password_required');
-    expect(world.hub.context.server!.accounts.workspaceTokenInfo(idFor('alice')).hasToken).toBe(false);
+    expect(world.hub.context.server!.accounts.workspaceToken(idFor('alice'))).toBeNull();
   });
 
   it('a new password set with a code ends the person’s own token, and the board is on the hub again', async () => {
@@ -312,7 +312,7 @@ describe('open sign-up sends no mail to strangers at will', () => {
     world.clock.advance(60 * 60_000 + 1000);
     expect((await new Browser(world, '203.0.113.32').api('POST', '/api/codes', { purpose: 'signup', address: 'w@victims.example' })).status).toBe(429);
     expect(world.log.filter((l) => l.startsWith('codes.signups-full'))).toHaveLength(2);
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
     const rows = db.prepare('SELECT client, address FROM open_signups').all() as { client: string; address: string }[];
     db.close();
     expect(rows).toHaveLength(8);
@@ -331,7 +331,7 @@ describe('open sign-up sends no mail to strangers at will', () => {
     expect(fourth.body.error.code).toBe('mail_unavailable');
     await world.person('erin', 'erin@example.org');
     expect((await world.browser().api('POST', '/api/codes', { purpose: 'reset', address: 'erin@example.org' })).status).toBe(202);
-    const invite = world.hub.context.server!.accounts.createInvite(null);
+    const invite = createInvite(world.hub.context.server!.accounts, null);
     expect((await world.browser().api('POST', '/api/codes', { purpose: 'signup', invite, address: 'friend@example.org' })).status).toBe(202);
   });
 
@@ -346,7 +346,7 @@ describe('open sign-up sends no mail to strangers at will', () => {
     expect(mail.available('told')).toBe(false);
     for (let i = 0; i < 15; i++) mail.count('reset');
     expect(mail.available('reset')).toBe(false);
-    const invite = world.hub.context.server!.accounts.createInvite(null);
+    const invite = createInvite(world.hub.context.server!.accounts, null);
     expect((await world.browser().api('POST', '/api/codes', { purpose: 'signup', invite, address: 'friend@example.org' })).status).toBe(202);
   });
 });
@@ -393,7 +393,7 @@ describe('REGISTRATION=open starts only with what it needs, and never gives a st
     world = await createMailWorld({ config: { registration: 'open', workspaceMode: 'provisioned', provisionerSocket: path.join(sockDir, 'hub.sock') } });
     const stranger = await openSignUp(world, 'stranger@example.org', 'stranger');
     expect((await stranger.api('GET', '/api/me')).body.workspaceMode).toBe('hub');
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
     expect(db.prepare("SELECT COUNT(*) AS n FROM workspace_jobs WHERE handle = 'stranger'").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -551,7 +551,7 @@ describe('a runner path’s limit: what the channels send by mail', () => {
 describe('handles', () => {
   it('an open sign-up cannot take the handle of an open invitation; the invited person can', async () => {
     world = await createMailWorld({ config: { registration: 'open', workspaceMode: 'byo' } });
-    const invitation = world.hub.context.server!.accounts.createInvite('zoe');
+    const invitation = createInvite(world.hub.context.server!.accounts, 'zoe');
     const squatter = world.browser();
     expect((await squatter.api('POST', '/api/codes', { purpose: 'signup', address: 'squatter@example.org' })).status).toBe(202);
     const code = codeIn((await world.mailsTo('squatter@example.org')).at(-1));
@@ -657,7 +657,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     // The runner did not connect: the create was tried again for the managed account, and the request,
     // whose time is over, took that waiting create back. Nothing waits now, and the account is on the hub.
     const open = (handle: string) => {
-      const db = new DatabaseSync(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
+      const db = new Database(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
       try {
         return db.prepare("SELECT state, code FROM workspace_jobs WHERE handle = ? AND state NOT IN ('done', 'failed')").all(handle);
       } finally {
@@ -675,7 +675,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     expect(bobs.handle).toBe('bob');
     server.provisioning!.report('main', bobs.id, { kind: 'step', step: 'accepted', token: createHash('sha256').update(bobs.token).digest('hex').slice(0, 16) });
     server.provisioning!.report('main', bobs.id, { kind: 'done', ok: true, code: null, message: '', image: 'board-workspace:1' });
-    server.accounts.setWorkspaceMode(idFor('bob'), 'hub');
+    server.accounts.moveWorkspace(idFor('bob'), 'hub');
     world!.clock.advance(4 * 60_000);
     server.provisioning!.tick();
     expect(open('bob')).toEqual([]);
@@ -693,7 +693,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     world!.clock.advance(24 * 60 * 60_000 + 1000);
     server.provisioning!.tick();
     expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
-    const db = new DatabaseSync(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
     expect(db.prepare("SELECT state, code FROM workspace_jobs WHERE handle = 'alice'").get()).toEqual({ state: 'failed', code: 'expired' });
     db.close();
     expect(server.accounts.places(1).left).toBe(1);

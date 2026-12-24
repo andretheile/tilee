@@ -74,7 +74,7 @@ test.beforeAll(async ({ browser }) => {
   server = hubInContainer(HUB, at, {
     output: () => logs(HUB),
     skipFirstVisit: (handle: string) => {
-      must(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', '-e',
+      must(['exec', HUB, 'node', '-e',
         "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/hub.sqlite'); try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(process.argv[1]); } finally { db.close(); }",
         handle]);
     },
@@ -185,7 +185,7 @@ test('a workspace with a database, a file, a repository with history and a signe
   // of them holds (gc-snapshots looks at every view and removes nothing a board uses).
   await until('the imported workspace\'s published view', () => {
     const head = as(B, 'work', ['git', '-C', '/workspace', 'rev-parse', 'HEAD']).stdout.trim();
-    const r = docker(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', '-e',
+    const r = docker(['exec', HUB, 'node', '-e',
       "const { DatabaseSync } = require('node:sqlite'); const { id } = new DatabaseSync('/data/hub.sqlite', { readOnly: true }).prepare('SELECT id FROM users WHERE handle = ?').get(process.argv[1]); process.stdout.write(require('node:fs').readFileSync(`/data/users/${id}/snapshots/published/.snapshot.json`))",
       to]);
     return r.code === 0 && head !== '' && (JSON.parse(r.stdout) as { commit: string | null }).commit === head;

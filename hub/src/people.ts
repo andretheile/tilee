@@ -24,11 +24,9 @@
 // IMMEDIATE transaction.
 
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { refOf } from './account-ids.ts';
 import type { HubContext } from './context.ts';
-import { say, type Sentence } from './said.ts';
 import { ideaBy } from './library.ts';
 import { sharedByName } from './sharing.ts';
 import {
@@ -47,7 +45,7 @@ import {
   type WidgetManifest,
   WIDGET_NAME_PATTERN,
 } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 interface SwitchRecord {
   /** Whose page it was switched on for. */
@@ -95,11 +93,11 @@ interface PeopleStoreOptions {
 }
 
 export class PeopleStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   readonly #yesEnded: (owner: string, widget: string, persons: readonly string[]) => void;
 
-  constructor(db: DatabaseSync, options: PeopleStoreOptions = {}) {
+  constructor(db: Database, options: PeopleStoreOptions = {}) {
     this.#db = db;
     this.#now = options.now ?? Date.now;
     this.#yesEnded = options.yesEnded ?? (() => {});
@@ -421,7 +419,7 @@ export function tilePeople(ctx: HubContext, owner: string, widget: string): stri
   const manifest = publishedManifest(ctx, owner, widget);
   if (!manifest || !madeForPeople(manifest) || whosePage(ctx, owner, widget, manifest).key !== record.author) return null;
   const audience = server.sharing.audience(owner, widget);
-  if (!sharedByName(audience) || audience.instance) return null;
+  if (!sharedByName(audience) || audience.everyone) return null;
   const people = namedPeople(ctx, owner, widget);
   return people.length <= TILE_PEOPLE_MAX ? people : null;
 }
@@ -437,7 +435,7 @@ export function peopleInfo(ctx: HubContext, owner: string, widget: string, perso
   if (!server || !people || !people.includes(person) || !manifest) return undefined;
   const { author } = whosePage(ctx, owner, widget, manifest);
   const audience = server.sharing.audience(owner, widget);
-  const alsoShown = [...(audience.page ? (['page'] as const) : []), ...(audience.public ? (['link'] as const) : [])];
+  const alsoShown = [...(audience.page ? (['page'] as const) : []), ...(audience.link ? (['link'] as const) : [])];
   return {
     answer: server.people.answer(owner, widget, person),
     others: people.length - 1,
@@ -547,7 +545,7 @@ export function settlePeople(ctx: HubContext, owner: string): void {
   const snapshot = server.snapshots.current(owner, 'published')?.snapshot ?? null;
   for (const [widget, record] of server.people.switches(owner)) {
     const people = namedPeople(ctx, owner, widget);
-    const end = (change: Sentence | null) => {
+    const end = (change: Parameters<typeof server.sharing.note>[2] | null) => {
       if (!server.people.switchOff(owner, widget)) return;
       if (change) server.sharing.note(owner, widget, change);
       notifyPeople(ctx, owner, widget, people);
@@ -555,11 +553,11 @@ export function settlePeople(ctx: HubContext, owner: string): void {
     };
     const audience = server.sharing.audience(owner, widget);
     if (!sharedByName(audience)) {
-      end(say('share.people_ended_lists'));
+      end('share.people_ended_lists');
       continue;
     }
-    if (audience.instance) {
-      end(say('share.people_ended_instance'));
+    if (audience.everyone) {
+      end('share.people_ended_instance');
       continue;
     }
     if (snapshot) {
@@ -570,7 +568,7 @@ export function settlePeople(ctx: HubContext, owner: string): void {
         continue;
       }
       if (!madeForPeople(manifest) || whosePage(ctx, owner, widget, manifest).key !== record.author) {
-        end(say('share.people_ended_page'));
+        end('share.people_ended_page');
         continue;
       }
     }

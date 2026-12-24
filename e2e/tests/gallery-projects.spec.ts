@@ -15,12 +15,12 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type { Browser, Locator, Page } from '@playwright/test';
 import { GalleryStore } from '../../hub/src/galleries.ts';
 import { checkGalleryFolder, indexEntryOf } from '../../hub/src/gallery-idea.ts';
 import { projectEntryOf } from '../../hub/src/gallery-project.ts';
 import { GALLERY_PROJECT_CONSENT_TEXT } from '../../hub/src/shared/types.ts';
+import { Database } from '../../hub/src/sqlite-db.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../../hub/test/github-stand-in.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
@@ -107,7 +107,7 @@ function putIntoGallery(server: ServerHub): void {
     const projectEntry = projectEntryOf('example_sync', bytes(PROJECT));
     const ideaEntry = indexEntryOf('runs', bytes(TILE));
     if (!('entry' in projectEntry) || !('entry' in ideaEntry)) throw new Error('the made-up gallery has no index entries');
-    const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(server.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA busy_timeout = 5000');
       const store = new GalleryStore(db, [{ id: 'product', url: null, host: null }]);

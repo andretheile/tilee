@@ -25,7 +25,6 @@
 // person's own and are not in it then, as the page shows neither while acting; the administrator's
 // group is the person's, as being one is.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { tileIn } from './account-ids.ts';
 import { agentReport } from './agents.ts';
 import { askedTables } from './assistant-grants.ts';
@@ -38,7 +37,7 @@ import { refreshStatus } from './refresh-status.ts';
 import { ROUTINE } from './routines.ts';
 import { storedSaid } from './said.ts';
 import type { SharedTarget } from './shares.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
 import {
   AGENT_NAMES,
@@ -136,11 +135,11 @@ function saidPart(message: string | null, said: Said | null | undefined): { mess
 }
 
 export class NoticeStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   readonly #sources: NoticeSources;
 
-  constructor(db: DatabaseSync, sources: NoticeSources, now: () => number = Date.now) {
+  constructor(db: Database, sources: NoticeSources, now: () => number = Date.now) {
     this.#db = db;
     this.#sources = sources;
     this.#now = now;
@@ -594,7 +593,7 @@ export class NoticeStore {
       // The accounts of the server's own workspaces whose last try to make one failed and which no runner has reached since.
       const failed = this.#db
         .prepare(
-          `SELECT j.handle, j.updated_at FROM workspace_jobs j JOIN users u ON u.id = j.handle
+          `SELECT j.handle, j.updated_at FROM workspace_jobs j JOIN users u ON u.handle = j.handle
            WHERE j.type = 'create' AND j.state = 'failed' AND j.ready_at IS NULL AND j.created_at >= u.created_at AND u.workspace_mode = 'provisioned'
              AND NOT EXISTS (SELECT 1 FROM workspace_jobs k WHERE k.handle = j.handle AND k.type = 'create'
                AND (k.created_at > j.created_at OR (k.created_at = j.created_at AND k.rowid > j.rowid)))

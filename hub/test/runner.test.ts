@@ -6,7 +6,7 @@ import { runAdmin } from '../src/admin-commands.ts';
 import { TOKEN_CHECK_MS, type Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import type { BoardResponse, HistoryResponse, RefreshStatus } from '../src/shared/types.ts';
-import { boardFiles, cookiesFrom, freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, cookiesFrom, createInvite, freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 
 let hub: Hub;
 let base: string;
@@ -42,7 +42,7 @@ function call(path: string, init: { method?: string; body?: unknown; cookie?: st
 }
 
 async function signUp(handle: string): Promise<string> {
-  const code = hub.context.server!.accounts.createInvite(null);
+  const code = createInvite(hub.context.server!.accounts, null);
   const res = await call(`/api/invites/${code}/accept`, {
     method: 'POST',
     body: { handle, name: handle, password: 'correct horse battery' },

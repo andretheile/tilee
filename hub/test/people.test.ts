@@ -14,7 +14,7 @@ import { judgeCopy } from '../src/library-check.ts';
 import { widgetJsonWithFrom } from '../src/library.ts';
 import { checkPublishedWidget } from '../src/publish-check.ts';
 import type { Audience, BoardResponse, HubEvent, LibraryFile, PageResponse, PeopleAnswersResponse, PeopleState, SharedResponse, ShareLogEntry, TileMark } from '../src/shared/types.ts';
-import { idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const PAGE = '<!doctype html><p id="v">-</p><script>board.onPeople(() => {});</script>';
@@ -33,7 +33,7 @@ const server = () => hub.context.server!;
 
 function addUser(handle: string, name: string): void {
   const accounts = server().accounts;
-  const result = accounts.acceptInvite(accounts.createInvite(null), { handle, name, password: 'not used here' });
+  const result = accounts.acceptInvite(createInvite(accounts, null), { handle, name, password: 'not used here' });
   if (!result.ok) throw new Error(`could not create ${handle}`);
   cookies.set(handle, `board_session=${accounts.createSession(idFor(handle))}`);
   tokens.set(handle, accounts.createWorkspaceToken(idFor(handle)));

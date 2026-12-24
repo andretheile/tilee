@@ -187,7 +187,7 @@ describe('the file of what is in progress', () => {
     expect(server().connects.start(idFor('alice'), 'strava')).toMatchObject({ ok: true });
     await settled();
     const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'admin.ts');
-    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'busy', 'alice'], { encoding: 'utf8', env: { PATH: process.env.PATH, MODE: 'server', DATA_DIR: world.dataDir } });
+    const r = spawnSync(process.execPath, [cli, 'busy', 'alice'], { encoding: 'utf8', env: { PATH: process.env.PATH, MODE: 'server', DATA_DIR: world.dataDir } });
     expect(r.status, r.stderr).toBe(3);
     expect(r.stdout).toMatch(/^a connection is in progress \(widget strava, since .*\)\n$/);
   });

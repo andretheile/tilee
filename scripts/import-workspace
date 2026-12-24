@@ -252,7 +252,7 @@ framed() {
 hub_import() {
   local how=()
   if [[ "${1:-}" == --steady ]]; then how=(steady); shift; fi
-  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" node --max-old-space-size=2048 --disable-warning=ExperimentalWarning hub/dist/admin.js \
+  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" node --max-old-space-size=2048 hub/dist/admin.js \
     import-account "$target" --framed ${hub_flags[@]+"${hub_flags[@]}"} "$@"
 }
 hub_import --check-only >"$stage/plan.json" 2>"$stage/err" || die "the archive's rows for the hub are refused; nothing was changed: $(head -c 400 "$stage/err" | terminal_safe)"

@@ -45,7 +45,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const NODE_FLAGS = ['--disable-warning=ExperimentalWarning'];
 const MODERN = '2026-07-28';
 const LEGACY = '2025-06-18';
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
@@ -100,7 +99,7 @@ async function main() {
   const origin = `http://localhost:${port}`;
   const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? os.homedir(), MODE: 'server', MCP: 'on', MCP_REDIRECT_HOSTS: REDIRECT_HOSTS, DATA_DIR: dataDir, PORT: String(port), WIDGET_PORT: String(widgetPort), PUBLIC_ORIGIN: origin };
   const output = [];
-  const hub = spawn(process.execPath, [...NODE_FLAGS, path.join(ROOT, 'hub/src/main.ts')], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const hub = spawn(process.execPath, [path.join(ROOT, 'hub/src/main.ts')], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [hub.stdout, hub.stderr]) stream.on('data', (chunk) => output.push(...String(chunk).split('\n').filter(Boolean)));
   let exited = false;
   hub.on('exit', () => {
@@ -118,7 +117,7 @@ async function main() {
 
   /** A command of hub:admin on the check's data folder; its standard output. */
   const admin = (...args) => {
-    const done = spawnSync(process.execPath, [...NODE_FLAGS, path.join(ROOT, 'hub/src/admin.ts'), ...args], { cwd: ROOT, env, encoding: 'utf8' });
+    const done = spawnSync(process.execPath, [path.join(ROOT, 'hub/src/admin.ts'), ...args], { cwd: ROOT, env, encoding: 'utf8' });
     expect(done.status === 0, `hub:admin ${args[0]} exited ${done.status}: ${done.stderr.trim()}`);
     return done.stdout.trim();
   };

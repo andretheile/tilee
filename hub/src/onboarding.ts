@@ -13,7 +13,6 @@
 // `workspaceChanged` whenever a job moves on or a runner connects for the first time, which sends the
 // `onboarding` event to the account and the `invitations` event to the administrators.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore } from './accounts.ts';
 import type { ChatHub } from './chat.ts';
 import { say, type HubCode } from './said.ts';
@@ -25,6 +24,7 @@ import {
   type OnboardingResponse,
   type WorkspaceSetup,
 } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 
 /** The greeting's three suggestions, by their codes: WELCOME_SUGGESTIONS in English. */
 const WELCOME: readonly HubCode[] = ['welcome.weather', 'welcome.todo', 'welcome.colours'];
@@ -40,7 +40,7 @@ interface OnboardingRow {
 }
 
 interface OnboardingOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   chat: ChatHub;
   /** Whether the account's runner holds its trigger stream right now. */
@@ -70,7 +70,7 @@ export function isOnboardingAgent(agent: unknown): agent is AgentName {
 
 export class OnboardingHub {
   readonly #options: OnboardingOptions;
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
 
   constructor(options: OnboardingOptions) {

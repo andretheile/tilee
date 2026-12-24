@@ -5,12 +5,12 @@
 
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { seedHubBoard } from '../src/hub-board.ts';
 import { readCopy } from '../src/library-check.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, PROJECT_SLOTS, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { PROJECT } from '../src/projects.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
 import { runnerKey } from './runner-key.ts';
@@ -100,7 +100,7 @@ async function offer(handle: string, widget = 'runs', copy = files()): Promise<L
 }
 
 const rows = (sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare(sql).all(...params) as Record<string, any>[];
   } finally {
@@ -377,7 +377,7 @@ describe('taking a tile that runs a project', () => {
   it('a board on the hub is told it needs a workspace', async () => {
     const { made } = await offered();
     world.addUser('carol');
-    world.hub.context.server!.accounts.setWorkspaceMode(idFor('carol'), 'hub');
+    world.hub.context.server!.accounts.moveWorkspace(idFor('carol'), 'hub');
     await seedHubBoard(world.hub.context, idFor('carol'), 'en');
     const res = await world.api('POST', `/api/library/${made.id}/take`, { as: 'carol', body: { version: made.version, script: 'seen', project: made.project!.digest } });
     expect(res.status).toBe(409);

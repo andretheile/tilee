@@ -28,12 +28,12 @@
 import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
 import { isAccountId, refOf, tileIn, toldOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
-import { problemOf, say, type Sentence } from './said.ts';
+import { problemOf, say } from './said.ts';
 import { shownRevision } from './given-files.ts';
 import { assetUrl, pageWidgetUrl, sharedWidgetUrl, type HubContext, type ServerParts } from './context.ts';
 import { boardNow } from './now.ts';
 import { embedHost } from './pages.ts';
-import { asUser, isEmptyAudience, VIA_PAGE, type Visitor } from './sharing.ts';
+import { asUser, isEmptyAudience, type Visitor } from './sharing.ts';
 import { peopleInfo, settlePeople, writerOf } from './people.ts';
 import type { StoredData } from './store.ts';
 import type { OtherServers, ReceivedTile } from './other-servers.ts';
@@ -143,8 +143,6 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   if (!server || visitor === '') return null;
   const who: Visitor = typeof visitor === 'string' ? asUser(visitor) : visitor;
   if (!isAccountId(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
-  // What a suspended account shares is shown to nobody.
-  if (server.accounts.suspended(owner)) return null;
   const admission = server.sharing.admission(who, owner, name);
   if (!admission) return null;
   const widget = server.snapshots.current(owner, 'published')?.snapshot.widgets[name];
@@ -152,7 +150,7 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   if (widget.manifest.kind === 'embed' && !embedInfo(server, owner, widget.manifest)?.allowed) return null;
   // How far it may go: a site is shown to others on its owner's page only, at its public address.
   const reach = tileReach(widget.manifest);
-  if (reach === 'owner' || (reach === 'page' && !admission.via.includes(VIA_PAGE))) return null;
+  if (reach === 'owner' || (reach === 'page' && !admission.via.includes('page'))) return null;
   const ownerRecord = server.accounts.user(owner);
   if (!ownerRecord) return null;
   return {
@@ -210,8 +208,8 @@ export async function sharedWithMe(ctx: HubContext, viewer: string): Promise<Sha
   const server = ctx.server;
   if (!server) return [];
   const out: SharedTarget[] = [];
-  for (const { owner, widget } of server.sharing.sharedWith(viewer)) {
-    const target = await sharedWidget(ctx, viewer, owner, widget);
+  for (const { owner, tile } of server.sharing.sharedWith(viewer)) {
+    const target = await sharedWidget(ctx, viewer, owner, tile);
     if (target) out.push(target);
   }
   // By the titles the viewer reads, in their language.
@@ -359,7 +357,7 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
   }
   for (const entry of boardNow(ctx, await ctx.store.today(user))) refs.add(entry.widget);
   const others = new Map(
-    [...[...refs].flatMap((ref) => tileIn(server.db, ref) ?? []), ...server.sharing.sharedWith(user).map(({ owner, widget }) => ({ owner, name: widget }))]
+    [...[...refs].flatMap((ref) => tileIn(server.db, ref) ?? []), ...server.sharing.sharedWith(user).map(({ owner, tile }) => ({ owner, name: tile }))]
       .filter(({ owner }) => owner !== user)
       .map((tile) => [`${tile.owner}/${tile.name}`, tile]),
   );
@@ -382,8 +380,8 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
  * with everyone, every user with an open stream. Nobody else could hear of it.
  */
 function listening(ctx: HubContext, server: ServerParts, owner: string, widget: string): string[] {
-  const { users, instance } = server.sharing.viewers(owner, widget);
-  return instance ? [...users, ...ctx.bus.users()] : users;
+  const { accounts, everyone } = server.sharing.viewers(owner, widget);
+  return everyone ? [...accounts, ...ctx.bus.users()] : accounts;
 }
 
 /**
@@ -426,7 +424,7 @@ export async function dataChanged(ctx: HubContext, owner: string, widget: string
   const named = { event: 'shared-data' as const, data: { ref, data, updatedAt, by } };
   const unnamed = { event: 'shared-data' as const, data: { ref, data, updatedAt, by: null } };
   for (const viewer of audienceOf(ctx, owner, widget)) ctx.bus.publish(viewer.user, viewer.named ? named : unnamed);
-  const link = server.sharing.audience(owner, widget).public;
+  const { link } = server.sharing.audience(owner, widget);
   if (link) server.publicBus.publish(link.hash, { event: 'data', data: { data, updatedAt, by: null } });
   // Page streams pass it on only to visitors the check admits, and name the writer only to some (pages-api.ts).
   server.pageBus.publish(owner, { kind: 'data', name: widget, data, updatedAt, by });
@@ -479,15 +477,13 @@ export function changeAudience<T>(ctx: HubContext, owner: string, widget: string
 }
 
 /** Ends a widget's whole audience, public link included. */
-function unshare(ctx: HubContext, owner: string, widget: string, change: Sentence): boolean {
+function unshare(ctx: HubContext, owner: string, widget: string, reason: Parameters<ServerParts['sharing']['removeAudience']>[2]): boolean {
   const server = ctx.server;
   if (!server) return false;
-  const removed = changeAudience(ctx, owner, widget, () => server.sharing.removeAudience(owner, widget, change));
-  if (removed?.public) server.publicBus.disconnect(removed.public.hash);
+  const removed = changeAudience(ctx, owner, widget, () => server.sharing.removeAudience(owner, widget, reason));
+  if (removed?.link) server.publicBus.disconnect(removed.link.hash);
   return removed !== null;
 }
-
-const UNPUBLISHED_CHANGE = say('share.unpublished');
 
 /**
  * After a published snapshot arrived: widgets that left it lose
@@ -509,7 +505,7 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     const after = current.widgets[widget];
     // One that became what the assistant knows is shared with nobody any more, as if it had left.
     if (!after || tileReach(after.manifest) === 'owner') {
-      unshare(ctx, owner, widget, UNPUBLISHED_CHANGE);
+      unshare(ctx, owner, widget, 'share.unpublished');
       continue;
     }
     const before = previous?.widgets[widget];
@@ -526,8 +522,8 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
       const ref = refOf(server.db, owner, widget);
       for (const viewer of audienceViewers(ctx, owner, widget)) ctx.bus.publish(viewer, { event: 'shared-widget', data: { ref, revision: shown } });
     }
-    if (audience.public && (manifestChanged || revisionChanged || themeChanged)) {
-      server.publicBus.publish(audience.public.hash, { event: 'widget', data: { revision: shown } });
+    if (audience.link && (manifestChanged || revisionChanged || themeChanged)) {
+      server.publicBus.publish(audience.link.hash, { event: 'widget', data: { revision: shown } });
     }
     if (revisionChanged && !manifestChanged) server.pageBus.publish(owner, { kind: 'widget', name: widget, revision: shown });
   }
@@ -536,7 +532,7 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     if (!after || !hasOwnPage(after.manifest) || tileReach(after.manifest) !== 'anyone') server.others!.tileGone(owner, widget);
     else if (before.revision !== after.revision || JSON.stringify(before.manifest) !== JSON.stringify(after.manifest)) server.others!.tileChanged(owner, widget);
   }
-  server.sharing.dropPageShares(owner, new Set(Object.keys(current.widgets).filter((name) => tileReach(current.widgets[name]!.manifest) !== 'owner')), UNPUBLISHED_CHANGE);
+  server.sharing.dropPageShares(owner, Object.keys(current.widgets).filter((name) => tileReach(current.widgets[name]!.manifest) !== 'owner'), 'share.unpublished');
   // A switch whose published page changed hands or no longer asks for it goes.
   settlePeople(ctx, owner);
   // A push address goes with its widget too, and one without contents has none.

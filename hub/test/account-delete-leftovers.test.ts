@@ -4,12 +4,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { readerOf } from './data-files.ts';
-import { freePort, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { createInvite, freePort, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { inventoryOf, StandInProvisioner } from './stand-in-provisioner.ts';
 
@@ -23,12 +23,12 @@ afterEach(async () => {
   for (const w of worlds.splice(0)) await w.close();
 });
 
-/** A hub with a provisioner's socket, ADMIN_MAIL and root as its administrator; the stand-in provisioner connected. */
+/** A hub with a provisioner's socket, ADMIN_MAIL and ruth as its administrator; the stand-in provisioner connected. */
 async function provisioned(maxWorkspaces: number): Promise<{ w: MailWorld; stand: StandInProvisioner }> {
   const socket = path.join(await tempDir('delete-leftovers-prov-'), 'hub.sock');
   const w = await createMailWorld({
-    config: { registration: 'invite', workspaceMode: 'hybrid', provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['root'], maxWorkspaces },
-    mail: { adminMail: parseAddress('root@example.org') },
+    config: { registration: 'invite', workspaceMode: 'hybrid', provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['ruth'], maxWorkspaces },
+    mail: { adminMail: parseAddress('ruth@example.org') },
     hub: { provisionSyncMs: 0, triggerTimeoutMs: 400, tokenCheckMs: 100, deletionTimes: TIMES },
   });
   worlds.push(w);
@@ -38,9 +38,9 @@ async function provisioned(maxWorkspaces: number): Promise<{ w: MailWorld; stand
   const stand = new StandInProvisioner(socket, out[0]!);
   stands.push(stand);
   expect(await stand.connect()).toBe(200);
-  await w.person('root');
-  w.session('root');
-  w.hub.context.server!.accounts.moveWorkspace(idFor('root'), 'hub');
+  await w.person('ruth');
+  w.session('ruth');
+  w.hub.context.server!.accounts.moveWorkspace(idFor('ruth'), 'hub');
   return { w, stand };
 }
 
@@ -87,12 +87,12 @@ describe('a gone machine\'s last report can be forgotten, by the administrator',
     await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     const reportedAt = (server.db.prepare("SELECT reported_at FROM provisioners WHERE machine = 'main'").get() as { reported_at: string }).reported_at;
     // Connected: the refusal names the machine and its report, and no command.
-    const connected = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
+    const connected = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' });
     expect(connected.status).toBe(409);
     expect(connected.body).toMatchObject({ error: { code: 'workspace_still_listed' }, machine: 'main', reportedAt, connected: true, command: null });
     // Switched off: it reported a moment ago, so it still counts as connected.
     await stand.disconnect();
-    const justGone = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
+    const justGone = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' });
     expect(justGone.body).toMatchObject({ connected: true, command: null });
     const early = admin(w, ['forget-inventory', 'main']);
     expect(early.code).not.toBe(0);
@@ -101,7 +101,7 @@ describe('a gone machine\'s last report can be forgotten, by the administrator',
     await waitFor(() => (server.provisioning?.connectedTo('main') === false ? true : undefined), 4000);
     const old = new Date(Date.now() - 20 * 60_000).toISOString();
     server.db.prepare("UPDATE provisioners SET reported_at = ? WHERE machine = 'main'").run(old);
-    const gone = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
+    const gone = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' });
     expect(gone.status).toBe(409);
     expect(gone.body).toMatchObject({ machine: 'main', reportedAt: old, connected: false, command: 'forget-inventory main' });
     expect(server.accounts.places(2).used).toBe(1);
@@ -112,7 +112,7 @@ describe('a gone machine\'s last report can be forgotten, by the administrator',
     expect(admin(w, ['forget-inventory', 'main']).err.join(' ')).toMatch(/holds no inventory: nothing to forget/);
     // The token stays; "Removed" goes, and its place is free.
     expect(server.db.prepare("SELECT inventory, reported_at FROM provisioners WHERE machine = 'main'").get()).toEqual({ inventory: null, reported_at: null });
-    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' })).status).toBe(200);
+    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' })).status).toBe(200);
     expect(server.accounts.places(2).used).toBe(0);
   });
 
@@ -122,7 +122,7 @@ describe('a gone machine\'s last report can be forgotten, by the administrator',
     expect((await stand.inventory(inventoryOf('main', ['olga']))).status).toBe(200);
     server.accounts.addWorkspaceRemoval({ handle: 'olga', deletedAt: new Date().toISOString(), until: new Date().toISOString(), reason: 'invalid_job' });
     server.db.prepare("UPDATE provisioners SET reported_at = ? WHERE machine = 'main'").run(new Date(Date.now() - 60 * 60_000).toISOString());
-    const refused = await w.api('DELETE', '/api/admin/workspace-removals/olga', { as: 'root' });
+    const refused = await w.api('DELETE', '/api/admin/workspace-removals/olga', { as: 'ruth' });
     expect(refused.body).toMatchObject({ machine: 'main', connected: true, command: null });
   });
 });
@@ -146,8 +146,8 @@ describe('a handle that only an inventory names', () => {
     const code = invited.out[0]!.split('/').at(-1)!;
     // Its own invitation takes the handle; nobody else's does.
     expect(server.accounts.handleProblem('pia', { exceptInvite: code })).toBeNull();
-    expect(server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'pia', name: 'Not Pia', password: 'x' }, { registration: 'invite' })).toMatchObject({ ok: false, reason: 'taken' });
-    expect(server.accounts.acceptInvite(code, { handle: 'pia', name: 'Pia', password: 'x' }, { registration: 'invite', workspaceMode: 'hub' })).toMatchObject({ ok: true });
+    expect(server.accounts.acceptInvite(createInvite(server.accounts, null), { handle: 'pia', name: 'Not Pia', password: 'x' })).toMatchObject({ ok: false, reason: 'taken' });
+    expect(server.accounts.acceptInvite(code, { handle: 'pia', name: 'Pia', password: 'x' }, 'hub')).toMatchObject({ ok: true });
     expect(server.accounts.user(idFor('pia'))?.name).toBe('Pia');
   });
 
@@ -174,7 +174,7 @@ describe('a handle that only an inventory names', () => {
       expect((await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await w.mailsTo(address)).at(-1)) })).status).toBe(200);
       return browser;
     };
-    for (const browser of [await signingUp('stranger@example.org'), await signingUp('invited@example.org', server.accounts.createInvite(null))]) {
+    for (const browser of [await signingUp('stranger@example.org'), await signingUp('invited@example.org', createInvite(server.accounts, null))]) {
       // The handle check says what it says of a handle an account has.
       const listed = await browser.api('GET', '/api/signup/handle?handle=pia');
       const owned = await browser.api('GET', '/api/signup/handle?handle=rosa');
@@ -198,8 +198,8 @@ describe('a handle that only an inventory names', () => {
     const { w, stand } = await provisioned(5);
     const server = w.hub.context.server!;
     expect((await stand.inventory(inventoryOf('main', ['club', 'olga']))).status).toBe(200);
-    expect(admin(w, ['page-account', 'club', '--manager', 'root']).err.join(' ')).toMatch(/the provisioner of the machine "main" lists a workspace of that name/);
-    const made = admin(w, ['page-account', 'club', '--take-listed', '--manager', 'root']);
+    expect(admin(w, ['page-account', 'club', '--manager', 'ruth']).err.join(' ')).toMatch(/the provisioner of the machine "main" lists a workspace of that name/);
+    const made = admin(w, ['page-account', 'club', '--take-listed', '--manager', 'ruth']);
     expect(made.code, made.err.join('\n')).toBe(0);
     expect(server.accounts.users().find((user) => user.handle === 'club')?.kind).toBe('page');
     // olga's workspace waits in the administrators' list: not only the inventory takes it.
@@ -222,8 +222,8 @@ describe('a checkpoint that a reader holds back never holds the hub', () => {
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
     const { password } = server.db.prepare(`SELECT password FROM users WHERE id = '${idFor('quintessa')}'`).get() as { password: string };
-    // Another process's connection (a second hub, a backup) in a read transaction.
-    const reader = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+    // Another connection in a read transaction, as a backup's.
+    const reader = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
     reader.exec('BEGIN');
     reader.prepare('SELECT COUNT(*) FROM users').get();
     try {
@@ -294,8 +294,8 @@ describe('the data files of other accounts hold the deleted account\'s number no
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
     await written(w);
-    // Another process reads rosa's file and keeps its snapshot.
-    const reader = await readerOf(w.dataDir, idFor('rosa'));
+    // Another connection reads rosa's file and keeps its snapshot.
+    const letGo = readerOf(w.dataDir, idFor('rosa'));
     try {
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
       await server.deletions.settled();
@@ -303,7 +303,7 @@ describe('the data files of other accounts hold the deleted account\'s number no
       // Her rows name nobody at once; the bytes wait for the reader.
       expect((await w.hub.context.store.get(idFor('rosa'), 'todo0'))?.by).toBeNull();
     } finally {
-      await reader.letGo();
+      letGo();
     }
     await waitFor(() => (rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length === 0 ? true : undefined), 10_000);
     expect(w.log.filter((line) => line.startsWith('account.scrub'))).toEqual([]);
@@ -317,14 +317,14 @@ describe('the data files of other accounts hold the deleted account\'s number no
     await w.person('rosa', 'rosa@example.org');
     await w.person('zed', 'zed@example.org');
     await written(w);
-    const reader = await readerOf(w.dataDir, idFor('rosa'));
+    const letGo = readerOf(w.dataDir, idFor('rosa'));
     try {
       w.session('quintessa');
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
       await server.deletions.settled();
       await waitFor(() => (w.log.includes('account.scrub-held: another connection held 1 data file back; the next deletion asks again') ? true : undefined), 25_000);
     } finally {
-      await reader.letGo();
+      letGo();
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length).toBeGreaterThan(0);

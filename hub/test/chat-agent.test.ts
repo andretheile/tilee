@@ -10,7 +10,7 @@ import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import { runAgentLabel, type AgentsResponse, type ChatResponse } from '../src/shared/types.ts';
 import { aMessage, aRun, keptIn } from './chat-records.ts';
-import { boardFiles, type EventStream, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { boardFiles, createInvite, type EventStream, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { ROUTINE } from '../src/routines.ts';
 import { patchRecord } from './records.ts';
 import { BASE, createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
@@ -342,7 +342,7 @@ describe('the hub restarting', () => {
     };
     let hub = start();
     const accounts = hub.context.server!.accounts;
-    expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'carol', name: 'Carol', password: 'not used' }).ok).toBe(true);
+    expect(accounts.acceptInvite(createInvite(accounts, null), { handle: 'carol', name: 'Carol', password: 'not used' }).ok).toBe(true);
     const cookie = `board_session=${accounts.createSession(idFor('carol'))}`;
     const token = accounts.createWorkspaceToken(idFor('carol'));
     await call(hub, 'PUT', '/api/workspace/agents', { token, body: REPORT });

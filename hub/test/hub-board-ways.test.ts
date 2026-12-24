@@ -7,7 +7,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { boardCameToHub, seedHubBoard } from '../src/hub-board.ts';
 import type { JudgedCopy } from '../src/library-check.ts';
-import { idFor, removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -74,7 +74,7 @@ async function cameBack(w: MailWorld, browser: Browser, handle: string): Promise
   const accounts = w.hub.context.server!.accounts;
   expect(accounts.user(idFor(handle))?.workspaceMode).toBe('hub');
   expect(accounts.boardHandover(idFor(handle))).toBeNull();
-  expect(accounts.workspaceTokenInfo(idFor(handle)).hasToken).toBe(false);
+  expect(accounts.workspaceToken(idFor(handle))).toBeNull();
   expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.wip).toBeUndefined();
   expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.notes).toBeDefined();
   const history = await browser.api('GET', '/api/history');
@@ -98,18 +98,12 @@ async function hybrid(handle: string): Promise<{ browser: Browser; jobs: { id: s
 }
 
 describe('one way to change a mode', () => {
-  it('nothing but AccountStore.#move writes users.workspace_mode', () => {
-    const dir = path.join(import.meta.dirname, '..', 'src');
-    const writers: string[] = [];
-    for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
-      const text = fs.readFileSync(path.join(dir, name), 'utf8');
-      for (const m of text.matchAll(/UPDATE users SET workspace_mode/g)) writers.push(`${name}:${text.slice(0, m.index).split('\n').length}`);
-    }
-    const store = fs.readFileSync(path.join(dir, 'accounts.ts'), 'utf8');
-    const move = store.slice(store.indexOf('  #move(id: string, to: UserWorkspaceMode)'), store.indexOf('\n  }\n', store.indexOf('  #move(id: string, to: UserWorkspaceMode)')));
-    expect(writers.length).toBe(2);
-    expect(writers.every((w) => w.startsWith('accounts.ts:'))).toBe(true);
-    expect(move.match(/UPDATE users SET workspace_mode/g)).toHaveLength(2);
+  it('only the storage\'s workspaces.rs writes users.workspace_mode', () => {
+    const repo = path.join(import.meta.dirname, '..', '..');
+    const writers = ['hub/src', 'crates/storage/src/directory']
+      .flatMap((dir) => fs.readdirSync(path.join(repo, dir)).map((name) => `${dir}/${name}`))
+      .filter((file) => /\.(ts|rs)$/.test(file) && /UPDATE users SET workspace_mode/.test(fs.readFileSync(path.join(repo, file), 'utf8')));
+    expect(writers).toEqual(['crates/storage/src/directory/workspaces.rs']);
   });
 });
 
@@ -234,7 +228,7 @@ describe('the ways from the hub to a workspace, each marking the board', () => {
     mailWorld = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'byo' } });
     fs.mkdirSync(path.join(mailWorld.dataDir, 'users'), { recursive: true });
     fs.writeFileSync(path.join(mailWorld.dataDir, 'users', idFor('zoe')), 'in the way');
-    const invitation = mailWorld.hub.context.server!.accounts.createInvite(null);
+    const invitation = createInvite(mailWorld.hub.context.server!.accounts, null);
     const zoe = mailWorld.browser();
     expect((await zoe.api('POST', '/api/codes', { purpose: 'signup', invite: invitation, address: 'zoe@example.org' })).status).toBe(202);
     const code = codeIn((await mailWorld.mailsTo('zoe@example.org')).at(-1));
@@ -334,8 +328,8 @@ describe('the end of the hand-over and an upload on its way', () => {
     const disconnected = browser.api('DELETE', '/api/me/workspace/token', { password: PASSWORD });
     // The disconnect has ended the token (its password checked) before the upload's turn comes.
     const accounts = mailWorld.hub.context.server!.accounts;
-    for (let i = 0; i < 200 && accounts.workspaceTokenInfo(idFor('alice')).hasToken; i++) await new Promise((r) => setTimeout(r, 20));
-    expect(accounts.workspaceTokenInfo(idFor('alice')).hasToken).toBe(false);
+    for (let i = 0; i < 200 && accounts.workspaceToken(idFor('alice')); i++) await new Promise((r) => setTimeout(r, 20));
+    expect(accounts.workspaceToken(idFor('alice'))).toBeNull();
     open();
     const answer = await inFlight;
     expect((await disconnected).status).toBe(200);

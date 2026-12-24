@@ -22,12 +22,11 @@
 //   as the bell says them; several: the board's name and how many. A press opens the place of the
 //   page where the bell's entry leads, else the board. They count toward the device channel's day.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { HubContext, ServerParts } from './context.ts';
 import { tilePath } from './devices.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { AGENT_LABELS, isWaitingNotice, type Language, type Notice, type WaitingNotice } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /** How long an entry must still wait after the hub first saw it before the devices are told. */
 export const WAIT_BOUND_MS = 2 * 60_000;
@@ -141,7 +140,7 @@ export function severalNotice(count: number, language: Language): { title: null;
 }
 
 export interface DeviceWaitsOptions {
-  db: DatabaseSync;
+  db: Database;
   context: () => HubContext;
   /** One notification to the account's devices, counted toward their day; false when it did not go. */
   tell: (user: string, message: { title: string | null; widget: string | null; text: string; navigate: string }) => boolean;
@@ -166,7 +165,7 @@ interface WaitRow {
 }
 
 export class DeviceWaits {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: DeviceWaitsOptions;
   readonly #now: () => number;
   readonly #boundMs: number;

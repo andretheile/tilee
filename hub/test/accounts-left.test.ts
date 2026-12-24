@@ -4,10 +4,10 @@
 // a server of invited people or a closed one. The page's sentences are e2e/tests/accounts-left.spec.ts.
 
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { idFor } from './helpers.ts';
 
@@ -95,7 +95,7 @@ describe('the number', () => {
     expect(await left(world)).toBe(1);
     // An account that is gone gives its place back. A deletion deletes the row last, here from
     // another connection.
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(world.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000');
       db.prepare('DELETE FROM users WHERE handle = ?').run('alicepage');
@@ -109,7 +109,7 @@ describe('the number', () => {
     expect(await left(world)).toBe(0);
     // Invitations are not held to MAX_ACCOUNTS, so a server can hold more: still 0.
     await world.person('erin');
-    expect(world.hub.context.server!.accounts.accountCount()).toBe(6);
+    expect(world.hub.context.server!.accounts.accountCounts().accounts).toBe(6);
     expect(await left(world)).toBe(0);
     // What the next open sign-up meets: its own check, which refuses it.
     const refused = await world.browser().api('POST', '/api/codes', { purpose: 'signup', address: 'frank@example.org', language: 'en' });

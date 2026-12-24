@@ -7,11 +7,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runDeleteAccount } from '../src/admin-commands.ts';
 import type { Ask, AskPeopleResponse, AsksResponse, AskStopsResponse, EarlierContentsResponse, HubEvent, NoticesResponse, PeopleState } from '../src/shared/types.ts';
-import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
+import { Database } from '../src/sqlite-db.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -59,7 +59,11 @@ const codeOf = (res: { body: unknown }) => (res.body as { error?: { code: string
 const data = async () => (await world.api<{ data: unknown; updatedAt: string; by: { id: string; name: string } | null }>('GET', '/api/data/rides', { as: 'alice' })).body;
 const write = (as: string, value: unknown) => world.api('PUT', as === 'alice' ? '/api/data/rides' : '/api/shared/alice/rides/data', { as, body: value });
 /** What a question's end does after its transaction: the change entered, the asker told. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
+async function settled(): Promise<void> {
+  const left = server().db.prepare("SELECT 1 FROM asks WHERE ending = 'settled' AND change IS NOT NULL AND entered IS NULL");
+  await waitFor(() => (left.get() ? undefined : true));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+}
 
 beforeEach(async () => {
   skew = 0;
@@ -581,6 +585,6 @@ describe('an account that is deleted', () => {
       const bytes = fs.readFileSync(one).toString('latin1');
       expect(bytes).not.toContain('Quillfeather');
     }
-    new DatabaseSync(file, { readOnly: true }).close();
+    new Database(file, { readOnly: true }).close();
   });
 });
