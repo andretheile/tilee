@@ -251,7 +251,7 @@ export function ValueForm({
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const waking = useWaking(client);
-  useUnsaved(value !== '');
+  useUnsaved(!busy && value !== '');
   const submit = async () => {
     if (!value.trim() || busy) return;
     setBusy(true);
@@ -397,7 +397,7 @@ function AddSecret({ client, taken, noteId, connector }: { client: BoardClient; 
   const [outcome, setOutcome] = useState<Outcome>(null);
   const ids = { name: useId(), value: useId() };
   const waking = useWaking(client);
-  useUnsaved(open && (name !== '' || value !== ''));
+  useUnsaved(!busy && open && (name !== '' || value !== ''));
   if (!open) {
     return (
       <div>

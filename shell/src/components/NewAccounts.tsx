@@ -67,8 +67,8 @@ function errorText(error: unknown): string {
 export function NewAccountsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const data = state.newAccounts;
   const [note, setNote] = useState('');
-  useUnsaved(note !== '');
   const [busy, setBusy] = useState<string | null>(null);
+  useUnsaved(!busy && note !== '');
   const [error, setError] = useState<string | null>(null);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [made, setMade] = useState<NewInvitationResponse | null>(null);

@@ -900,7 +900,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   const formId = useId();
   const typed = JSON.stringify([title, prompt, kind, times, days, minutes, monthDay, monthTime, quiet, widget, internet, onEvent, maxEventRuns, arranges, tidies]);
   const [untouched] = useState(typed);
-  useUnsaved(typed !== untouched);
+  useUnsaved(!busy && typed !== untouched);
 
   const schedule = (): RoutineSchedule | string => {
     if (kind === 'every') {

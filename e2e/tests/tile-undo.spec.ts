@@ -229,7 +229,10 @@ test('on a phone, in German: the line and the history fit, and their buttons tak
   await fitsWidth(page);
   await undo.tap();
   await expect(line.getByRole('status')).toHaveText('Zurückgeholt');
+  // An open chat comes back with a reload, over the whole screen here: the way to the tiles first.
   await page.reload();
+  await page.getByRole('button', { name: G('Back to the board'), exact: true }).tap();
+  await expect(chat).toHaveCount(0);
   await expect(list).toHaveText(['Flour', 'Eggs']);
   await (await tileMenuEntry(page.locator(pinned('echo')), G('History'))).tap();
   const contents = page.getByRole('dialog').getByRole('region', { name: 'Inhalt' });

@@ -181,7 +181,7 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = { name: useId(), widgets: useId(), sites: useId(), ends: useId(), hint: useId() };
-  useUnsaved(open && [name, widgets, sites, ends].some((typed) => typed !== ''));
+  useUnsaved(!busy && open && [name, widgets, sites, ends].some((typed) => typed !== ''));
   if (!open) {
     return (
       <section className="settings-section">

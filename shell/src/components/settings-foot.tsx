@@ -21,7 +21,10 @@ export function SettingsFoot({ children }: { children: React.ReactNode }) {
   return foot ? createPortal(children, foot) : null;
 }
 
-/** Says that something typed here is not saved yet. Outside the settings window it does nothing. */
+/**
+ * Says that something typed here is not saved yet. What is on its way is not: it is carried out with the
+ * window closed too, also where it waits for the workspace to wake. Outside the settings window it does nothing.
+ */
 export function useUnsaved(unsaved: boolean): void {
   const mark = useContext(SettingsShellContext)?.mark;
   const id = useId();

@@ -326,7 +326,7 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
   const chosen = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0]!;
   const server = (chosen.server ?? typed).trim().toLowerCase();
   const app = chosen.appPassword?.();
-  useUnsaved(user !== '' || password !== '');
+  useUnsaved(!busy && (user !== '' || password !== ''));
   const submit = async () => {
     if (busy) return;
     if (!MAIL_SERVER_PATTERN.test(server)) {

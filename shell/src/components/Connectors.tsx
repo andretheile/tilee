@@ -84,7 +84,7 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asked = usePasswordAgain(client, 'connectors', () => ({ make: name }));
-  useUnsaved(name !== DEFAULT_NAME || password !== '');
+  useUnsaved(!busy && (name !== DEFAULT_NAME || password !== ''));
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);

@@ -805,7 +805,7 @@ export function AddressPanel({ address, appName, client }: { address: string | n
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
   const asked = usePasswordAgain(client, 'address', () => ({ address: typed }));
-  useUnsaved(step.kind === 'form' && (typed !== '' || password !== ''));
+  useUnsaved(!busy && step.kind === 'form' && (typed !== '' || password !== ''));
 
   const start = async (event: React.FormEvent) => {
     event.preventDefault();

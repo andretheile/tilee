@@ -425,7 +425,7 @@ export function ProjectSettingsForm({ project, client, summary, place, handle }:
     void load();
   }, [load, key]);
 
-  useUnsaved(view !== null && view.settings.some((s) => edits[s.env] !== undefined && edits[s.env] !== s.value));
+  useUnsaved(!busy && view !== null && view.settings.some((s) => edits[s.env] !== undefined && edits[s.env] !== s.value));
 
   if (!view) {
     return loadError ? (

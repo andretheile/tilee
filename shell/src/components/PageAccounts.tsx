@@ -59,7 +59,7 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
   }, [client]);
 
   const full = data !== null && data.accounts.length >= data.max;
-  useUnsaved(handle !== '' || name !== '');
+  useUnsaved(!busy && (handle !== '' || name !== ''));
   const canCreate = HANDLE.test(handle) && name.trim().length > 0 && !full;
 
   return (

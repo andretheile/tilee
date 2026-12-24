@@ -393,7 +393,7 @@ function AddPasskey({ client }: { client: BoardClient }) {
   const [added, setAdded] = useState<string | null>(null);
   const hint = useId();
   const asked = usePasswordAgain(client, 'passkeys', () => ({ name }));
-  useUnsaved(open && (password !== '' || name !== suggestedName()));
+  useUnsaved(!busy && open && (password !== '' || name !== suggestedName()));
   if (!open) {
     return (
       <div className="passkey-add">

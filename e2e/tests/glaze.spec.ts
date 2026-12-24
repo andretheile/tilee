@@ -149,7 +149,7 @@ for (const [screen, size] of [['a desk', DESK], ['a phone', PHONE]] as const) {
 
     await patterns.getByRole('radio', { name: 'No pattern' }).click();
     await runner.waitForTrigger('board-edit', (t) => t.theme?.pattern === 'none');
-    await dialog.getByRole('button', { name: size === DESK ? 'Done' : 'Close' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     // Nothing is drawn any more: the name takes the room in the bar, the free places are plain tiles, paler than one with something in it.
     for (const again of [false, true]) {
       if (again) await page.reload();

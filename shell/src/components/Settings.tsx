@@ -744,7 +744,7 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
   useEffect(() => {
     void client.loadPageSettings();
   }, [client]);
-  useUnsaved(about !== null && about !== settings?.about);
+  useUnsaved(busy !== 'about' && about !== null && about !== settings?.about);
   if (!settings) return <p className="share-hint settings-body">{t('Loading…')}</p>;
   const shown = about ?? settings.about;
   const picture = state.board?.theme.background.kind === 'image';
