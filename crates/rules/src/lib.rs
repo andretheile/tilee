@@ -24,6 +24,7 @@ pub mod notes;
 pub mod passed_files;
 pub mod playbook;
 pub mod private_text;
+pub mod problems;
 pub mod run_paths;
 pub mod said;
 pub mod secrets;
@@ -31,6 +32,7 @@ pub mod site;
 pub mod snapshot;
 pub mod taken;
 pub mod text;
+pub mod theme;
 pub mod tile_files;
 
 pub use checked::Not;

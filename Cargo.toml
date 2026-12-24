@@ -40,6 +40,7 @@ tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
+tilee-web = { path = "crates/web" }
 tokio = "1"
 url = "2"
 
