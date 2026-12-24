@@ -216,7 +216,7 @@ impl Kit {
     }
 
     /// Tells the other areas that something happened. `news` is a type of the area that tells it. What belongs to a change
-    /// is told once that is kept: `own.after(move || kit.tell(&NewPassword { … }))`.
+    /// is told once that is kept: `own.after(move || kit.tell(&Arrived { … }))`.
     pub fn tell<N: Any + Send + Sync>(&self, news: &N) {
         self.news.tell(news);
     }

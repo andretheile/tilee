@@ -24,11 +24,13 @@ day/first.test.ts
 day/now.test.ts
 day/routine-sleep.test.ts
 day/routine-widgets.test.ts
+entry/codes-limits.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
 entry/passkeys-challenges.test.ts
 entry/passkeys-refused.test.ts
+entry/signup.test.ts
 entry/workspace-tokens.test.ts
 operator/agents.test.ts
 operator/archive.test.ts
