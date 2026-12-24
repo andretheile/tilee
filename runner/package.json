@@ -23,7 +23,7 @@
     "@tilee/rules": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^25.9.12",
+    "@types/node": "^25.9.13",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }
