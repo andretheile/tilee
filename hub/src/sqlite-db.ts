@@ -20,27 +20,20 @@
 // - A statement dies with its connection. The cache belongs to the connection and is emptied when it
 //   closes; a statement taken before throws after the close, as an uncached one does.
 //
-// The cache is bounded (MAX_STATEMENTS, or what the connection is given): SQL built with a varying
+// The cache is bounded (MAX_STATEMENTS): SQL built with a varying
 // number of placeholders gives new texts, and the statement used longest ago is let go. A statement let
 // go is finalized when nothing holds it any more.
 
-import { DatabaseSync, StatementSync, type DatabaseSyncOptions, type PrepareOptions } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type PrepareOptions } from 'node:sqlite';
 
-/** How many statements a connection keeps by default: more than the hub's SQL texts that run often. */
-const MAX_STATEMENTS = 1000;
+/** How many statements a connection keeps: more than the hub's SQL texts that run often. */
+export const MAX_STATEMENTS = 1000;
 
 /** The methods after which a statement is no longer the same for every caller. */
 const OWN_AFTER = Object.getOwnPropertyNames(StatementSync.prototype).filter((name) => name === 'iterate' || name.startsWith('set'));
 
 export class Database extends DatabaseSync {
   readonly #statements = new Map<string, StatementSync>();
-  readonly #max: number;
-
-  constructor(location: string, options: DatabaseSyncOptions & { statements?: number } = {}) {
-    const { statements, ...rest } = options;
-    super(location, rest);
-    this.#max = statements ?? MAX_STATEMENTS;
-  }
 
   /** How many statements are kept now (tests). */
   get statements(): number {
@@ -67,7 +60,7 @@ export class Database extends DatabaseSync {
       });
     }
     this.#statements.set(sql, statement);
-    if (this.#statements.size > this.#max) this.#statements.delete(this.#statements.keys().next().value!);
+    if (this.#statements.size > MAX_STATEMENTS) this.#statements.delete(this.#statements.keys().next().value!);
     return statement;
   }
 

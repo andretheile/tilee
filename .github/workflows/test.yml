@@ -101,6 +101,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       # One of its tests loads a tile's page in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
+      # Another runs a real hub, with its parts written in Rust.
+      - run: rustup toolchain install
       - run: pnpm runner:test
 
   provisioner-and-gallery:

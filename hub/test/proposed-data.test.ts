@@ -1,13 +1,13 @@
-// What the store keeps of contents an assistant proposed (proposed-data.ts): how many, how long and how
+// What the store keeps of contents an assistant proposed (crates/storage): how many, how long and how
 // much, what takes the place of what, and when the contents themselves go. Who may propose and what a
 // press does is in proposed-api.test.ts.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { proposedChanges, PROPOSED_PER_TILE, sourceLine, type NewProposal } from '../src/proposed-data.ts';
+import { sourceLine } from '../src/proposed-api.ts';
 import { PROPOSED_DAYS, PROPOSED_FROM_MAX } from '../src/shared/types.ts';
-import { DataStore } from '../src/store.ts';
+import { DataStore, type NewProposal } from '../src/store.ts';
 import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -56,7 +56,6 @@ describe('how many wait', () => {
     const other = await propose({ other: true }, { tile: '@bob/list' });
     const made: number[] = [];
     for (const n of [1, 2, 3, 4]) made.push((await propose({ n })).id);
-    expect(PROPOSED_PER_TILE).toBe(3);
     expect(await states()).toEqual([[made[3], 'open'], [made[2], 'open'], [made[1], 'open'], [made[0], 'gone'], [other.id, 'open']]);
     expect(await contents(made[0]!)).toBeNull();
     expect(await contents(made[1]!)).toBe('{"n":2}');
@@ -93,7 +92,7 @@ describe('how many wait', () => {
 describe('how much and how long', () => {
   it('the oldest go when all of them together are too large, never the newest', async () => {
     await store.close();
-    store = open({ proposedBudgetBytes: 5000 });
+    store = open({ budgets: { proposed: 5000 } });
     const made: number[] = [];
     for (const tile of ['a', 'b', 'c']) made.push((await propose({ text: tile.repeat(2000) }, { tile })).id);
     expect(await states()).toEqual([[made[2], 'open'], [made[1], 'open'], [made[0], 'gone']]);
@@ -152,20 +151,6 @@ describe('what goes with the rest', () => {
     await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [idFor('alice')], true);
     expect(await states()).toEqual([[own.id, 'open'], [like.id, 'open']]);
   });
-
-  it('a file of the version before is swept without the table, and gets it when it is opened', async () => {
-    await propose({ n: 1 });
-    await store.close();
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(file());
-    db.exec('DROP TABLE proposed_data');
-    db.close();
-    store = open();
-    expect((await store.sweep()).gone).toBe(0);
-    expect((await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [], true)).changed).toBe(0);
-    expect(await states()).toEqual([]);
-    expect((await propose({ n: 2 })).replaced).toBe(0);
-  });
 });
 
 describe('what a card says', () => {
@@ -175,13 +160,15 @@ describe('what a card says', () => {
     expect([...sourceLine('🗓'.repeat(200))]).toHaveLength(PROPOSED_FROM_MAX);
   });
 
-  it('what changes comes from both contents; what cannot be compared is not told, and never "nothing"', () => {
-    expect(proposedChanges('{"items":[]}', { items: [{ id: 1, text: 'Milk' }] })).toEqual({ lists: [{ list: 'items', added: { count: 1, names: ['Milk'] } }], other: false });
-    expect(proposedChanges('{"a":1,"b":2}', { b: 2, a: 1 })).toBe('same');
-    expect(proposedChanges(null, null)).toEqual('same');
-    const deep = `${'['.repeat(200_000)}1${']'.repeat(200_000)}`;
-    let nested: unknown = 2;
-    for (let i = 0; i < 200_000; i++) nested = [nested];
-    expect(proposedChanges(deep, nested)).toBeNull();
+  it('what changes comes from both contents; what cannot be compared is not told, and never "nothing"', async () => {
+    const changes = async (before: string | null, json: string) => {
+      const { id } = await propose(null, { before, json });
+      return (await store.proposedContents(idFor('alice'), id))!.changes;
+    };
+    expect(await changes('{"items":[]}', '{"items":[{"id":1,"text":"Milk"}]}')).toEqual({ lists: [{ list: 'items', added: { count: 1, names: ['Milk'] } }], other: false });
+    expect(await propose(null, { before: '{"a":1,"b":2}', json: '{"b":2,"a":1}' })).toBeNull();
+    expect(await propose(null, { before: null, json: 'null' })).toBeNull();
+    const deep = (inner: number) => `${'['.repeat(200_000)}${inner}${']'.repeat(200_000)}`;
+    expect(await changes(deep(1), deep(2))).toBeNull();
   });
 });

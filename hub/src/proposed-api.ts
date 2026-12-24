@@ -1,4 +1,4 @@
-// New contents for a tile that wait for the person's yes (proposed-data.ts keeps them). What comes from
+// New contents for a tile that wait for the person's yes (store.ts keeps them). What comes from
 // a file, a picture, a mail or a page is never written by the assistant: it proposes, and only a press
 // of the person puts it into the tile.
 //
@@ -26,6 +26,7 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { CONTROL_OR_INVISIBLE } from '@tilee/rules/text';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { tileIn } from './account-ids.ts';
 import { writerOfRequest, type Env } from './auth.ts';
@@ -35,9 +36,9 @@ import { dataVersionOf, editorsWrite, notShared, rightNow, writeValue, type Data
 import { apiError, bodyMax, MAX_DATA_BYTES, readBody, readCapped } from './http.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { RunProposer } from './chat.ts';
-import { sourceLine, type NewProposal, type ProposedRecord } from './proposed-data.ts';
+import type { NewProposal, ProposedRecord } from './store.ts';
 import { sharedWidget } from './shares.ts';
-import { parseWidgetRef, UNSURE_SHOWN, WIDGET_NAME_PATTERN, type DataChanges, type ProposedContents, type ProposedLookResponse, type ProposedResponse } from './shared/types.ts';
+import { parseWidgetRef, PROPOSED_FROM_MAX, UNSURE_SHOWN, WIDGET_NAME_PATTERN, type DataChanges, type ProposedContents, type ProposedLookResponse, type ProposedResponse } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 1024;
 /** The contents, and room for what else a proposal says. */
@@ -54,6 +55,14 @@ const proposeSchema = z.strictObject(
 );
 const undoSchema = z.strictObject({ otherVersion: z.boolean({ error: 'otherVersion must be true or false' }).optional() });
 const closeSchema = z.strictObject({ answer: z.enum(['no', 'again'], { error: 'answer is "no" or "again"' }) });
+
+const INVISIBLE_RUNS = new RegExp(`(?:${CONTROL_OR_INVISIBLE.source}|[\\s\\u061c\\u2066-\\u2069\\ufeff\\p{Cs}])+`, 'gu');
+
+/** What a proposal came from as it is kept: one line without characters that do not show, cut to PROPOSED_FROM_MAX; '' when nothing is left. */
+export function sourceLine(text: string): string {
+  const line = [...text.slice(0, 1000).replace(INVISIBLE_RUNS, ' ').trim()];
+  return line.length <= PROPOSED_FROM_MAX ? line.join('') : `${line.slice(0, PROPOSED_FROM_MAX - 1).join('').trimEnd()}…`;
+}
 
 /** Whether a proposal's tile is at another version than the one it was made from, or reads data of another form. */
 const movedOn = (made: Pick<ProposedRecord, 'base' | 'dataVersion'>, updatedAt: string | null, dataVersion: number | null): boolean =>

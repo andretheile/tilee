@@ -7,7 +7,7 @@
 // one, with the run, the routine and its title then, and when. One of another day is no order, and the
 // next day's takes its place. The order is dropped at once (its day's count stays) when the person asks
 // (`DELETE /api/arranged`), and when the arranging routine loses its mark, is switched off or is
-// removed (routines.ts calls `ended`). Only the owner's own working board shows it (api.ts).
+// removed (`arrangeEnded` in hub.ts). Only the owner's own working board shows it (api.ts).
 
 import { localDate } from '@tilee/rules/wall-clock';
 import { changeToday } from './now.ts';

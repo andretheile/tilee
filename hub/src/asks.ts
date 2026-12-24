@@ -764,7 +764,7 @@ export class AskHub {
     const words = await this.#wordsFor(row, wordsIn(change));
     if (!words) return 'unnamed';
     // The question's id stands where a run's would: what it enters is a change of its own, undone by itself,
-    // also when the asker changed something in the tile a moment before (earlier-data.ts).
+    // also when the asker changed something in the tile a moment before (store.ts).
     const result = await changeItem(this.#ctx, { person: row.asker_id, writer: { kind: 'person', run: row.id } }, { owner, widget }, change, { words, expect: place });
     if (result.ok) return 'made';
     switch (result.reason) {

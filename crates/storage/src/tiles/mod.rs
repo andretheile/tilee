@@ -1,0 +1,224 @@
+//! What the tiles hold, one SQLite file per account (`users/<account>/data.sqlite`): their contents and
+//! what those were before, the contents proposed for them, the last answers of their queries, the texts of
+//! the account's Today, and copies of the notes it shows to others.
+//!
+//! Everything about one account is a question to its file ([`Question`]), answered on a thread that has the
+//! file to itself. What is asked of one account takes effect in the order it was asked, and a question is
+//! answered in one step that no other one sees half of. That is all the order there is: there is none
+//! between two accounts.
+//!
+//! What may take long on one account's file never holds the hub, only the accounts that share its thread.
+
+mod answers;
+mod changes;
+mod contents;
+mod earlier;
+mod file;
+mod json;
+mod proposed;
+mod question;
+mod shards;
+mod shown;
+mod today;
+mod whole;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::time::Time;
+use file::Scrubbed;
+pub use question::Answer;
+use shards::{Reply, Shards};
+
+/// How much is kept, and for how long: what the hub's TypeScript says of it to people too, and so gives.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Options {
+    /// An account's contents take at most this many bytes.
+    pub data_limit: i64,
+    /// Earlier contents of one tile, and for how many days they are kept.
+    pub earlier_per_tile: i64,
+    pub earlier_days: i64,
+    /// For how many days a proposal is kept.
+    pub proposed_days: i64,
+    #[serde(default)]
+    pub budgets: Budgets,
+}
+
+/// The limits nobody is told of, in bytes where nothing else is said. What is over one goes, the oldest
+/// first, and never makes a write fail.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Budgets {
+    /// An account's earlier contents.
+    pub earlier: i64,
+    /// What is proposed to an account; how many may wait for one tile, and rows in all, answered ones
+    /// included.
+    pub proposed: i64,
+    pub proposed_per_tile: i64,
+    pub proposed_rows: i64,
+    /// An account's kept answers; how many of one query for the owner, and as many for visitors.
+    pub answers: i64,
+    pub answers_per_query: i64,
+    /// Files that are open: each takes three descriptors and about 130 KB.
+    pub open_files: usize,
+}
+
+const MB: i64 = 1024 * 1024;
+
+impl Default for Budgets {
+    fn default() -> Self {
+        Self { earlier: 16 * MB, proposed: 8 * MB, proposed_per_tile: 3, proposed_rows: 200, answers: 16 * MB, answers_per_query: 10, open_files: 256 }
+    }
+}
+
+/// At most this many threads have files.
+const THREADS: usize = 4;
+
+/// A question to one account.
+#[derive(Debug)]
+pub struct Asked {
+    pub account: String,
+    /// Whether the account is there. One that is deleted gets no file: what is read is empty, and what is
+    /// written goes nowhere.
+    pub stands: bool,
+    pub now: Time,
+    /// The question as JSON.
+    pub question: String,
+    /// The contents it is about, where it has any.
+    pub contents: Option<String>,
+}
+
+/// What a pass over every account's file did.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Swept {
+    /// How many earlier and proposed contents were deleted, as they were kept long enough.
+    pub gone: usize,
+    /// The accounts that show a note to somebody.
+    pub showing: Vec<String>,
+}
+
+/// A person whose account is deleted: rows name them by their id, and the address of a tile of theirs has
+/// their handle.
+#[derive(Clone, Debug)]
+pub struct Person {
+    pub id: String,
+    pub handle: String,
+}
+
+/// What became of a deleted person's name in other accounts' files.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Forgotten {
+    /// How many rows named them, or were for a tile of theirs.
+    pub changed: usize,
+    /// The accounts whose file has to be written anew later, as another process held it.
+    pub held: Vec<String>,
+    /// Those whose file is too large for that: only its log was emptied.
+    pub large: Vec<LargeFile>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct LargeFile {
+    pub account: String,
+    pub bytes: u64,
+}
+
+/// What the tiles of every account hold.
+pub struct Tiles {
+    users: PathBuf,
+    shards: Arc<Shards>,
+}
+
+impl Tiles {
+    /// The store of a data folder. Its files are opened when they are asked for.
+    pub fn new(data_dir: impl Into<PathBuf>, options: &Options) -> Self {
+        let users = data_dir.into().join("users");
+        let threads = thread::available_parallelism().map_or(1, usize::from).min(THREADS);
+        Self { shards: Arc::new(Shards::start(threads, &users, options)), users }
+    }
+
+    /// Asks one account; `done` gets the answer, on a thread of the store.
+    pub fn ask(&self, asked: Asked, done: impl FnOnce(Result<Answer>) + Send + 'static) {
+        let reply = Reply::new(done);
+        self.shards.of(&asked.account.clone(), move |shard| reply.with(shard.ask(asked)));
+    }
+
+    /// Goes over the files of all accounts, also of those nobody writes to any more, and deletes what was
+    /// kept for long enough. A file that cannot be read holds up no other.
+    pub fn sweep(&self, now: Time, done: impl FnOnce(Result<Swept>) + Send + 'static) {
+        self.walk(BTreeSet::new(), true, done, move |shards, account, swept: &mut Swept| {
+            match shards.passing(account, now, |account| Ok((account.drop_old()?, account.shows_any()?))) {
+                Err(Error::Closed) => return Err(Error::Closed),
+                Err(_) | Ok(None) => {}
+                Ok(Some((gone, shows))) => {
+                    swept.gone += gone;
+                    swept.showing.extend(shows.then(|| account.to_owned()));
+                }
+            }
+            Ok(())
+        });
+    }
+
+    /// Takes the name of `person` out of the files of `accounts`, and with
+    /// `everywhere` of all others, and scrubs those it stood in. Ends with the first error, so that the
+    /// deletion is tried again.
+    pub fn forget_person(&self, person: Person, accounts: Vec<String>, everywhere: bool, now: Time, done: impl FnOnce(Result<Forgotten>) + Send + 'static) {
+        self.walk(accounts.into_iter().collect(), everywhere, done, move |shards, account, forgotten: &mut Forgotten| {
+            if account == person.id {
+                return Ok(());
+            }
+            let person = person.clone();
+            let found = shards.passing(account, now, move |account| match account.forget_person(&person)? {
+                0 => Ok((0, Scrubbed::Done)),
+                changed => Ok((changed, account.file.scrub()?)),
+            })?;
+            let Some((changed, scrubbed)) = found else { return Ok(()) };
+            forgotten.changed += changed;
+            match scrubbed {
+                Scrubbed::Done => {}
+                Scrubbed::Busy => forgotten.held.push(account.to_owned()),
+                Scrubbed::Large(bytes) => forgotten.large.push(LargeFile { account: account.to_owned(), bytes }),
+            }
+            Ok(())
+        });
+    }
+
+    /// Does `step` with one account after the other, on a thread of its own, so that what others ask is
+    /// answered in between.
+    fn walk<T: Default + Send + 'static>(
+        &self,
+        first: BTreeSet<String>,
+        everywhere: bool,
+        done: impl FnOnce(Result<T>) + Send + 'static,
+        mut step: impl FnMut(&Shards, &str, &mut T) -> Result<()> + Send + 'static,
+    ) {
+        let (users, shards, reply) = (self.users.clone(), Arc::clone(&self.shards), Reply::new(done));
+        thread::spawn(move || {
+            let walk = || {
+                let mut found = T::default();
+                let accounts = if everywhere { shards::accounts(&users, first)? } else { first };
+                for account in accounts {
+                    step(&shards, &account, &mut found)?;
+                }
+                Ok(found)
+            };
+            reply.with(walk());
+        });
+    }
+
+    /// Answers what was asked before, then closes every file. What is asked after that has an error for an
+    /// answer, and so has a pass that is on its way.
+    pub fn close(&self, done: impl FnOnce(Result<()>) + Send + 'static) {
+        let (shards, reply) = (Arc::clone(&self.shards), Reply::new(done));
+        shards.end();
+        thread::spawn(move || {
+            shards.ended();
+            reply.with(Ok(()));
+        });
+    }
+}

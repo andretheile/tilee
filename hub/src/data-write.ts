@@ -11,7 +11,7 @@
 //   (`base`), and the owner's storage (413 `storage_full`).
 // - What a run changed, for the line under its answer (chat.ts, wroteContents).
 // - Who is recorded as the one who changed it, and everyone who sees the widget hearing of it.
-// - What the data was before, kept so that the change can be undone (earlier-data.ts).
+// - What the data was before, kept so that the change can be undone (store.ts).
 //
 // writeValue() is the same for a write that has no body: the hub changes the data for somebody who
 // pressed something, such as putting earlier contents back (contents-api.ts) or taking proposed ones over
@@ -22,12 +22,11 @@ import type { Context } from 'hono';
 import { refOf } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
-import type { DataWriter } from './earlier-data.ts';
 import { apiError, changedAnswer, MAX_DATA_BYTES, readCapped } from './http.ts';
 import { dataBody, dataChanged, sharedWidget, sharedWidgetNow } from './shares.ts';
 import { writerOf } from './people.ts';
 import { type BoardView, type DataBy, type PutDataResponse } from './shared/types.ts';
-import type { RunChanges, StoredData, WriteResult } from './store.ts';
+import type { DataWriter, RunChanges, StoredData, WriteResult } from './store.ts';
 
 /** A write as every one of them needs it. `R` is what a right that no longer holds says. */
 export interface ValueWrite<R> {

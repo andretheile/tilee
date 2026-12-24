@@ -18,6 +18,7 @@ import { readTakedowns } from '../src/takedowns.ts';
 import { holdWorkspace } from '../src/workspace-hold.ts';
 import { whosePage } from '../src/people.ts';
 import { LIBRARY_CONSENT_VERSION, type AdminAccountsResponse, type NewAccountsResponse, type LibraryEntryFull, type PreparedOffer, type ProjectsResponse, type WidgetManifest } from '../src/shared/types.ts';
+import { everyRow } from './data-files.ts';
 import { boardFiles, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { runnerKey } from './runner-key.ts';
@@ -145,12 +146,7 @@ function scanFolder(dir: string, needles: readonly string[]): string[] {
       // The hub's own database is scanned by its rows; its journal files hold pages, not rows.
       if (/\.sqlite-(wal|shm|journal)$/.test(entry.name) || entry.name === 'hub.sqlite') continue;
       if (entry.name.endsWith('.sqlite')) {
-        const other = new DatabaseSync(full, { readOnly: true });
-        try {
-          for (const hit of scanDatabase(other, needles)) found.push(`${rel}:${hit}`);
-        } finally {
-          other.close();
-        }
+        for (const [table, rows] of Object.entries(everyRow(full))) if (contains(JSON.stringify(rows), needles)) found.push(`${rel}:${table}`);
         continue;
       }
       if (fs.statSync(full).size < 4 * 1024 * 1024 && contains(fs.readFileSync(full), needles)) found.push(`${rel} (its content)`);

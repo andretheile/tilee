@@ -1,5 +1,5 @@
 // "Contents" in a tile's history: what was in it before its last changes, newest first, each with when,
-// who and what changed, and "Put this back". The hub keeps it (hub/src/earlier-data.ts), so it is there
+// who and what changed, and "Put this back". The hub keeps it (hub/src/store.ts), so it is there
 // without a workspace and while one sleeps. The page never gets the contents themselves, only what
 // changed; and nobody but the tile's owner gets even that.
 //

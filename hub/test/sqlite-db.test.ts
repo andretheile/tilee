@@ -5,13 +5,13 @@
 
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Database, transaction } from '../src/sqlite-db.ts';
+import { Database, MAX_STATEMENTS, transaction } from '../src/sqlite-db.ts';
 
 describe('prepared once', () => {
   let db: Database;
 
   beforeEach(() => {
-    db = new Database(':memory:', { statements: 4 });
+    db = new Database(':memory:');
     db.exec('CREATE TABLE t (a INTEGER PRIMARY KEY, b TEXT)');
     for (let i = 1; i <= 5; i++) db.prepare('INSERT INTO t (a, b) VALUES (?, ?)').run(i, `row ${i}`);
   });
@@ -27,11 +27,13 @@ describe('prepared once', () => {
   });
 
   it('keeps at most its bound of statements, however many texts are built', () => {
-    for (let n = 1; n <= 20; n++) {
-      const rows = db.prepare(`SELECT a FROM t WHERE a IN (${Array(n).fill('?').join(', ')}) ORDER BY a`).all(...Array.from({ length: n }, (_, i) => i + 1));
-      expect(rows).toHaveLength(Math.min(n, 5));
+    const often = db.prepare('SELECT b FROM t WHERE a = ?');
+    for (let n = 1; n <= MAX_STATEMENTS + 20; n++) {
+      expect(db.prepare(`SELECT a FROM t WHERE a > ? AND a <> ${n + 100}`).all(3)).toEqual([{ a: 4 }, { a: 5 }]);
+      // What is used in between stays.
+      expect(db.prepare('SELECT b FROM t WHERE a = ?')).toBe(often);
     }
-    expect(db.statements).toBe(4);
+    expect(db.statements).toBe(MAX_STATEMENTS);
   });
 
   it('lets an iteration run to its end while the same text is prepared and run meanwhile', () => {

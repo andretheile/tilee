@@ -279,7 +279,7 @@ export const SCHEMA = `
 
   -- Single notes that a person shows to others (entry-shares.ts). entry_shares: that person_id may see the entry
   -- entry of owner_id's notes, a page's head (p-…) or a fact (f-…), in the words whose hash is sha, and since
-  -- when. The words are no part of it: a copy of them stands in the owner's data.sqlite (shown_notes), and a
+  -- when. The words are no part of it: a copy of them stands in the owner's data.sqlite (store.ts), and a
   -- right without its copy shows nothing. entry_share_people: what a person answered to being shown notes by
   -- this owner: 'asked' (not yet), 'yes', or 'never' (nothing from this person). Both go with either account.
   CREATE TABLE entry_shares (

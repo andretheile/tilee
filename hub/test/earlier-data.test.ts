@@ -1,13 +1,11 @@
-// What the store keeps of a tile's contents before a change (earlier-data.ts): which writes are a change
+// What the store keeps of a tile's contents before a change (crates/storage): which writes are a change
 // of their own, the limits, and who is named. The routes are in contents-api.test.ts.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DataWriter } from '../src/earlier-data.ts';
 import type { ContentsWriterKind } from '../src/shared/types.ts';
-import { DataStore } from '../src/store.ts';
+import { DataStore, type DataWriter } from '../src/store.ts';
 import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 const MINUTE = 60_000;
@@ -16,15 +14,13 @@ const DAY = 24 * 60 * MINUTE;
 let dir: string;
 let store: DataStore;
 let now: number;
-let log: string[];
 
-const open = (options: ConstructorParameters<typeof DataStore>[1] = {}) => new DataStore(dir, { now: () => now, log: (line) => log.push(line), ...options });
+const open = (options: ConstructorParameters<typeof DataStore>[1] = {}) => new DataStore(dir, { now: () => now, ...options });
 const later = (ms: number) => void (now += ms);
 
 beforeEach(async () => {
   dir = await tempDir('earlier-');
   now = Date.now();
-  log = [];
   store = open();
 });
 afterEach(() => store.close());
@@ -210,23 +206,11 @@ describe('limits', () => {
 
   it('a budget per account, over all its tiles; what is kept does not count toward the data limit', async () => {
     await store.close();
-    store = open({ earlierBudgetBytes: 10_000, limitBytes: 5000 });
+    store = open({ budgets: { earlier: 10_000 }, limitBytes: 5000 });
     const big = (n: number) => ({ n, text: 'x'.repeat(2000) });
     for (let n = 0; n < 8; n++) await write(run(`r${n}`), big(n), n % 2 ? 'one' : 'two');
     expect([...await kept('one'), ...await kept('two')].map((c) => (c as { n: number }).n).sort()).toEqual([2, 3, 4, 5]);
     expect((await store.usage(idFor('alice'))).used).toBeLessThan(5000);
-  });
-
-  it('a write goes through when the contents before it cannot be kept, and the log quotes nothing of them', async () => {
-    await write(person('alice'), { text: 'private' });
-    const other = new DatabaseSync(file());
-    other.exec('DROP TABLE earlier_data');
-    other.close();
-    await write(person('bob'), { n: 2 });
-    expect(await store.get(idFor('alice'), 'list')).toMatchObject({ json: '{"n":2}', by: idFor('bob') });
-    expect(log).toHaveLength(1);
-    expect(log[0]).toMatch(new RegExp(`^data\\.earlier-not-kept @${idFor('alice')} list: `));
-    expect(log[0]).not.toContain('private');
   });
 
   it('contents nested too deep to compare are kept all the same', async () => {
@@ -234,7 +218,6 @@ describe('limits', () => {
     await store.write(idFor('alice'), 'list', deep, { writer: { kind: 'person', person: idFor('alice'), run: null, dataVersion: 1 }, by: idFor('alice') });
     expect((await store.write(idFor('alice'), 'list', `[${deep}]`, { writer: { kind: 'assistant', person: null, run: 'r', dataVersion: 1 } })).ok).toBe(true);
     expect(await earlier()).toMatchObject([{ change: { changes: null } }]);
-    expect(log).toEqual([]);
   });
 });
 
@@ -321,47 +304,7 @@ describe('names', () => {
       store = open();
     }
     expect((await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [], true)).changed).toBeGreaterThan(0);
-    for (const text of [idFor('quentin'), 'run_of_q']) expect(onDisk(text), text).toBe(false);
+    for (const text of ['quentin', 'run_of_q']) expect(onDisk(text), text).toBe(false);
     expect(await kept('other')).toEqual([{ n: 1 }]);
-  });
-});
-
-describe('a file of the version before', () => {
-  /** As version 0.4.0 made it. */
-  const before = () => {
-    fs.mkdirSync(path.dirname(file()), { recursive: true });
-    const db = new DatabaseSync(file());
-    db.exec(`
-      CREATE TABLE widget_data (widget TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL, by_id TEXT, size INTEGER, gone_since TEXT) STRICT;
-      CREATE TABLE now_zone (id INTEGER PRIMARY KEY CHECK (id = 1), entries TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
-      INSERT INTO widget_data VALUES ('list', '{"n":1}', '2026-12-01T00:00:00.000Z', '${idFor('quentin')}', 107, NULL);
-    `);
-    db.close();
-  };
-
-  it('opens, keeps its contents, and the first change keeps what was there, by a writer nobody knows', async () => {
-    before();
-    expect(await store.get(idFor('alice'), 'list')).toEqual({ json: '{"n":1}', updatedAt: '2026-12-01T00:00:00.000Z', by: idFor('quentin') });
-    expect(await earlier()).toEqual([]);
-    await write(person('alice'), { n: 2 });
-    expect(await earlier()).toMatchObject([{ storedAt: '2026-12-01T00:00:00.000Z', writer: { kind: 'unknown', by: idFor('quentin'), other: true }, dataVersion: null }]);
-    expect(await kept()).toEqual([{ n: 1 }]);
-  });
-
-  it('a deleted account’s name goes from it before this version opened it, and the sweep passes it by', async () => {
-    before();
-    expect((await store.sweep()).gone).toBe(0);
-    expect((await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [], true)).changed).toBe(1);
-    expect(onDisk(idFor('quentin'))).toBe(false);
-  });
-
-  it('who wrote what another program put there is unknown', async () => {
-    await write(person('alice'), { n: 1 });
-    const other = new DatabaseSync(file());
-    other.prepare("UPDATE widget_data SET json = '{\"n\":7}', updated_at = '2026-12-02T00:00:00.000Z', by_id = NULL").run();
-    other.close();
-    await write(person('alice'), { n: 2 });
-    expect(await earlier()).toMatchObject([{ writer: { kind: 'unknown', by: null } }]);
-    expect(await kept()).toEqual([{ n: 7 }]);
   });
 });

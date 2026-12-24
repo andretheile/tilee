@@ -6,7 +6,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runDeleteAccount } from '../src/admin-commands.ts';
-import type { DataWriter } from '../src/earlier-data.ts';
+import type { DataWriter } from '../src/store.ts';
 import type { BoardResponse, PutDataResponse, TileNews, WidgetInfo } from '../src/shared/types.ts';
 import { exportAccountArchive, importAccountArchive } from '../src/workspace-archive.ts';
 import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
