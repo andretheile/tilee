@@ -1,6 +1,5 @@
 //! What tiles are made from and handed on by. The gallery has starters, which anybody takes a tile from, and
-//! ideas in words for the assistant. A tile is shown by a document that the hub makes from its page, and its
-//! page may name scripts at two code hosts, which the hub serves itself.
+//! ideas in words for the assistant. A tile that somebody hands on is checked before others get it.
 
 /// An expression that is made once, when it is first used.
 macro_rules! regex {
@@ -9,12 +8,10 @@ macro_rules! regex {
     };
 }
 
-mod document;
-mod libraries;
+mod check;
 mod starters;
 
-pub use document::{Answer, Documents, Tile, page_problems};
-pub use libraries::ScriptsFrom;
+pub use check::{Problem, Reason, cover_warnings, page_faults, private_lines};
 pub use starters::{Idea, IdeaWords, Starter, Starters};
 
 /// A file of a tile that is handed on, as text. A `refresh`, `connect` or `job` script among them may be run.

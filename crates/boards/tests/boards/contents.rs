@@ -87,6 +87,8 @@ async fn is_json_of_at_most_a_megabyte_for_a_tile_that_is_there() {
 #[tokio::test]
 async fn is_written_by_programs_so_often_a_minute() {
     let hub = Hub::with_people().await;
+    // However long a machine takes for so many writes.
+    hub.clock.set(Some(hub.clock.now()));
     hub.has_tiles("anna", &["todo"]);
     for _ in 0..60 {
         assert_eq!(hub.asks("bw_1", "PUT", "/api/data/todo", "1").await.0, 200);
