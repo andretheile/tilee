@@ -11,8 +11,8 @@ use url::Host;
 use crate::text;
 
 /// An address as its owner typed it, but for its host, which is in lower case and in ASCII. Mails go to it as it is
-/// displayed; two are the same if and only if [`Self::lookup`] is.
-#[derive(Clone, Debug)]
+/// displayed. In whatever case it is typed, it is the same one.
+#[derive(Clone)]
 pub struct EmailAddress(String);
 
 impl EmailAddress {
@@ -64,19 +64,43 @@ impl EmailAddress {
         }
     }
 
+    #[must_use]
+    pub fn host(&self) -> &str {
+        self.parts().1
+    }
+
     /// With all but its first letter and its host hidden, `a•••@example.org`. The dots are always three, so that they do
     /// not say how long it is.
     #[must_use]
     pub fn masked(&self) -> String {
-        let (local, host) = self.0.split_once('@').unwrap_or_default();
+        let (local, host) = self.parts();
         format!("{}•••@{host}", text::first(local, 1))
     }
+
+    fn parts(&self) -> (&str, &str) {
+        self.0.split_once('@').unwrap_or_default()
+    }
 }
+
+impl PartialEq for EmailAddress {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(&other.0)
+    }
+}
+
+impl Eq for EmailAddress {}
 
 /// As mails go to it, and as its owner is shown it.
 impl fmt::Display for EmailAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// An address is for no log, so that what is printed to look into something hides it.
+impl fmt::Debug for EmailAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.masked())
     }
 }
 
@@ -96,6 +120,7 @@ mod tests {
         ] {
             let address = EmailAddress::read(typed).unwrap();
             assert_eq!((address.to_string().as_str(), address.lookup().as_str()), (shown, lookup));
+            assert_eq!(EmailAddress::read(lookup), Some(address));
         }
         assert!(EmailAddress::read(&format!("{}@{}.example", "a".repeat(64), ["b"; 90].join("."))).is_some());
     }
@@ -123,12 +148,13 @@ mod tests {
             "anna@exa_mple.org",
             "anna@example..org",
             "anna@example.org.",
+            "an<na@example.org",
             "anna@.example.org",
             "anna@exa mple.org",
             "anna@example.org/x",
             "anna@%65xample.org",
             "Anna <anna@example.org>",
-            "anna@example.org\nBcc: ben@example.org",
+            "anna@example.org\r\nBcc: ben@example.org",
         ]
         .into_iter()
         .chain(long)
@@ -148,5 +174,6 @@ mod tests {
     fn hides_who_it_is() {
         let masked = |typed| EmailAddress::read(typed).unwrap().masked();
         assert_eq!([masked("anna@example.org"), masked("a@example.org")], ["a•••@example.org"; 2]);
+        assert_eq!(format!("{:?}", EmailAddress::read("anna@example.org")), "Some(a•••@example.org)");
     }
 }
