@@ -125,6 +125,11 @@ impl Hub {
 
     /// Somebody's workspace sends their board, in both views, with these tiles and their manifests.
     pub async fn has_board(&self, person: &str, tiles: &[(&str, Value)]) {
+        self.has_board_with(person, tiles, &[]).await;
+    }
+
+    /// The same, with what the assistant follows for some of them.
+    pub async fn has_board_with(&self, person: &str, tiles: &[(&str, Value)], playbooks: &[(&str, &str)]) {
         let entries: Vec<_> = tiles.iter().enumerate().map(|(at, (tile, _))| json!({ "widget": tile, "x": 0, "y": at * 2, "w": 4, "h": 2 })).collect();
         let mut files = Map::new();
         files.insert("board.json".into(), json!({ "version": 1, "title": "Board", "pinned": entries }).to_string().into());
@@ -132,9 +137,10 @@ impl Hub {
             files.insert(format!("widgets/{tile}/widget.json"), manifest.to_string().into());
             files.insert(format!("widgets/{tile}/index.html"), "<p>".into());
         }
-        for view in ["draft", "published"] {
-            self.does(&format!("bw_{person}"), "PUT", &format!("/api/workspace/snapshot/{view}"), json!({ "commit": "abc1234", "files": files })).await;
-        }
+        let path = |view| format!("/api/workspace/snapshot/{view}");
+        self.does(&format!("bw_{person}"), "PUT", &path("published"), json!({ "commit": "abc1234", "files": files })).await;
+        files.extend(playbooks.iter().map(|&(tile, text)| (format!("playbooks/{tile}.md"), text.into())));
+        self.does(&format!("bw_{person}"), "PUT", &path("draft"), json!({ "commit": "abc1234", "files": files })).await;
     }
 
     /// The workspace of somebody brings a copy that their builder prepared.
