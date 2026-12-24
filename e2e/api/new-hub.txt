@@ -29,5 +29,8 @@ workbench/queries-visitors.test.ts
 workbench/queries.test.ts
 workbench/refresh.test.ts
 workbench/secrets.test.ts
+workspaces/full-machine.test.ts
 workspaces/making.test.ts
+workspaces/sleep-operator.test.ts
 workspaces/sleeping.test.ts
+workspaces/stopping.test.ts
