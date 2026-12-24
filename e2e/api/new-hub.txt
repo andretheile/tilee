@@ -6,6 +6,8 @@ boards/assets.test.ts
 boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
+boards/history.test.ts
+boards/local-folder.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
 boards/widget-server.test.ts
@@ -19,6 +21,7 @@ entry/forgotten-password.test.ts
 entry/passkeys-challenges.test.ts
 entry/passkeys-refused.test.ts
 entry/workspace-tokens.test.ts
+operator/agents.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
 workbench/connector-board.test.ts
@@ -37,5 +40,8 @@ workbench/refresh.test.ts
 workbench/run-tokens.test.ts
 workbench/scripts.test.ts
 workbench/secrets.test.ts
+workspaces/full-machine.test.ts
 workspaces/making.test.ts
+workspaces/sleep-operator.test.ts
 workspaces/sleeping.test.ts
+workspaces/stopping.test.ts

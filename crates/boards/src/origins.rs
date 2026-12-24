@@ -99,6 +99,12 @@ pub fn whose(everyone: &Everyone<'_>, owner: &str, tile: &TileName, manifest: &M
     }
 }
 
+/// The tiles of an account are replaced by others, of which nothing is known here.
+pub(crate) fn forget_all(everyone: &Everyone<'_>, owner: &str) -> Answer<()> {
+    everyone.db().prepare_cached("DELETE FROM widget_origins WHERE owner_id = ?")?.execute([owner])?;
+    Ok(())
+}
+
 /// An account ends: where it stood as the author of others' tiles, this name stands.
 pub fn forget(everyone: &Everyone<'_>, account: &str, instead: &str) -> Answer<()> {
     everyone.db().prepare_cached("UPDATE widget_origins SET author_name = ?, author_id = NULL WHERE author_id = ?")?.execute([instead, account])?;

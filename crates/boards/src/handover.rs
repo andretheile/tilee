@@ -108,6 +108,34 @@ pub(crate) struct LeftFile {
     pub text: String,
 }
 
+/// How the hand-over of a board stands, as the settings of its person show it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HandOverStands {
+    /// The board waits to be taken over.
+    handover: bool,
+    /// What the last board that was refused did not hold of it, and how many more are refused.
+    handover_not_held: Vec<NotHeld>,
+    handover_tries_left: u32,
+    /// What the workspace did not take, while it is kept.
+    handover_left: Option<LeftNamed>,
+}
+
+/// [`Left`] without the texts, which are downloaded.
+#[derive(Serialize)]
+struct LeftNamed {
+    at: Time,
+    until: Time,
+    by: By,
+    files: Vec<Named>,
+}
+
+#[derive(Serialize)]
+struct Named {
+    path: String,
+    reason: String,
+}
+
 /// How a wait ends.
 struct End {
     by: By,
@@ -190,7 +218,7 @@ impl Boards {
         let mut by = By::Workspace;
         if let Some(first) = not_held.first() {
             let file = File::of(&self.0.kit, &turn.account, TRIED)?;
-            let tries = file.read::<Tried>().await?.filter(|tried| tried.id == id).map_or(0, |tried| tried.tries);
+            let tries = tried(&file, id).await?.map_or(0, |tried| tried.tries);
             if tries < TRIES {
                 let tried = Tried { id: id.to_owned(), tries: tries + 1, not_held: not_held.iter().take(FILES).cloned().collect() };
                 file.keep(&self.0.kit, tried, stands(&turn.account)).await?;
@@ -250,6 +278,20 @@ impl Boards {
         Ok(())
     }
 
+    /// How the hand-over of this account's board stands; `waits`: the one that is not taken over yet.
+    pub(crate) async fn hand_over_stands(&self, account: &str, waits: Option<String>) -> Answer<HandOverStands> {
+        let tried = match &waits {
+            Some(id) => tried(&File::of(&self.0.kit, account, TRIED)?, id).await?,
+            None => None,
+        };
+        let left = self.left(account).await?.map(|Left { at, until, by, files, .. }| {
+            let files = files.into_iter().map(|LeftFile { path, reason, .. }| Named { path, reason }).collect();
+            LeftNamed { at, until, by, files }
+        });
+        let (tries_left, not_held) = tried.map_or_else(Default::default, |tried| (TRIES.saturating_sub(tried.tries), tried.not_held));
+        Ok(HandOverStands { handover: waits.is_some(), handover_not_held: not_held, handover_tries_left: tries_left, handover_left: left })
+    }
+
     /// What a workspace did not take, for as long as it is kept.
     pub(crate) async fn left(&self, account: &str) -> Answer<Option<Left>> {
         let file = File::of(&self.0.kit, account, LEFT)?;
@@ -260,6 +302,11 @@ impl Boards {
         }
         Ok(Some(left))
     }
+}
+
+/// The boards that were refused for this hand-over, and not for an earlier one.
+async fn tried(file: &File, id: &str) -> Answer<Option<Tried>> {
+    Ok(file.read::<Tried>().await?.filter(|tried| tried.id == id))
 }
 
 async fn keep_left(kit: &Kit, account: &str, id: String, by: By, mut files: Vec<LeftFile>) -> Answer<Time> {

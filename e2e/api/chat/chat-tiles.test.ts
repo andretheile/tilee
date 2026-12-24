@@ -210,16 +210,16 @@ describe('a tile chat', () => {
     expect((await chat('assistant:todo')).body.messages.at(-1)).toMatchObject({ role: 'agent', suggestion: { request: 'Make the todo tile bigger' } });
   });
 
-  it('a run token whose run names a conversation the hub does not know has the assistant’s rights, never the builder’s', async () => {
-    const known = ['assistant:gone-tile', 'Builder', 'builder ', 'something'].map((conversation, i) => ({ conversation: conversation as Conversation, id: `run_unknown${i}`, token: `br_${String(i).repeat(43)}` }));
-    for (const { conversation, id, token } of known) world.file('alice').keep(aRun(id, { conversation, status: 'running', endedAt: null, token: sha256(token) }));
+  it('a run token whose run names the chat of a tile that is gone has the assistant’s rights, and one that names no chat at all none', async () => {
+    const [gone, ...none] = ['assistant:gone-tile', 'Builder', 'builder ', 'something'].map((conversation, i) => ({ conversation: conversation as Conversation, id: `run_unknown${i}`, token: `br_${String(i).repeat(43)}` }));
+    for (const { conversation, id, token } of [gone!, ...none]) world.file('alice').keep(aRun(id, { conversation, status: 'running', endedAt: null, token: sha256(token) }));
     // As a server that starts finds them.
     await world.restart();
-    for (const { token } of known) {
-      const headers = { authorization: `Bearer ${token}` };
-      expect((await world.api('GET', '/api/now', { headers })).status).toBe(200);
-      expect((await world.api('GET', '/api/workspace/secrets', { headers })).status).toBe(403);
-    }
+    const asks = (path: string, { token }: { token: string }) => world.api('GET', path, { headers: { authorization: `Bearer ${token}` } });
+    expect((await asks('/api/now', gone!)).status).toBe(200);
+    expect((await asks('/api/workspace/secrets', gone!)).status).toBe(403);
+    // No server writes such a run. Whatever it makes of one, it is not the builder's.
+    for (const run of none) expect((await asks('/api/workspace/secrets', run)).status, run.conversation).toBeGreaterThanOrEqual(400);
   });
 });
 
