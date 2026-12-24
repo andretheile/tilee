@@ -36,7 +36,34 @@ fn rule(say: &str, other: &str) -> Value {
 }
 
 fn file(rules: &[Value]) -> Map<String, Value> {
-    serde_json::from_value(json!({ "nowZone": null, "rules": rules })).unwrap()
+    serde_json::from_value(json!({ "nowZone": null, "routines": [], "rules": rules })).unwrap()
+}
+
+/// A routine of `todo` that its person let do all that one can, and that has run.
+fn routine() -> Value {
+    json!({
+        "id": "r_1", "title": "Water", "prompt": "Water the plants", "schedule": { "kind": "daily", "times": ["09:00"], "days": ["mon", "fri"] },
+        "enabled": true, "quiet": false, "nextRun": "2026-12-25T08:00:00.000Z",
+        "lastRun": { "at": NOON, "ok": true, "run": "run_1", "internet": { "asked": "open", "given": "open", "note": null } },
+        "createdAt": NOON, "widget": "todo", "writes": ["todo"], "wantsWrites": ["plan"], "orphaned": false, "approved": true,
+        "allowed": { "title": "Water", "prompt": "Water", "schedule": { "kind": "every", "minutes": 15 }, "quiet": true, "widget": null, "internet": null },
+        "internet": "open", "onEvent": true, "wantsOnEvent": false, "maxEventRuns": 3,
+        "recentRuns": [{ "at": NOON, "run": "run_1", "by": "refresh", "ok": true, "note": "Dry" }],
+        "tell": ["telegram"], "wantsTell": ["mail"], "tidies": false,
+    })
+}
+
+/// One that goes through the notes.
+fn tidying(id: &str) -> Value {
+    let mut tidying = routine();
+    for (name, value) in [("id", json!(id)), ("title", json!(id)), ("widget", Value::Null), ("onEvent", json!(false)), ("tidies", json!(true))] {
+        tidying[name] = value;
+    }
+    tidying
+}
+
+fn routines(routines: &[Value]) -> Map<String, Value> {
+    serde_json::from_value(json!({ "nowZone": null, "routines": routines, "rules": [] })).unwrap()
 }
 
 #[tokio::test]
@@ -65,6 +92,49 @@ async fn entries_and_watched_rules_come_into_another_account() {
         rules.as_array().unwrap().iter().map(|rule| (&rule["watched"], &rule["on"], &rule["result"]["why"])).collect::<Vec<_>>()[0],
         (&json!(true), &json!(true), &json!("version"))
     );
+}
+
+#[tokio::test]
+async fn routines_come_back_as_they_were() {
+    let hub = Hub::new().await;
+    let sent = [routine(), tidying("Notes"), tidying("Notes too")];
+    for _ in 0..2 {
+        assert_eq!(hub.bens(routines(&sent), true, None).await.unwrap(), Vec::<String>::new());
+    }
+    let archive = hub.archive("ben").await;
+    let is = archive["routines"].as_array().unwrap();
+    assert_eq!(is.iter().map(|routine| &routine["tidies"]).collect::<Vec<_>>(), [&json!(false), &json!(true), &json!(false)]);
+    let mut first = is[0].clone();
+    assert_ne!(first["id"], "r_1");
+    first["id"] = json!("r_1");
+    assert_eq!(first, routine());
+}
+
+#[tokio::test]
+async fn in_another_account_what_a_routine_may_is_asked_again() {
+    let hub = Hub::new().await;
+    let mut plain = tidying("Plain");
+    for (name, value) in [("approved", json!(false)), ("internet", Value::Null), ("writes", json!([])), ("tell", json!([]))] {
+        plain[name] = value;
+    }
+    assert_eq!(hub.bens(routines(&[routine(), plain]), false, None).await.unwrap(), ["the routine \"Water\" comes back as a proposal: allow it again"]);
+    let is = hub.archive("ben").await["routines"][0].clone();
+    let mut asks = routine();
+    for (name, value) in [
+        ("id", is["id"].clone()),
+        ("approved", json!(false)),
+        ("allowed", Value::Null),
+        ("internet", Value::Null),
+        ("writes", json!([])),
+        ("wantsWrites", json!(["todo", "plan"])),
+        ("onEvent", json!(false)),
+        ("wantsOnEvent", json!(true)),
+        ("tell", json!([])),
+        ("wantsTell", json!(["telegram", "mail"])),
+    ] {
+        asks[name] = value;
+    }
+    assert_eq!(is, asks);
 }
 
 #[tokio::test]
@@ -99,6 +169,30 @@ fn what_no_hub_has_written_is_refused() {
         assert!(with(change).starts_with("rules: "));
     }
     assert_eq!(why(file(&vec![rule("On", "plan"); 21])), "rules: more than 20");
-    let entries = |text: &str| why(serde_json::from_value(json!({ "nowZone": { "entries": text, "updatedAt": NOON }, "rules": [] })).unwrap());
+    let entries = |text: &str| why(serde_json::from_value(json!({ "nowZone": { "entries": text, "updatedAt": NOON }, "routines": [], "rules": [] })).unwrap());
     assert_eq!([entries("["), entries(&" ".repeat(1024 * 1024 + 1))], ["nowZone.entries: not JSON", "nowZone.entries: longer than 1048576 bytes"]);
+
+    let with = |name: &str, value: Value| {
+        let mut one = routine();
+        one[name] = value;
+        why(routines(&[one])).replace(" (the routine \"Water\": change it on the page first)", "")
+    };
+    assert_eq!(with("schedule", json!({ "kind": "every", "minutes": 1 })), "routines.0.schedule.minutes: minutes must be at least 15");
+    assert_eq!(with("allowed", json!({ "title": " " })), "routines.0.allowed.title: title must not be empty");
+    assert_eq!(with("proposedRun", Value::Null), "routines.0: it has \"proposedRun\", which no export writes");
+    assert_eq!(
+        with("recentRuns", json!([{ "at": NOON, "run": "run_1", "by": "job", "ok": null, "note": null, "cost": 1 }])),
+        "routines.0: it has \"cost\", which no export writes"
+    );
+    assert_eq!(with("lastRun", json!({ "at": NOON, "ok": null, "run": "" })), "routines.0: an id is none");
+    assert_eq!(with("recentRuns", json!(vec![routine()["recentRuns"][0].clone(); 6])), "routines.0: it says more of its runs than is kept");
+    let mut less = routine();
+    less.as_object_mut().unwrap().remove("nextRun");
+    assert_eq!(why(routines(&[less])), "routines.0: it has no \"nextRun\" (the routine \"Water\": change it on the page first)");
+    assert!(why(routines(&[json!("Water")])).starts_with("routines.0: "));
+    assert_eq!(why(routines(&[tidying("a"), tidying("a")])), "the routine \"a\" twice");
+    let mut other = routine();
+    other["id"] = json!("r_2");
+    assert_eq!(why(routines(&[routine(), other])), "a routine of the widget \"todo\" twice");
+    assert_eq!(why(routines(&vec![routine(); 21])), "routines: more than 20");
 }
