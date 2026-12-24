@@ -245,14 +245,14 @@ export function scanFile(file: string, source: string, scan: Scan): void {
   visit(result.program as unknown as Node, null, false);
 }
 
-/** The page's source files: everything in shell/src but the catalog itself. */
+/** The page's source files: everything in shell/src but the catalog itself, and what the page has in common with the hub (shared/), whose English i18n/said.ts and i18n/errors.ts turn into the page's sentences. */
 export function shellFiles(): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (full !== path.join(SHELL_SRC, 'i18n')) walk(full);
+        if (full !== path.join(SHELL_SRC, 'i18n') && full !== path.join(SHELL_SRC, 'shared')) walk(full);
       } else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push(full);
     }
   };

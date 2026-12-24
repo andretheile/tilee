@@ -10,8 +10,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Problem } from '../../shell/src/shared/types.ts';
-import { validateManifest } from '../../hub/src/validate.ts';
+import { readManifest } from '../../e2e/api/support/files.ts';
 import { cleanupTmp, runBoard, TEMPLATE_DIR, tmpDir, write, writeWorkspace } from './helpers.ts';
 
 afterAll(cleanupTmp);
@@ -30,8 +29,7 @@ describe('the scaffold\'s widget.json', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(SCAFFOLD, 'widget.json'), 'utf8'));
 
   it('passes the hub\'s check without a problem, steps and all', () => {
-    const problems: Problem[] = [];
-    const checked = validateManifest(manifest, 'widgets/example-sync/widget.json', problems);
+    const { manifest: checked, problems } = readManifest(manifest, 'widgets/example-sync/widget.json');
     expect(problems).toEqual([]);
     expect(checked?.setup?.map((s) => s.does)).toEqual(['settings', 'secret:EXAMPLE_EMAIL', 'secret:EXAMPLE_PASSWORD', 'connect', 'job:import']);
     // The import asks how far back, in days; neither its title nor its step's names a span.

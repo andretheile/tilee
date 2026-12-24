@@ -7,8 +7,7 @@ What the page's gallery (`/gallery`) shows that the product brings itself. The p
 | `starters/<name>/` | The starters: tiles in both languages that come with the product (below), read by `render.mjs`. Edited here. |
 | `ideas.json` | Ideas in words, without code: a request to ask the builder for. Edited here. |
 | `shared/` | A copy of the product's gallery of shared tile ideas (`shared/tiles/<name>/`, the projects of packages they name in `shared/projects/<name>/`, with `index.json` beside), as it stood at the commit `shared/source.json` names. Every build carries it. **Not edited here**: ideas are proposed to the gallery's own repository, and the copy is renewed from it in one step (below). |
-| `render.mjs` | Makes what a take of a starter writes, and its page as it is served in a language, for the tests and the hub in TypeScript. |
-| `shared.mjs` | The check of a gallery's folder for the tests of the hub in TypeScript. |
+| `render.mjs` | Makes what a take of a starter writes, and its page as it is served in a language, for the tests. |
 | `test/` | The starters in a browser, as the board shows them (needs Playwright's Chromium; skipped without it). |
 
 Commands, from the repository's root. The program is `tilee-gallery` ([`crates/gallery`](../crates/gallery/src/bin/tilee-gallery/main.rs)). It judges as the hub does, by the same code (`crates/check`): it reads what others wrote, runs nothing of it, and never uses the network.
@@ -43,4 +42,4 @@ Only starters are suggested, never an idea of a gallery or a tile from people he
 
 **What a hub does with it**: it judges every idea of the copy at its start and lists those that pass beside the starters; with `PRODUCT_GALLERY_URL` set it also fetches the published gallery for newer versions, and `GALLERIES` adds other galleries ([`docker/README.md`, "Galleries of tile ideas"](../docker/README.md#galleries-of-tile-ideas)).
 
-**A newer version of what someone took.** A take writes `from` with the files' hash into the tile's `widget.json` (`rules/taken.ts`, `hub/src/tile-updates.ts`). An idea is newer for a tile when a gallery lists it at a higher `version`; a starter when the files a take writes now differ from the hash taken (one hash per starter, whoever takes it), so a change to a starter's page or scripts reaches every tile taken from it as an update the person may take, and a change only to its example does not. Raise an idea's `version` with every change its takers should be offered.
+**A newer version of what someone took.** A take writes `from` with the files' hash into the tile's `widget.json` (`crates/rules/src/taken.rs`). An idea is newer for a tile when a gallery lists it at a higher `version`; a starter when the files a take writes now differ from the hash taken (one hash per starter, whoever takes it), so a change to a starter's page or scripts reaches every tile taken from it as an update the person may take, and a change only to its example does not. Raise an idea's `version` with every change its takers should be offered.

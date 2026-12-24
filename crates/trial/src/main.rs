@@ -5,9 +5,10 @@
 //! others. `e2e/api/support/trial.ts` declares what it answers on its socket, and `hub/trial/main.ts` answers the same for
 //! the hub in TypeScript. No image has it.
 //!
-//! It ends when its standard input does.
+//! It ends when its standard input does. Without a socket it answers one question from there (`question.rs`).
 
 mod people;
+mod question;
 
 use std::collections::HashMap;
 use std::io::{self, Read};
@@ -251,7 +252,11 @@ async fn close(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
 
 #[tokio::main]
 async fn main() -> io::Result<()> {
-    let socket = std::env::args().nth(1).ok_or_else(|| io::Error::other("tilee-trial <socket>"))?;
+    let Some(socket) = std::env::args().nth(1) else {
+        let question: question::Question = serde_json::from_reader(io::stdin())?;
+        println!("{}", question.answer());
+        return Ok(());
+    };
     let router = Router::new()
         .route("/hubs", post(start))
         .route("/clock", post(clock))

@@ -12,7 +12,7 @@
     "dev": "node tools/dev/start.mjs",
     "dev:init": "node tools/dev/workspace.mjs",
     "build": "pnpm --filter @tilee/shell build && cargo build --release --locked -p tilee-hub -p tilee-pictures",
-    "native": "test \"$NATIVE_BUILT\" = 1 || cargo build --profile trial --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-trial -p tilee-runner -p tilee-workspace",
+    "native": "test \"$NATIVE_BUILT\" = 1 || cargo build --profile trial --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-gallery -p tilee-trial -p tilee-runner -p tilee-workspace",
     "start": "target/release/tilee-hub",
     "hub:admin": "cargo run --quiet --locked -p tilee-hub -- admin",
     "test": "cargo test --workspace --locked",
@@ -32,7 +32,7 @@
     "gallery:check": "cargo run -q --locked -p tilee-gallery -- check",
     "gallery:index": "cargo run -q --locked -p tilee-gallery -- index",
     "gallery:pull": "cargo run -q --locked -p tilee-gallery -- pull",
-    "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
+    "gallery:test": "pnpm native && node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
     "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\"",
     "eval:test": "node --test \"eval/test/*.test.mjs\""
   },

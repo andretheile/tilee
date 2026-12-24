@@ -112,7 +112,7 @@ describe('the code that answers previews stays apart from the code that answers 
   const imports = (file: string) => [...fs.readFileSync(path.join(SHELL, file), 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
 
   it('preview.ts and the preview\'s frame make no request of any kind', () => {
-    expect(imports('preview.ts')).toEqual(['../src/shared/index.ts']);
+    expect(imports('preview.ts')).toEqual(['./shared/index.ts']);
     for (const file of ['preview.ts', 'components/Preview.tsx', 'focus-guard.ts']) {
       const source = fs.readFileSync(path.join(SHELL, file), 'utf8').replace(/^\s*\/\/.*$/gm, '');
       for (const word of ['fetch(', 'XMLHttpRequest', 'new EventSource', 'WebSocket', 'sendBeacon', 'localStorage', 'sessionStorage', 'window.open', 'document.cookie']) {
@@ -124,12 +124,12 @@ describe('the code that answers previews stays apart from the code that answers 
   it('the preview\'s frame uses preview.ts and a listener of its own, never the client, frames.ts or WidgetFrame', () => {
     const used = imports('components/Preview.tsx');
     expect(used).toContain('../preview.ts');
-    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../focus-guard.ts', '../frame-address.ts', '../i18n/index.ts', '../looks/fonts.ts', '../preview.ts', './icons.tsx']);
+    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../focus-guard.ts', '../frame-address.ts', '../i18n/index.ts', '../looks/fonts.ts', '../preview.ts', '../shared/index.ts', './icons.tsx']);
     // The fonts of the look the page shows: files of the page itself, the same for everyone, and nothing told to anyone.
-    expect(imports('looks/fonts.ts')).toEqual(['../src/shared/index.ts', './font-store.ts']);
-    expect(imports('looks/font-store.ts')).toEqual(['../src/shared/index.ts']);
+    expect(imports('looks/fonts.ts')).toEqual(['../shared/index.ts', './font-store.ts']);
+    expect(imports('looks/font-store.ts')).toEqual(['../shared/index.ts']);
     // The frame's address, shared with the board's frames, knows only the page's language.
-    expect(imports('frame-address.ts').filter((m) => m?.startsWith('.'))).toEqual(['./i18n/index.ts']);
+    expect(imports('frame-address.ts')).toEqual(['./shared/index.ts', './i18n/index.ts']);
     // The watch of the keyboard talks to nobody either.
     expect(imports('focus-guard.ts')).toEqual([]);
     for (const forbidden of ['../client.ts', '../frames.ts', './WidgetFrame.tsx', '../reach.ts']) expect(used).not.toContain(forbidden);

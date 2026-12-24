@@ -1,6 +1,6 @@
-// Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, served
-// with the policy the hub gives a widget's page, with the hub's real widget SDK put in before its
-// scripts (hub/src/sdk.ts) and the board's real theme tokens (shell/src/shared/theme.ts). The page
+// Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, as the
+// document that the hub makes of a widget's page, with its headers and the real widget SDK
+// (crates/document), and the board's real theme tokens (shell/src/shared/theme.ts). The page
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
@@ -16,18 +16,13 @@
 
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { injectSdk, sdkScriptTag } from '../../hub/src/sdk.ts';
+import { documentOf } from '../../e2e/api/support/files.ts';
 import { STYLE_LOOKS } from '../../shell/src/shared/looks.ts';
 import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
-import { replaceHosts, scriptSources } from '../../hub/src/tile-library-rules.ts';
 import { itemChangeOf, makeItemChange } from '../../rules/item-change.ts';
 
 export const SHELL_ORIGIN = 'http://shell.test';
 export const WIDGET_ORIGIN = 'http://widgets.test';
-// Scripts come from the tiles' origin's mirror of the two code hosts, never from a
-// code host; the mirror is not served here, so a starter that names a code host's script is a request
-// that tried to leave, and its test fails.
-export const CSP = `default-src 'none'; script-src 'unsafe-inline' ${scriptSources(WIDGET_ORIGIN, 'hub')}; style-src 'unsafe-inline'; img-src data: blob: ${WIDGET_ORIGIN}/f/; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors ${SHELL_ORIGIN}`;
 
 /** The day the tests live on, unless a test says otherwise: a Friday, late in a month. */
 export const TODAY = '2026-11-27';
@@ -289,10 +284,14 @@ function shellPage(extraHead = '', body = '') {
 /** Where a frame's picture (board.picture) is served, under the tiles' origin's path of given files, as the hub does. */
 const pictureAddress = (widget, key) => `${WIDGET_ORIGIN}/f/${widget}.${key}`;
 
-/** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget and the page's language. */
-export function served(html, { widget, mode = 'light', theme = {}, lang, pictures }) {
-  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme), ...(lang ? { lang } : {}), ...(pictures ? { pictures: Object.fromEntries(Object.keys(pictures).map((key) => [key, pictureAddress(widget, key)])) } : {}) });
-  return injectSdk(replaceHosts(html, WIDGET_ORIGIN, 'hub'), tag);
+/**
+ * The page as the hub sends it, with its headers: configured for this frame's widget and the page's language. A code
+ * host's address becomes the tiles' origin's mirror of it, which is not served here, so a starter that names a code
+ * host's script is a request that tried to leave, and its test fails.
+ */
+export function served(html, { widget, mode = 'light', theme = {}, lang, pictures = {} }) {
+  const addresses = Object.fromEntries(Object.keys(pictures).map((key) => [key, pictureAddress(widget, key)]));
+  return documentOf({ boardOrigin: SHELL_ORIGIN, tilesOrigin: WIDGET_ORIGIN, name: widget, page: html, language: lang, theme: themeSet(mode, theme), pictures: addresses });
 }
 
 let browserPromise = null;
@@ -342,8 +341,8 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
     if (m && docs.has(m[1])) {
       return route.fulfill({
         contentType: 'text/html; charset=utf-8',
-        headers: { 'Content-Security-Policy': CSP, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' },
-        body: docs.get(m[1]),
+        headers: { ...docs.get(m[1]).headers, 'cache-control': 'no-store' },
+        body: docs.get(m[1]).document,
       });
     }
     if (pictures.has(url.href)) {

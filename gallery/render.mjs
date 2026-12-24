@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The gallery's one renderer: it makes what a take of a starter writes (its page, which holds both
 // languages, its widget.json and its scripts), the page as the hub serves it in a language, and the
-// starter's example for the gallery's preview. Node, no dependencies. The hub and the runner import
-// it; it also runs from the command line:
+// starter's example for the gallery's preview, as the hub does it (crates/gallery/src/starters), for the
+// tests. Node, no dependencies. It also runs from the command line:
 //
 //   node gallery/render.mjs <name> <en|de>                  the page as it is served in that language
 //   node gallery/render.mjs <name> --page                   the page a taker gets, with its strings block
@@ -31,7 +31,7 @@ export const LANGUAGES = Object.freeze(['en', 'de']);
 export const GALLERY_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const STARTERS_DIR = path.join(GALLERY_DIR, 'starters');
 export const IDEAS_FILE = path.join(GALLERY_DIR, 'ideas.json');
-/** The hub's default display name (hub/src/config.ts); the hub passes its APP_NAME. */
+/** The hub's default display name, its APP_NAME. */
 export const DEFAULT_APP_NAME = 'Tilee';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -46,7 +46,7 @@ const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,23}$/;
 const MAX_STEPS = 6;
 const MAX_STEP_TITLE = 80;
-// Limits of the hub's manifest check (hub/src/validate.ts) and of the gallery.
+// Limits of the hub's check of a widget.json (crates/rules/src/manifest) and of the gallery.
 const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 500;
 const MAX_TAKES = 160;

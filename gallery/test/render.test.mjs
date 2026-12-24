@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { manifestConnect, manifestStep, manifestTitle } from '../../shell/src/shared/types.ts';
-import { validateManifest } from '../../hub/src/validate.ts';
+import { readManifest } from '../../e2e/api/support/files.ts';
 import {
   checkStarterJson,
   GalleryError,
@@ -220,8 +220,7 @@ describe('a starter\'s files', () => {
         de: { title: 'Budget', description: 'Was diesen Monat übrig ist' },
         from: { entry: 'st_budget', version: 3, by: 'Example' },
       });
-      const problems = [];
-      const read = validateManifest(json, 'widgets/budget/widget.json', problems);
+      const { manifest: read, problems } = readManifest(json, 'widgets/budget/widget.json');
       assert.ok(read);
       assert.deepEqual(problems.map((p) => `${p.level}: ${p.message}`), []);
       assert.deepEqual(read.from, { entry: 'st_budget', version: 3, by: 'Example' });
@@ -265,8 +264,7 @@ describe('a starter\'s files', () => {
       assert.deepEqual(json.setup, [{ id: 'add', title: 'Add your feed', does: 'connect' }]);
       assert.deepEqual(json.en, { ...MANIFEST.en, connect: 'Add a feed', steps: { add: 'Add your feed' } });
       assert.deepEqual(json.de, { ...MANIFEST.de, connect: 'Feed hinzufügen', steps: { add: 'Deinen Feed hinzufügen' } });
-      const problems = [];
-      const read = validateManifest(json, 'widgets/budget/widget.json', problems);
+      const { manifest: read, problems } = readManifest(json, 'widgets/budget/widget.json');
       assert.ok(read);
       assert.deepEqual(problems.map((p) => `${p.level}: ${p.message}`), []);
       assert.equal(manifestConnect(read, 'de'), 'Feed hinzufügen');
@@ -358,8 +356,7 @@ describe('the starters', () => {
         assert.ok(JSON.stringify(example).length < 200_000, 'an example is small');
       }
       const json = starterWidgetJson(name, { starter });
-      const problems = [];
-      const read = validateManifest(json, `widgets/${name}/widget.json`, problems);
+      const { manifest: read, problems } = readManifest(json, `widgets/${name}/widget.json`);
       assert.ok(read, JSON.stringify(problems));
       assert.deepEqual(problems.filter((p) => !/^from is not a known field/.test(p.message)), []);
       for (const lang of LANGUAGES) assert.equal(manifestTitle(read, lang), starter.manifest[lang].title);

@@ -1,4 +1,4 @@
-// Types of gallery/render.mjs for the hub's TypeScript. The module itself is plain JavaScript
+// Types of gallery/render.mjs for the tests in TypeScript. The module itself is plain JavaScript
 // without dependencies.
 
 export type Language = 'en' | 'de';
