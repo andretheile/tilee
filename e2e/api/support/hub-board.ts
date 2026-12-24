@@ -40,9 +40,10 @@ export async function ownWorkspace(world: World, handle: string, published: Reco
   return token;
 }
 
-/** The person takes the token away again: the board is the server's. */
+/** The person takes the token away again: the board is the server's, and has gone on there. */
 export async function unpair(world: World, handle: string): Promise<void> {
   ok(await world.api('DELETE', '/api/me/workspace/token', { as: handle, body: { password: PASSWORD } }), 200);
+  await world.settled();
 }
 
 export async function handover(world: World, token: string): Promise<Handover | null> {
