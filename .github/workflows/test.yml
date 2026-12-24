@@ -118,10 +118,9 @@ jobs:
       - run: pnpm shell:test
       - run: pnpm build
       - run: pnpm runner:build
-      - run: pnpm --filter @tilee/provisioner build
       # The benchmark's own tests: its checks and its table, without a hub (eval/README.md).
       - run: pnpm eval:test
-      # The deployer's: here and not with the provisioner's, whose job is one of the long ones.
+      # The deployer's: here and not with the scripts', whose job is one of the long ones.
       - run: pnpm deploy:test
       # The runner image has shellcheck.
       - run: shellcheck tools/deploy/deploy
@@ -232,11 +231,10 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # Some of the provisioner's and of the scripts' tests run a real hub, with its parts written in Rust.
+      # Some of the scripts' tests run a real hub, with its parts written in Rust.
       - uses: ./.github/actions/native
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --only-shell chromium
-      - run: pnpm provisioner:test
       - run: pnpm scripts:test
       - run: pnpm gallery:check
       - run: pnpm gallery:test
