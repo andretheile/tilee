@@ -290,7 +290,7 @@ async fn a_start_for_somebody_else_that_goes_on_is_as_good_for_its_person() {
     let mut place = Place::asleep().await;
     place.main.leaves(&place.hub).await;
     let needed = place.wakes("anna", Why::Viewer);
-    place.hub.ask(|_| ()).await;
+    place.hub.logs("sleep.waking account=@anna").await;
     place.hub.passes(MINUTE).await;
     assert!(!needed.await.unwrap());
     assert_eq!(place.is("anna").await, "asleep");

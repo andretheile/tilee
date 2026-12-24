@@ -2,6 +2,8 @@
 
 mod asks;
 mod hub;
+mod news;
+mod others;
 mod people;
 mod prepared;
 mod shares;

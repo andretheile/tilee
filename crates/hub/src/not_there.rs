@@ -5,10 +5,10 @@ use std::future::ready;
 use std::sync::Arc;
 
 use tilee_kit::{Answer, Everyone};
-use tilee_sharing::{Later, Line};
+use tilee_sharing::{Later, Line, Look};
 use tilee_workbench::Workbench;
 
-/// `workbench`, `gallery`, `channels` and `day`, as sharing knows them.
+/// `workbench`, `gallery`, `tiles`, `channels` and `day`, as sharing knows them.
 pub(crate) struct ForSharing(pub Arc<Workbench>);
 
 impl tilee_sharing::Needs for ForSharing {
@@ -18,6 +18,10 @@ impl tilee_sharing::Needs for ForSharing {
 
     fn pushed(&self, everyone: &Everyone<'_>, owner: &str) -> Answer<Vec<String>> {
         Workbench::pushed(everyone, owner)
+    }
+
+    fn complete(&self, looks: Vec<Look>) -> Later<Vec<Look>> {
+        Box::pin(ready(Ok(looks)))
     }
 
     fn asks_on_phone(&self, _: &str, _: &str) {}

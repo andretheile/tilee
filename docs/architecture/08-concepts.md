@@ -189,7 +189,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-`cargo test --package tilee-log` tests one crate. The check "Rust" on GitHub runs all three, and the tests that only root can run: `cargo test --package tilee-workspace -- --ignored`, on Linux with `nft` and `tini`.
+`cargo test --package tilee-log` tests one crate. The check "Rust" on GitHub runs all three, and the tests that only root can run: `cargo test --package tilee-workspace -- --ignored`, on Linux with `nft`, `tini` and PostgreSQL 17.
 
 ### Images
 

@@ -18,6 +18,26 @@ export function spread(numbers) {
   return { median: round(percentile(sorted, 50)), p95: round(percentile(sorted, 95)), p99: round(percentile(sorted, 99)), max: round(sorted.at(-1) ?? null) };
 }
 
+/**
+ * What a histogram of the hub's (its buckets as an answer for Prometheus has them) counted from `before` to
+ * `after`, over all its labels: how many, and within how many milliseconds half and 99 of 100 were. The hub counts
+ * in steps, so each is the step's end, and Infinity beyond the last. Null for a hub that has no such number.
+ */
+export function timesBetween(before, after, name) {
+  const steps = new Map();
+  for (const [key, value] of Object.entries(after)) {
+    const step = key.startsWith(`${name}_bucket{`) && /le="([^"]+)"/.exec(key)?.[1];
+    if (!step) continue;
+    const upTo = step === '+Inf' ? Infinity : Number(step);
+    steps.set(upTo, (steps.get(upTo) ?? 0) + value - (before[key] ?? 0));
+  }
+  const count = steps.get(Infinity);
+  if (!count) return null;
+  const sorted = [...steps].sort((a, b) => a[0] - b[0]);
+  const within = (share) => sorted.find(([, n]) => n >= share * count)[0];
+  return { count, median: within(0.5), p99: within(0.99) };
+}
+
 /** How a request ended that did not end well: `<status> <code>`, status 0 for no answer at all. */
 export function failureOf(error) {
   if (error instanceof HubError) return `${error.status} ${error.code}`;

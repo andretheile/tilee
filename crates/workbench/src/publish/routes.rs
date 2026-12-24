@@ -189,7 +189,7 @@ fn unknown() -> Refusal {
     Refusal::missing("unknown_publish", "no publish with this id waits for this workspace")
 }
 
-async fn fetch(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<Response> {
+async fn fetch(State(this): This, caller: Caller, Path(id): Path<String>, asked: HeaderMap) -> Answer<Response> {
     let sent = || this.underway.sent(&caller.account, &id).ok_or_else(unknown);
     let (.., source) = sent()?;
     this.ends_if_gone(source).await?;
@@ -198,7 +198,7 @@ async fn fetch(State(this): This, caller: Caller, Path(id): Path<String>) -> Ans
         Kind::Tile => "application/json",
         Kind::Site => "application/octet-stream",
     };
-    tilee_web::send(&file, HeaderMap::from_iter([(header::CONTENT_TYPE, HeaderValue::from_static(content))])).await
+    tilee_web::send(&asked, &file, HeaderMap::from_iter([(header::CONTENT_TYPE, HeaderValue::from_static(content))])).await
 }
 
 /// The workspace is about to commit it. From now on it is taken, whatever becomes of its source.

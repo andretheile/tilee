@@ -1,9 +1,10 @@
 # The checks of the pull requests that together move the rest of Tilee to Rust. Their base is one
 # branch, which comes to dev as a whole: there test.yml runs every suite, and this file goes.
 #
-# A push to that branch runs only where the crates of others changed, and only to keep them compiled in
-# GitHub's cache for the pull requests (.github/actions/rust-checks and native): a pull request reads what
-# its base branch kept and keeps nothing for others itself.
+# A pull request is merged when all of them are green on its last commit. A push to that branch runs them
+# too, on what the merges came to together, and keeps the crates of others compiled in GitHub's cache
+# (.github/actions/rust-checks and native): a pull request reads what its base branch kept and keeps
+# nothing for others itself.
 #
 # It runs on `pull_request`, never `pull_request_target`, with a token that can only read and no secret.
 name: Rust work
@@ -13,11 +14,6 @@ on:
     branches: [claude/project-thread-pgvldd]
   push:
     branches: [claude/project-thread-pgvldd]
-    paths:
-      - Cargo.lock
-      - rust-toolchain.toml
-      - .github/actions/rust-checks/action.yml
-      - .github/actions/native/action.yml
 
 permissions:
   contents: read
@@ -55,7 +51,6 @@ jobs:
 
   types:
     name: Types
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -73,7 +68,6 @@ jobs:
   # area as it gets there, for the one in Rust.
   outside:
     name: From outside
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

@@ -1,0 +1,104 @@
+//! What an account's archive has of the day.
+
+use serde_json::{Map, Value, json};
+use tilee_kit::archive::{How, With};
+use tilee_kit::{Answer, Time};
+
+use crate::hub::{Hub, NOON};
+
+const LATER: &str = "2026-12-24T18:00:00.000Z";
+
+impl Hub {
+    async fn archive(&self, account: &str) -> Map<String, Value> {
+        tilee_day::archive().take(&self.kit, account, With::default()).await.unwrap().write().unwrap()
+    }
+
+    /// Puts an archive into Ben's account, and answers what is said to be left out.
+    async fn bens(&self, file: Map<String, Value>, is_restore: bool, keep_since: Option<Time>) -> Answer<Vec<String>> {
+        let read = tilee_day::archive().read(file).unwrap();
+        let (judged, how) = (read.clone(), How::new("ben".into(), is_restore, With::default(), keep_since, self.clock.now()));
+        let (says, how) = self.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await?;
+        read.put(&self.kit, how).await?;
+        Ok(says.left_out.into_iter().map(|item| item.text).collect())
+    }
+
+    async fn entries(&self, who: &str) -> Vec<Value> {
+        self.does(who, "GET", "/api/now", Value::Null).await["entries"].as_array().unwrap().iter().map(|entry| entry["widget"].clone()).collect()
+    }
+}
+
+/// A rule about `todo` that reads a second tile.
+fn rule(say: &str, other: &str) -> Value {
+    let rule = json!({ "say": say, "each": { "tile": "todo", "list": "items" }, "must": { "somethingIn": { "tile": other, "list": "times", "same": { "who": "who" } } }, "gap": "{title}: away" });
+    let owner =
+        if other.starts_with('@') { json!({ "tile": other, "title": "Away", "owner": "Ben", "version": 2 }) } else { json!({ "tile": other, "title": "Away", "version": 2 }) };
+    json!({ "rule": rule, "tiles": [{ "tile": "todo", "title": "todo", "version": 1 }, owner], "enabled": say != "Off", "createdAt": NOON })
+}
+
+fn file(rules: &[Value]) -> Map<String, Value> {
+    serde_json::from_value(json!({ "nowZone": null, "rules": rules })).unwrap()
+}
+
+#[tokio::test]
+async fn entries_and_watched_rules_come_into_another_account() {
+    let hub = Hub::new().await;
+    let entry = |tile: &str| json!({ "entries": [{ "widget": tile, "until": LATER }] });
+    hub.does("anna", "PUT", "/api/now", entry("todo")).await;
+    assert_eq!(hub.bens(file(&[]), false, None).await.unwrap(), Vec::<String>::new());
+    let mut archive = hub.archive("anna").await;
+    assert_eq!((archive["nowZone"]["updatedAt"].as_str(), &archive["rules"]), (Some(NOON), &json!([])));
+    archive["rules"] = json!([rule("On", "plan"), rule("Off", "plan"), rule("Of others", "@ben/plan")]);
+    let about = |archive| tilee_day::archive().read(archive).unwrap().about(With::default(), Time(0)).is_content;
+    assert!(about(archive.clone()) && about(file(&[rule("On", "plan")])) && !about(file(&[])));
+
+    let left_out = hub.bens(archive.clone(), false, None).await.unwrap();
+    assert_eq!((left_out, hub.entries("ben").await), (vec!["the rule \"Of others\" is left out: it reads a tile somebody shared".into()], vec![json!("todo")]));
+    let says = |archive: &Map<String, Value>| archive["rules"].as_array().unwrap().iter().map(|rule| rule["rule"]["say"].clone()).collect::<Vec<_>>();
+    let bens = hub.archive("ben").await;
+    assert_eq!((says(&bens), &bens["rules"][1]), (vec![json!("On"), json!("Off")], &archive["rules"][1]));
+    // A restore has all of them, once.
+    assert_eq!(hub.bens(archive.clone(), true, None).await.unwrap(), Vec::<String>::new());
+    assert_eq!(hub.archive("ben").await, archive);
+    // They are watched from then on.
+    let rules = hub.does("ben", "GET", "/api/rules", Value::Null).await["rules"].clone();
+    assert_eq!(
+        rules.as_array().unwrap().iter().map(|rule| (&rule["watched"], &rule["on"], &rule["result"]["why"])).collect::<Vec<_>>()[0],
+        (&json!(true), &json!(true), &json!("version"))
+    );
+}
+
+#[tokio::test]
+async fn what_was_put_into_today_since_then_stays() {
+    let hub = Hub::new().await;
+    let entry = |tile: &str| json!({ "entries": [{ "widget": tile, "until": LATER }] });
+    hub.does("anna", "PUT", "/api/now", entry("todo")).await;
+    hub.passes(10);
+    hub.does("ben", "PUT", "/api/now", entry("notes")).await;
+    let archive = hub.archive("anna").await;
+    hub.bens(archive.clone(), true, Some(hub.clock.now())).await.unwrap();
+    assert_eq!(hub.entries("ben").await, ["notes"]);
+    hub.passes(1);
+    hub.bens(archive, true, Some(hub.clock.now())).await.unwrap();
+    assert_eq!(hub.entries("ben").await, ["todo"]);
+}
+
+#[test]
+fn what_no_hub_has_written_is_refused() {
+    let why = |file: Map<String, Value>| tilee_day::archive().read(file).err().unwrap();
+    let with = |change: fn(&mut Value)| {
+        let mut one = rule("On", "plan");
+        change(&mut one);
+        why(file(&[rule("On", "plan"), one]))
+    };
+    assert_eq!(with(|rule| _ = rule["tiles"].as_array_mut().unwrap().pop()), "rules.1: names other tiles than its rule reads");
+    assert_eq!(with(|rule| rule["tiles"][0]["title"] = json!("a\nb")), "rules.1: a title or a name is none");
+    assert_eq!(with(|rule| rule["tiles"][0]["version"] = json!(0)), "rules.1: a version is none");
+    for change in
+        [|rule: &mut Value| rule["watched"] = json!(true), |rule: &mut Value| rule["rule"]["then"] = json!("mail"), |rule: &mut Value| rule["tiles"][0]["by"] = json!("x")]
+    {
+        assert!(with(change).starts_with("rules: "));
+    }
+    assert_eq!(why(file(&vec![rule("On", "plan"); 21])), "rules: more than 20");
+    let entries = |text: &str| why(serde_json::from_value(json!({ "nowZone": { "entries": text, "updatedAt": NOON }, "rules": [] })).unwrap());
+    assert_eq!([entries("["), entries(&" ".repeat(1024 * 1024 + 1))], ["nowZone.entries: not JSON", "nowZone.entries: longer than 1048576 bytes"]);
+}

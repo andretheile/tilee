@@ -6,11 +6,12 @@
 // usage, and it reads its refresh status, its projects and its agents' access. It connects again
 // after the stream ended, as the real one does after a second.
 //
-// It answers every trigger: a chat run (`agent-run`) is played from a recorded stream of a real
-// agent CLI (runner/test/fixtures/streams/claude-session.jsonl) through the runner's own parser,
-// its events spread over `runMs` and delivered at most every 300 ms as the runner delivers them
-// (a failed delivery tried again as its outbox does), then its end; a tile's query gets canned rows; the person's tables for the assistant get the
-// empty report; everything else is answered yes. It runs no agent, no container and no database.
+// It answers every trigger: a chat run (`agent-run`) is played from recorded-run.json, which is what the runner
+// makes of the recorded stream of a real agent CLI (runner/test/fixtures/streams/claude-session.jsonl), its
+// events spread over `runMs` and delivered at most every 300 ms as the runner delivers them (a failed delivery
+// tried again as its outbox does), then its end; a tile's query gets canned rows; the person's tables for the
+// assistant get the empty report; everything else is answered yes. It runs no agent, no container and no
+// database.
 //
 // It keeps what the stress scenarios check against: per run, how many `agent-run` triggers it got
 // for it, the text it played, and when each delivery with text was answered (with the length of
@@ -19,28 +20,17 @@
 
 import { generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
-import { REPO } from './hub-process.mjs';
 import { queryRows } from './board.mjs';
 import { failureOf } from './stats.mjs';
 import { HubError } from '../lib/hub.mjs';
 
-const FIXTURE = path.join(REPO, 'runner', 'test', 'fixtures', 'streams', 'claude-session.jsonl');
+/** A run's events as the runner delivers them, and its end. */
+const RECORDED = JSON.parse(fs.readFileSync(new URL('recorded-run.json', import.meta.url), 'utf8'));
 /** The runner delivers a run's events at most this often (runner/src/runner.ts, eventIntervalMs). */
 const EVENT_INTERVAL_MS = 300;
 const RECONNECT_MS = 1000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** A run's events as the runner makes them of the recorded stream, and its end. */
-export async function recordedRun() {
-  const { claude } = await import(path.join(REPO, 'runner', 'src', 'agents', 'claude.ts'));
-  const parser = claude.parser('/workspace');
-  const events = [];
-  for (const line of fs.readFileSync(FIXTURE, 'utf8').split('\n')) if (line.trim()) events.push(...parser.feed(line));
-  const result = parser.result({ code: 0, signal: null, stderr: '' });
-  return { events, end: { type: 'end', ok: result.ok, text: result.text, error: result.error, commit: null } };
-}
 
 /** Text events next to each other in one delivery are one, as the runner merges them. */
 function merged(batch) {
@@ -55,7 +45,7 @@ function merged(batch) {
 
 export class StandInRunner {
   /**
-   * @param {{ origin: string, account: { handle: string, token: string, files: object, commit: string, history: object }, address: string, recorder: import('./stats.mjs').Recorder, run: { events: object[], end: object }, runMs: number }} options
+   * @param {{ origin: string, account: { handle: string, token: string, files: object, commit: string, history: object }, address: string, recorder: import('./stats.mjs').Recorder, runMs: number }} options
    */
   constructor(options) {
     this.options = options;
@@ -263,7 +253,7 @@ export class StandInRunner {
     const gone = () => this.stopped || this.generation !== generation;
     this.runs.add(run);
     try {
-      const { events, end } = this.options.run;
+      const { events, end } = RECORDED;
       const all = [...(trigger.internet ? [{ type: 'start', internet: { asked: trigger.internet, given: trigger.internet } }] : []), ...events];
       const gap = this.options.runMs / Math.max(1, all.length);
       let batch = [];

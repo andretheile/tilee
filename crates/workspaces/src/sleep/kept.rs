@@ -101,8 +101,9 @@ pub(super) struct Kept {
     pub mailed_at: Option<Time>,
 }
 
+/// None of an account that is being deleted, whose workspace is removed.
 const FROM: &str = "SELECT u.id, u.handle, s.state, s.since, s.woke_for, s.woke_at, s.failed, s.job, s.page_closed_at, s.viewer_wake_at, s.publish_wake_at, s.allowed,
-    s.mailed_at FROM users u";
+    s.mailed_at FROM (SELECT id, handle FROM users WHERE id NOT IN (SELECT user_id FROM account_deletions)) u";
 
 impl Kept {
     fn found(everyone: &Everyone<'_>, which: &str, with: impl Params) -> Answer<Vec<Self>> {

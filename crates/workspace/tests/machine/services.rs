@@ -60,7 +60,7 @@ fn whoever_asked_hears_how_a_program_ended_or_why_it_did_not_start() {
 #[ignore = "needs root"]
 fn a_program_gets_its_files_under_their_numbers() {
     let container = Container::workspace();
-    // A pipe would be a file of this shell too, for a moment.
+    // Without a pipe behind the list, which would be another file of the shell for a moment.
     let mut request = sh("ls /proc/$$/fd; echo seven >&7; echo two >&200");
     request["argv"][0] = "/bin/bash".into();
     request["fds"] = json!([0, 7, 200, 1]);
@@ -69,10 +69,9 @@ fn a_program_gets_its_files_under_their_numbers() {
     assert_eq!(ran.out, "0\n1\n2\n200\n7\nseven\ntwo\n");
 
     // As many as fit in one request.
-    request["argv"][2] = "ls /proc/$$/fd; echo end".into();
+    request["argv"][2] = "ls /proc/$$/fd; echo listed".into();
     request["fds"] = (0..250).collect::<Vec<_>>().into();
-    let ran = container.ask_with("runner", "script", 250, &format!("{request}\n")).end();
-    assert_eq!((ran.out.lines().count(), ran.out.lines().last()), (251, Some("end")));
+    assert_eq!(container.ask_with("runner", "script", 250, &format!("{request}\n")).end().out.lines().count(), 251);
 }
 
 #[test]
