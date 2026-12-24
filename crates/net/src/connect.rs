@@ -3,7 +3,7 @@
 use std::fmt;
 use std::future::Future;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,30 +19,31 @@ use tokio_rustls::rustls::{CertificateError, ClientConfig, Error as TlsError, Ro
 
 use crate::guard::Reach;
 
-type Found = Pin<Box<dyn Future<Output = io::Result<Vec<IpAddr>>> + Send>>;
+type Found = Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send>>;
 
-/// How a name's addresses are found.
+/// Where a host with a name and a port is found.
 #[derive(Clone)]
-pub struct Lookup(Arc<dyn Fn(String) -> Found + Send + Sync>);
+pub struct Lookup(Arc<dyn Fn(String, u16) -> Found + Send + Sync>);
 
 impl Lookup {
-    /// The way every program on this machine finds them.
+    /// The way every program on this machine finds one.
     pub fn system() -> Self {
-        Self::new(|host| async move { Ok(tokio::net::lookup_host((host, 0)).await?.map(|found| found.ip()).collect()) })
+        Self::new(|host, port| async move { Ok(tokio::net::lookup_host((host, port)).await?.collect()) })
     }
 
-    pub fn new<F: Future<Output = io::Result<Vec<IpAddr>>> + Send + 'static>(find: impl Fn(String) -> F + Send + Sync + 'static) -> Self {
-        Self(Arc::new(move |host| Box::pin(find(host))))
+    /// Another way, for a test: it may lead a real name and port to a stand-in, with nobody else the wiser.
+    pub fn new<F: Future<Output = io::Result<Vec<SocketAddr>>> + Send + 'static>(find: impl Fn(String, u16) -> F + Send + Sync + 'static) -> Self {
+        Self(Arc::new(move |host, port| Box::pin(find(host, port))))
     }
 
     /// The addresses of a host, which may be one itself. IPv4 comes first: a machine that has no way out by
     /// IPv6 often does not know that.
-    async fn addresses(&self, host: &str) -> io::Result<Vec<IpAddr>> {
+    async fn addresses(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
         if let Ok(address) = host.trim_start_matches('[').trim_end_matches(']').parse() {
-            return Ok(vec![address]);
+            return Ok(vec![SocketAddr::new(address, port)]);
         }
-        let mut found = (self.0)(host.to_owned()).await?;
-        found.sort_by_key(IpAddr::is_ipv6);
+        let mut found = (self.0)(host.to_owned(), port).await?;
+        found.sort_by_key(SocketAddr::is_ipv6);
         Ok(found)
     }
 }
@@ -116,14 +117,13 @@ impl Net {
 
     /// Connects to `host`; with `guarded`, only where all of its addresses may be reached.
     pub(crate) async fn connect(&self, host: &str, port: u16, guarded: bool) -> Result<TcpStream, Unconnected> {
-        let addresses = self.lookup.addresses(host).await.map_err(|_| Unconnected::Lookup)?;
+        let addresses = self.lookup.addresses(host, port).await.map_err(|_| Unconnected::Lookup)?;
         if addresses.is_empty() {
             return Err(Unconnected::Lookup);
         }
-        if guarded && !self.reach.allows(&addresses) {
+        if guarded && !self.reach.allows(&addresses.iter().map(SocketAddr::ip).collect::<Vec<_>>()) {
             return Err(Unconnected::NotPublic);
         }
-        let addresses: Vec<_> = addresses.into_iter().map(|address| SocketAddr::new(address, port)).collect();
         TcpStream::connect(&addresses[..]).await.map_err(|error| Unconnected::Refused(code_of(&error)))
     }
 

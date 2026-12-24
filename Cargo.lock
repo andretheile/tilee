@@ -1564,6 +1564,7 @@ dependencies = [
  "hyper-util",
  "if-addrs",
  "jiff",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tilee-stand-ins",
@@ -1670,8 +1671,10 @@ dependencies = [
 name = "tilee-stand-ins"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
  "rcgen",
+ "serde_json",
  "tokio",
  "tokio-rustls",
 ]
