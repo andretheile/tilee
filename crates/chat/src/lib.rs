@@ -117,7 +117,10 @@ struct Post {
 enum Taken {
     /// It was taken before, and this is what came of it then.
     Before(Value),
-    Now { message: Message, run: String },
+    Now {
+        message: Box<Message>,
+        run: String,
+    },
 }
 
 impl Chat {
@@ -283,7 +286,7 @@ impl Chat {
             return routes::taken_before(&taken).map(Taken::Before);
         }
         self.show(own, &json!({ "conversation": message.conversation, "message": message }));
-        Ok(Taken::Now { message, run: kept.run.id })
+        Ok(Taken::Now { message: Box::new(message), run: kept.run.id })
     }
 
     /// The next run of the conversation knows nothing of what was said before, which stays. The answer is the message
