@@ -5,14 +5,14 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use super::contents::list;
-use super::question::Account;
 use crate::error::Result;
+use crate::question::Account;
 
 /// One is named by its entry and the hash of its words, so that two people can be shown two versions of
 /// one note.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Copy {
+pub struct Copy {
     entry: String,
     sha: String,
     set: Option<String>,

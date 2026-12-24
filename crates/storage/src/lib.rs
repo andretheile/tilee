@@ -1,10 +1,17 @@
-//! Where Tilee's hub keeps what it stores. [`Tiles`] has what the tiles hold: a file per account, behind
-//! questions that are answered on threads of its own.
+//! Where Tilee's hub keeps what it stores: one SQLite file per account (`users/<account>/data.sqlite`), behind
+//! questions that are answered on threads of the store's own ([`Store`]).
 
+mod chat;
 mod error;
+mod file;
+mod json;
+mod question;
+mod shards;
+mod store;
 mod tiles;
 mod time;
 
 pub use error::{Error, Result};
-pub use tiles::{Answer, Asked, Budgets, Forgotten, LargeFile, Options, Person, Swept, Tiles};
+pub use question::Answer;
+pub use store::{AccountRuns, Asked, Budgets, Forgotten, LargeFile, Options, Person, Store, Swept};
 pub use time::Time;

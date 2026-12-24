@@ -17,10 +17,10 @@ use serde::Serialize;
 
 use super::changes::{Detail, changes};
 use super::contents::{Kind, NewContents, Present, Writer, row_bytes};
-use super::file::Unnamed;
-use super::json::Json;
-use super::question::Account;
 use crate::error::Result;
+use crate::file::Unnamed;
+use crate::json::Json;
+use crate::question::Account;
 use crate::time::Time;
 
 /// A person's writes at most this far apart are one change, which lasts at most this long.
@@ -36,7 +36,7 @@ const ROW_BYTES: i64 = 200;
 /// Earlier contents, without the contents.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Earlier {
+pub struct Earlier {
     id: i64,
     stored_at: Time,
     writer: Writer,
@@ -82,7 +82,7 @@ impl Earlier {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct History {
+pub struct History {
     updated_at: Option<Time>,
     /// `None` when it is not known who wrote what is there.
     present: Option<PresentWriter>,
@@ -98,7 +98,7 @@ struct PresentWriter {
 }
 
 #[derive(Default, Serialize)]
-pub(super) struct ChangesSince {
+pub struct ChangesSince {
     changes: Vec<ChangeSince>,
     /// A change that counts is no longer kept, or may not be, so that these are not all.
     gone: bool,
@@ -113,12 +113,12 @@ struct ChangeSince {
 /// What a run changed in a tile so far; `changes` is `None` when that cannot be told in one, as when
 /// somebody else's change stands between two of its.
 #[derive(Serialize)]
-pub(super) struct RunChanges {
+pub struct RunChanges {
     changes: Option<Json>,
 }
 
 #[derive(Serialize)]
-pub(super) struct RunChange {
+pub struct RunChange {
     /// What was there before was put back, and nothing changed since.
     back: bool,
     /// The earlier contents that undoing it puts back and the version they replace; `None` when somebody

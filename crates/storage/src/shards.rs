@@ -9,10 +9,10 @@ use std::thread::{self, JoinHandle};
 
 use rusqlite::ErrorCode;
 
-use super::file::File;
-use super::question::{Account, Question, said};
-use super::{Answer, Asked, Options};
 use crate::error::{Error, Result};
+use crate::file::File;
+use crate::question::{Account, Answer, Question, said};
+use crate::store::{Asked, Options};
 use crate::time::Time;
 
 type Work = Box<dyn FnOnce(&mut Shard) + Send>;
@@ -23,7 +23,7 @@ enum Job {
 }
 
 /// The threads that have the files: each account is one of theirs, and each does one thing after the other.
-pub(super) struct Shards {
+pub struct Shards {
     jobs: Vec<Sender<Job>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -71,7 +71,7 @@ impl Shards {
 }
 
 /// Where an answer goes, exactly once: what is dropped unanswered has an error for an answer.
-pub(super) struct Reply<T>(Option<Box<dyn FnOnce(Result<T>) + Send>>);
+pub struct Reply<T>(Option<Box<dyn FnOnce(Result<T>) + Send>>);
 
 impl<T> Reply<T> {
     pub fn new(done: impl FnOnce(Result<T>) + Send + 'static) -> Self {
@@ -94,7 +94,7 @@ impl<T> Drop for Reply<T> {
 }
 
 /// What one of the threads has.
-pub(super) struct Shard {
+pub struct Shard {
     users: PathBuf,
     options: Options,
     /// At most this many files are open: the one used longest ago is closed for another.
@@ -217,7 +217,7 @@ fn is_account(id: &str) -> bool {
 }
 
 /// Every account that has a folder, and `first`.
-pub(super) fn accounts(users: &Path, mut first: BTreeSet<String>) -> Result<BTreeSet<String>> {
+pub fn accounts(users: &Path, mut first: BTreeSet<String>) -> Result<BTreeSet<String>> {
     match fs::read_dir(users) {
         Ok(folders) => first.extend(folders.flatten().filter_map(|folder| folder.file_name().into_string().ok())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn work_that_never_answers_has_an_error_for_an_answer() {
-        let options = serde_json::from_str(r#"{"dataLimit":1,"earlierPerTile":1,"earlierDays":1,"proposedDays":1}"#).unwrap();
+        let options = serde_json::from_str(r#"{"dataLimit":1,"earlierPerTile":1,"earlierDays":1,"proposedDays":1,"messagesPerConversation":1}"#).unwrap();
         let shards = Shards::start(1, Path::new("unused"), &options);
         let (told, heard) = mpsc::channel();
         let reply = || {
