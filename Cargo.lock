@@ -1891,6 +1891,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
+ "rustix",
  "tempfile",
 ]
 
@@ -2311,6 +2312,7 @@ dependencies = [
  "aws-lc-rs",
  "indexmap",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
