@@ -17,17 +17,17 @@ pub type Answer<T> = Result<T, Refusal>;
 
 /// Why something is not done: `{"error":{"code":"not_found","message":"…"}}`. The code is for programs, and the page
 /// says it in its reader's language; the message is English and for whoever builds on the API.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Refusal(Box<Why>);
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum Why {
     Said(Said),
     /// Something broke that the one who asked can do nothing about. The log has it, they do not.
     Broke(Broke),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Said {
     status: StatusCode,
     error: Map<String, Value>,

@@ -46,6 +46,13 @@ describe('the codes of the hub and the runner', () => {
     expect(JSON.parse(table)).toEqual(HUB_SAID);
   });
 
+  // The runner in Rust has the codes of what it does already. It gets the others with the rest of its work.
+  it("are the same in Rust, the runner's as far as it has them", () => {
+    const source = fs.readFileSync(new URL('../../crates/runner/src/said.rs', import.meta.url), 'utf8');
+    const table = /table! (\{[^]*?\n\});/.exec(source)![1]!.replace(/^\s*\/\/.*$/gm, '').replace(/,\s*\}$/, '}');
+    expect(RUNNER_SAID).toMatchObject(JSON.parse(table));
+  });
+
   it('each have a sentence of the page with the same English', () => {
     setLanguage('en');
     const wrong: string[] = [];

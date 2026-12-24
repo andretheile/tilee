@@ -138,17 +138,22 @@ impl Boards {
         .await
     }
 
-    /// How something stands that a run of the account changed in a tile, which the account names as on its board.
-    pub async fn standing(&self, account: &Arc<str>, tile: &TileRef, run: &str) -> Answer<Standing> {
-        let Some(tile) = self.changeable(account, tile).await? else { return Ok(Standing::Gone) };
-        let (name, run) = (tile.name.clone(), run.to_owned());
+    /// How it stands what runs of the account changed in a tile, which the account names as on its board: of each run in its
+    /// order.
+    pub async fn standing(&self, account: &Arc<str>, tile: &TileRef, runs: Vec<String>) -> Answer<Vec<Standing>> {
+        let Some(tile) = self.changeable(account, tile).await? else { return Ok(vec![Standing::Gone; runs.len()]) };
         let by = (tile.owner != *account).then(|| Arc::clone(account));
-        let change = self.0.kit.look(&tile.owner, move |own| Ok(own.run_change(&name, &run, by.as_deref())?)).await?;
-        Ok(match change {
-            None => Standing::Gone,
-            Some(change) if change.back => Standing::Back,
-            Some(_) => Standing::Stands,
-        })
+        let look = self.0.kit.look(&tile.owner, move |own| {
+            let stands = |run: &String| {
+                Ok(match own.run_change(&tile.name, run, by.as_deref())? {
+                    None => Standing::Gone,
+                    Some(change) if change.back => Standing::Back,
+                    Some(_) => Standing::Stands,
+                })
+            };
+            runs.iter().map(stands).collect()
+        });
+        look.await
     }
 
     /// The form of the contents that a tile reads, in one view.

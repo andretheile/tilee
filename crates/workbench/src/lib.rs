@@ -26,10 +26,10 @@ mod usage;
 use std::sync::Arc;
 
 use tilee_boards::Boards;
+use tilee_kit::{Account, Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
 use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random_id;
-use tilee_kit::{Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
 use tilee_rules::names::TileName;
 use tilee_storage::{Record, WorkspaceMode};
 use tilee_workspaces::{Arrived, Need, Trigger, When, Workspaces};
@@ -39,6 +39,7 @@ pub use notes::Wish;
 pub use refresh::RefreshFailed;
 pub use sealed::{Limit, PublicKey, Sealed};
 pub use stands::{Refreshed, Stand};
+pub use usage::Usage;
 
 use connectors::Connectors;
 use connects::Connects;
@@ -100,11 +101,17 @@ impl Workbench {
         self.secrets.is_protected(account).await
     }
 
+    /// How much room the files and the database of the account's workspace take. `None` when it never said, as it has no
+    /// file space then.
+    pub fn usage(own: &Account<'_>) -> Answer<Option<Usage>> {
+        Ok(own.get::<Usage>("")?)
+    }
+
     /// Its routes, and the connectors' tokens.
     pub fn routes(&self) -> Routes {
         // A hub without accounts has nobody to give a token to: it is on its person's computer itself.
         if self.is_local {
-            return Routes::new();
+            return usage::of_page(&self.kit);
         }
         let connectors = Arc::clone(&self.connectors);
         let routes = [
@@ -120,6 +127,7 @@ impl Workbench {
             kept::routes(&self.kept),
             notes::routes(&self.notes),
             usage::routes(&self.kit, &self.secrets),
+            usage::of_page(&self.kit),
         ];
         let routes = routes.into_iter().fold(secrets::routes(&self.secrets), Routes::and);
         routes.takes(connectors::TOKEN, move |token| {
