@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { boardFiles, publish, REPORT } from '../support/board.ts';
 import { TelegramStandIn } from '../support/telegram-stand-in.ts';
-import { pairTelegram, telegramEnv } from '../support/telegram-world.ts';
+import { pairTelegram, telegramEnv, toldIn } from '../support/telegram-world.ts';
 import type { BoardResponse, ChannelsResponse, FitRuleInfo } from '../support/types.ts';
 import { waitFor } from '../support/wait.ts';
 import { createWorld, type World } from '../support/world.ts';
@@ -64,14 +64,7 @@ const scriptSays = async (widget: string, text: string) => {
   expect((await world.api('PUT', `/api/tile-lines/${widget}`, { token: 'alice', body: { lines: [{ text, until: iso(now + HOUR) }] } })).status).toBe(200);
 };
 const board = async (as = 'alice') => (await world.api<BoardResponse>('GET', '/api/board', { as })).body;
-/** The lines that reached a chat, once nothing that goes to Telegram is still on its way. */
-const toPhone = async (chat: number) => {
-  await waitFor(() => (world.db.prepare('SELECT COUNT(*) AS n FROM telegram_outbox').get() as { n: number }).n === 0 || undefined);
-  return telegram
-    .to(chat)
-    .map((message) => message.text)
-    .filter((text) => !text.includes('paired with') && !text.includes('verbunden'));
-};
+const toPhone = (chat: number) => toldIn(world, telegram, chat);
 
 describe('the switch', () => {
   it('is a session’s, while Telegram is paired, for a tile on the board; the board says which are on', async () => {
