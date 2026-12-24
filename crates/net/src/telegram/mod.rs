@@ -100,20 +100,17 @@ impl Bot {
         Listening::new(self.clone())
     }
 
-    /// Says something. Words that Telegram does not take with what is bold in them go without it.
-    pub async fn say(&self, place: Place, words: Words<'_>) -> Result<(), BotFailure> {
+    /// Says something. Words that Telegram does not take with what is bold in them go without it, and then this gives why.
+    pub async fn say(&self, place: Place, words: Words<'_>) -> Result<Option<BotFailure>, BotFailure> {
         let mut message = message(place, words);
-        let said = self.call("sendMessage", &message).await;
-        match said {
+        match self.call("sendMessage", &message).await {
             Err(failure)
                 if failure.status == Some(400) && failure.undone == Undone::Refused && message.as_object_mut().is_some_and(|message| message.remove("entities").is_some()) =>
             {
-                self.0.log.warn("telegram.entities-refused", &[("reason", &failure)]);
-                self.call("sendMessage", &message).await?;
+                self.call("sendMessage", &message).await.map(|_| Some(failure))
             }
-            said => _ = said?,
+            said => said.map(|_| None),
         }
-        Ok(())
     }
 
     /// Gives a file: a picture as a photo where Telegram takes it as one.
