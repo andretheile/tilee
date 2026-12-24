@@ -16,6 +16,7 @@ mod tiles;
 mod time;
 mod worker;
 
+pub use chat::{Posted, Session, Taken, Underway};
 pub use directory::{
     Access, Acts, Admission, Count, Directory, Everyone, Kind, LOCAL, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode,
     open as open_directory,

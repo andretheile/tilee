@@ -11,6 +11,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/events` | What happens on a server, as a monitoring program may read it: which events there are, what is in them, and the last week of them ([What happens on a server](events.md)) |
 | `crates/front` | The web front: the program that answers on the hub's two ports, sends the page's own files, compresses the tiles' documents, sends the files the hub hands out, passes requests on to the hub and holds the live connections |
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
+| `crates/chat` | What people and routines have their agents do, and what comes of it: conversations, messages, runs |
 | `crates/clock` | A moment, as every program counts and writes it, and the clock that a test can set |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/views` | The files of every board on the hub's disk: an account's two views, each replaced whole and read back checked, and one copy of what boards have in common |
