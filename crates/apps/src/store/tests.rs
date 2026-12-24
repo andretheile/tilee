@@ -291,13 +291,17 @@ fn a_token_opens_the_board_for_an_hour_while_the_account_is_served() {
 fn when_an_app_came_last_is_noted_once_a_minute() {
     let mut server = Server::new();
     let ann = server.lets_in("ann", server.app("Claude"));
-    let mut came = |after: i64| {
+    let mut is_noted = |after: i64| {
         server.now += after;
-        let grant = ann.grant.clone();
-        server.with(move |store| store.came(&grant));
-        server.grants("ann")[0].used.unwrap().0 - NOW
+        let is_new = server.access(&ann.tokens.access).unwrap().is_new;
+        if is_new {
+            let grant = ann.grant.clone();
+            server.with(move |store| store.came(&grant));
+            assert_eq!(server.grants("ann")[0].used, Some(Time(server.now)));
+        }
+        is_new
     };
-    assert_eq!([came(0), came(59_999), came(1)], [0, 0, 60_000]);
+    assert_eq!([is_noted(0), is_noted(59_999), is_noted(1)], [true, false, true]);
 }
 
 #[test]

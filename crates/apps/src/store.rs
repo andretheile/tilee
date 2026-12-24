@@ -101,11 +101,12 @@ pub(crate) enum NoTokens {
 pub(crate) struct Access {
     pub account: String,
     pub grant: String,
-    pub app: String,
     pub app_name: String,
     pub rights: Vec<&'static str>,
     /// The token, by its hash.
     pub token: String,
+    /// It is to be noted that the app came ([`Store::came`]), as it is once a minute.
+    pub is_new: bool,
 }
 
 /// A person's yes, as their settings show it.
@@ -326,13 +327,15 @@ impl<'a> Store<'a> {
     pub fn access(&self, token: &str) -> Answer<Option<Access>> {
         let token = hash(token);
         let mut find = self.db.prepare_cached(
-            "SELECT g.user_id, g.id, g.client_id, g.client_name, g.scope FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN standing u ON u.id = g.user_id
+            "SELECT g.user_id, g.id, g.client_name, g.scope, g.last_used_at FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN standing u ON u.id = g.user_id
              WHERE t.hash = ? AND t.kind = 'access' AND t.expires_at > ?",
         )?;
         let found = find.query_one(params![token, self.now.0], |row| {
-            Ok(Access { account: row.get(0)?, grant: row.get(1)?, app: row.get(2)?, app_name: row.get(3)?, rights: rights_in(row.get_ref(4)?.as_str()?), token: String::new() })
+            let came: Option<i64> = row.get(4)?;
+            let is_new = came.is_none_or(|came| Time(came) + MINUTE <= self.now);
+            Ok(Access { account: row.get(0)?, grant: row.get(1)?, app_name: row.get(2)?, rights: rights_in(row.get_ref(3)?.as_str()?), token: token.clone(), is_new })
         });
-        Ok(found.optional()?.map(|access| Access { token, ..access }))
+        Ok(found.optional()?)
     }
 
     /// Whether the token of this hash still opens something.
@@ -343,10 +346,9 @@ impl<'a> Store<'a> {
         Ok(find.exists(params![token, self.now.0])?)
     }
 
-    /// Notes that an app came, once a minute at the most.
+    /// Notes that an app came.
     pub fn came(&self, grant: &str) -> Answer<()> {
-        let mut note = self.db.prepare_cached("UPDATE oauth_grants SET last_used_at = ?1 WHERE id = ?2 AND (last_used_at IS NULL OR last_used_at <= ?3)")?;
-        note.execute(params![self.now.0, grant, (self.now - MINUTE).0])?;
+        self.db.prepare_cached("UPDATE oauth_grants SET last_used_at = ? WHERE id = ?")?.execute(params![self.now.0, grant])?;
         Ok(())
     }
 

@@ -82,17 +82,23 @@ impl Outside {
 
 impl Apps {
     /// What every request of an app goes through first.
-    pub(crate) fn let_ask(&self, outside: &Outside) -> Answer<()> {
-        self.let_ask_within(outside, &self.requests, "too many requests from your address; try again in a minute")
+    fn let_ask(&self, outside: &Outside) -> Answer<()> {
+        self.comes_here(outside)?;
+        self.may_ask(outside, &self.requests, "too many requests from your address; try again in a minute")
     }
 
-    fn let_ask_within(&self, outside: &Outside, limit: &Rate<Client>, too_many: &'static str) -> Answer<()> {
+    /// Whether it is no other page that asks, and at the server's public address: a workspace knows it by another one too.
+    pub(crate) fn comes_here(&self, outside: &Outside) -> Answer<()> {
         if let Some(origin) = outside.header(header::ORIGIN).filter(|&origin| origin != self.settings.issuer) {
             return Err(Refusal::forbidden("forbidden_origin", format!("requests from {origin:.200} are not allowed")));
         }
         if !outside.header(header::HOST).is_some_and(|host| host.eq_ignore_ascii_case(self.kit.settings.origin.host())) {
             return Err(Refusal::missing("not_found", format!("no endpoint {} {}", outside.method, outside.path)));
         }
+        Ok(())
+    }
+
+    pub(crate) fn may_ask(&self, outside: &Outside, limit: &Rate<Client>, too_many: &'static str) -> Answer<()> {
         limit.take(outside.client, self.kit.clock.now()).map_err(|wait| Refusal::too_many(wait, too_many))
     }
 }
@@ -196,7 +202,8 @@ impl Apps {
 }
 
 async fn register(State(apps): State<Arc<Apps>>, outside: Outside, sent: Sent) -> Answered {
-    apps.let_ask_within(&outside, &apps.registrations, "at most 30 registrations an hour from one address; try again later")?;
+    apps.comes_here(&outside)?;
+    apps.may_ask(&outside, &apps.registrations, "at most 30 registrations an hour from one address; try again later")?;
     outside.takes(Method::POST)?;
     if outside.kind() != "application/json" {
         return Err(unsupported("send the client metadata as application/json"));

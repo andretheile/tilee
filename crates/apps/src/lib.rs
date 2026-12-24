@@ -5,33 +5,46 @@
 //! uses it is brought here, sees what it asks for, and lets it in with their password ([`authorization`]). The app gets a
 //! code for that and exchanges it for tokens ([`server`]). It is OAuth 2.1, with this server as the one that lets in and as
 //! the one that is let into, and all of it that is kept is in [`store`].
+//!
+//! With a token the app calls the [`tools`], through one route that speaks the Model Context Protocol ([`endpoint`]).
 
 mod app;
 mod authorization;
 mod documents;
+mod endpoint;
 mod server;
 mod settings;
 mod store;
+mod tools;
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
+use tilee_boards::Boards;
 use tilee_kit::clients::Client;
-use tilee_kit::limits::Rate;
+use tilee_kit::limits::{Opened, Rate};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Kit, Routes};
 use tilee_net::Net;
+
+pub use tools::assistant::{Asked, Assistant, Later, Report, Status};
 
 use app::ReturnAddress;
 use documents::Documents;
 use settings::Settings;
 use store::Store;
+use tools::assistant::MOST_ASKED;
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
 struct Apps {
     kit: Arc<Kit>,
+    boards: Boards,
+    /// The routes of all other areas, for the tools.
+    board: Router,
+    assistant: Arc<dyn Assistant>,
     settings: Settings,
     documents: Documents,
     /// Whether this is the name of a site that somebody publishes here.
@@ -39,24 +52,47 @@ struct Apps {
     requests: Rate<Client>,
     registrations: Rate<Client>,
     looks: Rate<Arc<str>>,
+    /// How often each app calls that a person let in.
+    calls: Rate<Arc<str>>,
+    /// How much a person's apps ask the assistant, and how many of their calls wait for it.
+    asked: Rate<Arc<str>>,
+    waiting: Opened<Arc<str>>,
 }
 
-/// The routes of the apps, if there may be any. `is_site` says whether a host name is the one of a site that somebody
-/// publishes on this server: no app is taken for one that is there.
-pub fn routes(kit: &Arc<Kit>, env: &Env, net: &Net, is_site: impl Fn(&str) -> bool + Send + Sync + 'static) -> Result<Routes, Wrong> {
+/// What the apps stand on: all the other areas.
+pub struct On<'a> {
+    pub kit: &'a Arc<Kit>,
+    pub net: &'a Net,
+    pub boards: &'a Boards,
+    pub assistant: Arc<dyn Assistant>,
+    /// Whether a host name is the one of a site that somebody publishes on this server: no app is taken for one that is there.
+    pub is_site: Box<dyn Fn(&str) -> bool + Send + Sync>,
+    /// The routes of the board, which the tools use as somebody outside would.
+    pub board: &'a Routes,
+}
+
+/// The routes of the apps, if there may be any.
+pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
+    let On { kit, net, boards, assistant, is_site, board } = on;
     let Some(settings) = Settings::read(env, &kit.settings)? else { return Ok(Routes::new()) };
     let apps = Arc::new(Apps {
         kit: Arc::clone(kit),
+        boards: boards.clone(),
+        board: board.clone().serve(kit),
+        assistant,
         settings,
         documents: Documents::new(net),
-        is_site: Box::new(is_site),
+        is_site,
         requests: Rate::new(600, MINUTE).forgetting(),
         registrations: Rate::new(30, HOUR).forgetting(),
         looks: Rate::new(20, MINUTE).forgetting(),
+        calls: Rate::new(120, MINUTE).forgetting(),
+        asked: Rate::new(MOST_ASKED, HOUR).forgetting(),
+        waiting: Opened::default(),
     });
     let forgets = Arc::clone(kit);
     kit.work.every("oauth", HOUR, move || forgets.change_all(|everyone| Store::of(everyone).forget_what_ran_out()));
-    Ok(authorization::routes(&apps).and(server::routes(&apps)))
+    Ok(authorization::routes(&apps).and(server::routes(&apps)).and(endpoint::routes(&apps)))
 }
 
 impl Apps {

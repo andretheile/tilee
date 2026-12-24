@@ -1,6 +1,7 @@
 //! What the operator says of apps: whether people may let one in, and where such an app may send them back.
 
 use tilee_kit::settings::{self, Env, Wrong};
+use tilee_rules::addresses::Server;
 use url::Url;
 
 use crate::app::ReturnAddress;
@@ -14,6 +15,8 @@ pub(crate) struct Settings {
     pub issuer: String,
     /// What they are let into: the address of the tools.
     pub resource: String,
+    /// The same server in the address of a tile.
+    pub server: Server,
     pub returns: Returns,
 }
 
@@ -52,7 +55,8 @@ impl Settings {
             )));
         }
         let returns = Returns::read(env.get("MCP_REDIRECT_HOSTS"))?;
-        Ok(Some(Self { issuer: origin.to_string(), resource: format!("{origin}{TOOLS}"), returns }))
+        let server = Server::at(origin.as_str()).map_err(|_| Wrong(format!("PUBLIC_ORIGIN has no name that a server can have: {origin}")))?;
+        Ok(Some(Self { issuer: origin.to_string(), resource: format!("{origin}{TOOLS}"), server, returns }))
     }
 
     /// Whether this names the tools: the host in any case, and with a `/` at the end or without.

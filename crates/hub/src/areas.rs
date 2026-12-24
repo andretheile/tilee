@@ -14,7 +14,7 @@ use tilee_net::Net;
 use tilee_sharing::Sharing;
 use tilee_workspaces::Workspaces;
 
-use crate::not_there::ForSharing;
+use crate::not_there::{ForApps, ForSharing};
 use crate::page::{Page, SaysBuild};
 use crate::{archive, monitoring};
 
@@ -35,10 +35,11 @@ impl Areas {
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
+        let board = health(env)?.and(workspaces.routes()).and(boards.routes()).and(sharing.routes()).and(tilee_entry::routes(kit, env, &post)?);
         // The names of sites come with the area of the tiles.
-        let apps = tilee_apps::routes(kit, env, net, |_| false)?;
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(sharing.routes()).and(tilee_entry::routes(kit, env, &post)?).and(apps);
-        Ok(Self { routes, tiles: Router::new(), workspaces })
+        let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps), is_site: Box::new(|_| false), board: &board };
+        let apps = tilee_apps::routes(env, on)?;
+        Ok(Self { routes: board.and(apps), tiles: Router::new(), workspaces })
     }
 }
 
