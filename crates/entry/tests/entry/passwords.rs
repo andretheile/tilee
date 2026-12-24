@@ -195,7 +195,13 @@ async fn two_are_hashed_at_once() {
     let world = World::new().await;
     let browsers = [world.browser(), world.browser(), world.browser()];
     let [one, two, three] = &browsers;
-    let (one, two, third) = tokio::join!(one.signs_in_as("anna", PASSWORD), two.signs_in_as("berta", PASSWORD), three.signs_in_as("nobody", PASSWORD));
+    let stopped = world.stops();
+    let refused = async {
+        let refused = three.signs_in_as("nobody", PASSWORD).await;
+        drop(stopped);
+        refused
+    };
+    let (one, two, third) = tokio::join!(one.signs_in_as("anna", PASSWORD), two.signs_in_as("berta", PASSWORD), refused);
     assert_eq!((one.status, two.status), (200, 200));
     assert_eq!((third.status, third.code(), third.wait()), (429, "busy", 1));
     assert_eq!(three.becomes("anna", PASSWORD).await, "anna");

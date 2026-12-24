@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -148,6 +149,13 @@ impl World {
 
     pub fn later(&self, how_long: Duration) {
         self.kit.clock.move_by(i64::try_from(how_long.as_millis()).unwrap());
+    }
+
+    /// Nobody looks anything up on the server until what this gives is dropped, and so whoever has to waits.
+    pub fn stops(&self) -> Sender<()> {
+        let (goes_on, stopped) = channel();
+        drop(self.kit.look_at_all(move |_| Ok(stopped.recv().is_err())));
+        goes_on
     }
 
     /// The mails that arrived since this was asked last.
