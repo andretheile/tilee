@@ -15,13 +15,14 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode, Uri};
-use hyper_util::client::legacy::{Client, Error};
+use hyper_util::client::legacy::Client;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use tilee_log::Log;
 use tokio::net::UnixStream;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 
+use crate::documents::Documents;
 use crate::files::Files;
 use crate::link::StreamId;
 use crate::streams::Streams;
@@ -62,18 +63,20 @@ pub struct Hub {
     streams: Streams,
     /// The files answered here before the hub is asked.
     files: Option<Files>,
+    /// Where the hub's answers may be tiles' documents.
+    documents: Option<Documents>,
     log: Log,
 }
 
 impl Hub {
-    pub fn new(socket: &Path, streams: Streams, files: Option<Files>, log: Log) -> Self {
+    pub fn new(socket: &Path, streams: Streams, files: Option<Files>, documents: Option<Documents>, log: Log) -> Self {
         let client = Client::builder(TokioExecutor::new())
             .pool_timer(TokioTimer::new())
             .pool_idle_timeout(IDLE)
             // The caller's own Host goes on, and a request without one stays without.
             .set_host(false)
             .build(Socket::from(socket));
-        Self { client, streams, files, log }
+        Self { client, streams, files, documents, log }
     }
 
     /// `cut` ends the caller's connection at once.
@@ -97,13 +100,22 @@ impl Hub {
             request.headers_mut().insert(PEER, peer);
         }
 
+        let asked = self.documents.as_ref().map(|documents| (documents, documents.ask(&mut request)));
         let mut response = match self.client.request(request).await {
             Ok(response) => response,
-            Err(error) => return self.unanswered(&error),
+            Err(error) => {
+                let cause = std::error::Error::source(&error).map(ToString::to_string).unwrap_or_default();
+                self.log.seldom("hub.unanswered", &[("error", &error), ("cause", &cause)]);
+                return unanswered();
+            }
         };
         drop_connection_headers(response.headers_mut());
         let Some(stream) = response.headers_mut().remove(STREAM) else {
-            return response.map(BodyExt::boxed);
+            let response = response.map(BodyExt::boxed);
+            return match asked {
+                Some((documents, asked)) => documents.answer(asked, response).await,
+                None => response,
+            };
         };
         let live = stream.to_str().ok().and_then(|id| id.parse::<StreamId>().ok()).and_then(|id| self.streams.claim(id, cut));
         let Some(live) = live else {
@@ -112,12 +124,10 @@ impl Hub {
         response.headers_mut().remove(header::CONTENT_LENGTH);
         response.map(|_| live.map_err(never).boxed())
     }
+}
 
-    fn unanswered(&self, error: &Error) -> Response<AnswerBody> {
-        let cause = std::error::Error::source(error).map(ToString::to_string).unwrap_or_default();
-        self.log.seldom("hub.unanswered", &[("error", error), ("cause", &cause)]);
-        refusal(StatusCode::BAD_GATEWAY, "hub_unavailable", "the server did not answer; try again in a moment")
-    }
+pub fn unanswered() -> Response<AnswerBody> {
+    refusal(StatusCode::BAD_GATEWAY, "hub_unavailable", "the server did not answer; try again in a moment")
 }
 
 fn drop_connection_headers(headers: &mut HeaderMap) {
@@ -136,6 +146,13 @@ fn refusal(status: StatusCode, code: &str, message: &str) -> Response<AnswerBody
     *response.status_mut() = status;
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+pub fn whole(status: StatusCode, headers: HeaderMap, body: Bytes) -> Response<AnswerBody> {
+    let mut response = Response::new(Full::from(body).map_err(never).boxed());
+    *response.status_mut() = status;
+    *response.headers_mut() = headers;
     response
 }
 

@@ -1,13 +1,16 @@
 //! Tilee's web front. It answers on the hub's two ports, passes every request on to the hub over a Unix
 //! socket, and holds the live connections itself: the hub says once what goes to which of them, and what
 //! many open connections take (writing, waiting for slow readers, signs of life) happens here, off the hub's
-//! one main loop. The files of the page's build it answers without the hub. Routes move from the hub into this program one at a time.
+//! one main loop. The files of the page's build it answers without the hub, and it compresses the tiles'
+//! documents and keeps them so. Routes move from the hub into this program one at a time.
 //!
 //! The hub starts it (`hub/src/front.ts`) with a private folder that has three sockets of the hub's:
 //! `link.sock` ([`link`]), and `page.sock` and `tiles.sock`, which speak HTTP. It ends with the hub.
 
+mod documents;
 mod files;
 pub mod link;
+mod negotiate;
 mod pass;
 mod serve;
 mod streams;
@@ -22,6 +25,7 @@ use tokio::io::BufReader;
 use tokio::net::{UnixStream, unix::OwnedWriteHalf};
 use tokio::sync::{mpsc, watch};
 
+use documents::Documents;
 use files::Files;
 use link::{Listen, Order, Refused, Report, read_order, write_report};
 use pass::Hub;
@@ -30,6 +34,7 @@ use streams::Streams;
 /// How long the requests under way may still take once the hub stops.
 const LAST_REQUESTS: Duration = Duration::from_secs(1);
 const LOOK_FOR_UNCLAIMED: Duration = Duration::from_secs(5);
+const LOOK_FOR_UNUSED: Duration = Duration::from_secs(60);
 
 /// Runs until the hub stops or goes away.
 pub async fn run(folder: &Path, log: Log) -> anyhow::Result<()> {
@@ -51,9 +56,10 @@ pub async fn run(folder: &Path, log: Log) -> anyhow::Result<()> {
     let (gone, heard) = mpsc::unbounded_channel();
     let streams = Streams::new(gone);
     let (stop, stopping) = watch::channel(());
+    let documents = Documents::default();
     let limit = Duration::from_millis(wanted.headers_ms);
-    for (listener, socket, files) in [(page, "page.sock", files), (tiles, "tiles.sock", None)] {
-        let hub = Hub::new(&folder.join(socket), streams.clone(), files, log.clone());
+    for (listener, socket, files, documents) in [(page, "page.sock", files, None), (tiles, "tiles.sock", None, Some(documents.clone()))] {
+        let hub = Hub::new(&folder.join(socket), streams.clone(), files, documents, log.clone());
         tokio::spawn(serve::accept(listener, hub, limit, stopping.clone(), log.clone()));
     }
     drop(stopping);
@@ -69,11 +75,19 @@ pub async fn run(folder: &Path, log: Log) -> anyhow::Result<()> {
             looked_at.drop_unclaimed();
         }
     });
+    let looked_at = documents.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(LOOK_FOR_UNUSED).await;
+            looked_at.drop_unused();
+        }
+    });
     loop {
         match read_order(&mut from_hub).await? {
             Some(Order::Open(id)) => streams.open(id),
             Some(Order::Send(ids, bytes)) => streams.send(&ids, &bytes),
             Some(Order::End(id)) => streams.end(id),
+            Some(Order::Forget(account)) => documents.forget(&account),
             Some(Order::Stop) => break,
             Some(Order::Listen(_)) => bail!("the hub said twice where to listen"),
             // The hub is gone, and nobody can answer any more.

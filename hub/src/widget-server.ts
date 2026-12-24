@@ -34,7 +34,7 @@
 import { Hono, type Context } from 'hono';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { boardTokenGuard, clientKey, sourceTokenGuard } from './auth.ts';
-import { CompressedBodies, etagOf, heldVersion, negotiateEncoding } from './compress.ts';
+import { DocumentVersions, matchesIfNoneMatch } from './etag.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { visitorFromCode, type HubContext, type ServerParts } from './context.ts';
 import fs from 'node:fs';
@@ -42,7 +42,7 @@ import { Readable } from 'node:stream';
 import { contentDispositionAttachment, GIVEN_FILE_PURPOSE, type StoredGivenFile } from './given-files.ts';
 import { allowedHosts, hostGuard } from './hosts.ts';
 import { GIVEN_FILE_REFUSALS_PER_MINUTE, givenFileLimiter, publicLimiter, ROBOTS } from './public-api.ts';
-import { BusyError, transferOf } from './workers.ts';
+import { BusyError } from './workers.ts';
 import { RateLimiter } from './limiter.ts';
 import type { LoadedSnapshot } from './snapshots.ts';
 import { injectSdk, sdkScriptTag } from './sdk.ts';
@@ -186,8 +186,11 @@ export function widgetErrorLog(write: (line: string) => void = (line) => console
   };
 }
 
-/** The widget origin's app, with what it compressed (for the tests and the measurements). */
-export type WidgetApp = Hono & { readonly compressedBodies: CompressedBodies };
+/** The widget origin's app, with the versions of its documents. */
+export type WidgetApp = Hono & { readonly documents: DocumentVersions };
+
+/** Tells the web front that an answer is a tile's document, which it compresses and keeps, and whose (crates/front/src/documents.rs). */
+const DOCUMENT_HEADER = 'tilee-document';
 
 export function createWidgetApp(ctx: HubContext): WidgetApp {
   const { config } = ctx;
@@ -405,10 +408,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     // Shown inside the tile, whose frame does not load again by itself.
     return c.text('This board asked for its tiles too often in the last minute. Reload the page in a minute to see this one.', 429);
   };
-  // What was compressed, per version and encoding; a large one in a worker.
-  const bodies = new CompressedBodies({
-    compressBeside: (bytes, encoding) => ctx.workers.run<Uint8Array>('compress', { bytes, encoding }, transferOf(bytes)),
-  });
+  const documents = new DocumentVersions();
 
   const notFound = (c: Context): Response =>
     c.html('<!doctype html><meta charset="utf-8"><title>Not found</title><p>Widget not found.</p>', 404);
@@ -420,15 +420,13 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
    * library's preview the one looking). `source` names the stored page exactly (a snapshot's digest),
    * or is null where no such name is at hand. `pictures` are the widget's given pictures
    * at the addresses sealed for this viewer, settled before the version: they go into the document,
-   * so they are part of what its version is remembered by, and a document never comes from what was
-   * kept with a picture's address that is no longer its own.
+   * so they are part of what its version is remembered by, and no version is answered for that holds a
+   * picture's address that is no longer its own.
    */
   const serve = (c: Context, html: string, name: string, theme: ThemeFile, account: string, source: string | null, pictures: Record<string, string> = {}): Response => {
     // The version is the document as sent. Known from what it is made of (the
     // snapshot, the widget, the theme as it goes in), a request whose inputs are unchanged is answered
-    // without rendering or hashing it. A browser that holds the version, in any encoding, is answered
-    // 304 before anything is compressed; otherwise the body comes from what was compressed before, or
-    // is compressed now when small, or goes as it is while a worker compresses it.
+    // without rendering or hashing it when the browser or the web front holds that version.
     const tokens = themeTokenSet(theme);
     const hasPictures = Object.keys(pictures).length > 0;
     // The language of the page the frame is on, from its address (`locale=`, which the page's frame
@@ -447,31 +445,21 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     let rendered: Buffer | null = null;
     const render = (): Buffer => {
       // A page that holds both languages, in the viewer's; then the tiles' origin in place of a code
-      // host's, in the page as it is sent, so that its version, its ETag and what is kept compressed
-      // are of the page as sent.
+      // host's, in the page as it is sent, so that its version is of the page as sent.
       if (rendered) return rendered;
       const page = renderTolerant(html, lang ?? 'en').html;
       const sdk = sdkScriptTag({ name, shellOrigin: config.publicOrigin, theme: tokens, ...(hasPictures ? { pictures } : {}), ...(lang ? { lang } : {}) });
       rendered = Buffer.from(injectSdk(replaceHosts(page, config.widgetOrigin, libraries), sdk), 'utf8');
       return rendered;
     };
-    const digest = bodies.version(inputs, render);
-    // One address per language: two viewers of one public link in two languages do not take turns
-    // dropping what the other's was compressed to, and a region names no address of its own.
-    const address = `${c.req.path.startsWith('/w/') ? `${c.req.path}?v=${c.req.query('v') ?? ''}` : c.req.path}${lang ? `#${lang}` : ''}`;
-    const held = heldVersion(c.req.header('if-none-match'), digest);
-    if (held) {
-      bodies.serves(address, digest);
-      return new Response(null, { status: 304, headers: { ETag: held, Vary: 'Accept-Encoding' } });
-    }
-    const { body, encoding } = bodies.body(account, address, digest, render, negotiateEncoding(c.req.header('accept-encoding')));
-    const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', Vary: 'Accept-Encoding', ETag: etagOf(digest, encoding) };
-    if (encoding) headers['Content-Encoding'] = encoding;
-    return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
+    const etag = documents.etag(account, inputs, render);
+    const headers = { ETag: etag, [DOCUMENT_HEADER]: account };
+    if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
+    return c.body(render() as Uint8Array<ArrayBuffer>, 200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
   };
 
   const SEALED = /^[A-Za-z0-9_-]{1,600}$/;
-  /** Whose the visitors' previews are counted as where compressed bodies are kept: no account's name (handles have no `@`). */
+  /** Whose the visitors' previews are counted as: no account's name (handles have no `@`). */
   const VISITORS = '@visitors';
   app.get('/w/:user/:name', (c) => {
     const user = c.req.param('user');
@@ -526,7 +514,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     logError(error);
     return c.text('Internal error', 500);
   });
-  const widgetApp: WidgetApp = Object.assign(app, { compressedBodies: bodies });
+  const widgetApp: WidgetApp = Object.assign(app, { documents });
   if (!ctx.server) return widgetApp;
   const server: ServerParts = ctx.server;
   // The accounts' sites: the owner's addresses with a limit of their own.
