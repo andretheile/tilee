@@ -105,6 +105,33 @@ fn a_page_shows_a_tile_to_whoever_comes_and_names_nobody() {
 }
 
 #[test]
+fn a_public_link_shows_its_own_tile_to_whoever_has_it() {
+    let server = Server::with_people();
+    server.does("INSERT INTO public_links (owner_id, widget, token, hash, created_at) VALUES ('1', 'todo', 't', 'h', '2026-12-01T00:00:00.000Z')", &[]);
+    let has = |hash: &str| Visitor::Link { hash: hash.into() };
+    assert_eq!(server.admits(has("h"), "todo"), Some((vec![Way::Link], VIEW, false)));
+    assert_eq!((server.admits(has("h"), "plan"), server.admits(has("t"), "todo"), server.admits(user("2"), "todo")), (None, None, None));
+    assert_eq!(server.with(NOW, |everyone| everyone.admission(&Visitor::Link { hash: "h".into() }, "2", "todo")).unwrap(), None);
+    server.suspend("1");
+    assert_eq!(server.admits(has("h"), "todo"), None);
+}
+
+#[test]
+fn whoever_comes_to_a_page_is_somebody() {
+    let server = Server::with_people();
+    server.makes_list("l", "Family", &[]);
+    let is = |signed_in: Option<&'static str>, looks_as: Option<&'static str>| server.with(NOW, move |everyone| everyone.visitor_of_page("1", signed_in, looks_as)).unwrap();
+    assert_eq!(is(None, None), None, "the page is off");
+    server.opens_page("1", false);
+    assert_eq!((is(None, None), is(None, Some("list:l"))), (Some(Visitor::Anonymous), Some(Visitor::Anonymous)));
+    assert_eq!((is(Some("2"), None), is(Some("2"), Some("signed-in"))), (Some(user("2")), Some(user("2"))));
+    // Its owner looks at it as others do.
+    assert_eq!((is(Some("1"), None), is(Some("1"), Some("public"))), (Some(Visitor::Anonymous), Some(Visitor::Anonymous)));
+    assert_eq!((is(Some("1"), Some("signed-in")), is(Some("1"), Some("list:l"))), (Some(on_lists(&[])), Some(on_lists(&["l"]))));
+    assert_eq!((is(Some("1"), Some("list:other")), is(Some("1"), Some("berta"))), (None, None));
+}
+
+#[test]
 fn what_an_account_shares_that_is_not_served_nobody_sees() {
     let server = Server::with_people();
     server.sets("todo", &[], Some("edit"), None);
