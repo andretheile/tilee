@@ -79,3 +79,38 @@ async fn a_tile_at_a_connector_has_its_secrets_there() {
     world.asks(As::Token(&token), "PUT", "/api/connector/secrets", there).await.ok();
     assert!(!world.stands("plug").await.setup_waits);
 }
+
+#[tokio::test]
+async fn a_step_for_the_settings_of_its_project_waits_until_they_are_saved() {
+    let tile = json!({ "title": "Coach", "project": "coach", "setup": [step("set", "settings")] });
+    let (world, _runner) = World::with_runner(&[("coach", tile)]).await;
+    let waits = async || world.stands("coach").await.setup_waits;
+    assert!(waits().await, "there is no such project yet");
+    // Whatever the tile says of it.
+    world.holds("coach", json!({ "setup": { "set": true } })).await;
+
+    let lock = format!("coach==1.0.0 --hash=sha256:{}\n", "a".repeat(64));
+    let asked = json!({ "kind": "add", "source": "packages", "name": "coach", "package": "coach", "lock": lock, "hosts": [], "purpose": "Coaching" });
+    let asked = world.asks(WORKSPACE, "POST", "/api/workspace/projects/requests", asked).await.ok();
+    let id = asked["id"].as_str().unwrap();
+    world.asks(ANNA, "POST", &format!("/api/projects/requests/{id}/approve"), Value::Null).await.ok();
+    world.asks(WORKSPACE, "POST", &format!("/api/workspace/projects/requests/{id}/done"), json!({ "ok": true })).await.ok();
+    assert!(waits().await, "its settings are not read yet");
+
+    let reads = async |settings: Value| {
+        let hash = tilee_rules::hash::Sha256::of(&lock);
+        let contract = json!({ "lock": hash, "found": true, "problem": null, "settings": settings, "settingsProblem": null, "commands": null, "commandsProblem": null });
+        let state = json!({ "name": "coach", "state": "ready", "commit": null, "lock": hash, "env": "python", "message": null, "contract": contract });
+        world.asks(WORKSPACE, "PUT", "/api/workspace/projects/state", json!({ "projects": [state] })).await.ok();
+    };
+    reads(Value::Null).await;
+    assert!(!waits().await, "it has none to set");
+    let setting = |more: Value| json!({ "optional": [{ "env": "COACH_NAME", "type": "text", "default": "Ondrix" }, more] });
+    reads(setting(json!({ "env": "COACH_HOME", "type": "text" }))).await;
+    assert!(waits().await);
+    let saves = async |values: Value| _ = world.asks(ANNA, "PUT", "/api/projects/coach/settings", json!({ "values": values })).await.ok();
+    saves(json!({ "COACH_NAME": "Kai" })).await;
+    assert!(waits().await, "one that is needed is not set");
+    saves(json!({ "COACH_HOME": "Lisbon" })).await;
+    assert!(!waits().await);
+}

@@ -17,8 +17,8 @@ use std::time::Duration;
 use tilee_boards::{Board, Boards, Stored, View};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Kit, Own, Time, moment};
-use tilee_workspaces::{Need, When, Workspaces};
+use tilee_kit::{Answer, Kit, Own};
+use tilee_workspaces::Workspaces;
 
 use crate::secrets::Secrets;
 use declared::Declared;
@@ -57,11 +57,7 @@ impl Jobs {
             let this = weak.upgrade();
             async move { if let Some(this) = this { this.ends_lost().await } else { Ok(()) } }
         });
-        let weak = Arc::downgrade(&this);
-        workspaces.keeps_awake(move |only, _| {
-            let this = weak.upgrade();
-            async move { if let Some(this) = this { this.running(only).await } else { Ok(Vec::new()) } }
-        });
+        crate::keeps_awake::<run::Kept>(kit, workspaces, "a job runs");
         this
     }
 
@@ -100,13 +96,6 @@ impl Jobs {
                 self.kit.log.warn("jobs.requests-not-ended", &[("account", &format_args!("@{account}")), ("error", &error)]);
             }
         });
-    }
-
-    /// The jobs that run now, of all accounts or of one, as what these need their workspaces for.
-    async fn running(&self, only: Option<Arc<str>>) -> Answer<Vec<Need>> {
-        let running = self.kit.due_by::<run::Kept>(Time(i64::MAX)).await?.into_iter().map(|run| (Arc::from(run.account), run.id, run.at));
-        let running = running.filter(|(account, ..)| only.as_ref().is_none_or(|only| only == account));
-        Ok(running.map(|(account, id, at)| Need { account, when: When::Now, what: format!("a job runs ({id}, until {} at the latest)", moment(Some(&at.to_string()))) }).collect())
     }
 
     /// Ends the runs of which nothing was heard until they had to be over.

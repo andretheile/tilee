@@ -1,14 +1,15 @@
 //! What a workspace does at its person's wish.
 //!
 //! So far: refreshing tiles, the secrets that their scripts get, connecting a service, connectors, which run some of these
-//! scripts at the person's home, a person's own scripts, what tiles ask the workspace's database, jobs, and the mailbox that
-//! the assistant reads.
+//! scripts at the person's home, a person's own scripts, what tiles ask the workspace's database, jobs, the mailbox that the
+//! assistant reads, and projects of others.
 
 mod connectors;
 mod connects;
 mod guided;
 mod jobs;
 mod mailbox;
+mod projects;
 mod queries;
 mod refresh;
 mod scripts;
@@ -20,10 +21,12 @@ mod usage;
 use std::sync::Arc;
 
 use tilee_boards::Boards;
-use tilee_kit::{Answer, Everyone, Kit, Refusal, Routes};
+use tilee_kit::live::{Event, Topic};
+use tilee_kit::secrets::random_id;
+use tilee_kit::{Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
 use tilee_rules::names::TileName;
-use tilee_storage::WorkspaceMode;
-use tilee_workspaces::Workspaces;
+use tilee_storage::{Record, WorkspaceMode};
+use tilee_workspaces::{Arrived, Need, Trigger, When, Workspaces};
 
 pub use connectors::NewConnector;
 pub use refresh::RefreshFailed;
@@ -33,6 +36,7 @@ use connectors::Connectors;
 use connects::Connects;
 use jobs::Jobs;
 use mailbox::Mailboxes;
+use projects::Projects;
 use queries::Queries;
 use refresh::Refreshes;
 use scripts::Scripts;
@@ -47,6 +51,7 @@ pub struct Workbench {
     connects: Arc<Connects>,
     scripts: Arc<Scripts>,
     mailboxes: Arc<Mailboxes>,
+    projects: Arc<Projects>,
     kit: Arc<Kit>,
     is_local: bool,
 }
@@ -67,7 +72,8 @@ impl Workbench {
         let connects = Connects::new(kit, workspaces, boards, &secrets);
         let scripts = Scripts::new(kit, workspaces);
         let mailboxes = Mailboxes::new(kit, workspaces, &secrets);
-        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, is_local }
+        let projects = Projects::new(kit, workspaces);
+        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, is_local }
     }
 
     /// Whether the account's workspace keeps things from its agents, because each script and agent there runs as a user of
@@ -92,6 +98,7 @@ impl Workbench {
             connects::routes(&self.connects),
             scripts::routes(&self.scripts),
             mailbox::routes(&self.mailboxes),
+            projects::routes(&self.projects),
             usage::routes(&self.kit, &self.secrets),
         ];
         let routes = routes.into_iter().fold(secrets::routes(&self.secrets), Routes::and);
@@ -115,4 +122,48 @@ fn no_tile(name: &TileName) -> Refusal {
 /// Whether the account has no workspace, and its board is kept on the hub.
 fn is_on_hub(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
     Ok(everyone.account(account)?.is_some_and(|account| account.workspace_mode == WorkspaceMode::Hub))
+}
+
+/// Has something be sent to every workspace that connects: what it has may be older, or of another server. `sends` runs in
+/// a change, so that two of them arrive in their order.
+fn on_arrival<T: Send + Sync + 'static>(kit: &Arc<Kit>, this: &Arc<T>, failed: &'static str, sends: fn(&T, &Own<'_>) -> Answer<()>) {
+    let (this, on) = (Arc::downgrade(this), Arc::downgrade(kit));
+    kit.on(move |Arrived { account, .. }: &Arrived| {
+        let (Some(this), Some(kit)) = (this.upgrade(), on.upgrade()) else { return };
+        let account = Arc::clone(account);
+        kit.work.clone().begin(async move {
+            if let Err(error) = kit.change(&account, move |own| sends(&this, own)).await {
+                kit.log.warn(failed, &[("account", &format_args!("@{account}")), ("error", &error)]);
+            }
+        });
+    });
+}
+
+/// Tells the account's workspace something, once what is changed here is kept.
+fn tells(workspaces: &Workspaces, own: &Own<'_>, trigger: Trigger) {
+    let (workspaces, account, trigger) = (workspaces.clone(), own.id().to_owned(), trigger.with("id", random_id()));
+    own.after(move || _ = workspaces.tell(&account, &trigger));
+}
+
+/// Has the account's pages hear of what is changed here, once it is.
+fn has_news(kit: &Arc<Kit>, own: &Own<'_>, of: &'static [&'static str]) {
+    let (kit, page) = (Arc::clone(kit), Topic::Account(own.id().into()));
+    own.after(move || of.iter().for_each(|what| kit.live.tell(&page, &Event::changed(what))));
+}
+
+/// Has the workspaces stay awake for what is under way there: for the records of a kind that are due when they are over at
+/// the latest. `what` is what an operator reads of one.
+fn keeps_awake<R: Record + 'static>(kit: &Arc<Kit>, workspaces: &Workspaces, what: &'static str) {
+    let kit = Arc::clone(kit);
+    workspaces.keeps_awake(move |only, _| {
+        let due = kit.due_by::<R>(Time(i64::MAX));
+        async move {
+            let needs = due.await?.into_iter().map(|due| Need {
+                account: due.account.into(),
+                when: When::Now,
+                what: format!("{what} ({}, until {} at the latest)", due.id, moment(Some(&due.at.to_string()))),
+            });
+            Ok(needs.filter(|need| only.as_ref().is_none_or(|only| *only == need.account)).collect())
+        }
+    });
 }

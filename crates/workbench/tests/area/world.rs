@@ -75,7 +75,7 @@ impl World {
             &env,
             Tuning::trial(HashMap::new(), HashMap::from([("trigger".to_owned(), Duration::from_millis(200))]), HashMap::new()),
             Clock::new(),
-            Log::new(Box::new(|_| ())),
+            Log::new(Box::new(|line| eprintln!("{line}"))),
         )
         .unwrap();
         kit.confirms_with(async |_, password, _| match password.as_str() {

@@ -1,6 +1,6 @@
 // A workspace that sleeps is woken for what its person's tiles want there: the request waits until it is awake
-// and goes on as always. While a job runs or a service is being connected it does not fall asleep. How it
-// wakes, and what visitors get meanwhile: tests of their own.
+// and goes on as always. While a job runs, a service is being connected or a project is changed it does not fall
+// asleep. How it wakes, and what visitors get meanwhile: tests of their own.
 
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { boardFiles } from '../support/board.ts';
@@ -8,6 +8,7 @@ import { triggers } from '../support/connector-world.ts';
 import { Database, refusal, reportUsage, ROWS, separates, upload } from '../support/database-world.ts';
 import { fakeEncrypted } from '../support/runner-key.ts';
 import { Machine, SLEEP_AFTER_MS } from '../support/machine.ts';
+import { packages } from '../support/projects-world.ts';
 import { waitFor } from '../support/wait.ts';
 import { closeWorlds, type Answer, type World } from '../support/world.ts';
 
@@ -32,7 +33,7 @@ beforeEach(async () => {
 });
 afterEach(closeWorlds);
 
-const alice = (method: string, path: string, body?: unknown) => world.api(method, path, { as: 'alice', body });
+const alice = (method: string, path: string, body?: unknown): Promise<Answer<any>> => world.api(method, path, { as: 'alice', body });
 const asked = (type: string) => triggers(machine.stream('alice'), type);
 /** Nobody needed the workspace for long enough: whether its runner is asked whether it can stop. */
 async function mayStop(): Promise<boolean> {
@@ -59,6 +60,23 @@ for (const [what, trigger, asks] of [
     await machine.disconnect();
   });
 }
+
+/** The workspace asks its person for a project: its id. */
+async function asksForAProject(): Promise<string> {
+  const { status, text, body } = await world.api('POST', '/api/workspace/projects/requests', { token: 'alice', body: packages() });
+  expect(status, text).toBe(201);
+  return body.id;
+}
+
+test('a yes to a project waits until it is awake', async () => {
+  const id = await asksForAProject();
+  await machine.fallAsleep('alice');
+  const yes = alice('POST', `/api/projects/requests/${id}/approve`);
+  await machine.wake('alice');
+  expect((await yes).status).toBe(202);
+  expect(await waitFor(() => asked('project-apply')[0])).toMatchObject({ id, name: 'coach_tool' });
+  await machine.disconnect();
+});
 
 test('so does a look into the database', async () => {
   await machine.fallAsleep('alice');
@@ -102,6 +120,18 @@ test('it stays awake while a job runs', async () => {
   expect(await mayStop()).toBe(false);
   expect(await world.tryAdmin('busy', 'alice')).toMatchObject({ code: 3, out: [`a job runs (${body.id}, until 2026-12-14 08:35:00Z at the latest)`] });
   expect((await world.api('POST', `/api/workspace/jobs/${body.id}/events`, { token: 'alice', body: { done: true, ok: true, message: '' } })).status).toBe(200);
+  expect(await mayStop()).toBe(true);
+  await machine.disconnect();
+});
+
+test('it stays awake while a project is changed', async () => {
+  const id = await asksForAProject();
+  // What waits for the person keeps nothing awake.
+  expect(await world.tryAdmin('busy', 'alice')).toMatchObject({ code: 0 });
+  expect((await alice('POST', `/api/projects/requests/${id}/approve`)).status).toBe(202);
+  expect(await mayStop()).toBe(false);
+  expect(await world.tryAdmin('busy', 'alice')).toMatchObject({ code: 3, out: [`a project is being changed (${id}, until 2026-12-14 08:30:00Z at the latest)`] });
+  expect((await world.api('POST', `/api/workspace/projects/requests/${id}/done`, { token: 'alice', body: { ok: true } })).status).toBe(200);
   expect(await mayStop()).toBe(true);
   await machine.disconnect();
 });

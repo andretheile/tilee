@@ -1,6 +1,6 @@
 //! How the tiles of a board stand, for whoever tells their person or the assistant of it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Value, json};
 use tilee_boards::Board;
@@ -9,7 +9,7 @@ use tilee_rules::manifest::Does;
 use tilee_rules::names::TileName;
 
 use crate::secrets::Held;
-use crate::{Workbench, connectors, refresh};
+use crate::{Workbench, connectors, projects, refresh};
 
 /// How a tile stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -35,14 +35,19 @@ impl Workbench {
         let secrets = if tiles.is_empty() { SecretsOf::default() } else { self.secrets_of(account).await? };
         let look = self.kit.look(account, move |own| {
             let marks = own.setup_marks(&tiles)?.into_iter().map(|(tile, marks)| Ok((tile, json!({ "setup": marks.read::<Value>()? })))).collect::<Answer<HashMap<_, _>>>()?;
-            Ok((refresh::last_runs(own)?, marks))
+            let set_up = if tiles.is_empty() { HashSet::new() } else { projects::set_up(own)? };
+            Ok((refresh::last_runs(own)?, marks, set_up))
         });
-        let (mut runs, marks) = look.await?;
+        let (mut runs, marks, set_up) = look.await?;
         let stands = board.tiles.iter().map(|(name, tile)| {
             let refresh = tile.manifest.refresh.as_ref().map(|_| runs.remove(name).unwrap_or_default());
             let open = tile.manifest.open_steps(marks.get(&**name).unwrap_or(&Value::Null));
-            // One that is done by a secret is so as soon as that is there.
-            let setup_waits = open.iter().any(|step| !matches!(&step.does, Does::Secret(secret) if secrets.has(name, secret)));
+            // No mark says of these that they are done, but what they are about.
+            let setup_waits = open.iter().any(|step| match &step.does {
+                Does::Secret(secret) => !secrets.has(name, secret),
+                Does::Settings => !tile.manifest.project.as_ref().is_some_and(|project| set_up.contains(project.as_str())),
+                Does::Connect | Does::Job(_) => true,
+            });
             (name.clone(), Stand { refresh, setup_waits })
         });
         Ok(stands.collect())
