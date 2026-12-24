@@ -9,6 +9,7 @@ mod record;
 mod request;
 mod routes;
 mod settings;
+mod taken;
 #[cfg(test)]
 mod tests;
 
@@ -27,16 +28,20 @@ use crate::notices::List;
 use record::Project;
 use request::{Request, Status};
 use settings::Theirs;
+use taken::Taken;
 
 pub(crate) use routes::routes;
+pub use taken::{Goes, Made, SetUp, Standing, TakenTile, standing};
 
-pub(crate) struct Projects {
+/// The projects of all accounts, for whoever sets one up with a tile of others.
+pub struct Projects {
     kit: Arc<Kit>,
     workspaces: Workspaces,
     /// What each workspace asks its person for.
     asks: Rate<Arc<str>>,
     /// The values that its assistants propose.
     proposes: Rate<Arc<str>>,
+    taken: Taken,
 }
 
 const AN_HOUR: Duration = Duration::from_secs(60 * 60);
@@ -44,9 +49,9 @@ const ASKS: usize = 30;
 const PROPOSES: usize = 20;
 
 impl Projects {
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces) -> Arc<Self> {
+    pub(crate) fn new(kit: &Arc<Kit>, workspaces: &Workspaces) -> Arc<Self> {
         let [asks, proposes] = [ASKS, PROPOSES].map(|most| Rate::new(most, AN_HOUR).forgetting());
-        let this = Arc::new(Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), asks, proposes });
+        let this = Arc::new(Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), asks, proposes, taken: Taken::default() });
         crate::on_arrival(kit, &this, "projects.values-not-sent", |this, own| this.sends_values(own, false));
         crate::keeps_awake::<Request>(kit, workspaces, "a project is being changed");
         this
@@ -71,9 +76,14 @@ impl Projects {
         self.kit.look_at_all(move |everyone| Ok(Theirs { time_zone: everyone.timezone(&account)?, language: everyone.language(&account)? })).await
     }
 
-    /// Takes a request that the person said yes to, and tells the workspace.
-    fn agree(&self, own: &Own<'_>, id: &str) -> Answer<()> {
-        let request = Request::waiting(own, id)?;
+    /// Whether the workspace may ask its person for one more.
+    fn may_ask(&self, own: &Own<'_>) -> Answer<()> {
+        let taken = self.asks.take(Arc::from(own.id()), own.now());
+        taken.map_err(|wait| Refusal::too_many(wait, "A workspace asks about its projects at most 30 times an hour."))
+    }
+
+    /// Has the workspace carry out what its person said yes to.
+    fn carry_out(&self, own: &Own<'_>, request: Request) -> Answer<()> {
         let trigger = request.trigger(own)?;
         request.answer(own, Status::Applying, None)?;
         // The last thing that can refuse it: nothing is carried out of which no workspace was told.
@@ -86,16 +96,19 @@ impl Projects {
     }
 
     /// The workspace is done with a request.
-    fn ended(&self, own: &Own<'_>, id: &str, went_well: bool, message: Option<&str>) -> Answer<()> {
-        let request = Request::carried_out(own, id)?;
+    fn ended(self: &Arc<Self>, own: &Own<'_>, id: &str, went_well: bool, message: Option<&str>) -> Answer<()> {
+        let request = Request::carried_out(own, id)?.answer(own, if went_well { Status::Applied } else { Status::Failed }, message)?;
         if went_well {
             let before = own.get(&request.card.name)?;
             if let Some(project) = Project::after(&request, before, own.now()) {
                 own.put(&project)?;
             }
         }
-        request.answer(own, if went_well { Status::Applied } else { Status::Failed }, message)?;
         self.changes(own);
+        if request.offer().is_some() {
+            let (this, account, now) = (Arc::clone(self), Arc::from(own.id()), own.now());
+            own.after(move || this.is_set_up(account, request.card, now));
+        }
         Ok(())
     }
 

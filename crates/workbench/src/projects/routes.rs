@@ -65,11 +65,15 @@ async fn all(State(this): This, caller: Caller) -> Answer<Json<Shown>> {
     let theirs = this.theirs(&caller.account).await?;
     let look = this.kit.look(&caller.account, move |own| {
         let projects = Project::all(own)?;
-        let requests = request::shown(own, &projects)?;
-        let shown = |project: Project| Ok(record::Shown::of(project.clone(), settings::Shown::of(own, &project, theirs.clone())?.into()));
-        Ok(Shown { projects: projects.into_iter().map(shown).collect::<Answer<_>>()?, requests, slots: projects::MAX, workspace })
+        let settings: Vec<settings::Summary> = projects.iter().map(|project| Ok(settings::Shown::of(own, project, theirs.clone())?.into())).collect::<Answer<_>>()?;
+        Ok((projects, settings, Request::all(own)?))
     });
-    Ok(Json(look.await?))
+    let (projects, settings, requests) = look.await?;
+    let offers = projects.iter().filter_map(Project::offer).chain(requests.iter().filter_map(Request::offer));
+    let offerers = this.offerers(offers).await?;
+    let requests = request::shown(requests, &projects, &offerers);
+    let projects = projects.into_iter().zip(settings).map(|(project, settings)| record::Shown::of(project, settings, &offerers)).collect();
+    Ok(Json(Shown { projects, requests, slots: projects::MAX, workspace }))
 }
 
 async fn approve(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
@@ -78,7 +82,7 @@ async fn approve(State(this): This, caller: Caller, Path(id): Path<String>) -> A
     // Only for one that nothing refuses.
     this.workspaces.wake(&caller.account, Why::Project).await;
     let projects = Arc::clone(&this);
-    this.kit.change_as(&caller, move |own| projects.agree(own, &id)).await?;
+    this.kit.change_as(&caller, move |own| projects.carry_out(own, Request::waiting(own, &id)?)).await?;
     Ok((StatusCode::ACCEPTED, ok()))
 }
 
@@ -226,11 +230,7 @@ async fn ask(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoR
     let asked = sent.json(projects::Request::MAX_BYTES).await?;
     let projects = Arc::clone(&this);
     let asks = this.kit.change_as(&caller, move |own| {
-        let may = || {
-            let taken = projects.asks.take(Arc::from(own.id()), own.now());
-            taken.map_err(|wait| Refusal::too_many(wait, "A workspace asks about its projects at most 30 times an hour."))
-        };
-        let id = Request::keep(own, asked, may)?;
+        let id = Request::keep(own, asked, || projects.may_ask(own))?;
         projects.changes(own);
         Ok(id)
     });

@@ -72,9 +72,10 @@ impl World {
         let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on"), ("MAILBOXES", "on")]
             .into_iter()
             .collect();
+        let waits = [("trigger", 200), ("publish-answer", 200), ("device-waits-gather", 1)];
         let kit = Kit::open(
             &env,
-            Tuning::trial(HashMap::new(), ["trigger", "publish-answer"].map(|wait| (wait.to_owned(), Duration::from_millis(200))).into(), HashMap::new()),
+            Tuning::trial(HashMap::new(), waits.map(|(wait, millis)| (wait.to_owned(), Duration::from_millis(millis))).into(), HashMap::new()),
             Clock::new(),
             Log::new(Box::new(|line| eprintln!("{line}"))),
         )

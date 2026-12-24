@@ -15,7 +15,7 @@ mod kept;
 mod mailbox;
 mod notes;
 mod notices;
-mod projects;
+pub mod projects;
 mod publish;
 mod push;
 mod queries;
@@ -132,6 +132,12 @@ impl Workbench {
     /// workspace says it, and is believed when an administrator marked it or it runs on its person's own computer.
     pub async fn is_protected(&self, account: &str) -> Answer<bool> {
         self.secrets.is_protected(account).await
+    }
+
+    /// What goes with tiles of others.
+    #[must_use]
+    pub fn projects(&self) -> &Arc<Projects> {
+        &self.projects
     }
 
     /// The tiles of the account that another system sends contents to, by their names.

@@ -11,6 +11,7 @@ use tilee_storage::Record;
 
 use super::request::{self, Kind, Request};
 use super::settings;
+use super::taken::Offerers;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Project {
@@ -29,11 +30,18 @@ pub(super) struct About {
     /// What it is for, as its person read it.
     pub purpose: String,
     /// When they agreed to it as it is.
-    agreed_at: Time,
+    pub agreed_at: Time,
     state: State,
     env: Option<Runs>,
     /// What the workspace says of the state.
     message: Option<String>,
+}
+
+impl About {
+    /// Whether the workspace has set it up.
+    pub fn is_ready(&self) -> bool {
+        self.state == State::Ready
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -72,18 +80,15 @@ pub(super) struct Packages {
 /// Where a tile of others is from: an entry of the library, or an idea of a gallery.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Offer {
-    entry: String,
-    gallery: Option<String>,
+    pub entry: String,
+    /// The gallery's name, as it was then.
+    pub gallery: Option<String>,
 }
 
 impl Offer {
-    pub fn entry(&self) -> &str {
-        &self.entry
-    }
-
-    /// How the page names who offers it.
-    pub fn by(&self) -> Option<&str> {
-        self.gallery.as_deref()
+    /// How the page names who offers it. None: the entry is not in the library any more.
+    pub fn by<'a>(&'a self, offerers: &'a Offerers) -> Option<&'a str> {
+        self.gallery.as_deref().or_else(|| offerers.get(&self.entry).map(String::as_str))
     }
 }
 
@@ -143,6 +148,11 @@ impl<'a> Named<'a> {
 }
 
 impl Project {
+    /// The tile of others that it came with.
+    pub fn offer(&self) -> Option<&Offer> {
+        if let Of::Packages(packages) = &self.of { packages.offered.as_ref() } else { None }
+    }
+
     /// The account's projects, by name.
     pub fn all(own: &Account<'_>) -> Answer<Vec<Self>> {
         let mut all: Vec<Self> = own.all()?;
@@ -296,11 +306,11 @@ enum ShownOf {
 }
 
 impl Shown {
-    pub fn of(project: Project, settings: settings::Summary) -> Self {
+    pub fn of(project: Project, settings: settings::Summary, offerers: &Offerers) -> Self {
         let of = match project.of {
             Of::Repository(repository) => ShownOf::Repository(repository),
             Of::Packages(packages) => {
-                let offered = packages.offered.map(|offer| json!({ "by": offer.by() }));
+                let offered = packages.offered.map(|offer| json!({ "by": offer.by(offerers) }));
                 ShownOf::Packages { named: json!(Named::by(&packages.packages)), offered, state_lock: packages.state_lock }
             }
         };

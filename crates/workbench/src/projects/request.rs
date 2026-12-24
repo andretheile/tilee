@@ -12,6 +12,7 @@ use tilee_storage::Record;
 use tilee_workspaces::Trigger;
 
 use super::record::{self, Named, Offer, Project};
+use super::taken::{Offerers, TakenTile};
 
 /// How long one waits for its person, and how long the workspace may be silent while it carries one out.
 const WAITS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -37,13 +38,13 @@ pub(super) struct Request {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Card {
-    id: String,
+    pub id: String,
     pub kind: Kind,
     pub name: Name,
     pub hosts: Hosts,
     pub purpose: String,
     pub status: Status,
-    message: Option<String>,
+    pub message: Option<String>,
     pub requested_at: Time,
     /// It took the place of one that waited, so that its person reads it again instead of answering what they read before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -186,8 +187,8 @@ impl Request {
         self.answered_at = Some(now);
     }
 
-    /// Answers it, and forgets those that were over the longest.
-    pub fn answer(mut self, own: &Own<'_>, status: Status, message: Option<&str>) -> Answer<()> {
+    /// Answers it, forgets those that were over the longest, and gives it as it is then.
+    pub fn answer(mut self, own: &Own<'_>, status: Status, message: Option<&str>) -> Answer<Self> {
         self.becomes(status, message.map(|message| text::first_units(&text::spaced(message, text::is_control_or_bidi), WHY).to_owned()), own.now());
         own.put(&self)?;
         let mut over: Vec<_> = Self::all(own)?.into_iter().filter(|request| !request.is_open()).collect();
@@ -195,7 +196,7 @@ impl Request {
         for request in over.iter().skip(OVER) {
             own.delete::<Self>(&request.card.id)?;
         }
-        Ok(())
+        Ok(self)
     }
 
     /// Keeps what a workspace asks its person, and gives its id. It takes the place of one of the same project that waits.
@@ -237,6 +238,48 @@ impl Request {
         let request = Self { card, answered_at: None, of };
         own.put(&request)?;
         Ok(request.card.id)
+    }
+
+    /// What somebody said yes to who took a tile of others that goes with a project. None: the project is there already.
+    /// It takes the place of nothing: neither of another project of this name, unless that is another version of this one
+    /// and the tile runs it, nor of a request that waits. `may` is asked last, and refuses one too many.
+    pub fn taken(own: &Own<'_>, id: String, project: tilee_check::Project, tile: TakenTile, may: impl FnOnce() -> Answer<()>) -> Answer<Option<Self>> {
+        let tilee_check::Project { name, packages, hosts, purpose, .. } = project;
+        let in_the_way = |message: String| Err(Refusal::conflict("project_in_the_way", message));
+        let before = match own.get::<Project>(&name)?.map(|is| (is.about.hosts, is.of)) {
+            None => None,
+            Some((reached, record::Of::Packages(is))) if *is.packages.lock() == *packages.lock() && reached == hosts => return Ok(None),
+            Some((_, record::Of::Packages(is))) if tile.may_change && is.packages.main().name == packages.main().name => Some(is.packages),
+            Some((_, is)) => {
+                let what = if matches!(is, record::Of::Packages(_)) { "with other packages or other hosts" } else { "from a repository" };
+                return in_the_way(format!(
+                    "Your workspace has a project named {name} already, {what}. Remove it in Settings, Projects, or ask the builder to change it, then take the tile again."
+                ));
+            }
+        };
+        let all = Self::all(own)?;
+        if all.iter().any(|other| other.card.name == name && other.is_open()) {
+            return in_the_way(format!("A request for a project named {name} waits in Settings, Projects. Answer it there first, then take the tile again."));
+        }
+        if before.is_none() && !has_room(own, &all, &name)? {
+            let most = projects::MAX;
+            let message = format!(
+                "Your workspace holds at most {most} projects, those waiting for a yes included, and has no free place for this tile's. Remove one in Settings, Projects, then take the tile again."
+            );
+            return Err(Refusal::conflict("too_many_projects", message));
+        }
+        may()?;
+        let kind = if before.is_some() { Kind::Update } else { Kind::Add };
+        let card = Card { id, kind, name, hosts, purpose, status: Status::Pending, message: None, requested_at: own.now(), replaced: false };
+        let (from, changes) = before.map(|is| (is.lock().sha256(), is.lock().changes_to(packages.lock()))).unzip();
+        let TakenTile { entry, version, title, gallery, .. } = tile;
+        let take = Some(Take { offer: Offer { entry, gallery }, version, title });
+        Ok(Some(Self { card, answered_at: None, of: Of::Packages(Box::new(Packages { packages, from, changes, take })) }))
+    }
+
+    /// The tile of others that it comes with.
+    pub fn offer(&self) -> Option<&Offer> {
+        if let Of::Packages(packages) = &self.of { packages.take.as_ref().map(|take| &take.offer) } else { None }
     }
 
     /// Declines what waits for this project, which its person removed.
@@ -347,8 +390,7 @@ enum ShownOf {
 
 /// The requests as the page shows them: first those that wait, then those that are carried out, then those that are over,
 /// and of each the newest first.
-pub(super) fn shown(own: &Account<'_>, projects: &[Project]) -> Answer<Vec<Shown>> {
-    let mut all = Request::all(own)?;
+pub(super) fn shown(mut all: Vec<Request>, projects: &[Project], offerers: &Offerers) -> Vec<Shown> {
     all.sort_by_key(|Request { card, .. }| (card.status.min(Status::Applied), std::cmp::Reverse(card.requested_at)));
     let shown = all.into_iter().map(|Request { card, of, .. }| {
         let current_hosts = projects.iter().find(|project| project.about.name == card.name).map(|project| project.about.hosts.clone()).unwrap_or_default();
@@ -362,11 +404,11 @@ pub(super) fn shown(own: &Account<'_>, projects: &[Project]) -> Answer<Vec<Shown
             }
             Of::Packages(asked) => {
                 let Packages { packages, from, changes, take } = *asked;
-                let take = take.map(|take| json!({ "entry": take.offer.entry(), "title": take.title, "by": take.offer.by() }));
+                let take = take.map(|take| json!({ "entry": take.offer.entry, "title": take.title, "by": take.offer.by(offerers) }));
                 ShownOf::Packages { named: json!(Named::by(&packages)), from_lock_sha256: from, changes, take }
             }
         };
         Shown { card, current_hosts, of }
     });
-    Ok(shown.collect())
+    shown.collect()
 }

@@ -6,6 +6,7 @@ mod export;
 mod jobs;
 mod mailbox;
 mod notices;
+mod projects;
 mod publish;
 mod queries;
 mod refresh;
