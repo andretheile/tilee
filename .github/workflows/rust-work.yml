@@ -82,3 +82,23 @@ jobs:
       # Those that the hub in Rust passes already, also when the one in TypeScript failed.
       - run: pnpm api:new
         if: ${{ !cancelled() }}
+
+  # A workspace on a real server (e2e/workspace/README.md): the same tests for today's runner and for the
+  # one in Rust, which runs in its container and therefore needs root.
+  workspace:
+    name: A workspace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: ./.github/actions/native
+      - run: pnpm workspace:test
+      - run: |
+          sudo apt-get install -y --no-install-recommends nftables tini
+          sudo -E env "PATH=$PATH" "HOME=$HOME" pnpm workspace:new
+        if: ${{ !cancelled() }}
