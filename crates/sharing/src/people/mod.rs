@@ -22,8 +22,8 @@ use tilee_storage::sharing::Share;
 use crate::tells::Tells;
 use crate::{Sharing, address, handle_of};
 use kept::{Kept, Marks};
-use tilee_boards::origins::whose;
-use tilee_boards::{Board, Tile};
+use tilee_boards::origins::{Author, whose};
+use tilee_boards::{Board, Tile, TileId};
 
 pub(crate) use kept::{is_switched, switched};
 pub(crate) use routes::{Marking, routes};
@@ -107,8 +107,36 @@ impl<'a> People<'a> {
     }
 }
 
+/// What a page is told to ask one of a tile's people before it shows them the tile.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Knows {
+    /// What they said; `None` until they said something.
+    answer: Option<Reply>,
+    /// How many people have the tile besides them.
+    others: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author: Option<Author>,
+    /// Where else the tile is shown, without its people.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    also_shown: Vec<&'static str>,
+}
+
+/// The same for `person`; `None` while the tile does not know its people, or when they are none of them.
+pub(crate) fn known_to(everyone: &Everyone<'_>, person: &str, TileId { owner, name }: &TileId, board: &Board) -> Answer<Option<Knows>> {
+    let Some(people) = People::known(everyone, owner, board, name)?.filter(|people| people.has(person)) else { return Ok(None) };
+    let (audience, tile) = (everyone.audience(owner, name)?, &board.tiles[name]);
+    let also_shown = [("page", audience.page), ("link", audience.link.is_some())].into_iter().filter(|(_, is)| *is).map(|(place, _)| place);
+    Ok(Some(Knows {
+        answer: people.kept.reply(person)?,
+        others: people.accounts.len() - 1,
+        author: whose(everyone, owner, name, &tile.manifest)?.author,
+        also_shown: also_shown.collect(),
+    }))
+}
+
 /// Whether its author made it to know its people.
-fn can_know_people(tile: &Tile) -> bool {
+pub(crate) fn can_know_people(tile: &Tile) -> bool {
     tile.manifest.people && tile.manifest.kind.has_own_page()
 }
 
