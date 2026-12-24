@@ -1,9 +1,11 @@
 //! What is on the boards, and what their tiles hold.
 //!
 //! A board comes from its workspace, in two views: the draft that is being worked on, and what is published
-//! ([`Boards::board`]). What a tile holds is kept by the hub, for both views at once. It changes in one way alone,
-//! [`Boards::write`], whoever writes: this is where it is decided whether they may, what was there before is kept, and
-//! everybody hears of it.
+//! ([`Boards::board`]). The board of an account without a workspace is kept by the hub itself, and is the same in both. An
+//! area that changes a board ([`Boards::change`]) does not need to know which it is.
+//!
+//! What a tile holds is kept by the hub, for both views at once. It changes in one way alone, [`Boards::write`], whoever
+//! writes: this is where it is decided whether they may, what was there before is kept, and everybody hears of it.
 //!
 //! The areas further down take part in three ways:
 //!
@@ -11,12 +13,18 @@
 //! - [`Boards::judges`]: what they know that forbids a request the contents of a tile.
 //! - The news [`Written`], and [`Stored`] for a whole board.
 
+mod addresses;
 mod board;
 mod commits;
 mod contents;
+mod edit;
 mod faults;
+mod files;
+mod handover;
 mod memory;
 pub mod origins;
+mod own;
+mod past;
 mod read;
 mod routes;
 mod seen;
@@ -24,22 +32,28 @@ mod shelf;
 mod shown;
 mod space;
 mod stored;
+mod texts;
 mod upload;
 
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
+use tilee_history::History;
 use tilee_kit::limits::Rate;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Routes};
 use tilee_rules::names::TileName;
-use tilee_workspaces::Workspaces;
+use tilee_workspaces::{MovedToHub, Workspaces};
 
+pub use addresses::Address;
 pub use board::{Board, Playbook, Tile};
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
+pub use edit::{Edit, Take};
+pub use handover::commands;
+pub use own::Changed;
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To};
-pub use space::{Full, Space};
+pub use space::{Notice, Space};
 pub use stored::Stored;
 pub use tilee_views::View;
 
@@ -48,6 +62,10 @@ const WRITES_A_MINUTE: usize = 120;
 /// A workspace sends its board at most this often.
 const UPLOADS_A_MINUTE: usize = 30;
 const COMMITS_A_MINUTE: usize = 10;
+/// The hub changes a board that it keeps itself at most this often.
+const CHANGES_A_MINUTE: usize = 60;
+/// A workspace asks for the board that it is to take over at most this often.
+const TAKINGS_OVER_A_MINUTE: usize = 60;
 
 /// Clones are the same boards.
 #[derive(Clone)]
@@ -57,6 +75,11 @@ struct Inner {
     kit: Arc<Kit>,
     workspaces: Workspaces,
     shelf: shelf::Shelf,
+    /// The earlier states of the boards that the hub keeps itself.
+    history: Arc<History>,
+    placed: own::Placed,
+    changes: Rate<Arc<str>>,
+    takings_over: Rate<Arc<str>>,
     space: Space,
     /// Boards that a workspace sent.
     uploads: Rate<Arc<str>>,
@@ -66,6 +89,29 @@ struct Inner {
     writes: Rate<Arc<str>>,
     parts: RwLock<Vec<Arc<dyn Part>>>,
     judges: RwLock<Vec<contents::Judge>>,
+}
+
+/// Something of each of the two views of a board.
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Both<T> {
+    pub draft: T,
+    pub published: T,
+}
+
+impl<T> Both<T> {
+    pub fn of(&self, view: View) -> &T {
+        match view {
+            View::Draft => &self.draft,
+            View::Published => &self.published,
+        }
+    }
+
+    pub fn of_mut(&mut self, view: View) -> &mut T {
+        match view {
+            View::Draft => &mut self.draft,
+            View::Published => &mut self.published,
+        }
+    }
 }
 
 /// A tile, wherever it is from.
@@ -86,6 +132,10 @@ impl Boards {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             shelf,
+            history: Arc::new(History::new(&*kit.settings.data_dir)),
+            placed: own::Placed::default(),
+            changes: Rate::new(CHANGES_A_MINUTE, Duration::from_secs(60)).forgetting(),
+            takings_over: Rate::new(TAKINGS_OVER_A_MINUTE, Duration::from_secs(60)).forgetting(),
             space: Space::new(kit, env.megabytes("UPLOADS_LIMIT_MB", 100)?),
             uploads: Rate::new(UPLOADS_A_MINUTE, Duration::from_secs(60)).forgetting(),
             commits: Rate::new(COMMITS_A_MINUTE, Duration::from_secs(60)).forgetting(),
@@ -101,9 +151,13 @@ impl Boards {
                 boards.shelf.forget(account);
                 boards.faults.forget(account);
                 boards.space.forget(account);
+                boards.placed.forget(account);
             }
         });
-        boards.keep_tidy();
+        if !kit.settings.is_local() {
+            boards.keep_tidy();
+            boards.take_back();
+        }
         Ok(boards)
     }
 
@@ -164,6 +218,19 @@ impl Boards {
         self.0.faults.drop(&tile.owner, view, &tile.name, beginning);
     }
 
+    /// Has every board that comes back from a workspace gone on with here.
+    fn take_back(&self) {
+        let (weak, kit) = (Arc::downgrade(&self.0), &self.0.kit);
+        kit.on(move |MovedToHub { account, .. }| {
+            if let Some(boards) = weak.upgrade().map(Self) {
+                let account = Arc::clone(account);
+                boards.0.kit.work.clone().begin(async move { boards.comes_back(account).await });
+            }
+        });
+        let boards = self.clone();
+        kit.work.begin(async move { boards.all_come_back().await });
+    }
+
     fn keep_tidy(&self) {
         let weak = Arc::downgrade(&self.0);
         let work = &self.0.kit.work;
@@ -191,6 +258,15 @@ impl Boards {
     fn asked_judges(&self) -> Vec<contents::Judge> {
         self.0.judges.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
+}
+
+/// What went wrong with files.
+#[derive(Debug, thiserror::Error)]
+#[error("{0:#}")]
+struct Fault(anyhow::Error);
+
+fn fault(error: anyhow::Error) -> Refusal {
+    Refusal::broken(Fault(error))
 }
 
 /// Does what takes long beside the threads that answer.

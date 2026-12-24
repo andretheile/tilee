@@ -50,9 +50,17 @@ async fn start(page: u16, tiles: u16) -> World {
 }
 
 async fn world() -> World {
-    let mut world = start(free_port().await, free_port().await).await;
-    assert_eq!(world.report().await, (1, vec![]));
-    world
+    for _ in 0..5 {
+        let mut world = start(free_port().await, free_port().await).await;
+        let (kind, said) = world.report().await;
+        // Another program can have taken one of the ports since it was found free.
+        if kind == 2 && String::from_utf8_lossy(&said).contains("EADDRINUSE") {
+            continue;
+        }
+        assert_eq!((kind, said), (1, vec![]));
+        return world;
+    }
+    panic!("no port stayed free");
 }
 
 async fn order(link: &mut UnixStream, kind: u8, body: &[u8]) {

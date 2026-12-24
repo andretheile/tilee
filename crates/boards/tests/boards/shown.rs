@@ -8,10 +8,10 @@ use tilee_kit::{Answer, Caller};
 use tilee_rules::say;
 use tilee_storage::Visitor;
 
-use crate::hub::{Hub, hears, store, tile};
+use crate::hub::{Hub, code, hears, session, store, tile};
 
 const BOARD: &[(&str, &str)] = &[
-    ("board.json", "{}"),
+    ("board.json", r#"{ "version": 1, "title": "Home", "pinned": [{ "widget": "todo", "x": 0, "y": 0, "w": 4, "h": 3 }] }"#),
     ("theme.json", "{}"),
     ("widgets/todo/widget.json", r#"{ "version": 1, "title": "T", "dataVersion": 2 }"#),
     ("widgets/todo/index.html", "<p>"),
@@ -29,6 +29,7 @@ async fn a_board_is_what_its_files_say() {
     // The same revisions as ever: a page that is open knows its tiles by them.
     assert_eq!(tiles, [("radio", 1, "b92d303e1b85", None), ("todo", 2, "33f279946717", Some("<p>"))]);
     assert!(board.has("pageless") && !board.has("other"));
+    assert!(board.layout.has("todo") && !board.layout.has("radio"));
     assert_eq!((board.playbook("todo").unwrap().text, board.playbook("pageless")), ("Water it.\n", None));
     let problems: Vec<_> = board.problems.iter().map(|problem| (problem.file.as_str(), problem.message.as_str())).collect();
     assert_eq!(problems, [("widgets/pageless/index.html", "file not found"), ("widgets/big/index.html", "left out")]);
@@ -76,7 +77,7 @@ async fn a_file_that_the_disk_damaged_is_left_out_and_said() {
     std::fs::write(page, "other").unwrap();
     let board = hub.boards.board("anna", View::Draft).await.unwrap();
     assert!(board.has("todo") && !board.tiles.contains_key("todo"));
-    assert_eq!(hub.log(), [r#"warn  snapshots.damaged account=anna view=draft what=widgets/todo/index.html so="it is served without them until the next upload""#]);
+    assert_eq!(hub.log(), [r#"warn  snapshots.damaged account=@anna view=draft what=widgets/todo/index.html so="it is served without them until the next upload""#]);
     let last = board.problems.last().unwrap();
     assert_eq!((last.file.as_str(), last.message_said.as_ref().unwrap().code.as_str()), ("widgets/todo/index.html", "problem.damaged"));
 }
@@ -110,6 +111,83 @@ async fn without_accounts_it_is_what_the_folder_has_now() {
     write("widgets/new/index.html", "");
     let (status, stored) = hub.asks("", "PUT", "/api/data/new", "1").await;
     assert_eq!((status, &stored["by"]), (200, &Value::Null));
+
+    let got = page(&hub, "", "?view=published").await;
+    assert_eq!(json!([got["mode"], got["user"], got["widgets"]["todo"]["url"]]), json!(["local", "local", "http://localhost:4401/w/local/todo/"]));
+    assert!(["view", "workspace", "frameHosts", "pages"].iter().all(|field| got.get(field).is_none()));
+}
+
+/// What the page gets, without the ticket in an address.
+async fn page(hub: &Hub, who: &str, query: &str) -> Value {
+    let (status, mut board) = hub.asks(who, "GET", &format!("/api/board{query}"), "").await;
+    assert_eq!(status, 200, "{board}");
+    if let Some(url) = board.pointer_mut("/widgets/todo/url") {
+        *url = json!(url.as_str().unwrap().split("&t=").next().unwrap());
+    }
+    board
+}
+
+#[tokio::test]
+async fn a_page_gets_all_of_a_board() {
+    let hub = Hub::with_people().await;
+    hub.has("anna", View::Draft, BOARD);
+    let got = page(&hub, "anna", "").await;
+    let tile = json!({ "widget": "todo", "x": 0, "y": 0, "w": 4, "h": 3 });
+    assert_eq!(got["board"], json!({ "version": 1, "title": "Home", "pinned": [tile] }));
+    let of_the_hub = ["appName", "mode", "user", "widgetOrigin", "view", "hasUnpublishedChanges", "frameHosts", "pages"].map(|field| got[field].clone());
+    assert_eq!(json!(of_the_hub), json!(["Tilee", "server", "anna", "http://localhost:4401", "draft", true, [], false]));
+    assert_eq!((got["workspace"]["online"].clone(), got["theme"]["version"].clone()), (json!(false), json!(1)));
+    let todo = &got["widgets"]["todo"];
+    assert_eq!(*todo, json!({ "manifest": todo["manifest"], "revision": "33f279946717", "url": "http://localhost:4401/w/anna/todo/?v=draft" }));
+    let radio = |got: &Value| json!([got["widgets"]["radio"]["embed"], got["widgets"]["radio"]["url"], got["frameHosts"]]);
+    let shows = |allowed| json!({ "url": "https://radio.example/live", "host": "radio.example", "allowed": allowed });
+    assert_eq!(radio(&got), json!([shows(false), "", []]));
+    assert_eq!(got["problems"].as_array().unwrap().iter().map(|problem| &problem["file"]).collect::<Vec<_>>(), ["widgets/pageless/index.html"]);
+
+    hub.sql("INSERT INTO embed_hosts (user_id, host, added_at) VALUES ('anna', 'radio.example', '2026-01-01T00:00:00.000Z')").await;
+    assert_eq!(radio(&page(&hub, "anna", "?view=draft").await), json!([shows(true), "https://radio.example/live", ["radio.example"]]));
+    // The page is loaded once for both views, so what one of them shows may be framed in the other.
+    let published = page(&hub, "anna", "?view=published").await;
+    assert_eq!((&published["widgets"], &published["frameHosts"], &published["view"]), (&json!({}), &json!(["radio.example"]), &json!("published")));
+    assert_eq!(published["problems"][0]["messageSaid"]["code"], "problem.no_snapshot");
+
+    let refused = hub.asks("anna", "GET", "/api/board?view=other", "").await;
+    assert_eq!(code(&refused), (400, "invalid_view"));
+}
+
+/// Today, and then those who share tiles.
+struct Today;
+struct Shares;
+
+impl Part for Today {
+    fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
+        shown.now.push("@ben/list".into());
+        shown.layout.set("now", json!([{ "widget": "@ben/list" }]));
+        shown.answer.set("nowNote", if shown.to == (To::Page { visit: true }) { "Welcome" } else { "" });
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl Part for Shares {
+    fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
+        for tile in &shown.now {
+            shown.frames.insert("list.example".into());
+            shown.tiles.entry(tile.clone()).or_default().set("url", "https://list.example/");
+        }
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn the_areas_further_down_add_what_they_know() {
+    let hub = Hub::with_people().await;
+    hub.has("anna", View::Draft, BOARD);
+    hub.boards.adds(Today);
+    hub.boards.adds(Shares);
+    let got = page(&hub, "anna", "?visit=1").await;
+    assert_eq!((&got["board"]["now"], &got["nowNote"]), (&json!([{ "widget": "@ben/list" }]), &json!("Welcome")));
+    assert_eq!((&got["widgets"]["@ben/list"], &got["frameHosts"]), (&json!({ "url": "https://list.example/" }), &json!(["list.example"])));
+    assert_eq!(hub.boards.frames(session("anna")).await.unwrap(), ["list.example".to_owned()].into());
 }
 
 struct Connectors;
@@ -133,6 +211,7 @@ impl Part for Connectors {
 async fn whoever_builds_it_is_told_what_is_wrong() {
     let hub = Hub::with_people().await;
     let from_outside = [
+        ("board.json", r#"{ "title": "Home" }"#),
         ("theme.json", "{}"),
         ("widgets/todo/widget.json", r#"{ "version": 1, "title": "T" }"#),
         ("widgets/todo/index.html", "<p>"),

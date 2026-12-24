@@ -19,6 +19,7 @@ serde_path_to_error = "0.1"
 thiserror.workspace = true
 tilee-disk.workspace = true
 tilee-document.workspace = true
+tilee-history = { path = "../history" }
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true

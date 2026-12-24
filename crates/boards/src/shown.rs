@@ -1,6 +1,6 @@
 //! A board that is shown, to which every area adds what it knows of it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
@@ -8,10 +8,12 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Caller};
+use tilee_rules::addresses;
+use tilee_rules::manifest::Kind;
 use tilee_rules::problems::{Problem, Problems};
 
 use crate::board::Board;
-use crate::{Boards, View};
+use crate::{Address, Boards, TileId, View};
 
 /// What an area adds to a board that is shown, and to the live connection of its pages: a routine's next run, who else
 /// may see a tile, what is wrong with a connector.
@@ -23,6 +25,13 @@ pub trait Part: Send + Sync + 'static {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         _ = shown;
         Box::pin(async { Ok(()) })
+    }
+
+    /// Whether somebody on another server shares this tile with the account, which may put it on its board then. Of the
+    /// tiles of this server boards knows that itself.
+    fn is_shared<'a>(&'a self, caller: &'a Caller, tile: &'a addresses::Tile) -> BoxFuture<'a, Answer<bool>> {
+        _ = (caller, tile);
+        Box::pin(async { Ok(false) })
     }
 
     /// Adds to the live connection of a page that was opened, such as what it hears besides, or what it is told at once
@@ -39,10 +48,17 @@ pub struct Shown {
     pub view: View,
     pub to: To,
     pub board: Arc<Board>,
+    /// The other view of it.
+    pub other: Arc<Board>,
+    /// What stands on the board, as its page has it. Today adds its own to that.
+    pub layout: Fields,
     /// The tiles that Today names, own ones and others' (`@owner/name`). They are on the board too.
     pub now: Vec<String>,
     /// What is said of each tile: the account's own by their names, and those of others as `@owner/name`.
     pub tiles: BTreeMap<String, Fields>,
+    /// The hosts of other sites that tiles in either view show, as far as whoever has the tile allowed them. The browser
+    /// lets the page have no other in a frame.
+    pub frames: BTreeSet<String>,
     /// What is said of the board as a whole.
     pub answer: Fields,
     /// What is wrong besides what is wrong in its files.
@@ -54,6 +70,8 @@ pub struct Shown {
 pub enum To {
     /// A page. It says when somebody comes to it anew.
     Page { visit: bool },
+    /// The document in which a page is loaded, before it asks for anything: of all that is added, the frames count.
+    Document,
     /// Whoever builds the board and wants to know what is wrong with it: of all that is added, the problems count.
     Builder,
 }
@@ -63,7 +81,21 @@ pub enum To {
 #[serde(transparent)]
 pub struct Fields(Map<String, Value>);
 
+/// How a tile shows another site.
+#[derive(Serialize)]
+struct Frame<'a> {
+    url: &'a str,
+    host: String,
+    /// Whether the account lets its page show that host.
+    allowed: bool,
+}
+
 impl Fields {
+    fn of(what: impl Serialize) -> Self {
+        let Ok(Value::Object(fields)) = serde_json::to_value(what) else { return Self::default() };
+        Self(fields)
+    }
+
     /// `what` is something that can always be written as JSON.
     pub fn set(&mut self, name: &str, what: impl Serialize) {
         self.0.insert(name.to_owned(), serde_json::to_value(what).unwrap_or_default());
@@ -76,20 +108,86 @@ impl Fields {
 }
 
 impl Boards {
+    /// The hosts that a page of this account may have in a frame.
+    pub async fn frames(&self, caller: Caller) -> Answer<BTreeSet<String>> {
+        Ok(self.show(caller, View::Draft, To::Document).await?.frames)
+    }
+
     /// A board with what every part knows of it.
     pub(crate) async fn show(&self, caller: Caller, view: View, to: To) -> Answer<Shown> {
-        let board = self.board(&caller.account, view).await?;
-        let mut shown = Shown { caller, view, to, board, now: Vec::new(), tiles: BTreeMap::new(), answer: Fields::default(), problems: Problems::default() };
+        let (board, other) = (self.board(&caller.account, view).await?, self.board(&caller.account, view.other()).await?);
+        let frames = self.own_frames(&caller, [&board, &other]).await?;
+        let mut shown = Shown {
+            layout: Fields::of(&board.layout),
+            tiles: if let To::Page { .. } = to { self.own_tiles(&caller, view, &board, &frames) } else { BTreeMap::new() },
+            caller,
+            view,
+            to,
+            board,
+            other,
+            now: Vec::new(),
+            frames,
+            answer: Fields::default(),
+            problems: Problems::default(),
+        };
         for part in self.parts() {
             part.adds(&mut shown).await?;
         }
         Ok(shown)
     }
+
+    /// The hosts of the account's own tiles that it allowed.
+    async fn own_frames(&self, caller: &Caller, views: [&Arc<Board>; 2]) -> Answer<BTreeSet<String>> {
+        let embeds = views.into_iter().flat_map(|board| board.tiles.values()).filter_map(|tile| tile.manifest.embed.as_ref());
+        let mut hosts: BTreeSet<String> = embeds.map(|embed| embed.host()).collect();
+        if hosts.is_empty() {
+            return Ok(hosts);
+        }
+        let account = Arc::clone(&caller.account);
+        let look = self.0.kit.look_at_all(move |everyone| {
+            let mut allowed = BTreeSet::new();
+            while let Some(host) = hosts.pop_first() {
+                if everyone.allows_host(&account, &host)? {
+                    allowed.insert(host);
+                }
+            }
+            Ok(allowed)
+        });
+        look.await
+    }
+
+    fn own_tiles(&self, caller: &Caller, view: View, board: &Board, frames: &BTreeSet<String>) -> BTreeMap<String, Fields> {
+        let tiles = board.tiles.iter().map(|(name, tile)| {
+            let mut fields = Fields::default();
+            fields.set("manifest", &tile.manifest);
+            fields.set("revision", &tile.revision);
+            let url = match (&tile.manifest.kind, &tile.manifest.embed) {
+                (Kind::Embed, Some(embed)) => {
+                    let host = embed.host();
+                    let allowed = frames.contains(&host);
+                    fields.set("embed", Frame { url: &embed.url, host, allowed });
+                    if allowed { embed.url.clone() } else { String::new() }
+                }
+                // The page draws these itself.
+                (Kind::Memory | Kind::Script, _) => String::new(),
+                _ => self.address(Address::Own { tile: TileId { owner: Arc::clone(&caller.account), name: name.clone() }, view }),
+            };
+            fields.set("url", url);
+            (name.to_string(), fields)
+        });
+        tiles.collect()
+    }
 }
 
 impl Shown {
-    /// All that is wrong with the board.
-    pub(crate) fn wrong(self) -> Vec<Problem> {
-        self.board.problems.iter().cloned().chain(self.problems.list()).collect()
+    /// What others see of the account's own tiles, whichever view is shown.
+    #[must_use]
+    pub fn published(&self) -> &Arc<Board> {
+        if self.view == View::Published { &self.board } else { &self.other }
+    }
+
+    /// All that is wrong with the board, to be told once.
+    pub(crate) fn wrong(&mut self) -> Vec<Problem> {
+        self.board.problems.iter().cloned().chain(std::mem::take(&mut self.problems).list()).collect()
     }
 }

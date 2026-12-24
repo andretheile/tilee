@@ -42,6 +42,8 @@ struct World {
     certificate: Certificate,
     /// How many mails were looked at.
     read: AtomicUsize,
+    /// What its operator set otherwise.
+    set: Vec<(&'static str, &'static str)>,
 }
 
 /// When it starts.
@@ -52,7 +54,7 @@ impl World {
         let certificate = Certificate::of(&["127.0.0.1"]);
         let data = tempfile::tempdir().unwrap();
         std::fs::write(data.path().join("password"), RELAY_PASSWORD).unwrap();
-        Self { relay: RelayStandIn::start(&certificate).await, certificate, data, read: AtomicUsize::new(0) }
+        Self { relay: RelayStandIn::start(&certificate).await, certificate, data, read: AtomicUsize::new(0), set: Vec::new() }
     }
 
     fn env(&self) -> Env {
@@ -70,6 +72,7 @@ impl World {
             ("SMTP_PASSWORD_FILE", &file("password")),
         ]
         .into_iter()
+        .chain(self.set.iter().copied())
         .collect()
     }
 }
@@ -125,8 +128,14 @@ impl Hub {
 
     /// The same one after a restart.
     pub async fn again(self) -> Self {
+        self.again_with(&[]).await
+    }
+
+    /// The same one after a restart with something else set.
+    pub async fn again_with(mut self, set: &[(&'static str, &'static str)]) -> Self {
         let now = self.kit.clock.now();
         self.kit.close().await;
+        self.world.set.extend(set);
         Self::open(self.world, now).await
     }
 
@@ -142,15 +151,13 @@ impl Hub {
         }
     }
 
-    /// Gives an operator's command, which another process does.
+    /// Whoever runs the server.
+    pub fn operator(&self) -> Operator {
+        Operator { env: self.world.env(), clock: self.kit.clock.clone() }
+    }
+
     pub async fn admin(&self, words: &[&str]) -> Printed {
-        let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
-        let (env, clock, console) = (self.world.env(), self.kit.clock.clone(), Arc::new(Terminal::default()));
-        let open = || Kit::open(&env, Tuning::default(), clock, Log::new(Box::new(|line| panic!("{line}"))));
-        let shown: Arc<dyn Console> = Arc::<Terminal>::clone(&console);
-        let code = commands().run(&words, &env, shown, open).await;
-        let [out, err] = [&console.out, &console.err].map(|lines| lines.lock().unwrap().clone());
-        Printed { code, out, err }
+        self.operator().admin(words).await
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -170,7 +177,9 @@ impl Hub {
     /// Moves the clock, and lets the hub look at what is due then.
     pub async fn passes(&self, seconds: i64) {
         self.kit.clock.move_by(seconds * 1000);
-        assert!(self.kit.work.round("provisioning").await);
+        for round in ["provisioning", "sleep"] {
+            assert!(self.kit.work.round(round).await);
+        }
     }
 
     /// What was told since the last time, once all of it is.
@@ -220,11 +229,38 @@ impl Hub {
         answer(status, &to_bytes(body, 10_000).await.unwrap())
     }
 
+    /// Has somebody who is signed in with a session of their name do something: the status and the body, or the code of a
+    /// refusal.
+    pub async fn person(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> (u16, String) {
+        let request = Request::builder().method(method).uri(path).header(header::COOKIE, format!("__Host-board_session={who}"));
+        let (status, body) = self.sends(request.header(header::ORIGIN, "https://tilee.example").body(body.into()).unwrap()).await;
+        answer(status, &to_bytes(body, 10_000).await.unwrap())
+    }
+
+    /// Hears what the pages of an account are told.
     pub async fn page(&self, account: &str) -> Reader {
         use axum::response::IntoResponse as _;
         let mut reader = Reader(self.kit.live.open().hearing(Topic::Account(account.into())).into_response().into_body());
         reader.frame().await.unwrap();
         reader
+    }
+}
+
+pub struct Operator {
+    env: Env,
+    clock: Clock,
+}
+
+impl Operator {
+    /// Gives a command, which another process does than the hub.
+    pub async fn admin(&self, words: &[&str]) -> Printed {
+        let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
+        let console = Arc::new(Terminal::default());
+        let open = || Kit::open(&self.env, Tuning::default(), self.clock.clone(), Log::new(Box::new(|line| panic!("{line}"))));
+        let shown: Arc<dyn Console> = Arc::<Terminal>::clone(&console);
+        let code = commands().run(&words, &self.env, shown, open).await;
+        let [out, err] = [&console.out, &console.err].map(|lines| lines.lock().unwrap().clone());
+        Printed { code, out, err }
     }
 }
 
@@ -260,9 +296,13 @@ impl Reader {
 
     /// The next event of this name, with what it says.
     pub async fn hears(&mut self, name: &str) -> Value {
-        let frame = self.frame().await.expect("the line is open");
-        let data = frame.strip_prefix(&format!("event: {name}\ndata: ")).unwrap_or_else(|| panic!("{name}: {frame}"));
-        serde_json::from_str(data).unwrap()
+        said(name, &self.frame().await.expect("the line is open"))
+    }
+
+    /// The next event, if it comes within this time.
+    pub async fn has_heard(&mut self, name: &str, wait: Duration) -> Option<Value> {
+        let frame = timeout(wait, self.0.frame()).await.ok()??.ok()?.into_data().unwrap();
+        Some(said(name, std::str::from_utf8(&frame).unwrap()))
     }
 
     pub async fn is_quiet(&mut self) -> bool {
@@ -272,6 +312,12 @@ impl Reader {
     pub async fn ends(mut self) -> bool {
         self.frame().await.is_none()
     }
+}
+
+/// What an event of this name says.
+fn said(name: &str, frame: &str) -> Value {
+    let data = frame.strip_prefix(&format!("event: {name}\ndata: ")).unwrap_or_else(|| panic!("{name}: {frame}"));
+    serde_json::from_str(data).unwrap()
 }
 
 /// The status and the body, or the code of a refusal.

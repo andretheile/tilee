@@ -43,6 +43,7 @@
 //! ```
 
 mod access;
+mod addresses;
 pub mod archive;
 mod caller;
 pub mod clients;
@@ -83,7 +84,7 @@ pub use caller::{By, Caller, Run, RunKind};
 pub use commands::{Commands, Console, Failed, Order, moment};
 pub use confirm::{Asks, Confirmed, Password, Place};
 pub use cookies::{Cookie, SessionCookie};
-pub use news::{Deleted, Deleting};
+pub use news::{Deleted, Deleting, Suspended};
 pub use refusal::{Answer, Broke, Refusal};
 pub use sent::{Parts, Sent, read_json};
 pub use tilee_log::Log;
@@ -108,6 +109,7 @@ pub struct Kit {
     store: Store,
     news: News,
     confirming: Confirming,
+    addresses: addresses::Keys,
     events: Option<Events>,
     strangers: Rate<Client>,
 }
@@ -150,6 +152,7 @@ impl Kit {
             numbers,
             news: News::default(),
             confirming: Confirming::default(),
+            addresses: addresses::Keys::of(&secret),
             work: Work::new(tuning.clone(), log.clone()),
             strangers: Rate::new(STRANGERS, Duration::from_secs(60)).forgetting(),
             settings,

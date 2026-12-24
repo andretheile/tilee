@@ -13,6 +13,8 @@ use tilee_rules::said::{Said, Sentence};
 use tilee_rules::{say, text};
 use tokio::sync::oneshot;
 
+use crate::Why;
+
 /// Something for a runner, of a kind that it knows (`refresh`), with what goes with it (`widget`).
 ///
 /// It may carry what the hub must not keep: a prompt, a run's token, a code that is encrypted for the runner. It goes out
@@ -30,12 +32,13 @@ pub struct Trigger {
     pub(crate) pages: Option<Map<String, Value>>,
     pub(crate) only_asks: bool,
     pub(crate) within: Option<Duration>,
+    pub(crate) wakes: Option<Why>,
 }
 
 impl Trigger {
     #[must_use]
     pub fn new(kind: &'static str) -> Self {
-        Self { kind, carries: Map::new(), pages: None, only_asks: false, within: None }
+        Self { kind, carries: Map::new(), pages: None, only_asks: false, within: None, wakes: None }
     }
 
     /// Adds something it carries. `what` is something that can always be written as JSON.
@@ -64,6 +67,12 @@ impl Trigger {
     #[must_use]
     pub fn within(self, wait: Duration) -> Self {
         Self { within: Some(wait), ..self }
+    }
+
+    /// A workspace that sleeps is woken for it. Otherwise it is one that is not there.
+    #[must_use]
+    pub fn wakes(self, why: Why) -> Self {
+        Self { wakes: Some(why), ..self }
     }
 
     /// As it goes out. `id` is there when the hub waits for an answer to it.
