@@ -50,8 +50,10 @@ impl Work {
         let mut ends = self.0.ends.subscribe();
         tokio::spawn(async move {
             tokio::select! {
-                () = what => {}
+                // What the end of one thing causes in another is not done any more.
+                biased;
                 _ = ends.wait_for(|ended| *ended) => {}
+                () = what => {}
             }
         });
     }
@@ -69,7 +71,7 @@ impl Work {
     where
         F: Future<Output = Answer<()>> + Send + 'static,
     {
-        let round = Round { name, work: Arc::new(move || Box::pin(work())), asked: Arc::new(Notify::new()), over: Arc::new(watch::Sender::new((0, 0))), of: self.clone() };
+        let round = Round { name, work: Arc::new(move || Box::pin(work())), asked: Arc::default(), wake: Arc::default(), of: self.clone() };
         self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner).insert(name, round.clone());
         self.stay(round.clone().go(self.0.tuning.every(name, often)));
         round
@@ -87,9 +89,13 @@ impl Work {
         }
     }
 
-    /// Waits until nothing goes on.
+    /// Waits until nothing goes on, which is so too when all of it ended.
     pub async fn settled(&self) {
-        let _ = self.0.going.subscribe().wait_for(|going| *going == 0).await;
+        let (mut going, mut ends) = (self.0.going.subscribe(), self.0.ends.subscribe());
+        tokio::select! {
+            _ = going.wait_for(|going| *going == 0) => {}
+            _ = ends.wait_for(|ended| *ended) => {}
+        }
     }
 
     /// Ends all of it, at whatever it waits for.
@@ -111,29 +117,39 @@ impl Drop for Going {
 pub struct Round {
     name: &'static str,
     work: Rounds,
-    asked: Arc<Notify>,
-    /// How many rounds were asked for, and up to which of them all are over.
-    over: Arc<watch::Sender<(u64, u64)>>,
+    asked: Arc<watch::Sender<Asked>>,
+    wake: Arc<Notify>,
     of: Work,
+}
+
+/// The rounds that were asked for.
+#[derive(Default)]
+struct Asked {
+    count: u64,
+    /// Up to which of them all are over.
+    over: u64,
+    /// While there are some for which none has begun.
+    going: Option<Going>,
 }
 
 impl Round {
     /// Makes one besides those that come by themselves, when there is something to do. It begins after this was called,
     /// so it finds what is there now; those who ask while one goes on share the next. It is over when this returns.
     pub async fn now(&self) {
-        let mut over = self.over.subscribe();
+        let mut asked = self.asked.subscribe();
         let mine = self.soon();
-        let _ = over.wait_for(|(_, done)| *done >= mine).await;
+        let _ = asked.wait_for(|asked| asked.over >= mine).await;
     }
 
-    /// The same, without waiting for it.
+    /// The same, without waiting for it. It counts as going on from now ([`Work::settled`]).
     pub fn soon(&self) -> u64 {
         let mut mine = 0;
-        self.over.send_modify(|(asked, _)| {
-            *asked += 1;
-            mine = *asked;
+        self.asked.send_modify(|asked| {
+            asked.count += 1;
+            mine = asked.count;
+            asked.going.get_or_insert_with(|| self.of.going());
         });
-        self.asked.notify_one();
+        self.wake.notify_one();
         mine
     }
 
@@ -153,10 +169,11 @@ impl Round {
             };
             tokio::select! {
                 () = tick => {}
-                () = self.asked.notified() => {}
+                () = self.wake.notified() => {}
             }
-            let going = self.of.going();
-            let asked = self.over.borrow().0;
+            let (mut mine, mut going) = (0, None);
+            self.asked.send_modify(|asked| (mine, going) = (asked.count, asked.going.take()));
+            let going = going.unwrap_or_else(|| self.of.going());
             // A round that panics is one that failed: it has a task of its own.
             let done = tokio::spawn((self.work)()).await;
             let fault = match done {
@@ -167,7 +184,7 @@ impl Round {
             if let Some(fault) = fault {
                 self.of.0.log.warn(&format!("{}-failed", self.name), &[("error", &fault)]);
             }
-            self.over.send_modify(|(_, done)| *done = asked);
+            self.asked.send_modify(|asked| asked.over = mine);
             drop(going);
         }
     }
@@ -234,8 +251,8 @@ mod tests {
         assert_eq!((began.elapsed().as_secs(), count.load(Ordering::SeqCst)), (20, 2));
         first.await.unwrap();
         assert!(!work.round("nothing").await);
-        round.soon();
-        tokio::task::yield_now().await;
+        // Also from where there is no task, such as a step that was kept.
+        std::thread::spawn(move || round.soon()).join().unwrap();
         work.settled().await;
         assert_eq!(count.load(Ordering::SeqCst), 3);
     }
