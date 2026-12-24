@@ -20,9 +20,12 @@ mod answers;
 mod commands;
 mod holds;
 mod jobs;
+mod leaving;
 mod lines;
 mod machines;
 mod needs;
+mod own;
+mod places;
 mod running;
 mod sleep;
 mod socket;
@@ -43,6 +46,7 @@ use axum::routing::{get, patch, post};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
@@ -58,8 +62,11 @@ use tokens::Tokens;
 
 pub use commands::commands;
 pub use jobs::{Setup, SetupState};
+pub use leaving::{Removal, RemovalsChanged};
 pub use lines::{Heard, How, Lines};
 pub use needs::{Need, When};
+pub use own::Pairing;
+pub use places::{Making, Mode};
 pub use sleep::{PageOpen, SleepState, Sleeping, Trouble, Why};
 pub use socket::Printed;
 pub use stand::Status;
@@ -70,8 +77,6 @@ pub use trigger::{Asked, Outcome, Trigger, Unanswered};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Arrived {
     pub account: Arc<str>,
-    /// No workspace of the account was ever there before.
-    pub first: bool,
 }
 
 /// News: the account's workspace went away. It may come back in a moment, or not for months.
@@ -99,6 +104,33 @@ pub struct MovedToHub {
     pub back: Back,
 }
 
+/// News: the server makes no workspace for a person who asked for one. The board is on the hub again.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RequestEnded {
+    pub account: Arc<str>,
+    pub why: Ended,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It could not be made.
+    Failed,
+    /// Nobody began to make it within a day.
+    Expired,
+}
+
+impl Ended {
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Failed => "failed",
+            Self::Expired => "expired",
+        }
+    }
+}
+
+/// It is noted so often that a workspace without a line was heard from.
+const SEEN: Duration = Duration::from_secs(20);
+
 /// What is due within this time counts as a use of the workspace for an operator who wants to stop it for a moment.
 const BUSY: Duration = Duration::from_secs(2 * 60);
 
@@ -108,6 +140,14 @@ pub struct Workspaces {
     kit: Arc<Kit>,
     lines: Lines,
     needs: Needs,
+    making: Making,
+    tokens: Tokens,
+    /// The tokens that people made for workspaces of their own.
+    made: Arc<Rate<Arc<str>>>,
+    /// Those that came with their token and without a line, a while ago at most.
+    seen: Arc<Rate<Arc<str>>>,
+    post: Post,
+    leaving: leaving::Waits,
     /// The server's own machines, if it has any to make workspaces on.
     machines: Option<Machines>,
 }
@@ -127,8 +167,8 @@ impl Workspaces {
         let machines = Arc::clone(&hears_who_came);
         let tells = Arc::downgrade(kit);
         let lines = Lines::new(kit, "runners-seen", move |everyone, heard| {
-            let first = stand::seen(everyone, heard.account)?;
             let Some(kit) = tells.upgrade() else { return Ok(()) };
+            stand::seen(&kit, everyone, heard.account)?;
             let account: Arc<str> = heard.account.into();
             let online = match heard.how {
                 How::Still => return Ok(()),
@@ -146,20 +186,35 @@ impl Workspaces {
                 if let Some(status) = status {
                     kit.live.tell(&Topic::Account(Arc::clone(&account)), &Event::new("workspace", &status));
                 }
-                if online { kit.tell(&Arrived { account, first }) } else { kit.tell(&Left { account }) }
+                if online { kit.tell(&Arrived { account }) } else { kit.tell(&Left { account }) }
             });
             Ok(())
         });
-        let needs = Needs::new(&kit.log);
+        let (needs, tokens) = (Needs::new(&kit.log), Tokens::new(kit, &lines));
         let machines = match socket {
             Some(socket) => {
-                let jobs = Jobs::new(kit, &lines, &Tokens::new(kit, &lines), post);
+                let jobs = Jobs::new(kit, &lines, &tokens, post);
                 let sleep = Sleep::new(kit, env, &lines, &jobs, post, &needs)?;
                 Some(hears_who_came.get_or_init(|| Machines { jobs, sleep, socket }).clone())
             }
             None => None,
         };
-        Ok(Self { kit: Arc::clone(kit), lines, needs, machines })
+        let making = Making::read(env)?;
+        let (made, seen, leaving) = (Arc::new(own::tokens_a_day()), Arc::new(Rate::new(1, SEEN).forgetting()), leaving::Waits::of(kit));
+        let this = Self { kit: Arc::clone(kit), lines, needs, making, tokens, made, seen, post: post.clone(), leaving, machines };
+        let shows = this.clone();
+        kit.on(move |RequestEnded { account, .. }: &RequestEnded| shows.tell_pages(account));
+        Ok(this)
+    }
+
+    /// Tells the pages of an account how its workspace stands now.
+    fn tell_pages(&self, account: &Arc<str>) {
+        let (this, account) = (self.clone(), Arc::clone(account));
+        _ = self.kit.look_at_all(move |everyone| {
+            let status = this.status(everyone, &account)?;
+            this.kit.live.tell(&Topic::Account(account), &Event::new("workspace", &status));
+            Ok(())
+        });
     }
 
     /// Has the provisioners of the server's machines reach the hub, if it has machines, and the commands of an operator on
@@ -315,6 +370,12 @@ impl Workspaces {
         Status::of(everyone, account, self.is_there(account), sleep)
     }
 
+    /// For whom the server makes workspaces, and how many.
+    #[must_use]
+    pub fn making(&self) -> Making {
+        self.making
+    }
+
     /// Has the server make a workspace for the account, whose board is to be in one that the server makes. It is told about
     /// with [`SetupChanged`], and in the end with [`Arrived`]. Without machines, an administrator makes it by hand.
     pub fn make(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<()> {
@@ -338,20 +399,41 @@ impl Workspaces {
         tokens::believed_since(everyone, account)
     }
 
+    async fn signed_in(self, Token { secret, route }: Token) -> Answer<Caller> {
+        let (token, leaving): (Arc<str>, _) = (secrets::hash(&secret).into(), route.has(Who::LEAVING_WORKSPACE));
+        let of = Arc::clone(&token);
+        let found = self.kit.look_at_all(move |everyone| Ok(everyone.token(&of, leaving)?)).await?;
+        let Some(found) = found else {
+            return Err(Refusal::unknown("invalid_token", "the workspace token is not valid (it may have been replaced or revoked)"));
+        };
+        if found.first_use {
+            self.paired(&found.account).await?;
+        }
+        let account: Arc<str> = found.account.as_str().into();
+        // Of those that hold a line it is heard there.
+        if !self.is_there(&account) && self.seen.take(Arc::clone(&account), self.kit.clock.now()).is_ok() {
+            let (kit, account) = (Arc::clone(&self.kit), Arc::clone(&account));
+            // Nobody waits for that.
+            drop(self.kit.change_all(move |everyone| stand::seen(&kit, everyone, &account)));
+        }
+        Ok(workspace(&account, token, leaving))
+    }
+
     /// What the runners ask for, and the tokens they do it with. A hub without accounts has no workspaces.
     #[must_use]
     pub fn routes(&self) -> Routes {
         if self.kit.settings.is_local() {
             return Routes::new();
         }
-        let kit = Arc::clone(&self.kit);
+        let signs_in = self.clone();
         Routes::new()
             .at("/api/workspace/triggers", Who::WORKSPACE, get(line).with_state(self.clone()))
             .at("/api/workspace/triggers/{trigger}/result", Who::LEAVING_WORKSPACE, post(outcome).with_state(self.clone()))
             .and(answers::routes(&self.lines))
             .at("/api/wake", Who::PERSON, post(try_again).with_state(self.clone()))
             .at("/api/account", Who::PERSON, patch(allow_sleep).with_state(self.clone()))
-            .takes("bw_", move |token| signed_in(Arc::clone(&kit), token))
+            .and(own::routes(self))
+            .takes("bw_", move |token| signs_in.clone().signed_in(token))
     }
 }
 
@@ -394,22 +476,6 @@ async fn allow_sleep(State(workspaces): State<Workspaces>, caller: Caller, sent:
         workspaces.status(everyone, &caller.account)
     });
     Ok(Json(json!({ "sleep": on, "workspace": workspace.await? })))
-}
-
-async fn signed_in(kit: Arc<Kit>, Token { secret, route }: Token) -> Answer<Caller> {
-    let (token, leaving): (Arc<str>, _) = (secrets::hash(&secret).into(), route.has(Who::LEAVING_WORKSPACE));
-    let (of, tells) = (Arc::clone(&token), Arc::clone(&kit));
-    let found = kit.look_at_all(move |everyone| {
-        let found = everyone.token(&of, leaving)?;
-        if let Some(found) = found.as_ref().filter(|found| found.first_use) {
-            tells.tell(&Paired { account: found.account.as_str().into() });
-        }
-        Ok(found)
-    });
-    match found.await? {
-        Some(found) => Ok(workspace(&found.account, token, leaving)),
-        None => Err(Refusal::unknown("invalid_token", "the workspace token is not valid (it may have been replaced or revoked)")),
-    }
 }
 
 /// The account's workspace with this token. `leaving`: also while the account is being deleted.

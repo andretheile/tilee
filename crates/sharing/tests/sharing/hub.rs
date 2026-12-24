@@ -1,6 +1,6 @@
 //! A small hub with a few people, what they have published, and what their pages are told.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,7 +18,7 @@ use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
-use tilee_sharing::{Later, Line, Needs, Sharing};
+use tilee_sharing::{Later, Line, Look, Needs, Sharing};
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
@@ -42,6 +42,8 @@ pub struct Others {
     /// The tiles whose page's origin is not recorded yet.
     pub arriving: Mutex<BTreeSet<String>>,
     pub pushed: Mutex<Vec<String>>,
+    /// The tiles that were given pictures, each with which.
+    pub pictures: Mutex<BTreeMap<String, &'static str>>,
     /// What went to people's phones: `ben is asked as_…`, `anna: Rides: …`.
     phones: Mutex<Vec<String>>,
 }
@@ -53,6 +55,19 @@ impl Needs for Others {
 
     fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
         Ok(self.pushed.lock().unwrap().clone())
+    }
+
+    fn complete(&self, mut looks: Vec<Look>) -> Later<Vec<Look>> {
+        let pictures = self.pictures.lock().unwrap();
+        for look in &mut looks {
+            if let Some(version) = pictures.get(&*look.tile.name) {
+                look.revision.push_str(version);
+            }
+            if let Some(site) = &mut look.site {
+                site.address = Some(format!("https://tiles.example/sites/{}/{}/", look.tile.owner, site.name));
+            }
+        }
+        Box::pin(async { Ok(looks) })
     }
 
     fn asks_on_phone(&self, person: &str, question: &str) {
@@ -125,10 +140,36 @@ impl Hub {
     /// The account's workspace sends the board that others see, with these tiles, each by its `widget.json`. What follows
     /// from that is done when this returns.
     pub async fn publishes(&self, account: &str, tiles: impl IntoIterator<Item = (&str, Value)>) {
-        let files =
-            tiles.into_iter().flat_map(|(name, tile)| [(format!("widgets/{name}/widget.json"), tile.to_string()), (format!("widgets/{name}/index.html"), "<p>".to_owned())]);
-        let files: serde_json::Map<_, _> = files.map(|(path, text)| (path, text.into())).collect();
-        self.does(&format!("bw_{account}"), "PUT", "/api/workspace/snapshot/published", json!({ "commit": "abc1234", "files": files })).await;
+        self.sends(account, "published", tiles, &[]).await;
+    }
+
+    /// The account's own board has these tiles of its own, and shows these of others.
+    pub async fn works_on(&self, account: &str, tiles: impl IntoIterator<Item = (&str, Value)>, of_others: &[&str]) {
+        self.sends(account, "draft", tiles, of_others).await;
+        self.told();
+    }
+
+    /// A tile may have its page in its `widget.json` too, as `page`.
+    pub async fn sends(&self, account: &str, view: &str, tiles: impl IntoIterator<Item = (&str, Value)>, of_others: &[&str]) {
+        let files = tiles.into_iter().flat_map(|(name, mut tile)| {
+            let page = tile.as_object_mut().unwrap().remove("page").unwrap_or_else(|| "<p>".into());
+            [(format!("widgets/{name}/widget.json"), tile.to_string().into()), (format!("widgets/{name}/index.html"), page)]
+        });
+        let mut files: serde_json::Map<_, _> = files.collect();
+        let pinned: Vec<_> = of_others.iter().enumerate().map(|(row, tile)| json!({ "widget": tile, "x": 0, "y": row * 3, "w": 4, "h": 3 })).collect();
+        files.insert("board.json".to_owned(), json!({ "version": 1, "title": "Board", "pinned": pinned }).to_string().into());
+        self.does(&format!("bw_{account}"), "PUT", &format!("/api/workspace/snapshot/{view}"), json!({ "commit": "abc1234", "files": files })).await;
+    }
+
+    /// What somebody's page gets of their board.
+    pub async fn board(&self, who: &str) -> Value {
+        self.does(who, "GET", "/api/board", Value::Null).await
+    }
+
+    /// Anna shares a tile with somebody.
+    pub async fn gives(&self, tile: &str, who: &str, access: &str) {
+        self.does("anna", "PUT", &format!("/api/shares/{tile}/people/{who}"), json!({ "access": access })).await;
+        self.told();
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -153,7 +194,7 @@ impl Hub {
         let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
         self.kit.work.settled().await;
         self.hear();
-        (status, serde_json::from_slice(&body).unwrap())
+        (status, if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap() })
     }
 
     /// The answer to something that is done.

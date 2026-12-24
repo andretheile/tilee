@@ -34,9 +34,14 @@ runs:
       shell: bash
     - run: cargo test --workspace --locked
       shell: bash
-    # Those of a workspace's container become the image's users, so they are root's (crates/workspace/tests/machine).
+    # Those of a workspace's container become the image's users, so they are root's, and need PostgreSQL as the image
+    # has it (crates/workspace/tests/machine).
     - run: |
-        sudo apt-get install -y --no-install-recommends nftables tini
+        sudo install -d /etc/postgresql-common/createcluster.d
+        echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/tests.conf
+        sudo apt-get install -y --no-install-recommends nftables tini postgresql-common
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get install -y --no-install-recommends postgresql-17
         cargo test -p tilee-workspace --locked -- --ignored
       shell: bash
       env:

@@ -66,7 +66,7 @@ fn volumes_that_are_not_prepared_are_not_touched() {
         ("chgrp root /workspace", "/workspace must belong to the group repo"),
         ("chmod 0755 /workspace", "/workspace must belong to the group repo"),
         ("chmod 0755 /run/board/work && chown work /run/board/work", "/run/board/work must be a folder of root and the group ask-work"),
-        ("gpasswd -d work repo >/dev/null; groupdel -f ask-quiet", "/run/board/quiet must be a folder of root and the group ask-quiet"),
+        ("gpasswd -d work repo >/dev/null; groupdel -f ask-quiet", "the group ask-quiet is missing from this image"),
         ("ln -sf /bin/false /usr/sbin/nft", "could not set the packet filter that keeps quiet from the network"),
         // One that says yes and does nothing.
         ("ln -sf /bin/true /usr/sbin/nft", "the packet filter that keeps quiet from the network is not in place"),

@@ -1,11 +1,13 @@
 //! What is kept of an account's workspace: when it was last heard from, and whose computer it runs on.
 
+use std::sync::Arc;
+
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
-use tilee_kit::{Answer, Everyone, Refusal, Time};
+use tilee_kit::{Answer, Everyone, Kit, Refusal, Time};
 use tilee_storage::WorkspaceMode;
 
-use crate::Sleeping;
+use crate::{SetupChanged, Sleeping};
 
 /// How a workspace stands, as pages are told it (`workspace` in many answers, and the event of that name).
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -29,16 +31,20 @@ impl Status {
     }
 }
 
-/// The workspace was heard from just now. Whether that is the first time ever. An account that is gone meanwhile has
-/// nothing kept.
-pub(crate) fn seen(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
+/// The workspace was heard from just now. After the first time ever it is one that is there. An account that is gone
+/// meanwhile has nothing kept.
+pub(crate) fn seen(kit: &Arc<Kit>, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
     let is_first = last_seen(everyone, account)?.is_none();
     let mut keep = everyone.db().prepare_cached(
         "INSERT INTO workspace_state (user_id, last_seen_at) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1)
          ON CONFLICT (user_id) DO UPDATE SET last_seen_at = excluded.last_seen_at",
     )?;
     keep.execute([account, &everyone.now().to_string()])?;
-    Ok(is_first)
+    if is_first {
+        let (kit, account) = (Arc::clone(kit), account.into());
+        everyone.after(move || kit.tell(&SetupChanged { account }));
+    }
+    Ok(())
 }
 
 pub(crate) fn last_seen(everyone: &Everyone<'_>, account: &str) -> Answer<Option<Time>> {
