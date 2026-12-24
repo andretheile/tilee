@@ -342,17 +342,22 @@ describe('the runner', () => {
 
   it('a run with no events for 5 minutes is marked failed with timeout', async () => {
     await world.close();
-    await setUp({ waits: { trigger: 60_000, run: 300 }, every: { runs: 50 } });
+    await setUp({ waits: { trigger: 60_000 } });
+    const passes = async (minutes: number) => {
+      await world.pass(minutes * 60_000);
+      await world.round('runs');
+    };
     const page = await world.shell('alice');
     const first = (await send('one')).body.run;
     const second = (await send('two')).body.run;
     await nextRun(1);
     // Events keep it alive.
-    await new Promise((r) => setTimeout(r, 200));
+    await passes(4);
     await events(first.id, [{ type: 'activity', label: 'Thinking' }]);
-    await new Promise((r) => setTimeout(r, 200));
+    await passes(4);
     expect((await chat()).run?.id).toBe(first.id);
     // Silence ends it.
+    await passes(2);
     const ended = await page.waitFor((e) => e.event === 'chat' && runOf(e.data as ChatEvent)?.status === 'failed', 3000);
     expect((ended.data as { run: unknown }).run).toMatchObject({ id: first.id, error: { kind: 'timeout' } });
     // The runner is told to stop it, and the next message runs.
