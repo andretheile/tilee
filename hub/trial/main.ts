@@ -27,7 +27,8 @@ https.request = ((options: https.RequestOptions, answered: (response: http.Incom
   options.lookup?.(options.hostname!, {}, (_, found) => (address = String(found)));
   const [host, port] = stands.get(`${address}:${options.port || 443}`)?.split(':') ?? [];
   if (!host) return httpsRequest(options, answered);
-  const there = { ...options, port: Number(port) };
+  const name = `${options.hostname ?? options.host}${options.port && Number(options.port) !== 443 ? `:${options.port}` : ''}`;
+  const there = { ...options, port: Number(port), headers: { host: name, ...(options.headers as http.OutgoingHttpHeaders) } };
   return httpsRequest(options.lookup ? { ...there, lookup: (_name, { all }, found) => (all ? found(null, [{ address: host, family: 4 }]) : found(null, host, 4)) } : { ...there, host }, answered);
 }) as typeof https.request;
 syncBuiltinESMExports();

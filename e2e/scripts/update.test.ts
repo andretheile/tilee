@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { removeTempDirs } from '../../hub/test/helpers.ts';
 import { createWorld, REPORT, type World as HubWorld } from '../../hub/test/world.ts';
 import { freePort, idFor, readEvents, tempDir, type EventStream } from '../../hub/test/helpers.ts';
-import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
+import { StandInProvisioner } from '../api/support/stand-in-provisioner.ts';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
 import { AGENT_ACCESS } from '../../hub/src/agent-access.ts';
 import type { Database } from '../../hub/src/sqlite-db.ts';

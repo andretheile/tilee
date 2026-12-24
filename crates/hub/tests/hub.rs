@@ -91,6 +91,7 @@ async fn it_does_not_start_with_a_wrong_setting_or_a_port_that_is_taken() {
     let world = World::new().await;
     let why = |started: Result<Hub, NotStarted>| started.err().unwrap().to_string();
     assert_eq!(why(world.start(&[("REVISION", "main")]).await), "REVISION must be the whole id of a commit (40 or 64 hexadecimal digits), got \"main\"");
+    assert_eq!(why(world.start(&[("EXTRA_CA_FILE", "/dev/null")]).await), "EXTRA_CA_FILE: a file of authorities holds no certificate that can be read");
     let _other = TcpListener::bind(("127.0.0.1", world.ports[1])).await.unwrap();
     let taken = why(world.start(&[]).await);
     assert!(taken.starts_with(&format!("cannot listen on 127.0.0.1 port {}", world.ports[1])), "{taken}");
@@ -120,4 +121,9 @@ async fn an_operators_command_is_explained() {
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
     assert_eq!(admin(&world.env(&[]), &["help".to_owned()], Clock::new(), console).await, 0);
     assert!(said.0.lock().unwrap().starts_with("Usage: tilee-hub admin <command>"));
+
+    let said = Arc::new(Said::default());
+    let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
+    assert_eq!(admin(&world.env(&[("EXTRA_CA_FILE", "/none")]), &["jobs".to_owned()], Clock::new(), console).await, 1);
+    assert!(said.0.lock().unwrap().starts_with("Configuration error: EXTRA_CA_FILE cannot be read: /none"));
 }

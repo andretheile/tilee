@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { resolveTheme } from '../../hub/src/shared/theme.ts';
-import { validateTheme } from '../../hub/src/validate.ts';
+import { DEFAULT_THEME, resolveTheme } from '../../hub/src/shared/theme.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
 import { noticeOf, openNotices } from '../support/menu.ts';
 import { fromNow, SAYER_HTML } from '../support/sayer.ts';
@@ -370,7 +369,7 @@ test('the notices list the problems in the tiles\' files, and the bell shows a p
 test('theme tokens reach the shell and the widgets, in light and dark', async ({ page }) => {
   // The fixture's theme.json names atelier: its travertine page colour; its danger colour is
   // atelier's, kept at AA.
-  const fixture = validateTheme(JSON.parse(await fs.readFile(path.join(FIXTURE_WORKSPACE, 'theme.json'), 'utf8')), []);
+  const fixture = { ...DEFAULT_THEME, ...JSON.parse(await fs.readFile(path.join(FIXTURE_WORKSPACE, 'theme.json'), 'utf8')) };
   expect(fixture.style).toBe('atelier');
   for (const [scheme, bg, danger] of [
     ['light', '#eeebe4', resolveTheme(fixture, false).danger],
