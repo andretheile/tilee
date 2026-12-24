@@ -7,6 +7,7 @@ use axum::routing::{any, get};
 use serde_json::json;
 use tilee_boards::{Boards, View};
 use tilee_channels::Channels;
+use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
@@ -14,8 +15,8 @@ use tilee_net::Net;
 use tilee_rules::Language;
 use tilee_workspaces::Workspaces;
 
-use crate::monitoring;
 use crate::page::{Page, SaysBuild};
+use crate::{archive, monitoring};
 
 /// What the areas have for those outside.
 pub(crate) struct Areas {
@@ -42,7 +43,12 @@ impl Areas {
 
 /// What an operator can have done on the server. `net` is the way out to other machines.
 pub(crate) fn commands(net: &Net) -> Commands {
-    monitoring::commands().and(tilee_workspaces::commands()).and(tilee_mail::commands(net))
+    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands()).and(tilee_mail::commands(net))
+}
+
+/// What the areas have in an account's archive.
+pub(crate) fn archive() -> Archive {
+    Archive::new()
 }
 
 /// What a tile of an account is called on its board.

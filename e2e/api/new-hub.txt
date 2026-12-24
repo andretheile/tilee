@@ -1,3 +1,4 @@
 entry/first.test.ts
 entry/forgotten-password.test.ts
+operator/archive.test.ts
 operator/monitoring.test.ts
