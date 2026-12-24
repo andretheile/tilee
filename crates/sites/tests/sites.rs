@@ -36,6 +36,10 @@ fn tag(index: &serde_json::Value, path: &str) -> String {
     index["files"][path]["tag"].as_str().unwrap().to_owned()
 }
 
+fn read(sites: &Sites, site: &Site, index: &serde_json::Value, path: &str) -> Option<Vec<u8>> {
+    fs::read(sites.file(site, index["version"].as_str().unwrap(), path).unwrap()).ok()
+}
+
 fn home(data: &TempDir) -> PathBuf {
     data.path().join("users/ann/sites/published")
 }
@@ -58,21 +62,22 @@ fn a_site_is_served_as_it_came() {
     assert_eq!(index["files"][FONT]["size"], 4);
     let stored = sites.index(&site("blog")).unwrap().unwrap();
     assert_eq!(serde_json::from_str::<serde_json::Value>(&stored).unwrap(), index);
-    assert_eq!(sites.file(&site("blog"), FONT).unwrap(), Some((vec![0, 1, 254, 255], tag(&index, FONT))));
-    assert_eq!(sites.file(&site("blog"), "index.htm").unwrap(), None);
+    assert_eq!(read(&sites, &site("blog"), &index, FONT), Some(vec![0, 1, 254, 255]));
+    assert_eq!(read(&sites, &site("blog"), &index, "index.htm"), None);
     assert_eq!(sites.names("ann", "published").unwrap(), ["blog"]);
     assert_eq!(sites.names("ann", "draft").unwrap(), [""; 0]);
     assert_eq!(names(&home(&data)), ["blog"]);
 }
 
 #[test]
-fn a_file_has_the_tag_of_what_it_holds_after_every_replacement() {
+fn a_file_lies_where_its_version_says_and_nowhere_after_a_replacement() {
     let (_data, sites) = hub();
     let one = put(&sites, &site("blog"), "<p>one</p>");
     let two = put(&sites, &site("blog"), "<p>two</p>");
     assert_ne!(one["version"], two["version"]);
     assert_ne!(tag(&one, PAGE), tag(&two, PAGE));
-    assert_eq!(sites.file(&site("blog"), PAGE).unwrap(), Some((b"<p>two</p>".to_vec(), tag(&two, PAGE))));
+    assert_eq!(read(&sites, &site("blog"), &two, PAGE), Some(b"<p>two</p>".to_vec()));
+    assert_eq!(read(&sites, &site("blog"), &one, PAGE), None);
     assert_eq!(tag(&one, FONT), tag(&two, FONT));
     // The same site again is the same version.
     assert_eq!(put(&sites, &site("blog"), "<p>one</p>")["version"], one["version"]);
@@ -81,11 +86,11 @@ fn a_file_has_the_tag_of_what_it_holds_after_every_replacement() {
 #[test]
 fn a_write_that_fails_or_is_not_wanted_leaves_all_as_it_was() {
     let (data, sites) = hub();
-    put(&sites, &site("blog"), "one");
+    let one = put(&sites, &site("blog"), "one");
     drop(write(&sites, &site("blog"), "two").unwrap());
     let head = Head { commit: None, hash: "", manifest: "{}", uploaded_at: "" };
     assert!(sites.write(&site("blog"), &head, [("a", &b"1"[..]), ("a/b", b"2")]).is_err());
-    assert_eq!(sites.file(&site("blog"), PAGE).unwrap().unwrap().0, b"one");
+    assert_eq!(read(&sites, &site("blog"), &one, PAGE), Some(b"one".to_vec()));
     assert_eq!(names(&home(&data)), ["blog"]);
 }
 
@@ -102,6 +107,17 @@ fn a_site_that_was_taken_away_is_gone_also_when_its_removal_was_cut_off() {
 }
 
 #[test]
+fn an_index_without_its_files_is_no_site() {
+    let (data, sites) = hub();
+    let index = put(&sites, &site("blog"), "one");
+    let folder = home(&data).join("blog");
+    fs::rename(folder.join(index["version"].as_str().unwrap()), folder.join("elsewhere")).unwrap();
+    assert_eq!(sites.index(&site("blog")).unwrap(), None);
+    fs::write(folder.join("index.json"), "{}").unwrap();
+    assert_eq!(sites.index(&site("blog")).unwrap(), None);
+}
+
+#[test]
 fn a_site_whose_swap_was_cut_off_comes_back() {
     let (data, sites) = hub();
     put(&sites, &site("my-blog"), "one");
@@ -113,13 +129,10 @@ fn a_site_whose_swap_was_cut_off_comes_back() {
 fn nothing_is_written_or_read_through_a_link_or_a_way_out() {
     let outside = tempfile::tempdir().unwrap();
     let (data, sites) = hub();
-    put(&sites, &site("blog"), "one");
-    let files = home(&data).join("blog/files");
-    fs::write(outside.path().join("font.woff2"), [0, 1, 254, 255]).unwrap();
-    fs::remove_dir_all(files.join("assets")).unwrap();
-    symlink(outside.path(), files.join("assets")).unwrap();
-    assert_eq!(sites.file(&site("blog"), FONT).unwrap(), None);
-    assert_eq!(sites.file(&site("blog"), "../index.json").unwrap(), None);
+    let version = put(&sites, &site("blog"), "one")["version"].as_str().unwrap().to_owned();
+    for (version, path) in [(version.as_str(), "../index.json"), (&version, "/etc/passwd"), (&version, ""), ("..", PAGE), ("a/b", PAGE)] {
+        assert!(sites.file(&site("blog"), version, path).is_err(), "{version} {path}");
+    }
     for name in ["", ".", "..", "../x", "a/b", ".old-blog-x"] {
         assert!(write(&sites, &site(name), "one").is_err(), "{name:?}");
         assert!(write(&sites, &Site { view: name, ..site("blog") }, "one").is_err(), "{name:?}");
@@ -127,5 +140,5 @@ fn nothing_is_written_or_read_through_a_link_or_a_way_out() {
     }
     symlink(outside.path(), data.path().join("users/ben")).unwrap();
     assert!(write(&sites, &Site { account: "ben", ..site("blog") }, "one").is_err());
-    assert_eq!(names(outside.path()), ["font.woff2"]);
+    assert_eq!(names(outside.path()), [""; 0]);
 }

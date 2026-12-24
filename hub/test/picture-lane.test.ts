@@ -114,28 +114,28 @@ describe('the picture lane', () => {
   });
 });
 
-describe('the lane and the compression of documents beside each other', () => {
-  it('a document is compressed in a worker while a picture is drawn, and neither waits for the other; the pool has no kind of the lane\'s', async () => {
-    expect(TASK_KINDS).toContain('compress');
+describe('the lane and the workers beside each other', () => {
+  it('a run\'s events are read in a worker while a picture is drawn, and neither waits for the other; the pool has no kind of the lane\'s', async () => {
+    expect(TASK_KINDS).toContain('events');
     expect(TASK_KINDS as readonly string[]).not.toContain('picture');
     const { lane: l, draw } = await lane();
     const workers = new HubWorkers({ size: 1, log: () => {} });
     try {
-      // The worker started first, so that what is measured is the compression, not a thread's start.
-      const warm = new TextEncoder().encode('<p>warm</p>'.repeat(100));
-      await workers.run<Uint8Array>('compress', { bytes: warm, encoding: 'gzip' }, [warm.buffer]);
+      const events = (count: number) => {
+        const body = new TextEncoder().encode(JSON.stringify({ events: Array.from({ length: count }, (_, i) => ({ type: 'text', text: `line ${i}` })) }));
+        return workers.run<{ ok: boolean }>('events', { body }, [body.buffer]);
+      };
+      // The worker started first, so that what is measured is the reading, not a thread's start.
+      await events(1);
       const drawing = draw('ann', 'sleep 5');
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(l.stats().drawing).toBe(1);
-      const page = new TextEncoder().encode(`<!doctype html><p>${'a large widget document. '.repeat(8000)}</p>`);
-      const size = page.byteLength;
-      const compressed = await workers.run<Uint8Array>('compress', { bytes: page, encoding: 'gzip' }, [page.buffer]);
+      const read = await events(100);
       // Done while the picture is still being drawn, in its own process: neither waited for the other.
       expect(l.stats().drawing).toBe(1);
-      expect(compressed.byteLength).toBeGreaterThan(0);
-      expect(compressed.byteLength).toBeLessThan(size / 10);
+      expect(read.ok).toBe(true);
       expect((await drawing).ok).toBe(true);
-      expect(workers.stats().compress.done).toBe(2);
+      expect(workers.stats().events.done).toBe(2);
     } finally {
       await workers.close();
       l.close();

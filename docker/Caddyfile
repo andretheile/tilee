@@ -9,14 +9,14 @@
 }
 
 #
-# Compression. The hub compresses two kinds of answer itself: the
+# Compression. The hub's web front sends two kinds of answer compressed: the
 # files of the page's build (from the .zst, .br and .gz files the build made beside them) and widget
 # documents. Caddy's `encode` does zstd and gzip (Brotli only with a plugin, which this image lacks)
-# and passes an answer the hub compressed as it is. On the board's host it compresses /assets/ and
+# and passes an answer that comes compressed as it is. On the board's host it compresses /assets/ and
 # nothing else: never an answer of /api/, the page's HTML or an event stream, which can hold a secret
-# beside text that someone else chose. On the widgets' host it compresses what the hub sent as it is:
-# a widget document of more than 64 KB until the hub's worker has compressed it, a site's files, the
-# refusals; none of them holds a secret, and no event stream is served there.
+# beside text that someone else chose. On the widgets' host it compresses what comes as it is:
+# a site's files, the refusals, a large widget document while two others of its account are being
+# compressed; none of them holds a secret, and no event stream is served there.
 
 # The board: the page shell and the API.
 {$BOARD_HOST} {

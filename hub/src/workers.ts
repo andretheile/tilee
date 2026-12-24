@@ -16,7 +16,7 @@
 import { performance } from 'node:perf_hooks';
 import { Worker, type Transferable } from 'node:worker_threads';
 
-export type TaskKind = 'judge' | 'events' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'compress' | 'gallery' | 'library';
+export type TaskKind = 'judge' | 'events' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'gallery' | 'library';
 
 export interface KindLimit {
   /** Tasks that may wait for a worker; one more is refused. */
@@ -37,9 +37,6 @@ export interface KindLimit {
  *   one batch at a time per run, every 300 ms; a page watches them come;
  * - publish: reading and checking a widget a source publishes, up to 8 MB of
  *   JSON, at most 30 a source an hour and one at a time per name;
- * - compress: compressing a widget document of more than 64 KB, at most once at a time per version
- *   and encoding and two at a time per account; nobody waits for it, the document
- *   goes out as it is meanwhile, and one refused is tried again at the next request.
  * - gallery: reading a gallery's index (1 MB at most) and judging one of its ideas (its files
  *   against their hashes, and as an offer is judged), one at a time per gallery in
  *   a round; also a take's judgment again and a person's contribution, which the takes' and the
@@ -54,13 +51,12 @@ const TASK_LIMITS: Record<TaskKind, KindLimit> = {
   history: { waiting: 32, timeoutMs: 10_000 },
   snapshot: { waiting: 16, timeoutMs: 10_000 },
   publish: { waiting: 16, timeoutMs: 5_000 },
-  compress: { waiting: 8, timeoutMs: 5_000 },
   gallery: { waiting: 16, timeoutMs: 5_000 },
   library: { waiting: 16, timeoutMs: 5_000 },
 };
 
 /** The order in which waiting tasks get a free worker. */
-const PRIORITY: readonly TaskKind[] = ['judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library', 'compress'];
+const PRIORITY: readonly TaskKind[] = ['judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library'];
 
 export const TASK_KINDS: readonly TaskKind[] = PRIORITY;
 

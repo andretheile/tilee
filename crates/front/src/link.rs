@@ -25,6 +25,8 @@ pub enum Order {
     Send(Vec<StreamId>, Bytes),
     /// A connection ends, once what was sent to it is written.
     End(StreamId),
+    /// An account is deleted: nothing of its documents stays here.
+    Forget(String),
     /// The hub stops: no new request, and an end.
     Stop,
 }
@@ -66,6 +68,7 @@ const OPEN: u8 = 2;
 const SEND: u8 = 3;
 const END: u8 = 4;
 const STOP: u8 = 5;
+const FORGET: u8 = 6;
 
 const LISTENING: u8 = 1;
 const REFUSED: u8 = 2;
@@ -100,6 +103,7 @@ fn parse(mut frame: Bytes) -> io::Result<Order> {
         }
         END => Ok(Order::End(frame.try_get_u32().map_err(short)?)),
         STOP => Ok(Order::Stop),
+        FORGET => Ok(Order::Forget(String::from_utf8_lossy(&frame).into_owned())),
         kind => Err(io::Error::new(io::ErrorKind::InvalidData, format!("a frame of an unknown kind, {kind}"))),
     }
 }
@@ -132,6 +136,7 @@ mod tests {
             frame(OPEN, &7u32.to_be_bytes()),
             frame(SEND, &[&2u32.to_be_bytes()[..], &7u32.to_be_bytes(), &9u32.to_be_bytes(), b"data: 1\n\n"].concat()),
             frame(END, &7u32.to_be_bytes()),
+            frame(FORGET, b"alice"),
             frame(STOP, b""),
         ]
         .concat();
@@ -142,6 +147,7 @@ mod tests {
         let Some(Order::Send(ids, bytes)) = next().await else { panic!("not a send") };
         assert_eq!((ids, &bytes[..]), (vec![7, 9], &b"data: 1\n\n"[..]));
         assert!(matches!(next().await, Some(Order::End(7))));
+        assert!(matches!(next().await, Some(Order::Forget(account)) if account == "alice"));
         assert!(matches!(next().await, Some(Order::Stop)));
         assert!(next().await.is_none());
     }

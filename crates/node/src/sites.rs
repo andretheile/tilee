@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::anyhow;
 use napi::Result;
-use napi::bindgen_prelude::{AsyncTask, Buffer, Uint8Array};
+use napi::bindgen_prelude::{AsyncTask, Uint8Array};
 use napi_derive::napi;
 use tilee_disk::Replaced;
 use tilee_sites::{Head, Site};
@@ -23,12 +23,6 @@ pub struct SiteHead {
 pub struct SiteFile {
     pub path: String,
     pub bytes: Uint8Array,
-}
-
-#[napi(object)]
-pub struct StoredSiteFile {
-    pub bytes: Buffer,
-    pub tag: String,
 }
 
 #[napi]
@@ -54,12 +48,9 @@ impl Sites {
     }
 
     #[napi]
-    pub fn file(&self, account: String, view: String, name: String, path: String) -> AsyncTask<Work<Option<StoredSiteFile>>> {
-        let sites = self.0.clone();
-        off_the_loop(move || {
-            let file = sites.file(&Site { account: &account, view: &view, name: &name }, &path)?;
-            Ok(file.map(|(bytes, tag)| StoredSiteFile { bytes: bytes.into(), tag }))
-        })
+    pub fn file(&self, account: String, view: String, name: String, version: String, path: String) -> Result<String> {
+        let file = self.0.file(&Site { account: &account, view: &view, name: &name }, &version, &path).map_err(|error| failed(&error))?;
+        Ok(file.to_string_lossy().into_owned())
     }
 
     #[napi]

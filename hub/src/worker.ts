@@ -11,7 +11,6 @@ import { checkSnapshotUpload, loadSnapshot, type SnapshotLoad } from './snapshot
 import { checkHistoryUpload, readHistory, type HistoryQuestion } from './history.ts';
 import { checkRunEvents } from './run-events.ts';
 import { checkPublishedWidgetFile } from './publish-check.ts';
-import { compressBytes, type ContentEncoding } from './compress.ts';
 import { galleryTask, type GalleryTask } from './gallery-idea.ts';
 import { scanFetched, type CodeHost } from './tile-library-rules.ts';
 
@@ -41,8 +40,6 @@ const handlers: Record<string, Handler> = {
   // A widget a source publishes, read from disk and checked as an entry of
   // the library is; what the workspace fetches is written beside it.
   publish: (payload: { body: string; source: string; whole: string; data: string }) => checkPublishedWidgetFile(payload),
-  // A widget document of more than 64 KB, at most once at a time per version and encoding.
-  compress: (payload: { bytes: Uint8Array; encoding: ContentEncoding }) => compressBytes(payload.bytes, payload.encoding),
   // A gallery's index read, or one idea judged with its files.
   gallery: (payload: GalleryTask) => galleryTask(payload),
   // A file of a tile's library that the hub fetched, hashed and read for its parts.

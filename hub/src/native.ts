@@ -98,10 +98,10 @@ export interface StoredView {
  */
 export interface NativeSites {
   names(account: string, view: string): Promise<string[]>;
-  /** What the site is; null when there is none. */
+  /** What the site is; null when there is none, or not all of it. */
   index(account: string, view: string, name: string): Promise<string | null>;
-  /** A file of the site as it is now, and the tag of what it holds; null when there is none. */
-  file(account: string, view: string, name: string, path: string): Promise<{ bytes: Buffer; tag: string } | null>;
+  /** Where a file of this version of the site lies. Nothing is there once the site has another version. */
+  file(account: string, view: string, name: string, version: string, path: string): string;
   /** Writes a site beside the one in use; nobody sees it before `putInPlace`. */
   write(account: string, view: string, name: string, head: SiteHead, files: readonly { path: string; bytes: Uint8Array }[]): Promise<NewSite>;
   /** Whether there was one. */

@@ -91,7 +91,8 @@ export function parseSiteUpload(body: Uint8Array): SiteUploadParse {
 
 /** A file of a site as the widget origin serves it. */
 interface SiteFile {
-  bytes: Buffer;
+  /** Where it lies; gone when the site was replaced since its index was read, and a request a moment later gets the new site. */
+  path: string;
   type: string;
   tag: string;
 }
@@ -174,11 +175,11 @@ export class SiteStore {
   }
 
   /** A file of the site that `index` describes, or null when it has no such file. */
-  async file(user: string, view: BoardView, index: SiteIndex, rel: string): Promise<SiteFile | null> {
+  file(user: string, view: BoardView, index: SiteIndex, rel: string): SiteFile | null {
     const type = siteFileType(rel);
-    if (!Object.hasOwn(index.files, rel) || !type || sitePathProblem(rel) !== null) return null;
-    const file = await this.#files.file(user, view, index.name, rel);
-    return file && { ...file, type };
+    const known = Object.hasOwn(index.files, rel) ? index.files[rel] : undefined;
+    if (!known || !type || sitePathProblem(rel) !== null) return null;
+    return { path: this.#files.file(user, view, index.name, index.version, rel), type, tag: known.tag };
   }
 
   /** The sites of a view: from memory, or read in their turn, after the writes that wait. */
