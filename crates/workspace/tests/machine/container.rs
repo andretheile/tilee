@@ -202,7 +202,18 @@ impl Container {
 
     /// Sends a service any text, with so many files.
     pub fn ask_with(&self, who: &str, service: &str, files: usize, line: &str) -> Asked {
-        Asked::start(self.command(who, &["/opt/board/bin/stand-in", "ask", service, &files.to_string(), line]))
+        self.ask_giving(who, service, files, line, "")
+    }
+
+    fn ask_giving(&self, who: &str, service: &str, files: usize, line: &str, input: &str) -> Asked {
+        Asked::start(self.command(who, &["/opt/board/bin/stand-in", "ask", service, &files.to_string(), line, input]))
+    }
+
+    /// Has the runner ask one of the image's helpers, and answers what it says.
+    pub fn helper(&self, service: &str, name: &str, request: &Value) -> Value {
+        let program = program(&[&format!("/opt/board/runner/exec/{name}")]);
+        let ran = self.ask_giving("runner", service, 3, &format!("{program}\n"), &request.to_string()).end();
+        serde_json::from_str(&ran.out).unwrap_or_else(|_| panic!("{ran:?}"))
     }
 
     /// Has the runner start a script as somebody, and waits for its end.

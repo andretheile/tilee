@@ -113,6 +113,22 @@ impl OpenFile {
 pub struct Held(OwnedFd);
 
 impl Held {
+    /// What is at `path` below a folder that nobody else decides about, with no link on the way. EINVAL for a path
+    /// with an empty part, `.` or `..`.
+    pub fn below(root: &str, path: &str) -> Result<Self> {
+        let mut held = Self(fs::open(root, OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())?);
+        for part in path.split('/') {
+            if matches!(part, "" | "." | "..") {
+                return Err(Errno::INVAL.into());
+            }
+            held = Self(fs::openat(&held.0, part, OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
+            if held.entry()?.kind() == Kind::Link {
+                return Err(Errno::LOOP.into());
+            }
+        }
+        Ok(held)
+    }
+
     pub fn entry(&self) -> Result<Entry, Errno> {
         fs::fstat(&self.0).map(Entry)
     }
@@ -129,6 +145,12 @@ impl Held {
     pub fn set_mode(&self, mode: u32) -> Result<(), Errno> {
         // There is no call for it that takes such a descriptor.
         fs::chmod(format!("/proc/self/fd/{}", self.0.as_raw_fd()), Mode::from_raw_mode(mode))
+    }
+}
+
+impl From<Held> for OwnedFd {
+    fn from(held: Held) -> Self {
+        held.0
     }
 }
 

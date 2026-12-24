@@ -10,6 +10,7 @@
 mod agents;
 mod database;
 mod exec;
+mod fenced;
 mod folder;
 mod home;
 mod ids;

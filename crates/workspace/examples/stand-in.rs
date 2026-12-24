@@ -1,12 +1,13 @@
 //! What the tests of the container run inside it: a stand-in for the runner, and somebody who asks a service.
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::fd::{AsFd as _, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
 use std::time::Duration;
 
+use rustix::fs::{MemfdFlags, memfd_create};
 use rustix::net::sockopt::socket_peercred;
 use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
 
@@ -15,7 +16,7 @@ fn main() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
         ["runner"] => runner(),
-        ["ask", service, files, request] => ask(service, files.parse().unwrap(), request),
+        ["ask", service, files, request, input] => ask(service, files.parse().unwrap(), request, input),
         ["listen", address] => listen(address),
         ["connect", address] => println!("{}", connect(address)),
         ["after", file, program, ref args @ ..] => after(file, program, args),
@@ -53,15 +54,17 @@ fn runner() {
     }
 }
 
-/// Sends one request, with so many files: the first is empty, and the others are this process's standard error. It
-/// writes each answer, and sends on what it reads, until it is told to go away.
-fn ask(service: &str, files: usize, request: &str) {
+/// Sends one request, with so many files: the first holds `input`, and the others are this process's standard error.
+/// It writes each answer, and sends on what it reads, until it is told to go away.
+fn ask(service: &str, files: usize, request: &str, input: &str) {
     let socket = match UnixStream::connect(format!("/run/board/{service}/exec.sock")) {
         Ok(socket) => socket,
         Err(error) => return println!("no way: {error}"),
     };
-    let (empty, error) = (std::fs::File::open("/dev/null").unwrap(), std::io::stderr());
-    let files: Vec<BorrowedFd<'_>> = (0..files).map(|n| if n == 0 { empty.as_fd() } else { error.as_fd() }).collect();
+    let (mut first, error) = (std::fs::File::from(memfd_create("input", MemfdFlags::CLOEXEC).unwrap()), std::io::stderr());
+    first.write_all(input.as_bytes()).unwrap();
+    first.rewind().unwrap();
+    let files: Vec<BorrowedFd<'_>> = (0..files).map(|n| if n == 0 { first.as_fd() } else { error.as_fd() }).collect();
     let mut space = [std::mem::MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(253))];
     let mut control = SendAncillaryBuffer::new(&mut space);
     if !files.is_empty() {
