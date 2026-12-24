@@ -2,6 +2,7 @@
 //! one ended.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -32,6 +33,8 @@ pub struct Sending {
     status: Status,
     /// Those that the relay is given now.
     under_way: Mutex<HashSet<i64>>,
+    /// How many waited when it was looked last, for whoever runs the server.
+    waiting: AtomicUsize,
     /// Asks for a look whether the relay is there.
     doubts: mpsc::UnboundedSender<Going>,
 }
@@ -108,6 +111,8 @@ struct Found {
     late: Vec<Waiting>,
     /// The hub ended while the relay may have had them. They are deleted too, since one that arrived would arrive twice.
     unknown: Vec<Waiting>,
+    /// How many there are now, with those under way.
+    waiting: usize,
 }
 
 impl Found {
@@ -116,6 +121,7 @@ impl Found {
         let mut all = everyone.db().prepare_cached("SELECT * FROM mail_waiting ORDER BY queued_at, id")?;
         let mut all = all.query([])?;
         while let Some(row) = all.next()? {
+            found.waiting += 1;
             if under_way.contains(&row.get("id")?) {
                 continue;
             }
@@ -131,6 +137,7 @@ impl Found {
         for mail in found.late.iter().chain(&found.unknown) {
             delete(everyone, mail.id)?;
         }
+        found.waiting -= found.late.len() + found.unknown.len();
         found.due.sort_by_key(Waiting::due_at);
         found.due.truncate(places);
         Ok(found)
@@ -147,7 +154,8 @@ impl Sending {
     pub fn begin(kit: &Arc<Kit>, relay: Relay, at: String) -> (Arc<Self>, Round) {
         let (doubts, doubted) = mpsc::unbounded_channel();
         let status = Status::new(&kit.settings.data_dir, kit.log.clone());
-        let this = Arc::new(Self { kit: Arc::clone(kit), relay, at, status, under_way: Mutex::default(), doubts });
+        let this = Arc::new(Self { kit: Arc::clone(kit), relay, at, status, under_way: Mutex::default(), waiting: AtomicUsize::default(), doubts });
+        kit.numbers.level("tilee_mail_waiting", "Outgoing e-mails waiting to be delivered.", &this, |this| this.waiting.load(Ordering::Relaxed) as f64);
         kit.work.stay(Arc::clone(&this).watch(doubted));
         this.doubt();
         let (finds, sends) = (Arc::clone(&this), Arc::clone(&this));
@@ -176,6 +184,7 @@ impl Sending {
             let unknown = RelayAnswer { code: "unknown".into(), words: Vec::new() };
             self.tell(&mail, &Err(MailFailure { step: "message", answer: unknown, against: Against::Mail }), "given up").await;
         }
+        self.waiting.store(found.waiting, Ordering::Relaxed);
         self.under_way().extend(found.due.iter().map(|mail| mail.id));
         Ok(found.due)
     }
@@ -227,10 +236,12 @@ impl Sending {
         };
         let is_secret = mail.is_code && matches!(result, Err(failure) if failure.against != Against::Relay);
         let reference = if is_secret { "" } else { &mail.reference };
+        // How a code's mail went has a name of its own, for a try that sent nothing is told like one that did.
+        let (sent, failed) = if mail.is_code { ("mail.code", "mail.code") } else { ("mail.sent", "mail.failed") };
         match result {
-            Ok(_) => log.info("mail.sent", &[("kind", &mail.kind), ("ref", &reference), ("reply", &code)]),
+            Ok(_) => log.info(sent, &[("kind", &mail.kind), ("ref", &reference), ("reply", &code)]),
             Err(_) if is_secret => log.warn("mail.refused", &[("kind", &mail.kind), ("reply", &code), ("try", &number), ("then", &then)]),
-            Err(_) => log.warn("mail.failed", &[("kind", &mail.kind), ("ref", &reference), ("reply", &code), ("try", &number), ("then", &then)]),
+            Err(_) => log.warn(failed, &[("kind", &mail.kind), ("ref", &reference), ("reply", &code), ("try", &number), ("then", &then)]),
         }
         let tried = Tried { at: self.kit.clock.now(), kind: mail.kind.clone(), reference: reference.to_owned(), number, ok: result.is_ok(), result: code };
         self.status.tried(tried).await;
