@@ -116,6 +116,7 @@ fn a_record_is_due_when_the_clock_says_so() {
     hub.put("berta", wish("soon", "", Some(hour)));
     hub.put("berta", wish("some day", "", None));
     assert_eq!(due(), []);
+    assert_eq!(hub.store.ever_due::<Wish>().wait().unwrap().iter().map(|due| due.id.as_str()).collect::<Vec<_>>(), ["soon", "tomorrow"]);
     hub.clock.move_by(3_600_000);
     assert_eq!(due(), [DueRecord { account: "berta".into(), id: "soon".into(), at: hour }]);
     hub.clock.move_by(86_400_000);
