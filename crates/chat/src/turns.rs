@@ -83,11 +83,11 @@ impl Chat {
 
     /// Whether there may be another one whose turn it is now.
     async fn next(&self, account: &Arc<str>, mode: Mode) -> Answer<bool> {
-        if !self.workspaces.is_there(account) {
-            return Ok(false);
-        }
         let chat = self.clone();
-        if !self.kit.look(account, move |own| Ok(chat.turn(own, mode)?.is_some())).await? {
+        let next = move |own: &Account<'_>| Ok(chat.turn(own, mode)?.map(|(kept, _)| kept.wakes_for()));
+        let Some(why) = self.kit.look(account, next).await? else { return Ok(false) };
+        // One that sleeps is woken, and one that falls asleep keeps awake: its runner takes nothing any more.
+        if !self.workspaces.wake(account, why).await {
             return Ok(false);
         }
         let board = self.boards.board(account, View::Draft).await?;
