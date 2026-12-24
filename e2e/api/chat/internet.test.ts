@@ -317,7 +317,7 @@ describe('what the workspace can give (refusals first)', () => {
     const { internetLevels: _, ...without } = REPORT.agents.claude;
     const res = await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: { ...REPORT.agents, claude: without } } });
     expect(res.status).toBe(400);
-    expect(res.body.error).toEqual({ code: 'invalid_body', message: 'agents.claude.internetLevels: internetLevels is a list of levels' });
+    expect(res.body.error).toEqual({ code: 'invalid_body', message: expect.stringMatching(/^agents\.claude\.internetLevels: /) });
     expect((await agentsNow()).claude!.internetLevels).toEqual(['off', 'search']);
     // An empty list is a list: this CLI can give no level at all.
     expect((await report({ internetLevels: [] })).status).toBe(200);

@@ -28,6 +28,7 @@ async fn an_address_says_what_it_is_of_and_for_whom_while_it_holds() {
         Address::OnPage { tile: todo(), visitor: Visitor::User { id: other.into() } },
         Address::OnPage { tile: todo(), visitor: Visitor::StandIn { lists: Vec::new() } },
         Address::OnPage { tile: todo(), visitor: Visitor::StandIn { lists } },
+        Address::OnPage { tile: todo(), visitor: Visitor::Link { hash: "abc".into() } },
         Address::Linked { link: "abc".into() },
     ];
     let addresses: Vec<_> = all.iter().map(|of| hub.boards.address(of.clone())).collect();
