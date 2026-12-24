@@ -164,7 +164,8 @@ impl Container {
     pub fn processes_of(&self, user: &str) -> Vec<String> {
         let listed = self.run("root", &["ps", "-o", "args=", "-u", user]).out;
         let of_the_service = [format!("tilee-workspace serve {user}"), format!("tilee-workspace keep {user}"), "tilee-workspace end-every-process".to_owned()];
-        let is_other = |line: &&str| !line.ends_with("<defunct>") && !of_the_service.iter().any(|step| step == line);
+        // In brackets is one that has ended: what it was started with went with its memory, before the rest of it.
+        let is_other = |line: &&str| !line.starts_with('[') && !of_the_service.iter().any(|step| step == line);
         listed.lines().map(str::trim).filter(is_other).map(str::to_owned).collect()
     }
 
