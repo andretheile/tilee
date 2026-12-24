@@ -12,6 +12,9 @@
 //!
 //! What it prints comes from a stranger's file, so nothing of it is written into the tile: it is proposed, and only
 //! the person takes it over.
+//!
+//! The page decides too which files a reader takes (`rules/intake.ts`); `docs/test-vectors/intake.json` has the cases for
+//! both.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -159,6 +162,7 @@ fn line(text: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
     use serde_json::json;
 
     use super::*;
@@ -211,7 +215,16 @@ mod tests {
     fn a_reader_knows_a_file_by_the_end_of_its_name() {
         let intake = Intake::read(&json!({ "command": " ./intake.py ", "files": ["xls", "xlsx", "xls"], "$note": 1 })).unwrap();
         assert_eq!(json!(intake), json!({ "command": "./intake.py", "files": ["xls", "xlsx"] }));
-        assert!(intake.takes("March.XLSX") && intake.takes("a.b.xls"));
-        assert!(!intake.takes(".xls") && !intake.takes("xls") && !intake.takes("a.xls.txt") && !intake.takes("a."));
+
+        #[derive(Deserialize)]
+        struct Cases {
+            files: Vec<String>,
+            names: Vec<(String, bool)>,
+        }
+        let Cases { files, names } = serde_json::from_str(include_str!("../../../docs/test-vectors/intake.json")).unwrap();
+        let intake = Intake { files, ..intake };
+        for (name, takes) in names {
+            assert_eq!(intake.takes(&name), takes, "{name:?}");
+        }
     }
 }
