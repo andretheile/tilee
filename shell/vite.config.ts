@@ -1,3 +1,4 @@
+import http from 'node:http';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -22,6 +23,41 @@ function earlyScript(): Plugin {
 }
 
 /**
+ * In development (`pnpm dev`) the hub at `hub` has everything but the page's code: `/api/` and the like go to it as
+ * they are, and so does whoever opens a page. Its document, which is index.html with what only the hub knows, then
+ * gets what Vite needs in it.
+ */
+function behindVite(hub: string): Plugin {
+  return {
+    name: 'tilee-behind-vite',
+    apply: 'serve',
+    config: () => ({
+      server: {
+        // The hub says which names it is asked by, so it gets the name as the browser sent it.
+        proxy: Object.fromEntries(['/api', '/.well-known', '/manifest.webmanifest'].map((path) => [path, { target: hub, changeOrigin: false }])),
+        ws: { port: Number(process.env.RELOAD_PORT) },
+      },
+    }),
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.method !== 'GET' || !req.headers.accept?.includes('text/html')) return next();
+        const asked = http.request(new URL(req.url ?? '/', hub), { headers: { ...req.headers, 'accept-encoding': 'identity' } }, async (answer) => {
+          const chunks: Buffer[] = [];
+          for await (const chunk of answer) chunks.push(chunk as Buffer);
+          const body = Buffer.concat(chunks).toString('utf8');
+          const isDocument = answer.statusCode === 200 && answer.headers['content-type']?.startsWith('text/html');
+          // Vite writes scripts into the document, which the hub's policy for the page refuses.
+          const { 'content-security-policy': _, 'content-length': __, ...headers } = answer.headers;
+          res.writeHead(answer.statusCode ?? 502, headers).end(isDocument ? await server.transformIndexHtml(req.url ?? '/', body) : body);
+        });
+        asked.on('error', next);
+        asked.end();
+      });
+    },
+  };
+}
+
+/**
  * Which of the page's code goes into which file. Left alone, the bundler makes a file of its own for
  * every set of parts (src/chunks.ts) that share some code, more than twenty of them. The first group
  * that takes a module has it:
@@ -36,10 +72,8 @@ const CHUNKS = [
   { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 10_000 },
 ];
 
-// In dev mode the hub runs this config in middleware mode (see hub/src/hub.ts), so the shell
-// and the API share http://localhost:4400; the hot reload has the port after the tiles'.
 export default defineConfig({
-  plugins: [react(), earlyScript()],
+  plugins: [react(), earlyScript(), ...(process.env.HUB ? [behindVite(process.env.HUB)] : [])],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -13,24 +13,18 @@ fn written(entry: Value) -> Value {
     serde_json::to_value(setting(entry).unwrap()).unwrap()
 }
 
-fn found(sections: Value) -> Value {
-    json!({ "found": true, "file": "coach/contract.toml", "sections": sections })
-}
-
 /// The commands of a contract, or why they do not count.
 fn commands(list: Value, exit_codes: Value) -> Result<Commands, String> {
-    let sections = json!({
+    let document = json!({
         "assistant": { "commands": list },
-        "exit_codes": exit_codes,
-        "tables": ["planned_workouts", "races"],
-        "forbidden": {
-            "[database].migrate": ["coach", "db", "migrate", "--json"],
-            "[commands].login_code": ["coach", "sync", "login", "--code", "-", "--json"],
-            "[commands].sync_once": null,
-            "[commands].backfill": ["coach", "sync", "backfill", "{since}", "--json"],
+        "database": { "tables": ["planned_workouts", "races"], "migrate": ["coach", "db", "migrate", "--json"] },
+        "commands": {
+            "login_code": ["coach", "sync", "login", "--code", "-", "--json"],
+            "backfill": ["coach", "sync", "backfill", "{since}", "--json"],
+            "exit_codes": exit_codes,
         },
     });
-    let (contract, _) = Contract::read(&found(sections), &["coach".to_owned()]);
+    let (contract, _) = Contract::read(&document, &["coach".to_owned()]);
     contract.commands().map(|commands| commands.unwrap().clone()).map_err(str::to_owned)
 }
 
@@ -229,8 +223,7 @@ fn the_settings_of_a_contract_have_their_bounds_together() {
 
 #[test]
 fn a_contracts_other_variables_are_no_settings() {
-    let names = json!({ "[secrets].env": ["X_PASSWORD"], "[database].env": "X_DATABASE_URL", "[disk].token_dir_env": null });
-    let read = |settings: Value| Contract::read(&found(json!({ "settings": settings, "names": names.clone() })), &[]);
+    let read = |settings: Value| Contract::read(&json!({ "settings": settings, "secrets": { "env": ["X_PASSWORD"] }, "database": { "env": "X_DATABASE_URL" }, "disk": {} }), &[]);
     for (name, place) in [("X_PASSWORD", "[secrets].env"), ("X_DATABASE_URL", "[database].env")] {
         let (contract, _) = read(json!({ "optional": [{ "env": name, "type": "text" }] }));
         assert!(contract.settings().unwrap_err().contains(&format!("{name} is named in {place} of the same contract")));
@@ -282,8 +275,8 @@ fn a_command_is_one_of_the_packages_own() {
     assert!(argv(json!(["coach", "sync", "status"])).is_ok());
 
     for program in ["python3", "python3.12", "sh", "Bash", "env", "node", "uv", "git", "board", "r"] {
-        let sections = json!({ "assistant": { "commands": [command(json!({ "argv": [program, "x"] }))] } });
-        let (contract, _) = Contract::read(&found(sections), &[program.to_owned()]);
+        let document = json!({ "assistant": { "commands": [command(json!({ "argv": [program, "x"] }))] } });
+        let (contract, _) = Contract::read(&document, &[program.to_owned()]);
         assert!(contract.commands().unwrap_err().contains("an interpreter, a shell or a program of the workspace's"), "{program}");
     }
 }
@@ -341,10 +334,10 @@ fn a_reason_quotes_nothing_that_hides() {
 fn a_contract_is_kept_and_reported_in_one_form() {
     let kept = |contract: &Contract| serde_json::to_value(contract).unwrap();
     let none = json!({ "found": false, "problem": null, "settings": null, "settingsProblem": null, "commands": null, "commandsProblem": null });
-    let (missing, _) = Contract::read(&json!({ "found": false }), &[]);
+    let missing = Contract::Missing;
     assert_eq!((kept(&missing), missing.settings()), (none, Ok(None)));
 
-    let (unreadable, _) = Contract::read(&json!({ "found": true, "problem": "coach/contract.toml is not TOML" }), &[]);
+    let unreadable = Contract::Unreadable("coach/contract.toml is not TOML".to_owned());
     assert_eq!(
         kept(&unreadable),
         json!({ "found": true, "problem": "coach/contract.toml is not TOML", "settings": null, "settingsProblem": null, "commands": null, "commandsProblem": null })
@@ -352,8 +345,8 @@ fn a_contract_is_kept_and_reported_in_one_form() {
     assert_eq!(unreadable.commands(), Err("coach/contract.toml is not TOML"));
 
     // A part that breaks a rule does not take the other with it.
-    let sections = json!({ "settings": { "optional": [{ "env": "PGHOST", "type": "text" }] }, "assistant": { "commands": [command(json!({ "tables": [] }))] } });
-    let (contract, _) = Contract::read(&found(sections), &["coach".to_owned()]);
+    let document = json!({ "settings": { "optional": [{ "env": "PGHOST", "type": "text" }] }, "assistant": { "commands": [command(json!({ "tables": [] }))] } });
+    let (contract, _) = Contract::read(&document, &["coach".to_owned()]);
     assert!(contract.settings().unwrap_err().contains("PGHOST starts with PG"));
     assert_eq!(contract.commands().unwrap().unwrap().all.len(), 1);
     for contract in [&missing, &unreadable, &contract] {
@@ -368,6 +361,6 @@ fn a_contract_is_kept_and_reported_in_one_form() {
 
     // A package with many programs of long names makes a long reason, which is cut.
     let scripts: Vec<String> = (0..20).map(|i| format!("{i:0>60}")).collect();
-    let (contract, _) = Contract::read(&found(json!({ "assistant": { "commands": [command(json!({}))] } })), &scripts);
+    let (contract, _) = Contract::read(&json!({ "assistant": { "commands": [command(json!({}))] } }), &scripts);
     assert_eq!(contract.commands().unwrap_err().len(), 300);
 }

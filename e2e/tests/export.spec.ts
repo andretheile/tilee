@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { readZip } from '../../hub/test/read-zip.ts';
+import { readZip } from '../api/support/read-zip.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, expect, test } from '../support/server.ts';
 import { G } from '../support/german.ts';

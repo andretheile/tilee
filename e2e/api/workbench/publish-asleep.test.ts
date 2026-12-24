@@ -2,7 +2,6 @@
 // there.
 
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { triggers } from '../support/connector-world.ts';
 import { Machine } from '../support/machine.ts';
 import { announced, begun, COMMIT, Publisher, refusal, Taker, tileBody, waiting } from '../support/publish-world.ts';
 import { waitFor } from '../support/wait.ts';
@@ -25,7 +24,7 @@ afterEach(async () => {
   await closeWorlds();
 });
 
-const asked = () => triggers(machine.stream('alice'), 'sleep').length;
+const asked = () => machine.asked('alice').length;
 const outcome = async () => (await repo.last('alice'))?.outcome;
 
 test('it is woken, takes what waited, and sleeps again', async () => {
