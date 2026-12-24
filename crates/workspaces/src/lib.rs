@@ -192,6 +192,7 @@ impl Workspaces {
             });
             Ok(())
         });
+        lines.counted();
         let (needs, tokens) = (Needs::new(&kit.log), Tokens::new(kit, &lines));
         let machines = match socket {
             Some(socket) => {

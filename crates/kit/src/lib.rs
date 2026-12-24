@@ -134,8 +134,8 @@ impl Kit {
             Directory::open(data, tilee_storage::Settings { pages: settings.pages, retired: RetiredKey::of(secret.bytes()) }, clock.clone())
         };
         let events = env.get("EVENTS_TOKEN_FILE").map(|_| {
-            let now = clock.clone();
-            Events::open(tilee_events::Options { file: &data.join("events.sqlite"), clock: Box::new(move || now.now().0), count_for: 60_000 })
+            let (now, count_for) = (clock.clone(), tuning.wait("events", Duration::from_secs(60)).as_millis().try_into().unwrap_or(i64::MAX));
+            Events::open(tilee_events::Options { file: &data.join("events.sqlite"), clock: Box::new(move || now.now().0), count_for })
         });
         let directory = Arc::new(directory.map_err(|error| cannot(&error))?);
         let log = names::known_to(&directory, &log);

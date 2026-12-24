@@ -141,7 +141,10 @@ impl Settings {
         let mut every: HashMap<String, Duration> = times(self.every);
         let telegram = every.get(TELEGRAMS[0]).copied().unwrap_or(Duration::from_secs(5));
         every.extend(TELEGRAMS.map(|round| (round.to_owned(), telegram)));
-        let (waits, others) = (times(self.waits), tilee_net::Parts::default());
+        // What is counted for a minute before it is told, a test reads at once.
+        let mut waits = HashMap::from([("events".to_owned(), Duration::ZERO)]);
+        waits.extend(times(self.waits));
+        let others = tilee_net::Parts::default();
         let patience = waits.get("patience").copied().unwrap_or(others.patience);
         Parts {
             tuning: Tuning::trial(every, waits, self.most),
