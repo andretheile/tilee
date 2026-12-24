@@ -1319,6 +1319,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-sqlite",
  "tokio",
 ]
 
