@@ -18,6 +18,7 @@ use tilee_rules::Language;
 use tilee_rules::board::Board as Layout;
 use tilee_scripts::Scripts;
 use tilee_sharing::Sharing;
+use tilee_tiles::Tiles;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
@@ -53,16 +54,26 @@ impl Areas {
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let chat = Chat::new(kit, &workspaces, &boards, &channels);
+        let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
-        let areas =
-            [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), chat.routes(), day.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
+        let areas = [
+            channels.routes(),
+            workspaces.routes(),
+            boards.routes(),
+            workbench.routes(),
+            chat.routes(),
+            tiles.routes(),
+            day.routes(),
+            sharing.routes(),
+            tilee_entry::routes(kit, env, &post)?,
+        ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
-        // The names of sites come with the area of the tiles.
+        // The names of sites come with the next part of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(|_| false), board: &board };
         let apps = tilee_apps::routes(env, on)?;
-        Ok(Self { routes: board.and(apps), tiles: Router::new(), boards, workspaces })
+        Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), boards, workspaces })
     }
 }
 
