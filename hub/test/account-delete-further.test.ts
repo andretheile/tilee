@@ -262,11 +262,11 @@ describe('making and deleting page accounts in a loop', () => {
     let ticks = 0;
     const ticker = setInterval(() => ticks++, 5);
     const started = performance.now();
-    const done = await fresh.forgetWriter('quentin', ['user4', 'user6'], true);
+    const done = await fresh.forgetWriter({ id: 'quentin', handle: 'quentin' }, ['user4', 'user6'], true);
     const ms = performance.now() - started;
     clearInterval(ticker);
     delay.disable();
-    const nobody = await fresh.forgetWriter('nobodywrote', [], true);
+    const nobody = await fresh.forgetWriter({ id: 'nobodywrote', handle: 'nobodywrote' }, [], true);
     await fresh.close();
     console.log(
       `the writer's name out of 2,000 accounts' data files: ${done.changed} rows changed in ${ms.toFixed(0)} ms in all; the loop's longest delay ${(delay.max / 1e6).toFixed(1)} ms, ${ticks} timer ticks ran meanwhile`,

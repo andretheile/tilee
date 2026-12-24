@@ -208,8 +208,6 @@ export interface HubOptions {
   publishBodyMs?: { widget: number; data: number; site: number };
   /** How long the hub waits for the answer to a widget's query (tests shorten it). */
   queryWaitMs?: number;
-  /** How much a user's kept answers of queries may take (tests make it smaller). */
-  answersBudgetBytes?: number;
   /** The limits of the jobs that make workspaces (tests shorten them). */
   provisionTimes?: Partial<ProvisionTimes>;
   /** How often the hub looks for jobs the admin CLI queued; 0 starts no timer (tests call sync()). */
@@ -657,8 +655,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       },
       // A routine due while its workspace sleeps runs as always, after the wake.
       sleeping: (user) => parts.sleep.wakeIfAsleep(user, 'routine'),
-      // The day's order goes with the arranging routine's mark; the publish after it tells the page.
-      arrangeEnded: (user) => unasked('arranged.drop', parts.arranged.drop(user)),
+      // The day's order goes with the arranging routine's mark, and then the page hears of it.
+      arrangeEnded: (user) => unasked('arranged.drop', parts.arranged.drop(user).then((dropped) => dropped && bus.publish(user, { event: 'board', data: {} }))),
       now: options.now,
       tickMs: options.routineTickMs,
       log: options.log ?? ((line) => console.error(line)),
@@ -1056,7 +1054,7 @@ interface ViteLike {
 export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   // Events are handed on in slices; all at once with the work inline (tests).
   const bus = new EventBus({ slices: !options.workersInline });
-  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now, log: options.log });
+  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now: options.now });
   // The numbers for Prometheus, counted as things happen (the workers' times, the listeners' answers).
   let metricsRef: HubMetrics | null = null;
   // Started with the hub (start), or as a task needs one before; ended with it.

@@ -1,4 +1,4 @@
-// What a tile's data was before its last changes, and putting it back (earlier-data.ts keeps it).
+// What a tile's data was before its last changes, and putting it back (store.ts keeps it).
 //
 //   GET    /api/widgets/:widget/contents               the earlier contents: when, who, what changed
 //   POST   /api/widgets/:widget/contents/:id/restore   puts one back: { base, otherVersion? }
@@ -29,7 +29,7 @@ import { z } from 'zod';
 import { authEnded, writerOfRequest, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { dataVersionOf, editorsWrite, notShared, ownerFull, rightNow, writeValue, type DataWrite } from './data-write.ts';
-import type { EarlierRecord } from './earlier-data.ts';
+import type { EarlierRecord } from './store.ts';
 import { apiError, bodyMax, readBody } from './http.ts';
 import { writerOf } from './people.ts';
 import { sharedWidget } from './shares.ts';

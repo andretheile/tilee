@@ -3,7 +3,7 @@
 // day that ends at midnight in the account's time zone, who gets `arranged` with the board, and what
 // drops today's order. And the order the page shows (dayOrder).
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARRANGE_PARAGRAPH, routinePrompt } from '../src/chat.ts';
 import { ARRANGE_WRITES_PER_DAY, dayOrder, dayPlaces, stackedPlaces, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
@@ -237,25 +237,31 @@ describe('today\'s order goes', () => {
   });
 
   it('when its routine loses the mark, is switched off or is removed', async () => {
+    // The page is told to read the board again once the order is gone.
+    const page = await world.shell('alice');
+    const gone = async () => {
+      await vi.waitFor(async () => expect((await board()).arranged).toBeUndefined());
+      expect(page.events.at(-1)).toMatchObject({ event: 'board' });
+    };
     const first = await arranged();
     await world.api('PATCH', `/api/routines/${first.routine.id}`, { as: 'alice', body: { arranges: false } });
-    expect((await board()).arranged).toBeUndefined();
+    await gone();
     await end(first.run.run);
 
     const second = await arranged();
     await world.api('PATCH', `/api/routines/${second.routine.id}`, { as: 'alice', body: { enabled: false } });
-    expect((await board()).arranged).toBeUndefined();
+    await gone();
     await end(second.run.run);
 
     const third = await arranged();
     // Another routine marked: the mark leaves this one, and its order goes.
     await create({ ...morning, title: 'Other', arranges: true });
-    expect((await board()).arranged).toBeUndefined();
+    await gone();
     await end(third.run.run);
 
     const fourth = await arranged();
     expect((await world.api('DELETE', `/api/routines/${fourth.routine.id}`, { as: 'alice' })).status).toBe(200);
-    expect((await board()).arranged).toBeUndefined();
+    await gone();
     // A routine that is not marked any more sends nothing.
     expect((await send(fourth.run, ['todo'])).body).toMatchObject({ error: { code: 'not_arranging' } });
   });

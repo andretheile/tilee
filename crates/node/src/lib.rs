@@ -13,6 +13,7 @@
 mod history;
 mod search;
 mod sites;
+mod tiles;
 mod views;
 mod work;
 mod zip;

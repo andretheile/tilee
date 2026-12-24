@@ -85,8 +85,9 @@ These are not part of this repository. Each comes under its own licence:
 - **The Rust crates** listed in `Cargo.lock`, compiled into the programs and the hub's addon under
   `crates/`. Each one names its licence in its own `Cargo.toml`: MIT, Apache 2.0, ISC, Zlib,
   BSD-3-Clause, Unicode-3.0 or IJG. `cargo tree --edges normal --format '{p} {l}'` lists them. Compiled in
-  with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc., BSD-3-Clause). This
-  software is based in part on the work of the Independent JPEG Group (`jpeg-encoder`).
+  with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc., BSD-3-Clause) and of
+  SQLite (`libsqlite3-sys`), which is in the public domain. This software is based in part on the work of
+  the Independent JPEG Group (`jpeg-encoder`).
 - **The Python packages** of the embedding service (`embed/requirements.txt`).
 - **The embedding model's files**, downloaded while `docker/embed.Dockerfile` is built:
   - Google's EmbeddingGemma 2 (Apache License 2.0)

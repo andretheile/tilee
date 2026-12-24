@@ -25,7 +25,7 @@ pub struct ArchiveFile {
 impl Archive {
     #[napi(constructor)]
     pub fn new(day: String) -> Result<Self> {
-        let archive = tilee_zip::Archive::new(&day).map_err(|error| failed(&error.into()))?;
+        let archive = tilee_zip::Archive::new(&day).map_err(|error| failed(&error))?;
         Ok(Self(Arc::new(Mutex::new(Some(archive)))))
     }
 

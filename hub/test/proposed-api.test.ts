@@ -411,7 +411,7 @@ describe('for a tile somebody else shares', () => {
     await share('edit');
     await put({ as: 'alice' }, items('Milk'));
     await proposed(items('Milk', 'Eggs'), 'bob');
-    await world.hub.context.store.forgetWriter('alice', [], true);
+    await world.hub.context.store.forgetWriter({ id: 'alice', handle: 'alice' }, [], true);
     expect(await list('bob')).toEqual([]);
   });
 });
