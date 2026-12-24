@@ -1,0 +1,31 @@
+# The server from outside
+
+The tests in this folder ask a whole server over HTTP, as the page, a runner, a stranger with a link and an operator meet it. They know nothing of its inside, so that the same file judges two servers: the hub in TypeScript (`hub/`) and the one in Rust that takes its place ([docs/rust.md](../../docs/rust.md)).
+
+```sh
+pnpm api:test                          # the hub in TypeScript; builds what it needs first
+pnpm api:test chat                     # one folder of them, or one file
+TILEE_TRIAL=new pnpm api:test chat     # the hub in Rust: target/release/tilee-trial
+```
+
+`support/world.ts` is what a test has of a server: people with sessions and workspace tokens, requests, event streams, the admin CLI, the log. `createWorld({ env })` starts one with the settings that an operator writes into `.env`, and `closeWorlds` ends those of a test.
+
+Around it stand those a server has to do with, each in a file of its own: people with a mail address and a browser that keeps its cookies (`mail-world.ts`), a chat in Telegram (`telegram-world.ts`), the machine on which workspaces sleep and wake (`machine.ts`). What takes several steps to set up belongs there, not into the tests.
+
+## What a test may use
+
+1. **What anybody outside can use**: the routes, the event streams, the admin CLI, and stand-ins in this process for what the server talks to (a mail relay, Telegram, a gallery, a provider of identities).
+2. **The trial** (`support/trial.ts`): the program that has the servers of a test file. It is the server itself with a clock that can be set, rounds that are made when they are asked for, shorter waits, smaller limits and a network of stand-ins. Everything it can do is declared in that file, for both servers. What a test could reach by a route does not belong there.
+3. **What is on the disk**, where a test is about it: `world.db` is the server's database, `world.file('alice')` what is kept of one account (`support/account-file.ts`), and `world.dataDir` the data folder. Their form is kept from version to version, so it is no inside. A test looks there for what is left of an account, or puts there what an earlier version left. What a route answers it asks the route.
+
+A test never imports from `hub/src` or from a crate. The types of answers come from `support/types.ts`, as the page has them.
+
+## Time
+
+A world starts at the real time and goes on, or stands at the time `at` names. `pass(ms)` and `setClock` move the clock of all servers of the test file; timers go by the real time. Work that a server does again and again waits for `round('routines')` and the like, unless `every` lets it go by itself.
+
+A request returns after everything the server said before it on its event streams has arrived, and after its log lines are in `world.log`. So a test can say right after a request what somebody was told, or that nobody was told anything. What a server does after its answer is waited for with `waitFor`, or with `settled()`.
+
+## The log
+
+`world.logged('mail.refused')` gives the lines of one event. A line's event name and the values in it are the same in both servers; how the values are written is not, so a test looks for the value (`@alice`, a code, a number) and not for the whole line.

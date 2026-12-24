@@ -15,6 +15,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/views` | The files of every board on the hub's disk: an account's two views, each replaced whole and read back checked, and one copy of what boards have in common |
 | `crates/sites` | The files of the sites that workspaces publish, each site replaced whole |
+| `crates/gallery` | What tiles are made from and handed on by: the document that shows a tile, with the SDK in it, and the gallery's starters and ideas |
 | `crates/history` | The last states of a board that lives on the hub |
 | `crates/disk` | What the three before it keep files with: nothing is reached through a link, and a folder is the old one or the new one, never half of each |
 | `crates/net` | How Tilee reaches others: requests, for an address that a stranger chose only to public ones |
@@ -27,6 +28,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/servers` | What this server is to other ones: its key, the servers it knows, signed messages and the tiles shared between them ([Between servers](between-servers.md)) |
 | `crates/sqlite` | Opening the one database file of a part (`crates/events`, `crates/servers`) and bringing it up to date |
 | `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`), the chat (`ChatStore`, `hub/src/chat-store.ts`) and its small things, such as its routines (`AccountRecords`, `hub/src/account-records.ts`) |
+| `crates/workspace` | What a workspace's container is made of: one program, `tilee-workspace`, called by many names, each of which does one thing as one of the workspace's users. It takes the place of `runner/exec` once all of it is there |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
 

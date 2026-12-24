@@ -4,6 +4,19 @@ use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
+/// The deletion of an account began: from now on it is for everybody as if it were not there. Whoever does something for
+/// it ends that. It is here because every area hears it.
+#[derive(Clone, Debug)]
+pub struct Deleting {
+    pub account: Arc<str>,
+}
+
+/// An account is deleted, with all that was stored of it. Whoever still has something of it in memory forgets that.
+#[derive(Clone, Debug)]
+pub struct Deleted {
+    pub account: Arc<str>,
+}
+
 type Hears = Arc<dyn Fn(&(dyn Any + Send + Sync)) + Send + Sync>;
 
 /// Each piece of news is a type of the area that tells it, such as `NewPassword { account }`. Whoever has to do something
