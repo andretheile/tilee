@@ -35,29 +35,29 @@ import { shown } from './project-settings.ts';
 
 export const COMMANDS_MAX = 24;
 export const COMMAND_NAME = /^[a-z][a-z0-9-]{0,31}$/;
-export const COMMAND_ARGV_MAX = 6;
+const COMMAND_ARGV_MAX = 6;
 /** The first token: a console script's name, as the helper takes one. */
-export const COMMAND_SCRIPT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const COMMAND_SCRIPT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** Every other fixed token: a word or an option, never a placeholder or a path. */
-export const COMMAND_TOKEN = /^(--)?[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
-export const COMMAND_SUMMARY_MAX = 120;
-export const COMMAND_TABLES_MAX = 16;
-export const COMMAND_TABLE = /^[a-z_][a-z0-9_]{0,62}$/;
-export const COMMAND_TIMEOUT_MIN_S = 1;
-export const COMMAND_TIMEOUT_MAX_S = 60;
-export const COMMAND_TIMEOUT_DEFAULT_S = 30;
-export const EXIT_CODES_MAX = 16;
-export const EXIT_CODE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+const COMMAND_TOKEN = /^(--)?[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+const COMMAND_SUMMARY_MAX = 120;
+const COMMAND_TABLES_MAX = 16;
+const COMMAND_TABLE = /^[a-z_][a-z0-9_]{0,62}$/;
+const COMMAND_TIMEOUT_MIN_S = 1;
+const COMMAND_TIMEOUT_MAX_S = 60;
+const COMMAND_TIMEOUT_DEFAULT_S = 30;
+const EXIT_CODES_MAX = 16;
+const EXIT_CODE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 /** The offer as JSON, at most: what the hub keeps of it. */
 export const COMMANDS_OFFERED_MAX_BYTES = 32 * 1024;
 /** The main package's console scripts the runner reports with the offer, at most (as the helper reads them). */
-export const COMMAND_SCRIPTS_MAX = 20;
+const COMMAND_SCRIPTS_MAX = 20;
 /** A first token that is an interpreter, a shell or a program of the image's or the environment's. */
 const INTERPRETER = /^(python|pip|pipx|uv|uvx|ipython|jupyter|node|nodejs|npm|npx|yarn|pnpm|corepack|deno|bun|perl|ruby|irb|php|lua|luajit|tclsh|wish|r|rscript|julia|osascript|awk|gawk|mawk|sed|xargs|busybox|git|board|sh|bash|dash|zsh|ksh|csh|tcsh|fish|env|sudo|su|exec|eval|activate|deactivate)([0-9._-].*)?$/i;
 /** A fixed token that names running what it is handed. */
 const RUNS_TEXT = /^(--)?(sql|psql|eval|exec|execute|shell|repl|console|run-sql|run-script|python|sh|bash)$/i;
 
-export interface OfferedCommand {
+interface OfferedCommand {
   name: string;
   argv: string[];
   summary: string;
@@ -88,7 +88,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const ENTRY_KEYS = ['name', 'argv', 'summary', 'writes', 'tables', 'timeout_s'];
 
 /** A command's words before its first option or placeholder: what is compared with a list's entries. */
-export function leadingWords(argv: readonly unknown[]): string[] {
+function leadingWords(argv: readonly unknown[]): string[] {
   const out: string[] = [];
   for (const t of argv) {
     if (typeof t !== 'string' || t.startsWith('-') || t.includes('{')) break;
@@ -108,7 +108,7 @@ export function readScripts(raw: unknown): { scripts: string[] } | { problem: st
 }
 
 /** `[commands.exit_codes]`, checked: name to code. */
-export function readExitCodes(raw: unknown): { exitCodes: Record<string, number> } | { problem: string } {
+function readExitCodes(raw: unknown): { exitCodes: Record<string, number> } | { problem: string } {
   if (raw === undefined || raw === null) return { exitCodes: {} };
   if (!isObject(raw)) return { problem: '[commands.exit_codes] must be a table, name = code' };
   const keys = Object.keys(raw);

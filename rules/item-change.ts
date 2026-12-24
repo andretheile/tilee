@@ -33,14 +33,14 @@ export interface ItemChange {
 }
 
 /** The day of whoever makes the change (YYYY-MM-DD), their name, and the tile's own id of them. */
-export const ITEM_WORDS = ['$today', '$name', '$person'] as const;
-export type ItemWord = (typeof ITEM_WORDS)[number];
+const ITEM_WORDS = ['$today', '$name', '$person'] as const;
+type ItemWord = (typeof ITEM_WORDS)[number];
 export type ItemWords = Partial<Record<ItemWord, string>>;
 
 /** At most this many values in one change. */
-export const ITEM_VALUES_MAX = 5;
+const ITEM_VALUES_MAX = 5;
 /** A text value's length at most, in characters. */
-export const ITEM_TEXT_MAX = 200;
+const ITEM_TEXT_MAX = 200;
 const ID_MAX = 100;
 
 /** A key: letters of any script, digits, `_` and `-`, at most 40 characters, a letter or `_` first. */

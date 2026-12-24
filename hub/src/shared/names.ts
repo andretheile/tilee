@@ -16,7 +16,7 @@ const AT = /[@＠﹫]/u;
 const BRACKET = /[\p{Ps}\p{Pe}<>＜＞﹤﹥‹›«»]/u;
 const SPACES = /\p{Zs}+/gu;
 
-export type NameCheck = { ok: true; name: string } | { ok: false; message: string };
+type NameCheck = { ok: true; name: string } | { ok: false; message: string };
 
 /** The name as it is stored: NFC, one space for each run of spaces, nothing around it. */
 function tidy(raw: string): string {
@@ -55,7 +55,7 @@ export function checkInvitationNote(raw: string | null | undefined): NoteCheck {
 /** A passkey's name has at most this many characters. */
 export const PASSKEY_NAME_MAX = 40;
 
-export type PasskeyNameCheck = { ok: true; name: string } | { ok: false; message: string };
+type PasskeyNameCheck = { ok: true; name: string } | { ok: false; message: string };
 
 /**
  * A passkey's name as the person typed it: NFC, one space for each run

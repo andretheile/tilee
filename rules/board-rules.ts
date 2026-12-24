@@ -50,9 +50,9 @@ const isInt = (v: unknown): v is number => Number.isInteger(v);
 /** A text's size in UTF-8 bytes, as Node's Buffer.byteLength counts it (a lone surrogate as the 3 bytes of U+FFFD). */
 const utf8Bytes = (text: string): number => new TextEncoder().encode(text).byteLength;
 /** An entry's place in its column on a phone, as it is kept: a whole number from 0 to PHONE_MAX, or none. */
-export const phoneField = (v: unknown): { phone?: number } => (isInt(v) && v >= 0 && v <= PHONE_MAX ? { phone: v } : {});
+const phoneField = (v: unknown): { phone?: number } => (isInt(v) && v >= 0 && v <= PHONE_MAX ? { phone: v } : {});
 /** A tile's collapse, as it is kept: true (the user collapsed it) or false (the user opened it), or none (by itself). */
-export const collapsedField = (v: unknown): { collapsed?: boolean } => (typeof v === 'boolean' ? { collapsed: v } : {});
+const collapsedField = (v: unknown): { collapsed?: boolean } => (typeof v === 'boolean' ? { collapsed: v } : {});
 
 /** An own property, also for a key such as "__proto__" that JSON.parse can produce. */
 function setOwn(target: Json, key: string, value: unknown): void {
@@ -472,7 +472,7 @@ export const TAKE_MAX_TRIES = 50;
  * hub, the record of the person who offered it; in the workspace, the runner's own record), never the
  * files. Only a project of packages may; without this, no project does.
  */
-export type ProjectVouch = (name: string) => boolean;
+type ProjectVouch = (name: string) => boolean;
 
 /** The script a command names (`./refresh.mjs --x`), when it is one of `kind`. */
 function namedScript(command: unknown, kind: 'refresh' | 'connect' | 'job'): string | null {

@@ -347,7 +347,7 @@ const HIDDEN_IN_PATH = /[\u0000-\u001f\u007f\ud800-\udfff]/u;
 
 /** The file beside the pages that holds what an assistant suggests about them. */
 export const MARKS_FILE = '.check.json';
-export const MARK_REASONS = ['clash', 'over', 'same'] as const;
+const MARK_REASONS = ['clash', 'over', 'same'] as const;
 
 /** A fact as it was when it was marked, or a page by its file's name; `sha` of a page that is over: it is another one once something was added. */
 export type NoteRef = { fact: string; sha: string } | { page: string; sha: string | null };

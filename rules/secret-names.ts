@@ -20,7 +20,7 @@ export const MAX_SECRETS = 50;
 export const SECRET_VALUE_MAX_BYTES = 8 * 1024;
 
 /** Why a name is no secret's: it does not have the form of one, it starts with a reserved prefix, or it is reserved itself. */
-export type SecretNameFault = { why: 'form' } | { why: 'prefix'; prefix: string } | { why: 'reserved' };
+type SecretNameFault = { why: 'form' } | { why: 'prefix'; prefix: string } | { why: 'reserved' };
 
 /** What keeps `name` from being a secret's name, or null when it can be one. */
 export function secretNameFault(name: unknown): SecretNameFault | null {

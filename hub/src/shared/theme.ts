@@ -121,7 +121,7 @@ interface Palette {
   shadow: string;
 }
 
-export interface StylePreset {
+interface StylePreset {
   light: Palette;
   dark: Palette;
   accent: string;

@@ -12,7 +12,7 @@ import { cleanEventNote, type RefreshFailing } from './types.ts';
  * and its source has a newer version. `script`: everything else, an address that is gone and an answer
  * the script stumbles over among it.
  */
-export type RefreshCause = 'key' | 'service' | 'update' | 'script';
+type RefreshCause = 'key' | 'service' | 'update' | 'script';
 
 /** A status an HTTP service answered with, where the words before it say that it is one: "answered 503", "statusCode: 401", "HTTP/1.1 429". */
 const HTTP_STATUS = /(?:\bHTTP\/\d(?:\.\d)?\s+|(?:status|code|http|error|answered|responded|returned|failed|got)[^\d\n]{0,24})([45]\d\d)(?!\d|\.\d|:\d)/i;

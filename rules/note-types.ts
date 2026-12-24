@@ -119,7 +119,7 @@ export interface NoteLeft {
  * and `same`), and one that somebody else wrote and the person has not confirmed.
  */
 export const CHECK_REASONS = ['clash', 'over', 'same', 'other'] as const;
-export type CheckReason = (typeof CHECK_REASONS)[number];
+type CheckReason = (typeof CHECK_REASONS)[number];
 
 /** A fact, or a page as a whole, that a question is about. */
 export interface CheckedNote {
