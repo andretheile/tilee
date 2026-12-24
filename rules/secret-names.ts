@@ -5,7 +5,7 @@
 // package @tilee/rules); each makes its own sentence of a fault, for its own reader.
 //
 // workspace-template/bin/board has the same names once more, because it can import nothing from here
-// (hub/test/shared-words.test.ts holds the two equal). A project's settings are variables too, and
+// (runner/test/shared-words.test.ts holds the two equal). A project's settings are variables too, and
 // refuse these names and more (project-settings.ts).
 
 /** A secret's name: 2 to 64 capital letters, digits and underscores, starting with a letter. */

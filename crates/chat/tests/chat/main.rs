@@ -1,11 +1,17 @@
 //! The chat as a person's pages, their workspace and the agents in it see it.
 
 mod agents;
+mod archived;
 mod asked;
+mod checks;
+mod files;
+mod happened;
 mod hub;
+mod playbooks;
 mod runs;
 mod settings;
 mod signing;
 mod tile_chats;
+mod tiles;
 mod told;
 mod waiting;

@@ -1,5 +1,6 @@
 //! What a page asks of the chat.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -8,38 +9,40 @@ use axum::response::Json;
 use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Token, Who, secrets};
+use tilee_boards::{Data, Proposal, Proposer};
+use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_rules::agents::RunToken;
-use tilee_rules::text::{code_points, is_control_or_bidi, trim};
+use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
+use tilee_rules::text::{code_points, trim};
 use tilee_storage::{Json as Stored, State as Stands};
 
 use crate::Chat;
-use crate::coming::{Post, Received};
+use crate::coming::{Brought, Post, Received};
 use crate::conversation::{Conversation, NoConversation};
+use crate::files::Preview;
 use crate::going::Its;
-use crate::message::Suggestion;
+use crate::heard::Batch;
+use crate::message::{REQUEST, Suggestion, UNDER, no_next_step};
 use crate::run::{Status, Underway};
 
 /// How long a message may be, as a person counts.
 const TEXT: usize = 8000;
 /// How many messages a page gets.
 pub(crate) const SHOWN: i64 = 100;
-/// How many next steps stand under an answer, and how long each may be.
-const NEXT: usize = 3;
-const NEXT_TEXT: usize = 80;
-/// How long a suggestion for the builder may be.
-const SUGGESTION: usize = 2000;
 
 pub(crate) fn of(chat: &Chat) -> Routes {
     crate::agents::routes(chat)
         .and(crate::settings::routes(chat))
         .and(crate::tile_chats::routes(chat))
+        .and(crate::files::routes(chat))
+        .and(crate::playbooks::routes(chat))
         .at("/api/chat", Who::PERSON, get(read).with_state(chat.clone()))
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))
         .at("/api/chat/runs/{run}/cancel", Who::PERSON, post(cancel).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/events", Who::WORKSPACE, post(events).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/next", Who::WORKSPACE, post(next).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/propose", Who::WORKSPACE, post(propose).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/suggestion", Who::WORKSPACE, post(suggestion).with_state(chat.clone()))
         .takes(RunToken::PREFIX, {
             let chat = chat.clone();
@@ -47,16 +50,23 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         })
 }
 
+impl Chat {
+    /// The run that goes with the token that has this hash, be it one of a check.
+    fn with_token(&self, hash: &str) -> Option<Its> {
+        self.going.with_token(hash).or_else(|| self.checks.with_token(hash))
+    }
+}
+
 /// Whoever comes with the token of a run that goes acts for that.
 async fn signed_in(chat: Chat, Token { secret, .. }: Token) -> Answer<Caller> {
     chat.take_up().await?;
     let over = || Refusal::unknown("invalid_token", "the run token is not valid: its run has ended");
     let token = secrets::hash(&secret);
-    let Its { account, run: id, kind } = chat.going.with_token(&token).ok_or_else(over)?;
-    let (going, of) = (Arc::clone(&chat.going), Arc::clone(&account));
+    let Its { account, run: id, kind } = chat.with_token(&token).ok_or_else(over)?;
+    let (acts, of) = (chat.clone(), Arc::clone(&account));
     let caller = Caller::new(account, By::Run(tilee_kit::Run { id, kind }), move |everyone| {
         // Nothing acts for an account that is suspended.
-        Ok(going.with_token(&token).is_some() && everyone.state(&of)? == Stands::Served)
+        Ok(acts.with_token(&token).is_some() && everyone.state(&of)? == Stands::Served)
     });
     let asks = caller.clone();
     chat.kit.look_at_all(move |everyone| asks.still(everyone)).await?;
@@ -74,8 +84,8 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
         "" => Conversation::default(),
         _ => conversation.try_into().map_err(|no: NoConversation| Refusal::invalid("invalid_conversation", no.to_string()))?,
     };
-    let kit = chat.kit.clone();
-    let look = kit.look(&caller.account, move |own| {
+    let shows = chat.clone();
+    let look = shows.kit.look(&caller.account, move |own| {
         chat.is_there(own, &conversation)?;
         let underway = Underway::of(own)?;
         let mut state = json!(underway.shown(&conversation));
@@ -86,14 +96,24 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
             json!(run).as_object_mut().into_iter().zip(shown.as_object_mut()).for_each(|(run, so_far)| so_far.append(run));
             shown
         });
-        Ok(Json(state))
+        Ok(state)
     });
-    look.await
+    let mut state = look.await?;
+    if let Some(messages) = state["messages"].as_array_mut() {
+        shows.says_what_stands(&caller.account, messages).await?;
+    }
+    Ok(Json(state))
 }
 
 #[derive(Deserialize)]
 struct Written {
     text: String,
+    /// The ids of files that were uploaded for it.
+    #[serde(default)]
+    attachments: Vec<String>,
+    /// What the page made of those that are pictures, by their ids.
+    #[serde(default)]
+    previews: HashMap<String, Value>,
     #[serde(default)]
     conversation: Conversation,
     key: Option<Key>,
@@ -114,17 +134,18 @@ impl TryFrom<String> for Key {
 }
 
 async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
-    let Written { text, conversation, key } = sent.json(512 * 1024).await?;
+    let Written { text, attachments, previews, conversation, key } = sent.json(512 * 1024).await?;
     let text = trim(&text).to_owned();
-    if text.is_empty() {
+    if text.is_empty() && attachments.is_empty() {
         return Err(Refusal::invalid("empty_message", "write something first"));
     }
     if code_points(&text) > TEXT {
         return Err(Refusal::invalid("message_too_long", "a message may have at most 8,000 characters"));
     }
+    let files = brought(&chat, &caller.account, attachments, previews).await?;
     let key = key.map(|Key(key)| key);
     let sent_by = caller.person().filter(|person| **person != caller.account).map(|person| person.to_string());
-    let post = Post { conversation, text, key, sent_by, through: None };
+    let post = Post { conversation, text, files, key, sent_by, through: None };
     let receives = || {
         let (asks, person, takes, post) = (caller.clone(), person_of(&caller), chat.clone(), post.clone());
         chat.kit.change_if(
@@ -143,6 +164,26 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
     };
     // What the hub answered itself has no run.
     Ok((if answer["run"].is_null() { StatusCode::OK } else { StatusCode::ACCEPTED }, Json(answer)))
+}
+
+/// The files with these ids, each with its preview.
+async fn brought(chat: &Chat, account: &str, ids: Vec<String>, mut previews: HashMap<String, Value>) -> Answer<Brought> {
+    if ids.len() > ATTACHED_PER_MESSAGE {
+        return Err(Refusal::invalid("too_many_attachments", format!("a message may carry at most {ATTACHED_PER_MESSAGE} files")));
+    }
+    if ids.iter().enumerate().any(|(at, id)| ids[..at].contains(id)) {
+        return Err(Refusal::invalid("invalid_body", "a file is attached to a message once"));
+    }
+    let refused = if ids.is_empty() { None } else { chat.files.refusal(account).await? };
+    let with_preview = |id: String| {
+        let preview = previews.remove(&id).map(Preview::try_from).transpose()?;
+        Ok((id, preview))
+    };
+    let files = ids.into_iter().map(with_preview).collect::<Answer<_>>()?;
+    if !previews.is_empty() {
+        return Err(Refusal::invalid("invalid_preview", "a preview is for a file of this message"));
+    }
+    Ok(Brought { files, refused })
 }
 
 #[derive(Default, Deserialize)]
@@ -192,9 +233,20 @@ pub(crate) fn gone(own: &Account<'_>, run: &str) -> Answer<Refusal> {
 
 async fn events(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     chat.take_up().await?;
-    let said = sent.bytes(2 * 1024 * 1024).await?;
-    let kit = chat.kit.clone();
-    kit.change_as(&caller, move |own| chat.hear(own, &run, &said)).await?;
+    let mut said: Batch = sent.json(2 * 1024 * 1024).await?;
+    let (kit, account, asks) = (chat.kit.clone(), Arc::clone(&caller.account), Arc::clone(&chat.asks));
+    let hears = kit.change_if(
+        &account,
+        move |everyone| {
+            caller.still(everyone)?;
+            if let Some(end) = said.end() {
+                end.leaves_offered(|tile| asks.offered.get().map_or(Ok(false), |is_offered| is_offered(everyone, &caller.account, tile)))?;
+            }
+            Ok(said)
+        },
+        move |own, said| chat.hear(own, &run, said),
+    );
+    hears.await?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -207,22 +259,13 @@ struct Next {
 async fn next(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     is_its_own(&caller, &run, "suggestions come from a run, with its run token")?;
     let Next { texts } = sent.json(4 * 1024).await?;
-    if !(1..=NEXT).contains(&texts.len()) {
-        return Err(Refusal::invalid("invalid_body", format!("texts: 1 to {NEXT} suggestions")));
+    if !(1..=UNDER).contains(&texts.len()) {
+        return Err(Refusal::invalid("invalid_body", format!("texts: 1 to {UNDER} suggestions")));
     }
-    let no = |why: String| Err(Refusal::invalid("invalid_suggestion", why));
     for (at, text) in texts.iter().enumerate() {
-        if trim(text) != text || text.is_empty() {
-            return no("a suggestion is one line of text, without spaces around it".into());
-        }
-        if code_points(text) > NEXT_TEXT {
-            return no(format!("a suggestion has at most {NEXT_TEXT} characters"));
-        }
-        if text.contains(is_control_or_bidi) {
-            return no("a suggestion may not hold a line break, a control character or one that changes the direction of text".into());
-        }
-        if texts[..at].contains(text) {
-            return no("each suggestion once".into());
+        let twice = || texts[..at].contains(text).then(|| "each suggestion once".into());
+        if let Some(why) = no_next_step(text).or_else(twice) {
+            return Err(Refusal::invalid("invalid_suggestion", why));
         }
     }
     let change = chat.kit.change_as(&caller, move |own| {
@@ -250,8 +293,8 @@ async fn suggestion(State(chat): State<Chat>, caller: Caller, Path(run): Path<St
     }
     let Suggestion { request } = sent.json(16 * 1024).await?;
     let request = trim(&request).to_owned();
-    if request.is_empty() || code_points(&request) > SUGGESTION {
-        return Err(Refusal::invalid("invalid_body", format!("request: 1 to {SUGGESTION} characters")));
+    if request.is_empty() || code_points(&request) > REQUEST {
+        return Err(Refusal::invalid("invalid_body", format!("request: 1 to {REQUEST} characters")));
     }
     let change = chat.kit.change_as(&caller, move |own| {
         let Some((mut kept, _)) = Underway::of(own)?.take_going(&run) else { return Err(gone(own, &run)?) };
@@ -260,6 +303,32 @@ async fn suggestion(State(chat): State<Chat>, caller: Caller, Path(run): Path<St
         Ok(Json(json!({ "ok": true })))
     });
     change.await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proposes {
+    widget: String,
+    /// The version of the tile's contents that the new ones were made from; `null` for a tile without any.
+    #[serde(deserialize_with = "Option::deserialize")]
+    base: Option<Time>,
+    from: String,
+    data: Value,
+}
+
+/// New contents for a tile, for the person to take over.
+async fn propose(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+    is_its_own(&caller, &run, "contents are proposed by the run of an assistant, with its run token")?;
+    let of = run.clone();
+    let found = chat.kit.look(&caller.account, move |own| Ok(Underway::of(own)?.take_going(&of))).await?;
+    let (kept, message) = found.ok_or_else(|| Refusal::missing("unknown_run", "there is no such run"))?;
+    chat.boards.count(&caller)?;
+    let Proposes { widget, base, from, data } = sent.json(Data::MOST + 16 * 1024).await?;
+    let tile = widget.as_str().try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
+    let by = Proposer { run: run.into(), routine: kept.run.routine.map(|routine| routine.id.into()), conversation: kept.run.conversation.to_string() };
+    let made = chat.boards.propose(&caller, by, Proposal { tile, base, from, data: Data::of(data)?, read: None }).await?;
+    let channel = message.and_then(|message| message.channel);
+    Ok((StatusCode::CREATED, Json(json!({ "id": made.id, "changes": made.changes, "replaced": made.replaced, "channel": channel }))))
 }
 
 /// A run says something of itself alone, and nobody else does.

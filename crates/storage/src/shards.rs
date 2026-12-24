@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use rusqlite::ErrorCode;
+use rustix::process::{Resource, getrlimit};
 use tilee_clock::Time;
 
 use crate::error::{Error, Result};
@@ -22,7 +23,7 @@ impl Shards {
         let shard = || Shard {
             users: users.to_owned(),
             options: options.clone(),
-            most: (options.budgets.open_files / threads).max(1),
+            most: (most_open(options.budgets.open_files) / threads).max(1),
             open: HashMap::new(),
             uses: 0,
             empty: None,
@@ -87,6 +88,13 @@ impl Shards {
     pub fn ended(&self) {
         self.0.iter().for_each(Worker::ended);
     }
+}
+
+/// How many files may be open, of so many that are wanted: they leave three quarters of what the program may open to the
+/// connections. Each takes three: SQLite's file, its log, and the index of that.
+fn most_open(wanted: usize) -> usize {
+    let allowed = getrlimit(Resource::Nofile).current.map_or(usize::MAX, |allowed| allowed.try_into().unwrap_or(usize::MAX));
+    wanted.min(allowed / 4 / 3)
 }
 
 /// What one of the threads has.

@@ -200,114 +200,95 @@ fn names(day: Date) -> ([&'static str; 2], [&'static str; 4]) {
     (weekday, month)
 }
 
-/// The page says the same: both hold themselves to `hub/test/ask-words.test.ts`, from which these are.
+/// The page says the same: both hold themselves to `docs/test-vectors/ask-words.json`.
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde::Deserialize;
     use tilee_rules::clock::moment as instant;
     use tilee_rules::item_change::{ItemChange, Word};
 
     use super::super::shown::tests::{ask, carried, ended};
     use super::*;
 
-    #[test]
-    fn it_says_what_came_of_a_question() {
-        let (yes, no, open) = (Some(0), Some(1), None);
-        let words = &["Yes", "No"];
-        let with_gone = |gone, given: &[_]| Ask { gone: Some(gone), ..ended(Ending::Short, 1, words, given) };
-        for (question, en, de) in [
-            (ended(Ending::Settled, 1, words, &[yes, open, no]), "Theo said yes: Who can drive?", "Theo hat Ja gesagt: Who can drive?"),
-            (ended(Ending::Settled, 1, &["I can", "Not me"], &[yes, open]), "Theo said “I can”: Who can drive?", "Theo hat „I can“ gesagt: Who can drive?"),
-            (ended(Ending::Time, 1, words, &[no, no, open]), "Nobody yet: 2 said no, 1 has not answered.", "Noch niemand: 2 haben Nein gesagt, 1 hat nicht geantwortet."),
-            (with_gone(1, &[no]), "Nobody yet: 1 said no, 1 cannot be asked.", "Noch niemand: 1 hat Nein gesagt, 1 kann nicht gefragt werden."),
-            (with_gone(2, &[]), "Nobody yet: 2 cannot be asked.", "Noch niemand: 2 können nicht gefragt werden."),
-            (
-                ended(Ending::Time, 2, words, &[yes, no, open]),
-                "1 of 2 so far: 1 said yes, 1 said no, 1 has not answered.",
-                "1 von 2 bisher: 1 hat Ja gesagt, 1 hat Nein gesagt, 1 hat nicht geantwortet.",
-            ),
-            (
-                ended(Ending::Settled, 2, words, &[yes, yes, no, open, open]),
-                "Enough: 2 said yes, 1 said no, 2 have not answered.",
-                "Genug: 2 haben Ja gesagt, 1 hat Nein gesagt, 2 haben nicht geantwortet.",
-            ),
-            (
-                ended(Ending::Settled, EVERYBODY, &["Yes", "No", "Later"], &[yes, no, Some(2)]),
-                "Everyone has answered: 1 said yes, 1 said no, 1 said “Later”.",
-                "Alle haben geantwortet: 1 hat Ja gesagt, 1 hat Nein gesagt, 1 hat „Later“ gesagt.",
-            ),
-            (
-                ended(Ending::Time, EVERYBODY, words, &[yes, open, open]),
-                "Time is up: 1 said yes, 2 have not answered.",
-                "Die Zeit ist um: 1 hat Ja gesagt, 2 haben nicht geantwortet.",
-            ),
-        ] {
-            // Where nobody's name says it, the question stands behind it.
-            let whole = |said: &str, quoted: &str| if said.ends_with('?') { said.to_owned() } else { format!("{said} {quoted}") };
-            assert_eq!([outcome(&question, En), outcome(&question, De)], [whole(en, "“Who can drive?”"), whole(de, "„Who can drive?“")]);
+    #[derive(Deserialize)]
+    struct Cases {
+        outcomes: Vec<Said<Outcome>>,
+        settled: Vec<Said<Settled>>,
+        enters: Vec<Said<Enters>>,
+        sees: Vec<Said<Sees>>,
+    }
+
+    /// A case, and what is said of it in either language.
+    #[derive(Deserialize)]
+    struct Said<T> {
+        #[serde(flatten)]
+        of: T,
+        en: String,
+        de: String,
+    }
+
+    impl<T> Said<T> {
+        fn holds(&self, say: impl Fn(&T, Language) -> String) {
+            assert_eq!([En, De].map(|language| say(&self.of, language)), [self.en.as_str(), &self.de]);
         }
     }
 
+    #[derive(Deserialize)]
+    struct Outcome {
+        ending: Ending,
+        need: u32,
+        answers: Vec<String>,
+        given: Vec<Option<usize>>,
+        gone: usize,
+        entered: Option<Entered>,
+    }
+
+    #[derive(Deserialize)]
+    struct Settled {
+        need: u32,
+        yes: String,
+    }
+
+    #[derive(Deserialize)]
+    struct Enters {
+        item: String,
+        values: Vec<(String, Value)>,
+        yes: String,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Sees {
+        asker: String,
+        by_owner: bool,
+        #[serde(rename = "ref")]
+        address: String,
+    }
+
     #[test]
-    fn it_says_what_became_of_the_change() {
-        for (entered, en, de) in [
-            (Entered::Made, "Entered in the tile.", "In die Kachel eingetragen."),
-            (Entered::Changed, "Not entered: the place in the tile was changed meanwhile.", "Nicht eingetragen: Die Stelle in der Kachel wurde inzwischen geändert."),
-            (Entered::Gone, "Not entered: the place in the tile is gone.", "Nicht eingetragen: Die Stelle in der Kachel gibt es nicht mehr."),
-            (Entered::NoRight, "Not entered: you may no longer change the tile.", "Nicht eingetragen: Du darfst die Kachel nicht mehr ändern."),
-            (Entered::Unnamed, "Not entered: the tile does not have the name.", "Nicht eingetragen: Die Kachel hat den Namen nicht."),
-            (Entered::Failed, "Not entered: it could not be saved.", "Nicht eingetragen: Es konnte nicht gespeichert werden."),
-        ] {
-            let question = Ask { entered: Some(entered), ..ended(Ending::Settled, 1, &["Yes", "No"], &[Some(0)]) };
-            assert_eq!([outcome(&question, En), outcome(&question, De)], [format!("Theo said yes: Who can drive? {en}"), format!("Theo hat Ja gesagt: Who can drive? {de}")]);
+    fn it_says_what_the_page_says() {
+        let cases: Cases = serde_json::from_str(include_str!("../../../../docs/test-vectors/ask-words.json")).unwrap();
+        for case in cases.outcomes {
+            case.holds(|Outcome { ending, need, answers, given, gone, entered }, language| {
+                let answers: Vec<_> = answers.iter().map(String::as_str).collect();
+                outcome(&Ask { gone: Some(*gone), entered: *entered, ..ended(*ending, *need, &answers, given) }, language)
+            });
         }
-    }
-
-    #[test]
-    fn it_says_when_a_question_is_settled() {
-        let all = |yes, language| [1, 2, EVERYBODY].map(|need| settled_when(need, yes, language));
-        assert_eq!(all("Yes", En), ["One says yes", "2 say yes", "Everyone has answered"]);
-        assert_eq!(all("Ja", De), ["Jemand Ja sagt", "2 Ja sagen", "Alle geantwortet haben"]);
-        assert_eq!(all("I can", En), ["One says “I can”", "2 say “I can”", "Everyone has answered"]);
-        assert_eq!(all("I can", De), ["Jemand „I can“ sagt", "2 „I can“ sagen", "Alle geantwortet haben"]);
-    }
-
-    #[test]
-    fn it_says_what_a_yes_enters() {
-        let entered = |set: Value, item: &str, yes, language| {
-            let change = ItemChange::read(&json!({ "list": "days", "id": "thu", "set": set }), &[Word::Name, Word::Person, Word::Today]).unwrap();
-            enters(&carried(&change, item), yes, language)
-        };
-        let words = json!({ "who": "$name", "by": "$person", "on": "$today", "text": "With the van", "seats": 4 });
-        let values = json!({ "done": true, "open": false, "note": "", "gone": null });
-        assert_eq!(
-            [entered(words.clone(), "2027-01-07", "Yes", En), entered(values.clone(), "Friday", "Yes", En)],
-            [
-                "The first yes is entered: Thursday 7 January, who = their name, by = their name, on = the day of the yes, text = With the van, seats = 4.",
-                "The first yes is entered: Friday, done = yes, open = no, note = empty, gone = empty."
-            ]
-        );
-        assert_eq!(
-            [entered(words, "2027-01-07", "Ja", De), entered(values, "Friday", "Ja", De)],
-            [
-                "Das erste Ja wird eingetragen: Donnerstag, 7. Januar, who = der Name, by = der Name, on = der Tag des Ja, text = With the van, seats = 4.",
-                "Das erste Ja wird eingetragen: Friday, done = ja, open = nein, note = leer, gone = leer."
-            ]
-        );
-        assert_eq!(entered(json!({ "day": "2027-03-09" }), "", "I can", En), "The first “I can” is entered: day = Tuesday 9 March.");
-        assert_eq!(entered(json!({ "day": "2027-03-09" }), "", "I can", De), "Das erste „I can“ wird eingetragen: day = Dienstag, 9. März.");
-    }
-
-    #[test]
-    fn it_says_who_sees_an_answer() {
-        let by_theo = Ask { asker: "Theo".into(), by_owner: false, ..ask() };
-        let own = Ask { address: "rides".into(), ..by_theo.clone() };
-        for (question, en, de) in [
-            (ask(), "Anna sees your answer.", "Anna sieht deine Antwort."),
-            (by_theo, "Theo and Anna see your answer.", "Theo und Anna sehen deine Antwort."),
-            (own, "Theo sees your answer.", "Theo sieht deine Antwort."),
-        ] {
-            assert_eq!([En, De].map(|language| who_sees(&question, &question.asker, &question.owner, language)), [en, de]);
+        for case in cases.settled {
+            case.holds(|Settled { need, yes }, language| settled_when(*need, yes, language));
+        }
+        for case in cases.enters {
+            case.holds(|Enters { item, values, yes }, language| {
+                let set: serde_json::Map<_, _> = values.iter().cloned().collect();
+                let change = ItemChange::read(&serde_json::json!({ "list": "days", "id": "thu", "set": set }), &[Word::Name, Word::Person, Word::Today]).unwrap();
+                enters(&carried(&change, item), yes, language)
+            });
+        }
+        for case in cases.sees {
+            case.holds(|Sees { asker, by_owner, address }, language| {
+                let question = Ask { asker: asker.clone(), by_owner: *by_owner, address: address.clone(), ..ask() };
+                who_sees(&question, &question.asker, &question.owner, language)
+            });
         }
     }
 

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use tilee_kit::{Answer, Caller, Everyone};
+use tilee_rules::Language;
 use tilee_rules::addresses::{self, Server};
 use tilee_rules::board::TileRef;
 use tilee_rules::manifest::Reach;
@@ -85,6 +86,16 @@ impl Boards {
             self.seen(Visitor::User { id: account.to_string() }, &tile).await?.is_some_and(|seen| seen.access == Access::Edit)
         };
         Ok(may.then_some(tile))
+    }
+
+    /// What a tile is called that the account names as on its board; `None` when it does not see it.
+    pub async fn title(&self, account: &Arc<str>, name: &TileRef, language: Language) -> Answer<Option<String>> {
+        let Some(tile) = self.meant(account, name).await? else { return Ok(None) };
+        let title = |tile: &Tile| tile.manifest.title_in(language).to_owned();
+        if tile.owner == *account {
+            return Ok(self.board(account, View::Draft).await?.tiles.get(&tile.name).map(title));
+        }
+        Ok(self.seen(Visitor::User { id: account.to_string() }, &tile).await?.map(|seen| title(seen.tile())))
     }
 
     /// An address as it is read here: a server is named in it only when it is another one.

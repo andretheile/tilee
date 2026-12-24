@@ -14,8 +14,12 @@ boards/phone-order.test.ts
 boards/tile-collapse.test.ts
 boards/tile-documents.test.ts
 boards/widget-server.test.ts
+chat/archive.test.ts
 chat/chat.test.ts
+chat/copilot.test.ts
 chat/opencode.test.ts
+chat/playbooks.test.ts
+chat/uploads.test.ts
 day/first.test.ts
 day/now.test.ts
 day/routine-sleep.test.ts
@@ -42,6 +46,7 @@ workbench/queries.test.ts
 workbench/refresh.test.ts
 workbench/secrets-runs.test.ts
 workbench/secrets.test.ts
+workspaces/asked-for.test.ts
 workspaces/full-machine.test.ts
 workspaces/making.test.ts
 workspaces/sleep-operator.test.ts
