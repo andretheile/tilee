@@ -8,6 +8,8 @@ boards/phone-order.test.ts
 boards/tile-collapse.test.ts
 chat/chat.test.ts
 chat/opencode.test.ts
+chat/playbooks.test.ts
+chat/uploads.test.ts
 day/first.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts

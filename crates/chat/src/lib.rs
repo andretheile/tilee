@@ -1,8 +1,8 @@
 //! What people and routines have their agents do, and what comes of it: conversations, what was said in them, and runs.
 //!
 //! An account has one run of the assistant and one of the builder at a time; what is asked for meanwhile waits for its
-//! turn. All of it is among what the account keeps, so every function here is called within a look at the account or a
-//! change of it, and is a part of that:
+//! turn. All of it is among what the account keeps, so what is done here is a part of a look at the account or of a change
+//! of it. What is `async` begins one of its own.
 //!
 //! ```
 //! # use std::sync::Arc;
