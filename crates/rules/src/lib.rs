@@ -11,6 +11,7 @@ mod checked;
 pub mod clock;
 pub mod data_changes;
 pub mod email;
+mod fields;
 pub mod hash;
 pub mod internet;
 pub mod item_change;
