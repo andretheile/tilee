@@ -11,11 +11,11 @@ use std::time::Duration;
 use rustix::fs::Mode;
 use serde::{Deserialize, Serialize};
 
-use super::{Role, group, say, share};
+use super::{Role, say, share};
 use crate::agents::CLIS;
 use crate::exec::{DIR, Rules, Serve};
 use crate::folder::Folder;
-use crate::ids::Account;
+use crate::ids::{Account, group};
 use crate::refusal::{About as _, Refusal, Result};
 use crate::step::{self, Started, Step};
 use crate::wire::borrowed;
@@ -117,7 +117,7 @@ pub fn listen(user: &str, name: &str) -> Result<UnixListener> {
     let path = Path::new(DIR).join(user);
     let folder = Folder::open(&path).about(path.display())?;
     let entry = folder.entry()?;
-    if entry.uid() != 0 || Some(entry.gid()) != group(&format!("ask-{user}"))? {
+    if entry.uid() != 0 || entry.gid() != group(&format!("ask-{user}"))? {
         return Err(Refusal::new("EPERM", format!("{} must be a folder of root and the group ask-{user}; this image is not built right.", path.display())));
     }
     share(&folder, 0o2750)?;

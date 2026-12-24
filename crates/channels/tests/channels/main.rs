@@ -244,7 +244,7 @@ async fn what_waits_outlives_the_hub_and_nothing_goes_twice() {
     let (world, hub) = World::with_people().await;
     let phone = Device::new("phone");
     let id = hub.allows("anna", &phone).await;
-    hub.kit.work.end();
+    hub.kit.work.end().await;
     let said = json!({ "kind": "tell", "title": null, "widget": null, "body": "Hi", "navigate": "/", "conversation": "assistant" });
     hub.kit
         .change_all(move |everyone| {
