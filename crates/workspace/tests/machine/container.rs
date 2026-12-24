@@ -160,11 +160,12 @@ impl Container {
         ran.out
     }
 
-    /// The processes of a user but its service's and what ends them, by what they were started with.
+    /// The processes of a user but its service's and what ends them, by what they were started with. One that is
+    /// ending has let go of that already, and stands there by its program's name in brackets until it is gone.
     pub fn processes_of(&self, user: &str) -> Vec<String> {
         let listed = self.run("root", &["ps", "-o", "args=", "-u", user]).out;
         let of_the_service = [format!("tilee-workspace serve {user}"), format!("tilee-workspace keep {user}"), "tilee-workspace end-every-process".to_owned()];
-        let is_other = |line: &&str| !line.ends_with("<defunct>") && !of_the_service.iter().any(|step| step == line);
+        let is_other = |line: &&str| !line.ends_with("<defunct>") && !line.starts_with('[') && !of_the_service.iter().any(|step| step == line);
         listed.lines().map(str::trim).filter(is_other).map(str::to_owned).collect()
     }
 
