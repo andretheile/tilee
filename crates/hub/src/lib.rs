@@ -5,16 +5,18 @@
 mod archive;
 mod areas;
 mod for_apps;
+pub mod image;
 mod monitoring;
 mod not_there;
 mod page;
 mod process;
 mod scripts;
 
-use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use std::{fs, io};
 
+use tilee_boards::Boards;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Clock, Console, Kit, Log, Tuning};
 use tilee_net::Net;
@@ -54,6 +56,7 @@ pub enum NotStarted {
 /// A hub at work.
 pub struct Hub {
     kit: Arc<Kit>,
+    boards: Boards,
     serving: Serving,
     /// What the operator set for its ports.
     ports: Vec<(&'static str, String)>,
@@ -62,14 +65,14 @@ pub struct Hub {
 impl Hub {
     pub async fn start(env: &Env, parts: Parts) -> Result<Self, NotStarted> {
         let kit = Kit::open(env, parts.tuning, parts.clock, parts.log)?;
-        let net = Net::new(parts.net).map_err(|error| Wrong(error.to_string()))?;
+        let net = way_out(env, parts.net)?;
         let ports = Ports::read(env, &kit.settings)?;
         let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles, is_site, boards, workspaces } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, is_site, boards, sharing, workspaces } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
-        let serving = listening.serve(&kit, page.around(routes, &boards, &kit), tiles, is_site);
+        let serving = listening.serve(&kit, page.around(routes, &boards, &sharing, &kit), tiles, is_site);
         monitoring.begin(&kit, &serving, for_monitoring);
         let (env, clock) = (env.clone(), kit.clock.clone());
         // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.
@@ -82,13 +85,19 @@ impl Hub {
         };
         workspaces.listen(commands).await?;
         look_who_may(&kit);
-        Ok(Self { kit, serving, ports: of_ports })
+        Ok(Self { kit, boards, serving, ports: of_ports })
     }
 
     /// What all of its areas have.
     #[must_use]
     pub fn kit(&self) -> &Arc<Kit> {
         &self.kit
+    }
+
+    /// The boards of its accounts, for a trial, which makes accounts without the pages that people make them on.
+    #[must_use]
+    pub fn boards(&self) -> &Boards {
+        &self.boards
     }
 
     /// What it is and where it is found, for whoever started it.
@@ -153,11 +162,26 @@ impl Console for Printer {
     }
 }
 
+/// The way out to other machines. Whoever has a mail relay or a sign-in service with a certificate of their own authority names
+/// the authority's in `EXTRA_CA_FILE`.
+fn way_out(env: &Env, mut parts: tilee_net::Parts) -> Result<Net, Wrong> {
+    if let Some(file) = env.get("EXTRA_CA_FILE") {
+        parts.authorities.push(fs::read(file).map_err(|error| Wrong(format!("EXTRA_CA_FILE cannot be read: {file} ({error})")))?);
+    }
+    Net::new(parts).map_err(|error| Wrong(format!("EXTRA_CA_FILE: {error}")))
+}
+
 /// Has an operator's command done, whether a hub runs beside it or not, and gives the exit code. `words` are the command
 /// and what it was given.
 pub async fn admin(env: &Env, words: &[String], clock: Clock, console: Arc<dyn Console>) -> u8 {
     let says = Arc::clone(&console);
     let log = Log::new(Box::new(move |line| says.say(line)));
-    let net = Net::new(tilee_net::Parts::default()).expect("the authorities that everybody trusts are there");
+    let net = match way_out(env, tilee_net::Parts::default()) {
+        Ok(net) => net,
+        Err(wrong) => {
+            console.say(format!("Configuration error: {wrong}"));
+            return 1;
+        }
+    };
     areas::commands(&net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
 }

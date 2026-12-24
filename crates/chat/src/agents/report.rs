@@ -156,7 +156,17 @@ impl Record for Report {
 impl Report {
     /// The last one; one without agents before the first.
     pub fn of(own: &Account<'_>) -> Answer<Self> {
-        Ok(own.get("")?.unwrap_or_else(|| Self { agents: BTreeMap::new(), at: own.now() }))
+        Ok(Self::last(own)?.unwrap_or_else(|| Self { agents: BTreeMap::new(), at: own.now() }))
+    }
+
+    /// The last one, if there was any.
+    pub fn last(own: &Account<'_>) -> Answer<Option<Self>> {
+        Ok(own.get("")?)
+    }
+
+    /// When it came.
+    pub fn at(&self) -> Time {
+        self.at
     }
 
     /// Those agents of a report that are known here, each without what is not for the page.

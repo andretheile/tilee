@@ -192,12 +192,14 @@ export class Tilee {
       const [address] = await (await import("node:dns/promises")).resolve4("${other.host}");
       const answer = await fetch("${other.url}/api/health", { signal: AbortSignal.timeout(5000) });
       if (!address || !answer.ok) process.exit(1);`;
-    return this.machine.run(`docker exec board-hub node --input-type=module --eval '${program}'`).then(() => true, () => false);
+    // The hub's image has no program to ask with: a workspace's has, in the hub's place in the network.
+    const authority = '--volumes-from board-hub --env NODE_EXTRA_CA_CERTS=/srv/authority/root.crt';
+    return this.machine.run(`docker run --rm --network container:board-hub ${authority} --entrypoint node board-workspace:latest --input-type=module --eval '${program}'`).then(() => true, () => false);
   }
 
   /** The admin CLI, as an operator runs it on the server. */
   admin(...args: string[]): Promise<string> {
-    return this.machine.run(`docker exec board-hub node hub/dist/admin.js ${args.map((arg) => `'${arg}'`).join(' ')}`);
+    return this.machine.run(`docker exec board-hub tilee-hub admin ${args.map((arg) => `'${arg}'`).join(' ')}`);
   }
 
   /** A link that lets one new person in. */

@@ -64,7 +64,7 @@ impl Listed {
 
 async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
     let shared = this.shared_with(&caller.account).await?.into_iter().map(|mut tile| {
-        let (url, people) = (Some(this.shows(&caller.account, &tile)), tile.people.take());
+        let (url, people) = (Some(this.shows_to(&caller.account, &tile)), tile.people.take());
         Listed { url, people, ..Listed::of(tile) }
     });
     Ok(Json(json!({ "widgets": shared.collect::<Vec<_>>() })))

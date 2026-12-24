@@ -117,6 +117,18 @@ describe("the runner's report", () => {
     expect((await known()).widgets.weather).toEqual(run);
   });
 
+  test('has how often a script failed in a row, and the end of a long message', async () => {
+    const run = { ok: false, lastRun: AT, lastSuccess: null, nextRun: null, message: `x${'e'.repeat(600)}` };
+    const failing = { times: 4, since: '2026-11-26T07:15:00.000Z' };
+    await report({ weather: { ...run, failing } });
+    expect((await known()).widgets.weather).toEqual({ ...run, message: 'e'.repeat(500), failing });
+    // One that ran has none; and what has no script shows nothing on the board.
+    await report({ weather: { ...run, ok: true, failing }, notes: run });
+    expect((await known()).widgets.weather).not.toHaveProperty('failing');
+    expect((await world.api('GET', '/api/board', { as: 'alice' })).body.widgets.notes).not.toHaveProperty('refresh');
+    expect((await report({ 'Bad Name': {} })).status).toBe(400);
+  });
+
   test("is the workspace's alone", async () => {
     expect((await world.api('PUT', '/api/workspace/refresh-status', { as: 'alice', body: { widgets: {} } })).status).toBe(403);
     expect((await world.api('PUT', '/api/workspace/refresh-status', { body: { widgets: {} } })).status).toBe(401);

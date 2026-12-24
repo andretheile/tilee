@@ -67,7 +67,7 @@ flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
     Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels,<br/>scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
-    Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>zip, pictures"]
+    Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
     Hub --> Areas
     Areas --> Common --> Ground
@@ -175,6 +175,7 @@ A rule of what must fit ("Every match has four cars") is data that an assistant 
 | `MovedToHub`, `RequestEnded`: news that an account has no workspace any more, or gets none after all | Which of the many ways it came to that |
 | `leave`, `left`: removes the workspace of an account that is being deleted, and says in how many days nothing is left of it | What is still done to it, which machine has it, how long that keeps the files, and that an administrator is asked where no machine does it |
 | `removals`, `removed_by_hand`, `RemovalsChanged`: what waits for an administrator, who says when it is done | That nobody can say so while a machine still lists it, and that a machine may have done it after all |
+| `notices`: what there is to say of workspaces in the list behind the bell | That one that sleeps is no trouble, and which try to make one still counts |
 | `believed_since`, `Trusted`: whether a workspace is believed when it says that it runs with separate users | Who says so, and that this begins anew with each token |
 | `listen`: lets the provisioners of the server's machines in | The socket, what a provisioner may say, and which of an operator's commands a machine's scripts may use |
 | `commands`: what an operator does about workspaces on the server itself | That the running hub is another process, and notices it |
@@ -300,6 +301,7 @@ An agent remembers its conversation, and nothing that happened beside it. So a r
 | **servers** | What this server is to others: its key, the servers it knows, what is shared with whom, what is still to be said | [The whole protocol](../between-servers.md). It never touches the network: the hub carries its messages |
 | **events** | [What happens here](../events.md), for a monitoring program | That an account stands in it under a name only this server can lead back. A text cannot be in an event, because there is no field for one |
 | **document** | The document that shows a tile: its page in the language of whoever looks, with the tile SDK in it | How strings, the SDK and the hub's address for scripts get into a page somebody else wrote, the policy the document is sent with, and that it is made once and sent many times |
+| **check** | What is wrong with a tile before others get it: a copy that its owner offers, what a program publishes from outside, and the ideas and projects of a gallery with its index | How an address, a key or the owner's own words are found, also where the text hides them; what a tile that others get may hold; the hash of what its owner was shown, and of the project that a yes is to. It reads hostile texts and never fails on one, in a time that grows with their length only |
 | **zip** | An archive, sent while it is made | The format |
 | **pictures** | A picture drawn anew from its pixels | Every decoder, and that nothing else of the file goes on |
 
@@ -344,7 +346,7 @@ flowchart LR
 
 **Runner. Not built yet.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
 
-**Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the first helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+**Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
 **Provisioner. There.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
@@ -396,7 +398,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, mail, web, document, scripts, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
+| kit, net, mail, web, document, scripts, check, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |

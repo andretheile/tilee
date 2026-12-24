@@ -13,8 +13,10 @@ mod asks;
 mod naming;
 mod needs;
 mod news;
+mod notes;
 mod others;
 mod own;
+mod pages;
 mod people;
 mod tells;
 
@@ -23,25 +25,33 @@ use std::sync::Arc;
 
 use futures_util::future::try_join_all;
 use tilee_boards::{Board, Boards, Reshared, TileId, View};
+use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
 use tilee_storage::Admission;
+use tilee_workspaces::Workspaces;
 
 use naming::Naming;
 use people::Marking;
 use tells::Tells;
 
 pub use asks::{Ask, Button, Came, Message, Outcome, Prepared, Pressed, Waits};
-pub use needs::{Later, Line, Look, Needs, Site};
+pub use needs::{Later, Line, Look, Needs, Picture, Site, Writer};
+pub use pages::Document;
 
 /// This area. The hub has it once.
 pub struct Sharing {
     kit: Arc<Kit>,
+    workspaces: Workspaces,
     boards: Boards,
     needs: Arc<dyn Needs>,
     naming: Naming,
     marking: Marking,
     asking: asks::Asking,
     looking: news::Looking,
+    visits: pages::Visits,
+    notes: notes::Notes,
+    /// The server has a list of the pages that want to be in it.
+    explore: bool,
 }
 
 /// Fails once somebody may no longer do what they do.
@@ -74,25 +84,30 @@ impl From<&Caller> for Actor {
 }
 
 impl Sharing {
-    #[must_use]
-    pub fn new(kit: &Arc<Kit>, boards: &Boards, needs: Arc<dyn Needs>) -> Arc<Self> {
+    pub fn new(kit: &Arc<Kit>, env: &Env, workspaces: &Workspaces, boards: &Boards, needs: Arc<dyn Needs>) -> Result<Arc<Self>, Wrong> {
         let this = Arc::new(Self {
             kit: Arc::clone(kit),
+            workspaces: workspaces.clone(),
             boards: boards.clone(),
             needs,
             naming: Naming::new(&kit.settings.origin),
             marking: Marking::default(),
             asking: asks::Asking::default(),
             looking: news::Looking::default(),
+            visits: pages::Visits::default(),
+            notes: notes::Notes::default(),
+            explore: env.switch("EXPLORE", false)?,
         });
         // Also where nobody shares anything: a board says of others' tiles that they are not.
         boards.adds(others::OnBoard::of(&this));
         if kit.settings.is_local() {
-            return this;
+            return Ok(this);
         }
         others::begin(&this);
+        pages::begin(&this);
         asks::begin(&this);
-        this
+        notes::begin(&this);
+        Ok(this)
     }
 
     /// None on a person's own computer, where nobody else is.
@@ -101,7 +116,7 @@ impl Sharing {
         if self.kit.settings.is_local() {
             return Routes::new();
         }
-        own::routes(self).and(others::routes(self)).and(news::routes(self)).and(people::routes(self)).and(asks::routes(self))
+        own::routes(self).and(others::routes(self)).and(news::routes(self)).and(pages::routes(self)).and(people::routes(self)).and(asks::routes(self)).and(notes::routes(self))
     }
 
     /// Does something that nobody waits for. When it fails, the log says so.

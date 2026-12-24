@@ -9,8 +9,8 @@
     "node": ">=22.22"
   },
   "scripts": {
-    "dev": "pnpm native && node --watch-path=hub/src --watch-preserve-output hub/src/main.ts --dev",
-    "dev:init": "node hub/scripts/dev-init.mjs",
+    "dev": "node tools/dev/start.mjs",
+    "dev:init": "node tools/dev/workspace.mjs",
     "build": "pnpm --filter @tilee/shell build && pnpm --filter @tilee/hub build",
     "native": "pnpm --filter @tilee/hub native",
     "start": "node hub/dist/main.js",
@@ -28,9 +28,9 @@
     "runner:test": "pnpm native && pnpm --filter @tilee/runner test",
     "runner:typecheck": "pnpm --filter @tilee/runner typecheck",
     "scripts:test": "pnpm native && vitest run -c e2e/scripts/vitest.config.ts",
-    "gallery:check": "node gallery/render.mjs --check && node gallery/shared.mjs check",
-    "gallery:index": "node gallery/shared.mjs index",
-    "gallery:pull": "node gallery/shared.mjs pull",
+    "gallery:check": "cargo run -q --locked -p tilee-gallery -- check",
+    "gallery:index": "cargo run -q --locked -p tilee-gallery -- index",
+    "gallery:pull": "cargo run -q --locked -p tilee-gallery -- pull",
     "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
     "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\"",
     "eval:test": "node --test \"eval/test/*.test.mjs\""

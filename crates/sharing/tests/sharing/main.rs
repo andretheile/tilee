@@ -3,7 +3,10 @@
 mod asks;
 mod hub;
 mod news;
+mod notes;
 mod others;
+mod pages;
 mod people;
 mod prepared;
 mod shares;
+mod workspace;

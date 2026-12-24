@@ -25,7 +25,7 @@ use tilee_workspaces::Workspaces;
 use crate::for_apps::ForApps;
 use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
-use crate::scripts::{SaysMissing, read_the_unread};
+use crate::scripts::{SaysMissing, read_boards};
 use crate::{archive, monitoring};
 
 /// What the areas have for those outside.
@@ -38,6 +38,7 @@ pub(crate) struct Areas {
     pub is_site: Box<dyn Fn(&str) -> bool + Send + Sync>,
     /// What the page's document needs to know of whoever opens it.
     pub boards: Boards,
+    pub sharing: Arc<Sharing>,
     pub workspaces: Workspaces,
 }
 
@@ -47,11 +48,13 @@ impl Areas {
         let post = Post::open(kit, env, net)?;
         let channels = Channels::open(kit, env, net, &post)?;
         let workspaces = Workspaces::new(kit, env, &post)?;
+        let of_workspaces = workspaces.clone();
+        channels.lists(move |asker| of_workspaces.clone().notices(asker));
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let scripts = Scripts::new(kit, env, net.clone())?;
         boards.adds(SaysMissing(scripts.clone()));
-        read_the_unread(kit, &boards, &scripts);
+        read_boards(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
@@ -59,7 +62,7 @@ impl Areas {
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &chat);
-        let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
+        let sharing = Sharing::new(kit, env, &workspaces, &boards, Arc::new(ForSharing(SaysBuild::new(page, kit))))?;
         let areas = [
             channels.routes(),
             workspaces.routes(),
@@ -74,18 +77,24 @@ impl Areas {
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(tiles.is_name_of_a_site()), board: &board };
         let apps = tilee_apps::routes(env, on)?;
-        Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), is_site: Box::new(tiles.is_host_of_a_site()), boards, workspaces })
+        Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), is_site: Box::new(tiles.is_host_of_a_site()), boards, sharing, workspaces })
     }
 }
 
 /// What an operator can have done on the server. `net` is the way out to other machines.
 pub(crate) fn commands(net: &Net) -> Commands {
-    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands()).and(tilee_boards::commands()).and(tilee_tiles::commands()).and(tilee_mail::commands(net))
+    monitoring::commands()
+        .and(archive::commands())
+        .and(tilee_workspaces::commands())
+        .and(tilee_boards::commands())
+        .and(tilee_chat::commands())
+        .and(tilee_tiles::commands())
+        .and(tilee_mail::commands(net))
 }
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
-    tilee_channels::archive().and(tilee_day::archive())
+    tilee_channels::archive().and(tilee_boards::archive()).and(tilee_day::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.

@@ -246,6 +246,14 @@ impl Kit {
         self.store.due_now::<R>()
     }
 
+    /// Goes over the files of all accounts and deletes what was kept there for long enough, such as earlier contents of
+    /// tiles. The answer is who has copies of notes there, for others to see.
+    pub async fn sweep_files(&self) -> Answer<Vec<String>> {
+        let now = self.clock.now();
+        let swept = Pending::<_, Refusal>::of(|done| self.store.sweep(now, move |swept| done(swept.map_err(Refusal::from))));
+        Ok(swept.await?.showing)
+    }
+
     /// The runs of agents that wait or go now, of every account that has any.
     pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
         self.store.underway_now()
@@ -275,6 +283,12 @@ impl Kit {
     #[must_use]
     pub fn events(&self) -> Option<&Events> {
         self.events.as_ref()
+    }
+
+    /// Counts a request of somebody who may be a stranger, and refuses it after too many of the last minute. It is for what
+    /// is found at a route where that depends on more than the route, which else says [`Who::STRANGERS`].
+    pub fn count_stranger(&self, client: clients::Client) -> Answer<()> {
+        self.strangers.take(client, self.clock.now()).map_err(|wait| Refusal::too_many(wait, "too many requests; try again in a minute"))
     }
 
     /// Ends all work and closes what is stored, after what was asked before.

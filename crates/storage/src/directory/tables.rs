@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 use crate::error::{Error, Result};
 
@@ -33,6 +33,15 @@ impl Tables {
         #[expect(clippy::cast_possible_truncation, clippy::cast_possible_wrap, reason = "there are never that many steps")]
         let steps = self.steps.len() as i32;
         self.oldest + steps
+    }
+
+    /// The version a file has, looked at without changing it; `None` when there is no file.
+    pub fn found(file: &Path) -> Result<Option<i32>> {
+        if !file.exists() {
+            return Ok(None);
+        }
+        let db = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Ok(Some(db.pragma_query_value(None, "user_version", |row| row.get(0))?))
     }
 
     /// Makes the file, or takes the steps it lacks: each with its version, whole or not at all, and once, also

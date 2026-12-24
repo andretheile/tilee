@@ -34,6 +34,16 @@ export const REPORT = {
   },
 };
 
+/** Claude Code is signed in in these people's workspaces, and answers their chat. */
+export async function haveClaude(world: World, ...handles: string[]): Promise<void> {
+  for (const handle of handles) {
+    for (const [path, init] of [['/api/workspace/agents', { token: handle, body: REPORT }], ['/api/agents/active', { as: handle, body: { agent: 'claude' } }]] as const) {
+      const put = await world.api('PUT', path, init);
+      if (put.status !== 200) throw new Error(`${path} of ${handle}: ${put.text}`);
+    }
+  }
+}
+
 /** The workspace commits these files and uploads them, as the board it shows and as the one that others see. */
 export async function publish(world: World, handle: string, files: Record<string, string> = boardFiles()): Promise<void> {
   for (const view of ['published', 'draft'] as const) await boardOf(world, handle, files, view);

@@ -1,24 +1,26 @@
 //! A small hub with a few people, what they have published, and what their pages are told.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderValue, Request, header};
-use axum::response::IntoResponse as _;
+use axum::response::{IntoResponse as _, Response};
 use futures_util::FutureExt as _;
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
-use tilee_kit::live::Topic;
+use tilee_kit::clients::Client;
+use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
-use tilee_sharing::{Later, Line, Look, Needs, Sharing};
+use tilee_sharing::{Later, Line, Look, Needs, Picture, Sharing, Writer};
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
@@ -29,11 +31,33 @@ pub struct Hub {
     pub clock: Clock,
     pub sharing: Arc<Sharing>,
     pub others: Arc<Others>,
-    router: Router,
+    pub asks: Asks,
     /// The live connections that are open, each with whose it is.
     pages: Mutex<Vec<(String, Body)>>,
     told: Mutex<Vec<String>>,
-    _data: TempDir,
+    data: TempDir,
+}
+
+/// Whoever sends the hub something.
+#[derive(Clone)]
+pub struct Asks(Router);
+
+impl Asks {
+    /// `who` is a session, or a token, or nobody (``).
+    pub async fn sent(&self, who: &str, method: &str, path: &str, body: Value) -> Response {
+        self.sent_from(Client::Unknown, who, method, path, body).await
+    }
+
+    async fn sent_from(&self, from: Client, who: &str, method: &str, path: &str, body: Value) -> Response {
+        let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
+        let request = match who {
+            "" => request,
+            who if who.contains('_') => request.header(header::AUTHORIZATION, format!("Bearer {who}")),
+            who => request.header(header::COOKIE, format!("__Host-board_session={who}")),
+        };
+        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
+        self.0.clone().call(request.extension(from).body(body).unwrap()).await.unwrap()
+    }
 }
 
 /// What other areas say, and what they are asked to do.
@@ -44,6 +68,8 @@ pub struct Others {
     pub pushed: Mutex<Vec<String>>,
     /// The tiles that were given pictures, each with which.
     pub pictures: Mutex<BTreeMap<String, &'static str>>,
+    /// The picture that everybody has behind their board.
+    pub behind: Mutex<Option<&'static str>>,
     /// What went to people's phones: `ben is asked as_…`, `anna: Rides: …`.
     phones: Mutex<Vec<String>>,
 }
@@ -68,6 +94,27 @@ impl Needs for Others {
             }
         }
         Box::pin(async { Ok(looks) })
+    }
+
+    fn picture(&self, account: &str) -> Later<Option<Picture>> {
+        let picture = self.behind.lock().unwrap().map(|version| Picture { version: version.to_owned(), address: format!("https://tiles.example/a/{account}/{version}") });
+        Box::pin(async { Ok(picture) })
+    }
+
+    fn greets(&self, stream: Stream) -> Stream {
+        stream.line().tell(&Event::changed("build"));
+        stream
+    }
+
+    fn writers(&self, _: &str, marks: BTreeSet<String>) -> Later<BTreeMap<String, Writer>> {
+        let at = "2026-12-01T08:00:00.000Z".parse().unwrap();
+        let writer = move |mark: String| (mark, Writer { conversation: "assistant".to_owned(), message: Some("m1".to_owned()), at, routine: None });
+        Box::pin(async move { Ok(marks.into_iter().map(writer).collect()) })
+    }
+
+    fn is_for_the_board(&self, _: &str, run: &str) -> Later<bool> {
+        let is = run == "board";
+        Box::pin(async move { Ok(is) })
     }
 
     fn asks_on_phone(&self, person: &str, question: &str) {
@@ -109,17 +156,22 @@ impl Hub {
 
     /// The same people, and nothing published.
     pub async fn empty() -> Self {
+        Self::set(&[("PAGES", "on")]).await
+    }
+
+    /// The same on a server that is set so.
+    pub async fn set(more: &[(&str, &str)]) -> Self {
         let data = tempfile::tempdir().unwrap();
-        let env: Env =
-            [("MODE", "server"), ("PAGES", "on"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].into_iter().collect();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].iter().chain(more).copied().collect();
         let clock = Clock::new();
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap();
         let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let others = Arc::new(Others::default());
-        let sharing = Sharing::new(&kit, &boards, Arc::clone(&others) as Arc<dyn Needs>);
-        let router = sharing.routes().and(boards.routes()).and(tokens()).serve(&kit);
-        let hub = Self { kit, clock, sharing, others, router, pages: Mutex::default(), told: Mutex::default(), _data: data };
+        let sharing = Sharing::new(&kit, &env, &workspaces, &boards, Arc::clone(&others) as Arc<dyn Needs>).unwrap();
+        let router = sharing.routes().and(boards.routes()).and(workspaces.routes()).and(runs()).serve(&kit);
+        let hub = Self { kit, clock, sharing, others, asks: Asks(router), pages: Mutex::default(), told: Mutex::default(), data };
         for (handle, name) in [("anna", "Anna"), ("ben", "Ben"), ("carl", "Carl"), ("dora", "Dora")] {
             hub.has_person(handle, name).await;
             hub.opens(handle, Topic::Account(handle.into()));
@@ -129,10 +181,11 @@ impl Hub {
     }
 
     pub async fn has_person(&self, handle: &str, name: &str) {
-        let session = secrets::hash(handle);
+        let (session, token) = (secrets::hash(handle), secrets::hash(&format!("bw_{handle}")));
         self.sql(&format!(
             "INSERT INTO users (id, handle, name, password, created_at) VALUES ('{handle}', '{handle}', '{name}', '', '2026-01-01T00:00:00.000Z');
-             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{session}', '{handle}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');"
+             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{session}', '{handle}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');
+             INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('{handle}', '{token}', '2026-01-01T00:00:00.000Z', 0);"
         ))
         .await;
     }
@@ -183,18 +236,24 @@ impl Hub {
         self.kit.look_at_all(move |everyone| Ok(everyone.db().query_row(&sql, [], |row| row.get(0))?)).await.unwrap()
     }
 
-    /// The status, and the answer. `who` is a session, or a token.
+    /// The status, and the answer. `who` is a session, or a token, or nobody (``).
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: Value) -> (u16, Value) {
-        let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
-        let request =
-            if who.contains('_') { request.header(header::AUTHORIZATION, format!("Bearer {who}")) } else { request.header(header::COOKIE, format!("__Host-board_session={who}")) };
-        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
-        let response = self.router.clone().call(request.body(body).unwrap()).await.unwrap();
+        let response = self.asks.sent(who, method, path, body).await;
         let status = response.status().as_u16();
         let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
+        self.settles().await;
+        (status, if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap() })
+    }
+
+    /// Where it keeps its files.
+    pub fn data(&self) -> &Path {
+        self.data.path()
+    }
+
+    /// Everything that was begun is done, and heard.
+    pub async fn settles(&self) {
         self.kit.work.settled().await;
         self.hear();
-        (status, if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap() })
     }
 
     /// The answer to something that is done.
@@ -224,6 +283,23 @@ impl Hub {
     pub fn opens(&self, whose: &str, topic: Topic) {
         let page = self.kit.live.open().hearing(topic).into_response().into_body();
         self.pages.lock().unwrap().push((whose.to_owned(), page));
+    }
+
+    /// Somebody opens a page that hears what a route tells, unless that is refused. The answer is its status. It is `whose`
+    /// in what the pages were told.
+    pub async fn comes(&self, whose: &str, who: &str, path: &str, from: u8) -> u16 {
+        let page = self.asks.sent_from(Client::V4([192, 0, 2, from].into()), who, "GET", path, Value::Null).await;
+        let status = page.status().as_u16();
+        if status == 200 {
+            self.pages.lock().unwrap().push((whose.to_owned(), page.into_body()));
+            self.settles().await;
+        }
+        status
+    }
+
+    /// Whoever has this open leaves.
+    pub fn leaves(&self, whose: &str) {
+        self.pages.lock().unwrap().retain(|(who, _)| who != whose);
     }
 
     /// What the open pages were told since this was asked last: `ben: shares`, with what the event holds if it holds
@@ -278,24 +354,19 @@ impl Hub {
     /// The hub looks what is due.
     pub async fn looks(&self) {
         assert!(self.kit.work.round("asks").await);
-        self.kit.work.settled().await;
-        self.hear();
+        self.settles().await;
     }
 }
 
-/// `bw_anna`: her workspace. `br_anna_…`: a run of hers, by which kind it is.
-fn tokens() -> Routes {
-    let account = |secret: &str| secret.split('_').nth(1).unwrap().to_owned();
-    Routes::new().takes("bw_", move |Token { secret, .. }| async move { Ok(Caller::new(account(&secret), By::Workspace { token: "w".into() }, |_| Ok(true))) }).takes(
-        "br_",
-        move |Token { secret, .. }| async move {
-            let kind = match secret.rsplit('_').next().unwrap() {
-                "routine" => RunKind::Routine("week".into()),
-                "builder" => RunKind::Builder,
-                _ => RunKind::Assistant,
-            };
-            let run = Run { id: secret.rsplit('_').next().unwrap().into(), kind };
-            Ok(Caller::new(account(&secret), By::Run(run), |_| Ok(true)))
-        },
-    )
+/// `br_anna_…`: a run of hers, by which kind it is.
+fn runs() -> Routes {
+    Routes::new().takes("br_", move |Token { secret, .. }| async move {
+        let [_, account, run] = secret.split('_').collect::<Vec<_>>()[..] else { panic!("{secret}") };
+        let kind = match run {
+            "routine" => RunKind::Routine("week".into()),
+            "builder" => RunKind::Builder,
+            _ => RunKind::Assistant,
+        };
+        Ok(Caller::new(account, By::Run(Run { id: run.into(), kind }), |_| Ok(true)))
+    })
 }

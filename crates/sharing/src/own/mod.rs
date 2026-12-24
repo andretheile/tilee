@@ -12,6 +12,8 @@ use crate::Sharing;
 use crate::tells::Tells;
 use tilee_boards::Board;
 
+pub(crate) use lists::done;
+
 pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
     lists::routes(sharing).and(audiences::routes(sharing))
 }
@@ -21,19 +23,20 @@ pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
 pub(crate) fn follow(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Board, tells: &mut Tells) -> Answer<()> {
     let may_be_shared = |name: &str| board.tiles.get(name).is_some_and(|tile| tile.manifest.kind.reach() != Reach::Owner);
     let gone: Vec<String> = everyone.audiences(owner)?.into_keys().filter(|name| !may_be_shared(name)).collect();
-    if gone.is_empty() {
-        return Ok(());
+    if !gone.is_empty() {
+        tells.shared(sharing.viewers_of(everyone, owner, gone.iter().map(String::as_str))?);
+        tells.again("shares", [owner]);
+        tells.page();
     }
-    tells.shared(sharing.viewers_of(everyone, owner, gone.iter().map(String::as_str))?);
     for tile in gone {
         let ended = everyone.end_audience(owner, &tile, "share.unpublished")?;
         if let Some(link) = ended.and_then(|audience| audience.link) {
             tells.link_ended(link.hash);
         }
     }
-    tells.again("shares", [owner]);
-    tells.page();
-    Ok(())
+    // On a server without pages, what is on them is shared with nobody, and still kept.
+    let stay: Vec<String> = board.tiles.keys().filter(|name| may_be_shared(name)).map(ToString::to_string).collect();
+    Ok(everyone.keep_on_page(owner, &stay, "share.unpublished")?)
 }
 
 fn no_list() -> Refusal {

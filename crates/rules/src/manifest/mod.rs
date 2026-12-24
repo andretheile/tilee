@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
 
@@ -105,7 +105,7 @@ pub struct Manifest {
 }
 
 /// Columns and rows of the grid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Size {
     pub w: u32,
     pub h: u32,
@@ -235,6 +235,12 @@ impl Embed {
     /// Its host as an allowed host is named, with the port only when it is not 443.
     pub fn host(&self) -> String {
         embed_host(&self.url).map(String::from).unwrap_or_default()
+    }
+
+    /// The host that somebody typed to allow it, as [`Self::host`] names it.
+    pub fn typed_host(typed: &str) -> Option<String> {
+        let typed = trim(typed).to_lowercase();
+        WebHost::try_from(typed.strip_suffix(":443").unwrap_or(&typed)).ok().map(String::from)
     }
 }
 
@@ -639,6 +645,33 @@ pub(super) mod tests {
     use super::*;
 
     const FILE: &str = "widgets/a/widget.json";
+
+    #[test]
+    fn a_host_is_typed_as_an_embed_names_it() {
+        for (typed, host) in
+            [("radio.example", "radio.example"), (" Radio.Example:443 ", "radio.example"), ("localhost:8443", "localhost:8443"), ("a.b-c.example", "a.b-c.example")]
+        {
+            assert_eq!(Embed::typed_host(typed).as_deref(), Some(host));
+            assert_eq!(embed_host(&format!("https://{typed}/live", typed = trim(typed))).as_deref(), Some(host));
+        }
+        let long = format!("{}.example", "a".repeat(64));
+        for typed in [
+            "",
+            "https://radio.example",
+            "radio.example/live",
+            "*.example",
+            "a..b",
+            "-a.example",
+            "a.example:",
+            "a.example:123456",
+            "a.example:80:80",
+            "a_b.example",
+            "ä.example",
+            &long,
+        ] {
+            assert_eq!(Embed::typed_host(typed), None, "{typed}");
+        }
+    }
 
     /// The tile of a widget.json, and what is wrong with it; `more` is said besides a title.
     pub(crate) fn read(more: Value) -> (Option<Manifest>, Vec<String>) {
