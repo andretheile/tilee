@@ -13,6 +13,9 @@ use tilee_rules::Language;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::{Mail, Purpose};
 
+use crate::entry::too_many_codes;
+use crate::joining::Invite;
+
 const MINUTE: Duration = Duration::from_secs(60);
 /// How long a code can be typed, and how often wrong.
 const CODE_LIFE: Duration = MINUTE.saturating_mul(10);
@@ -28,12 +31,32 @@ const PROOF_LIFE: Duration = MINUTE.saturating_mul(10);
 /// Somebody says that an address is theirs.
 #[derive(Clone, Debug)]
 pub(crate) struct Claim {
-    pub purpose: Purpose,
+    pub wants: Wants,
     pub address: EmailAddress,
     /// The one of the page, in which the mail is written.
     pub language: Language,
-    /// For whose account. Without one the address gets nothing, and every code that is typed is wrong.
-    pub whose: Option<Whose>,
+}
+
+/// What for.
+#[derive(Clone, Debug)]
+pub(crate) enum Wants {
+    /// An account that has it, with an invitation or without one. The address may have an account already, and so it is
+    /// said here what it gets.
+    Account { invite: Option<Invite>, gets: Gets },
+    /// A new password for the account that has it, if there is one.
+    NewPassword(Option<Whose>),
+    /// To give it to the account that they are signed in to.
+    Address(Whose),
+}
+
+/// What an address is sent. Whoever asks for a code never learns which of these it was, and without a code everything that
+/// they type is wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gets {
+    Code,
+    /// That it has an account already.
+    Word,
+    Nothing,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,16 +92,61 @@ pub(crate) struct Shown {
     pub handle: Option<String>,
 }
 
+impl Claim {
+    pub fn purpose(&self) -> Purpose {
+        match self.wants {
+            Wants::Account { .. } => Purpose::SignUp,
+            Wants::NewPassword(_) => Purpose::NewPassword,
+            Wants::Address(_) => Purpose::Address,
+        }
+    }
+
+    /// Whose account it is about, if it is about one that is there.
+    pub fn whose(&self) -> Option<&Whose> {
+        match &self.wants {
+            Wants::Account { .. } => None,
+            Wants::NewPassword(whose) => whose.as_ref(),
+            Wants::Address(whose) => Some(whose),
+        }
+    }
+
+    pub fn invite(&self) -> Option<&Invite> {
+        if let Wants::Account { invite, .. } = &self.wants { invite.as_ref() } else { None }
+    }
+
+    /// The handle of the account, or the only one that the invitation is for: what the right code tells.
+    pub fn handle(&self) -> Option<&str> {
+        self.whose().map(|whose| &*whose.handle).or_else(|| self.invite()?.handle.as_deref())
+    }
+
+    fn gets(&self) -> Gets {
+        match &self.wants {
+            Wants::Account { gets, .. } => *gets,
+            Wants::NewPassword(None) => Gets::Nothing,
+            Wants::NewPassword(Some(_)) | Wants::Address(_) => Gets::Code,
+        }
+    }
+
+    /// How often it may be sent. Whoever wants an account without an invitation asks anew, which counts for them.
+    fn sends(&self) -> u32 {
+        if matches!(self.wants, Wants::Account { invite: None, .. }) { 1 } else { SENDS }
+    }
+}
+
 impl Challenge {
     /// A new one, whose code is being sent for the first time.
     pub fn new(claim: Claim, now: Time) -> Self {
-        let code = claim.whose.is_some().then(new_code);
+        let code = (claim.gets() == Gets::Code).then(new_code);
         Self { claim, code, began: now, sends: 1, last_sent: now, wrong: 0, proven: None }
     }
 
     /// What the address is sent, each time the same.
     pub fn mail(&self) -> Option<Mail<'_>> {
-        self.code.as_deref().map(|code| Mail::Code { purpose: self.claim.purpose, code })
+        match self.claim.gets() {
+            Gets::Code => self.code.as_deref().map(|code| Mail::Code { purpose: self.claim.purpose(), code }),
+            Gets::Word => Some(Mail::AddressTaken { by_invitation: self.claim.invite().is_some() }),
+            Gets::Nothing => None,
+        }
     }
 
     /// Until when there is anything to say of it.
@@ -98,7 +166,7 @@ impl Challenge {
         if self.expired(now).is_some() {
             return Err(gone("the code no longer works; ask for a new one"));
         }
-        if self.sends >= SENDS {
+        if self.sends >= self.claim.sends() {
             return Err(too_many_codes("sends"));
         }
         let wait = (self.last_sent + BETWEEN).0 - now.0;
@@ -134,15 +202,15 @@ impl Challenge {
             self.wrong += 1;
             return Err(TRIES.saturating_sub(self.wrong));
         }
-        self.proven = Some(now + if self.claim.purpose == Purpose::NewPassword { PROOF_LIFE } else { LIFE });
+        self.proven = Some(now + if self.claim.purpose() == Purpose::NewPassword { PROOF_LIFE } else { LIFE });
         Ok(())
     }
 
     pub fn shown(&self) -> Shown {
-        let sends_left = SENDS.saturating_sub(self.sends);
-        let handle = self.claim.whose.as_ref().filter(|_| self.is_proven()).map(|whose| whose.handle.clone());
+        let sends_left = self.claim.sends().saturating_sub(self.sends);
+        let handle = self.claim.handle().filter(|_| self.is_proven()).map(str::to_owned);
         Shown {
-            purpose: name(self.claim.purpose),
+            purpose: name(self.claim.purpose()),
             address: self.claim.address.to_string(),
             state: if self.is_proven() { "verified" } else { "sent" },
             expires_at: self.began + CODE_LIFE,
@@ -170,11 +238,6 @@ pub(super) const fn name(purpose: Purpose) -> &'static str {
     }
 }
 
-/// So many went out already: to the address, for the account, or of this one.
-pub(super) fn too_many_codes(limit: &'static str) -> Refusal {
-    Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_codes", "as many codes went out as may for now; use the newest mail, or wait").beside("limit", limit)
-}
-
 fn gone(message: &'static str) -> Refusal {
     Refusal::new(StatusCode::GONE, "code_expired", message)
 }
@@ -195,7 +258,12 @@ mod tests {
 
     fn challenge(purpose: Purpose, is_known: bool) -> Challenge {
         let whose = is_known.then(|| Whose { person: "1".into(), handle: "anna".into() });
-        Challenge::new(Claim { purpose, address: EmailAddress::read("anna@example.org").unwrap(), language: Language::En, whose }, NOW)
+        let wants = match purpose {
+            Purpose::NewPassword => Wants::NewPassword(whose),
+            Purpose::Address => Wants::Address(whose.unwrap()),
+            Purpose::SignUp => Wants::Account { invite: None, gets: if is_known { Gets::Word } else { Gets::Code } },
+        };
+        Challenge::new(Claim { wants, address: EmailAddress::read("anna@example.org").unwrap(), language: Language::En }, NOW)
     }
 
     fn code_of(challenge: &Challenge) -> String {
