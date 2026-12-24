@@ -1,0 +1,131 @@
+//! What somebody without an account sees of the library, on a server where anybody may make one: the starters and the
+//! ideas, so that whoever comes from a link knows what they could have. Never what people here offer, and nothing that
+//! counts or marks anything. All of it is the same for everybody, so anybody may keep it for a while.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Bytes;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, HeaderValue, header};
+use axum::response::Response;
+use axum::routing::get;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tilee_kit::{Answer, Refusal, Routes, Who, aside};
+use tilee_rules::Language;
+use tilee_rules::clock::Zone;
+use tilee_rules::hash::sha256;
+use tilee_rules::names::TileName;
+use tilee_rules::taken::PAGE;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
+
+use super::entry::{About, Of};
+use super::{Library, Whole};
+use crate::ids::Id;
+
+const PATH: &str = "/api/visitors/gallery";
+/// The hub keeps a list so long, and so may anybody else.
+const KEPT: Duration = Duration::from_mins(1);
+/// So many digits of a hash name a list.
+const TAG: usize = 24;
+
+/// The last list in each language.
+#[derive(Default)]
+pub struct Visitors {
+    en: Mutex<Option<List>>,
+    de: Mutex<Option<List>>,
+}
+
+#[derive(Clone)]
+struct List {
+    made: Instant,
+    body: Bytes,
+    tag: HeaderValue,
+}
+
+/// An entry as a visitor sees it: `VisitorEntry` in the page's types.
+#[derive(Serialize)]
+struct Seen<'a> {
+    #[serde(flatten)]
+    about: About<'a>,
+    preview: String,
+    example: Value,
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    lang: Option<String>,
+}
+
+pub fn routes(library: &Arc<Library>) -> Routes {
+    // With a cookie it is no other answer, and whoever keeps the answer for others must find none in it.
+    Routes::new().at(PATH, Who::STRANGE_SERVICE, get(list).with_state(Arc::clone(library)))
+}
+
+async fn list(State(library): State<Arc<Library>>, Query(asked): Query<Asked>, headers: HeaderMap) -> Answer<Response> {
+    let language = if asked.lang.as_deref() == Some("de") { Language::De } else { Language::En };
+    let List { body, tag, .. } = library.for_visitors(language).await?;
+    let named = [
+        (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60")),
+        (header::CONTENT_TYPE, HeaderValue::from_static("application/json; charset=utf-8")),
+        (header::ETAG, tag),
+    ];
+    Ok(tilee_web::unless_held(&headers, HeaderMap::from_iter(named), body))
+}
+
+impl Library {
+    async fn for_visitors(self: &Arc<Self>, language: Language) -> Answer<List> {
+        // Elsewhere it is as if there were no such path.
+        let nothing = || Refusal::missing("not_found", format!("no endpoint GET {PATH}"));
+        let visitors = self.visitors.as_ref().ok_or_else(nothing)?;
+        // Whoever comes meanwhile waits for the same list.
+        let mut last = if language == Language::De { &visitors.de } else { &visitors.en }.lock().await;
+        if let Some(list) = last.as_ref().filter(|list| list.made.elapsed() < KEPT) {
+            return Ok(list.clone());
+        }
+        let shelf = self.shelf().await?;
+        let ids: Vec<_> = shelf.entries().iter().filter(|entry| !matches!(entry.of, Of::Account(_))).map(|entry| entry.id.clone()).collect();
+        let sources = self.sources.clone();
+        let all = self.kit.look_at_all(move |everyone| ids.iter().filter_map(|id| Whole::of(everyone, &sources, id).transpose()).collect::<Answer<Vec<_>>>()).await?;
+        let library = Arc::clone(self);
+        let made = aside(move || {
+            let seen = |whole| library.seen(whole, language);
+            Ok(json!({ "entries": all.iter().filter_map(seen).collect::<Vec<_>>() }).to_string())
+        });
+        let body = Bytes::from(made.await?);
+        let tag = HeaderValue::try_from(format!("\"{}\"", &sha256(&body)[..TAG])).map_err(Refusal::broken)?;
+        Ok(last.insert(List { made: Instant::now(), body, tag }).clone())
+    }
+
+    fn seen<'a>(&self, whole: &'a Whole, language: Language) -> Option<Seen<'a>> {
+        let entry = &whole.entry;
+        let named = match &entry.id {
+            Id::Starter(name) => format!("s/{name}"),
+            id @ Id::Idea(..) => format!("g/{id}"),
+            _ => return None,
+        };
+        let preview = format!("{}/gallery/{named}/{}/", self.kit.settings.tiles.as_str(), entry.facts.version);
+        Some(Seen { about: entry.about(language), preview, example: self.example(whole, language, &Zone::utc()) })
+    }
+
+    /// The page at such an address, of which `named` is what stands after `/gallery/`, and what the tile is called.
+    pub async fn visited(&self, named: &str) -> Answer<Option<(TileName, String)>> {
+        let Some((id, version)) = self.visitors.as_ref().and_then(|_| of_address(named)) else { return Ok(None) };
+        let whole = self.whole(id).await?.filter(|whole| whole.entry.facts.version == version);
+        Ok(whole.and_then(|whole| Some((whole.entry.name.clone(), whole.file(PAGE)?.to_owned()))))
+    }
+}
+
+/// Which version of what such an address names. It names each in one way only.
+fn of_address(named: &str) -> Option<(Id, u32)> {
+    let (what, version) = named.rsplit_once('/')?;
+    let id = match what.split_once('/')? {
+        ("s", name) => Id::Starter(name.try_into().ok()?),
+        ("g", id) => id.parse().ok().filter(|id| matches!(id, Id::Idea(..)))?,
+        _ => return None,
+    };
+    let number = version.parse().ok()?;
+    (u32::to_string(&number) == version).then_some((id, number))
+}

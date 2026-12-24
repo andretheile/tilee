@@ -28,6 +28,7 @@ use super::entry::{Reader, Shown};
 use super::offers::Prepared;
 use super::takes::{Agreed, unknown_entry};
 use super::updates::Update;
+use super::visitors;
 use crate::proposals;
 use crate::starters::IdeaWords;
 
@@ -62,6 +63,7 @@ pub fn routes(library: &Arc<Library>) -> Routes {
         .at("/api/workspace/offers", Who::WORKSPACE, get(copies).with_state(on()))
         .at("/api/workspace/offers/{tile}", Who::WORKSPACE, put(keep).delete(drop_copy).with_state(on()))
         .and(library.proposals.as_ref().map(proposals::routes).unwrap_or_default())
+        .and(visitors::routes(library))
 }
 
 /// What stands behind the `?` of a request.

@@ -2110,6 +2110,7 @@ dependencies = [
  "tilee-scripts",
  "tilee-stand-ins",
  "tilee-storage",
+ "tilee-web",
  "tilee-workbench",
  "tilee-workspaces",
  "tokio",

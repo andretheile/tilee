@@ -15,6 +15,7 @@ mod search;
 mod shelf;
 mod takes;
 mod updates;
+mod visitors;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -30,6 +31,8 @@ use tilee_check::gallery::Worded;
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, Deleted, Everyone, Kit, Refusal, Suspended};
+use tilee_rules::Language;
+use tilee_rules::clock::Zone;
 use tilee_rules::hash::sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::projects;
@@ -47,6 +50,7 @@ use judge::Judge;
 use on_board::{OnBoard, SaysNewer};
 use shelf::Shelf;
 use takes::Takes;
+use visitors::Visitors;
 
 pub use entry::Reader;
 pub use offers::{Offer, Offers};
@@ -79,6 +83,8 @@ pub struct Library {
     judge: Judge,
     searches: Rate<Arc<str>>,
     takes: Takes,
+    /// None where nobody can make an account by themself.
+    visitors: Option<Visitors>,
 }
 
 #[derive(Default)]
@@ -177,7 +183,13 @@ impl Whole {
 }
 
 impl Library {
-    pub fn new(On { kit, channels, workspaces, boards, chat, .. }: &On<'_>, projects: Arc<dyn Projects>, sources: Sources, proposals: Option<Arc<Proposals>>) -> Arc<Self> {
+    pub fn new(
+        On { kit, channels, workspaces, boards, chat, .. }: &On<'_>,
+        projects: Arc<dyn Projects>,
+        sources: Sources,
+        proposals: Option<Arc<Proposals>>,
+        is_open: bool,
+    ) -> Arc<Self> {
         let library = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: Workspaces::clone(workspaces),
@@ -191,6 +203,7 @@ impl Library {
             judge: Judge::new(),
             searches: Rate::new(SEARCHES_A_MINUTE, Duration::from_mins(1)).forgetting(),
             takes: Takes::default(),
+            visitors: is_open.then(Visitors::default),
         });
         boards.adds(SaysNewer(Arc::downgrade(&library)));
         let on = Arc::downgrade(&library);
@@ -266,18 +279,24 @@ impl Library {
     pub async fn show_whole<'a>(&self, whole: &'a Whole, reader: &Reader) -> Answer<ShownWhole<'a>> {
         let mut theirs = self.theirs(&reader.account, &*self.shelf().await?).await?;
         let Whole { entry, files, .. } = whole;
-        let example = match &entry.id {
-            Id::Starter(name) => self.sources.starters.get(name).map(|starter| starter.example(reader.language, self.kit.clock.now().0, &reader.zone)),
-            _ => whole.file(EXAMPLE).and_then(|text| tilee_rules::json::parse(text).ok()),
-        };
+        let example = self.example(whole, reader.language, &reader.zone);
         let is_read = reader.session.is_some() && !theirs.is_on_hub;
         Ok(ShownWhole {
             entry: self.show(entry, reader, &mut theirs),
             files: whole.taken(),
-            example: example.unwrap_or_default(),
+            example,
             hash: Tile::of_folder(files.iter().cloned()).hash(),
             instructions: whole.instructions().filter(|_| is_read),
         })
+    }
+
+    /// The made-up data that an entry is shown with.
+    fn example(&self, Whole { entry, files, .. }: &Whole, language: Language, zone: &Zone) -> Value {
+        let example = match &entry.id {
+            Id::Starter(name) => self.sources.starters.get(name).map(|starter| starter.example(language, self.kit.clock.now().0, zone)),
+            _ => files.iter().find(|file| file.path == EXAMPLE).and_then(|file| tilee_rules::json::parse(&file.content).ok()),
+        };
+        example.unwrap_or_default()
     }
 
     /// What an account has to do with the entries.

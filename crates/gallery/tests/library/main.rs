@@ -9,3 +9,4 @@ mod previews;
 mod proposals;
 mod takes;
 mod updates;
+mod visitors;

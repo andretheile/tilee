@@ -83,7 +83,7 @@ impl Gallery {
         let sources = Sources { starters: Arc::new(starters), followed: followed.into(), product: kit.settings.name.as_str().into() };
         let projects = Arc::new(NoProjects);
         let proposals = Proposals::new(env, on, Arc::clone(&projects) as _)?;
-        let library = Library::new(on, projects, sources.clone(), proposals);
+        let library = Library::new(on, projects, sources.clone(), proposals, env.get("REGISTRATION") == Some("open"));
         takedowns::begin(kit);
         followed::begin(kit, Net::clone(net), &sources.followed, folder.join("shared"));
         Ok(Self { library: Some(library) })
@@ -105,6 +105,15 @@ impl Gallery {
         match &self.library {
             Some(library) => library.previewed(sealed).await,
             None => Ok(Err(NotShown::Forbidden)),
+        }
+    }
+
+    /// The page of a tile that visitors without an account see at `/gallery/<named>/`, and what the tile is called. Only a
+    /// server where anybody may make an account has one.
+    pub async fn visited(&self, named: &str) -> Answer<Option<(TileName, String)>> {
+        match &self.library {
+            Some(library) => library.visited(named).await,
+            None => Ok(None),
         }
     }
 }

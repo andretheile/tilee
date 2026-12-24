@@ -43,7 +43,7 @@ pub struct Hub {
     pub boards: Boards,
     pub chat: Chat,
     log: Arc<Mutex<Vec<String>>>,
-    router: Router,
+    pub router: Router,
     data: Arc<TempDir>,
     /// Where the key of the gallery's app is.
     key: Option<TempDir>,
@@ -58,6 +58,11 @@ impl Hub {
     /// The same with another gallery of the product.
     pub async fn with(gallery: &Path) -> Self {
         Self::first(gallery, &[], HashMap::new()).await
+    }
+
+    /// The same where anybody may make an account.
+    pub async fn for_visitors() -> Self {
+        Self::first(&product(), &[("REGISTRATION", "open")], HashMap::new()).await
     }
 
     /// The same with the gallery's app at GitHub, and with Ruth, who runs the server.

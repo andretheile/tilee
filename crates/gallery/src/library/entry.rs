@@ -115,30 +115,38 @@ impl Entry {
         matches!(&self.of, Of::Account(owner) if **owner == *account)
     }
 
-    /// As this reader is shown it, with where its preview is, their own tiles that were taken from it, and what became of
-    /// proposing it to the product's gallery.
-    pub fn shown<'a>(&'a self, reader: &Reader, preview: Option<String>, on_board: Vec<OnBoard>, proposed: Option<Proposed>) -> Shown<'a> {
+    /// What it says of itself, which is the same for everybody.
+    pub fn about(&self, language: Language) -> About<'_> {
         let Self { facts, .. } = self;
-        let Words { title, description, size } = facts.words.to(reader.language);
-        Shown {
+        let Words { title, description, .. } = facts.words.to(language);
+        About {
             id: self.id.to_string(),
             version: facts.version,
             title,
             description,
             tags: &facts.tags,
             by: Credit { name: &self.by },
-            size: *size,
             has_script: facts.has_script,
             contacts: &facts.contacts,
             wants_secrets: &facts.wants_secrets,
-            taken: self.taken,
-            mine: self.is_from(&reader.account),
             starter: self.of == Of::Product,
             widget: &self.name,
-            offered_at: facts.offered_at.as_deref(),
             gallery: if let Of::Gallery(id, host) = &self.of { Some(At { id: id.as_str(), host: host.as_deref() }) } else { None },
-            project: self.project.as_ref().map(|project| project.to(reader.language)),
+            project: self.project.as_ref().map(|project| project.to(language)),
             playbook: facts.has_playbook,
+        }
+    }
+
+    /// As this reader is shown it, with where its preview is, their own tiles that were taken from it, and what became of
+    /// proposing it to the product's gallery.
+    pub fn shown<'a>(&'a self, reader: &Reader, preview: Option<String>, on_board: Vec<OnBoard>, proposed: Option<Proposed>) -> Shown<'a> {
+        let Self { facts, .. } = self;
+        Shown {
+            about: self.about(reader.language),
+            size: facts.words.to(reader.language).size,
+            taken: self.taken,
+            mine: self.is_from(&reader.account),
+            offered_at: facts.offered_at.as_deref(),
             preview,
             on_board,
             proposed,
@@ -167,31 +175,39 @@ impl Reader {
     }
 }
 
-/// An entry as it goes over the wire: `LibraryEntry` in the page's types.
+/// What an entry says of itself, as it goes over the wire.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Shown<'a> {
+pub struct About<'a> {
     id: String,
     version: u32,
     title: &'a str,
     description: &'a str,
     tags: &'a [String],
     by: Credit<'a>,
-    size: usize,
     has_script: bool,
     contacts: &'a [String],
     wants_secrets: &'a [String],
-    taken: u32,
-    mine: bool,
     starter: bool,
     widget: &'a str,
-    offered_at: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     gallery: Option<At<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     project: Option<&'a ShownProject>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     playbook: bool,
+}
+
+/// The same for somebody with an account: `LibraryEntry` in the page's types.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shown<'a> {
+    #[serde(flatten)]
+    about: About<'a>,
+    size: usize,
+    taken: u32,
+    mine: bool,
+    offered_at: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     preview: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

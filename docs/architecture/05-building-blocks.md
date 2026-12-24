@@ -132,6 +132,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | Nothing for a take or an update: a person asks for both through the routes | That nothing comes on a board that its person did not see as it is now: the version, a stranger's script, the project, what their assistant is to follow. That an idea is judged once more just before, and that an account takes one thing at a time |
 | Nothing for the chat: the gallery fills in what that asks of it | Which ideas are gone, so that no assistant follows their instructions any more, and which tiles others get too |
 | `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
+| `visited`: the page of a starter or an idea at the address that visitors without an account get | That only a server where anybody may make an account shows them anything, and that nothing of the people here is among it |
 | Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
 | `takes_proposals`: whether a tile can be proposed to the product's gallery, which it can on a server with the gallery's app at GitHub. People do that and administrators send it through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
 | `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
@@ -278,6 +279,7 @@ What happens to a person's workspace, their connectors and their board stands in
 | `Build`: the files of the page, and its document | Which of them a browser may keep and for how long, the compressed ones beside them, films in pieces |
 | `Compressed`: a tile's document on its way | That a version is compressed once, however many get it, and what of it is kept |
 | `send`, `ForAnybody`: a file from the disk | That one who loads slowly holds up nobody |
+| `unless_held`: something in memory that browsers keep | How a browser says what it holds |
 
 ### Net
 

@@ -5,7 +5,7 @@
 //! - [`Serving::also`]: further doors, for programs beside the hub.
 //! - [`Build`]: the files of the page, as they are built.
 //! - [`Compressed`]: the documents of the tiles on their way, compressed once for everybody who gets the same.
-//! - [`send`] and [`ForAnybody`]: a file from the disk.
+//! - [`send`] and [`ForAnybody`]: a file from the disk; [`unless_held`]: something in memory that browsers keep.
 //!
 //! Who may have what is decided before, by the area whose route it is.
 
@@ -19,5 +19,5 @@ mod ports;
 
 pub use build::{Build, Document};
 pub use compressed::{Compressed, Version};
-pub use file::{ForAnybody, Loads, send};
+pub use file::{ForAnybody, Loads, send, unless_held};
 pub use ports::{Door, Ports, Serving};
