@@ -193,7 +193,7 @@ pub struct Settings {
     /// What the tiles of one account may hold altogether, in bytes.
     pub data_limit: u64,
     /// The handles of those who run the server.
-    admins: Vec<String>,
+    pub admins: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

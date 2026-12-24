@@ -100,10 +100,10 @@ flowchart TB
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
-| **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors |
+| **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, and the queries of tiles |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
-| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
+| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too. |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
 
@@ -126,6 +126,22 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `Lines`: the same connections for another kind of runner, such as a connector | |
 
 A job for a machine is a row in the database and nothing else: one function looks at all of them and does whatever is due, after everything that happens and every few seconds. So it makes no difference whether the hub was restarted meanwhile.
+
+### Channels
+
+**There.** `crates/channels` tells a person something outside the page. Whoever has something for them says it once, in the step in which it happened, and says what it is and not how it gets there.
+
+| Offers | Hides |
+|---|---|
+| `tell`: a message to a person, on the ways chosen for it or wherever they let their assistant write | What each way makes of Markdown and of a long text, the day's limit by the person's own clock, queues and second tries, a device that is gone |
+| `lists`: an area says what waits for a person, what is broken and what is new for them | What a person has read and put away, how long that is kept, the order. What waits longer than two minutes is told on their devices, several things as one |
+| `hears`: the chat takes what people write to their assistants in Telegram, and answers what they are told at once | Whose chat it is, a message that comes too late or while the workspace starts, that none is passed on twice, and why one was not, in the person's language |
+| `ask`: a question to a person in Telegram, with a button for each answer; `asks`: the area that has the questions says what one says, and does what a press is for | That its words are made when it goes, whose press it is, that two of one person come in their order, and somebody who presses without end |
+| `files`: the area that has the files that assistants give says what one is called, and brings it. `Message::with_files` takes them along | What becomes of a file on each way, that a file never holds up a text nor makes one go twice, and turns between accounts |
+| `show_line`, `reaches_phone`: a tile's line for today on a phone | How the hub frames it, and that nobody puts a link into it |
+| `TileChat`, `tile_chat_removed`, `address_of_topic`: a chat about a tile, and its topic in Telegram | When a topic is made, renamed or made anew, and what becomes of it when an archive replaces the chats (`archive`) |
+| `Remark`: news that there is something to read on the board, such as why a message did not arrive | |
+| The routes of Settings, Notifications, and of the bell | Whose browser a device was before, how a code pairs a chat, and what strangers are told |
 
 ### Kit
 
@@ -305,7 +321,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
+| kit, net, mail, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
@@ -316,7 +332,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | chat | **Begun** | `hub/src/` |
 | tiles | **Not built yet** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
-| channels | **Not built yet** | `hub/src/` |
+| channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |

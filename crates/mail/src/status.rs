@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tilee_kit::{Log, Time};
 use tokio::task::spawn_blocking;
 
@@ -20,23 +21,25 @@ struct Kept {
     log: Log,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Shown {
-    check: Option<Check>,
-    down_until: Option<Time>,
-    sends: VecDeque<Tried>,
+pub struct Shown {
+    pub check: Option<Check>,
+    pub down_until: Option<Time>,
+    /// The newest first.
+    pub sends: VecDeque<Tried>,
 }
 
-#[derive(Serialize)]
-struct Check {
-    at: Time,
-    ok: bool,
-    result: String,
+#[derive(Serialize, Deserialize)]
+pub struct Check {
+    pub at: Time,
+    pub ok: bool,
+    /// Why it is away.
+    pub result: String,
 }
 
 /// One try of a mail.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Tried {
     pub at: Time,
     pub kind: String,
@@ -92,6 +95,13 @@ impl Status {
         });
         // It ends early only with the hub.
         let _ = written.await;
+    }
+}
+
+impl Shown {
+    /// What a hub wrote, if it did.
+    pub fn read(data_dir: &Path) -> Option<Self> {
+        serde_json::from_slice(&fs::read(data_dir.join(FILE)).ok()?).ok()
     }
 }
 

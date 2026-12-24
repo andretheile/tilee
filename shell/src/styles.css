@@ -14175,7 +14175,7 @@ button.ws-offline:hover {
   border-radius: var(--radius-pill);
   /*
    * Text at AA on the tinted pill in every style, with every accent the page offers (the contrast
-   * style: AAA); hub/test/starter-badge.test.ts reads both shares from here and checks them.
+   * style: AAA); shell/test/starter-badge.test.ts reads both shares from here and checks them.
    */
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 40%, var(--board-fg));
