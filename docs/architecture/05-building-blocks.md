@@ -218,7 +218,7 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 
 **Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. Two things are known in memory alone, as they live for minutes: a sign-in, whose code is encrypted for the person's workspace and kept nowhere, and a check of an agent.
 
-An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. All of that is looked up when the run goes, not when it is asked for.
+An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. An assistant hears each time how its person wishes it to be, which the workbench keeps. All of that is looked up when the run goes, not when it is asked for.
 
 A playbook is what the builder wrote for the assistant about a tile. One that is on is only in the workspace. One that its person switched off is kept by the hub as they read it, and the workspace deletes it. Until it did, the assistant begins nothing, so that no run follows what is off.
 

@@ -11,8 +11,8 @@ use tilee_channels::TileChat;
 use tilee_kit::archive::{About, Archive, Archived, How, With};
 use tilee_kit::{Account, Answer, Own, Record, Time, read_part};
 use tilee_rules::names::TileName;
-use tilee_rules::text::{code_points, is_control_or_bidi, is_space, trim};
 use tilee_storage::{ArchivedChat, ArchivedSession, Json};
+use tilee_workbench::Wish;
 
 use crate::conversation::Conversation;
 use crate::message::Message;
@@ -20,9 +20,6 @@ use crate::{agents, tile_chats};
 
 /// How many messages there are at most: the newest of all conversations.
 const MESSAGES: u16 = 500;
-/// How many wishes there are at most, and how long each may be, as a person counts.
-const WISHES: usize = 200;
-const WISH: usize = 1000;
 
 /// What was said to the agents and by them, and what the person decided about them.
 #[must_use]
@@ -61,34 +58,6 @@ struct Open {
     widget: TileName,
     title: String,
     created_at: Time,
-}
-
-/// What a person says of how an assistant should be.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Wish {
-    /// The tile or the folder whose assistant it is for; `None` for the board's.
-    set: Option<TileName>,
-    text: String,
-    at: Time,
-}
-
-impl Record for Wish {
-    const KIND: &'static str = "wish";
-
-    fn id(&self) -> &str {
-        self.set.as_deref().unwrap_or_default()
-    }
-}
-
-impl Wish {
-    /// Whether it is in the form in which it is kept: some lines, without what nobody sees.
-    fn is_right(&self) -> bool {
-        let text = &self.text;
-        let is_plain = !text.contains(|c| c != '\n' && is_control_or_bidi(c)) && !text.contains("\n\n\n");
-        let is_trimmed = trim(text) == text && text.split('\n').all(|line| !line.ends_with(is_space));
-        !text.is_empty() && code_points(text) <= WISH && is_plain && is_trimmed
-    }
 }
 
 impl TryFrom<Map<String, Value>> for Line {
@@ -137,7 +106,7 @@ impl Archived for Field {
 
     fn is_right(&self) -> Result<(), String> {
         let Talk { messages, sessions, tile_chats, wishes } = &self.chat;
-        for (name, count, most) in [("messages", messages.len(), MESSAGES.into()), ("tileChats", tile_chats.len(), tile_chats::MOST), ("wishes", wishes.len(), WISHES)] {
+        for (name, count, most) in [("messages", messages.len(), MESSAGES.into()), ("tileChats", tile_chats.len(), tile_chats::MOST), ("wishes", wishes.len(), Wish::MOST)] {
             if count > most {
                 return Err(format!("chat.{name}: more than {most}"));
             }
@@ -145,9 +114,6 @@ impl Archived for Field {
         let open = each_once(tile_chats.iter().map(|chat| &*chat.widget), "the tile chat of")?;
         each_once(sessions.iter().map(|kept| &*kept.conversation), "the chat session")?;
         each_once(wishes.iter().map(Record::id), "the words for the assistant of")?;
-        if !wishes.iter().all(Wish::is_right) {
-            return Err("chat.wishes: not words on how an assistant should be".into());
-        }
         if !sessions.iter().all(|kept| is_session(&kept.session)) {
             return Err("chat.sessions: not a session id".into());
         }
