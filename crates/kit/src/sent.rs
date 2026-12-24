@@ -29,6 +29,12 @@ impl Sent {
         Self { until: Instant::now() + limit, ..self }
     }
 
+    /// How much it is at the most, as far as that is known before it is read, when no more than `most` is taken.
+    #[must_use]
+    pub fn at_most(&self, most: usize) -> usize {
+        self.declared.and_then(|declared| usize::try_from(declared).ok()).map_or(most, |declared| declared.min(most))
+    }
+
     /// The JSON that was sent: 400 `invalid_json`, or 400 `invalid_body` with what is wrong with it and where.
     pub async fn json<T: DeserializeOwned>(self, most: usize) -> Answer<T> {
         let bytes = self.bytes(most).await?;

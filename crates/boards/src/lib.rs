@@ -9,32 +9,44 @@
 //!
 //! - [`Boards::adds`]: what they add to a board that is shown, and to the live connection of its pages.
 //! - [`Boards::judges`]: what they know that forbids a request the contents of a tile.
-//! - The news [`Written`].
+//! - The news [`Written`], and [`Stored`] for a whole board.
 
 mod board;
+mod commits;
 mod contents;
 mod faults;
+mod memory;
+mod read;
 mod routes;
 mod seen;
 mod shelf;
 mod shown;
+mod space;
+mod stored;
+mod upload;
 
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use tilee_kit::limits::Rate;
 use tilee_kit::settings::{Env, HubKind, Wrong};
-use tilee_kit::{Answer, Deleted, Everyone, Kit, Routes};
+use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Routes};
 use tilee_rules::names::TileName;
+use tilee_workspaces::Workspaces;
 
 pub use board::{Board, Tile};
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To};
+pub use space::{Full, Space};
+pub use stored::Stored;
 pub use tilee_views::View;
 
 /// What is not a person at the board writes at most this often into the tiles of an account.
 const WRITES_A_MINUTE: usize = 120;
+/// A workspace sends its board at most this often.
+const UPLOADS_A_MINUTE: usize = 30;
+const COMMITS_A_MINUTE: usize = 10;
 
 /// Clones are the same boards.
 #[derive(Clone)]
@@ -42,7 +54,13 @@ pub struct Boards(Arc<Inner>);
 
 struct Inner {
     kit: Arc<Kit>,
+    workspaces: Workspaces,
     shelf: shelf::Shelf,
+    space: Space,
+    /// Boards that a workspace sent.
+    uploads: Rate<Arc<str>>,
+    /// What a workspace said of its commits.
+    commits: Rate<Arc<str>>,
     faults: faults::Faults,
     writes: Rate<Arc<str>>,
     parts: RwLock<Vec<Arc<dyn Part>>>,
@@ -58,14 +76,18 @@ pub struct TileId {
 }
 
 impl Boards {
-    pub fn new(kit: &Arc<Kit>, env: &Env) -> Result<Self, Wrong> {
+    pub fn new(kit: &Arc<Kit>, env: &Env, workspaces: &Workspaces) -> Result<Self, Wrong> {
         let shelf = match &kit.settings.kind {
-            HubKind::Local { workspace } => shelf::Shelf::of_folder(workspace.clone()),
-            HubKind::Server => shelf::Shelf::of_accounts(&kit.settings.data_dir, env.megabytes("SNAPSHOT_CACHE_MB", 128)? as usize),
+            HubKind::Local { workspace } => shelf::Shelf::of_folder(workspace.clone(), kit.log.clone()),
+            HubKind::Server => shelf::Shelf::of_accounts(&kit.settings.data_dir, env.megabytes("SNAPSHOT_CACHE_MB", 128)? as usize, kit.log.clone()),
         };
         let boards = Self(Arc::new(Inner {
             kit: Arc::clone(kit),
+            workspaces: workspaces.clone(),
             shelf,
+            space: Space::new(kit, env.megabytes("UPLOADS_LIMIT_MB", 100)?),
+            uploads: Rate::new(UPLOADS_A_MINUTE, Duration::from_secs(60)).forgetting(),
+            commits: Rate::new(COMMITS_A_MINUTE, Duration::from_secs(60)).forgetting(),
             faults: faults::Faults::default(),
             writes: Rate::new(WRITES_A_MINUTE, Duration::from_secs(60)).forgetting(),
             parts: RwLock::default(),
@@ -77,8 +99,10 @@ impl Boards {
             if let Some(boards) = weak.upgrade() {
                 boards.shelf.forget(account);
                 boards.faults.forget(account);
+                boards.space.forget(account);
             }
         });
+        boards.keep_tidy();
         Ok(boards)
     }
 
@@ -90,6 +114,12 @@ impl Boards {
     /// both views.
     pub async fn board(&self, account: &str, view: View) -> Answer<Arc<Board>> {
         self.0.shelf.board(account, view).await
+    }
+
+    /// What workspaces send, and how much of it may stay.
+    #[must_use]
+    pub fn space(&self) -> &Space {
+        &self.0.space
     }
 
     /// Has a part add to every board that is shown from now on, after those that were added before.
@@ -116,6 +146,21 @@ impl Boards {
         self.0.faults.drop(&tile.owner, view, &tile.name, beginning);
     }
 
+    fn keep_tidy(&self) {
+        let weak = Arc::downgrade(&self.0);
+        let work = &self.0.kit.work;
+        let round = work.every("snapshots", Duration::from_secs(60 * 60), move || {
+            let boards = weak.upgrade();
+            async move { if let Some(boards) = boards { boards.shelf.tidy().await } else { Ok(()) } }
+        });
+        // What the hub left when it was stopped does not wait for so long.
+        let first = self.0.kit.tuning.wait("snapshots-first", Duration::from_secs(60));
+        work.stay(async move {
+            tokio::time::sleep(first).await;
+            round.soon();
+        });
+    }
+
     /// What went wrong lately in the draft, as it is now.
     fn faults(&self, account: &Arc<str>, draft: &Board) -> Vec<faults::Fault> {
         self.0.faults.of(account, View::Draft, draft, self.0.kit.clock.now())
@@ -128,4 +173,9 @@ impl Boards {
     fn asked_judges(&self) -> Vec<contents::Judge> {
         self.0.judges.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
+}
+
+/// Does what takes long beside the threads that answer.
+async fn aside<T: Send + 'static>(work: impl FnOnce() -> Answer<T> + Send + 'static) -> Answer<T> {
+    tokio::task::spawn_blocking(work).await.unwrap_or_else(|error| Err(Refusal::broken(error)))
 }
