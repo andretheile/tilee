@@ -94,10 +94,10 @@ test('is read once for all who look, and one at a time for each of them', async 
   const hold = (name: string) => standIn.answers.set(name, (_, res) => held.push(() => res.writeHead(200).end(JSON.stringify({ client_id: at(name), redirect_uris: [APP_REDIRECT] }))));
   hold('/slow.json');
   hold('/other.json');
-  // Whoever looks first has it read, so ann is there before bob.
-  const first = look('ann', at('/slow.json'));
+  // It is ann who has it read; bob only waits for it too.
+  const looks = [look('ann', at('/slow.json'))];
   await expect.poll(() => held.length).toBe(1);
-  const looks = [first, look('bob', at('/slow.json'))];
+  looks.push(look('bob', at('/slow.json')));
   expect(await look('ann', at('/other.json'))).toMatchObject({ ok: false, problem: 'app_unreadable', message: expect.stringContaining('another app of yours') });
   held[0]!();
   expect((await Promise.all(looks)).map(({ ok }) => ok)).toEqual([true, true]);
