@@ -161,8 +161,9 @@ impl Merge<'_> {
     /// Adds what the page cannot have shown of an entry of the file.
     fn add(&mut self, value: &Value, lines: &mut Vec<Line>) {
         let Some(key) = value.get("folder") else {
-            let Some(name) = value.get("widget").and_then(Value::as_str).filter(|name| self.is_new(name)) else { return };
-            self.keep(name);
+            if !self.keeps(value) {
+                return;
+            }
             lines.push(match Tile::read(value, "", &mut Vec::new()) {
                 Some(tile) => Line::Entry(Entry::Tile(Tile { place: free_below(tile.place, places(lines)), ..tile })),
                 None => Line::AsWritten(value.clone()),
@@ -182,27 +183,34 @@ impl Merge<'_> {
             if !tiles.is_empty() {
                 lines.push(Line::Entry(Entry::Folder(Folder::new(key, object, free_below(place, places(lines)), tiles))));
             }
+        } else {
+            let tiles: Vec<_> = inside(value).iter().filter(|tile| self.keeps(tile)).cloned().collect();
+            if !tiles.is_empty() {
+                let mut folder = object.clone();
+                folder.insert("subTiles".into(), tiles.into());
+                lines.push(Line::AsWritten(folder.into()));
+            }
         }
     }
 
     /// Adds to a folder what the page cannot have shown of the one in the file.
     fn fill(&mut self, tiles: &mut Vec<Tile>, folder: &Value) {
         for value in inside(folder) {
-            if let Some(tile) = Tile::read(value, "", &mut Vec::new()).filter(|tile| self.is_new(&tile.name)) {
-                self.keep(&tile.name);
+            if let Some(tile) = Tile::read(value, "", &mut Vec::new()).filter(|_| self.keeps(value)) {
                 let place = free_below(tile.place, tiles.iter().map(|tile| tile.place));
                 tiles.push(Tile { place, ..tile });
             }
         }
     }
 
-    fn is_new(&self, tile: &str) -> bool {
-        !self.named.contains(tile) && (self.unseen)(tile)
-    }
-
-    fn keep(&mut self, tile: &str) {
-        self.named.insert(tile.to_owned());
-        self.kept.push(tile.to_owned());
+    /// Whether a tile of the file stays: the page cannot have shown it, and it has no place yet.
+    fn keeps(&mut self, tile: &Value) -> bool {
+        let Some(name) = tile.get("widget").and_then(Value::as_str).filter(|name| (self.unseen)(name)) else { return false };
+        let new = self.named.insert(name.to_owned());
+        if new {
+            self.kept.push(name.to_owned());
+        }
+        new
     }
 }
 
@@ -321,13 +329,17 @@ mod tests {
     #[test]
     fn what_the_page_cannot_have_shown_stays_and_makes_room() {
         let broken = json!({ "widget": "draft", "x": "?" });
-        let file = json!({ "pinned": [tile("old", 0, 0), tile("new", 0, 0), broken, folder("made", 4, 0, &[tile("inside", 0, 0), tile("old-too", 4, 0)]), folder("daily", 8, 0, &[tile("put-in", 0, 0)])] });
+        let high = |names: &[&str]| with(folder("high", 0, 9, &names.iter().map(|name| tile(name, 0, 0)).collect::<Vec<_>>()), json!({ "h": 49 }));
+        let file = json!({ "pinned": [tile("old", 0, 0), tile("new", 0, 0), broken, folder("made", 4, 0, &[tile("inside", 0, 0), tile("old-too", 4, 0)]), folder("daily", 8, 0, &[tile("put-in", 0, 0)]), high(&["old-one", "too-high", "a"])] });
         let page = [tile("a", 0, 0), tile("b", 4, 2), folder("daily", 8, 0, &[tile("c", 0, 0)])];
         let mut document = document(&file);
         let merged = document.put_layout(layout(&page), |_| true, |name| !name.starts_with("old"));
-        assert_eq!(merged.kept, ["new", "draft", "inside", "put-in"]);
+        assert_eq!(merged.kept, ["new", "draft", "inside", "put-in", "too-high"]);
         let daily = folder("daily", 8, 0, &[tile("c", 0, 0), tile("put-in", 0, 3)]);
-        assert_eq!(after(document).unwrap()["pinned"], json!([page[0], page[1], daily, tile("new", 0, 3), broken, folder("made", 4, 5, &[tile("inside", 0, 0)])]));
+        assert_eq!(
+            after(document).unwrap()["pinned"],
+            json!([page[0], page[1], daily, tile("new", 0, 3), broken, folder("made", 4, 5, &[tile("inside", 0, 0)]), high(&["too-high"])])
+        );
     }
 
     #[test]
@@ -341,7 +353,7 @@ mod tests {
             one
         };
         let mut document = document(&json!({ "pinned": [] }));
-        assert_eq!(document.put_layout(layout(&[daily.clone()]), |name| name == "b", |_| false).dropped, ["a"]);
+        assert_eq!(document.put_layout(layout(std::slice::from_ref(&daily)), |name| name == "b", |_| false).dropped, ["a"]);
         assert_eq!(after(document), Some(json!({ "pinned": [one_left("")] })));
         let mut document = self::document(&json!({ "pinned": [daily], "page": { "pinned": [tile("a", 0, 0), tile("b", 4, 0)] } }));
         document.remove(&name("a"));
