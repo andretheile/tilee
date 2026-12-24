@@ -5,6 +5,7 @@
 //!
 //! All of it is on the board that a page gets, to which the day adds its part. Nobody asks this area for anything.
 
+mod archived;
 mod finish;
 mod fits;
 mod lines;
@@ -30,6 +31,7 @@ use tilee_rules::board::TileRef;
 use tilee_storage::tiles::TodayText;
 use tilee_workbench::RefreshFailed;
 
+pub use archived::archive;
 use finish::Finished;
 use fits::Fits;
 use phone::Phones;

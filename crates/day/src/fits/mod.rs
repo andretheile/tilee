@@ -6,6 +6,7 @@
 //! tiles on their board with the right that they have at that moment, and what it finds ([`kept`]) is theirs alone: a line
 //! in their Today, and a notice when a rule cannot be checked any more. Whoever shares a tile with them learns nothing.
 
+mod archived;
 mod kept;
 mod routes;
 mod times;
@@ -28,6 +29,7 @@ use crate::{Day, phone, tiles_on};
 use kept::{Reads, Sees};
 use times::{Times, What};
 
+pub(crate) use archived::Rules as Archived;
 pub(crate) use kept::Kept;
 pub(crate) use routes::routes;
 
