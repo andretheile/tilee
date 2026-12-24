@@ -47,6 +47,7 @@ mod caller;
 pub mod clients;
 pub mod limits;
 pub mod live;
+mod news;
 mod refusal;
 pub mod secrets;
 mod sent;
@@ -55,6 +56,7 @@ pub mod settings;
 mod tuning;
 mod work;
 
+use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -65,6 +67,7 @@ use tilee_storage::{Directory, Options, Pending, RetiredKey, Store};
 use clients::Client;
 use limits::Rate;
 use live::Live;
+use news::News;
 use secrets::ServerSecret;
 use settings::{Env, Settings, Wrong};
 
@@ -90,6 +93,7 @@ pub struct Kit {
     pub work: Work,
     directory: Directory,
     store: Store,
+    news: News,
     events: Option<Events>,
     strangers: Rate<Client>,
 }
@@ -120,6 +124,7 @@ impl Kit {
             events: events.transpose().map_err(|error| cannot(&error))?,
             session: SessionCookie::new(settings.origin.is_https()),
             live: Live::new(),
+            news: News::default(),
             work: Work::new(tuning.clone(), log.clone()),
             strangers: Rate::new(STRANGERS, Duration::from_secs(60)).forgetting(),
             settings,
@@ -178,6 +183,18 @@ impl Kit {
     pub async fn change_as<T: Send + 'static>(self: &Arc<Self>, caller: &Caller, work: impl FnOnce(&Own<'_>) -> Answer<T> + Send + 'static) -> Answer<T> {
         let asks = caller.clone();
         self.change_if(&caller.account, move |everyone| asks.still(everyone), |own, ()| work(own)).await
+    }
+
+    /// Tells the other areas that something happened. `news` is a type of the area that tells it. What belongs to a change
+    /// is told once that is kept: `own.after(move || kit.tell(&NewPassword { … }))`.
+    pub fn tell<N: Any + Send + Sync>(&self, news: &N) {
+        self.news.tell(news);
+    }
+
+    /// Has `hears` do something about each piece of news of this type. It is called where the news is told, mostly on the
+    /// thread of a change, so it has to be quick; what takes time goes into [`Work::begin`].
+    pub fn on<N: Any + Send + Sync>(&self, hears: impl Fn(&N) + Send + Sync + 'static) {
+        self.news.on(hears);
     }
 
     /// The records of this kind that are due now, of every account.
