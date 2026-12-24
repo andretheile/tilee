@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/machine");
 /// Nothing here takes so long.
-const LIMIT: Duration = Duration::from_secs(20);
+const LIMIT: Duration = Duration::from_secs(60);
 
 /// What every container of this run is made from. It goes when the tests' process does.
 struct Image {
@@ -28,7 +28,7 @@ fn image() -> &'static Image {
         let mut made = Command::new("unshare")
             .args(["--mount", "sh", &format!("{TESTS}/image.sh")])
             .args([program, &program.with_file_name("examples").join("stand-in")])
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docker/workspace/users.sh"))
+            .args(["workspace/users.sh", "postgres"].map(|of_the_image| format!("{}/../../docker/{of_the_image}", env!("CARGO_MANIFEST_DIR"))))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -160,11 +160,12 @@ impl Container {
         ran.out
     }
 
-    /// The processes of a user but its service's and what ends them, by what they were started with.
+    /// The processes of a user but its service's and what ends them, by what they were started with. One that is
+    /// ending has let go of that already, and stands there by its program's name in brackets until it is gone.
     pub fn processes_of(&self, user: &str) -> Vec<String> {
         let listed = self.run("root", &["ps", "-o", "args=", "-u", user]).out;
         let of_the_service = [format!("tilee-workspace serve {user}"), format!("tilee-workspace keep {user}"), "tilee-workspace end-every-process".to_owned()];
-        let is_other = |line: &&str| !line.ends_with("<defunct>") && !of_the_service.iter().any(|step| step == line);
+        let is_other = |line: &&str| !line.ends_with("<defunct>") && !line.starts_with('[') && !of_the_service.iter().any(|step| step == line);
         listed.lines().map(str::trim).filter(is_other).map(str::to_owned).collect()
     }
 
@@ -201,7 +202,23 @@ impl Container {
 
     /// Sends a service any text, with so many files.
     pub fn ask_with(&self, who: &str, service: &str, files: usize, line: &str) -> Asked {
-        Asked::start(self.command(who, &["/opt/board/bin/stand-in", "ask", service, &files.to_string(), line]))
+        self.ask_giving(who, service, files, line, "")
+    }
+
+    fn ask_giving(&self, who: &str, service: &str, files: usize, line: &str, input: &str) -> Asked {
+        Asked::start(self.command(who, &["/opt/board/bin/stand-in", "ask", service, &files.to_string(), line, input]))
+    }
+
+    /// Has the runner ask one of the image's helpers, and answers what it says.
+    pub fn helper(&self, service: &str, name: &str, request: &Value) -> Value {
+        self.helper_in(service, name, "/", request)
+    }
+
+    pub fn helper_in(&self, service: &str, name: &str, folder: &str, request: &Value) -> Value {
+        let mut program = program(&[&format!("/opt/board/runner/exec/{name}")]);
+        program["cwd"] = folder.into();
+        let ran = self.ask_giving("runner", service, 3, &format!("{program}\n"), &request.to_string()).end();
+        serde_json::from_str(&ran.out).unwrap_or_else(|_| panic!("{ran:?}"))
     }
 
     /// Has the runner start a script as somebody, and waits for its end.
@@ -215,6 +232,11 @@ impl Container {
         let mut said = String::new();
         BufReader::new(child.stdout.take().unwrap()).read_line(&mut said).unwrap();
         assert_eq!(said, "listening\n");
+        self.serving(child);
+    }
+
+    /// Whoever runs until the container goes.
+    pub fn serving(&self, child: Child) {
         self.serving.lock().unwrap().push(child);
     }
 

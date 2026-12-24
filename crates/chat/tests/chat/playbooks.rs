@@ -274,6 +274,10 @@ async fn one_whose_idea_is_gone_or_hidden_goes_off_by_itself() {
     hub.switched(&asked, true).await;
     let taken = hub.todo().await["taken"].clone();
     assert_eq!((&taken["stopped"], &taken["hidden"]), (&json!("hidden"), &json!(true)));
+    let (_, notices) = hub.asks("GET", "/api/notices", Value::Null).await;
+    let notice = &notices["notices"][0];
+    assert_eq!((&notice["key"], &notice["group"]), (&json!(format!("playbook-stopped:todo:{NOW}")), &json!("new")));
+    assert_eq!((&notice["kind"], &notice["tile"], &notice["why"]), (&json!("playbook-stopped"), &json!({ "widget": "todo", "title": "To do" }), &json!("hidden")));
     assert_eq!(hub.refused("PUT", TODO, on(TEXT)).await, (409, "playbook_hidden".into()));
 
     // Listed again, it is their choice; and one that was dropped may stay on if they want so.

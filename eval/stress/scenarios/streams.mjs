@@ -1,8 +1,8 @@
 // `streams`: many pages only hold their event stream open, five per account (a person has at most
-// 12 at once, MAX_STREAMS_PER_USER in hub/src/session-streams.ts; the 13th closes the oldest). First
+// 12 at once, STREAMS in crates/boards/src/routes.rs; the 13th closes the oldest). First
 // the streams at rest; then a fan-out: one tile, shared through lists with every account, gets one
 // write to its data, and every stream of an account it is shared with is to hear of it (the
-// `shared-data` event, hub/src/shares.ts; the owner's own streams get `data`).
+// `shared-data` event; the owner's own streams get `data`).
 //
 // Each stream holds a socket in the hub and one in the benchmark: the process's limit of open files
 // is checked first, and a limit too low for the number asked is said plainly before anything starts.
@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { addressOf, eachLimited } from '../../load/seed.mjs';
 import { spread } from '../../load/stats.mjs';
 import { verdict } from '../verdicts.mjs';
-import { LOOP_P99_MS } from './bounds.mjs';
+import { WAIT_P99_MS } from './bounds.mjs';
 import { RawStream, canOpen } from '../raw-stream.mjs';
 import { sleep, until } from '../world.mjs';
 
@@ -22,11 +22,11 @@ const STREAMS_PER_ACCOUNT = 5;
  * board as at once when it comes within the time the page itself takes to load a tile's data.
  */
 const FANOUT_MS = 2000;
-/** Open files a process needs beside the streams (the hub keeps up to 256 accounts' databases open, store.ts). */
+/** Until the hub's memory is what it is without the streams. */
+const SETTLES_MS = 15_000;
+/** Open files a process needs beside the streams (the hub keeps accounts' databases open). */
 const OTHER_FILES = 1024;
-/** How often the hub's heap is read after a collection, for the memory per stream. */
-const GC_SECONDS = 5;
-/** A list holds at most 50 people and an account has at most 20 lists (LIST_MAX_MEMBERS, LISTS_PER_USER in hub/src/sharing.ts). */
+/** A list holds at most 50 people and an account has at most 20 lists (MEMBERS, LISTS in crates/storage/src/directory/sharing/mod.rs). */
 const LIST_MAX_MEMBERS = 50;
 const LISTS_PER_USER = 20;
 
@@ -50,7 +50,7 @@ export default {
   minutes: (o) => (o.seconds + 90) / 60,
   key: (entry) => {
     const n = entry.numbers;
-    return `${n.open} streams open; ${n.bytesPerStream ?? '–'} bytes of heap per stream (resident ${n.rssPerStream ?? '–'}); loop 99th at rest ${n.loopAtRest} ms; fan-out to ${n.fanout.heard}/${n.fanout.of} in ${n.fanout.spread.max ?? '–'} ms at the last`;
+    return `${n.open} streams open; ${n.bytesPerStream ?? '–'} bytes of memory per stream; wait 99th at rest ${n.waitAtRest} ms; fan-out to ${n.fanout.heard}/${n.fanout.of} in ${n.fanout.spread.max ?? '–'} ms at the last`;
   },
   async run(world, o) {
     const accounts = world.accounts.length;
@@ -60,9 +60,8 @@ export default {
     if (got < needed) {
       throw new Error(`this machine lets a process open ${got} files and sockets, and ${count} streams need about ${needed} in the hub and as many in the benchmark: raise the limit (ulimit -n, and on macOS kern.maxfilesperproc) or ask for fewer accounts`);
     }
-    // The heap after a collection every 5 seconds, for the memory a stream costs.
-    await world.start({ exposeGc: true, gcSeconds: GC_SECONDS });
-    const notes = [`a person may hold 12 streams at once (MAX_STREAMS_PER_USER); this scenario holds ${STREAMS_PER_ACCOUNT} per account`];
+    await world.start();
+    const notes = [`a person may hold 12 streams at once (STREAMS in crates/boards/src/routes.rs); this scenario holds ${STREAMS_PER_ACCOUNT} per account`];
 
     // The tile of account 0, shared through lists that hold every other account, as far as lists go.
     const owner = world.accounts[0];
@@ -94,12 +93,9 @@ export default {
     await ownerCall(world, 'PUT', `/api/shares/${tile}`, { lists: lists.map((l) => ({ id: l.id, access: 'view' })), instance: false });
     world.log(`  the tile is shared with ${audience.size} accounts through ${lists.length} lists`);
 
-    // The hub's memory before the streams: its observer's last line.
-    const collected = () => world.hub.observed(0).lines.filter((l) => l.heapAfterGc !== undefined);
-    // After the start has settled: its third collection.
-    await until(() => collected().length >= 3, GC_SECONDS * 5000, 200);
-    const rssBefore = world.hub.observed(0).lines.at(-1)?.rss ?? null;
-    const heapBefore = collected().at(-1)?.heapAfterGc ?? null;
+    // The hub's memory before the streams, once its start and the sharing have settled.
+    await sleep(SETTLES_MS);
+    const memoryBefore = world.hub.lines.at(-1)?.rss ?? null;
     // The streams, 50 being opened at once.
     const before = world.meter('opening');
     const streams = [];
@@ -124,12 +120,8 @@ export default {
     const rest = world.meter('at rest');
     await sleep(o.seconds * 1000);
     const atRest = rest.finish();
-    const rssAfter = atRest.memory?.rssEnd ?? null;
-    const heapAfter = collected().at(-1)?.heapAfterGc ?? null;
-    // The heap after a collection is the stream's own objects; the resident size also holds the
-    // sockets' buffers, and macOS compresses memory a process does not touch, so it can even shrink.
-    const bytesPerStream = heapBefore !== null && heapAfter !== null && open > 0 ? Math.round((heapAfter - heapBefore) / open) : null;
-    const rssPerStream = rssBefore !== null && rssAfter !== null && open > 0 ? Math.round((rssAfter - rssBefore) / open) : null;
+    const memoryAfter = atRest.memory?.rssEnd ?? null;
+    const bytesPerStream = memoryBefore !== null && memoryAfter !== null && open > 0 ? Math.round((memoryAfter - memoryBefore) / open) : null;
 
     // The fan-out: one write, heard on every stream of an account in the audience (and the owner's).
     const marker = `fanout-${randomUUID()}`;
@@ -144,12 +136,12 @@ export default {
     const heardInTime = times.filter((t) => t <= FANOUT_MS).length;
     const fanout = { of: listening.length, heard: times.length, inTime: heardInTime, spread: spread(times) };
     world.log(`  fan-out: ${times.length} of ${listening.length} heard of it, the last after ${fanout.spread.max} ms`);
-    const loopAtRest = atRest.loop?.p99 ?? null;
+    const waitAtRest = atRest.wait?.p99 ?? null;
     const verdicts = [
       verdict(`every stream asked for is open`, open === count, { open, of: count, statuses }, { open: count }),
       verdict(`every stream that should hear of the write did within ${FANOUT_MS} ms`, listening.length > 0 && heardInTime === listening.length, fanout, { ms: FANOUT_MS }),
-      verdict(`the main loop's 99th of 100 stays under ${LOOP_P99_MS} ms with the streams at rest`, loopAtRest !== null && loopAtRest < LOOP_P99_MS, { p99: loopAtRest, fanOutP99: fanned.loop?.p99 ?? null }, { ms: LOOP_P99_MS }),
+      verdict(`1 of 100 questions that need nothing waits under ${WAIT_P99_MS} ms with the streams at rest`, waitAtRest !== null && waitAtRest < WAIT_P99_MS, { p99: waitAtRest, fanOutP99: fanned.wait?.p99 ?? null }, { ms: WAIT_P99_MS }),
     ];
-    return { verdicts, notes, stages: [opened, atRest, fanned], numbers: { asked: count, open, openingS, bytesPerStream, rssPerStream, loopAtRest, hubStreams: atRest.hubReport?.streams ?? null, fanout } };
+    return { verdicts, notes, stages: [opened, atRest, fanned], numbers: { asked: count, open, openingS, bytesPerStream, waitAtRest, fanout } };
   },
 };

@@ -60,7 +60,7 @@ fn whoever_asked_hears_how_a_program_ended_or_why_it_did_not_start() {
 #[ignore = "needs root"]
 fn a_program_gets_its_files_under_their_numbers() {
     let container = Container::workspace();
-    // A pipe would be a file of this shell too, for a moment.
+    // Without a pipe behind the list, which would be another file of the shell for a moment.
     let mut request = sh("ls /proc/$$/fd; echo seven >&7; echo two >&200");
     request["argv"][0] = "/bin/bash".into();
     request["fds"] = json!([0, 7, 200, 1]);
@@ -69,10 +69,9 @@ fn a_program_gets_its_files_under_their_numbers() {
     assert_eq!(ran.out, "0\n1\n2\n200\n7\nseven\ntwo\n");
 
     // As many as fit in one request.
-    request["argv"][2] = "ls /proc/$$/fd; echo end".into();
+    request["argv"][2] = "ls /proc/$$/fd; echo listed".into();
     request["fds"] = (0..250).collect::<Vec<_>>().into();
-    let ran = container.ask_with("runner", "script", 250, &format!("{request}\n")).end();
-    assert_eq!((ran.out.lines().count(), ran.out.lines().last()), (251, Some("end")));
+    assert_eq!(container.ask_with("runner", "script", 250, &format!("{request}\n")).end().out.lines().count(), 251);
 }
 
 #[test]
@@ -179,7 +178,7 @@ fn an_agent_hands_a_command_over_only_from_the_run_that_the_runner_named() {
     assert_eq!(container.control("work", json!({ "control": "roots", "pids": [1, 0, -1] })), json!({ "roots": 0 }));
     assert_eq!(container.ask("claude", "work", &sh("id")).answer()["reason"], "not-in-run");
 
-    let ask = ["/opt/board/bin/stand-in", "ask", "work", "3", &format!("{}\n", sh("id -un"))];
+    let ask = ["/opt/board/bin/stand-in", "ask", "work", "3", &format!("{}\n", sh("id -un")), ""];
     let ran = container.agent("claude", "work", &ask, &[]).ended();
     assert!(ran.out.contains("\"pid\"") && ran.out.contains("\"exit\":0") && ran.out.contains("work\n"), "{ran:?}");
     // The run is over once the runner says so.

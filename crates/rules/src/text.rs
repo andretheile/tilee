@@ -9,7 +9,7 @@
 //! units is JavaScript's: a text that the page takes is taken here too.
 
 use std::borrow::Cow;
-use std::fmt::Write;
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
@@ -83,6 +83,15 @@ pub fn one_line(text: &str, max: usize) -> String {
     first(trim(&spaced(text, |c| c.is_ascii_control())), max).to_owned()
 }
 
+/// A text that somebody else wrote as one line for a person: with one space for each run of what does not show, and cut to
+/// `max` code points.
+pub fn line(text: &str, max: usize) -> String {
+    let gone = |c: char| is_control_or_invisible(c) || is_space(c) || matches!(c, '\u{61c}' | '\u{2066}'..='\u{2069}');
+    // It may be long, so it is cut roughly first.
+    let line = first_units(text, max * 8).split(gone).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+    cut(&line, max).into_owned()
+}
+
 /// What draws nothing, changes the direction of text or cannot be shown. The braille blank is a letter for Unicode.
 pub(crate) static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]").unwrap());
 static QUOTATION_MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Quotation_Mark}").unwrap());
@@ -145,8 +154,7 @@ pub fn is_control_or_invisible(c: char) -> bool {
 
 /// What no text from a repository, no playbook and no title of a tile's step shows as it is: Unicode's
 /// control characters, its format characters (those that change the direction of text, the invisible ones,
-/// the whole block of tag characters), and the line and paragraph separators. The same list, range for
-/// range, is HIDDEN in `runner/exec/board-project`.
+/// the whole block of tag characters), and the line and paragraph separators.
 pub fn is_hidden(c: char) -> bool {
     matches!(
         c,
@@ -181,6 +189,20 @@ pub fn hides_in_lines(text: &str) -> bool {
     text.contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'))
 }
 
+/// A text of several lines with every character that does not show written as its code, `<U+202E>`: whoever reads it sees
+/// that something is there, and what is a line is one.
+pub fn spelled_out(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if is_hidden(c) && !matches!(c, '\n' | '\t') {
+            _ = write!(out, "<U+{:04X}>", c as u32);
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// What names are put in order by, so that `Änne` stands beside `Anna` and `ben` before `Carl`: a list that people read is
 /// never in the order of code points. Names that are alike in it are told apart by whoever sorts them.
 #[must_use]
@@ -197,6 +219,12 @@ mod tests {
     #[test]
     fn a_text_is_cut_with_a_sign_that_it_goes_on() {
         assert_eq!([cut("Anna", 4), cut("Annas", 4), cut("An  nas", 5), cut("Annas", 0)], ["Anna", "Ann…", "An…", "A…"]);
+    }
+
+    #[test]
+    fn what_does_not_show_is_spelled_out_and_a_line_stays_one() {
+        assert_eq!(spelled_out("a\tb\r\nc\u{202e}d\u{85}\u{e0041}ä"), "a\tb<U+000D>\nc<U+202E>d<U+0085><U+E0041>ä");
+        assert!(!hides_in_lines(&spelled_out("\0\u{2028}\u{feff}")));
     }
 
     /// The characters a class has, as ranges.

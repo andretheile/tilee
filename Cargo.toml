@@ -64,6 +64,7 @@ tilee-workbench = { path = "crates/workbench" }
 tilee-workspaces = { path = "crates/workspaces" }
 tokio = "1"
 url = "2"
+webpki-roots = "1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -10,15 +10,24 @@ publish.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 base64.workspace = true
 command-fds = "0.3"
+landlock = "0.4"
+mail-parser = { version = "0.11", features = ["full_encoding"] }
 nix = { version = "0.32", default-features = false, features = ["process", "signal", "socket", "uio", "user"] }
+regex.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process", "rand", "stdio", "thread"] }
 serde.workspace = true
 serde_json.workspace = true
+tilee-clock.workspace = true
 tilee-log.workspace = true
 tilee-rules.workspace = true
+toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"] }
+webpki-roots.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tilee-stand-ins.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread"] }
 
 [[test]]
 name = "machine"

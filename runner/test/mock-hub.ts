@@ -1110,7 +1110,7 @@ export class MockHub {
     return user;
   }
 
-  /** Like `admin.js workspace-token`: a new token, and the previous one stops working. */
+  /** Like `tilee-hub admin workspace-token`: a new token, and the previous one stops working. */
   issueToken(id: string): string {
     this.user(id);
     for (const [hash, owner] of this.tokens) if (owner === id) this.tokens.delete(hash);
@@ -1119,7 +1119,7 @@ export class MockHub {
     return token;
   }
 
-  /** Like `admin.js revoke-token`: the user's token stops working and no new one is made. */
+  /** Like `tilee-hub admin revoke-token`: the user's token stops working and no new one is made. */
   revokeToken(id: string): boolean {
     let found = false;
     for (const [hash, owner] of this.tokens) {

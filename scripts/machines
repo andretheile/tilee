@@ -104,6 +104,6 @@ case "$command" in
     new_token "$machine" >/dev/null
     echo "The machine \"$machine\" is no longer let in, and its token no longer works."
     echo "The hub keeps the jobs of its workspaces for it. When it is gone for good, 15 minutes from now:"
-    echo "  docker exec $HUB_CONTAINER node hub/dist/admin.js forget-inventory $machine"
+    echo "  docker exec $HUB_CONTAINER tilee-hub admin forget-inventory $machine"
     ;;
 esac

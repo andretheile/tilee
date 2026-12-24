@@ -9,7 +9,8 @@ use tilee_storage::WorkspaceMode;
 
 use crate::jobs::{Job, Kind, State, Step};
 use crate::machines::{self, Kept};
-use crate::{socket, tokens};
+use crate::socket;
+use crate::tokens::{self, Whose};
 
 /// How many of the jobs that ended are listed.
 const ENDED: u32 = 20;
@@ -59,7 +60,7 @@ async fn make_token(order: Order) -> Result<(), Failed> {
     let id = account.id;
     let made = order.kit.change_all(move |everyone| {
         let before = everyone.workspace_token(&id)?;
-        let token = tokens::make(everyone, &id)?;
+        let token = tokens::make(everyone, &id, Whose::Servers)?;
         // A board on the hub waits then for the workspace to take it over.
         everyone.move_workspace(&id, WorkspaceMode::Provisioned)?;
         Ok((token, before.is_some_and(|before| before.own)))
@@ -139,7 +140,11 @@ async fn provision(order: Order) -> Result<(), Failed> {
     if socket::place(&order.env).map_err(|wrong| Failed::because(wrong.0))?.is_none() {
         return Err(Failed::because(format!("this server has no provisioner (PROVISIONER_SOCKET is not set): make the workspace with scripts/add-workspace {handle}")));
     }
-    order.out(order.kit.change_all(move |everyone| Job::queue_again(everyone, &account)).await?);
+    let Some(job) = order.kit.change_all(move |everyone| Job::queue_again(everyone, &account)).await? else {
+        let why = "has not failed: it is still going, it ended well, or there was none (see: jobs)";
+        return Err(Failed::because(format!("the last try to make the workspace of \"{handle}\" {why}")));
+    };
+    order.out(job);
     order.say(format!("Queued the workspace of \"{handle}\" again. The hub gives the job to the provisioner within seconds; follow it with: jobs"));
     Ok(())
 }

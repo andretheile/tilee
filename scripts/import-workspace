@@ -157,7 +157,7 @@ case "$(json_value "$stage/target.json" workspaceMode)" in
 esac
 # While the hub's board waits to be handed over, the new workspace's runner would put it
 # over the archive's at its start.
-[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$target\" waits to be handed over from the hub to its workspace: an imported workspace's runner would put that board over the archive's. Import once the hand-over has ended, or end the wait with: docker exec $HUB_CONTAINER node hub/dist/admin.js end-handover $target (the hub's board is then kept for the person); nothing was changed"
+[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$target\" waits to be handed over from the hub to its workspace: an imported workspace's runner would put that board over the archive's. Import once the hand-over has ended, or end the wait with: docker exec $HUB_CONTAINER tilee-hub admin end-handover $target (the hub's board is then kept for the person); nothing was changed"
 hub_content="$(json_value "$stage/target.json" hubContent)"
 hub_max="$(json_value "$stage/target.json" hubJsonMaxBytes)"
 # What an import that was cut off kept aside is dealt with first, by the administrator.
@@ -252,7 +252,7 @@ framed() {
 hub_import() {
   local how=()
   if [[ "${1:-}" == --steady ]]; then how=(steady); shift; fi
-  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" node --max-old-space-size=2048 hub/dist/admin.js \
+  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" tilee-hub admin \
     import-account "$target" --framed ${hub_flags[@]+"${hub_flags[@]}"} "$@"
 }
 hub_import --check-only >"$stage/plan.json" 2>"$stage/err" || die "the archive's rows for the hub are refused; nothing was changed: $(head -c 400 "$stage/err" | terminal_safe)"

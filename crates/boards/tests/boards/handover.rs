@@ -17,11 +17,12 @@ const DRAFT: &str = "/api/workspace/snapshot/draft";
 const MANIFEST: &str = r#"{ "version": 1, "title": "Notes" }"#;
 const PAGE: &str = "<p>one\r\n<p>two\r\n";
 
-/// Cara pairs a workspace of her own, which has the token `bw_cara`.
+/// Cara pairs a workspace of her own, which has the token `bw_cara` and has used it.
 async fn pairs(hub: &Hub) {
     let token = secrets::hash("bw_cara");
     let moved = hub.kit.change_all(move |everyone| {
         everyone.set_workspace_token("cara", &token, true)?;
+        everyone.db().execute("UPDATE workspace_tokens SET first_used_at = created_at", [])?;
         Ok(everyone.move_workspace("cara", WorkspaceMode::Byo)?)
     });
     moved.await.unwrap();
@@ -63,6 +64,14 @@ async fn sends(hub: &Hub, path: &str, files: &Value, takes: &Value, not_taken: V
     hub.asks_with("bw_cara", "PUT", path, &[("x-board-handover", takes.as_str().unwrap_or_default())], body).await
 }
 
+/// What Cara's settings say of the hand-over: whether it waits, what was not held, how many more boards are refused, and what
+/// is kept for her.
+async fn stands(hub: &Hub) -> [Value; 4] {
+    let (status, said) = hub.asks("cara", "GET", "/api/me/workspace", "").await;
+    assert_eq!((status, &said["mode"]), (200, &json!("byo")), "{said}");
+    ["handover", "handoverNotHeld", "handoverTriesLeft", "handoverLeft"].map(|field| said[field].clone())
+}
+
 fn paths(files: &Value) -> Vec<&str> {
     files.as_array().unwrap().iter().map(|file| file["path"].as_str().unwrap()).collect()
 }
@@ -79,6 +88,8 @@ async fn a_workspace_takes_over_the_board_that_the_hub_kept() {
     let handed = handed(&hub).await;
     assert_eq!(handed["files"].as_object().unwrap().keys().collect::<Vec<_>>(), ["board.json", "theme.json", "widgets/notes/index.html", "widgets/notes/widget.json"]);
     assert_eq!((&handed["files"]["widgets/notes/index.html"], &handed["left"], &handed["fromOthers"]), (&json!(PAGE), &json!({}), &json!([])));
+
+    assert_eq!(stands(&hub).await, [json!(true), json!([]), json!(0), Value::Null]);
 
     // Until then nothing else takes its place.
     let empty = json!({ "board.json": "{}" });
@@ -100,6 +111,7 @@ async fn a_workspace_takes_over_the_board_that_the_hub_kept() {
     assert_eq!(hub.asks("bw_cara", "GET", "/api/workspace/handover", "").await.1, json!({ "handover": null }));
     assert_eq!(hub.asks("cara", "GET", "/api/history", "").await.1["commits"], json!([]));
     assert_eq!(code(&hub.asks("cara", "GET", "/api/me/workspace/left", "").await), (404, "not_found"));
+    assert_eq!(stands(&hub).await, [json!(false), json!([]), json!(0), Value::Null]);
     // From now on every board is taken as it is.
     assert_eq!(sends(&hub, PUBLISHED, &empty, &Value::Null, json!([])).await.0, 200);
     assert!(!hub.data().join("users/cara/hub-history").exists());
@@ -125,6 +137,10 @@ async fn what_a_workspace_does_not_take_is_kept_for_its_person_for_30_days() {
     let file = json!({ "path": "widgets/notes/index.html", "reason": reason.replace('\n', " "), "text": PAGE });
     let expected = json!({ "handover": handed["id"], "at": "2026-11-01T10:00:00.000Z", "until": "2026-12-01T10:00:00.000Z", "by": "workspace", "files": [file] });
     assert_eq!(left, expected);
+    let mut named = expected;
+    named.as_object_mut().unwrap().remove("handover");
+    named["files"][0].as_object_mut().unwrap().remove("text");
+    assert_eq!(stands(&hub).await, [json!(false), json!([]), json!(0), named]);
     assert_eq!(hub.asks("ben", "GET", "/api/me/workspace/left", "").await.0, 404);
     assert_eq!(hub.asks("bw_cara", "GET", "/api/me/workspace/left", "").await.0, 403);
     hub.clock.move_by(30 * 86_400_000 - 1);
@@ -147,6 +163,7 @@ async fn a_board_without_what_was_handed_over_is_refused_three_times() {
         assert_eq!(code(&refused), (409, "handover_not_held"));
         let not_held = json!([{ "path": "widgets/notes/index.html", "why": "missing" }, { "path": "widgets/notes/widget.json", "why": "different" }]);
         assert_eq!(refused.1["error"]["notHeld"], not_held);
+        assert_eq!(stands(&hub).await, [json!(true), not_held, json!(left), Value::Null]);
         let message = refused.1["error"]["message"].as_str().unwrap();
         assert!(message.contains("(widgets/notes/index.html: the workspace did not upload it, and 1 more)") && message.contains(&format!("after {left} more such")), "{message}");
     }

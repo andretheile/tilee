@@ -1,7 +1,9 @@
 //! Which agents there are in the workspace, which of them answers, and for how long each may.
 
 mod access;
+mod archived;
 mod checks;
+mod operator;
 mod report;
 mod routes;
 mod signing;
@@ -9,7 +11,8 @@ mod signing;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tilee_channels::TileChat;
+use serde_json::json;
+use tilee_channels::{self as channels, Asker, TileChat};
 use tilee_kit::live::Event;
 use tilee_kit::{Account, Answer, Own, Record, Refusal};
 use tilee_rules::agents::Agent;
@@ -22,8 +25,11 @@ use crate::message::Notice;
 use crate::{Chat, SignedIn};
 
 use access::Access;
+pub(crate) use archived::Archived;
 pub(crate) use checks::Checks;
+pub use operator::commands;
 pub(crate) use report::Report;
+use report::State;
 
 pub(crate) use routes::of as routes;
 pub(crate) use signing::SignIns;
@@ -76,6 +82,9 @@ impl Chosen {
     }
 }
 
+/// How many days before a sign-in ends its person hears of it.
+const ENDS: i64 = 3;
+
 impl Chat {
     /// Has the account's workspace sign out all agents that are signed in, and returns once it did or went away. One that
     /// is not there, or sleeps, is not asked.
@@ -92,6 +101,21 @@ impl Chat {
             one.outcome().await;
         }
         Ok(())
+    }
+
+    /// The sign-ins of an account that ended or will soon, for its person's notices.
+    pub(crate) async fn ending_sign_ins(&self, asker: &Asker) -> Answer<Vec<channels::Notice>> {
+        let ending = self.kit.look(&asker.account, |own| {
+            let now = own.now();
+            let ends = |(agent, state): (Agent, &State)| {
+                let ends = state.expires_at.as_ref().filter(|_| state.installed && state.signed_in != Some(false))?;
+                let at = Some(ends.time()).filter(|at| at.days_before(ENDS) <= now)?;
+                let facts = json!({ "kind": "signin", "agent": agent, "expiresAt": ends, "ended": at <= now });
+                Some(channels::Notice::waiting(format!("signin:{agent}:{ends}"), &facts).at(at))
+            };
+            Ok(Report::of(own)?.agents().filter_map(ends).collect())
+        });
+        ending.await
     }
 
     /// Keeps what the runner says of its agents, and does what follows from it: the time of one that signed in begins, one
