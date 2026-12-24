@@ -310,6 +310,13 @@ impl<'a> Kept<'a> {
 
     // What a gallery has
 
+    /// How many bytes it has here.
+    pub fn bytes(&self, place: &Place) -> Result<usize> {
+        let all = "SELECT gallery, source, bytes FROM gallery_ideas UNION ALL SELECT gallery, source, bytes FROM gallery_projects";
+        let sql = format!("SELECT COALESCE(SUM(bytes), 0) FROM ({all}) WHERE gallery = ? AND source = ?");
+        self.db.prepare_cached(&sql)?.query_row(params![place.gallery.as_str(), place.source.as_str()], |row| Ok(row.get::<_, i64>(0)? as usize))
+    }
+
     /// What there is of a gallery already, by name.
     pub fn before(&self, kind: Kind, place: &Place) -> Result<HashMap<String, Before>> {
         let sql = format!(
@@ -325,8 +332,8 @@ impl<'a> Kept<'a> {
         })?;
         for (name, digest, is_judged, listed) in rows {
             let before = all.entry(name).or_default();
-            if is_judged {
-                before.judged.push(digest.clone());
+            if is_judged && let Some(judged) = self.still_judged(place, &digest)? {
+                before.judged.push(judged.to_owned());
             }
             if let Some((version, bytes)) = listed {
                 before.listed = Some(Version { version, digest, bytes: bytes as usize });
@@ -436,14 +443,31 @@ impl<'a> Kept<'a> {
         Ok(listed > Some(0))
     }
 
-    /// What is wrong with an idea because of the project that it names: its gallery has none, or none that is as it should
-    /// be.
-    pub fn lacks_project(&self, place: &Place, sound: &Sound) -> Result<Option<Problem>> {
+    /// What is wrong with an idea that is as it should be but for the project that it names, and the digest under which it is
+    /// refused then: with the project and how that stands, so that it is judged again only once that is another.
+    pub fn lacks_project(&self, place: &Place, digest: &str, sound: &Sound) -> Result<Option<(Problem, String)>> {
         let Sound::Idea(idea) = sound else { return Ok(None) };
+        let Some(project) = idea.project() else { return Ok(None) };
+        let is_listed = self.has_project(place, project)?;
+        let refused = |problem| (problem, format!("{digest}|{project}|{}", standing(is_listed)));
+        Ok(idea.without_project(|_| is_listed).map(refused))
+    }
+
+    /// Whether the gallery's project is listed. None when the gallery has none of that name.
+    fn has_project(&self, place: &Place, project: &str) -> Result<Option<bool>> {
         let sql = "SELECT MAX(listed) FROM (SELECT 1 AS listed FROM gallery_projects WHERE gallery = ?1 AND name = ?2
                    UNION ALL SELECT 0 FROM gallery_project_refusals WHERE gallery = ?1 AND name = ?2)";
-        let is_listed = self.db.prepare_cached(sql)?.query_row(params![place.gallery.as_str(), idea.project()], |row| row.get(0))?;
-        Ok(idea.without_project(|_| is_listed))
+        self.db.prepare_cached(sql)?.query_row(params![place.gallery.as_str(), project], |row| row.get(0))
+    }
+
+    /// The digest of what was judged, unless that was refused for a project that stands otherwise now.
+    fn still_judged<'d>(&self, place: &Place, judged: &'d str) -> Result<Option<&'d str>> {
+        let mut parts = judged.split('|');
+        Ok(match (parts.next(), parts.next(), parts.next()) {
+            (digest, Some(project), Some(stood)) if standing(self.has_project(place, project)?) == stood => digest,
+            (_, Some(_), _) => None,
+            (digest, None, _) => digest,
+        })
     }
 
     // What everybody is shown
@@ -724,6 +748,15 @@ impl FromSql for Source {
 impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+/// How a project stood when an idea was refused for it, as that is stored.
+const fn standing(is_listed: Option<bool>) -> &'static str {
+    match is_listed {
+        Some(true) => "ok",
+        Some(false) => "failed",
+        None => "missing",
     }
 }
 

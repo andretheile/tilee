@@ -23,8 +23,8 @@ use crate::followed::{Followed, Kept, Kind, Shown};
 use crate::ids::{GalleryId, Id};
 use crate::starters::Starters;
 
-/// For so long the list is taken as it was. What changes in this hub is seen at once; an administrator's command is
-/// another process.
+/// For so long the list is taken as it was, unless the library heard of a change or an administrator's command made one. So
+/// what else changes, such as somebody's name, is seen a moment later.
 const FRESH: Duration = Duration::from_secs(1);
 /// So many are read in one question, so that others get their turn between two of them.
 const AT_ONCE: usize = 100;
@@ -43,15 +43,15 @@ pub struct Stock {
     pub sources: Sources,
     /// The list that was made last.
     latest: Mutex<Latest>,
-    /// How often something changed.
+    /// How often the library heard of a change.
     changes: AtomicU64,
 }
 
 #[derive(Default)]
 struct Latest {
     shelf: Arc<Shelf>,
-    /// When it was made, and after how many changes.
-    made: Option<(Instant, u64)>,
+    /// When it was made, and after which changes: those that the library heard of, and those of other processes.
+    made: Option<(Instant, (u64, i64))>,
 }
 
 /// Where the hub gets what nobody here offers.
@@ -84,8 +84,8 @@ impl Stock {
     pub async fn shelf(&self) -> Answer<Arc<Shelf>> {
         // Whoever comes meanwhile waits for the same list.
         let mut latest = self.latest.lock().await;
-        let changes = self.changes.load(Ordering::Acquire);
-        let is_fresh = |(at, after): (Instant, u64)| after == changes && at.elapsed() < self.kit.tuning.wait("library", FRESH);
+        let changes = (self.changes.load(Ordering::Acquire), self.kit.look_at_all(|everyone| Ok(everyone.others_changed()?)).await?);
+        let is_fresh = |(at, after): (Instant, _)| after == changes && at.elapsed() < FRESH;
         if !latest.made.is_some_and(is_fresh) {
             let made = (Instant::now(), changes);
             latest.shelf = Arc::new(Shelf::make(&self.kit, &self.sources, &latest.shelf).await?);

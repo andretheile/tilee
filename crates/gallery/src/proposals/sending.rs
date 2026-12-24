@@ -168,15 +168,15 @@ impl Proposals {
 
     /// Removes the branch that the hub made for a proposal, and no other.
     async fn remove_branch(&self, proposal: &Proposal) {
-        let ours = branch(proposal);
-        let why = if proposal.branch.as_ref() == Some(&ours) {
+        let (log, id, ours) = (&self.kit.log, &proposal.told.id, branch(proposal));
+        if proposal.branch.as_ref() != Some(&ours) {
+            return log.warn("gallery.branch-not-removed", &[("proposal", id), ("why", &"it is not the one that was made for it")]);
+        }
+        match self.repository.remove_branch(&ours).await {
+            Ok(true) => log.info("gallery.branch-removed", &[("proposal", id)]),
+            Ok(false) => log.info("gallery.branch-gone", &[("proposal", id)]),
             // Without the gallery's own words, as nobody here asked for this.
-            self.repository.remove_branch(&ours).await.err().map(|failure| RepositoryFailure { detail: String::new(), ..failure }.to_string())
-        } else {
-            Some("it is not the one that was made for it".into())
-        };
-        if let Some(why) = why {
-            self.kit.log.warn("gallery.branch-not-removed", &[("proposal", &proposal.told.id), ("why", &why)]);
+            Err(failure) => log.warn("gallery.branch-not-removed", &[("proposal", id), ("why", &RepositoryFailure { detail: String::new(), ..failure })]),
         }
     }
 }

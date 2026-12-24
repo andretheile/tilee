@@ -6,6 +6,7 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use tempfile::TempDir;
+use tilee_clock::Clock;
 use tilee_net::{AppSettings, AppStanding, Change, Folder, Net, Parts, Pull, Repository, RepositoryFailure};
 use tilee_stand_ins::{APP, GitHubStandIn, Reply};
 
@@ -15,6 +16,7 @@ struct World {
     github: GitHubStandIn,
     repository: Repository,
     folder: TempDir,
+    clock: Clock,
 }
 
 impl World {
@@ -25,7 +27,9 @@ impl World {
         std::fs::write(folder.path().join("key.pem"), github.key()).unwrap();
         let settings = AppSettings { app: APP.into(), key_file: folder.path().join("key.pem"), url: github.url().parse().unwrap(), owner: "owner".into(), name: "ideas".into() };
         let net = Net::new(Parts { patience: Duration::from_millis(333), ..Parts::default() }).unwrap();
-        Self { repository: Repository::new(settings, net).unwrap(), github, folder }
+        let clock = Clock::new();
+        github.goes_by(&clock);
+        Self { repository: Repository::new(settings, net, clock.clone()).unwrap(), github, folder, clock }
     }
 
     /// Proposes these files in the place of the tile.
@@ -112,11 +116,15 @@ async fn a_token_is_used_until_it_is_about_to_end_and_renewed_when_github_ends_i
     let world = World::new().await;
     let new_tokens = || world.github.asked().iter().filter(|asked| asked.path.ends_with("/access_tokens")).count();
     assert_eq!(world.repository.standing().await, Ok(AppStanding { login: "tilee-gallery-test[bot]".into(), can_write: true }));
-    world.repository.main().await.unwrap();
-    assert_eq!(new_tokens(), 1);
+    let minutes = async |more: i64| {
+        world.clock.move_by(more * 60_000);
+        world.repository.main().await.unwrap();
+        new_tokens()
+    };
+    assert_eq!((minutes(54).await, minutes(2).await), (1, 2));
     world.github.end_tokens();
     world.repository.main().await.unwrap();
-    assert_eq!(new_tokens(), 2);
+    assert_eq!(new_tokens(), 3);
     world.github.end_tokens();
     world.github.tokens_live(4 * 60);
     world.repository.main().await.unwrap();
@@ -176,7 +184,7 @@ async fn only_an_rsa_key_is_a_key() {
     let file = folder.path().join("key.pem");
     let opens = || {
         let settings = AppSettings { app: APP.into(), key_file: file.clone(), url: "https://api.github.com".parse().unwrap(), owner: "owner".into(), name: "ideas".into() };
-        Repository::new(settings, Net::new(Parts::default()).unwrap()).map(drop).map_err(|error| error.to_string())
+        Repository::new(settings, Net::new(Parts::default()).unwrap(), Clock::new()).map(drop).map_err(|error| error.to_string())
     };
     assert_eq!(opens(), Err("ENOENT".into()));
     let curve = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).and_then(|pair| pair.to_pkcs8v1()).unwrap();

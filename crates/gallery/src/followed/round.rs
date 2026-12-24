@@ -184,23 +184,29 @@ impl Rounds {
 
     /// Takes what is new in the index of a gallery, and forgets what is not in it any more.
     async fn take(&self, place: &Arc<Place>, from: &From, index: Index) -> Answer<Came> {
-        let (mut came, mut all, mut unnamed) = (Came::default(), Vec::new(), 0);
+        let (mut came, mut names, mut unnamed) = (Came::default(), Vec::new(), 0);
         // The projects come first: an idea may name one.
-        for (kind, things) in [(Kind::Project, index.projects), (Kind::Idea, index.ideas)] {
+        let all = [(Kind::Project, index.projects), (Kind::Idea, index.ideas)];
+        for (kind, things) in &all {
             let named = |thing: &Result<Listed, NotListed>| thing.as_ref().map_or_else(|not| not.name.clone(), |listed| Some(listed.name.clone()));
-            let names: Vec<_> = things.iter().filter_map(named).collect();
-            unnamed += things.len() - names.len();
-            let place = Arc::clone(place);
-            let before = self.kit.change_all(move |all| {
-                let kept = Kept::of(all);
-                Ok((kept.keep_only(kind, &place, &names)?, kept.before(kind, &place)?))
-            });
-            let (gone, before) = before.await?;
-            came.changed |= gone;
-            all.push((kind, things, before));
+            let its: Vec<_> = things.iter().filter_map(named).collect();
+            unnamed += things.len() - its.len();
+            names.push((*kind, its));
         }
-        let mut held: usize = all.iter().flat_map(|(_, _, before)| before.values()).map(Before::bytes).sum();
-        'all: for (kind, things, mut before) in all {
+        let at = Arc::clone(place);
+        let begun = self.kit.change_all(move |all| {
+            let kept = Kept::of(all);
+            let mut gone = false;
+            for (kind, names) in names {
+                gone |= kept.keep_only(kind, &at, &names)?;
+            }
+            Ok((gone, kept.bytes(&at)?))
+        });
+        let (gone, mut held) = begun.await?;
+        came.changed = gone;
+        'all: for (kind, things) in all {
+            let at = Arc::clone(place);
+            let mut before = self.kit.look_at_all(move |all| Ok(Kept::of(all).before(kind, &at)?)).await?;
             for thing in things {
                 let (name, bytes, had, became) = match thing {
                     Err(NotListed { name: None, .. }) => continue,
@@ -262,25 +268,24 @@ impl Rounds {
         let at = Arc::clone(place);
         let keep = self.kit.change_all(move |all| {
             let kept = Kept::of(all);
-            let digest = listed.digest();
+            let digest = listed.digest().to_string();
+            // The rules say something else now about the very version that is listed.
+            let unlisted = before.listed.is_some_and(|before| before.digest == digest);
             let (problems, digest) = match judged {
-                Err(problems) => (problems, &*digest),
-                Ok(sound) => match kept.lacks_project(&at, &sound)? {
+                Err(problems) => (problems, digest),
+                Ok(sound) => match kept.lacks_project(&at, &digest, &sound)? {
                     None => {
                         kept.list(&at, &listed, &sound)?;
                         return Ok(None);
                     }
-                    // It is as it should be once the project is, so it is judged again each time.
-                    Some(problem) => (vec![problem], ""),
+                    Some((problem, digest)) => (vec![problem], digest),
                 },
             };
-            // The rules say something else now about the very version that is listed.
-            let unlisted = before.listed.is_some_and(|before| before.digest == *listed.digest());
             if unlisted {
                 kept.unlist(kind, &at, &listed.name)?;
             }
             let title = listed.words.as_ref().map_or("", |words| &words.en.title);
-            kept.refuse(kind, &at, &Refused { name: &listed.name, version: listed.version, digest, title, problems: &problems })?;
+            kept.refuse(kind, &at, &Refused { name: &listed.name, version: listed.version, digest: &digest, title, problems: &problems })?;
             Ok(Some((listed.name, problems, unlisted)))
         });
         Ok(match keep.await? {

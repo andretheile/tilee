@@ -1,6 +1,7 @@
 //! The gallery's app at GitHub, through which this server proposes tiles to the product's gallery. Without it nothing is
 //! shared with everyone.
 
+use tilee_kit::Clock;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_net::{AppSettings, Net, NoKey, Repository, Url};
 use tilee_rules::text::first_units;
@@ -18,10 +19,10 @@ const OURS: &str = "andretheile/tilee-gallery";
 const MANUAL: &str = "(docker/README.md, \"Proposing tiles to the gallery\")";
 
 /// The repository that this server proposes to.
-pub fn open(env: &Env, net: &Net) -> Result<Option<Repository>, Wrong> {
+pub fn open(env: &Env, net: &Net, clock: &Clock) -> Result<Option<Repository>, Wrong> {
     let Some(settings) = read(env)? else { return Ok(None) };
     let key_file = settings.key_file.display().to_string();
-    let repository = Repository::new(settings, net.clone()).map_err(|why: NoKey| {
+    let repository = Repository::new(settings, net.clone(), clock.clone()).map_err(|why: NoKey| {
         let holds = "it holds the gallery App's private key, gallery-app-key.pem, and must be readable by the user the hub runs as";
         Wrong(format!("{KEY_FILE} {key_file} cannot be read by the hub's user or holds no RSA private key ({why}): {holds} {MANUAL}"))
     })?;
@@ -92,7 +93,7 @@ mod tests {
         let (key, none) = (key.to_str().unwrap(), none.to_str().unwrap());
         let of = |all: &[(&str, &str)]| {
             let env: Env = all.iter().copied().collect();
-            open(&env, &net).map(|found| found.map(|repository| repository.path())).map_err(|Wrong(why)| why)
+            open(&env, &net, &Clock::new()).map(|found| found.map(|repository| repository.path())).map_err(|Wrong(why)| why)
         };
         let with = |name, value| of(&[(APP, ID), (KEY_FILE, key), (name, value)]);
 

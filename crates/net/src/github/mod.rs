@@ -15,6 +15,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use hyper::Method;
 use serde_json::{Value, json};
+use tilee_clock::Clock;
 
 use crate::connect::Net;
 use api::{About, Api};
@@ -69,8 +70,8 @@ pub struct Folder<'a> {
 
 impl Repository {
     /// Fails when the file has no key now. One that is lost later is a failure of each request.
-    pub fn new(settings: AppSettings, net: Net) -> std::result::Result<Self, NoKey> {
-        Ok(Self(Arc::new(Api::new(settings, net)?)))
+    pub fn new(settings: AppSettings, net: Net, clock: Clock) -> std::result::Result<Self, NoKey> {
+        Ok(Self(Arc::new(Api::new(settings, net, clock)?)))
     }
 
     /// Its owner and its name, `<owner>/<name>`.

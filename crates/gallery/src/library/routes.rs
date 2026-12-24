@@ -65,7 +65,7 @@ pub fn routes(library: &Arc<Library>) -> Routes {
         .at("/api/library/{id}", Who::PERSON, get(one).delete(withdraw).with_state(on()))
         .at("/api/widgets/search", Who::PERSON, post(search).with_state(on()))
         .at("/api/gallery/ideas", Who::PERSON, get(ideas).with_state(on()))
-        .at("/api/workspace/runs/{run}/offers", Who::PERSON, post(offer_cards).with_state(on()))
+        .at("/api/workspace/runs/{run}/offers", Who::WORKSPACE, post(offer_cards).with_state(on()))
         .at("/api/workspace/offers", Who::WORKSPACE, get(copies).with_state(on()))
         .at("/api/workspace/offers/{tile}", Who::WORKSPACE, put(keep).delete(drop_copy).with_state(on()))
         .and(library.proposals.as_ref().map(proposals::routes).unwrap_or_default())

@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use aws_lc_rs::encoding::AsDer as _;
 use aws_lc_rs::rsa::KeySize;
 use aws_lc_rs::signature::{KeyPair as _, RSA_PKCS1_2048_8192_SHA256, RsaKeyPair, UnparsedPublicKey};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
+use tilee_clock::Clock;
 
 use crate::{Asked, Reply, Web};
 
@@ -51,7 +52,8 @@ struct State {
     can_write: bool,
     lists_all: bool,
     /// For how long a token holds.
-    lives: SignedDuration,
+    lives: Duration,
+    clock: Clock,
     /// The last number that a commit, a tree or a token got.
     last: u32,
 }
@@ -108,7 +110,8 @@ impl GitHubStandIn {
             is_installed: true,
             can_write: true,
             lists_all: true,
-            lives: SignedDuration::from_hours(1),
+            lives: Duration::from_hours(1),
+            clock: Clock::new(),
             last: 0,
         };
         let main = state.commit(files.iter().map(|(path, text)| ((*path).to_owned(), (*text).to_owned())).collect(), "Begin");
@@ -212,9 +215,14 @@ impl GitHubStandIn {
         self.state().lists_all = does;
     }
 
+    /// Has it go by this clock, which a test moves, and not by the machine's.
+    pub fn goes_by(&self, clock: &Clock) {
+        self.state().clock = clock.clone();
+    }
+
     /// For how long a token holds that is given from now on.
-    pub fn tokens_live(&self, seconds: i64) {
-        self.state().lives = SignedDuration::from_secs(seconds);
+    pub fn tokens_live(&self, seconds: u64) {
+        self.state().lives = Duration::from_secs(seconds);
     }
 
     /// The tokens that hold.
@@ -237,7 +245,7 @@ fn missing() -> Reply {
 }
 
 /// Whether a JWT is one that GitHub takes of the app with this key.
-fn is_pass(jwt: &str, public: &[u8]) -> bool {
+fn is_pass(jwt: &str, public: &[u8], clock: &Clock) -> bool {
     let is = || {
         let (said, signature) = jwt.rsplit_once('.')?;
         let (head, claims) = said.split_once('.')?;
@@ -245,7 +253,7 @@ fn is_pass(jwt: &str, public: &[u8]) -> bool {
         let (head, claims) = (read(head)?, read(claims)?);
         let signature = URL_SAFE_NO_PAD.decode(signature).ok()?;
         UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public).verify(said.as_bytes(), &signature).ok()?;
-        let now = Timestamp::now().as_second();
+        let now = clock.now().0 / 1000;
         let (from, until) = (claims["iat"].as_i64()?, claims["exp"].as_i64()?);
         Some(head["alg"] == "RS256" && claims["iss"] == APP && from <= now && until > now && until <= now + 600)
     };
@@ -264,7 +272,7 @@ fn answer(state: &mut State, public: &[u8], asked: &Asked) -> Reply {
     let tokens = format!("/app/installations/{INSTALLATION}/access_tokens");
     if path == "/app" || path == "/repos/owner/ideas/installation" || path == tokens {
         return match method {
-            _ if !is_pass(bearer, public) => says(401, &json!({ "message": "A JSON web token could not be decoded" })),
+            _ if !is_pass(bearer, public, &state.clock) => says(401, &json!({ "message": "A JSON web token could not be decoded" })),
             "GET" if path == "/app" => says(200, &json!({ "id": 4242, "slug": SLUG })),
             _ if !state.is_installed => missing(),
             "GET" => says(200, &json!({ "id": INSTALLATION })),
@@ -367,7 +375,8 @@ fn give_token(state: &mut State, asked: &Value) -> Reply {
     }
     let token = format!("ghs_{}.{}", state.name(), "stand-in_".repeat(40));
     state.tokens.push(token.clone());
-    let ends = Timestamp::from_second((Timestamp::now() + state.lives).as_second()).unwrap();
+    // GitHub says it in whole seconds.
+    let ends = format!("{}Z", (state.clock.now() + state.lives).to_string().split('.').next().unwrap());
     let may = if state.can_write { "write" } else { "read" };
     says(201, &json!({ "token": token, "expires_at": ends, "permissions": { "contents": may, "pull_requests": may, "metadata": "read" } }))
 }

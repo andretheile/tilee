@@ -50,6 +50,13 @@ pub struct Hub {
     key: Option<TempDir>,
 }
 
+/// A clock that stands at noon.
+fn noon() -> Clock {
+    let clock = Clock::new();
+    clock.set(Some(NOON.parse().unwrap()));
+    clock
+}
+
 impl Hub {
     /// Both are signed in with sessions of their names and have a workspace, and Anna's builder is at work.
     pub async fn new() -> Self {
@@ -85,7 +92,10 @@ impl Hub {
         fs::write(&key, github.key()).unwrap();
         let (key, url) = (key.to_str().unwrap(), github.url());
         let settings = [("GALLERY_APP_ID", APP), ("GALLERY_APP_KEY_FILE", key), ("GALLERY_PROPOSE_REPOSITORY", "owner/ideas"), ("GALLERY_API_URL", &url), ("ADMINS", "ruth")];
+        // The hub asks at its start already.
+        github.goes_by(&noon());
         let mut hub = Self::first(&product(), &settings, HashMap::from([("gallery-send".into(), send)])).await;
+        github.goes_by(&hub.clock);
         hub.key = Some(folder);
         hub.sql(&format!(
             "INSERT INTO users (id, handle, name, password, created_at) VALUES ('ruth', 'ruth', 'Ruth', '', '2026-01-01T00:00:00.000Z');
@@ -129,8 +139,7 @@ impl Hub {
     fn on(data: Arc<TempDir>, gallery: &Path, more: &[(&str, &str)], waits: HashMap<String, Duration>) -> Self {
         let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES), ("GALLERY_DIR", gallery.to_str().unwrap())];
         let env: Env = env.iter().chain(more).copied().collect();
-        let clock = Clock::new();
-        clock.set(Some(NOON.parse().unwrap()));
+        let clock = noon();
         let log = Arc::new(Mutex::new(Vec::new()));
         let writes = {
             let log = Arc::clone(&log);

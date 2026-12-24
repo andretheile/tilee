@@ -286,6 +286,10 @@ async fn an_idea_is_taken_as_soon_as_its_project_is_there() {
     hub.asks().await;
     let said = &hub.not_taken().await[..];
     assert!(matches!(said, [one] if one.starts_with("runs 1 widget.json: ")), "{said:?}");
+    let mut asked = 0;
+    world.asked(&mut asked);
+    hub.asks().await;
+    assert_eq!(world.asked(&mut asked), ["index.json"]);
     world.serves(&idea.project("sync", 1));
     hub.asks().await;
     assert_eq!((hub.ideas().await, hub.not_taken().await.len()), (vec!["fetch runs 1".to_owned()], 0));

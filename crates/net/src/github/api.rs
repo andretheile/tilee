@@ -2,6 +2,7 @@
 //! neither the app's key nor a token in it: what is told is a [`RepositoryFailure`].
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
@@ -10,8 +11,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bytes::Bytes;
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, USER_AGENT};
 use hyper::{Method, StatusCode};
-use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
+use tilee_clock::{Clock, Time};
 use tilee_rules::text;
 use tokio::sync::Mutex;
 use tokio_rustls::rustls::pki_types::PrivateKeyDer;
@@ -28,7 +29,7 @@ const LIST_MOST: usize = 4 * ANSWER_MOST;
 /// How many seconds one request may take.
 const PATIENCE: u32 = 15;
 /// A token that ends sooner than this is not used any more.
-const RENEWED: SignedDuration = SignedDuration::from_mins(5);
+const RENEWED: Duration = Duration::from_mins(5);
 /// How much of GitHub's own words is told.
 const WORDS_MOST: usize = 200;
 
@@ -91,6 +92,7 @@ type Result<T> = std::result::Result<T, RepositoryFailure>;
 pub(super) struct Api {
     pub settings: AppSettings,
     net: Net,
+    clock: Clock,
     held: Mutex<Option<Token>>,
 }
 
@@ -98,7 +100,7 @@ pub(super) struct Api {
 #[derive(Clone)]
 pub(super) struct Token {
     secret: String,
-    ends: Timestamp,
+    ends: Time,
     /// Whether it may change what is there, and propose changes.
     pub can_write: bool,
 }
@@ -140,8 +142,8 @@ pub(super) struct Came {
 }
 
 impl Api {
-    pub fn new(settings: AppSettings, net: Net) -> std::result::Result<Self, NoKey> {
-        let api = Self { settings, net, held: Mutex::default() };
+    pub fn new(settings: AppSettings, net: Net, clock: Clock) -> std::result::Result<Self, NoKey> {
+        let api = Self { settings, net, clock, held: Mutex::default() };
         api.key()?;
         Ok(api)
     }
@@ -167,7 +169,7 @@ impl Api {
     /// The token that is held while it is good for some minutes more, or a new one. Whoever comes meanwhile waits for it.
     pub async fn token(&self) -> Result<Token> {
         let mut held = self.held.lock().await;
-        if let Some(token) = held.as_ref().filter(|token| token.ends > Timestamp::now() + RENEWED) {
+        if let Some(token) = held.as_ref().filter(|token| token.ends > self.clock.now() + RENEWED) {
             return Ok(token.clone());
         }
         let token = self.new_token().await?;
@@ -197,7 +199,7 @@ impl Api {
     fn pass(&self) -> Result<String> {
         let unreadable = |_| RepositoryFailure::new("token", None, "the App's private key cannot be read from its file");
         let key = self.key().map_err(unreadable)?;
-        let now = Timestamp::now().as_second();
+        let now = self.clock.now().0 / 1000;
         let part = |value: Value| URL_SAFE_NO_PAD.encode(value.to_string());
         // GitHub's clock may be a little behind.
         let said = format!("{}.{}", part(json!({ "alg": "RS256", "typ": "JWT" })), part(json!({ "iat": now - 60, "exp": now + 9 * 60, "iss": self.settings.app })));
