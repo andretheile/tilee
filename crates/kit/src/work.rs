@@ -1,0 +1,265 @@
+//! What the hub does without being asked, or after it answered: tasks, and rounds that come again and again.
+
+use std::collections::HashMap;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use tilee_log::Log;
+use tokio::sync::{Notify, watch};
+use tokio::time::{MissedTickBehavior, interval};
+
+use crate::Tuning;
+use crate::refusal::Answer;
+
+type Rounds = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Answer<()>> + Send>> + Send + Sync>;
+
+/// All of the hub's own work. Clones are the same one.
+#[derive(Clone)]
+pub struct Work(Arc<Inner>);
+
+struct Inner {
+    tuning: Tuning,
+    log: Log,
+    /// How many tasks go on that wait for nobody and no time.
+    going: watch::Sender<usize>,
+    /// Told once, at the end.
+    ends: watch::Sender<bool>,
+    rounds: Mutex<HashMap<&'static str, Round>>,
+}
+
+impl Work {
+    #[must_use]
+    pub fn new(tuning: Tuning, log: Log) -> Self {
+        Self(Arc::new(Inner { tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
+    }
+
+    /// Does something beside the request that wants it, whose answer does not wait for it. It counts as going on until it
+    /// is over ([`Self::settled`]). When the hub ends, so does it.
+    pub fn begin(&self, what: impl Future<Output = ()> + Send + 'static) {
+        let going = self.going();
+        self.stay(async move {
+            what.await;
+            drop(going);
+        });
+    }
+
+    /// Something that goes on for as long as the hub does, and mostly waits. What it does in between counts as going on
+    /// only while it holds a [`Going`].
+    pub fn stay(&self, what: impl Future<Output = ()> + Send + 'static) {
+        let mut ends = self.0.ends.subscribe();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = what => {}
+                _ = ends.wait_for(|ended| *ended) => {}
+            }
+        });
+    }
+
+    /// Something goes on until this is dropped.
+    #[must_use]
+    pub fn going(&self) -> Going {
+        self.0.going.send_modify(|going| *going += 1);
+        Going(Arc::clone(&self.0))
+    }
+
+    /// Does `work` every so often, the first time after that long. When a round fails, the log says so and the next one
+    /// comes at its time. There are never two at once.
+    pub fn every<F>(&self, name: &'static str, often: Duration, work: impl Fn() -> F + Send + Sync + 'static) -> Round
+    where
+        F: Future<Output = Answer<()>> + Send + 'static,
+    {
+        let round = Round { name, work: Arc::new(move || Box::pin(work())), asked: Arc::new(Notify::new()), over: Arc::new(watch::Sender::new((0, 0))), of: self.clone() };
+        self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner).insert(name, round.clone());
+        self.stay(round.clone().go(self.0.tuning.every(name, often)));
+        round
+    }
+
+    /// One round of the work with this name, which is over when this returns; `false` when there is none.
+    pub async fn round(&self, name: &str) -> bool {
+        let round = self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner).get(name).cloned();
+        match round {
+            Some(round) => {
+                round.now().await;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Waits until nothing goes on.
+    pub async fn settled(&self) {
+        let _ = self.0.going.subscribe().wait_for(|going| *going == 0).await;
+    }
+
+    /// Ends all of it, at whatever it waits for.
+    pub fn end(&self) {
+        self.0.ends.send_replace(true);
+    }
+}
+
+pub struct Going(Arc<Inner>);
+
+impl Drop for Going {
+    fn drop(&mut self) {
+        self.0.going.send_modify(|going| *going -= 1);
+    }
+}
+
+/// Work that is done again and again.
+#[derive(Clone)]
+pub struct Round {
+    name: &'static str,
+    work: Rounds,
+    asked: Arc<Notify>,
+    /// How many rounds were asked for, and up to which of them all are over.
+    over: Arc<watch::Sender<(u64, u64)>>,
+    of: Work,
+}
+
+impl Round {
+    /// Makes one besides those that come by themselves, when there is something to do. It begins after this was called,
+    /// so it finds what is there now; those who ask while one goes on share the next. It is over when this returns.
+    pub async fn now(&self) {
+        let mut over = self.over.subscribe();
+        let mine = self.soon();
+        let _ = over.wait_for(|(_, done)| *done >= mine).await;
+    }
+
+    /// The same, without waiting for it.
+    pub fn soon(&self) -> u64 {
+        let mut mine = 0;
+        self.over.send_modify(|(asked, _)| {
+            *asked += 1;
+            mine = *asked;
+        });
+        self.asked.notify_one();
+        mine
+    }
+
+    async fn go(self, often: Option<Duration>) {
+        let mut times = often.map(|often| {
+            let mut times = interval(often);
+            times.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            times.reset();
+            times
+        });
+        loop {
+            let tick = async {
+                match &mut times {
+                    Some(times) => _ = times.tick().await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = tick => {}
+                () = self.asked.notified() => {}
+            }
+            let going = self.of.going();
+            let asked = self.over.borrow().0;
+            // A round that panics is one that failed: it has a task of its own.
+            let done = tokio::spawn((self.work)()).await;
+            let fault = match done {
+                Ok(Ok(())) => None,
+                Ok(Err(refusal)) => Some(refusal.to_string()),
+                Err(error) => Some(error.to_string()),
+            };
+            if let Some(fault) = fault {
+                self.of.0.log.warn(&format!("{}-failed", self.name), &[("error", &fault)]);
+            }
+            self.over.send_modify(|(_, done)| *done = asked);
+            drop(going);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use tokio::time::{Instant, sleep};
+
+    use super::*;
+    use crate::Refusal;
+
+    fn work(tuning: Tuning) -> (Work, Arc<Mutex<Vec<String>>>) {
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let log = Log::new(Box::new({
+            let lines = Arc::clone(&lines);
+            move |line| lines.lock().unwrap().push(line)
+        }));
+        (Work::new(tuning, log), lines)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_round_comes_at_its_time_and_a_fault_ends_only_the_round() {
+        let (work, lines) = work(Tuning::default());
+        let count = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&count);
+        work.every("looks", Duration::from_secs(60), move || {
+            let n = counted.fetch_add(1, Ordering::SeqCst);
+            async move {
+                assert!(n != 1, "made up by this test");
+                if n == 0 { Err(Refusal::conflict("busy", "not now")) } else { Ok(()) }
+            }
+        });
+        sleep(Duration::from_secs(59)).await;
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        sleep(Duration::from_secs(122)).await;
+        assert_eq!(count.load(Ordering::SeqCst), 3);
+        let lines = lines.lock().unwrap();
+        assert!(lines[0].contains("looks-failed") && lines[0].contains("busy: not now"), "{lines:?}");
+        assert_eq!(lines.len(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn who_asks_gets_a_round_that_begins_after_that_and_shares_it() {
+        let (work, _) = work(Tuning::trial(HashMap::new(), HashMap::new(), HashMap::new()));
+        let count = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&count);
+        let round = work.every("sweeps", Duration::from_secs(1), move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            sleep(Duration::from_secs(10)).then_ok()
+        });
+        sleep(Duration::from_secs(5)).await;
+        assert_eq!(count.load(Ordering::SeqCst), 0, "in a trial none comes by itself");
+        let began = Instant::now();
+        let first = tokio::spawn({
+            let round = round.clone();
+            async move { round.now().await }
+        });
+        sleep(Duration::from_secs(1)).await;
+        // The one that goes on began before these asked.
+        tokio::join!(round.now(), round.now(), async { assert!(work.round("sweeps").await) });
+        assert_eq!((began.elapsed().as_secs(), count.load(Ordering::SeqCst)), (20, 2));
+        first.await.unwrap();
+        assert!(!work.round("nothing").await);
+        round.soon();
+        tokio::task::yield_now().await;
+        work.settled().await;
+        assert_eq!(count.load(Ordering::SeqCst), 3);
+    }
+
+    trait ThenOk: Future<Output = ()> + Sized {
+        async fn then_ok(self) -> Answer<()> {
+            self.await;
+            Ok(())
+        }
+    }
+    impl<F: Future<Output = ()>> ThenOk for F {}
+
+    #[tokio::test(start_paused = true)]
+    async fn settled_waits_for_what_goes_on_and_the_end_for_nothing() {
+        let (work, _) = work(Tuning::default());
+        let began = Instant::now();
+        work.stay(std::future::pending());
+        work.settled().await;
+        work.begin(sleep(Duration::from_secs(3)));
+        work.settled().await;
+        assert_eq!(began.elapsed().as_secs(), 3);
+        work.begin(std::future::pending());
+        work.end();
+        work.settled().await;
+        assert_eq!(began.elapsed().as_secs(), 3);
+    }
+}
