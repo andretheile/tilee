@@ -34,7 +34,7 @@ function fitKey(handle: string, widget: string): string {
 }
 
 /** The band the tile showed last in this browser, or null for a tile never seen here. */
-export function lastExtent(handle: string, widget: string): Extent | null {
+function lastExtent(handle: string, widget: string): Extent | null {
   try {
     const raw = window.localStorage.getItem(fitKey(handle, widget));
     const value = raw ? (JSON.parse(raw) as unknown) : null;

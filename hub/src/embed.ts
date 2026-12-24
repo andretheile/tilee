@@ -19,7 +19,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { LoadedSnapshot, SnapshotStore } from './snapshots.ts';
 import { native, type NativeFound, type NativeVectors, type PreparedText } from './native.ts';
-import { transaction } from './sqlite-db.ts';
 import { BusyError } from './workers.ts';
 import type { WidgetSnapshot } from './workspace.ts';
 import { ENTRY_ID_PATTERN } from './shared/types.ts';
@@ -145,14 +144,6 @@ function vectorBlob(v: Float32Array): Uint8Array {
   const out = new Uint8Array(v.length * 4);
   const view = new DataView(out.buffer);
   for (let i = 0; i < v.length; i++) view.setFloat32(i * 4, v[i]!, true);
-  return out;
-}
-
-export function blobVector(blob: Uint8Array): Float32Array | null {
-  if (blob.byteLength !== EMBED_DIM * 4) return null;
-  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);
-  const out = new Float32Array(EMBED_DIM);
-  for (let i = 0; i < EMBED_DIM; i++) out[i] = view.getFloat32(i * 4, true);
   return out;
 }
 

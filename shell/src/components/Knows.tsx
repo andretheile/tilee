@@ -26,21 +26,17 @@ import {
   folderName,
   folderOf,
   NOTE_FACT_MAX,
-  parseWidgetRef,
   stampOf,
   thingIn,
   tileIn,
   WISH_MAX,
   type AssistantWish,
   type BoardResponse,
-  type Conversation,
-  type NoteChange,
   type NoteEntry,
   type NoteFactShown,
   type NoteLeft,
   type NoteLinkShown,
   type NotePageResponse,
-  type NotePageShown,
   type NoteRun,
   type NotesOutline,
   type PageKind,
@@ -49,7 +45,7 @@ import {
 } from '@tilee/hub/shared';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
-import { formatDate, t } from '../i18n/index.ts';
+import { t } from '../i18n/index.ts';
 import type { NotesNews } from '../notes-reader.ts';
 import { pageOfOthers, useOthersNotes, type FromOthers } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';

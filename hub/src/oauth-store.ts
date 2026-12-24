@@ -97,7 +97,7 @@ export interface AccessInfo {
 }
 
 /** The answer of the token endpoint, before it is written as JSON. */
-export interface Issued {
+interface Issued {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;

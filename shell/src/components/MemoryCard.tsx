@@ -13,7 +13,7 @@ import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { SmallPicture } from './Memory.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 
-export const memoryTitle = () => t('Memory');
+const memoryTitle = () => t('Memory');
 const memoryText = () => t('What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.');
 
 /** Whether the search's words fit the card. */

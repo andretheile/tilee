@@ -17,7 +17,7 @@ import type { TileSwitch } from './PushAddress.tsx';
 export const tellsNews = (board: BoardResponse | null, key: string): boolean => !wall && board?.widgets[key]?.news?.on === true;
 
 /** What a tile's line says, or null. */
-export function useTileNews(client: BoardClient, key: string): TileNews | null {
+function useTileNews(client: BoardClient, key: string): TileNews | null {
   return useSyncExternalStore(client.subscribe, () => {
     const { board, tileNews } = client.getState();
     return tellsNews(board, key) ? (tileNews[key] ?? null) : null;
@@ -37,7 +37,7 @@ function whoOf({ by, others }: TileNews): { who: string; several: boolean } {
   return { who: names, several: by.length > 1 || others };
 }
 
-export function newsText(news: TileNews): string {
+function newsText(news: TileNews): string {
   if (news.by.length === 0 && !news.others) return t('Changed since you last looked');
   const { who, several } = whoOf(news);
   const what = news.n === null || news.n === 1 ? t('something#news') : t('{n} things#news', { n: news.n });

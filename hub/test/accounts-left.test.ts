@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
-import { idFor } from './helpers.ts';
 
 let world: MailWorld | null = null;
 

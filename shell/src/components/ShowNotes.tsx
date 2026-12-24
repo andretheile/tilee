@@ -26,15 +26,15 @@ import { PersonField } from './SharePerson.tsx';
 export type ShownPage = NotePageResponse & { page: NotePageShown };
 
 export const factsOf = (page: Pick<NotePageShown, 'parts'>): NoteFactShown[] => page.parts.flatMap((part) => ('fact' in part ? [part.fact] : []));
-export const seesFact = (reader: NoteReader, fact: Pick<NoteFactShown, 'id'>): boolean => fact.id !== null && Object.hasOwn(reader.facts, fact.id);
+const seesFact = (reader: NoteReader, fact: Pick<NoteFactShown, 'id'>): boolean => fact.id !== null && Object.hasOwn(reader.facts, fact.id);
 
 /** People by their names; two of one name with their handles, as everyone chooses their own name. */
-export function namesOf(people: readonly AccountUser[], among: readonly AccountUser[] = people): string {
+function namesOf(people: readonly AccountUser[], among: readonly AccountUser[] = people): string {
   return joinAnd(people.map((one) => (among.some((other) => other.handle !== one.handle && other.name === one.name) ? `${one.name} (@${one.handle})` : one.name)));
 }
 
 /** "Nora sees 2 of 4 notes on this page." */
-export function readersText({ page, readers = [] }: ShownPage): string {
+function readersText({ page, readers = [] }: ShownPage): string {
   if (readers.length === 0) return t('Only you see this page.');
   if (readers.length > 1) return t('{names} see notes on this page.', { names: namesOf(readers) });
   const facts = factsOf(page);

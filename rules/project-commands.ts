@@ -52,9 +52,6 @@ export const EXIT_CODE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 export const COMMANDS_OFFERED_MAX_BYTES = 32 * 1024;
 /** The main package's console scripts the runner reports with the offer, at most (as the helper reads them). */
 export const COMMAND_SCRIPTS_MAX = 20;
-/** The contract's keys of commands that need the network, secrets or change the schema. */
-export const FORBIDDEN_CONTRACT_COMMANDS = ['[database].migrate', '[commands].login_start', '[commands].login_code', '[commands].sync_once', '[commands].backfill'] as const;
-
 /** A first token that is an interpreter, a shell or a program of the image's or the environment's. */
 const INTERPRETER = /^(python|pip|pipx|uv|uvx|ipython|jupyter|node|nodejs|npm|npx|yarn|pnpm|corepack|deno|bun|perl|ruby|irb|php|lua|luajit|tclsh|wish|r|rscript|julia|osascript|awk|gawk|mawk|sed|xargs|busybox|git|board|sh|bash|dash|zsh|ksh|csh|tcsh|fish|env|sudo|su|exec|eval|activate|deactivate)([0-9._-].*)?$/i;
 /** A fixed token that names running what it is handed. */

@@ -29,7 +29,7 @@ import type { RepoFiles } from './repo-files.ts';
 import { attachmentsOf, type Uploads } from './uploads.ts';
 
 /** The image's helper, the one program the service of `intake` starts. */
-export const IMAGE_INTAKE = '/opt/board/runner/exec/board-intake';
+const IMAGE_INTAKE = '/opt/board/runner/exec/board-intake';
 /** After the script's time, how long the helper has to end what is left and answer. */
 const GRACE_MS = 20_000;
 /** What the script printed, at most 1 MB, written as JSON once more, and the end of its errors. */

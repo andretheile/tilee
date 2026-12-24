@@ -56,7 +56,7 @@
 //   `opencode auth login` (docker/README.md). It has no sign-in the runner could drive with a link
 //   (API keys and models of one's own only; no vendor's subscription sign-in).
 
-import { activityEvent, classifyText, describeToolSaid, failureFromExit, kindFromStatus, reportedModel, truncate, type Json, obj, str } from './common.ts';
+import { activityEvent, classifyText, describeTool, failureFromExit, kindFromStatus, reportedModel, truncate, type Json, obj, str } from './common.ts';
 import { IMAGE_OPENCODE_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
 import type { Adapter, ErrorKind, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
@@ -188,7 +188,7 @@ export class OpenCodeParser implements RunParser {
           this.calls.set(id, { name, input, error: failed, ...(failed ? { message: truncate(str(state.error), 300) } : {}) });
         }
         this.producedOutput = true;
-        return [activityEvent(describeToolSaid(name, input, this.cwd))];
+        return [activityEvent(describeTool(name, input, this.cwd))];
       }
       case 'step_finish': {
         // The provider's reason; `tool-calls` means another step follows.

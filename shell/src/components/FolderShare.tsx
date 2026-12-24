@@ -326,7 +326,7 @@ export function ShareLikeFolderDialog({
  * The board with a new folder named `name` that holds `refs` (tiles shared with the person), at the
  * board's first free spot; a ref that stood elsewhere on the board moves into it.
  */
-export function withSharedFolder(pinned: readonly PinnedEntry[], refs: readonly { ref: string; size: { w: number; h: number } }[], key: string, name: string): PinnedEntry[] {
+function withSharedFolder(pinned: readonly PinnedEntry[], refs: readonly { ref: string; size: { w: number; h: number } }[], key: string, name: string): PinnedEntry[] {
   let next: PinnedEntry[] = [...pinned];
   for (const { ref } of refs) next = withoutTile(next, ref);
   const subTiles: { widget: string; x: number; y: number; w: number; h: number }[] = [];

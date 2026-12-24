@@ -15,8 +15,8 @@
 // - It is asked of the workspace when the tile comes into view and the workspace is there; a press asks
 //   in any case, which wakes one that sleeps.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
-import type { BoardResponse, Conversation, PageKind } from '@tilee/hub/shared';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import type { BoardResponse, PageKind } from '@tilee/hub/shared';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { useToday } from '../hooks.ts';

@@ -32,7 +32,7 @@ export const AUTHORIZE_PATH = '/oauth/authorize';
 export const DEFAULT_REDIRECT_HOSTS: readonly string[] = ['claude.ai', 'claude.com', 'chatgpt.com'];
 
 /** An entry of MCP_REDIRECT_HOSTS: a host name in lower case, and the path below which an address must lie, or null for the whole host. */
-export interface RedirectHost {
+interface RedirectHost {
   host: string;
   path: string | null;
 }

@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
-import { boardFiles, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const MB = 1024 * 1024;

@@ -10,7 +10,7 @@ import { sendFonts } from '../looks/fonts.ts';
 import { HubError } from '../request.ts';
 import { KeyboardIcon } from './icons.tsx';
 
-export type TileView = 'cover' | 'open';
+type TileView = 'cover' | 'open';
 
 interface FrameProps {
   /** The widget's name, as the SDK reports it in `board.name`. */

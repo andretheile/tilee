@@ -110,7 +110,7 @@ let failure: OidcCallbackFailure | null = null;
  * null. The parameter leaves the address when it is first read, so that a reload does not show it
  * again; a confirmation that was on its way is over then.
  */
-export function signinFailure(): OidcCallbackFailure | null {
+function signinFailure(): OidcCallbackFailure | null {
   if (!failureRead) {
     failureRead = true;
     const url = new URL(window.location.href);
@@ -126,7 +126,7 @@ export function signinFailure(): OidcCallbackFailure | null {
 }
 
 /** The failure was shown: no other page of this visit shows it again. */
-export function forgetSigninFailure(): void {
+function forgetSigninFailure(): void {
   failure = null;
 }
 

@@ -112,7 +112,7 @@
 // Not tried for real here: the sign-in in a pseudo-terminal, and a run in this image.
 
 import { detailOf, say } from '../said.ts';
-import { classifyText, failureFromExit, kindFromStatus, reportedModel, truncate, activityEvent, describeToolSaid, type Json, obj, str } from './common.ts';
+import { classifyText, failureFromExit, kindFromStatus, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str } from './common.ts';
 import type { Adapter, ErrorKind, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
 const LABEL = 'Claude Code';
@@ -162,7 +162,7 @@ function readDenyRule(folder: string): string {
  * for https://board.example.org on every port and path). Anything but an http(s) URL is left out;
  * duplicates once.
  */
-export function mcpDenyPatterns(urls: readonly string[]): string[] {
+function mcpDenyPatterns(urls: readonly string[]): string[] {
   const patterns = new Set<string>();
   for (const raw of urls) {
     let url: URL;
@@ -296,7 +296,7 @@ class ClaudeParser implements RunParser {
           } else if (block.type === 'tool_use' || block.type === 'server_tool_use') {
             this.producedOutput = true;
             if (str(block.id) && this.calls.size < 500) this.calls.set(str(block.id), { name: str(block.name), input: obj(block.input), error: null });
-            out.push(activityEvent(describeToolSaid(str(block.name) || 'a tool', obj(block.input), this.cwd)));
+            out.push(activityEvent(describeTool(str(block.name) || 'a tool', obj(block.input), this.cwd)));
           }
         });
         return out;

@@ -77,7 +77,7 @@ export const MANIFEST_PATH = '/manifest.webmanifest';
  * metas of shell/index.html); the icons lie in shell/public, each also usable as a maskable icon
  * (the mark keeps to the middle of the square).
  */
-export function webManifest(appName: string): string {
+function webManifest(appName: string): string {
   const icons = [192, 512].flatMap((size) =>
     (['any', 'maskable'] as const).map((purpose) => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose })),
   );

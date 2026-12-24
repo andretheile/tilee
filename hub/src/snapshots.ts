@@ -18,7 +18,7 @@ import { assertAccountStands, putInPlace } from './account-stands.ts';
 import { isAccountId, NOBODY } from './account-ids.ts';
 import { native, type NativeViews, type StoredView, type ViewHead } from './native.ts';
 import { problemOf, say } from './said.ts';
-import { BOARD_MAX_WIDGETS, BOARD_VIEWS, type BoardView, type Problem } from './shared/types.ts';
+import { BOARD_MAX_WIDGETS, type BoardView, type Problem } from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
 import { PLAYBOOK_LIMITS } from '@tilee/rules/playbook';
 import { isSnapshotPath, playbookOf, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { openHubDb } from '../src/accounts.ts';
-import { blobVector, EMBED_DIM, HASH_RULE, MODEL_RULE, RETRY_FIRST_MS, RETRY_MAX_MS, SEARCH_WAIT_MS, type EmbedIndex } from '../src/embed.ts';
+import { EMBED_DIM, HASH_RULE, MODEL_RULE, RETRY_FIRST_MS, RETRY_MAX_MS, SEARCH_WAIT_MS, type EmbedIndex } from '../src/embed.ts';
 import { SEARCHES_PER_MINUTE } from '../src/embed-api.ts';
 import type { Hub } from '../src/hub.ts';
 import { native } from '../src/native.ts';
@@ -151,7 +151,7 @@ describe('the queue that keeps the vectors current', () => {
       ['weather', 0, `hash+${native.PREPARATION}`],
     ]);
     for (const row of alice) {
-      const vector = blobVector(row.vector as Uint8Array)!;
+      const vector = new Float32Array((row.vector as Uint8Array).slice().buffer);
       expect(vector).toHaveLength(EMBED_DIM);
       expect(Math.abs(Math.hypot(...vector) - 1)).toBeLessThan(1e-5);
       expect(row.text_hash).toMatch(/^[0-9a-f]{64}$/);

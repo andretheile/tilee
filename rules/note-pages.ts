@@ -369,8 +369,6 @@ export interface NoteMarks {
 const MARK_ID = /^c-[a-z0-9]{4,32}$/;
 const SHA = /^[0-9a-f]{64}$/;
 
-export const newMarkId = (): string => newNoteId('f').replace('f-', 'c-');
-
 function refOf(value: unknown): NoteRef | null {
   const { fact, page, sha } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   if (typeof fact === 'string' && FACT_ID.test(fact) && typeof sha === 'string' && SHA.test(sha)) return { fact, sha };

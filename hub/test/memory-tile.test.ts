@@ -7,7 +7,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hasOwnPage, memoryManifest, tileReach } from '@tilee/rules/tile-kinds';
-import { boardCameToHub, bringBackBoards, seedHubBoard } from '../src/hub-board.ts';
+import { seedHubBoard } from '../src/hub-board.ts';
 import { judgeCopy } from '../src/library-check.ts';
 import { MODERN_VERSION } from '../src/mcp-api.ts';
 import { checkPublishedWidget } from '../src/publish-check.ts';

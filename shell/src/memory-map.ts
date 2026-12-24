@@ -31,7 +31,7 @@ export interface PageLink {
 }
 
 /** A tile that a page has to do with. */
-export interface TileLink {
+interface TileLink {
   tile: string;
   why: string[];
   /** The page depends on it. */
@@ -41,7 +41,7 @@ export interface TileLink {
 }
 
 /** A link of the person's own page to a page, or a note, of somebody else's. */
-export interface FarLink {
+interface FarLink {
   /** `@handle/p-…` or `@handle/f-…`. */
   to: string;
   why: string;
@@ -235,7 +235,7 @@ export interface Spot {
   y: number;
 }
 
-export interface Neighbour extends Spot {
+interface Neighbour extends Spot {
   page: KnownPage;
   link: PageLink;
   /** Its name stands above it, in the upper half, so that no line runs through it. */
@@ -253,7 +253,7 @@ export interface Box {
 }
 
 /** Another graph in the picture of a page, in a field of its own, with some of its pages; those without `link` have nothing to do with the page. */
-export interface Field extends Box {
+interface Field extends Box {
   of: AccountUser | null;
   neighbours: (Spot & { page: KnownPage; link: PageLink | null })[];
 }
@@ -271,7 +271,7 @@ export interface Around extends Spot {
   next: number;
 }
 
-export const CENTRE: Spot = { x: 50, y: 49 };
+const CENTRE: Spot = { x: 50, y: 49 };
 const REACH = { x: 33, y: 33 };
 /** How much further out the small dots stand, and how far apart, in degrees. */
 const BEHIND = { reach: 1.42, apart: 9, most: 3 };
@@ -423,7 +423,7 @@ const TOUCH = 44;
 /** The room of a name under its dot, in pixels from the dot's middle. */
 const NAME = { side: 62, below: 46 };
 
-export interface Star {
+interface Star {
   page: KnownPage;
   /** Pixels from the picture's top left. */
   x: number;

@@ -8,7 +8,7 @@ import type { Hub } from '../src/hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { DOCUMENT_REQUESTS_PER_MINUTE, type WidgetApp } from '../src/widget-server.ts';
-import { boardFiles, cookiesFrom, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { boardFiles, cookiesFrom, freePort, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 import { createHub } from './test-hub.ts';
 
 let hub: Hub | null = null;

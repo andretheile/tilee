@@ -9,7 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runEndHandover } from '../src/admin-commands.ts';
 import { HANDOVER_TRIES, LEFT_KEPT_MS } from '../src/handover-state.ts';
 import { boardCameToHub, bringBackBoards, seedHubBoard } from '../src/hub-board.ts';

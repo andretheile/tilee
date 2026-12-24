@@ -30,9 +30,6 @@ export const INITIAL_MESSAGE = 'Initial board';
 /** Entries that do not make a folder "not empty" (memory/ is made by preparing the volumes). */
 const IGNORABLE = new Set(['.board', 'lost+found', 'memory']);
 
-/** Only the exact snapshot paths a board on the hub has: never traverses or writes outside widgets/ (board-rules.ts). */
-export const isSeedSnapshotPath = isHandoverPath;
-
 interface PrepareOptions {
   dir: string;
   templateDir: string;

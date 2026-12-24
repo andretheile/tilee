@@ -6,7 +6,7 @@
 // page behind a dialog stays still, a popover opens where it can be seen, and arranging with a finger
 // scrolls with a swipe and moves a tile that was held.
 
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 import { agentChecks, chooseInMenu, openSetting, openSettings, settingsList } from '../support/menu.ts';
