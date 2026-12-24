@@ -1,0 +1,22 @@
+[package]
+name = "tilee-workspace"
+description = "What a workspace's container is made of: its users kept apart, and the helpers that act as one of them each"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Linux alone: it is about that kernel's users, descriptors and processes, and runs in the workspace's image.
+[target.'cfg(target_os = "linux")'.dependencies]
+aws-lc-rs.workspace = true
+base64.workspace = true
+nix = { version = "0.32", default-features = false, features = ["user"] }
+rustix = { version = "1", features = ["fs", "process", "rand"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
