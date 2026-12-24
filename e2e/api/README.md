@@ -29,6 +29,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `deletions.ts` | a server that deletes accounts at once, or stands still while it does |
 | `one-of-everything.ts` | somebody of whom the server keeps one of everything, and `traces.ts` what is left of them |
 | `telegram-world.ts` | a chat in Telegram |
+| `agents.ts` | workspaces in which agents run: a run of a chat or a routine, its token and its end |
 | `notes-workspace.ts` | a workspace that answers for its notes |
 | `servers-world.ts` | several servers that know each other |
 | `making-world.ts` | the machines on which workspaces are made, and what each side is told of it |
