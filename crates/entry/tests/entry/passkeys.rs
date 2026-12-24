@@ -268,7 +268,7 @@ async fn a_passkey_is_added_only_as_it_was_asked_for() {
         // From more than one address, as each may ask for a password so many times.
         let anna = world.browser_of("anna").from(1 + (at / 20) as u8);
         let options = anna.asks_to_add().await;
-        let added = anna.adds(what, Device::new().make_with(&options, change)).await;
+        let added = anna.adds("Phone", Device::new().make_with(&options, change)).await;
         match refused {
             None => assert_eq!(added.status, 201, "{what}"),
             Some(reason) => assert_eq!((added.status, added.code(), added.body["reason"].as_str()), (400, "passkey_refused", Some(reason)), "{what}"),

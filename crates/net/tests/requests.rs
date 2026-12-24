@@ -1,7 +1,7 @@
 //! Requests to stand-ins on this machine: which are made, what they carry, and every way they can fail.
 
 use std::io;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -11,14 +11,15 @@ use tilee_net::{Answer, Ask, Failure, File, Lookup, Net, Parts, Reach, StatusCod
 use tilee_stand_ins::{Asked, Certificate, Reply, Web};
 
 const SOON: Duration = Duration::from_secs(5);
-const HERE: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const INSIDE: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5));
 
 /// Finds `*.test` on this machine and `mixed.test` inside as well, and nothing else.
 fn lookup() -> Lookup {
-    Lookup::new(|host| async move {
+    Lookup::new(|host, port| async move {
         match &host[..] {
-            "mixed.test" => Ok(vec![HERE, "10.0.0.5".parse().unwrap()]),
-            name if name.ends_with(".test") => Ok(vec![HERE]),
+            "mixed.test" => Ok(vec![(HERE, port).into(), (INSIDE, port).into()]),
+            name if name.ends_with(".test") => Ok(vec![(HERE, port).into()]),
             _ => Err(io::ErrorKind::NotFound.into()),
         }
     })
@@ -48,7 +49,7 @@ const FILE: File = File { client: "Tilee-test/1", accept: "text/plain", stays: "
 /// A way out that ends at the stand-ins, and trusts their certificates beside the public authorities.
 fn net(trusted: &[&Certificate]) -> Net {
     let authorities = trusted.iter().map(|certificate| certificate.pem()).collect();
-    Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: lookup(), authorities }).unwrap()
+    Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: lookup(), authorities, ..Parts::default() }).unwrap()
 }
 
 async fn world() -> World {
@@ -117,11 +118,11 @@ async fn a_name_is_looked_up_once_and_the_connection_goes_where_that_said() {
     let asked = Arc::new(AtomicUsize::new(0));
     let count = asked.clone();
     // Every answer after the first points inside, where nothing may go.
-    let changing = Lookup::new(move |_| {
+    let changing = Lookup::new(move |_, port| {
         let first = count.fetch_add(1, Ordering::SeqCst) == 0;
-        async move { Ok(vec![if first { HERE } else { "10.0.0.5".parse().unwrap() }]) }
+        async move { Ok(vec![(if first { HERE } else { INSIDE }, port).into()]) }
     });
-    let net = Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: changing, authorities: vec![certificate.pem()] }).unwrap();
+    let net = Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: changing, authorities: vec![certificate.pem()], ..Parts::default() }).unwrap();
     let url: Url = format!("https://out.test:{}/file", web.address.port()).parse().unwrap();
     assert_eq!(&net.file(&url, &FILE).await.unwrap()[..], b"what it holds");
     assert_eq!(asked.load(Ordering::SeqCst), 1);
@@ -252,7 +253,7 @@ async fn a_request_has_one_time_for_everything() {
     assert_eq!(failure.code(), "timeout");
     assert!(failure.may_have_arrived());
 
-    let slow = Net::new(Parts { lookup: Lookup::new(|_| std::future::pending()), ..Parts::default() }).unwrap();
+    let slow = Net::new(Parts { lookup: Lookup::new(|_, _| std::future::pending()), ..Parts::default() }).unwrap();
     assert_eq!(slow.ask(Ask::get(world.url("out.test", "/")), short).await.unwrap_err().code(), "timeout");
     assert!(started.elapsed() < Duration::from_secs(3));
     let failure = Failure::Timeout { host: "out.test".into(), within: Duration::from_secs(10) };

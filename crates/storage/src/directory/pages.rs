@@ -11,7 +11,7 @@ use crate::time::Text;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
+pub(super) enum Question {
     /// What an account chose for its page.
     Page {
         account: String,
@@ -49,22 +49,22 @@ pub enum Question {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
-    enabled: bool,
-    about: String,
+    pub enabled: bool,
+    pub about: String,
     /// Search engines may list it.
-    indexing: bool,
+    pub indexing: bool,
     /// It shows the board's background.
-    background: bool,
+    pub background: bool,
     /// It is in the server's list of pages.
-    listed: bool,
+    pub listed: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct ListedPage {
     #[serde(flatten)]
-    whose: Named,
-    kind: Kind,
-    about: String,
+    pub whose: Named,
+    pub kind: Kind,
+    pub about: String,
 }
 
 impl Everyone<'_> {
@@ -85,13 +85,15 @@ impl Everyone<'_> {
         Ok(json?)
     }
 
-    fn page(&self, account: &str) -> Result<Page> {
+    /// What an account chose for its page.
+    pub fn page(&self, account: &str) -> Result<Page> {
         let mut page = self.db.prepare_cached("SELECT enabled, about, indexing, background, listed FROM pages WHERE user_id = ?")?;
         let page = page.query_one([account], |row| Ok(Page { enabled: row.get(0)?, about: row.get(1)?, indexing: row.get(2)?, background: row.get(3)?, listed: row.get(4)? }));
         Ok(page.optional()?.unwrap_or_default())
     }
 
-    fn set_page(&self, account: &str, page: &Page) -> Result<Page> {
+    /// Chooses that, and answers with what it was.
+    pub fn set_page(&self, account: &str, page: &Page) -> Result<Page> {
         self.change(|| {
             let before = self.page(account)?;
             let mut set =
@@ -107,7 +109,8 @@ impl Everyone<'_> {
         Ok(self.settings.pages && self.db.prepare_cached("SELECT 1 FROM shown_pages WHERE id = ?")?.exists([account])?)
     }
 
-    fn listed_pages(&self) -> Result<Vec<ListedPage>> {
+    /// The pages that are shown and want to be in the list of all.
+    pub fn listed_pages(&self) -> Result<Vec<ListedPage>> {
         if !self.settings.pages {
             return Ok(Vec::new());
         }
@@ -118,7 +121,8 @@ impl Everyone<'_> {
         Ok(listed.collect::<rusqlite::Result<_>>()?)
     }
 
-    fn hosts(&self, account: &str) -> Result<Vec<String>> {
+    /// The hosts whose pages an account's tiles may show.
+    pub fn hosts(&self, account: &str) -> Result<Vec<String>> {
         self.column("SELECT host FROM embed_hosts WHERE user_id = ? ORDER BY added_at, host", [account])
     }
 
@@ -127,7 +131,7 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("SELECT 1 FROM embed_hosts WHERE user_id = ? AND host = ?")?.exists([account, host])?)
     }
 
-    fn set_hosts(&self, account: &str, hosts: &[String]) -> Result<()> {
+    pub fn set_hosts(&self, account: &str, hosts: &[String]) -> Result<()> {
         self.change(|| {
             let hosts_json = serde_json::to_string(hosts)?;
             self.db.prepare_cached("DELETE FROM embed_hosts WHERE user_id = ? AND host NOT IN (SELECT value FROM json_each(?))")?.execute([account, &hosts_json])?;

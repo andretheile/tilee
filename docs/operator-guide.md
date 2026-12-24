@@ -2,7 +2,7 @@
 
 For whoever runs a Tilee server and has to know what each part can reach: the hub, the people on it, and above all the agents in the workspaces. It explains how things are kept apart and says plainly what stays open.
 
-What to do (setting up, settings, commands, updates, backups) is in [`docker/README.md`](../docker/README.md); this document only explains. The parts and how they talk to each other are in [`architecture.md`](architecture.md).
+What to do (setting up, settings, commands, updates, backups) is in [`docker/README.md`](../docker/README.md); this document only explains. The parts and how they talk to each other are in [`architecture/`](architecture/README.md).
 
 A "widget" in files and code is what the page calls a tile.
 

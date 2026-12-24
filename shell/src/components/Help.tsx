@@ -250,6 +250,9 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
 /** The list of all that can leave a server for a monitoring program, as the source has it. */
 const EVENTS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/events.md`;
 
+/** How Tilee is built and why, in the source: for whoever works on it, where this help is for whoever uses it. */
+const ARCHITECTURE_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/architecture/README.md`;
+
 /** The page of one part: everything about it, the parts that say more, and the ones before and after it. */
 function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; facts: HelpFacts; base: string; part: HelpPartId; sections: readonly HelpSection[] }) {
   const { see = [], clips = {} } = text.parts[part];
@@ -280,7 +283,16 @@ function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; f
           <Markdown key="lead" text={body} />
         ),
       )}
-      {part === 'more-help' && <OperatorTexts imprint={facts.imprint === true} privacy={facts.privacy === true} />}
+      {part === 'more-help' && (
+        <>
+          <OperatorTexts imprint={facts.imprint === true} privacy={facts.privacy === true} />
+          <p className="help-see">
+            <a className="auth-link" href={ARCHITECTURE_URL} target="_blank" rel="noopener noreferrer" data-testid="help-architecture">
+              {t('How Tilee is built, for developers')}
+            </a>
+          </p>
+        </>
+      )}
       {see.length > 0 && (
         <p className="help-see">
           {tx('See also: {parts}', {

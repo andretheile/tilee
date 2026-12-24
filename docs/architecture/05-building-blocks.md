@@ -1,0 +1,270 @@
+# 5. Building blocks
+
+From the outside in: [the programs](#the-programs), then [what the hub is made of](#inside-the-hub), [the workspace](#inside-a-workspace) and [the page](#the-page), and last [how storage works inside](#inside-storage), because everything stands on it. [What is built](#what-is-built) says how far the move to Rust is.
+
+A section says what a part is for, what it offers and what it hides. How it does it is told by its code.
+
+## The programs
+
+```mermaid
+flowchart LR
+    Page["<b>Page</b> and <b>tiles</b><br/>in the browser"]
+    subgraph Server["A server"]
+        Hub["<b>Hub</b>"]
+        Picture["<b>Picture</b> program,<br/>one for each picture"]
+        Embed["<b>Embedding service</b>"]
+        Provisioner["<b>Provisioner</b>"]
+        Gate["<b>Link</b>"]
+        subgraph Workspace["A workspace, one for each person"]
+            Runner["<b>Runner</b>"]
+            Helpers["<b>Workspace</b> program:<br/>start, services, helpers"]
+            Agents["Agents, scripts,<br/>PostgreSQL"]
+        end
+    end
+    Connector["<b>Connector</b> at home"]
+
+    Page --> Hub
+    Hub --> Picture
+    Hub --> Embed
+    Provisioner --> Hub
+    Runner --> Hub
+    Runner --> Helpers --> Agents
+    Provisioner -.->|"makes, stops, starts"| Workspace
+    Gate --> Hub
+    Connector --> Hub
+```
+
+| Program | What it is for | Where |
+|---|---|---|
+| **Hub** | Accounts, boards, tiles and their data, sharing, chat, routines, galleries, messages. It answers for the page and, on a second port, for the tiles. It runs no agent and no git | `crates/hub` and the crates below |
+| **Page** | The board as people see it | `shell/` |
+| **Runner** | A workspace's side of the hub: uploads the board, runs agents, scripts and jobs | `crates/runner` |
+| **Workspace** | What a workspace's container is made of: its start, and the only way from one of its Unix users to another | `crates/workspace` |
+| **Connector** | The runner on a computer at home. It runs the scripts of the tiles its person allowed, each reaching only the addresses given for it, so that a tile can read a device there. No repository, agent or database | `crates/runner` |
+| **Provisioner** | Makes, stops and starts workspaces for the hub. The only part that holds Docker's socket | `crates/provisioner` |
+| **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
+| **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
+| **Embedding service** | Turns texts into vectors, for search by meaning. Python, with a small model | `embed/` |
+
+Beside the programs:
+
+| Folder | What is in it |
+|---|---|
+| `workspace-template/` | What a new workspace's repository starts from: the agents' manuals, `bin/board` with which agents and scripts talk to the runner, example tiles |
+| `gallery/` | The starters, ideas in words, the copy of the shared gallery |
+| `docs/test-vectors/` | Cases of the rules that exist in two languages, which both are held to |
+| `docker/`, `compose*.yaml`, `scripts/` | Images, how they are put together, an operator's commands |
+| `tools/` | Publishing from another repository, the deployer of a stage, checks by hand |
+| `e2e/` | Tests from outside: the browser, whole Tilees, and the [API](../../e2e/api/README.md) (**begun**) |
+| `eval/` | The benchmark for agents, and the hub under load |
+
+The hub runs as a server with accounts, or on a developer's computer without any (`pnpm dev`). The second is a server with exactly one account ([decision 12](09-decisions.md#12-a-hub-without-accounts-is-a-server-with-one)), whose board is a folder on that computer.
+
+## Inside the hub
+
+```mermaid
+flowchart TB
+    Hub["<b>hub</b><br/>the program and its admin commands"]
+    Areas["<b>Areas</b><br/>entry, boards, workspaces, chat, day, sharing, gallery, channels"]
+    Common["<b>What every area uses</b><br/>kit, web, net, storage"]
+    Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, zip, pictures"]
+    Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
+    Hub --> Areas
+    Areas --> Common --> Ground
+    Areas --> Parts --> Ground
+```
+
+**An area knows the ones below it directly, and tells those above it only that something happened** (`tell` in the [kit](#kit)). There are no cycles. How the areas depend on each other is settled as they are built.
+
+### Hub
+
+**Not built yet.** `crates/hub` makes the parts, hands each area the few others it needs, and is the program. `tilee-hub admin` is the operator's command line, for the running server. It also holds what only an operator sees: numbers, load, export and import.
+
+`crates/trial` is the same library as a program for tests: a clock that can be moved, and rounds of a timer that can be asked for. It holds many hubs in one process.
+
+### Areas
+
+**Not built yet**, but for a first piece of the gallery, and they may still be cut differently. Each is one crate with a subject whole: its service, its SQL, its timers and its routes.
+
+| Area | What it is for |
+|---|---|
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts, invitations, page accounts, deletion; the apps a person let in, and the authorization server for them. Every way in ends in one function that makes the session |
+| **boards** | What a board looks like and holds: its two views, changing and arranging it, tiles' data, answering for tiles and sites on their own origin, uploads, backgrounds |
+| **workspaces** | What is asked of a runner and what comes back: requests, sleeping and waking, making one, on which machine, secrets, connectors, queries, jobs, mailbox |
+| **chat** | Conversations, the runs of agents, their sign-ins and models, playbooks |
+| **day** | Today, routines, and the rules of what must fit |
+| **sharing** | Lists, links, pages, questions to the people a tile is shared with, tiles between servers |
+| **gallery** | What tiles are made from and handed on by. **There:** the document that shows a tile, with the SDK in it, and the starters and ideas. **Not yet:** offering, publishing, the libraries tiles load, search by meaning |
+| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
+
+### Kit
+
+**There**, and used by nobody yet. `crates/kit` is what every area uses, so that none has an answer of its own to the same question. An area is made with the `Kit` and gives its `Routes`; the example at the top of `crates/kit/src/lib.rs` is a whole one.
+
+| Offers | Hides |
+|---|---|
+| `Routes::at`: a route, and who may use it | How a cookie or a token becomes a `Caller`, and what is refused before an area hears of it |
+| `change`, `look`; `change_if`: a change of one account that depends on something between accounts | The [three rules of order](08-concepts.md#order) |
+| `Refusal`: why something is not done | The form of every error, and that what broke is in the log and not in the answer |
+| `Sent`: the body of a request, up to a size | Bytes counted as they arrive, and slow senders |
+| `live`: telling pages, workspaces and connectors something as it happens | Who hears it, slow readers, and that a stream ends with its session or token |
+| `tell` and `on`: news from one area to others | Who listens. The area that tells it does not know |
+| `Work`: tasks beside a request, and rounds that come again | Never two rounds at once, a fault that ends only its round, stopping |
+| `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |
+| `limits`: how often something may be tried, and `Wait` for "not now, but after this long" | What a full table does, and that no network may fill it alone |
+| `secrets`: random secrets, their hashes, keys drawn from the server's one secret for each purpose | The secret's file, comparing in constant time |
+| `Cookie`: a value that a browser keeps for the server alone | Its name on `https` and without, its attributes, how it is forgotten |
+| `Settings` | Reading them, and that a wrong one stops the start and is named |
+
+### Web
+
+**Not built yet.** `crates/web` sends files and tiles' documents and keeps the documents compressed. It decides nothing about who may have what.
+
+### Net
+
+**There**, and used by nobody yet. `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
+
+| Offers | Hides |
+|---|---|
+| `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
+| `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
+| `file`: one file of a gallery or a library | |
+
+Mail and Telegram, which speak in ways of their own, come into the same crate.
+
+### Storage
+
+**There.** `crates/storage` has what is stored in databases: a file for each account (`Store`) and one for the accounts themselves and what is between them (`Directory`).
+
+| Offers | Hides |
+|---|---|
+| `look`: a function that reads | Which thread has the file, how many files are open, when one is made |
+| `change`: a function that changes something, whole or not at all | The transaction |
+| `after`, inside a change: what happens once it is kept | That it does not happen when the change failed |
+| `Record`: a small thing of an account, with its kind, id and when it is due | Its table. A new kind needs no change to the file's form |
+| `due_now`: whose records are due | That no file has to be opened to know it |
+| `Clock` | Real time, or that of a test |
+
+[Inside storage](#inside-storage) shows how. Until the old hub is gone, both types also take questions as JSON (`ask`), for its TypeScript.
+
+### Parts that know one thing
+
+**There**, all of them.
+
+| Crate | What it is for | What it hides |
+|---|---|---|
+| **views** | The files of every board: the draft, and what is published | That a view is old or new and never half, that a file which changed on the disk is left out, and that what boards have in common is there once |
+| **sites** | The files of published sites | The same for a site; and that an address never gives other bytes than before |
+| **history** | The last 20 states of a board that has no workspace | One copy of each content, however many states hold it |
+| **search** | Finding a tile by meaning: the text that gets a vector, and comparing vectors | How texts are prepared, and that the model may be another one |
+| **servers** | What this server is to others: its key, the servers it knows, what is shared with whom, what is still to be said | [The whole protocol](../between-servers.md). It never touches the network: the hub carries its messages |
+| **events** | [What happens here](../events.md), for a monitoring program | That an account stands in it under a name only this server can lead back. A text cannot be in an event, because there is no field for one |
+| **zip** | An archive, sent while it is made | The format |
+| **pictures** | A picture drawn anew from its pixels | Every decoder, and that nothing else of the file goes on |
+
+### Ground
+
+| Crate | What it is for | |
+|---|---|---|
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for |
+| **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
+| **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
+| **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
+| **log** | One line for each event. What anybody on the internet can cause is written once a minute with a count | There |
+
+What the page decides too stays in TypeScript in `rules/` as well, and both are held to the cases in `docs/test-vectors/`.
+
+## Inside a workspace
+
+A workspace is one person's Linux container: their board as a git repository, their agents with the sign-ins, a PostgreSQL database and a file space. Agents, scripts, jobs, the database and each project run as Unix users of their own ([who runs as whom](../operator-guide.md#who-runs-as-whom)).
+
+```mermaid
+flowchart LR
+    Hub["Hub"]
+    subgraph Container
+        Runner["<b>runner</b>"]
+        Services["<b>workspace</b>:<br/>one service for each user"]
+        Agent["Agent's program"]
+        Commands["Its commands"]
+        Script["Scripts and jobs"]
+        Db["PostgreSQL"]
+        Repo[("Repository")]
+    end
+    Runner -->|"HTTPS"| Hub
+    Runner --> Services
+    Services --> Agent
+    Services --> Commands
+    Services --> Script
+    Services --> Db
+    Agent --> Repo
+    Commands --> Repo
+    Script -->|"bin/board"| Runner
+```
+
+**Runner. Not built yet.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+
+**Workspace. Begun:** the helpers are there, for the image to use once the runner does; the start program and the services are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+
+**Provisioner. Not built yet.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
+
+**Link. There.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
+
+## The page
+
+`shell/` is React and TypeScript, built with Vite. It stays TypeScript.
+
+- **It loads in parts** (`App.tsx`, `BoardApp.tsx`, `SignedIn.tsx`), so that a visitor of a public tile does without the code of the board.
+- **It hears of changes on one stream** (`GET /api/events`) and never talks to a workspace.
+- **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
+- **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
+
+## Inside storage
+
+```mermaid
+flowchart TB
+    Areas["Areas, on many threads"]
+    subgraph storage
+        Store["<b>Store</b>"]
+        Directory["<b>Directory</b>"]
+        T1["Thread 1"]
+        T2["Threads 2 to 4"]
+        T0["The directory's thread"]
+    end
+    A[("users/&lt;number&gt;/data.sqlite<br/>of some accounts")]
+    B[("those of the others")]
+    H[("hub.sqlite")]
+    Areas -->|"look, change"| Store
+    Areas -->|"look, change"| Directory
+    Store --> T1 --> A
+    Store --> T2 --> B
+    Directory --> T0 --> H
+```
+
+- **An account belongs to one of at most four threads.** Everything about it is done there, one after the other, so no two changes of it ever meet. A file that takes long holds up only the accounts of its thread.
+- **The directory has one thread and one file**, because much of it changes for several accounts at once: who there is, who is signed in, who shares what with whom.
+- **A question comes as a function** and not as a message with a name. So an area keeps its SQL to itself, and storage does not grow with every area.
+- **At most 256 files are open.** The one used longest ago is closed first.
+- **Old goes by itself.** Of a conversation the newest 500 messages stay, and what a tile held before for 30 days; each has a budget, and what is over it goes, the oldest first, without making a write fail.
+
+What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).
+
+## What is built
+
+As of 24 December 2026, on the branch where the server is moved.
+
+| Part | State | Until then |
+|---|---|---|
+| storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
+| kit | **There**, for the areas to come | `hub/src/` |
+| rules | **Begun** | `rules/`, `hub/src/` |
+| net | **There**, for the areas to come | `hub/src/` |
+| web, hub, trial | **Not built yet** | `hub/src/`, `crates/front` |
+| gallery | **Begun** | `hub/src/` |
+| entry | **Begun** | `hub/src/` |
+| boards, workspaces, chat, day, sharing, channels | **Not built yet** | `hub/src/` |
+| provisioner | **Not built yet** | `provisioner/` |
+| workspace | **Begun** | `runner/exec/` |
+| runner | **Not built yet** | `runner/src/` |
+| Page, tile SDK, embedding service | **There**, and stay as they are | |
+
+The new hub grows beside the old one and takes its place in one step ([decision 3](09-decisions.md#3-a-new-hub-beside-the-old-one-and-one-change-over)). With the old hub go `hub/`, `crates/front`, which answers on its ports, and `crates/node`, through which it loads what is written in Rust. Until then the old hub never opens a database by Node's own SQLite: two copies of SQLite in one process undo each other's file locks.

@@ -93,7 +93,8 @@ impl World {
 
     async fn open(folder: Arc<TempDir>, clock: Clock, settings: &[(&str, &str)]) -> Self {
         let data = folder.path().to_str().unwrap().to_owned();
-        let usual = [("MODE", "server"), ("DATA_DIR", data.as_str()), ("PUBLIC_ORIGIN", ORIGIN), ("PAGES", "on"), ("PASSKEYS", "on"), ("EVENTS_TOKEN_FILE", "x"), ("ADMINS", "berta")];
+        let usual =
+            [("MODE", "server"), ("DATA_DIR", data.as_str()), ("PUBLIC_ORIGIN", ORIGIN), ("PAGES", "on"), ("PASSKEYS", "on"), ("EVENTS_TOKEN_FILE", "x"), ("ADMINS", "berta")];
         let env = usual.into_iter().chain(settings.iter().copied()).collect();
         let (mails, log) = (Lines::default(), Lines::default());
         let lines = Arc::clone(&log);
@@ -118,6 +119,12 @@ impl World {
 
     pub fn does(&self, sql: &str) {
         self.db.execute_batch(sql).unwrap();
+    }
+
+    /// Gives an account an e-mail address that is proven to be its person's.
+    pub fn has_address(&self, account: &str, address: &str) {
+        let insert = "INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?1, ?2, ?3, '2026-12-01T00:00:00.000Z')";
+        self.db.execute(insert, [account, &address.to_lowercase(), address]).unwrap();
     }
 
     /// The first column of the first row.
@@ -202,7 +209,11 @@ impl Browser {
             let (cookie, how) = cookie.to_str().unwrap().split_once("; ").unwrap();
             let (name, value) = cookie.split_once('=').unwrap();
             let mut cookies = self.cookies.lock().unwrap();
-            if how.starts_with("Max-Age=0;") { cookies.remove(name) } else { cookies.insert(name.into(), value.into()) };
+            if how.starts_with("Max-Age=0;") {
+                cookies.remove(name)
+            } else {
+                cookies.insert(name.into(), value.into())
+            };
         }
         let body = body.collect().await.unwrap().to_bytes();
         Answered { status: head.status.as_u16(), headers: head.headers, body: serde_json::from_slice(&body).unwrap_or(json!(null)) }

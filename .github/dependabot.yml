@@ -45,8 +45,9 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 
-  # The crates of the parts written in Rust, with the one Cargo.lock at the root (docs/rust.md). Rust
-  # itself is raised by hand, together with the images that build with it.
+  # The crates of the parts written in Rust, with the one Cargo.lock at the root
+  # (docs/architecture/08-concepts.md). Rust itself is raised by hand, together with the images that
+  # build with it.
   - package-ecosystem: cargo
     directory: /
     target-branch: dev
