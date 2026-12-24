@@ -3,14 +3,16 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
+use tilee_boards::Board;
+use tilee_rules::manifest::RunsAt;
 use tilee_rules::names::TileName;
+use tilee_rules::problems::Problems;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_storage::{Everyone, Kind, Result, WorkspaceMode};
 
 use super::runs::{self, Files, Yes};
 use super::store;
-use crate::tile::{RunsAt, Tiles};
 
 /// How many tiles run at one connector. Of more, the first by name do.
 pub(super) const TILES: usize = 4;
@@ -52,9 +54,30 @@ impl Stand {
     }
 }
 
-/// `tiles` are the account's published ones: what is only in the draft runs nowhere yet.
-pub(crate) fn all(everyone: &Everyone<'_>, account: &str, tiles: &Tiles) -> Result<BTreeMap<TileName, Stand>> {
-    let named: BTreeMap<&TileName, &RunsAt> = tiles.iter().filter_map(|(name, tile)| Some((name, tile.runs_at.as_ref()?))).collect();
+impl Stand {
+    /// Says what is wrong with the tile, where nothing of it runs. What its `widget.json` declares that no connector runs is
+    /// said of the file already.
+    pub(super) fn says(&self, tile: &TileName, declared: Option<&RunsAt>, is_online: bool, problems: &mut Problems) {
+        let (file, connector) = (format!("widgets/{tile}/widget.json"), &*self.connector);
+        match self.state {
+            State::NoConnector => problems.error(&file, say!("problem.connector_missing", connector = connector), ""),
+            State::Refused => {
+                if let Some(why) = self.why.clone().filter(|why| declared.and_then(RunsAt::refused).as_ref() != Some(why)) {
+                    problems.error(&file, why, "");
+                }
+            }
+            State::NoFiles => problems.warning(&file, say!("problem.connector_no_files", connector = connector), ""),
+            State::Waits => problems.warning(&file, say!("problem.connector_waits", connector = connector), ""),
+            State::Changed => problems.warning(&file, say!("problem.connector_changed", connector = connector), ""),
+            State::Approved if !is_online => problems.warning(&file, say!("problem.connector_offline", connector = connector), ""),
+            State::Approved => {}
+        }
+    }
+}
+
+/// `published` is the account's board as others see it: what is only in the draft runs nowhere yet.
+pub(crate) fn all(everyone: &Everyone<'_>, account: &str, published: &Board) -> Result<BTreeMap<TileName, Stand>> {
+    let named: BTreeMap<&TileName, &RunsAt> = published.tiles.iter().filter_map(|(name, tile)| Some((name, tile.manifest.runs_at.as_ref()?))).collect();
     let Some(profile) = everyone.account(account)?.filter(|profile| !named.is_empty() && profile.workspace_mode != WorkspaceMode::Hub) else {
         // Without a workspace nobody sends a tile's files.
         return Ok(BTreeMap::new());
@@ -69,7 +92,8 @@ pub(crate) fn all(everyone: &Everyone<'_>, account: &str, tiles: &Tiles) -> Resu
     let mut stands = BTreeMap::new();
     for (tile, runs_at) in named {
         let connector = &*runs_at.connector;
-        let has_room = runs_at.refused.is_none() && {
+        let refused = runs_at.refused();
+        let has_room = refused.is_none() && {
             let taken = taken.entry(connector).or_default();
             *taken += 1;
             *taken <= TILES
@@ -81,8 +105,8 @@ pub(crate) fn all(everyone: &Everyone<'_>, account: &str, tiles: &Tiles) -> Resu
             (State::Refused, Some(say!("problem.connector_page_account")))
         } else if id.is_none() {
             (State::NoConnector, None)
-        } else if let Some(why) = &runs_at.refused {
-            (State::Refused, Some(why.clone()))
+        } else if let Some(why) = refused {
+            (State::Refused, Some(why))
         } else if !has_room {
             (State::Refused, Some(say!("problem.connector_too_many", connector = connector, n = TILES)))
         } else {

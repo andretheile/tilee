@@ -2,3 +2,9 @@ entry/first.test.ts
 entry/forgotten-password.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
+workbench/connector-refresh.test.ts
+workbench/connector-secrets.test.ts
+workbench/connector-tiles.test.ts
+workbench/connectors.test.ts
+workbench/refresh.test.ts
+workbench/secrets.test.ts

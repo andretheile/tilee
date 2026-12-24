@@ -11,6 +11,7 @@ use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 use crate::page::{Page, SaysBuild};
@@ -31,7 +32,9 @@ impl Areas {
         let workspaces = Workspaces::new(kit);
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
+        let workbench = Workbench::new(kit, &workspaces, &boards);
+        let areas = [workspaces.routes(), boards.routes(), workbench.routes(), tilee_entry::routes(kit, env, &post)?];
+        let routes = areas.into_iter().fold(health(env)?, Routes::and);
         Ok(Self { routes, tiles: Router::new() })
     }
 }
