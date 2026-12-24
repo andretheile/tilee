@@ -2,7 +2,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { docker, until, type Options } from './docker.ts';
+import { docker, removeContainers, until, type Options } from './docker.ts';
 import { currentRun, label } from './run.ts';
 
 export class Machine {
@@ -80,6 +80,6 @@ export class Machine {
   }
 
   async giveBack(): Promise<void> {
-    await docker(['rm', '--force', '--volumes', this.container]);
+    await removeContainers([this.container]);
   }
 }
