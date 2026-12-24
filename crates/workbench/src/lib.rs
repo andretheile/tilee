@@ -27,6 +27,7 @@ use tilee_workspaces::Workspaces;
 
 pub use connectors::NewConnector;
 pub use refresh::RefreshFailed;
+pub use sealed::{Limit, PublicKey, Sealed};
 pub use stands::{Refreshed, Stand};
 
 use connectors::Connectors;

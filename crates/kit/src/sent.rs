@@ -7,6 +7,7 @@ use axum::extract::{FromRequest, Request};
 use axum::http::{HeaderMap, StatusCode, header};
 use http_body_util::BodyExt as _;
 use serde::de::DeserializeOwned;
+use serde_path_to_error::Segment;
 use tokio::time::{Instant, timeout_at};
 
 use crate::Tuning;
@@ -106,11 +107,15 @@ pub fn read_json<T: DeserializeOwned>(bytes: &[u8], wrong: &str) -> Answer<T> {
         if !error.inner().is_data() {
             return Refusal::invalid("invalid_json", "the body must be JSON");
         }
-        let place = error.path().to_string();
+        let place = error.path().iter().map(|part| match part {
+            Segment::Seq { index } => index.to_string(),
+            other => other.to_string(),
+        });
+        let place = place.collect::<Vec<_>>().join(".");
         // Where in the text it stands says nothing to somebody who made it with a program.
         let what = error.into_inner().to_string();
         let what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
-        Refusal::invalid(wrong, if place == "." { what.to_owned() } else { format!("{place}: {what}") })
+        Refusal::invalid(wrong, if place.is_empty() { what.to_owned() } else { format!("{place}: {what}") })
     })?;
     json.end().map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
     Ok(read)
@@ -167,7 +172,7 @@ mod tests {
         assert_eq!(refused("[]", 100).await, "invalid_body: invalid length 0, expected struct List with 2 elements");
         assert_eq!(refused(r#"{"title":"Milk"}"#, 100).await, "invalid_body: missing field `things`");
         assert_eq!(sent("{}").await.refused_as("invalid_list").json::<List>(100).await.unwrap_err().to_string(), "invalid_list: missing field `title`");
-        assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{"count":"two"}]}"#, 100).await, "invalid_body: things[1].count: invalid type: string \"two\", expected u8");
+        assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{"count":"two"}]}"#, 100).await, "invalid_body: things.1.count: invalid type: string \"two\", expected u8");
     }
 
     #[tokio::test]
