@@ -38,6 +38,7 @@ tilee-log = { path = "crates/log" }
 tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }
+tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
 tokio = "1"
 url = "2"

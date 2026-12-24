@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { STOPS_PER_HOUR, SLEEP_PLACES_PER_HOUR, YOUNG_MS } from '../src/provisioner.ts';
 import { cleanupTmp, HUB, IMAGE_ID, sleep, until, world, type World } from './helpers.ts';
-import { newJobId } from './stand-in-hub.ts';
+import { newJobId } from '../../e2e/scripts/support/stand-in-hub.ts';
 
 let worlds: World[] = [];
 afterEach(async () => {
