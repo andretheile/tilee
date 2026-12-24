@@ -6,12 +6,12 @@ mod quoted;
 mod said;
 
 use tilee_boards::Board;
+use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Own, Time};
 
 use crate::conversation::Conversation;
 use crate::message::Message;
 use crate::run::Kept;
-use crate::tile_chats::TileChat;
 use crate::{Chat, Standing};
 use notes::{Notes, set_of};
 use quoted::quoted;

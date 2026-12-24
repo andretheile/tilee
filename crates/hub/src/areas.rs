@@ -18,6 +18,7 @@ use tilee_sharing::Sharing;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
+use crate::for_apps::ForApps;
 use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::{archive, monitoring};
@@ -45,10 +46,13 @@ impl Areas {
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
-        let chat = Chat::new(kit, &workspaces, &boards);
+        let chat = Chat::new(kit, &workspaces, &boards, &channels);
         let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), chat.routes(), tilee_entry::routes(kit, env, &post)?];
-        let routes = areas.into_iter().fold(health(env)?, Routes::and);
-        Ok(Self { routes, tiles: Router::new(), boards, workspaces })
+        let board = areas.into_iter().fold(health(env)?, Routes::and);
+        // The names of sites come with the area of the tiles.
+        let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(|_| false), board: &board };
+        let apps = tilee_apps::routes(env, on)?;
+        Ok(Self { routes: board.and(apps), tiles: Router::new(), boards, workspaces })
     }
 }
 

@@ -12,6 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tilee-boards.workspace = true
+tilee-channels.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true

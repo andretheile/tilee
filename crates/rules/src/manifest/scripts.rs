@@ -1,6 +1,8 @@
 //! The scripts of a tile, each a file in its folder: the one that fetches its contents on a schedule, the one that
 //! connects a service, the one that reads a file, and the jobs that the person starts.
 
+use std::fmt;
+
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
@@ -130,6 +132,12 @@ impl Every {
 impl Serialize for Every {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.text)
+    }
+}
+
+impl fmt::Display for Every {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
     }
 }
 

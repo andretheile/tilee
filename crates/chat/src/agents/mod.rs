@@ -8,6 +8,7 @@ mod signing;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use tilee_channels::TileChat;
 use tilee_kit::live::Event;
 use tilee_kit::{Account, Answer, Own, Record, Refusal};
 use tilee_rules::agents::Agent;
@@ -18,7 +19,6 @@ use tilee_workspaces::{Outcome, Trigger};
 use crate::Chat;
 use crate::conversation::Conversation;
 use crate::message::Notice;
-use crate::tile_chats::TileChat;
 
 use access::Access;
 pub(crate) use report::Report;

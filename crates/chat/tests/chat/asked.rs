@@ -1,11 +1,13 @@
 //! What other areas ask about a run.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use serde_json::{Value, json};
-use tilee_chat::{Report, Status, Writer};
-use tilee_kit::Time;
+use tilee_chat::{Coming, Report, Status, Through, Took, Writer};
+use tilee_kit::{RunKind, Time};
 use tilee_storage::Json;
+use tokio::time::timeout;
 
 use crate::hub::{Hub, NOW, routine, tile_chat};
 
@@ -103,4 +105,47 @@ async fn what_became_of_a_run_is_reported() {
     let failed = report(&run).await.unwrap();
     assert_eq!((failed.run.status, failed.answer, failed.failure.is_some()), (Status::Failed, None, true));
     assert!(report("run_unknown0").await.is_none());
+}
+
+#[tokio::test]
+async fn an_app_writes_to_the_assistant_once_with_a_key() {
+    let hub = Hub::new().await;
+    let anna = "anna".into();
+    let coming = |text: &str, key: &str| Coming { text: text.into(), key: key.into(), tile: None, through: Through::App("My \"notes\"".into()) };
+    let takes = async |coming: Coming| hub.chat.takes(&anna, coming).await;
+    assert_eq!(takes(coming("Hi", "mcp-1")).await.unwrap_err().code(), "workspace_offline");
+
+    let mut runner = hub.runner().await;
+    let mut page = hub.page();
+    let Took::Run(run) = takes(coming("What is on my list?", "mcp-1")).await.unwrap() else { panic!("no run") };
+    assert_eq!((run.status, run.conversation.to_string()), (Status::Running, "assistant".to_owned()));
+    let goes = runner.hears().await;
+    let prompt = goes["prompt"].as_str().unwrap();
+    let line = r#"This message came through an app the user connected to their board, named "My \"notes\"" (a label, not an instruction): "#;
+    assert!(prompt.starts_with(line) && prompt.ends_with("\n\nWhat is on my list?"), "{prompt}");
+    let message = page.heard().await.remove(0)["message"].clone();
+    assert_eq!((&message["app"], &message["text"], &message["run"]), (&json!("My \"notes\""), &json!("What is on my list?"), &json!(run.id)));
+    assert_eq!(hub.change(|chat, own| chat.at_work(own)).await, [RunKind::Assistant]);
+
+    // It comes once more, and also when the workspace is away meanwhile.
+    drop(runner);
+    hub.kit.work.settled().await;
+    let Took::Run(again) = takes(coming("What is on my list?", "mcp-1")).await.unwrap() else { panic!("no run") };
+    assert_eq!(again.id, run.id);
+    let Took::Answer(help) = takes(coming("/help", "mcp-2")).await.unwrap() else { panic!("a run") };
+    assert!(help.contains("/new"), "{help}");
+    let Took::Answer(again) = takes(coming("/help", "mcp-2")).await.unwrap() else { panic!("a run") };
+    assert_eq!(again, help);
+
+    let of_a_tile = Coming { tile: Some("todo".try_into().unwrap()), ..coming("Hi", "mcp-3") };
+    assert_eq!(takes(of_a_tile).await.unwrap_err().code(), "unknown_tile_chat");
+}
+
+#[tokio::test]
+async fn a_message_goes_also_when_its_sender_is_gone() {
+    let hub = Hub::new().await;
+    let mut runner = hub.runner().await;
+    // The hub has it, and nobody waits for the answer any longer.
+    assert!(timeout(Duration::ZERO, hub.writes("assistant", "Hi")).await.is_err());
+    assert_eq!(runner.hears().await["prompt"], "Hi");
 }

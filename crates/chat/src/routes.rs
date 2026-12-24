@@ -11,13 +11,14 @@ use serde_json::{Value, json};
 use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Token, Who, secrets};
 use tilee_rules::agents::RunToken;
 use tilee_rules::text::{code_points, is_control_or_bidi, trim};
-use tilee_storage::{Json as Stored, State as Stands, Taken as TakenBefore};
+use tilee_storage::{Json as Stored, State as Stands};
 
+use crate::Chat;
+use crate::coming::{Post, Received};
 use crate::conversation::{Conversation, NoConversation};
 use crate::going::Its;
 use crate::message::Suggestion;
-use crate::run::{Status, Underway, shown};
-use crate::{Chat, Post, Taken};
+use crate::run::{Status, Underway};
 
 /// How long a message may be, as a person counts.
 const TEXT: usize = 8000;
@@ -125,43 +126,22 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
     let sent_by = caller.person().filter(|person| **person != caller.account).map(|person| person.to_string());
     let kit = chat.kit.clone();
     let person = person_of(&caller);
-    let (asks, posts) = (caller.clone(), chat.clone());
+    let (asks, takes) = (caller.clone(), chat.clone());
     let change = kit.change_if(
         &caller.account,
         move |everyone| {
             asks.still(everyone)?;
             has_builder(everyone, &person)
         },
-        move |own, has_builder| {
-            // Sent again, as the page did not hear what came of it.
-            if let Some(taken) = key.as_deref().map(|key| own.taken(key)).transpose()?.flatten() {
-                return taken_before(&taken).map(Taken::Answered);
-            }
-            may_write(&conversation, has_builder)?;
-            posts.post(own, Post { conversation, text, key, sent_by })
-        },
+        move |own, has_builder| takes.receives(own, Post { conversation, text, key, sent_by, through: None }, has_builder),
     );
-    let answer = match change.await? {
-        Taken::Answered(answer) => answer,
-        Taken::Now { message, run } => json!({ "message": message, "run": chat.comes(&caller.account, run).await? }),
+    let Received { message, by } = change.await?;
+    let answer = match by.stands().await? {
+        Ok(run) => json!({ "message": message, "run": run }),
+        Err(notice) => json!({ "message": message, "notice": notice, "run": null }),
     };
     // What the hub answered itself has no run.
     Ok((if answer["run"].is_null() { StatusCode::OK } else { StatusCode::ACCEPTED }, Json(answer)))
-}
-
-/// What came of a message that was taken before, as whoever sent it first got it.
-pub(crate) fn taken_before(TakenBefore { message, answer, run }: &TakenBefore) -> Answer<Value> {
-    let read = message.read::<Value>()?;
-    let run = match (run, &read["run"]) {
-        (Some(run), _) => json!(shown(run)?),
-        (None, Value::Null) => return Ok(json!({ "message": message, "notice": answer.as_ref().unwrap_or(message), "run": null })),
-        // It went with the oldest of the conversation.
-        (None, id) => json!({
-            "id": id, "conversation": read["conversation"], "origin": "chat", "status": "done", "agent": "claude",
-            "startedAt": null, "endedAt": null, "error": null,
-        }),
-    };
-    Ok(json!({ "message": message, "run": run }))
 }
 
 #[derive(Default, Deserialize)]
@@ -178,10 +158,12 @@ async fn anew(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<Js
         &caller.account,
         move |everyone| {
             asks.still(everyone)?;
-            may_write(&conversation, has_builder(everyone, &person)?)?;
-            Ok(conversation)
+            has_builder(everyone, &person)
         },
-        move |own, conversation| Ok(Json(json!({ "message": chat.start_anew(own, conversation)? }))),
+        move |own, has_builder| {
+            chat.may_write(own, &conversation, has_builder)?;
+            Ok(Json(json!({ "message": chat.start_anew(own, conversation)? })))
+        },
     );
     change.await
 }
@@ -296,12 +278,4 @@ fn person_of(caller: &Caller) -> String {
 /// An administrator may have switched the builder off for the person.
 fn has_builder(everyone: &Everyone<'_>, person: &str) -> Answer<bool> {
     Ok(everyone.choices(person)?.is_some_and(|choices| choices.builder))
-}
-
-fn may_write(conversation: &Conversation, has_builder: bool) -> Answer<()> {
-    if *conversation == Conversation::Builder && !has_builder {
-        let off = "the builder is switched off for this account by an administrator of this server; write to the assistant instead";
-        return Err(Refusal::forbidden("builder_off", off));
-    }
-    Ok(())
 }

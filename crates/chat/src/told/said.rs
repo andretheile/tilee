@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use serde::Deserialize;
+use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Time};
 use tilee_storage::Placed;
 
@@ -25,7 +26,6 @@ use crate::conversation::Conversation;
 use crate::ending::says_nothing;
 use crate::message::{Message, Role};
 use crate::run::{Kept, RoutineRef};
-use crate::tile_chats::TileChat;
 
 /// How many reports of routines one of the chat is told of, and how many messages one of a routine: the newest.
 const REPORTS: usize = 5;
@@ -94,7 +94,7 @@ pub(super) fn by_routines(own: &Account<'_>, kept: &Kept, message: &Message) -> 
     // Without a topic of its own, what is said in a chat about a tile arrives where the board's assistant answers.
     let is_from_phone = kept.run.conversation == Conversation::Assistant && message.channel.as_deref() == Some("telegram");
     let phone = if is_from_phone { own.all::<TileChat>()? } else { Vec::new() };
-    let phone: Vec<_> = phone.into_iter().filter(|chat| chat.thread_id.is_none()).collect();
+    let phone: Vec<_> = phone.into_iter().filter(|chat| !chat.has_topic()).collect();
     let conversations: Vec<_> = phone.iter().map(|chat| Conversation::Tile(chat.tile.clone()).to_string()).collect();
     let unheard = own.unheard(&kept.run.conversation.to_string(), &kept.run.agent, &message.id, &conversations, own.now() - PHONE, READ)?;
 

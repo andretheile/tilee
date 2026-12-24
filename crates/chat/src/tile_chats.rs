@@ -4,15 +4,16 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
 use axum::routing::{delete, get};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tilee_boards::{Board, View};
+use tilee_channels::TileChat;
 use tilee_kit::live::Event;
-use tilee_kit::{Account, Answer, Caller, Own, Record, Refusal, Routes, Sent, Time, Who, secrets};
+use tilee_kit::{Account, Answer, Caller, Own, Refusal, Routes, Sent, Who};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_rules::say;
-use tilee_rules::text::{code_points, first, is_control_or_invisible, is_space, spaced, trim};
+use tilee_rules::text::{code_points, trim};
 
 use crate::Chat;
 use crate::conversation::Conversation;
@@ -23,51 +24,6 @@ use crate::run::{ErrorKind, RunError, Underway};
 const MOST: usize = 32;
 /// How long a title may be.
 const TITLE: usize = 60;
-
-/// A chat that somebody opened. It stays when its tile leaves the board, which may come back.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TileChat {
-    /// The tile's name, or the folder's.
-    #[serde(rename = "widget")]
-    pub tile: TileName,
-    /// Another one each time that it is opened, so that what was begun for one is never taken for the next.
-    id: String,
-    pub title: String,
-    created_at: Time,
-    /// Its topic in the person's chat with the bot, once there is one.
-    pub thread_id: Option<i64>,
-    /// While there is none: from when on one is made, or `None` as the person has no chat with the bot.
-    topic_from: Option<Time>,
-    /// The agent session that was told which tile it is about.
-    pub introduced_session: Option<String>,
-}
-
-impl Record for TileChat {
-    const KIND: &'static str = "tile-chat";
-
-    fn id(&self) -> &str {
-        &self.tile
-    }
-
-    fn due(&self) -> Option<Time> {
-        if self.thread_id.is_none() { self.topic_from } else { None }
-    }
-}
-
-impl TileChat {
-    fn new(tile: TileName, title: &str, now: Time) -> Self {
-        let title = spaced(title, |c| is_control_or_invisible(c) || is_space(c));
-        let title = trim(first(trim(&title), TITLE)).to_owned();
-        let title = if title.is_empty() { tile.to_string() } else { title };
-        Self { tile, id: format!("tc_{}", secrets::random::<9>()), title, created_at: now, thread_id: None, topic_from: Some(now), introduced_session: None }
-    }
-
-    /// As a page gets it.
-    fn shown(&self) -> Value {
-        json!({ "conversation": Conversation::Tile(self.tile.clone()), "widget": self.tile, "title": self.title, "telegramLink": null })
-    }
-}
 
 /// Where the assistant says something of a tile: in the chat about its folder or itself, if there is one.
 pub(crate) fn about(own: &Account<'_>, board: &Board, tile: &TileName) -> Answer<Conversation> {
@@ -90,6 +46,22 @@ impl Chat {
             Conversation::Tile(tile) if own.get::<TileChat>(tile)?.is_none() => Err(unknown()),
             _ => Ok(()),
         }
+    }
+
+    /// One as a page gets it.
+    fn shown(&self, one: &TileChat) -> Value {
+        json!({ "conversation": Conversation::Tile(one.tile.clone()), "widget": one.tile, "title": one.title, "telegramLink": self.channels.address_of_topic(one) })
+    }
+
+    /// What was to be said on the phone in one that is removed goes nowhere.
+    fn loses_topic(&self, account: String, one: TileChat) {
+        let (channels, log) = (self.channels.clone(), self.kit.log.clone());
+        let removed = self.kit.change_all(move |everyone| Ok(channels.tile_chat_removed(everyone, &account, &one)?));
+        self.kit.work.begin(async move {
+            if let Err(error) = removed.await {
+                log.warn("topic-not-removed", &[("error", &error)]);
+            }
+        });
     }
 
     /// Ends what waits and goes in a conversation, and leaves nothing of it.
@@ -117,8 +89,8 @@ pub(crate) fn routes(chat: &Chat) -> Routes {
 }
 
 async fn list(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
-    let chats = chat.kit.look(&caller.account, |own| Ok(own.all::<TileChat>()?.iter().map(TileChat::shown).collect::<Vec<_>>()));
-    Ok(Json(json!({ "tileChats": chats.await? })))
+    let open = chat.kit.look(&caller.account, |own| Ok(own.all::<TileChat>()?)).await?;
+    Ok(Json(json!({ "tileChats": open.iter().map(|one| chat.shown(one)).collect::<Vec<_>>() })))
 }
 
 #[derive(Deserialize)]
@@ -170,8 +142,8 @@ async fn open(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
         }
     };
     let tile = folder.map_or(tile, |folder| folder.key.clone());
-    let kit = chat.kit.clone();
-    let change = kit.change_as(&caller, move |own| {
+    let opens = chat.clone();
+    let change = chat.kit.change_as(&caller, move |own| {
         if let Some(found) = own.get::<TileChat>(&tile)? {
             return Ok((StatusCode::OK, found));
         }
@@ -180,11 +152,11 @@ async fn open(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
         }
         let new = TileChat::new(tile, &title, own.now());
         own.put(&new)?;
-        chat.tell(own, Event::changed("tile-chats"));
+        opens.tell(own, Event::changed("tile-chats"));
         Ok((StatusCode::CREATED, new))
     });
     let (status, opened) = change.await?;
-    Ok((status, Json(json!({ "tileChat": opened.shown() }))))
+    Ok((status, Json(json!({ "tileChat": chat.shown(&opened) }))))
 }
 
 /// Removes one with everything that was said in it. One that is opened later for the tile begins anew.
@@ -193,11 +165,12 @@ async fn remove(State(chat): State<Chat>, caller: Caller, Path(tile): Path<Strin
     let tile = TileName::try_from(tile).map_err(|_| unknown())?;
     let kit = chat.kit.clone();
     let change = kit.change_as(&caller, move |own| {
-        if !own.delete::<TileChat>(&tile)? {
-            return Err(unknown());
-        }
+        let one = own.get::<TileChat>(&tile)?.ok_or_else(unknown)?;
+        own.delete::<TileChat>(&tile)?;
         chat.clear(own, &Conversation::Tile(tile))?;
         chat.tell(own, Event::changed("tile-chats"));
+        let account = own.id().to_owned();
+        own.after(move || chat.loses_topic(account, one));
         Ok(Json(json!({ "ok": true })))
     });
     change.await

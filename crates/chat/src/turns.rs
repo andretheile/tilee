@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use tilee_boards::{Board, View};
+use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Everyone, Own, secrets};
 use tilee_rules::agents::{Agent, RunToken, label};
 use tilee_rules::say;
@@ -18,7 +19,6 @@ use crate::going::Its;
 use crate::message::Message;
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
-use crate::tile_chats::TileChat;
 use crate::told::notes::Notes;
 use crate::told::{self, Around, Prompt};
 use crate::{Asks, Chat, Settled, SettledSince};

@@ -28,6 +28,7 @@
 
 mod agents;
 mod asked;
+mod coming;
 mod commands;
 mod conversation;
 mod ending;
@@ -44,22 +45,22 @@ mod turns;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use axum::http::StatusCode;
 use serde_json::{Value, json};
 use tilee_boards::{Board, Boards};
+use tilee_channels::Channels;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Refusal, Routes, Time};
+use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Routes, RunKind, Time};
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_storage::{Json, Posted};
+use tilee_storage::Json;
 use tilee_workspaces::{Arrived, Left, Workspaces};
 use tokio::sync::OnceCell;
+use tokio::sync::oneshot::{self, Receiver};
 use tokio::time::sleep;
 
 use agents::SignIns;
-use commands::Command;
 use ending::End;
 use going::{Going, Its};
 use message::Message;
@@ -67,6 +68,7 @@ use run::{Kept, Underway};
 
 pub use agents::NoAgent;
 pub use asked::{Report, Writer};
+pub use coming::{Coming, Through, Took};
 pub use conversation::{Conversation, NoConversation};
 pub use message::Notice;
 pub use run::{ErrorKind, Internet, Origin, RoutineRef, Run, RunError, Status};
@@ -78,6 +80,7 @@ pub struct Chat {
     kit: Arc<Kit>,
     workspaces: Workspaces,
     boards: Boards,
+    channels: Channels,
     asks: Arc<Asks>,
     going: Arc<Going>,
     /// Whether the runs that went when the hub stopped are among those that go.
@@ -138,40 +141,19 @@ pub struct Ended {
     pub failure: Option<String>,
 }
 
-/// How many runs wait for one agent's turn at the most.
-const WAITING: usize = 5;
 /// A run of which nothing was heard for this long is given up.
 const SILENT: Duration = Duration::from_secs(5 * 60);
 /// How long the end of a run may still take that the workspace could not stop: mostly it had just ended.
 const ENDING: Duration = Duration::from_secs(5);
 
-/// What a person sends.
-struct Post {
-    conversation: Conversation,
-    text: String,
-    /// What whoever sends it named it, so that it is taken once.
-    key: Option<String>,
-    /// Who sends it for a page account.
-    sent_by: Option<String>,
-}
-
-/// What came of that.
-enum Taken {
-    /// The hub answered it itself, or it was taken before, and this is what came of it.
-    Answered(Value),
-    Now {
-        message: Box<Message>,
-        run: String,
-    },
-}
-
 impl Chat {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards) -> Self {
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels) -> Self {
         let chat = Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
+            channels: channels.clone(),
             asks: Arc::default(),
             going: Arc::default(),
             taken_up: Arc::default(),
@@ -226,21 +208,18 @@ impl Chat {
         };
         let kept = Kept::doing(RoutineRef { id, title }, prompt, quiet, conversation, agent.as_str(), own.now());
         own.keep_run(Some(&Json::of(&kept)?), &[])?;
-        let (chat, account, run): (_, Arc<str>, _) = (self.clone(), own.id().into(), kept.run.id.clone());
-        own.after(move || {
-            let kit = Arc::clone(&chat.kit);
-            kit.work.begin(async move {
-                if let Err(refusal) = chat.comes(&account, run).await {
-                    chat.kit.log.warn("run-not-shown", &[("error", &refusal)]);
-                }
-            });
-        });
+        drop(self.will_go(own, kept.run.id.clone()));
         Ok(Ok(kept.run))
     }
 
     /// The runs of the account that wait or go, the first asked for first.
     pub fn underway(&self, own: &Account<'_>) -> Answer<Vec<Run>> {
         Ok(Underway::of(own)?.into_iter().collect())
+    }
+
+    /// What the account's agents do right now.
+    pub fn at_work(&self, own: &Account<'_>) -> Answer<Vec<RunKind>> {
+        Ok(Underway::of(own)?.going().map(|kept| kept.kind()).collect())
     }
 
     /// Ends a run that waits or goes; `None` when none with this id does. One that the workspace has is stopped there: it
@@ -336,8 +315,22 @@ impl Chat {
         self.taken_up.get_or_try_init(takes).await.copied()
     }
 
-    /// A new run goes at once if its turn has come, and otherwise the pages hear that it waits. The answer is how it stands
-    /// then.
+    /// Has a new run go at once if its turn has come, and otherwise tells the pages that it waits. That does not depend on
+    /// whoever asked for it, who may be gone: they can hear how it stands then.
+    fn will_go(&self, own: &Own<'_>, run: String) -> Receiver<Answer<Run>> {
+        let (tells, told) = oneshot::channel();
+        let (chat, account): (_, Arc<str>) = (self.clone(), own.id().into());
+        own.after(move || {
+            let kit = Arc::clone(&chat.kit);
+            kit.work.begin(async move {
+                if let Err(Err(refusal)) = tells.send(chat.comes(&account, run).await) {
+                    chat.kit.log.warn("run-not-shown", &[("error", &refusal)]);
+                }
+            });
+        });
+        told
+    }
+
     async fn comes(&self, account: &Arc<str>, run: String) -> Answer<Run> {
         let run = self.stands(account, run).await?;
         if run.status == Status::Queued {
@@ -351,41 +344,9 @@ impl Chat {
         Ok(run)
     }
 
-    /// Takes a person's message, to be answered as soon as it is its turn. A command of the hub's is answered at once, also
-    /// while the workspace is away.
-    fn post(&self, own: &Own<'_>, Post { conversation, text, key, sent_by }: Post) -> Answer<Taken> {
-        self.is_there(own, &conversation)?;
-        if let Some(command) = Command::of(&text) {
-            let message = Message::by_person(conversation, text, None, own.now());
-            if let Posted::Taken(taken) = own.post(&Json::of(&message)?, key.as_deref(), None, "")? {
-                return routes::taken_before(&taken).map(Taken::Answered);
-            }
-            self.show(own, &json!({ "conversation": message.conversation, "message": message }));
-            let notice = self.obeys(own, &message.conversation, &command)?;
-            return Ok(Taken::Answered(json!({ "message": message, "notice": notice, "run": null })));
-        }
-        if !self.workspaces.is_there(own.id()) {
-            return Err(Refusal::workspace_offline());
-        }
-        let agent = agents::for_chat(own)??;
-        if Underway::of(own)?.waiting_in(conversation.mode()) >= WAITING {
-            let full = format!("{WAITING} messages are already waiting; send this one when the agent has caught up");
-            return Err(Refusal::new(StatusCode::TOO_MANY_REQUESTS, "queue_full", full));
-        }
-        let run = run::new_id();
-        let message = Message::by_person(conversation, text, Some(run.clone()), own.now());
-        let kept = Kept::answering(&message, run, agent.as_str(), sent_by);
-        if let Posted::Taken(taken) = own.post(&Json::of(&message)?, key.as_deref(), Some(&Json::of(&kept)?), &new_session())? {
-            return routes::taken_before(&taken).map(Taken::Answered);
-        }
-        self.show(own, &json!({ "conversation": message.conversation, "message": message }));
-        Ok(Taken::Now { message: Box::new(message), run: kept.run.id })
-    }
-
     /// The next run of the conversation knows nothing of what was said before, which stays. The answer is the message
     /// that says so.
     fn start_anew(&self, own: &Own<'_>, conversation: Conversation) -> Answer<Json> {
-        self.is_there(own, &conversation)?;
         let divider = Message::notice(conversation, Notice::Conversation, say!("chat.new_conversation"), own.now());
         let stands = own.new_session(&new_session(), Json::of(&divider)?)?;
         // Asked for twice, there is one.

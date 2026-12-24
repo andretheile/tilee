@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tilee_kit::secrets::random;
 use tilee_kit::{Account, Answer, RunKind, Time};
+use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::said::{Said, Sentence};
 use tilee_storage::Json;
@@ -87,6 +88,14 @@ pub struct Internet {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note_said: Option<Said>,
+}
+
+impl Run {
+    /// One of which nothing is left but the message that it answered. Nobody asks how it went any longer.
+    pub(crate) fn forgotten(id: String, conversation: Conversation) -> Self {
+        let agent = Agent::Claude.as_str().to_owned();
+        Self { id, conversation, origin: Origin::Chat, status: Status::Done, agent, started_at: None, ended_at: None, error: None, routine: None, internet: None }
+    }
 }
 
 impl RunError {

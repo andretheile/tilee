@@ -3,13 +3,13 @@
 
 use serde::Serialize;
 use tilee_boards::Board;
+use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer};
 use tilee_rules::board::{Entry, TileRef};
 use tilee_rules::names::TileName;
 
 use crate::Standing;
 use crate::conversation::Conversation;
-use crate::tile_chats::TileChat;
 
 /// As the workspace is told it.
 #[derive(Debug, Serialize)]
