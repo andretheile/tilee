@@ -23,7 +23,6 @@ pub use ideas::{Idea, IdeaWords};
 use manifest::Manifest;
 
 use crate::File;
-use crate::document::{Strings, in_language};
 
 /// What an entry's id begins with when it is a starter.
 const ID_PREFIX: &str = "st_";
@@ -90,12 +89,7 @@ impl Starter {
         }
         let text = |file: &str| text(&folder.join(file), file);
         let manifest = Manifest::read(&text("starter.json")?)?;
-        let page = Strings::read(&text("strings.json")?, "strings.json")?.put_into(&text("index.html")?);
-        for language in Language::ALL {
-            if let Some(problem) = in_language(&page, language).1.first() {
-                return Err(format!("index.html: {problem}"));
-            }
-        }
+        let page = tilee_document::with_strings(&text("index.html")?, &text("strings.json")?)?;
         let example = |language: Language| {
             let file = format!("example.{language}.json");
             let example = json::parse(&text(&file)?).map_err(|error| format!("{file} is not valid JSON: {error}"))?;
