@@ -67,13 +67,13 @@ const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'EXT
 const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN'];
 /** Of areas that are not in the new hub yet. Empty at the swap, and gone with it. */
 const NOT_YET = [
-  'ACCOUNTS_LEFT_SHOWN', 'BUILD_RELEASE', 'BUILD_SOURCE', 'EMBED_URL', 'EXPLORE', 'GALLERIES', 'GALLERY_API_URL', 'GALLERY_APP_ID', 'GALLERY_APP_KEY_FILE', 'GALLERY_DIR',
+  'ACCOUNTS_LEFT_SHOWN', 'BUILD_RELEASE', 'BUILD_SOURCE', 'EXPLORE', 'GALLERIES', 'GALLERY_API_URL', 'GALLERY_APP_ID', 'GALLERY_APP_KEY_FILE', 'GALLERY_DIR',
   'GALLERY_PROPOSE_REPOSITORY', 'GIVEN_FILES_ARRIVING_MB', 'GIVEN_FILES_MB_PER_DAY', 'HUB_IMAGE', 'MAILBOXES', 'MAX_ACCOUNTS', 'MAX_PAGE_ACCOUNTS', 'MAX_PEOPLE',
   'MAX_SIGNUPS_PER_DAY', 'MAX_WORKSPACES', 'OIDC_FILE', 'PRODUCT_GALLERY_URL', 'PUBLISH_ARRIVING_MB', 'PUBLISH_MB_PER_DAY', 'REGISTRATION', 'WORKSPACE_MODE',
 ];
 
 /** Other programs than the hub, with an environment of their own. */
-const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|trial|workspace)\//;
+const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|runner|trial|workspace)\//;
 
 /** Every setting the hub reads: the words in capitals of those of its sources that ask its environment (`Env`), tests left out. */
 function hubReads(): Set<string> {

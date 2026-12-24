@@ -3,12 +3,14 @@
 //! under `[dev-dependencies]` only, so that no test reaches a real server and nobody real is written to.
 
 mod certificate;
+mod embedding;
 mod push;
 mod relay;
 mod telegram;
 mod web;
 
 pub use certificate::Certificate;
+pub use embedding::{Embedding, EmbeddingStandIn};
 pub use push::{Device, PushStandIn};
 pub use relay::{Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 pub use telegram::{BOT_NAME, Given, Said, TelegramStandIn, Topic, Trouble};
