@@ -13,6 +13,7 @@ use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_rules::Language;
+use tilee_rules::board::Board as Layout;
 use tilee_scripts::Scripts;
 use tilee_sharing::Sharing;
 use tilee_workbench::Workbench;
@@ -29,6 +30,8 @@ pub(crate) struct Areas {
     pub routes: Routes,
     /// At the address of the tiles.
     pub tiles: Router,
+    /// What the page's document needs to know of whoever opens it.
+    pub boards: Boards,
     pub workspaces: Workspaces,
 }
 
@@ -52,7 +55,7 @@ impl Areas {
         // The names of sites come with the area of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps), is_site: Box::new(|_| false), board: &board };
         let apps = tilee_apps::routes(env, on)?;
-        Ok(Self { routes: board.and(apps), tiles: Router::new(), workspaces })
+        Ok(Self { routes: board.and(apps), tiles: Router::new(), boards, workspaces })
     }
 }
 
@@ -66,11 +69,13 @@ pub(crate) fn archive() -> Archive {
     tilee_channels::archive()
 }
 
-/// What a tile of an account is called on its board.
+/// What a tile of an account is called on its board, or the board itself when somebody gave it a title.
 async fn title(boards: Boards, account: Arc<str>, tile: Option<String>, language: Language) -> Answer<Option<String>> {
-    let Some(tile) = tile else { return Ok(None) };
     let board = boards.board(&account, View::Draft).await?;
-    Ok(board.tiles.get(&tile[..]).map(|tile| tile.manifest.title_in(language).to_owned()))
+    Ok(match tile {
+        Some(tile) => board.tiles.get(&tile[..]).map(|tile| tile.manifest.title_in(language).to_owned()),
+        None => Some(board.layout.title.clone()).filter(|title| *title != Layout::default().title),
+    })
 }
 
 /// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.
