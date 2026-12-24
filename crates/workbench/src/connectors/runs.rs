@@ -54,7 +54,7 @@ pub(super) fn named(everyone: &Everyone<'_>, account: &str) -> Result<HashSet<St
 /// The person let a connector run a tile's files, and said where each place that the tile names is. Only the latest yes
 /// of a tile counts, so files that go back to an earlier state ask again.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Yes {
+pub(crate) struct Yes {
     pub digest: String,
     pub reaches: BTreeMap<String, HomeAddress>,
     pub at: Time,
