@@ -7,9 +7,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { runAdmin } from '../src/admin-commands.ts';
 import { siteCsp, SITE_FRAME_SANDBOX, SITE_PAGE_SANDBOX } from '../src/site-server.ts';
 import { SITE_TYPES, sitePathProblem, SITE_FILE_MAX_BYTES, SITE_MAX_FILES, SITES_MAX } from '@tilee/rules/sites';
-import { siteUploadBody } from '../src/sites.ts';
 import { widgetErrorLog } from '../src/widget-server.ts';
-import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, siteUploadBody } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';

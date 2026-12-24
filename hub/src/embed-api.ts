@@ -9,7 +9,7 @@
 //
 // Only a session and the run token of a builder run may ask (auth.ts, runTokenMay); a workspace
 // token is refused. A search reads the asker's own published widgets and vectors, the entries and
-// starters everyone may see, and the fixed reference set (embed-reference.ts), and nothing else, so
+// starters everyone may see, and the fixed reference set (crates/search), and nothing else, so
 // nothing about another account's widgets that were not offered can change its answer, its scores
 // or how long it takes. The two paths count together toward the limit of 30 searches a minute of an
 // account. The request is kept nowhere and logged nowhere.
@@ -138,7 +138,7 @@ async function meaning(
   const query = await index.embedQuery(q);
   if (!query) return null;
   const rule = ruleFor(query.model);
-  // Compared in a worker: the library's entries come back only when they match.
+  // The library's entries come back only when they match.
   const compared = await index.compare(user, query.vector, withOwn, rule);
   if (!compared) return null;
   const { own, library, rest } = compared;

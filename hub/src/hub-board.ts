@@ -238,7 +238,7 @@ async function readBoardFiles(server: ServerParts, user: string, view: BoardView
       continue;
     }
     const fromOther = other && Object.hasOwn(other, rel) && textHash(other[rel]!) === sha256 ? other[rel]! : null;
-    const text = fromOther ?? (await server.hubBoards.history.blob(user, sha256)) ?? (await server.snapshots.storedCopy(sha256));
+    const text = fromOther ?? (await server.hubBoards.history.text(user, sha256)) ?? (await server.snapshots.storedCopy(sha256));
     if (text === null) lost.push(rel);
     else setFile(files, rel, text);
   }
@@ -325,8 +325,6 @@ async function afterViewPut(ctx: HubContext, user: string, kind: BoardView, prev
 interface Views {
   draft: Record<string, string>;
   published: Record<string, string>;
-  /** The published view came from the hub's own copy in memory, written by it (not read from disk). */
-  recalled: boolean;
   /** Both views hold the same files (always, on the hub): one is changed, both are written. */
   same: boolean;
   /** Neither view has a snapshot: the edit starts from an empty board. */
@@ -385,7 +383,7 @@ async function readViews(server: ServerParts, user: string): Promise<Views> {
   if (same) lost.draft = lost.published;
   else if (draft) ({ files: dr, lost: lost.draft } = await readBoardFiles(server, user, 'draft', pub));
   else dr = {};
-  return { draft: dr, published: pub, same, none: !draft && !published, recalled: recalled !== null, lost };
+  return { draft: dr, published: pub, same, none: !draft && !published, lost };
 }
 
 /**
@@ -477,18 +475,16 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     if (!('files' in forPublished)) return { kind: 'refused', ...forPublished };
     const forDraft = draft === published ? forPublished : await check(draft);
     if (!('files' in forDraft)) return { kind: 'refused', ...forDraft };
-    // The files this edit left as they were: not written again, and their blobs kept.
-    const unchanged = new Set(Object.keys(published).filter((rel) => Object.hasOwn(views.published, rel) && views.published[rel] === published[rel]));
-    const draftAsPublished = new Set(Object.keys(draft).filter((rel) => Object.hasOwn(published, rel) && published[rel] === draft[rel]));
     // What the board keeps on the hub (both views and its history) counts toward the account's
     // UPLOADS_LIMIT_MB, as a workspace's uploads do; an edit that does not raise
     // it is always taken.
     const bytesOf = (files: Record<string, string>) => Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text, 'utf8'), 0);
-    const added = Object.entries(published).reduce((sum, [rel, text]) => sum + (unchanged.has(rel) ? 0 : Buffer.byteLength(text, 'utf8')), 0);
+    const unchanged = (rel: string, text: string) => Object.hasOwn(views.published, rel) && views.published[rel] === text;
+    /** What the history gets anew: it keeps a file once, however many states have it. */
+    const added = Object.entries(published).reduce((sum, [rel, text]) => sum + (unchanged(rel, text) ? 0 : Buffer.byteLength(text, 'utf8')), 0);
     // For a board on the hub the account's UPLOADS_LIMIT_MB counts its two
     // views and its history, nothing a former workspace left (its sites, its repository's history),
-    // which the person cannot remove without one. The views are in memory and the history's bytes are
-    // kept, so nothing is read from disk here. An edit that does not raise what the board keeps is
+    // which the person cannot remove without one. The views are in memory. An edit that does not raise what the board keeps is
     // always taken; one that does makes room first by the history's oldest states, and is refused only
     // when the board itself does not fit.
     // Each view counts with its record (`.snapshot.json`), as it lies on the disk.
@@ -516,30 +512,18 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     // The session's right, at the moment of the write.
     if (!may()) return { kind: 'ended' };
 
-    // Each view gets only the files this edit wrote or removed in it.
-    const changesOf = (before: Record<string, string>, after: Record<string, string>) => ({
-      write: Object.keys(after).filter((rel) => !Object.hasOwn(before, rel) || before[rel] !== after[rel]),
-      remove: Object.keys(before).filter((rel) => !Object.hasOwn(after, rel)),
-    });
     const otherBefore = await server.snapshots.get(user, 'draft');
     // A write that fails midway (a full disk) leaves no copy in memory that claims the board before it.
     boards.forget(user);
     // `before` runs once the published view's new folder is on the disk, right
     // before it is swapped in, and not at all when writing it fails.
-    const pub = views.none
-      ? await server.snapshots.put(user, 'published', forPublished, { beforeSwap: planned.before })
-      : await server.snapshots.patch(user, 'published', forPublished, changesOf(views.published, published), { beforeSwap: planned.before });
+    const pub = await server.snapshots.put(user, 'published', forPublished, { beforeSwap: planned.before });
     await afterViewPut(ctx, user, 'published', pub.previous, pub.current, otherBefore);
-    const dr = views.none
-      ? await server.snapshots.put(user, 'draft', forDraft, { linkFrom: { view: 'published', paths: draftAsPublished } })
-      : await server.snapshots.patch(user, 'draft', forDraft, changesOf(views.draft, draft));
+    const dr = await server.snapshots.put(user, 'draft', forDraft);
     await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, pub.current);
     boards.remember(user, pub.current.digest, published);
     try {
-      // The blobs of unchanged files are taken from the newest state only when the board came from
-      // the hub's own copy in memory: a view read from disk may be one an interrupted edit left part
-      // new, whose record still names the state before; then every file is hashed.
-      await boards.history.record(user, published, planned.message, planned.author ?? authorOf(server, user), id, views.recalled ? { from: pub.previous?.commit ?? null, paths: unchanged } : undefined);
+      await boards.history.record(user, published, planned.message, planned.author ?? authorOf(server, user), id);
       await planned.after?.();
       ctx.bus.publish(user, { event: 'history', data: {} });
     } catch (error) {
@@ -817,9 +801,9 @@ export async function hubBoardHistory(ctx: HubContext, user: string): Promise<Hi
 async function manifestOf(server: ServerParts, user: string, revision: HubRevision, name: string): Promise<Record<string, unknown> | null> {
   const rel = `widgets/${name}/widget.json`;
   if (!Object.hasOwn(revision.files, rel)) return null;
-  const files = await server.hubBoards.history.files(user, { ...revision, files: { [rel]: revision.files[rel]! } });
+  const text = await server.hubBoards.history.text(user, revision.files[rel]!);
   try {
-    const parsed: unknown = JSON.parse(files?.[rel] ?? '');
+    const parsed: unknown = JSON.parse(text ?? '');
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -1142,7 +1126,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
       const body = new TextEncoder().encode(JSON.stringify({ commit: published.commit, files }));
       const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
       if (checked.ok) {
-        const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
+        const dr = await server.snapshots.put(user, 'draft', checked.upload);
         await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, published);
       }
     }
@@ -1174,7 +1158,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   }
   const currentPublished = await server.snapshots.get(user, 'published');
   if (!draftBefore || draftBefore.digest !== currentPublished?.digest) {
-    const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
+    const dr = await server.snapshots.put(user, 'draft', checked.upload);
     await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, currentPublished);
   }
   await server.hubBoards.history.clear(user).catch(() => {});
