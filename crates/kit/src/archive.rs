@@ -16,12 +16,12 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tilee_storage::{Account, Everyone, Own, Time};
 
-use crate::secrets::{Key, random};
+use crate::secrets::{Key, random, random_secret};
 use crate::{Answer, Refusal};
 
 /// Fields of the file that an area has.
@@ -48,6 +48,11 @@ pub trait Archived: Default + Serialize + DeserializeOwned + Send + Sync + 'stat
     /// Why no export has written this, although it has the right form.
     fn is_right(&self) -> Result<(), String> {
         Ok(())
+    }
+
+    /// What of it lets others in.
+    fn secrets(&self) -> Vec<&Secret> {
+        Vec::new()
     }
 
     /// `with` is what may be believed of it, or was written.
@@ -82,6 +87,42 @@ pub struct With {
     pub tokens: bool,
     /// The agents' sessions, and until when a sign-in holds.
     pub logins: bool,
+}
+
+/// The secret of a public link or of a push address: `null` in an archive that anybody can read who has the file.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(try_from = "Option<String>")]
+pub struct Secret(Option<String>);
+
+impl TryFrom<Option<String>> for Secret {
+    type Error = &'static str;
+
+    fn try_from(secret: Option<String>) -> Result<Self, Self::Error> {
+        let is_one = |secret: &String| secret.len() == 43 && secret.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+        if secret.as_ref().is_none_or(is_one) { Ok(Self(secret)) } else { Err("not a token") }
+    }
+}
+
+impl Secret {
+    #[must_use]
+    pub fn of(secret: String, with: With) -> Self {
+        Self(with.tokens.then_some(secret))
+    }
+
+    /// The secret itself, as far as it is believed.
+    #[must_use]
+    pub fn believed(&self, with: With) -> Option<&str> {
+        self.0.as_deref().filter(|_| with.tokens)
+    }
+
+    /// What lets others in once the archive is put into the account: this secret, or one made anew where it is not believed
+    /// or `leads` somewhere already.
+    pub fn from_now_on(&self, how: &How, leads: impl FnOnce(&str) -> Answer<bool>) -> Answer<String> {
+        match self.believed(how.with) {
+            Some(secret) if !leads(secret)? => Ok(secret.to_owned()),
+            _ => Ok(random_secret()),
+        }
+    }
 }
 
 /// What an area says of its fields.
@@ -221,6 +262,16 @@ impl Read {
         Ok(file)
     }
 
+    /// Why no export has written it that says of itself that it is `with` this.
+    pub fn fits(&self, with: With) -> Result<(), &'static str> {
+        let mut secrets = self.0.iter().flat_map(|fields| fields.secrets());
+        match with.tokens {
+            true if secrets.any(|secret| secret.0.is_none()) => Err("it says that it holds the tokens, and some are missing"),
+            false if secrets.any(|secret| secret.0.is_some()) => Err("it says that it holds no tokens, and holds some"),
+            _ => Ok(()),
+        }
+    }
+
     #[must_use]
     pub fn about(&self, with: With, now: Time) -> About {
         let mut all = About::default();
@@ -270,6 +321,7 @@ trait Fields: Send + Sync {
     fn write(&self) -> Answer<Map<String, Value>>;
     fn take_between(&mut self, everyone: &Everyone<'_>, account: &str, with: With) -> Answer<()>;
     fn take_own(&mut self, own: &Account<'_>, with: With) -> Answer<()>;
+    fn secrets(&self) -> Vec<&Secret>;
     fn about(&self, with: With, now: Time) -> About;
     fn says(&self, everyone: &Everyone<'_>, how: &How) -> Answer<Says>;
     fn put_between(&self, everyone: &Everyone<'_>, how: &How) -> Answer<()>;
@@ -307,6 +359,10 @@ impl<T: Archived> Fields for Of<T> {
 
     fn take_own(&mut self, own: &Account<'_>, with: With) -> Answer<()> {
         self.0.take_own(own, with)
+    }
+
+    fn secrets(&self) -> Vec<&Secret> {
+        self.0.secrets()
     }
 
     fn about(&self, with: With, now: Time) -> About {

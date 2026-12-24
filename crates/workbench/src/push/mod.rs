@@ -4,6 +4,8 @@
 //! An address is as long good as its tile is published with a page of its own. Of one that does not work nobody is told
 //! why, nor whether there ever was one.
 
+mod archived;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +26,8 @@ use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::manifest;
 use tilee_rules::names::TileName;
 use tilee_storage::{Text, Time};
+
+pub(crate) use archived::Archived;
 
 /// How often a minute something may be sent to one address.
 const PUSHES: usize = 60;

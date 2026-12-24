@@ -139,8 +139,9 @@ impl File {
             return Err(wrong("server: not a server id".into()));
         }
         let Owner { account: owner } = serde_json::from_value(json!({ "account": file.get("account") })).map_err(|error| wrong(format!("account: {error}")))?;
-        let read = whole().read(file).map_err(wrong)?;
-        Ok(Self { head, owner, read })
+        let file = Self { read: whole().read(file).map_err(wrong)?, head, owner };
+        file.read.fits(file.with()).map_err(|why| wrong(why.into()))?;
+        Ok(file)
     }
 
     fn with(&self) -> With {

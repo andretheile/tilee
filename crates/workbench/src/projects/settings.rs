@@ -333,19 +333,25 @@ pub(super) fn forget(own: &Own<'_>, project: &Name) -> Answer<bool> {
     Ok(!kept.list().is_empty())
 }
 
-/// What the workspace is told of all values, with a new version if they are others. None: the account never had any, and
-/// has no project that could.
-pub(super) fn list(own: &Own<'_>, is_another: bool) -> Answer<Option<Trigger>> {
+/// How many settings of all projects are set to something.
+pub(super) fn count(own: &Account<'_>) -> Answer<usize> {
+    Ok(own.all::<Kept>()?.iter().map(|kept| kept.list().len()).sum())
+}
+
+/// The list for the workspace is another one than the last that it was told.
+pub(super) fn are_others(own: &Own<'_>) -> Answer<()> {
+    let Version { version } = own.get("")?.unwrap_or_default();
+    Ok(own.put(&Version { version: version + 1 })?)
+}
+
+/// What the workspace is told of all values. None: the account never had any, and has no project that could.
+pub(super) fn list(own: &Account<'_>) -> Answer<Option<Trigger>> {
     #[derive(Serialize)]
     struct Values<'a> {
         name: &'a Name,
         values: BTreeMap<&'a str, &'a str>,
     }
-    let mut version = own.get::<Version>("")?;
-    if is_another {
-        version = Some(Version { version: version.unwrap_or_default().version + 1 });
-        own.put(&version.unwrap_or_default())?;
-    }
+    let version = own.get::<Version>("")?;
     if version.is_none() && !own.all::<Project>()?.iter().any(|project| matches!(project.of, Of::Packages(_))) {
         return Ok(None);
     }

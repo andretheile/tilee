@@ -32,6 +32,7 @@ use std::sync::Arc;
 
 use tilee_boards::Boards;
 use tilee_channels::Channels;
+use tilee_kit::archive::Archive;
 use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random_id;
@@ -63,6 +64,12 @@ use refresh::Refreshes;
 use scripts::Scripts;
 use secrets::Secrets;
 use tables::Tables;
+
+/// The names of the secrets and the push addresses. Projects, and what their settings are set to, stay with their account.
+#[must_use]
+pub fn archive() -> Archive {
+    Archive::new().with::<secrets::Archived>().with::<push::Archived>().with::<projects::Archived>()
+}
 
 pub struct Workbench {
     secrets: Arc<Secrets>,

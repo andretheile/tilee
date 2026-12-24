@@ -5,6 +5,7 @@
 //! word for word. So a runner asks first: it sends what it found, the page shows that, and a yes hands it back to the
 //! runner. The record is another one once the runner says that this went well.
 
+mod archived;
 mod record;
 mod request;
 mod routes;
@@ -30,6 +31,7 @@ use request::{Request, Status};
 use settings::Theirs;
 use taken::Taken;
 
+pub(crate) use archived::Archived;
 pub(crate) use routes::routes;
 pub use taken::{Goes, Made, SetUp, Standing, TakenTile, standing};
 
@@ -59,7 +61,10 @@ impl Projects {
 
     /// Sends the workspace the values of all settings, once what is changed here is kept.
     fn sends_values(&self, own: &Own<'_>, are_others: bool) -> Answer<()> {
-        if let Some(trigger) = settings::list(own, are_others)? {
+        if are_others {
+            settings::are_others(own)?;
+        }
+        if let Some(trigger) = settings::list(own)? {
             crate::tells(&self.workspaces, own, trigger);
         }
         Ok(())
