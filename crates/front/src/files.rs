@@ -8,12 +8,12 @@ use std::sync::Arc;
 
 use aws_lc_rs::digest;
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use serde::Deserialize;
 
-use crate::pass::{AnswerBody, never};
+use crate::negotiate::{etag, holds, text, wanted_encodings};
+use crate::pass::{AnswerBody, whole};
 
 /// The build, as the hub says it on the link.
 #[derive(Debug, Deserialize)]
@@ -29,9 +29,6 @@ pub struct Shell {
 const HASHED: &str = "/assets/";
 const FOR_A_YEAR: HeaderValue = HeaderValue::from_static("public, max-age=31536000, immutable");
 const ASK_AGAIN: HeaderValue = HeaderValue::from_static("no-cache");
-
-/// The encodings a file may lie beside itself in (`shell/scripts/precompress.mjs`), the best first.
-const ENCODINGS: [(&str, &str); 3] = [("zstd", "zst"), ("br", "br"), ("gzip", "gz")];
 
 #[derive(Clone)]
 pub struct Files(Arc<Known>);
@@ -113,19 +110,24 @@ struct File {
 }
 
 impl File {
-    fn read(file: &Path, encodings: &[(&'static str, &'static str)]) -> io::Result<Self> {
+    /// As it lies beside itself in the first of these encodings (`shell/scripts/precompress.mjs`), or itself.
+    fn read(file: &Path, encodings: &[&'static str]) -> io::Result<Self> {
         let whole = fs::read(file)?;
         let digest = digest::digest(&digest::SHA256, &whole);
         let version: String = digest.as_ref()[..12].iter().map(|byte| format!("{byte:02x}")).collect();
-        let smaller = encodings.iter().find_map(|(name, suffix)| {
+        let smaller = encodings.iter().find_map(|&name| {
             let mut beside = file.as_os_str().to_owned();
             beside.push(".");
-            beside.push(suffix);
+            beside.push(match name {
+                "zstd" => "zst",
+                "gzip" => "gz",
+                name => name,
+            });
             fs::read(beside).ok().filter(|body| body.len() < whole.len()).map(|body| (name, body))
         });
         Ok(match smaller {
-            Some((&name, body)) => Self { body: body.into(), encoding: Some(name), etag: format!("\"{version}-{name}\"") },
-            None => Self { body: whole.into(), encoding: None, etag: format!("\"{version}\"") },
+            Some((name, body)) => Self { body: body.into(), encoding: Some(name), etag: etag(&version, Some(name)) },
+            None => Self { body: whole.into(), encoding: None, etag: etag(&version, None) },
         })
     }
 
@@ -156,42 +158,6 @@ impl File {
             }
         }
     }
-}
-
-fn whole(status: StatusCode, headers: HeaderMap, body: Bytes) -> Response<AnswerBody> {
-    let mut response = Response::new(Full::from(body).map_err(never).boxed());
-    *response.status_mut() = status;
-    *response.headers_mut() = headers;
-    response
-}
-
-/// All values of a header, as one list.
-fn text(headers: &HeaderMap, name: &HeaderName) -> String {
-    headers.get_all(name).iter().filter_map(|value| value.to_str().ok()).collect::<Vec<_>>().join(",")
-}
-
-/// The encodings an `Accept-Encoding` takes (RFC 9110, 12.5.3), the one with the most weight first, and
-/// among equals the first of ours.
-fn wanted_encodings(accepts: &str) -> Vec<(&'static str, &'static str)> {
-    let weights: Vec<(String, f32)> = accepts
-        .split(',')
-        .map(|part| {
-            let mut words = part.split(';').map(str::trim);
-            let name = words.next().unwrap_or_default().to_ascii_lowercase();
-            let weight = words.find_map(|word| word.split_once('=').filter(|(key, _)| key.trim().eq_ignore_ascii_case("q"))).map(|(_, value)| value.trim().parse());
-            (if name == "x-gzip" { "gzip".into() } else { name }, weight.and_then(Result::ok).unwrap_or(1.0))
-        })
-        .collect();
-    let weight = |name: &str| weights.iter().rfind(|(named, _)| named == name).map(|(_, weight)| *weight);
-    let mut wanted: Vec<_> = ENCODINGS.map(|encoding| (encoding, weight(encoding.0).or_else(|| weight("*")).unwrap_or(0.0))).into();
-    wanted.retain(|(_, weight)| *weight > 0.0);
-    wanted.sort_by(|(_, one), (_, other)| other.total_cmp(one));
-    wanted.into_iter().map(|(encoding, _)| encoding).collect()
-}
-
-/// Whether an `If-None-Match` names `etag` (RFC 9110, 13.1.2).
-fn holds(held: &str, etag: &str) -> bool {
-    held.trim() == "*" || held.split(',').any(|one| one.trim().trim_start_matches("W/") == etag)
 }
 
 #[derive(Debug, PartialEq)]
@@ -226,32 +192,6 @@ fn piece(range: &str, size: usize) -> Piece {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_encoding_with_the_most_weight_comes_first() {
-        for (accepts, wanted) in [
-            ("gzip, deflate, br, zstd", "zstd br gzip"),
-            ("br, gzip", "br gzip"),
-            ("gzip;q=1.0, br;q=0.5", "gzip br"),
-            ("zstd;q=0, *", "br gzip"),
-            ("x-gzip", "gzip"),
-            ("br ; Q = 0.1, gzip;q=0.2", "gzip br"),
-            ("identity", ""),
-            ("*;q=0", ""),
-            ("", ""),
-        ] {
-            let names: Vec<_> = wanted_encodings(accepts).into_iter().map(|(name, _)| name).collect();
-            assert_eq!(names.join(" "), wanted, "{accepts}");
-        }
-    }
-
-    #[test]
-    fn a_version_the_caller_holds_is_known() {
-        for held in ["\"a\"", "W/\"a\"", "\"b\", \"a\"", "*"] {
-            assert!(holds(held, "\"a\""), "{held}");
-        }
-        assert!(!holds("\"b\"", "\"a\"") && !holds("", "\"a\""));
-    }
 
     #[test]
     fn a_range_is_a_piece_the_whole_or_after_the_end() {

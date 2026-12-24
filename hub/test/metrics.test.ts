@@ -399,11 +399,11 @@ describe('labels: every value from a fixed list, never input', () => {
       for (const value of values) expect(LABEL_VALUES[name], `${name}="${value}"`).toContain(value);
     }
     // The fixed lists themselves hold no word of a request. `task` is the workers' kinds, and so
-    // follows them: `compress` is among them, and shows in the exposition.
+    // follows them: `search` is among them, and shows in the exposition.
     expect(LABEL_VALUES.task).toEqual(TASK_KINDS);
-    expect(LABEL_VALUES.task).toContain('compress');
-    expect(text).toContain('tilee_worker_tasks_queued{task="compress"} 0');
-    expect(text).toMatch(/tilee_worker_task_duration_ms_count\{task="compress"\} \d+/);
+    expect(LABEL_VALUES.task).toContain('search');
+    expect(text).toContain('tilee_worker_tasks_queued{task="search"} 0');
+    expect(text).toMatch(/tilee_worker_task_duration_ms_count\{task="search"\} \d+/);
     expect(LABEL_VALUES.origin).toEqual(['shell', 'widget']);
     expect(LABEL_VALUES.status_class).toEqual(['1xx', '2xx', '3xx', '4xx', '5xx']);
     expect(LABEL_VALUES.bus).toEqual(['board', 'pages', 'public', 'admin']);

@@ -20,7 +20,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { Env } from './auth.ts';
-import { etagFor, matchesIfNoneMatch } from './compress.ts';
+import { etagFor, matchesIfNoneMatch } from './etag.ts';
 import type { HubConfig } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError } from './http.ts';

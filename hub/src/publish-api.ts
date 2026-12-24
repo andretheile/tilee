@@ -40,7 +40,7 @@ import type { Env } from './auth.ts';
 import { publishPath } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { dataVersionOf, megabytes } from './data-write.ts';
-import { apiError, bodyMax, MAX_DATA_BYTES, readCapped, workspaceOffline } from './http.ts';
+import { apiError, bodyMax, handed, MAX_DATA_BYTES, readCapped, workspaceOffline } from './http.ts';
 import { checkSiteHeader, PUBLISH_WIDGET_BODY_MAX_BYTES, type SiteHeaderCheck, type WidgetFileCheck } from './publish-check.ts';
 import type { Arrival, Pending, PublishEnd, PublishKind } from './publish.ts';
 import { dataChanged } from './shares.ts';
@@ -632,27 +632,11 @@ export function registerSourceRoutes(app: Hono<Env>, ctx: HubContext): void {
       publishes.dropSource(opened.pending.source.id);
       return unknown(c);
     }
-    let stream: fs.ReadStream;
-    try {
-      stream = fs.createReadStream(opened.file);
-    } catch {
-      return unknown(c);
-    }
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        stream.on('data', (chunk) => controller.enqueue(typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk)));
-        stream.on('end', () => controller.close());
-        stream.on('error', (error) => controller.error(error));
-      },
-      cancel() {
-        stream.destroy();
-      },
-    });
-    return new Response(body, {
+    return new Response(null, {
       status: 200,
       headers: {
+        ...handed(opened.file),
         'Content-Type': opened.pending.kind === 'site' ? 'application/octet-stream' : 'application/json',
-        'Content-Length': String(opened.pending.size),
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
       },
