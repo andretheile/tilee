@@ -282,8 +282,8 @@ impl Boards {
         Data::of(value)
     }
 
-    /// Counts a write of what is not a person at the board.
-    pub(crate) fn count(&self, caller: &Caller) -> Answer<()> {
+    /// Counts a write of what is not a person at the board, and refuses one too many.
+    pub fn count(&self, caller: &Caller) -> Answer<()> {
         if !matches!(caller.by, By::Workspace { .. } | By::Run(_) | By::Connector { .. } | By::App { .. }) {
             return Ok(());
         }

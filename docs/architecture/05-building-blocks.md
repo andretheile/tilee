@@ -209,7 +209,9 @@ A playbook is what the builder wrote for the assistant about a tile. One that is
 
 A check finds out whether an agent can get at the login of its own program. The workspace tries it with two short runs, one like the builder's and one like the assistant's, and reports what came of them. Whether the assistant's got out to the internet the hub sees for itself, by an address that only this check knows. What was found counts for as long as the agent is run in the same way.
 
-What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, and the playbooks that went off because their idea is gone.
+What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, new contents of tiles that wait for their yes, and the playbooks that went off because their idea is gone.
+
+What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere.
 
 | Offers | Hides |
 |---|---|

@@ -209,6 +209,10 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
         say!("chat.playbooks_only")
     } else if under.suggestion.is_some() {
         say!("chat.suggestion_only")
+    } else if !under.proposed.is_empty() {
+        say!("chat.proposed_only")
+    } else if !under.contents.is_empty() && kept.run.routine.is_none() {
+        say!("chat.contents_only")
     } else {
         return None;
     };

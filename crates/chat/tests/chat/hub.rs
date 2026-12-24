@@ -33,7 +33,7 @@ pub const NOW: &str = "2026-12-24T08:00:00.000Z";
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub chat: Chat,
-    boards: Boards,
+    pub boards: Boards,
     router: Router,
     ended: Arc<Mutex<Vec<Ended>>>,
     /// How Anna's routines stand, by their ids.
