@@ -68,7 +68,9 @@ impl World {
     /// acts for it.
     pub async fn new() -> Self {
         let data = tempfile::tempdir().unwrap();
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on")].into_iter().collect();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on"), ("MAILBOXES", "on")]
+            .into_iter()
+            .collect();
         let kit = Kit::open(
             &env,
             Tuning::trial(HashMap::new(), HashMap::from([("trigger".to_owned(), Duration::from_millis(200))]), HashMap::new()),
@@ -102,6 +104,16 @@ impl World {
             ))
             .await;
         world
+    }
+
+    /// The same with these tiles of Anna's, whose workspace runs with separate users, and its runner is there.
+    pub async fn with_runner(tiles: &[(&str, Value)]) -> (Self, Hears) {
+        let world = Self::new().await;
+        world.does("INSERT INTO separate_users (user_id, marked_at) VALUES ('anna', '2026-01-01T00:00:00.000Z')").await;
+        world.asks(As::Workspace("anna"), "PUT", "/api/workspace/secrets", json!({ "secrets": [], "publicKey": key("a"), "protected": true })).await.ok();
+        world.has_tiles("anna", tiles).await;
+        let runner = world.hears(As::Workspace("anna"), "/api/workspace/triggers").await;
+        (world, runner)
     }
 
     /// Something that another area does in `hub.sqlite`.

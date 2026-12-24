@@ -2321,6 +2321,7 @@ dependencies = [
  "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]

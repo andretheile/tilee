@@ -79,7 +79,7 @@ async fn refresh(State(this): This, caller: Caller, Path(tile): Path<String>, Qu
     let account = &caller.account;
     let draft = this.boards.board(account, View::Draft).await?;
     if !draft.has(&tile) {
-        return Err(Refusal::missing("unknown_widget", format!("there is no widget \"{tile}\" in the workspace (widgets/{tile}/)")));
+        return Err(crate::no_tile(&tile));
     }
     let (asked, runner) = match this.connectors.stands(account).await?.get(&tile) {
         Some(stand) => (this.connectors.refresh(&tile, stand)?, format!("the connector \"{}\"", stand.connector)),

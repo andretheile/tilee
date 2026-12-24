@@ -61,7 +61,7 @@ struct Runner {
 
 /// Whether the workspace keeps secrets.
 #[derive(Debug, PartialEq)]
-enum State {
+pub(crate) enum State {
     /// These, by name. The key is that of the runner that is connected.
     Keeps(Vec<Held>, Option<PublicKey>),
     /// It has no separate users.
@@ -81,8 +81,22 @@ impl State {
         }
     }
 
-    fn keeps(&self) -> bool {
+    pub fn keeps(&self) -> bool {
         matches!(self, Self::Keeps(..))
+    }
+
+    /// Why it keeps none, for its person's page.
+    pub fn why_not(&self) -> Option<&'static str> {
+        match self {
+            Self::Keeps(..) => None,
+            Self::NotProtected => Some("not_protected"),
+            Self::NotReported => Some("not_reported"),
+        }
+    }
+
+    /// For what its person types for it alone.
+    pub fn key(&self) -> Option<&PublicKey> {
+        if let Self::Keeps(_, key) = self { key.as_ref() } else { None }
     }
 }
 
@@ -105,7 +119,7 @@ impl Secrets {
         Arc::new(Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), boards: boards.clone(), runners })
     }
 
-    async fn state(&self, account: &str) -> Answer<State> {
+    pub async fn state(&self, account: &str) -> Answer<State> {
         let of = account.to_owned();
         let since = self.kit.look_at_all(move |everyone| Workspaces::believed_since(everyone, &of)).await?;
         let runner = self.runners.get(account);
@@ -163,14 +177,10 @@ async fn list(Has(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     let used = super::used(&*this.boards.board(account, View::Draft).await?, None);
     let (workspaces, of) = (this.workspaces.clone(), Arc::clone(account));
     let workspace = this.kit.look_at_all(move |everyone| workspaces.status(everyone, &of)).await?;
-    let reason = match state {
-        State::Keeps(..) => None,
-        State::NotProtected => Some("not_protected"),
-        State::NotReported => Some("not_reported"),
-    };
-    let (held, key) = if let State::Keeps(held, key) = state { (held, key) } else { (Vec::new(), None) };
-    let (secrets, wanted) = super::beside(held, used);
-    Ok(Json(json!({ "available": reason.is_none(), "reason": reason, "secrets": secrets, "wanted": wanted, "publicKey": key, "workspace": workspace })))
+    let mut answer = json!({ "available": state.keeps(), "reason": state.why_not(), "publicKey": state.key(), "workspace": workspace });
+    let (secrets, wanted) = super::beside(if let State::Keeps(held, _) = state { held } else { Vec::new() }, used);
+    (answer["secrets"], answer["wanted"]) = (json!(secrets), json!(wanted));
+    Ok(Json(answer))
 }
 
 async fn set(Has(this): This, caller: Caller, Path(name): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
