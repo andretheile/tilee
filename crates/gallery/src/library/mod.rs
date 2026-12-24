@@ -34,7 +34,7 @@ use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Suspended};
 use tilee_meaning::Meaning;
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
-use tilee_rules::hash::sha256;
+use tilee_rules::hash::{Sha256, sha256};
 use tilee_rules::names::TileName;
 use tilee_rules::projects;
 use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK, Tile, is_file};
@@ -111,7 +111,7 @@ pub struct ShownWhole<'a> {
     files: Vec<&'a File>,
     example: Value,
     /// The hash of these files. Whoever takes the tile names it.
-    hash: String,
+    hash: Sha256,
     /// What it would have the reader's assistant do, for them to agree to.
     #[serde(skip_serializing_if = "Option::is_none")]
     instructions: Option<Instructions<'a>>,

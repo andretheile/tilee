@@ -13,7 +13,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::hash::sha256;
+use crate::hash::{Sha256, sha256};
 use crate::json::{self, whole};
 use crate::manifest::{Kind, TakenFrom};
 use crate::secrets::is_variable;
@@ -143,7 +143,7 @@ impl Tile {
 
     /// The hash of the files. The record of where a tile came from, `from` in its manifest, holds the hash itself
     /// and so does not count: a tile whose hash is the one in its record is as it was taken.
-    pub fn hash(&self) -> String {
+    pub fn hash(&self) -> Sha256 {
         let mut all = Vec::new();
         for File { path, content } in &self.files {
             let bare = if path == MANIFEST { without_from(content) } else { None };
@@ -151,14 +151,14 @@ impl Tile {
             all.extend_from_slice(format!("{path}\0{}\0", text.len()).as_bytes());
             all.extend_from_slice(text.as_bytes());
         }
-        sha256(all)
+        Sha256::of(all)
     }
 
     /// The same with a record of where it is from, which says besides what these files are ([`Self::hash`]): what a take
     /// writes. `None` without a manifest that is one.
     pub fn recorded(mut self, mut from: TakenFrom) -> Option<Self> {
         from.by = first_units(&from.by, BY_MAX).to_owned();
-        from.hash = Some(self.hash());
+        from.hash = Some(self.hash().into());
         let file = self.files.iter_mut().find(|file| file.path == MANIFEST)?;
         let mut manifest = object(&file.content).ok()?;
         manifest.shift_remove("from");
@@ -174,7 +174,7 @@ impl Tile {
         let jobs = manifest.get("jobs").and_then(Value::as_object).into_iter().flat_map(|jobs| jobs.values());
         let secrets = parts.chain(jobs).filter_map(|part| part.get("secrets")?.as_array()).flatten().filter_map(Value::as_str).filter(|name| is_variable(name));
         Facts {
-            hash: self.hash(),
+            hash: self.hash().into(),
             page: self.text(PAGE).map(sha256),
             scripts: self.scripts().map(|file| (file.path.clone(), sha256(&file.content))).collect(),
             secrets: secrets.map(str::to_owned).collect(),
@@ -487,7 +487,7 @@ mod tests {
     #[test]
     fn the_hash_is_of_the_taken_files_without_the_record() {
         let tile = files(json!({ "dataVersion": 2 }), &[("refresh.mjs", "x")]);
-        let hash = |files: &[File]| Tile::of_folder(files.to_vec()).hash();
+        let hash = |files: &[File]| Tile::of_folder(files.to_vec()).hash().to_string();
         let mut recorded =
             files(json!({ "dataVersion": 2, "from": { "entry": "le_aaaaaaaaaaaa", "version": 1, "by": "Alice Example" } }), &[("refresh.mjs", "x"), ("notes.md", "mine")]);
         recorded.reverse();
@@ -496,7 +496,7 @@ mod tests {
         changed[0].content.push(' ');
         assert_ne!(hash(&changed), hash(&tile));
         let taken = Tile::of_folder(recorded).recorded(TakenFrom::new("st_todo", 3, "ü".repeat(130))).unwrap();
-        assert_eq!(taken.hash(), hash(&tile));
+        assert_eq!(*taken.hash(), hash(&tile));
         let from = json::parse(taken.text(MANIFEST).unwrap()).unwrap()["from"].clone();
         assert_eq!(from, json!({ "entry": "st_todo", "version": 3, "by": "ü".repeat(120), "hash": hash(&tile) }));
         // As the hub of today reckons it.

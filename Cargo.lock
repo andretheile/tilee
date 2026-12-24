@@ -2379,6 +2379,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-check",
  "tilee-clock",
  "tilee-disk",
  "tilee-log",

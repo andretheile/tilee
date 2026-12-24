@@ -396,7 +396,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository and the secrets are there; the board, agents, scripts and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository, the secrets and the board are there; scripts, agents and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -404,6 +404,7 @@ flowchart LR
 | **triggers** | What the hub asks for. Each part of the runner says which kinds it answers | That each is done once, however often it arrives, and that the answer gets there |
 | **reports** | What the hub keeps a copy of. A part of the runner says that its own has changed | When it goes up and in which order, what the hub has already, what is sent again |
 | **repo** | The repository: what is in it, commits, the agents' tools, a board that comes from the hub | That everything there is done as the user whose it is, and that nothing in it can have git start a program |
+| **board** | What the hub shows is what the repository holds: the draft, the published board, sites, history and the tiles for elsewhere. Carries out each change the page asks for, and answers with a sentence once the page can see it | When something changed and what of it goes up, that an edit of the page waits a minute for the next one, that a change is one commit or none, that nothing with a secret's value in it leaves |
 | **secrets** | The keys and tokens of tiles' scripts | How the page seals a value, and where it is kept |
 | **users** | Starting a program as another user | The services |
 

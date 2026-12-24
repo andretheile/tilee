@@ -162,7 +162,7 @@ impl Shelf {
             let id = Id::Starter(starter.name().clone());
             let read_now = || Read {
                 // Its files alone say whether there is something new for a tile that was taken from it.
-                state: Tile::of_folder(starter.files().iter().cloned()).hash(),
+                state: Tile::of_folder(starter.files().iter().cloned()).hash().into(),
                 what: What::Starter(Arc::new(Facts::of_starter(starter))),
             };
             let known = before.read.get(&id).cloned().unwrap_or_else(read_now);
