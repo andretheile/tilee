@@ -266,8 +266,13 @@ export class World {
   // --- the operator --------------------------------------------------------------------------
 
   /** A command of the admin CLI, whatever it ends with. */
-  async tryAdmin(...args: string[]): Promise<AdminRun> {
-    const run = await (await theTrial()).admin(this.env, args);
+  tryAdmin(...args: string[]): Promise<AdminRun> {
+    return this.giveAdmin('', ...args);
+  }
+
+  /** The same, with `input` on its standard input. */
+  async giveAdmin(input: string, ...args: string[]): Promise<AdminRun> {
+    const run = await (await theTrial()).admin(this.env, args, input);
     await this.caughtUp();
     return run;
   }

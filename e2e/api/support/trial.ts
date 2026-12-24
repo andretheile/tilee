@@ -292,9 +292,9 @@ export class Trial {
     return new TrialHub(this, id);
   }
 
-  /** The admin CLI, for the data folder that `env` names. */
-  admin(env: Record<string, string>, args: readonly string[]): Promise<AdminRun> {
-    return this.ask('/admin', { env, args });
+  /** The admin CLI, for the data folder that `env` names, with `input` on its standard input. */
+  admin(env: Record<string, string>, args: readonly string[], input = ''): Promise<AdminRun> {
+    return this.ask('/admin', { env, args, input });
   }
 
   /**

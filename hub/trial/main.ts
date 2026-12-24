@@ -299,7 +299,7 @@ function known(hub: Hub, handle: string): string {
   return account.id;
 }
 
-async function admin(env: Record<string, string>, args: string[]): Promise<AdminRun> {
+async function admin(env: Record<string, string>, args: string[], input: string): Promise<AdminRun> {
   const out: string[] = [];
   const err: string[] = [];
   let config;
@@ -308,13 +308,13 @@ async function admin(env: Record<string, string>, args: string[]): Promise<Admin
   } catch (error) {
     return { code: 1, out, err: [`Configuration error: ${(error as Error).message}`] };
   }
-  const code = await runCommand(args, config, { out: (line) => out.push(line), err: (line) => err.push(line) });
+  const code = await runCommand(args, config, { out: (line) => out.push(line), err: (line) => err.push(line), inBytes: () => Buffer.from(input) });
   return { code, out, err };
 }
 
 async function answer(url: string, body: any): Promise<object> {
   if (url === '/hubs') return start(body.env, body.settings);
-  if (url === '/admin') return admin(body.env, body.args);
+  if (url === '/admin') return admin(body.env, body.args, body.input);
   if (url === '/clock') return { now: moveClock(body) };
   const [, id = '', move = ''] = /^\/hubs\/(\d+)\/(\w+)$/.exec(url) ?? [];
   const running = hubs.get(id);

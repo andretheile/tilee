@@ -74,6 +74,12 @@ pub struct Settings {
 /// The account of a hub without accounts.
 pub const LOCAL: &str = "local";
 
+/// Whether this can be an account's id: its lasting number, 15 digits of which the first is not 0, or [`LOCAL`].
+#[must_use]
+pub fn is_account(id: &str) -> bool {
+    id == LOCAL || id.len() == 15 && !id.starts_with('0') && id.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// The file, with a thread of its own that answers what is asked one after the other. The file may be open
 /// elsewhere too, also in this process.
 pub struct Directory {
