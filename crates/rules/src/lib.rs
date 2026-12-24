@@ -4,6 +4,10 @@
 //! Some of these rules the page decides as well, in TypeScript. Such a rule has its cases in
 //! `docs/test-vectors/`, and both are held to them.
 
+pub mod clock;
+pub mod hash;
+pub mod jobs;
 pub mod json;
 pub mod said;
+pub mod secrets;
 pub mod text;
