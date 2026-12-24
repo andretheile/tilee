@@ -11,11 +11,17 @@ pub mod item_change;
 pub mod jobs;
 pub mod json;
 mod language;
+pub mod manifest;
 pub mod names;
+pub mod passed_files;
 pub mod private_text;
 pub mod run_paths;
 pub mod said;
 pub mod secrets;
+pub mod site;
+pub mod snapshot;
+pub mod taken;
 pub mod text;
+pub mod tile_files;
 
 pub use language::Language;

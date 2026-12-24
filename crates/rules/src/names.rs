@@ -1,4 +1,4 @@
-//! What a tile and a connector may be called. Such a name stands in paths, addresses and commands, so a name
+//! What tiles, connectors and files that pass between a person and their workspace may be called. Such a name stands in paths, addresses and commands, so a name
 //! that came from outside is made one of these types before anything is done with it.
 
 use std::borrow::Borrow;
@@ -6,6 +6,8 @@ use std::fmt;
 use std::ops::Deref;
 
 use serde::{Deserialize, Serialize};
+
+use crate::text::units;
 
 /// Declares a name that holds only what `$valid` takes.
 macro_rules! name {
@@ -75,16 +77,64 @@ name! {
     ConnectorName, |name: &str| word(name, 40, letter, |c| digit(c) || c == b'-'), "a connector's name has small letters, digits and \"-\", at most 40, and begins with a letter"
 }
 
+name! {
+    /// The key under which a tile's own picture is kept (`--as <key>`).
+    PictureKey, |key: &str| word(key, 64, |c| letter(c) || digit(c), |c| b"._-".contains(&c)), "a picture's key has small letters, digits, \".\", \"_\" and \"-\", at most 64, and begins with a letter or a digit"
+}
+
+name! {
+    /// The name of a file that a person keeps in the workspace: one part of a path, which does not begin with a dot.
+    KeptName, is_kept, "a kept name is one part of a path without a leading dot or control characters, at most 180 characters"
+}
+
+name! {
+    /// The word of a source that publishes for what it publishes, such as a commit or a tag. It stands in a commit's
+    /// message and in a manifest that assistants read, so it is a word and never a sentence.
+    SourceVersion, |version: &str| word(version, 80, |c| c.is_ascii_alphanumeric(), |c| b"._+:@/-".contains(&c)), "a version is one word of letters, digits and . _ + : @ / -, at most 80, and begins with a letter or a digit"
+}
+
+/// A file that a person keeps for a tile: `<tile>/<name>`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct KeptFile {
+    pub tile: TileName,
+    pub name: KeptName,
+}
+
+impl TryFrom<String> for KeptFile {
+    type Error = NoName;
+
+    fn try_from(text: String) -> Result<Self, NoName> {
+        let (tile, name) = text.split_once('/').ok_or(NoName("a kept file is \"<tile>/<name>\""))?;
+        Ok(Self { tile: tile.try_into()?, name: name.try_into()? })
+    }
+}
+
+impl From<KeptFile> for String {
+    fn from(KeptFile { tile, name }: KeptFile) -> Self {
+        format!("{tile}/{name}")
+    }
+}
+
+/// Who published a tile or a site from outside, and in which version: `from` in its manifest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublishedFrom {
+    /// The source's name, which is of a tile's form.
+    pub source: TileName,
+    pub version: SourceVersion,
+}
+
 impl TileName {
-    /// The name of the `n`-th tile called so: itself for the first, `<name>-<n>` after it, cut to a name's length.
-    #[must_use]
-    pub fn numbered(&self, n: u32) -> Self {
-        if n <= 1 {
-            return self.clone();
-        }
-        let suffix = format!("-{n}");
-        let base = self.get(..TILE_MAX - suffix.len()).unwrap_or(self).trim_end_matches('-');
-        Self(format!("{base}{suffix}"))
+    /// The names for a new tile that is to be called so, one after another until one is free: the name itself,
+    /// then `<name>-2` to `<name>-50`, each cut to a name's length.
+    pub fn choices(&self) -> impl Iterator<Item = Self> {
+        let numbered = (2..=50).map(|n| {
+            let suffix = format!("-{n}");
+            let base = self.get(..TILE_MAX - suffix.len()).unwrap_or(self).trim_end_matches('-');
+            Self(format!("{base}{suffix}"))
+        });
+        std::iter::once(self.clone()).chain(numbered)
     }
 }
 
@@ -92,6 +142,10 @@ const TILE_MAX: usize = 40;
 
 fn is_tile(name: &str) -> bool {
     word(name, TILE_MAX, |c| letter(c) || digit(c), |c| c == b'-')
+}
+
+fn is_kept(name: &str) -> bool {
+    (1..=180).contains(&units(name)) && !name.starts_with('.') && !name.contains(|c: char| c.is_ascii_control() || matches!(c, '/' | '\\'))
 }
 
 pub(crate) fn letter(c: u8) -> bool {
@@ -139,15 +193,44 @@ mod tests {
     }
 
     #[test]
-    fn the_next_of_a_name_is_a_name_too() {
-        assert_eq!(&*tile("todo").numbered(1), "todo");
-        assert_eq!(&*tile("todo").numbered(2), "todo-2");
-        assert_eq!(*tile(&"a".repeat(40)).numbered(12), format!("{}-12", "a".repeat(37)));
-        assert_eq!(*tile(&format!("{}--a", "a".repeat(37))).numbered(2), format!("{}-2", "a".repeat(37)));
-        for name in ["a", "0--", &"9-".repeat(20), &"a".repeat(40)] {
-            for n in [2, 10, u32::MAX] {
-                assert!(is_tile(&tile(name).numbered(n)), "{name} {n}");
-            }
+    fn files_that_pass_have_names_of_their_own() {
+        let long = "x".repeat(180);
+        for name in ["a", "Rechnung 2026 (1).pdf", "日本.txt", &long] {
+            assert!(KeptName::try_from(name).is_ok(), "{name}");
+        }
+        for name in ["", ".env", "a/b", "a\\b", "a\nb", "a\u{7f}", &"x".repeat(181)] {
+            assert!(KeptName::try_from(name).is_err(), "{name:?}");
+        }
+        let kept: KeptFile = serde_json::from_str(r#""bills/may.pdf""#).unwrap();
+        assert_eq!((&*kept.tile, &*kept.name), ("bills", "may.pdf"));
+        assert_eq!(serde_json::to_string(&kept).unwrap(), r#""bills/may.pdf""#);
+        for text in [r#""may.pdf""#, r#""bills/""#, r#""Bills/may.pdf""#, r#""bills/a/b""#] {
+            assert!(serde_json::from_str::<KeptFile>(text).is_err(), "{text}");
+        }
+        assert!(PictureKey::try_from("cover_1.png").is_ok() && PictureKey::try_from("_x").is_err() && PictureKey::try_from("A").is_err());
+        assert!(SourceVersion::try_from("v1.2+3:a@b/c").is_ok() && SourceVersion::try_from("a word").is_err() && SourceVersion::try_from("-x").is_err());
+    }
+
+    #[test]
+    fn a_record_of_a_publish_has_a_source_and_a_version_and_nothing_else() {
+        let read = serde_json::from_str::<PublishedFrom>;
+        assert!(read(r#"{ "source": "ci", "version": "1.0" }"#).is_ok());
+        for text in
+            [r#"{ "source": "ci" }"#, r#"{ "source": "CI", "version": "1" }"#, r#"{ "source": "ci", "version": "1", "by": "x" }"#, r#"{ "source": "ci", "version": 1 }"#, "[]"]
+        {
+            assert!(read(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_new_tile_has_fifty_names_to_choose_from() {
+        let choices = |name: &str| tile(name).choices().map(String::from).collect::<Vec<_>>();
+        let todo = choices("todo");
+        assert_eq!((todo.len(), &*todo[0], &*todo[1], &*todo[49]), (50, "todo", "todo-2", "todo-50"));
+        assert_eq!(choices(&"a".repeat(40))[11], format!("{}-12", "a".repeat(37)));
+        assert_eq!(choices(&format!("{}--a", "a".repeat(37)))[1], format!("{}-2", "a".repeat(37)));
+        for name in ["a", "0--", &"9-".repeat(20)] {
+            assert!(choices(name).iter().all(|name| is_tile(name)), "{name}");
         }
     }
 }
