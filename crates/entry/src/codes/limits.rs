@@ -74,7 +74,7 @@ impl Limits {
     }
 
     /// Counts a code that somebody types while there is one.
-    pub fn take_try(&self, from: Client, now: Time) -> Answer<()> {
+    pub(crate) fn take_try(&self, from: Client, now: Time) -> Answer<()> {
         self.typed.take(from, now).map_err(|wait| too_many(wait, "too many codes were typed from your address; try again in 15 minutes"))
     }
 

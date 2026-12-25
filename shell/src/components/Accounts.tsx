@@ -13,7 +13,7 @@
 // `invitations` event, which the hub sends to administrators when any of this changes.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AdminAccount, AdminDeletionPreview, WorkspaceRemoval } from '@tilee/hub/shared';
+import type { AdminAccount, AdminDeletionPreview, WorkspaceRemoval } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
@@ -21,6 +21,8 @@ import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { Confirm, type DeletionKept } from './DeleteAccount.tsx';
 import { confirmationFor } from './SignIns.tsx';
+import { littleLeft } from './Hint.tsx';
+import { SwitchRow } from './SwitchRow.tsx';
 import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { initials } from './people.ts';
 import { TermsMissing } from './Terms.tsx';
@@ -67,12 +69,11 @@ function sleepText(state: NonNullable<AdminAccount['workspace']['sleep']>): stri
 }
 
 function workspaceText(account: AdminAccount, now: number): string {
-  const { mode, sleep, runnerSeen, setup, agentConnected } = account.workspace;
-  const where = mode === 'provisioned' ? t('Workspace on the server') : mode === 'byo' ? t('Workspace on their own computer') : t('Board on the hub');
+  const { mode, sleep, runnerSeen } = account.workspace;
+  const where = mode === 'provisioned' ? t('Workspace on the server') : mode === 'byo' ? t('Workspace on their own computer') : t('Board on the server');
   const parts = [sleep ? `${where} (${sleepText(sleep)})` : where];
   if (mode !== 'hub') parts.push(runnerSeen ? t('last heard from {when}', { when: relativeTime(runnerSeen, now) }) : t('never heard from'));
-  if (setup?.state === 'ready') parts.push(agentConnected ? t('AI connected') : t('no AI connected yet'));
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 /** Where making the account's workspace stands, while that is not done; null once it is ready, and for a board on the hub. */
@@ -147,7 +148,7 @@ function refusalText(error: unknown, handle: string): string {
 }
 
 function administratorText(handle: string): string {
-  return t('Refused: {handle} is named in ADMINS. Take it out of ADMINS and restart the hub first.', { handle: `@${handle}` });
+  return t('Refused: {handle} is an administrator of this server (ADMINS). Take it out there and restart the server first.', { handle: `@${handle}` });
 }
 
 export function AccountsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
@@ -159,7 +160,6 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
   const [open, setOpen] = useState<string | null>(() => confirmationFor<DeletionKept>('accounts')?.remember.account ?? null);
   const [done, setDone] = useState<string | null>(null);
   const filterId = useId();
-  const builderHint = useId();
   const now = useNow(60_000);
 
   const load = async () => {
@@ -185,13 +185,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
   return (
     <div className="settings-body accounts">
       <section className="settings-section" data-testid="accounts">
-        <h3 className="settings-heading">
-          {t('Accounts')} <span className="settings-value">{t('{n} of {max}', { n: data.accounts.length, max: data.maxAccounts })}</span>
-        </h3>
-        <p className="field-hint">{t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', state) })}</p>
-        <p className="field-hint" id={builderHint}>
-          {t('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')}
-        </p>
+        {littleLeft(data.accounts.length, data.maxAccounts) && <p className="dialog-notice">{t('{n} of {max} accounts', { n: data.accounts.length, max: data.maxAccounts })}</p>}
         {data.accounts.length > FILTER_FROM && (
           <div className="field">
             <label className="field-label" htmlFor={filterId}>
@@ -234,7 +228,6 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
                 now={now}
                 open={open === account.handle}
                 client={client}
-                builderHint={builderHint}
                 onRetry={() => client.retryWorkspace(account.handle)}
                 onOpen={() => {
                   setDone(null);
@@ -371,7 +364,6 @@ function AccountRow({
   now,
   open,
   client,
-  builderHint,
   onRetry,
   onOpen,
   onClose,
@@ -382,7 +374,6 @@ function AccountRow({
   now: number;
   open: boolean;
   client: BoardClient;
-  builderHint: string;
   onRetry: () => Promise<void>;
   onOpen: () => void;
   onClose: () => void;
@@ -423,59 +414,48 @@ function AccountRow({
         {initials(account.name)}
       </span>
       <div className="inv-text">
-        <span className="inv-name">
-          <span className="inv-person">{account.name}</span>
-          <span className="inv-handle">@{account.handle}</span>
-        </span>
-        <span className="inv-sub" data-testid="account-address">
-          {account.address
-            ? `${account.address.display} · ${t('confirmed {date}', { date: dayText(account.address.confirmedAt) })}`
-            : page
-              ? t('A page account has no e-mail address')
-              : t('No e-mail address')}
-        </span>
-        <span className="inv-sub">
-          {page ? `${t('Page account')} · ${account.managers.length > 0 ? t('managed by {handles}', { handles: account.managers.map((m) => `@${m}`).join(', ') }) : t('no manager left')}` : t('Person')}
-          {' · '}
-          {cameText(account)}
-          {' · '}
-          <span title={fullTime(account.createdAt)}>{t('made {date}', { date: dayText(account.createdAt) })}</span>
-        </span>
-        <span className="inv-sub">
-          {workspaceText(account, now)}
-          {' · '}
-          {account.lastSeen ? (
-            <span title={fullTime(account.lastSeen)}>{t('last seen {when}', { when: relativeTime(account.lastSeen, now) })}</span>
-          ) : (
-            t('no session now')
-          )}
-        </span>
+        <details className="fold fold-plain account-details" open={open || undefined}>
+          <summary>
+            <span className="inv-name">
+              <span className="inv-person">{account.name}</span>
+              <span className="inv-handle">@{account.handle}</span>
+            </span>
+            <span className="inv-sub">
+              {own && <span>{t('You')}</span>}
+              {account.admin && <span>{t('Administrator')}</span>}
+              {account.workspace.setup?.state === 'ready' && <span>{account.workspace.agentConnected ? t('AI connected') : t('no AI connected yet')}</span>}
+              {account.lastSeen && <span title={fullTime(account.lastSeen)}>{t('last seen {when}', { when: relativeTime(account.lastSeen, now) })}</span>}
+            </span>
+          </summary>
+          <div className="fold-body">
+            <ul className="account-facts">
+              {!page && <li data-testid="account-address">{account.address ? account.address.display : t('No e-mail address')}</li>}
+              {page && <li>{account.managers.length > 0 ? t('Page account, managed by {handles}', { handles: account.managers.map((m) => `@${m}`).join(', ') }) : t('Page account, no manager left')}</li>}
+              <li title={fullTime(account.createdAt)}>{t('{came}, {date}', { came: cameText(account), date: dayText(account.createdAt) })}</li>
+              <li>{workspaceText(account, now)}</li>
+            </ul>
+            {account.builder !== undefined && (
+              <SwitchRow
+                label={t('Builder for {handle}', { handle: `@${account.handle}` })}
+                hint={t('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')}
+                checked={account.builder}
+                busy={switching}
+                onChange={(on) => {
+                  if (!switching) void switchBuilder(on);
+                }}
+              />
+            )}
+            {deletable && !open && (
+              <button type="button" className="button button-small" aria-label={t('Delete the account {handle}', { handle: `@${account.handle}` })} onClick={onOpen}>
+                <TrashIcon size={11} /> {t('Delete')}
+              </button>
+            )}
+          </div>
+        </details>
         <span className="account-chips">
-          {own && <span className="inv-chip">{t('You')}</span>}
-          {account.admin && <span className="inv-chip" data-tone="busy">{t('Administrator')}</span>}
           {account.state === 'suspended' && <span className="inv-chip" data-tone="bad">{t('Suspended')}</span>}
           {account.state === 'deleting' && <span className="inv-chip" data-tone="bad">{t('Being deleted')}</span>}
         </span>
-        {account.builder !== undefined && (
-          <label className="account-builder">
-            <span className="switch">
-              {/* Not disabled while it saves, which would take the focus from a keyboard. */}
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label={t('Builder for {handle}', { handle: `@${account.handle}` })}
-                aria-describedby={builderHint}
-                aria-busy={switching || undefined}
-                checked={account.builder}
-                onChange={(event) => {
-                  if (!switching) void switchBuilder(event.target.checked);
-                }}
-              />
-              <span />
-            </span>
-            <span>{t('Builder')}</span>
-          </label>
-        )}
         {chip && (
           <span className="account-setup">
             <span className="inv-chip" data-tone={chip.tone} data-testid="workspace-chip">
@@ -496,11 +476,6 @@ function AccountRow({
         )}
         {open && <DeletePanel account={account} client={client} onCancel={onClose} onDeleted={onDeleted} />}
       </div>
-      {deletable && !open && (
-        <button type="button" className="button button-small" aria-label={t('Delete the account {handle}', { handle: `@${account.handle}` })} onClick={onOpen}>
-          <TrashIcon size={11} /> {t('Delete')}
-        </button>
-      )}
     </li>
   );
 }

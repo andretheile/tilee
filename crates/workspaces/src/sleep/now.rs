@@ -310,7 +310,7 @@ impl<'a> Now<'a> {
     }
 
     /// Its runner is there.
-    pub fn runner_came(&mut self, account: &Arc<str>) -> Answer<()> {
+    pub(crate) fn runner_came(&mut self, account: &Arc<str>) -> Answer<()> {
         let Some(mut kept) = Kept::of(self.everyone, account)? else { return Ok(()) };
         let now = self.everyone.now();
         let memory = self.memory(account);
@@ -445,7 +445,7 @@ impl<'a> Now<'a> {
     // --- what its machine did -------------------------------------------------------------------------------------
 
     /// A job that starts or stops the workspace of `handle` went on.
-    pub fn job_moved(&mut self, handle: &str) -> Answer<()> {
+    pub(crate) fn job_moved(&mut self, handle: &str) -> Answer<()> {
         let Some(kept) = Kept::called(self.everyone, handle)? else { return Ok(()) };
         match self.job(&kept)? {
             Some(job) if !job.is_open() => self.job_over(kept, &job),
@@ -593,7 +593,7 @@ impl<'a> Now<'a> {
 
     // --- who asks -------------------------------------------------------------------------------------------------
 
-    pub fn page_opened(&mut self, account: &Arc<str>) -> Answer<()> {
+    pub(crate) fn page_opened(&mut self, account: &Arc<str>) -> Answer<()> {
         let memory = self.memory(account);
         (memory.pages, memory.idle_since) = (memory.pages + 1, None);
         self.wake(account, Why::Page)?;
@@ -601,7 +601,7 @@ impl<'a> Now<'a> {
         Ok(())
     }
 
-    pub fn page_closed(&mut self, account: &Arc<str>) -> Answer<()> {
+    pub(crate) fn page_closed(&mut self, account: &Arc<str>) -> Answer<()> {
         let now = self.everyone.now();
         let memory = self.memory(account);
         memory.pages = memory.pages.saturating_sub(1);
@@ -666,7 +666,7 @@ impl<'a> Now<'a> {
     }
 
     /// An operator wants it to sleep, now that nobody needs it, or wants to know why it does not.
-    pub fn put_to_sleep(&mut self, account: &Arc<str>, anyway: bool, needed: &Needed, says: Says) -> Answer<()> {
+    pub(crate) fn put_to_sleep(&mut self, account: &Arc<str>, anyway: bool, needed: &Needed, says: Says) -> Answer<()> {
         let Some(kept) = Kept::of(self.everyone, account)? else { return Ok(()) };
         let uses = self.uses(&kept, needed)?;
         let now = self.everyone.now();
@@ -701,7 +701,7 @@ impl<'a> Now<'a> {
     }
 
     /// An operator wants it to be awake.
-    pub fn wake_up(&mut self, account: &Arc<str>, says: Says) -> Answer<()> {
+    pub(crate) fn wake_up(&mut self, account: &Arc<str>, says: Says) -> Answer<()> {
         let Some(kept) = Kept::of(self.everyone, account)? else { return Ok(()) };
         if kept.state == SleepState::Asleep {
             let no = if self.has_machine(&kept) { self.held(&kept) } else { Some("the provisioner does not start this workspace (PROVISION_SLEEP, allow-sleep)".to_owned()) };

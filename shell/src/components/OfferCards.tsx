@@ -6,7 +6,7 @@
 // not to search. Those lines are prompts for the builder and stay English (shared/types.ts).
 
 import { useEffect, useRef, useState } from 'react';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '@tilee/hub/shared';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { changeRequest, playbookSentence } from '../gallery.ts';
 import { t, useLanguage } from '../i18n/index.ts';
@@ -229,7 +229,7 @@ function ReadyCard({
     <div ref={cardRef} className="chat-offer" data-entry={entry.id} data-state="ready">
       {take.installing && (
         <p className="field-hint" role="status" data-testid="take-installing">
-          {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+          {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
         </p>
       )}
       <div className="preview-try-slot" ref={setTrySlot} />

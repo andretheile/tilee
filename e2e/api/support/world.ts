@@ -235,8 +235,8 @@ export class World {
 
   // --- time ----------------------------------------------------------------------------------
 
-  /** Makes one round of something the server otherwise does again and again by itself. */
-  async round(name: Round): Promise<void> {
+  /** Makes one round of something the server otherwise does again and again by itself, or of all of that. */
+  async round(name?: Round): Promise<void> {
     await this.#hub.round(name);
     await this.caughtUp();
   }
@@ -245,6 +245,11 @@ export class World {
   async settled(): Promise<void> {
     await this.#hub.settled();
     await this.caughtUp();
+  }
+
+  /** What the server asked of its database since the last time, and how SQLite answers each statement. */
+  plans(): Promise<Record<string, string[]>> {
+    return this.#hub.plans();
   }
 
   /** Moves the clock on. */
@@ -336,7 +341,7 @@ export class World {
   }
 }
 
-/** A line of the log without its time and level, which only the server in Rust writes. */
+/** A line of the log without its time and level. */
 function plainLine(line: string): string {
   return line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z (?:info|warn) +/, '');
 }

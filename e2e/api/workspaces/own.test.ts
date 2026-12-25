@@ -109,8 +109,8 @@ describe('the token', () => {
     expect([await world.mailsTo('alice@example.org'), await notices()]).toEqual([[], []]);
     for (let i = 0; i < 2; i++) expect(await holds(token)).toBe(true);
     const mails = await world.mailsTo('alice@example.org');
-    expect(mails.map(({ subject, text }) => [subject, text])).toEqual([[expect.stringContaining('A workspace was connected'), expect.stringContaining('change your password')]]);
-    expect(await notices()).toEqual([expect.stringContaining('A workspace of your own was connected')]);
+    expect(mails.map(({ subject, text }) => [subject, text])).toEqual([[expect.stringContaining('A computer was connected'), expect.stringContaining('change your password')]]);
+    expect(await notices()).toEqual([expect.stringContaining('A computer of your own was connected')]);
   });
 
   it('goes when the board comes back to the server for a new password; one that the operator made stays', async () => {

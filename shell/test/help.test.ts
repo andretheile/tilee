@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { SigninOptions } from '@tilee/hub/shared';
+import type { SigninOptions } from '../src/shared/index.ts';
 import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, helpPlaces, searchHelp, sections, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../src/help.ts';
 import { de } from '../src/i18n/de.ts';
 import { helpDe } from '../src/i18n/help/de.ts';
@@ -277,15 +277,15 @@ describe('true for this server', () => {
           if (!options.pages) expect(all, `${said}: ${label}`).not.toContain(shown);
           else expect(text.parts.sharing.body, `${said}: ${label}`).toContain(shown);
         }
-        const own = language === 'de' ? de['Connect your own workspace'] : 'Connect your own workspace';
+        const own = language === 'de' ? de['Run it on your own computer'] : 'Run it on your own computer';
         if (options.workspaceMode === 'provisioned') expect(text.parts['own-computer'].body, said).not.toContain(own);
         else expect(text.parts['own-computer'].body, said).toContain(own);
-        const managed = language === 'de' ? de['Get a workspace on this server'] : 'Get a workspace on this server';
+        const managed = language === 'de' ? de['Run it on this server'] : 'Run it on this server';
         expect(text.parts['own-computer'].body.includes(managed), said).toBe(options.workspaceMode === 'hybrid');
         // Connecting an AI from the First steps card, by where its workspace comes from: made on request, on the person's own computer, or there already.
         const shownAs = (key: keyof typeof de) => (language === 'de' ? de[key] : key);
         const agent = text.parts.agent.body;
-        expect(agent, `${said}: the offer`).toContain(shownAs('Want tiles made just for you?'));
+        expect(agent, `${said}: the offer`).toContain(shownAs('Connect your AI'));
         expect(/minute/i.test(agent), `${said}: the server makes the workspace`).toBe(options.workspaceMode === 'hybrid');
         expect(agent.includes(shownAs('Show me the steps')), `${said}: a workspace of one's own first`).toBe(options.workspaceMode === 'byo');
         expect(text.parts['own-computer'].body.includes(shownAs('Keep my board here')), `${said}: the way back`).toBe(options.workspaceMode !== 'provisioned');

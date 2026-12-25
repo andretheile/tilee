@@ -167,7 +167,7 @@ impl TileNamed {
 }
 
 /// Reads a message's body, whose sender is proven by now.
-pub fn read_say(body: &[u8]) -> Option<Say> {
+pub(crate) fn read_say(body: &[u8]) -> Option<Say> {
     let versions = |have: &Have| [&have.page, &have.data].into_iter().flatten().all(|version| version.len() <= VERSION_MOST);
     match serde_json::from_slice(body).ok()? {
         Say::Offer { share, to, from, tile, may } if handle(&to) => Some(Say::Offer { share, to, from: from.checked()?, tile: tile.checked()?, may }),

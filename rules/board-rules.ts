@@ -6,7 +6,7 @@
 // One text that the hub and the runner both import (the workspace package @tilee/rules);
 // runner/test/shared-rules.test.ts holds the runner's use of it together. It imports only the kinds of
 // tiles beside it, so that Node runs it as it is in the hub's image and in a workspace's. The page reads
-// the board's model from it too (through hub/src/shared), so it uses nothing that only Node has.
+// the board's model from it too (through shell/src/shared), so it uses nothing that only Node has.
 
 import { hasOwnPage } from './tile-kinds.ts';
 
@@ -563,11 +563,6 @@ export function takeFilesProblem(files: ReadonlyArray<{ path: string; content: s
   if (total > TAKE_TOTAL_MAX_BYTES) return 'the files are larger than 512 KB together';
   if (!seen.has('index.html') || !seen.has('widget.json')) return 'a take needs index.html and widget.json';
   return entryShapeProblem(files, project);
-}
-
-/** Whether a take's files hold a script (refresh.*, connect.* or job.*), which only a workspace can run. */
-export function takeHasScript(files: ReadonlyArray<{ path: string }>): boolean {
-  return files.some((f) => f.path !== 'index.html' && f.path !== 'widget.json');
 }
 
 // ---------------------------------------------------------------- the board between the hub and a workspace

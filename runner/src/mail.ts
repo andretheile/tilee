@@ -283,7 +283,7 @@ const FAILED: Readonly<Record<string, { status: number; message: string }>> = {
   certificate: { status: 502, message: "The mail server's certificate is not valid for its name, so nothing was sent to it." },
   tls: { status: 502, message: 'The mail server did not speak TLS as expected.' },
   unavailable: { status: 503, message: 'The mail server is not available right now.' },
-  protocol: { status: 502, message: 'The mail server answered in a way this workspace does not read.' },
+  protocol: { status: 502, message: 'The mail server gave an answer that cannot be read here.' },
   too_large: { status: 502, message: 'The mail server sent more than this workspace reads at once.' },
   no_folder: { status: 404, message: 'There is no folder of that name; bin/board mail folders lists them.' },
   no_message: { status: 404, message: 'There is no mail with this id in that folder.' },

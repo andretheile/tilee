@@ -331,16 +331,16 @@ describe('what the workspace can give (refusals first)', () => {
       const { text } = ((await send(`/web ${level}`)).body as ChatCommandResponse).notice;
       return text.replace(`The assistant now has “${level}”. ${INTERNET_LEVEL_TEXT[level as 'off']}`, '').trim();
     };
-    expect(await said('sites', ['off', 'search'])).toBe('Claude Code cannot limit pages to your sites; it will search only.');
-    expect(await said('open', ['off', 'search', 'sites'])).toBe('Claude Code cannot open any page; it will search and open pages on your sites only.');
-    expect(await said('search', ['off', 'open'])).toBe('Claude Code cannot be kept to searching; it will have no web tools.');
-    expect(await said('sites', ['off', 'open'])).toBe('Claude Code cannot limit pages to your sites; it will have no web tools.');
+    expect(await said('sites', ['off', 'search'])).toBe('Claude cannot limit pages to your sites; it will search only.');
+    expect(await said('open', ['off', 'search', 'sites'])).toBe('Claude cannot open any page; it will search and open pages on your sites only.');
+    expect(await said('search', ['off', 'open'])).toBe('Claude cannot be kept to searching; it will have no web tools.');
+    expect(await said('sites', ['off', 'open'])).toBe('Claude cannot limit pages to your sites; it will have no web tools.');
     // Never more than asked: an agent whose search has no switch does not start a run at "off".
     expect(await said('off', ['search', 'open'])).toBe(
-      'Claude Code cannot switch its web search off, so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”.',
+      'Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”.',
     );
     // An agent whose web tools have no switch at all.
-    expect(await said('search', ['open'])).toBe('Claude Code cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.');
+    expect(await said('search', ['open'])).toBe('Claude cannot be kept to searching, so its runs will not start at “search”: choose another AI, or the level “open”.');
     for (const level of ALL_LEVELS) expect(await said(level, ALL_LEVELS)).toBe('');
   });
 
@@ -349,7 +349,7 @@ describe('what the workspace can give (refusals first)', () => {
     expect(await command('/web')).toBe(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
     await report({ internetLevels: ['off', 'search'] });
     await setInternet({ sites: ['example.org'] });
-    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Claude Code cannot limit pages to your sites; it will search only.`);
+    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Claude cannot limit pages to your sites; it will search only.`);
     expect(await command('/web search')).toBe(`The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search}`);
     // The setting is the user's all the same: the trigger carries what they chose.
     await command('/web sites');
@@ -358,7 +358,7 @@ describe('what the workspace can give (refusals first)', () => {
     // An agent that cannot be as strict as asked: its runs will not start, and /web says what to do.
     await report({ internetLevels: ['open'] });
     expect(await command('/web search')).toBe(
-      `The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search} Claude Code cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.`,
+      `The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search} Claude cannot be kept to searching, so its runs will not start at “search”: choose another AI, or the level “open”.`,
     );
   });
 });
@@ -380,11 +380,11 @@ describe('Codex with its environment', () => {
     // `sites` is not offered for Codex: the settings and /web say what it will get, and a run at
     // `sites` starts with search, which the chat says once, calmly.
     await setInternet({ sites: ['example.org'] });
-    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Codex cannot limit pages to your sites; it will search only.`);
+    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} ChatGPT cannot limit pages to your sites; it will search only.`);
     const run = await going('At sites');
     expect(run).toMatchObject({ agent: 'codex', internet: 'sites', sites: ['example.org'] });
-    await events(run.run, [{ type: 'start', internet: { asked: 'sites', given: 'search', note: 'Codex cannot limit pages to your sites' } }, endEvent()]);
-    expect((await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text)).toEqual(['Codex cannot limit pages to your sites; this run searched only.']);
+    await events(run.run, [{ type: 'start', internet: { asked: 'sites', given: 'search', note: 'ChatGPT cannot limit pages to your sites' } }, endEvent()]);
+    expect((await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text)).toEqual(['ChatGPT cannot limit pages to your sites; this run searched only.']);
   });
 });
 
@@ -423,7 +423,7 @@ describe('what the runner gave', () => {
     await setInternet({ assistant: 'sites', sites: ['example.org'] });
     const run = await going();
     const page = await world.shell('alice');
-    const note = 'Codex cannot keep page fetches to a list of sites';
+    const note = 'ChatGPT cannot keep page fetches to a list of sites';
     expect((await events(run.run, [{ type: 'start', internet: { asked: 'sites', given: 'search', note } }])).status).toBe(200);
     await page.waitFor((e) => e.event === 'chat' && (e.data as any).run?.internet?.given === 'search');
     expect((await chat()).run?.internet).toEqual({ asked: 'sites', given: 'search', note });
@@ -432,7 +432,7 @@ describe('what the runner gave', () => {
     expect((await chat()).run?.internet).toEqual({ asked: 'sites', given: 'search', note });
     await events(run.run, [{ type: 'text', text: 'Here.' }, endEvent('Here.')]);
     const notices = (await chat()).messages.filter((m) => m.notice === 'internet');
-    expect(notices).toEqual([expect.objectContaining({ role: 'notice', run: run.run, text: 'Codex cannot keep page fetches to a list of sites; this run searched only.' })]);
+    expect(notices).toEqual([expect.objectContaining({ role: 'notice', run: run.run, text: 'ChatGPT cannot keep page fetches to a list of sites; this run searched only.' })]);
   });
 
   it('as asked, or without a start event, leaves no notice; more than asked is a warning', async () => {
@@ -494,7 +494,7 @@ describe('more internet than chosen', () => {
     expect((await chat()).messages.filter((m) => m.role === 'agent')).toEqual([]);
     const routines = (await world.api<{ routines: Routine[] }>('GET', '/api/routines', { as: 'alice' })).body.routines;
     for (const routine of routines) {
-      expect(routine.lastRun, routine.title).toMatchObject({ ok: false, internet: { asked: 'off', given: 'open' }, message: 'Stopped at once: the workspace gave this run more internet than you chose.' });
+      expect(routine.lastRun, routine.title).toMatchObject({ ok: false, internet: { asked: 'off', given: 'open' }, message: 'Stopped at once: this run had more internet than you chose.' });
     }
   });
 
@@ -525,7 +525,7 @@ describe('more internet than chosen', () => {
     expect([...kept].length).toBeLessThanOrEqual(200);
     await events(third.run, [endEvent()]);
     const texts = (await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text);
-    expect(texts[0]).toBe('Claude Code cannot do “open”; this run searched and opened pages on your sites only.');
+    expect(texts[0]).toBe('Claude cannot do “open”; this run searched and opened pages on your sites only.');
     expect(texts[1]).toMatch(/^Line one x+; this run searched only\.$/);
     expect(texts).toHaveLength(2);
   });

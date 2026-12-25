@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { addToFolder, moveIntoFolder, newFolderWith, takeOutOfFolder, withFolderTiles, withoutTile } from '../src/folders.ts';
 import { movedOnPhone } from '../src/layout.ts';
 import * as rules from '../../rules/board-rules.ts';
-import { normalizePinnedEntry, phoneOrder, type PinnedEntry } from '@tilee/hub/shared';
+import { normalizePinnedEntry, phoneOrder, type PinnedEntry } from '../src/shared/index.ts';
 
 const t = (widget: string, x: number, y: number, phone?: number) => ({ widget, x, y, w: 4, h: 2, ...(phone === undefined ? {} : { phone }) });
 const names = (entries: readonly PinnedEntry[]) => entries.map((e) => ('folder' in e ? e.folder : e.widget));

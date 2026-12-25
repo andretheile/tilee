@@ -116,13 +116,13 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   await expect(tile(stranger, 'echo')).toHaveCount(0);
   await dialog.getByRole('checkbox', { name: /On my page/ }).check();
   await expect(tile(stranger, 'echo')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The page switched off in the settings: the open page says there is none, like an unknown handle.
   await openSetting(alice.page, 'Page settings');
   const settings = alice.page.getByRole('dialog', { name: 'Page settings' });
-  await expect(settings.getByRole('checkbox', { name: 'Show my page' })).toBeChecked();
-  await settings.getByRole('checkbox', { name: 'Show my page' }).uncheck();
+  await expect(settings.getByRole('switch', { name: 'Show my page' })).toBeChecked();
+  await settings.getByRole('switch', { name: 'Show my page' }).uncheck();
   await expect(stranger.getByRole('heading', { name: 'There is no page here' })).toBeVisible();
   expect(await isSamePage(stranger)).toBe(true);
   const unknown = await world.anonymous();
@@ -301,9 +301,9 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   // The button opens the page settings, where the page is switched on.
   await off.getByRole('link', { name: 'Open page settings' }).click();
   const settings = alice.page.getByRole('dialog', { name: 'Page settings' });
-  await expect(settings.getByRole('checkbox', { name: 'Show my page' })).not.toBeChecked();
-  await settings.getByRole('checkbox', { name: 'Show my page' }).check();
-  await expect(settings.getByRole('checkbox', { name: 'Show my page' })).toBeChecked();
+  await expect(settings.getByRole('switch', { name: 'Show my page' })).not.toBeChecked();
+  await settings.getByRole('switch', { name: 'Show my page' }).check();
+  await expect(settings.getByRole('switch', { name: 'Show my page' })).toBeChecked();
   await alice.page.goto(`/${alice.handle}`);
   await expect(alice.page.locator('.page-name')).toContainText('Alice Example');
   await expect(tile(alice.page, 'echo')).toBeVisible();

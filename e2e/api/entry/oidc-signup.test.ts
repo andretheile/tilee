@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../support/folders.ts';
 import { sha256 } from '../support/hash.ts';
-import { Browser, codeIn, PASSWORD } from '../support/mail-world.ts';
+import { Browser, PASSWORD } from '../support/mail-world.ts';
 import { createOidcWorld, failed, saysAddress, type OidcWorld, type OidcWorldOptions } from '../support/oidc-world.ts';
 import { hasAccount, invite } from '../support/sign-up.ts';
 
@@ -31,7 +31,7 @@ async function arrives(name = 'anna', browser = world.browser()): Promise<Browse
 /** Proves an address with a code, as somebody whose provider says none. */
 async function proves(browser: Browser, address: string, invitation?: string): Promise<void> {
   expect((await browser.api('POST', '/api/codes', { purpose: 'signup', address, invite: invitation })).status).toBe(202);
-  expect((await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo(address)).at(-1)) })).status).toBe(200);
+  expect((await browser.api('POST', '/api/codes/current/verify', { code: await world.codeTo(address) })).status).toBe(200);
 }
 /** How somebody can sign in: which subjects of the provider, and whether with a password. */
 const ways = (handle: string) => ({

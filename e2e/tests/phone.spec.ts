@@ -7,9 +7,10 @@
 // scrolls with a swipe and moves a tile that was held.
 
 import type { Locator } from '@playwright/test';
+import { chooseChat } from '../support/chat.ts';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
-import { agentChecks, chooseInMenu, openSetting, openSettings, settingsList } from '../support/menu.ts';
+import { agentChecks, chooseInMenu, openHint, openSetting, openSettings, settingsList, tapArea } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONES = [
@@ -63,26 +64,6 @@ async function box(locator: Locator) {
   return b;
 }
 
-/** The area that takes a tap: the element, or a transparent ::before or ::after placed around it. */
-async function tapArea(locator: Locator): Promise<{ width: number; height: number }> {
-  return locator.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    let width = r.width;
-    let height = r.height;
-    const own = getComputedStyle(el);
-    if (own.position !== 'static') {
-      for (const pseudo of ['::before', '::after']) {
-        const s = getComputedStyle(el, pseudo);
-        if (s.content === 'none' || s.position !== 'absolute') continue;
-        const inner = { w: r.width - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth), h: r.height - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth) };
-        width = Math.max(width, inner.w - parseFloat(s.left) - parseFloat(s.right));
-        height = Math.max(height, inner.h - parseFloat(s.top) - parseFloat(s.bottom));
-      }
-    }
-    return { width, height };
-  });
-}
-
 async function expectTappable(locator: Locator, what: string) {
   const area = await tapArea(locator);
   expect(area.width, `${what}: width`).toBeGreaterThanOrEqual(44);
@@ -107,7 +88,7 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     expect(title.width, `title at ${size.width}`).toBeGreaterThan(200);
     const account = await box(page.locator('.account-button'));
     expect(account.y, `account at ${size.width}`).toBeLessThan(title.y + title.height);
-    await expect(page.getByRole('button', { name: 'Notices: a problem' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Notifications: a problem' })).toBeVisible();
     // The account menu opens on the screen, and can be scrolled when the screen is low.
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });
@@ -174,7 +155,7 @@ test('every input has text of 16 pixels and every control in the settings takes 
   await expect(dialog.getByRole('searchbox')).toBeVisible();
   expect(await dialog.getByRole('searchbox').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   for (const entry of await settingsList(page).getByRole('link').all()) await expectTappable(entry, `the entry ${await entry.textContent()}`);
-  for (const tab of ['Look', 'Models and internet', 'Secrets', 'Database', 'Page settings']) {
+  for (const tab of ['Look', 'Models and internet', 'Keys and passwords', 'Database', 'Page settings']) {
     if (await dialog.getByRole('button', { name: 'Back to the settings' }).isVisible()) await dialog.getByRole('button', { name: 'Back to the settings' }).click();
     await settingsList(page).getByRole('link', { name: tab }).click();
     await expect(dialog.getByRole('heading', { name: tab, level: 2 })).toBeVisible();
@@ -209,7 +190,7 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
   expect(scrolled).toBeGreaterThan(0);
   await page.setViewportSize(KEYBOARD);
   await expect.poll(async () => (await box(dialog)).y + (await box(dialog)).height).toBeLessThanOrEqual(KEYBOARD.height + 0.5);
-  await expect(dialog.getByRole('button', { name: 'Done' })).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
   // The page behind it stays where it was, whatever the finger does over the dimmed part.
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
   // (Mobile WebKit has no wheel.)
@@ -219,7 +200,7 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
     await page.waitForTimeout(200);
   }
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
 
   // The chat: a long answer wraps, and the input and Send stay above the keyboard while it has the focus.
@@ -252,8 +233,10 @@ test('arranging with a finger: a swipe over the tiles scrolls the board, and a t
   test.skip(browserName !== 'chromium', 'touches are sent through the DevTools protocol');
   const { page, runner } = await phone(world, { width: 844, height: 390 });
   await chooseInMenu(page, 'Arrange');
-  await expect(page.locator('.arrange-hint-touch')).toBeVisible();
-  await expect(page.locator('.arrange-hint-pointer')).toBeHidden();
+  const how = await openHint(page.locator('.arrange-bar'), 'Arranging the board');
+  await expect(how.locator('.arrange-hint-touch')).toBeVisible();
+  await expect(how.locator('.arrange-hint-pointer')).toBeHidden();
+  await page.keyboard.press('Escape');
   const layer = page.locator('.arrange-layer[data-widget="echo"]');
   await layer.scrollIntoViewIfNeeded();
   const cdp = await page.context().newCDPSession(page);
@@ -336,7 +319,7 @@ test('a sign-in that waits for a pasted code is still there after the page was l
   await page.goto('/');
   await openSetting(page, 'Your AI');
   await page.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(dialog.getByLabel('Code from claude.ai')).toBeEnabled();
   // The user went to the vendor's site; coming back, the phone loads the page again.
@@ -346,7 +329,7 @@ test('a sign-in that waits for a pasted code is still there after the page was l
   expect(await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   await field.fill('pasted-after-reload#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible();
   expect(runner.codes).toEqual(['pasted-after-reload#state']);
 });
 
@@ -441,7 +424,7 @@ test('the back gesture with the chat open closes the chat and leaves the board w
 
   // A tile chat shown in it counts the same; the way back in the chat goes back over the same entry.
   await chatButton.click();
-  await panel.getByRole('group', { name: 'Assistant chats' }).getByRole('combobox', { name: 'Open a chat for one tile' }).selectOption({ label: 'Echo' });
+  await chooseChat(panel, 'Echo');
   await expect(page.getByLabel('Message in the chat of Echo')).toBeVisible();
   await page.goBack();
   await expect(panel).toHaveCount(0);

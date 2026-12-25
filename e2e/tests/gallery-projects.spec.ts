@@ -15,12 +15,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { GALLERY_PROJECT_CONSENT_TEXT } from '../../hub/src/shared/types.ts';
+import { GALLERY_PROJECT_CONSENT_TEXT } from '../../shell/src/shared/types.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../api/support/github-stand-in.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { FakeRunner as Runner } from '../support/fake-runner.ts';
-import { startGalleryHub, test as base } from '../support/gallery.ts';
+import { openCard, startGalleryHub, test as base } from '../support/gallery.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { openSetting } from '../support/menu.ts';
 import { createAccount, expect, pinned, signIn, type World } from '../support/server.ts';
@@ -146,7 +146,7 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   const runs = card(page, IDEA);
   await expect(runs).toBeVisible({ timeout: 15_000 });
   await expect(runs.locator('.gallery-by')).toHaveText('From the Tilee gallery');
-  await expect(runs.getByTestId('gallery-project')).toHaveText('Sets up example-sync 1.2.0 from PyPI, as the gallery has it, reaching api.example.org and *.cdn.example.org');
+  await expect((await openCard(runs)).getByTestId('gallery-project')).toHaveText('Sets up example-sync 1.2.0 from PyPI, as the gallery has it, reaching api.example.org and *.cdn.example.org');
   await shot(runs, 'card');
 
   await runs.getByRole('button', { name: 'Add to my board' }).click();
@@ -196,7 +196,7 @@ test('in German, at a phone’s width: the card and the take’s yes', async ({ 
   const runs = card(page, IDEA);
   await expect(runs).toBeVisible({ timeout: 15_000 });
   await expect(runs.locator('.gallery-card-title')).toHaveText('Läufe');
-  await expect(runs.getByTestId('gallery-project')).toHaveText(inGerman('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: 'example-sync', version: '1.2.0', hosts: 'api.example.org und *.cdn.example.org' }));
+  await expect((await openCard(runs)).getByTestId('gallery-project')).toHaveText(inGerman('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: 'example-sync', version: '1.2.0', hosts: 'api.example.org und *.cdn.example.org' }));
   await shot(runs, 'card-de-phone');
   await runs.getByRole('button', { name: inGerman('Add to my board') }).click();
   const dialog = page.locator('dialog.take-dialog');
@@ -283,7 +283,7 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   expect((await making).postDataJSON().purpose).toEqual(TYPED_PURPOSE);
   expect((await proposing).postDataJSON().purpose).toEqual(TYPED_PURPOSE);
   await expect(dialog.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
-  await page.locator('dialog.share-dialog .dialog-foot').getByRole('button', { name: 'Done' }).click();
+  await page.locator('dialog.share-dialog .dialog-head').getByRole('button', { name: 'Close', exact: true }).click();
 
   const admin = await chief(browser, server);
   try {

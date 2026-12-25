@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import type { ClientState } from '../client.ts';
 import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
-import { entryName, isLeaving, offersAccountSettings, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { entryName, offersAccountSettings, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
   ArrangeIcon,
@@ -20,6 +20,7 @@ import {
   HistoryIcon,
   InviteIcon,
   KeyIcon,
+  LevelsIcon,
   LinkIcon,
   LockIcon,
   MailIcon,
@@ -30,30 +31,34 @@ import {
   PushIcon,
   SendIcon,
   SignOutIcon,
-  SparkIcon,
   TermsIcon,
   UserIcon,
   UsersIcon,
 } from './icons.tsx';
+import { valueNote } from './Secrets.tsx';
 import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
-/** `admin`: an administrator's entries, about the server and its accounts rather than the person's own board. */
-export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account' | 'admin';
+/**
+ * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
+ * server and its accounts rather than the person's own board.
+ */
+export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account' | 'advanced' | 'admin';
 
 export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   board: () => t('Board'),
-  agent: () => t('Agent'),
+  agent: () => t('AI'),
   data: () => t('Data'),
   sharing: () => t('Sharing'),
   account: () => t('Account'),
+  advanced: () => t('Advanced'),
   admin: () => t('Admin'),
 };
 
 interface EntryText {
   heading: SettingsHeading;
   icon: (props: { size?: number }) => ReactNode;
-  /** The sentence under the title; the leaving entries have none. */
-  lead: (state: ClientState) => string;
+  /** What stands behind the title's "?"; none where the title says it all. The search looks in it too. */
+  lead?: (state: ClientState) => string;
   /** A few more words the search finds it by, in the page's language. */
   words: () => string;
 }
@@ -62,7 +67,6 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   look: {
     heading: 'board',
     icon: PaletteIcon,
-    lead: () => t('How your board looks. Changes show at once and are saved to your board.'),
     words: () => t('theme design style appearance dark light mode night colour color background wallpaper picture photo image font text letters bigger size corners spacing slow animations#search'),
   },
   // The board that arranges itself each morning: a routine of the person's, marked to arrange it.
@@ -82,13 +86,12 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   agents: {
     heading: 'agent',
     icon: AgentIcon,
-    lead: () => t("The AIs you connect with your own account. You sign in on the vendor's own site: this board never sees your password or your login."),
+    lead: () => t("You sign in with your own account on the vendor's own site: this board never sees your password."),
     words: () => t('AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search'),
   },
   agent: {
     heading: 'agent',
-    icon: SparkIcon,
-    lead: () => t('Which model answers and how hard it thinks, for each kind of run, and how much internet the assistant and routines have.'),
+    icon: LevelsIcon,
     words: () => t('AI model thinking level effort speed faster smarter cost price usage tokens web sites online#search'),
   },
   routines: {
@@ -113,7 +116,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   channels: {
     heading: 'agent',
     icon: SendIcon,
-    lead: () => t('Where your assistant can reach you besides the board, and what it may send there.'),
+    lead: () => t('Besides the board, your assistant can reach you here. Only this is ever sent: the answers to what you write from there, the results of the routines you choose in the routines panel, questions from people you share tiles with, and what the assistant sends on purpose, where you allow it below.'),
     words: () => t('Telegram mail email messages push alerts reminder remind phone device#search'),
   },
   // The tiles' instructions for the assistant (playbooks), each followed or switched off.
@@ -126,53 +129,53 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   secrets: {
     heading: 'data',
     icon: KeyIcon,
-    lead: () => t('Keys and tokens that your tiles’ scripts need. They are kept in your workspace only, and a script gets only the ones its tile names.'),
-    words: () => t('token key password API credentials#search'),
+    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${valueNote()}`,
+    words: () => t('key secret token password API credentials#search'),
   },
   // Where the server offers it: the mailbox the assistant reads in the workspace.
   mailbox: {
     heading: 'data',
     icon: MailIcon,
-    lead: () => t('Your mail, for your assistant and its routines to read in your workspace. Only read: nothing is sent, moved or deleted.'),
+    lead: () =>
+      `${t('Your mail, for your assistant and its routines to read. Only read: nothing is sent, moved or deleted.')} ${t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('agent') })} ${t('For your calendar, put the Calendar tile from the gallery on your board.')}`,
     words: () => t('mail email inbox IMAP Gmail Outlook calendar#search'),
   },
   database: {
     heading: 'data',
     icon: DatabaseIcon,
-    lead: () => t('What your workspace keeps over time, for tiles to ask questions of. Scripts and agents fill it; tiles only read it, through the queries they declare.'),
+    lead: () => `${t('What is kept for you over time, for tiles to ask questions of. Scripts and your AI fill it; tiles only read it, through the queries they declare.')} ${t('The number of rows is the database’s own estimate.')}`,
     words: () => t('tables SQL storage space queries#search'),
   },
   // Projects kept in the workspace: repositories and packages from PyPI.
   projects: {
-    heading: 'data',
+    heading: 'advanced',
     icon: FileIcon,
-    lead: () => t('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.'),
+    lead: (state) => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(state.projects?.slots ?? 4) }),
     words: () => t('repository packages PyPI Python settings Einstellungen#search'),
   },
   // Sources that publish into the account from outside.
   sources: {
-    heading: 'data',
+    heading: 'advanced',
     icon: PushIcon,
-    lead: () => t('Projects that publish tiles and sites into this account from a repository of their own.'),
+    lead: () => t('A project of your own, such as a website with its own build, can publish tiles and sites into this account. Each source gets a key that can do that and nothing else: it reads nothing, and it replaces only what it published itself.'),
     words: () => t('repository sites push deploy#search'),
   },
   workspace: {
-    heading: 'data',
+    heading: 'agent',
     icon: PlugIcon,
     lead: () => t('The private place where your AI builds your tiles and where their small scripts and your routines run: on this server, or on your own computer.'),
     words: () => t('container computer server cloud hosted pairing#search'),
   },
   // A computer of the person's at home that runs the scripts of the tiles they allow there.
   connectors: {
-    heading: 'data',
+    heading: 'advanced',
     icon: PlugIcon,
-    lead: () => t('A small computer of yours at home that runs the scripts of the tiles you allow there, in your home network.'),
+    lead: () => t('A connector is a small program on a computer in your home, such as a Raspberry Pi, that runs the scripts of the tiles you allow there. Only it reaches your home network, a smart plug for example, and it runs nothing of a tile before you allow that tile on your board.'),
     words: () => t('home network smart home plug Raspberry Pi local device#search'),
   },
   'your-page': {
     heading: 'sharing',
     icon: PageIcon,
-    lead: () => '',
     words: () => t('profile public website open#search'),
   },
   page: {
@@ -182,50 +185,48 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     words: () => t('profile public website address link share search engines Explore#search'),
   },
   'page-accounts': {
-    heading: 'sharing',
+    heading: 'advanced',
     icon: FlagIcon,
-    lead: () => t('An account for a thing rather than a person, such as a project, with its own board, workspace and page. Nobody signs in to it: the people who manage it switch into it.'),
+    lead: () => t('An account for a thing rather than a person, such as a project, with its own board and page. Nobody signs in to it: the people who manage it switch into it.'),
     words: () => t('project switch managers#search'),
   },
   lists: {
     heading: 'sharing',
     icon: UsersIcon,
-    lead: () => '',
     words: () => t('people groups audience share family friends contacts#search'),
   },
   // Each answer to a tile that knows its people, to change at any time.
   people: {
     heading: 'sharing',
     icon: UsersIcon,
-    lead: () => t('What tiles may show of you, and whose questions reach you. Here is what you answered, and where to change it.'),
+    lead: () => t('A tile that is shared with you by name, and whose owner let it know its people, asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile kept in its data while it showed your name stays there after a no.'),
     words: () => t('privacy shown name question ask stop#search'),
   },
   // Every account on the hub, with deleting one.
   accounts: {
     heading: 'admin',
     icon: UsersIcon,
-    lead: () => t('Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.'),
+    lead: (state) => t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', state) }),
     words: () => t('admin users people members delete mail address handle workspace terms#search'),
   },
   // How new accounts come: registration, the places, and invitations.
   'new-accounts': {
     heading: 'admin',
     icon: InviteIcon,
-    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account with its own workspace.'),
+    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account.'),
     words: () => t('admin invite invitation link registration sign up places#search'),
   },
   // Where the server has the gallery's App: what people propose for everyone.
   proposals: {
     heading: 'admin',
     icon: GalleryIcon,
-    lead: () => t('Tiles people of this server propose for the gallery shared with everyone. You send them, or decline them.'),
+    lead: () => t('Tiles people of this server propose for the gallery shared with everyone. Look at each before you send it: it is proposed publicly there, named as proposed by its person’s handle.'),
     words: () => t('admin GitHub gallery pull request#search'),
   },
   // Found by its name in the other language too: whoever has the wrong one looks for that.
   language: {
     heading: 'account',
     icon: GlobeIcon,
-    lead: () => t('The language of this page. Your agent is asked to answer in it too.'),
     words: () => t('Sprache Deutsch German English Englisch translate translation#search'),
   },
   address: {
@@ -237,27 +238,29 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   timezone: {
     heading: 'account',
     icon: ClockIcon,
-    lead: () => t('Routines that run at a time of day run at that time here, also across changes to and from summer time.'),
     words: () => t('clock time summer time place region#search'),
   },
   // Passkeys beside the password, where the server has them on.
   passkeys: {
     heading: 'account',
     icon: LockIcon,
-    lead: () => t('Sign in with your device instead of typing your password.'),
+    lead: () => t('A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before; a new password removes every passkey and every sign-in with another service.'),
     words: () => t('password sign in login device fingerprint face security#search'),
   },
   // Sign-ins through other services, where the server offers them or the account has one.
   'sign-ins': {
     heading: 'account',
     icon: LinkIcon,
-    lead: () => t('Sign in with an account you have at another service.'),
+    lead: (state) =>
+      state.noPassword
+        ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.')
+        : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before; a new password removes every sign-in with another service and every passkey.'),
     words: () => t('password sign in service account login security#search'),
   },
   // Server mode, where the administrator let them in (MCP): AI apps of the person's own, such as
   // Claude or ChatGPT, that reach the board through MCP after a sign-in here.
   apps: {
-    heading: 'account',
+    heading: 'advanced',
     icon: PhoneIcon,
     lead: () => t('AI apps of yours, such as Claude or ChatGPT, that you let use your board with your assistant’s rights. Each one keeps its access until you remove it here.'),
     words: () => t('MCP Claude ChatGPT Gemini AI app phone access OAuth#search'),
@@ -284,6 +287,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'arrange',
   'history',
   'agents',
+  'workspace',
   'agent',
   'routines',
   'fits',
@@ -292,13 +296,8 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'secrets',
   'mailbox',
   'database',
-  'projects',
-  'sources',
-  'workspace',
-  'connectors',
   'your-page',
   'page',
-  'page-accounts',
   'lists',
   'people',
   'language',
@@ -306,15 +305,19 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'timezone',
   'passkeys',
   'sign-ins',
-  'apps',
   'account',
   'sign-out',
+  'projects',
+  'sources',
+  'connectors',
+  'apps',
+  'page-accounts',
   'accounts',
   'new-accounts',
   'proposals',
 ];
 
-export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account', 'admin'];
+export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account', 'advanced', 'admin'];
 
 export function entryHeading(entry: SettingsEntry): SettingsHeading {
   return ENTRY_TEXT[entry].heading;
@@ -324,14 +327,15 @@ export function entryIcon(entry: SettingsEntry): EntryText['icon'] {
   return ENTRY_TEXT[entry].icon;
 }
 
-export function entryLead(entry: ShownEntry, state: ClientState): string {
-  return ENTRY_TEXT[entry].lead(state);
+export function entryLead(entry: ShownEntry, state: ClientState): string | undefined {
+  return ENTRY_TEXT[entry].lead?.(state);
 }
 
 /**
- * The entries this session is offered, in the list's order.
+ * The entries this session is offered, in the list's order. `asked`, the one the address names, is there
+ * with nothing in it yet too, and so is every one a search looks for (`searching`).
  */
-export function offeredEntries(state: ClientState): SettingsEntry[] {
+export function offeredEntries(state: ClientState, asked: ShownEntry | null = null, searching = false): SettingsEntry[] {
   const server = state.board?.mode === 'server';
   const page = state.board?.pages === true;
   const shown: Record<SettingsEntry, boolean> = {
@@ -361,7 +365,8 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     page,
     'page-accounts': true,
     lists: true,
-    people: server,
+    // Once a tile asked, or a person was told not to ask again.
+    people: server && ((state.peopleAnswers?.length ?? 0) > 0 || (state.askStops?.length ?? 0) > 0),
     // Administrators only.
     'new-accounts': state.admin,
     // Not while acting for a page account: that session is no administrator's for the hub.
@@ -383,13 +388,13 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     // A session to end: none on a board without accounts.
     'sign-out': server && state.me !== null,
   };
-  return ENTRY_ORDER.filter((entry) => shown[entry]);
+  return ENTRY_ORDER.filter((entry) => shown[entry] || (entry === 'people' && (asked === 'people' || searching) && server));
 }
 
 /** How many of the words `entry` has in its name, its lead or its search words. */
 function wordsFound(entry: SettingsEntry, words: readonly string[], state: ClientState): number {
   const text = ENTRY_TEXT[entry];
-  const haystack = fold([entryName(entry, state), isLeaving(entry) ? '' : text.lead(state), text.words()].join(' '));
+  const haystack = fold([entryName(entry, state), text.lead?.(state) ?? '', text.words()].join(' '));
   return words.filter((word) => haystack.includes(word)).length;
 }
 

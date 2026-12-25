@@ -60,7 +60,7 @@ impl Visits {
     }
 
     /// Those of them who see this tile of the owner's there, each with how.
-    pub fn seeing(&self, everyone: &Everyone<'_>, tile: &TileId) -> Answer<Vec<(Arc<Visit>, Admission)>> {
+    pub(crate) fn seeing(&self, everyone: &Everyone<'_>, tile: &TileId) -> Answer<Vec<(Arc<Visit>, Admission)>> {
         let visits = self.of(&tile.owner);
         if visits.is_empty() || !everyone.page_is_shown(&tile.owner)? {
             return Ok(Vec::new());

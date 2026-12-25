@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
-use serde::Serialize;
 
 use crate::error::{Error, Result};
 
@@ -182,8 +181,8 @@ CREATE TABLE sessions (
 
 const RECORDS: &str = "
 -- The account's other things, each the hub's record of it, in the order they were made. `due`: when it is to
--- be looked at next, NULL where nothing waits for a time. `records_version`: the number the last change of them
--- was given, by which the hub knows whether it has read them as they are.
+-- be looked at next, NULL where nothing waits for a time. Nothing reads
+-- `records_version`, which files of this form have.
 CREATE TABLE records (
   seq    INTEGER PRIMARY KEY AUTOINCREMENT,
   kind   TEXT NOT NULL,
@@ -206,8 +205,7 @@ pub struct Unnamed {
 }
 
 /// What became of a file that was to be written anew.
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub enum Scrubbed {
     Done,
     /// Another process holds it.
@@ -268,10 +266,6 @@ impl File {
         &self.db
     }
 
-    pub fn is_nowhere(&self) -> bool {
-        self.path.is_none()
-    }
-
     /// Does `work` in one transaction: all of it, or none when it fails. Within a transaction that is going on it
     /// is a part of that.
     pub fn change<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -298,7 +292,7 @@ impl File {
     }
 
     /// Whether another process wrote into it since this was asked last. So it is the first time.
-    pub fn was_changed_by_others(&self) -> Result<bool> {
+    pub(crate) fn was_changed_by_others(&self) -> Result<bool> {
         let version = self.version()?;
         Ok(self.seen.replace(Some(version)) != Some(version))
     }
@@ -317,12 +311,12 @@ impl File {
     }
 
     /// The tiles' rows take this much more now, or less.
-    pub fn use_more(&self, bytes: i64) {
+    pub(crate) fn use_more(&self, bytes: i64) {
         self.used.set(self.used.get().map(|(version, used)| (version, used + bytes)));
     }
 
     /// The rows are to be added up again.
-    pub fn recount(&self) {
+    pub(crate) fn recount(&self) {
         self.used.set(None);
     }
 

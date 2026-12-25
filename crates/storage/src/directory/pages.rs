@@ -2,52 +2,15 @@
 //! tiles may show.
 
 use rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::Everyone;
 use super::people::{Kind, Named};
 use crate::error::Result;
 use crate::time::Text;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub(super) enum Question {
-    /// What an account chose for its page.
-    Page {
-        account: String,
-    },
-    /// Chooses that; answers with what it was.
-    SetPage {
-        account: String,
-        page: Page,
-    },
-    /// Whether an account's page is shown.
-    IsShown {
-        account: String,
-    },
-    /// The pages that are shown and want to be in the list of all.
-    Listed,
-    /// The hosts whose pages an account's tiles may show.
-    Hosts {
-        account: String,
-    },
-    SetHosts {
-        account: String,
-        hosts: Vec<String>,
-    },
-    AllowsHost {
-        account: String,
-        host: String,
-    },
-    /// Those of these accounts that allow any host.
-    AllowAnyHost {
-        accounts: Vec<String>,
-    },
-}
-
 /// What an account chose for its page; nothing of it without a choice.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Page {
     pub enabled: bool,
     pub about: String,
@@ -59,7 +22,7 @@ pub struct Page {
     pub listed: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct ListedPage {
     #[serde(flatten)]
     pub whose: Named,
@@ -68,23 +31,6 @@ pub struct ListedPage {
 }
 
 impl Everyone<'_> {
-    pub(super) fn answer_pages(&self, question: Question) -> Result<String> {
-        use Question::*;
-        let json = match question {
-            Page { account } => serde_json::to_string(&self.page(&account)?),
-            SetPage { account, page } => serde_json::to_string(&self.set_page(&account, &page)?),
-            IsShown { account } => serde_json::to_string(&self.page_is_shown(&account)?),
-            Listed => serde_json::to_string(&self.listed_pages()?),
-            Hosts { account } => serde_json::to_string(&self.hosts(&account)?),
-            SetHosts { account, hosts } => serde_json::to_string(&self.set_hosts(&account, &hosts)?),
-            AllowsHost { account, host } => serde_json::to_string(&self.allows_host(&account, &host)?),
-            AllowAnyHost { accounts } => serde_json::to_string(
-                &self.column("SELECT DISTINCT user_id FROM embed_hosts WHERE user_id IN (SELECT value FROM json_each(?))", [serde_json::to_string(&accounts)?])?,
-            ),
-        };
-        Ok(json?)
-    }
-
     /// What an account chose for its page.
     pub fn page(&self, account: &str) -> Result<Page> {
         let mut page = self.db.prepare_cached("SELECT enabled, about, indexing, background, listed FROM pages WHERE user_id = ?")?;

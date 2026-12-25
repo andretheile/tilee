@@ -1,4 +1,4 @@
-// What kind of tile a widget.json makes (rules/tile-kinds.ts), by the cases that the hub in Rust is held to as
+// What kind of tile a widget.json makes (rules/tile-kinds.ts), by the cases that the hub is held to as
 // well (docs/test-vectors/tile-kinds.json).
 
 import fs from 'node:fs';

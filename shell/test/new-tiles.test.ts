@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { tilesNewOnBoard } from '../src/new-tiles.ts';
-import type { BoardResponse, PinnedEntry } from '@tilee/hub/shared';
+import type { BoardResponse, PinnedEntry } from '../src/shared/index.ts';
 
 const tile = (widget: string): PinnedEntry => ({ widget, x: 0, y: 0, w: 4, h: 2 });
 const folder = (key: string, ...widgets: string[]): PinnedEntry => ({ folder: key, x: 0, y: 0, w: 4, h: 2, subTiles: widgets.map((widget) => ({ widget, x: 0, y: 0, w: 4, h: 2 })) });

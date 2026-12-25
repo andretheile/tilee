@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../src/folders.ts';
 import * as rules from '../../rules/board-rules.ts';
-import { allPinnedWidgets, folderTiles, normalizePinnedEntry, type PinnedEntry, type PinnedFolder } from '@tilee/hub/shared';
+import { allPinnedWidgets, folderTiles, normalizePinnedEntry, type PinnedEntry, type PinnedFolder } from '../src/shared/index.ts';
 
 const tile = (widget: string, x: number, y: number, w = 4, h = 3) => ({ widget, x, y, w, h });
 const folder = (key: string, x: number, y: number, subTiles: ReturnType<typeof tile>[], extra: Partial<PinnedFolder> = {}): PinnedFolder => ({ folder: key, ...extra, x, y, w: 4, h: 3, subTiles });

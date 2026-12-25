@@ -42,7 +42,7 @@ import {
   type PageKind,
   type Thing,
   type TileAddress,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
 import { t } from '../i18n/index.ts';
@@ -50,7 +50,10 @@ import type { NotesNews } from '../notes-reader.ts';
 import { pageOfOthers, useOthersNotes, type FromOthers } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
 import { shownTitle } from '../tile-names.ts';
-import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { Facts } from './Facts.tsx';
+import { BackIcon, ChatIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { askAssistant, changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, pageName, sourceText, thingText, tilesOnBoard, type Done, type SetKey } from './NoteParts.tsx';
 import { NotesOfDialog } from './OthersNotes.tsx';
 import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';
@@ -85,7 +88,7 @@ const LEFT: Record<NoteLeft['why'], () => string> = {
   size: () => t('It is too large.'),
   many: () => t('There are too many notes to show it as well.'),
   text: () => t('It holds no text.'),
-  closed: () => t('Your workspace cannot open it.'),
+  closed: () => t('It cannot be opened from here.'),
 };
 
 export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; client: BoardClient; onClose: () => void }) {
@@ -101,10 +104,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
   // The outlines this window has read: shown at once on the way back, while they are read again.
   const outlines = useRef(new Map<SetKey, NotesOutline>());
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const chatsKnown = state.tileChats !== null;
   useEffect(() => {
     if (!chatsKnown) void client.loadTileChats().catch(() => {});
@@ -158,9 +158,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
             </h2>
             {path === null && <p className="dialog-lead">{t('How this assistant should be, and what it keeps about you. You can correct all of it here.')}</p>}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={close} />
         </header>
         {done && <DoneNotice done={done} conversation={conversationOf(state, set)} client={client} onDone={() => setDone(null)} />}
         {/* What belongs to one assistant starts anew with another. */}
@@ -517,14 +515,13 @@ function Entries({ entries, onOpen }: { entries: readonly NoteEntry[]; onOpen: (
   return (
     <ul className="knows-list">
       {entries.map((entry) => {
-        const meta = [entry.page ? pageKind(entry.kind) : null, entry.facts > 0 ? t('{n} note|{n} notes', { n: entry.facts }) : null, entry.newest ? dayText(entry.newest) : null];
         return (
           <li key={entry.path}>
             <button type="button" className="knows-entry" data-path={entry.path} onClick={() => onOpen(entry.path)}>
               <span className="knows-entry-title" dir="auto">
                 {entry.title}
               </span>
-              <span className="knows-entry-meta">{meta.filter(Boolean).join(' · ')}</span>
+              <Facts className="knows-entry-meta" of={[entry.page && pageKind(entry.kind), entry.newest && dayText(entry.newest)]} />
               {entry.about && (
                 <span className="knows-entry-about" dir="auto">
                   {entry.about}
@@ -710,7 +707,7 @@ export function NotePage({
       <h3 dir="auto" tabIndex={beside ? -1 : undefined}>
         {named.title}
       </h3>
-      <p className="knows-entry-meta">{[kind, beside?.whose].filter(Boolean).join(' · ')}</p>
+      <Facts className="knows-entry-meta" of={[kind, beside?.whose]} />
     </div>
   );
   if (gone || !page) {

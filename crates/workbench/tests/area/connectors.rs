@@ -490,11 +490,11 @@ async fn a_secret_has_a_name_a_size_and_a_limited_number() {
     let refused = set("PATH", 40).await;
     assert_eq!(
         (refused.code(), refused.body["error"]["message"].as_str().unwrap()),
-        ((400, "invalid_name"), "PATH cannot be the name of a secret: it would change how the workspace's tools run")
+        ((400, "invalid_name"), "PATH cannot be the name of a key: it would change how the server's tools run")
     );
     assert_eq!(
         set("lower", 40).await.body["error"]["message"],
-        "a secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY"
+        "The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY"
     );
 }
 

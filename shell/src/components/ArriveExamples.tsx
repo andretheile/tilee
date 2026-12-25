@@ -5,7 +5,7 @@
 // the hub for nothing, and so does one whose gallery does not answer.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { LibraryEntry, LibraryEntryFull, ThemeTokens } from '@tilee/hub/shared';
+import type { LibraryEntry, LibraryEntryFull, ThemeTokens } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { useMedia } from '../hooks.ts';
 import { language, t } from '../i18n/index.ts';

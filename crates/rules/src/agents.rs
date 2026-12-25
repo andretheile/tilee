@@ -109,7 +109,7 @@ impl RunError {
     }
 }
 
-/// The name of the product that did a run, for a text about it. A run stays named for an agent that is offered no more.
+/// The name a person knows the agent of a run by, for a text about it. A run stays named for an agent that is offered no more.
 pub fn label(agent: &str) -> Option<&'static str> {
     match agent {
         "cursor" => Some("Cursor"),
@@ -121,14 +121,15 @@ impl Agent {
     /// The most models of one agent that a runner reports.
     const MODELS_MAX: usize = 64;
 
-    /// The name of the product.
+    /// The name a person knows it by: the service that they pay for or signed up with, the same in every language. Which
+    /// program answers for it, the page says where a person connects it.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Claude => "Claude Code",
-            Self::Codex => "Codex",
-            Self::Grok => "Grok Build",
-            Self::Antigravity => "Antigravity",
-            Self::Copilot => "GitHub Copilot CLI",
+            Self::Claude => "Claude",
+            Self::Codex => "ChatGPT",
+            Self::Grok => "Grok",
+            Self::Antigravity => "Google AI",
+            Self::Copilot => "GitHub Copilot",
             Self::Opencode => "OpenCode",
         }
     }
@@ -231,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_run_is_named_for_an_agent_that_left_too() {
-        assert_eq!(["claude", "cursor", "Claude"].map(label), [Some("Claude Code"), Some("Cursor"), None]);
+        assert_eq!(["claude", "cursor", "Claude"].map(label), [Some("Claude"), Some("Cursor"), None]);
         assert!("cursor".parse::<Agent>().is_err());
     }
 

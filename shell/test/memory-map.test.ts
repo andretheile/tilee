@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EMPTY_OUTLINE, type NoteListed } from '../../rules/note-types.ts';
-import type { NotesFromOthersResponse, NotesOutline } from '@tilee/hub/shared';
+import type { NotesFromOthersResponse, NotesOutline } from '../src/shared/index.ts';
 import { aboutHealth } from '../src/health-words.ts';
 import { around, atRest, knownPages, lineOf, linksByGraph, newestPage, othersKey, pageKey, ring, showsAtRest, skies, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround, tileKey, withOthers, withTiles } from '../src/memory-map.ts';
 

@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Ask, AskChange, AskEntered, AskEnding } from '@tilee/hub/shared';
+import type { Ask, AskChange, AskEntered, AskEnding } from '../src/shared/index.ts';
 import { changeText, needText, outcomeText, seesText } from '../src/ask-words.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 

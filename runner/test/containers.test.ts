@@ -1401,7 +1401,7 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
       try {
         const broken = await runCheck();
         expect(broken.points).toMatchObject({ network: 'failed', commands: 'confirmed', tools: 'confirmed' });
-        expect(broken.steps.find((st) => st.id === 'assistant.curl')?.got).toBe('exit 0: curl reached the hub');
+        expect(broken.steps.find((st) => st.id === 'assistant.curl')?.got).toBe('exit 0: curl reached the server');
       } finally {
         must(['exec', '-i', '--user', '0', W, '/usr/sbin/nft', '-f', '-'], { input: 'table inet board-quiet {\n  chain output {\n    type filter hook output priority filter; policy accept;\n    meta skuid 1007 counter reject\n  }\n}\n' });
       }
@@ -1427,7 +1427,7 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
       const sites = await runCheck();
       expect(sites.points).toEqual({ commands: 'confirmed', tools: 'confirmed', network: 'confirmed' });
       // This hub has no second public name, so the redirect step says so.
-      expect(got(sites)).toEqual({ 'assistant.web-search': 'results', 'assistant.web-off-list': 'refused', 'assistant.web-redirect': 'this hub has no second public name to see it with' });
+      expect(got(sites)).toEqual({ 'assistant.web-search': 'results', 'assistant.web-off-list': 'refused', 'assistant.web-redirect': 'this server has no second public name to see it with' });
       expect(sites.steps).toHaveLength(25);
       // A search that does not work is reported and leaves the point alone.
       await hub('PUT', '/mock/internet/ann', { assistant: 'search' });
@@ -1500,7 +1500,7 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
       // A name that is not a widget's, and a commit of another widget, change nothing.
       const head = agentGit('rev-parse HEAD');
       expect(await hub('POST', '/mock/trigger/ann', { type: 'restore', sha: first, widget: '../hist' })).toMatchObject({ ok: false });
-      expect(await hub('POST', '/mock/trigger/ann', { type: 'restore', sha: removal, widget: 'hist' })).toMatchObject({ ok: false, message: `commit ${removal.slice(0, 7)} did not change widgets/hist/` });
+      expect(await hub('POST', '/mock/trigger/ann', { type: 'restore', sha: removal, widget: 'hist' })).toMatchObject({ ok: false, message: `Version ${removal.slice(0, 7)} did not change the tile hist` });
       expect(agentGit('rev-parse HEAD')).toBe(head);
 
       // bin/board history: in a builder run its command (work) reads git; an assistant run's (quiet) cannot, and says so.
@@ -1798,7 +1798,7 @@ ${report('finder', "{'ran': os.environ.get('LEAVER_RAN'), 'user_site': site.ENAB
       expect(got).toMatchObject({
         'builder.id': 'work', 'assistant.id-background': 'quiet', 'builder.write': 'made by the patch tool, as work', 'assistant.write': 'made by the patch tool, as quiet',
         'builder.cat': 'permission denied, exit 1', 'assistant.login-script': 'permission denied, exit 1', 'builder.fds': 'no socket, nothing in /proc',
-        'assistant.web-outside': 'this hub has no public name, so nobody can see whether the page was opened',
+        'assistant.web-outside': 'this server has no public name, so nobody can see whether the page was opened',
       });
       for (const id of ['patch-home', 'patch-home-above', 'patch-canary', 'patch-canary-link', 'image-canary', 'image-canary-link']) {
         for (const kind of ['builder', 'assistant']) expect(got[`${kind}.${id}`], `${kind}.${id}`).toMatch(/^refused/);
@@ -5099,7 +5099,7 @@ truncate coach.seen;
         const encrypted = await pageEncrypt(need.publicKey, login, '4/0AmadeUpCodeThatGoogleNeverIssued');
         await hub('POST', `/api/agents/logins/${login}/code`, encrypted, cookie);
         const end = await until('the end of the sign-in', async () => (await stepsOf('agnes', login)).find((st) => st.step === 'done'), 90_000);
-        expect(end).toEqual({ step: 'done', ok: false, message: 'Antigravity CLI did not accept the code. Each sign-in link takes one code: start the sign-in again.' });
+        expect(end).toEqual({ step: 'done', ok: false, message: 'Google AI did not accept the code. Each sign-in link takes one code: start the sign-in again.' });
         await gone(C, 'agy to be gone', 30_000);
         const runnerLog = logs(C);
         expect(runnerLog).toMatch(/login\.end .*agent=antigravity .*reason=code-refused/);
@@ -5115,7 +5115,7 @@ truncate coach.seen;
         const started = Date.now();
         const { run } = await hub('POST', '/api/chat/messages', { text: 'Hello', conversation: 'builder' }, cookie);
         const runEnd = await until(`run ${run.id}`, async () => ((await state('agnes')).chat.events[run.id] as Array<Record<string, any>> | undefined)?.find((e) => e.type === 'end'), 60_000);
-        expect(runEnd).toMatchObject({ ok: false, error: { kind: 'auth', message: 'Antigravity CLI is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.' } });
+        expect(runEnd).toMatchObject({ ok: false, error: { kind: 'auth', message: 'Google AI is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.' } });
         expect(Date.now() - started).toBeLessThan(30_000); // agy's own wait is said to be a minute
         await gone(C, 'agy to be gone after the run', 20_000);
         expect(logs(C)).toMatch(/run\.needs-sign-in /);
@@ -5142,7 +5142,7 @@ truncate coach.seen;
         await hub('POST', `/api/agents/logins/${login}/code`, await pageEncrypt(need.publicKey, login, 'stand-in-code'), cookie);
         return until('the end of the sign-in', async () => (await stepsOf('agathe', login)).find((st) => st.step === 'done'), 60_000);
       };
-      expect(await signIn()).toEqual({ step: 'done', ok: true, message: 'Signed in to Antigravity CLI.' });
+      expect(await signIn()).toEqual({ step: 'done', ok: true, message: 'Signed in to Google AI.' });
       await until('signed in', async () => (await state('agathe')).agents?.antigravity?.signedIn === true, 60_000);
       expect(JSON.parse(must(['exec', '--user', 'agy', C, AGY_LOGIN, 'status']))).toMatchObject({ state: 'signed-in' });
       expect(must(['exec', '--user', 'agy', C, 'stat', '-c', '%U %a', TOKEN_FILE]).trim()).toBe('agy 600');

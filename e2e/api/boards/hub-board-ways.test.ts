@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../support/folders.ts';
 import { handover, hubPerson, olderEntry, pair, placeOf, putView, storedFile, take, tryTake, unpair, workspaceOf } from '../support/hub-board.ts';
-import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from '../support/mail-world.ts';
+import { Browser, createMailWorld, PASSWORD, type MailWorld } from '../support/mail-world.ts';
 import { idFor } from '../support/numbers.ts';
 import { StandInProvisioner } from '../support/stand-in-provisioner.ts';
 import type { BoardView } from '../support/types.ts';
@@ -29,7 +29,7 @@ async function openSignUp(w: MailWorld, handle: string, invite?: string): Promis
   const address = `${handle}@example.org`;
   const browser = w.browser();
   expect((await browser.api('POST', '/api/codes', { purpose: 'signup', address, language: 'en', invite })).status).toBe(202);
-  const code = codeIn((await w.mailsTo(address)).at(-1));
+  const code = await w.codeTo(address);
   expect((await browser.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
   expect((await browser.api('POST', '/api/signup', { handle, name: handle, password: PASSWORD, language: 'en' })).status).toBe(201);
   return browser;
@@ -92,12 +92,10 @@ describe('the ways from a workspace back to the server', () => {
   it('a new password set with a code mail ends the own token', async () => {
     mailWorld = await createMailWorld({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo' } });
     await workspaceThatTookOver(mailWorld, 'alice');
-    // The mail that a workspace was connected is on its way still. The code's is the last one only after it.
-    await mailWorld.settled();
     await mailWorld.pass(11 * 60_000);
     const reset = mailWorld.browser();
     expect((await reset.api('POST', '/api/codes', { purpose: 'reset', address: 'alice@example.org' })).status).toBe(202);
-    const code = codeIn((await mailWorld.mailsTo('alice@example.org')).at(-1));
+    const code = await mailWorld.codeTo('alice@example.org');
     expect((await reset.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
     expect((await reset.api('POST', '/api/password-reset', { password: 'another long password 2' })).status).toBe(200);
     await cameBack(mailWorld, reset, 'alice');

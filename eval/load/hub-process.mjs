@@ -1,4 +1,4 @@
-// The hub a benchmark measures: one of the two servers as a child process of its own, in server mode, on
+// The hub a benchmark measures: the server as a child process of its own, in server mode, on
 // 127.0.0.1 only, with a data folder in the temporary folder. The command never takes the address of
 // another hub. 127.0.0.1 is the hub's trusted proxy (TRUSTED_PROXIES), so that each stand-in can be given an
 // address of its own in X-Forwarded-For, as the proxy in front of a server gives each visitor theirs.
@@ -14,12 +14,8 @@ import { Watch } from './watch.mjs';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url));
 
-/** The servers: the hub in Rust, and the one in TypeScript that it takes the place of. The program and its words, and how it is built. */
-const PROGRAMS = {
-  new: { file: path.join(REPO, 'target', 'release', 'tilee-hub'), start: (file) => [file], build: 'cargo build --release --locked --package tilee-hub, and TILEE_TRIAL=new pnpm native' },
-  old: { file: path.join(REPO, 'hub', 'dist', 'main.js'), start: (file) => [process.execPath, file], build: 'pnpm build' },
-};
-export const SERVERS = Object.keys(PROGRAMS);
+/** The hub as it is shipped. */
+const PROGRAM = path.join(REPO, 'target', 'release', 'tilee-hub');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -35,10 +31,9 @@ export function freePort() {
   });
 }
 
-/** How the server is built, when it is not there yet; else null. */
-export function missing(server) {
-  const { file, build } = PROGRAMS[server];
-  return fs.existsSync(file) ? null : build;
+/** What is to be done first, when the hub is not built yet; else null. */
+export function missing() {
+  return fs.existsSync(PROGRAM) ? null : 'the hub is not built: cargo build --release --locked --package tilee-hub, and pnpm native';
 }
 
 /** The ports of a hub: the page's, the tiles' and the one for monitoring programs. */
@@ -76,7 +71,7 @@ export function hubEnv({ dir, dataDir, ports, accounts }) {
 }
 
 export class HubProcess {
-  /** @param {{ server: 'new' | 'old', dir: string, dataDir: string, accounts: number, log?: (line: string) => void }} options */
+  /** @param {{ dir: string, dataDir: string, accounts: number, log?: (line: string) => void }} options */
   constructor(options) {
     this.options = { log: () => {}, ...options };
     this.child = null;
@@ -127,10 +122,8 @@ export class HubProcess {
 
   async startOnce(timeoutMs) {
     const out = fs.openSync(this.log, 'a');
-    const { file, start } = PROGRAMS[this.options.server];
-    const [program, ...words] = start(file);
     const started = performance.now();
-    const child = spawn(program, words, { cwd: REPO, env: hubEnv({ ...this.options, ports: this.ports }), stdio: ['ignore', out, out] });
+    const child = spawn(PROGRAM, { cwd: REPO, env: hubEnv({ ...this.options, ports: this.ports }), stdio: ['ignore', out, out] });
     fs.closeSync(out);
     this.child = child;
     this.options.log(`  hub started, process ${child.pid}`);

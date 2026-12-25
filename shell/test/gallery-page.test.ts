@@ -29,7 +29,7 @@ import {
   visibleSegments,
 } from '../src/gallery.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
-import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine, type EntryProjectView, type GalleryIdea, type LibraryEntry } from '@tilee/hub/shared';
+import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine, type EntryProjectView, type GalleryIdea, type LibraryEntry } from '../src/shared/index.ts';
 
 /** What the hub holds as the page does. */
 const alike = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/gallery.json', import.meta.url), 'utf8')) as {

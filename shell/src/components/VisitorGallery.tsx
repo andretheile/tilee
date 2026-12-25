@@ -8,7 +8,7 @@
 // (Gallery.tsx). Nothing is taken for them.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { SigninOptions, ThemeTokens, VisitorEntry } from '@tilee/hub/shared';
+import type { SigninOptions, ThemeTokens, VisitorEntry } from '../shared/index.ts';
 import { errorSentence, type BoardClient } from '../client.ts';
 import { keepChosenTile } from '../chosen-tile.ts';
 import { entriesFor, entryMatches, needsWorkspace, type GalleryFilter } from '../gallery.ts';
@@ -16,7 +16,7 @@ import { linkTo, navigate } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { SignInPage } from './Account.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
-import { CardFace, GalleryFilters, GallerySection, useLivePreviews } from './GalleryCards.tsx';
+import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
 import { BoardMark, SearchIcon } from './icons.tsx';
 import { noBoardLeft } from './Mail.tsx';
 
@@ -74,9 +74,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
     setReloads((n) => n + 1);
   }, []);
 
-  const [filter, setFilter] = useState<GalleryFilter>('all');
-  const [query, setQuery] = useState('');
-  const q = query.trim();
+  const { filter, setFilter, query, setQuery, q } = useGalleryView(FILTERS);
   const shown = useMemo(() => (entries ? entriesFor(filter, entries).filter((e) => entryMatches(e, q)) : []), [entries, filter, q]);
   const starters = shown.filter((e) => e.starter);
   const shared = shown.filter((e) => e.gallery);
@@ -109,7 +107,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
         <div className="sub-intro">
           <h1 className="sub-title">{title}</h1>
           <p className="sub-lead">{t('Small apps for you and the people around you, built by your own AI.')}</p>
-          <p className="sub-lead">{t('Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.')}</p>
+          <p className="sub-lead">{t('All tiles here show example data.')}</p>
           {full && (
             <p className="sub-lead" data-testid="accounts-left">
               {noBoardLeft()}
@@ -121,7 +119,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
           <label className="gallery-search">
             <span className="sr-only">{t('Search the gallery')}</span>
             <SearchIcon size={14} />
-            <input className="input" type="search" value={query} maxLength={500} placeholder={t('Search the gallery')} onChange={(event) => setQuery(event.target.value)} />
+            <input className="input" type="search" value={query} maxLength={SEARCH_MAX} placeholder={t('Search the gallery')} onChange={(event) => setQuery(event.target.value)} />
           </label>
         </div>
         <p className="sr-only" role="status" aria-live="polite">
@@ -141,16 +139,17 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
           </GallerySection>
         )}
         {entries && !q && (filter === 'all' || filter === 'starters') && (
-          <GallerySection heading={t('Starters')} text={t('They come with {app} and work without an account, a key or a secret.', { app })} empty={t('No starters are shown on this server.')} count={starters.length} id="gallery-starters">
+          <GallerySection heading={t('Starters')} alone={filter === 'starters'} empty={t('No starters are shown on this server.')} count={starters.length} id="gallery-starters">
             {starters.map((entry) => (
-              <VisitorCard key={entry.id} entry={entry} {...cardProps} starterSaid />
+              <VisitorCard key={entry.id} entry={entry} {...cardProps} />
             ))}
           </GallerySection>
         )}
         {entries && !q && (filter === 'all' || filter === 'galleries') && (
           <GallerySection
             heading={t('From galleries')}
-            text={t('Tiles that people gave to everyone, from the galleries this server follows. Each card says which gallery it comes from; its page was written by someone outside this server.')}
+            alone={filter === 'galleries'}
+            hint={t('Tiles that people gave to everyone, from the galleries this server follows. Someone outside this server wrote them.')}
             empty={t('No tile of a gallery is shown on this server.')}
             count={shared.length}
             id="gallery-shared"
@@ -176,23 +175,21 @@ interface VisitorCardProps {
   appName: string;
   /** No place is left on the server: the card says so in place of its action. */
   full: boolean;
-  /** What stands above the card says that it is a starter. */
-  starterSaid?: boolean;
 }
 
-export function VisitorCard({ entry, tokens, live, observe, onStale, appName, full, starterSaid }: VisitorCardProps) {
+export function VisitorCard({ entry, tokens, live, observe, onStale, appName, full }: VisitorCardProps) {
   const titleId = useId();
   return (
     <article className="gallery-card" aria-labelledby={titleId} data-entry={entry.id} data-starter={entry.starter ? '' : undefined} data-gallery={entry.gallery ? entry.gallery.id : undefined}>
       {/* A new account starts with a board on the hub: open registration never makes a workspace by itself. */}
-      <CardFace entry={entry} titleId={titleId} live={live.has(entry.id)} example={{ value: entry.example }} tokens={tokens} observe={observe} onStale={onStale} appName={appName} needsWorkspace={needsWorkspace(entry, true)} hubBoard starterSaid={starterSaid} />
+      <CardFace entry={entry} titleId={titleId} live={live.has(entry.id)} example={{ value: entry.example }} tokens={tokens} observe={observe} onStale={onStale} appName={appName} needsWorkspace={needsWorkspace(entry, true)} hubBoard />
       <div className="gallery-actions">
         {full ? (
           <p className="field-hint">{noBoardLeft()}</p>
         ) : (
           <button
             type="button"
-            className="button button-primary"
+            className="button"
             aria-describedby={titleId}
             onClick={() => {
               keepChosenTile(entry.id);

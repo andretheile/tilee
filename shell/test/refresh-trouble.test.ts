@@ -3,7 +3,7 @@
 // their buttons are in e2e/tests/notices.spec.ts.
 
 import { describe, expect, it } from 'vitest';
-import { failureWords, refreshCause, repairOffered } from '@tilee/hub/shared';
+import { failureWords, refreshCause, repairOffered } from '../src/shared/index.ts';
 
 const causes = (messages: readonly string[], tile = { hasKey: true, newer: false }) => Object.fromEntries(messages.map((m) => [m, refreshCause(m, tile)]));
 const all = (messages: readonly string[], cause: string) => Object.fromEntries(messages.map((m) => [m, cause]));

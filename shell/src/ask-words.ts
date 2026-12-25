@@ -2,7 +2,7 @@
 // it, and what it enters in the tile. The hub says the same on a phone (crates/sharing/src/asks/words.rs);
 // docs/test-vectors/ask-words.json has the words both are held to.
 
-import { ASK_NEED_ALL, isPlainNo, isPlainYes, type Ask, type AskChange, type AskEntered } from '@tilee/hub/shared';
+import { ASK_NEED_ALL, isPlainNo, isPlainYes, type Ask, type AskChange, type AskEntered } from './shared/index.ts';
 import { formatDate, t } from './i18n/index.ts';
 
 /** "2 said yes, 1 has not answered". */

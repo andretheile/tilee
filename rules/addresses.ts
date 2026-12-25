@@ -28,9 +28,6 @@ const HTTPS_PORT = 443;
 const HOST_MAX = 253;
 /** The longest address of a person: a handle, `@`, a host and a port. */
 export const PERSON_ADDRESS_MAX = 40 + 1 + HOST_MAX + ':65535'.length;
-/** The longest address of a tile: an `@`, a person's address, `/` and a widget's name. */
-export const TILE_ADDRESS_MAX = 1 + PERSON_ADDRESS_MAX + 1 + 40;
-
 /** A person: their handle, and the server they are on (`null`: this one). */
 export interface PersonAddress {
   handle: string;

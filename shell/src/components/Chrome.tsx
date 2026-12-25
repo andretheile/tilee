@@ -2,8 +2,8 @@
 // bell of the notices (NoticesPanel.tsx), and in server mode the workspace while it is being made or
 // wakes, "Shared with me" and the draft/published views.
 
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import type { BoardResponse, WorkspaceStatus } from '@tilee/hub/shared';
+import { Fragment, useEffect, useState } from 'react';
+import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
 import { still } from '../lite.ts';
@@ -15,7 +15,7 @@ import { AccountMenu } from './AccountMenu.tsx';
 import { AddMenu, type PutBack } from './AddTile.tsx';
 import { ConnectionIndicator } from './Connection.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
-import { BackIcon, CloseIcon, EyeIcon, MoreIcon, PlugIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
+import { BackIcon, CloseIcon, EyeIcon, PlugIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
 import { NoticesBell } from './NoticesPanel.tsx';
 import { toldText, type Told } from '../i18n/said.ts';
 
@@ -216,7 +216,7 @@ export function ToTop({ bar }: { bar: React.RefObject<HTMLElement | null> }) {
   );
 }
 
-/** One entry of the bar's menu, or of the chat's "…" of a tile chat. */
+/** One entry of the bar's menu, or of the chat's menu of what it is about. */
 export interface MoreEntry {
   key: string;
   label: string;
@@ -231,50 +231,10 @@ export interface MoreEntry {
   title?: string;
   /** A link to the page the person is on. */
   current?: boolean;
+  /** One of a choice: whether it is the one chosen. */
+  checked?: boolean;
   /** The menu stays open while it runs (it says so by being disabled meanwhile). */
   stays?: boolean;
-}
-
-/** A "…" and its menu: the chat's, for a tile chat. */
-export function MoreMenu({
-  entries,
-  label,
-  className,
-  buttonClassName,
-  iconSize,
-}: {
-  entries: readonly MoreEntry[];
-  label: string;
-  className: string;
-  buttonClassName: string;
-  iconSize: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  const closeAndReturn = useCallback(() => {
-    setOpen(false);
-    button.current?.focus();
-  }, []);
-  if (entries.length === 0) return null;
-  return (
-    <div className={className}>
-      <button
-        ref={button}
-        type="button"
-        className={buttonClassName}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <MoreIcon size={iconSize} />
-      </button>
-      {open && <MenuPopover ref={ref} label={label} className="more-menu" toggle={`.${buttonClassName.split(' ').pop()}`} groups={[entries]} onClose={close} onEscape={closeAndReturn} />}
-    </div>
-  );
 }
 
 /**
@@ -303,9 +263,9 @@ export function MenuPopover({
   onEscape: () => void;
 }) {
   useDismiss(ref, onClose, toggle, onEscape);
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
+  useEffect(() => ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus(), [ref]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
     const current = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
     const move = (to: number) => {
       event.preventDefault();
@@ -358,7 +318,8 @@ function MenuEntry({ entry, onClose }: { entry: MoreEntry; onClose: () => void }
   return (
     <button
       type="button"
-      role="menuitem"
+      role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={entry.checked}
       className="menu-item"
       data-entry={entry.key}
       disabled={entry.disabled}
@@ -411,12 +372,12 @@ function WorkspaceIndicator({
         type="button"
         className="ws-offline"
         data-making=""
-        aria-label={t('Setting up your workspace')}
+        aria-label={t('Setting up a place for your AI')}
         title={t('The private place on the server where your AI builds your board. This usually takes less than a minute.')}
         onClick={onFirstSteps}
       >
         <SpinnerIcon size={13} />
-        <span className="ws-offline-label">{t('Setting up your workspace')}</span>
+        <span className="ws-offline-label">{t('Setting up a place for your AI')}</span>
       </button>
     );
   }
@@ -428,10 +389,10 @@ function WorkspaceIndicator({
       className="ws-offline"
       data-sleep="waking"
       role="status"
-      title={t('Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.')}
+      title={t('Your AI was asleep and is waking now. The board works meanwhile; what needs your AI waits for it.')}
     >
       <SpinnerIcon size={13} />
-      <span className="ws-waking-label">{t('Waking your workspace…')}</span>
+      <span className="ws-waking-label">{t('Waking your AI…')}</span>
     </span>
   );
 }
@@ -440,7 +401,7 @@ export function PublishedBanner({ onBack }: { onBack: () => void }) {
   return (
     <div className="view-banner" role="status">
       <EyeIcon size={15} />
-      <p>{tx('You are looking at the {published} board: the latest commit, as others see it.', { published: <strong>{t('published#board')}</strong> })}</p>
+      <p>{tx('This is your board {published}.', { published: <strong>{t('as others see it#board')}</strong> })}</p>
       <button type="button" className="button button-small" onClick={onBack}>
         {t('Back to your draft')}
       </button>

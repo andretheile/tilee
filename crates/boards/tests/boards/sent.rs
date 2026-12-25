@@ -93,7 +93,7 @@ async fn what_is_refused_changes_nothing() {
     assert!(full.1["error"]["message"].as_str().unwrap().contains("may take at most 1 MB on the hub, and this one would make it 2 MB"), "{full:?}");
     put(PUBLISHED, board(&[("todo", &large)])).await;
     let news = hub.news();
-    assert!(news.len() == 1 && news[0].starts_with("anna is told: Your workspace's last upload was not taken") && news[0].contains("would keep 2 MB"), "{news:?}");
+    assert!(news.len() == 1 && news[0].starts_with("anna is told: The last change to your board was not taken") && news[0].contains("would take 2 MB"), "{news:?}");
     assert_eq!(hub.boards.board("anna", View::Published).await.unwrap().tiles["todo"].page(), Some("<p>"));
 
     // What another area keeps counts too. An account that has too much may still send what is smaller.

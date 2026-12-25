@@ -4,7 +4,7 @@
 // only, follows the widget live, and says so as soon as the link stops working.
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import type { PublicResponse, QueryAnswer, QueryParam } from '@tilee/hub/shared';
+import type { PublicResponse, QueryAnswer, QueryParam } from '../shared/index.ts';
 import type { Connection } from '../client.ts';
 import type { DataEntry, DataSource } from '../data-source.ts';
 import { hubGet } from '../reach.ts';
@@ -113,7 +113,7 @@ export function PublicPage({ token }: { token: string }) {
   const reopened = useCallback(() => void load(), [load]);
   useVisitorStream(`/api/public/${encodeURIComponent(token)}/events`, load, setConnection, listen, reopened);
 
-  const title = info ? t('{title} · shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name }) : t('Shared tile');
+  const title = info ? t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name }) : t('Shared tile');
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -147,7 +147,7 @@ export function PublicPage({ token }: { token: string }) {
         </span>
         <div className="public-heading">
           <h1 className="public-title">{shownTitle(info.manifest)}</h1>
-          <p className="public-by">{tx('Shared by {name} · made by a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
+          <p className="public-by">{tx('Shared by {name}, a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
         </div>
         <ConnectionIndicator connection={connection} />
         <HelpMark />

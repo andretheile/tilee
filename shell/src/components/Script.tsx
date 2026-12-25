@@ -1,7 +1,7 @@
 // A script of the person's own, without an AI (a widget.json of kind "script"): what its tile shows,
 // which is the end of what the last run printed; the form it is written and changed in; and the card in
 // the gallery that opens the form. The script itself is in the workspace only: the form asks for it when
-// it opens and sends it when it is saved (hub/src/scripts-api.ts).
+// it opens and sends it when it is saved (crates/workbench).
 
 import { useEffect, useId, useState } from 'react';
 import {
@@ -14,7 +14,7 @@ import {
   type ScriptLanguage,
   type ShownScript,
   type TileScript,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { canReach, errorSentence, type BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
@@ -23,6 +23,7 @@ import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { Head, useModal } from './FolderDialogs.tsx';
+import { firstSentence } from './GalleryCards.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 
@@ -113,7 +114,7 @@ export function ScriptDialog({ client, widget, title, onClose, onAdded }: { clie
         <Head
           id={titleId}
           title={widget === undefined ? t('A script of your own') : t('Script of “{title}”', { title: title ?? widget })}
-          lead={t('It runs in your workspace, and its tile shows what it prints.')}
+          lead={t('Its tile shows what it prints.')}
           onClose={leave}
         />
         {leaving && (
@@ -216,11 +217,11 @@ function ScriptForm({ client, script, adds, onWritten, onSave }: { client: Board
         <input type="checkbox" name="whileAsleep" checked={draft.whileAsleep} onChange={(event) => set({ whileAsleep: event.target.checked })} />
         <span className="share-option-text">
           <span className="share-option-name">{t('Also while nobody looks at the board')}</span>
-          <span className="share-option-meta">{t('Otherwise it rests while your workspace sleeps, and runs when you open the board. A sleeping workspace wakes for it only as often as this server allows.')}</span>
+          <span className="share-option-meta">{t('Otherwise it rests while your AI sleeps, and runs when you open the board. A sleeping AI wakes for it only as often as this server allows.')}</span>
         </span>
       </label>
       <label className="field">
-        <span className="field-label">{t('Secrets it gets')}</span>
+        <span className="field-label">{t('Keys it gets')}</span>
         <input
           className="input script-secrets"
           name="secrets"
@@ -278,16 +279,14 @@ export function ScriptCard({ board, client }: { board: BoardResponse; client: Bo
           {cardTitle()}
         </h3>
       </div>
-      <p className="gallery-card-desc" title={cardText()}>
-        {cardText()}
-      </p>
+      <p className="gallery-card-desc">{firstSentence(cardText())}</p>
       <div className="tile gallery-preview">
         <div className="preview script-example" aria-hidden="true">
           <pre>{t('Backup: done, 03:12\nDisk: 61 % used\nWebsite: up for 41 days')}</pre>
         </div>
       </div>
       <div className="gallery-actions">
-        <button type="button" className="button button-primary" aria-describedby={titleId} disabled={!reachable} title={reachable ? undefined : t('Your workspace is offline')} onClick={() => setOpen(true)}>
+        <button type="button" className="button" aria-describedby={titleId} disabled={!reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => setOpen(true)}>
           {t('Write a script')}
         </button>
         {added !== null && (

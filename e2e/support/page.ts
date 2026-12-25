@@ -25,7 +25,8 @@ export const sideways = (page: Page) =>
 
 /** Opens the chat with its button; the open panel. */
 export async function openChat(page: Page) {
-  await page.getByRole('button', { name: 'Chat' }).click();
+  // Open already, as after a reload: the address says so.
+  if (!new URL(page.url()).searchParams.has('chat')) await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel).toBeVisible();
   return panel;

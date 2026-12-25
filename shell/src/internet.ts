@@ -2,7 +2,7 @@
 // lets a run that was steered do, and what the page says of a level an agent cannot give. The
 // settings and the routines both show them.
 
-import { internetFit, isInternetLevel, type InternetLevel } from '@tilee/hub/shared';
+import { internetFit, isInternetLevel, type InternetLevel } from './shared/index.ts';
 import { language, t } from './i18n/index.ts';
 
 // The levels of internet in the page's words. The hub's INTERNET_LEVEL_TEXT and
@@ -92,10 +92,10 @@ export function cannotText(agentLabel: string, level: InternetLevel, levels: rea
   if (fit.kind === 'stricter') return STRICTER[`${level}>${fit.given}`]?.(agentLabel) ?? null;
   const choose =
     fit.can.length === 0
-      ? t('choose another agent.')
+      ? t('choose another AI.')
       : fit.can.length === 1
-        ? t('choose another agent, or the level {levels}.', { levels: quotedLevels(fit.can) })
-        : t('choose another agent, or one of the levels {levels}.', { levels: quotedLevels(fit.can) });
+        ? t('choose another AI, or the level {levels}.', { levels: quotedLevels(fit.can) })
+        : t('choose another AI, or one of the levels {levels}.', { levels: quotedLevels(fit.can) });
   return REFUSES[level](agentLabel, choose);
 }
 

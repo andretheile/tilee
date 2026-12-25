@@ -4,7 +4,7 @@
 // (a folder without a name of its own takes its cover tile's), its title alone. A board's own title, and
 // several names in one sentence, are here too.
 
-import { DEFAULT_BOARD_TITLE, folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type BoardResponse, type EndedShare, type SharedTitle, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { DEFAULT_BOARD_TITLE, folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type BoardResponse, type EndedShare, type SharedTitle, type WidgetManifest, type WidgetSetupStep } from './shared/index.ts';
 import { language, t } from './i18n/index.ts';
 
 /** A tile's title in the page's language: from its widget.json's `en`/`de` where it gives one. */
@@ -29,7 +29,7 @@ export function tileNameOutside(board: BoardResponse, widget: string, title: str
   const folder = folderOf(board.board.pinned, widget);
   if (!folder) return title;
   const name = folderName(folder, (each) => shownTitle(board.widgets[each]?.manifest));
-  return name === title ? title : t('{folder} · {tile}', { folder: name, tile: title });
+  return name === title ? title : t('{tile} ({folder})', { folder: name, tile: title });
 }
 
 /** The title of somebody else's tile that came without its manifest, in the page's language. */

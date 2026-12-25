@@ -1,17 +1,43 @@
 // What the gallery shows alike to a signed-in person (Gallery.tsx) and to a visitor (VisitorGallery.tsx):
-// the filter, a section of cards, a card's face with its live preview, and which previews are live. The
+// the filter and the search, a section of cards, a card's face with its live preview, and which previews are live. The
 // actions are each gallery's own, and nothing here leads to them.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { GalleryCardEntry, ThemeTokens } from '@tilee/hub/shared';
+import type { GalleryCardEntry, ThemeTokens } from '../shared/index.ts';
 import { chooseLive, gallerySource, playbookSentence, type GalleryFilter } from '../gallery.ts';
-import { t } from '../i18n/index.ts';
+import { replaceSearch, searchWith, useSearch } from '../hooks.ts';
+import { language, t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
+import { WithHint } from './Hint.tsx';
 import { KeyIcon, PlugIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
 
 /** How far beyond the visible part a card counts as near. */
 const NEAR_MARGIN = '400px 0px';
+/** The longest search, as the hub takes it. */
+export const SEARCH_MAX = 500;
+
+/** How long the person has stopped typing before the search is in the address. */
+const ADDRESS_DELAY_MS = 300;
+
+/**
+ * What a gallery shows: its filter, one of the kinds it offers, and its search. Both are in its address
+ * (`?show=starters&q=rain`), so that a reload, Back or a link shows the same cards. The address follows
+ * the typing after a moment: a browser takes only so many changes of it.
+ */
+export function useGalleryView(values: readonly GalleryFilter[]) {
+  const search = useSearch();
+  const asked = new URLSearchParams(search).get('show');
+  const filter = values.find((value) => value === asked) ?? 'all';
+  const setFilter = useCallback((next: GalleryFilter) => replaceSearch(searchWith('show', next === 'all' ? null : next)), []);
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q')?.slice(0, SEARCH_MAX) ?? '');
+  const q = query.trim();
+  useEffect(() => {
+    const timer = window.setTimeout(() => replaceSearch(searchWith('q', q || null)), ADDRESS_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+  return { filter, setFilter, query, setQuery, q };
+}
 
 /** The filter by kind; `values` are the kinds a page offers. */
 export function GalleryFilters({ filter, values, onFilter }: { filter: GalleryFilter; values: readonly GalleryFilter[]; onFilter: (filter: GalleryFilter) => void }) {
@@ -48,7 +74,8 @@ export function GalleryFilters({ filter, values, onFilter }: { filter: GalleryFi
 
 export function GallerySection({
   heading,
-  text,
+  hint,
+  alone = false,
   empty,
   count,
   id,
@@ -56,7 +83,9 @@ export function GallerySection({
   children,
 }: {
   heading: string;
-  text?: string;
+  hint?: string;
+  /** The filter shows this kind alone, and says it: the heading is for a screen reader. */
+  alone?: boolean;
   empty: string;
   count: number;
   id: string;
@@ -66,10 +95,11 @@ export function GallerySection({
   if (count === 0 && hideEmpty) return null;
   return (
     <section className="gallery-section" aria-labelledby={id}>
-      <h2 id={id} className="gallery-heading">
-        {heading}
-      </h2>
-      {text && <p className="gallery-heading-text">{text}</p>}
+      <WithHint about={heading} hint={hint}>
+        <h2 id={id} className={alone && !hint ? 'sr-only' : 'gallery-heading'}>
+          {heading}
+        </h2>
+      </WithHint>
       {count === 0 ? <p className="sub-empty">{empty}</p> : <div className="gallery-grid">{children}</div>}
     </section>
   );
@@ -146,10 +176,16 @@ export function useLivePreviews(order: readonly string[], margin = NEAR_MARGIN):
 
 // --- a card's face ---------------------------------------------------------------------------------
 
-/** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
-function byline(entry: GalleryCardEntry, appName: string): string {
+/** Who made it: a person here, or the gallery it comes from. One that comes with the product says nothing. */
+function byline(entry: GalleryCardEntry, appName: string): string | null {
   if (entry.gallery) return gallerySource(entry.gallery, appName);
-  return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
+  return entry.starter ? null : t('by {name}', { name: entry.by.name });
+}
+
+/** The first sentence of what a tile says of itself: what its card shows while it is not open. */
+export function firstSentence(text: string): string {
+  const [first] = new Intl.Segmenter(language(), { granularity: 'sentence' }).segment(text);
+  return first?.segment.trim() ?? text;
 }
 
 interface CardFaceProps {
@@ -167,22 +203,27 @@ interface CardFaceProps {
   needsWorkspace: boolean;
   /** The board lives on the hub: what the instructions for the assistant come to. */
   hubBoard: boolean;
-  /** The heading above the card says that it is a starter: the card does not say it again. */
-  starterSaid?: boolean;
+  /** Whether the tile stands open in the card. */
+  onOpen?: (open: boolean) => void;
 }
 
 /**
- * What a card shows of a tile, the same for a signed-in person and a visitor: its name with "Try it"
- * beside it and its description, its live preview with the made-up example, and its facts. The actions
- * are each card's own.
+ * What a card shows of a tile, the same for a signed-in person and a visitor: its name, one sentence, its
+ * live preview with the made-up example, who made it and what it needs. A press on the card opens the tile
+ * in it, to be tried, and with it the rest of what is said of it. The actions are each card's own.
  */
-export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard, starterSaid = false }: CardFaceProps) {
+export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard, onOpen }: CardFaceProps) {
   /** Where the preview puts "Try it": beside the name, and so before the frame in the page. */
   const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
   const preview = entry.preview;
-  const by = starterSaid && entry.starter ? null : byline(entry, appName);
-  const contacts = entry.hasScript && entry.contacts.length > 0;
-  const facts = by !== null || contacts || entry.project || entry.wantsSecrets.length > 0 || entry.playbook || needs;
+  const [open, setOpen] = useState(false);
+  const opened = (now: boolean) => {
+    setOpen(now);
+    onOpen?.(now);
+  };
+  const by = byline(entry, appName);
+  const contacts = open && entry.hasScript && entry.contacts.length > 0;
+  const facts = by !== null || contacts || (open && (entry.project || entry.playbook)) || entry.wantsSecrets.length > 0 || needs;
   return (
     <>
       <div className="gallery-card-head">
@@ -192,9 +233,7 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
         <div className="preview-try-slot" ref={setTrySlot} />
       </div>
       {entry.description && (
-        <p className="gallery-card-desc" title={entry.description}>
-          {entry.description}
-        </p>
+        <p className="gallery-card-desc">{open ? entry.description : firstSentence(entry.description)}</p>
       )}
       <div className="tile gallery-preview" ref={observe(entry.id)} data-entry={entry.id} data-live={live && example && preview ? '' : undefined}>
         {live && example && preview ? (
@@ -209,6 +248,7 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
             onStale={onStale}
             tryIn={trySlot}
             opens
+            onOpen={opened}
           />
         ) : (
           <div className="gallery-plain" aria-hidden="true">
@@ -225,7 +265,7 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
               <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
             </li>
           )}
-          {entry.project && (
+          {open && entry.project && (
             <li data-testid="gallery-project">
               <PlugIcon size={11} />{' '}
               {entry.gallery
@@ -238,8 +278,8 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
               <KeyIcon size={11} /> {t('Needs {name}', { name })}
             </li>
           ))}
-          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
-          {needs && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
+          {open && entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
+          {needs && <li data-testid="gallery-needs-workspace">{t('Needs your AI')}</li>}
         </ul>
       )}
     </>

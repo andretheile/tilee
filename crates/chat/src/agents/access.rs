@@ -60,7 +60,7 @@ impl Access {
     }
 
     /// As the runner acts on it: an end only while the time runs, so that none of an earlier sign-in is left there.
-    pub fn stand_there(&self, now: Time) -> Stand {
+    pub(crate) fn stand_there(&self, now: Time) -> Stand {
         Stand { signed_in_until: self.ends(), ..self.stand(now) }
     }
 
@@ -74,7 +74,7 @@ impl Access {
     }
 
     /// Why nothing of the agent may begin now.
-    pub fn holds_back(&self, now: Time) -> Option<NoAgent> {
+    pub(crate) fn holds_back(&self, now: Time) -> Option<NoAgent> {
         if self.is_time_up(now) {
             return Some(NoAgent::TimeUp(self.agent));
         }
@@ -112,12 +112,12 @@ impl Access {
     }
 
     /// Whether the time is over for which it was to stay signed in.
-    pub fn is_time_up(&self, now: Time) -> bool {
+    pub(crate) fn is_time_up(&self, now: Time) -> bool {
         self.signed_in_until.is_some_and(|until| until <= now)
     }
 
     /// The same where nobody is signed in to it.
-    pub fn of_nobody(self) -> Self {
+    pub(crate) fn of_nobody(self) -> Self {
         Self { signed_in_until: None, counting: false, ..self }
     }
 
@@ -126,7 +126,7 @@ impl Access {
         (self.paused, self.paused_until) = (true, until);
     }
 
-    pub fn resumes(&mut self) {
+    pub(crate) fn resumes(&mut self) {
         (self.paused, self.paused_until) = (false, None);
     }
 }

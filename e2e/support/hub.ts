@@ -1,6 +1,4 @@
-// Starts the built hub on free ports against a temporary copy of a workspace, once per worker. Which one that is,
-// the hub in TypeScript or the one in Rust that takes its place, says TILEE_TRIAL, as with the tests from outside
-// (e2e/api/support/trial.ts).
+// Starts the built hub on free ports against a temporary copy of a workspace, once per worker.
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SERVER, theTrial, type Round, type TrialSettings } from '../api/support/trial.ts';
+import { built, theTrial, type Round, type TrialSettings } from '../api/support/trial.ts';
 import { test as base } from './browser.ts';
 import { tempFolder, untilWorkerEnd } from './temp.ts';
 
@@ -52,7 +50,6 @@ interface AtWork {
   ended(): number | null;
   /** Ends it and keeps its data, as when a container is replaced. */
   kill(): Promise<void>;
-  killFront(): void;
   /** Makes one round of a hub of the trial now. */
   round(name: Round): Promise<void>;
 }
@@ -72,31 +69,23 @@ async function waitForHealth(url: string, hub: AtWork): Promise<void> {
   throw new Error(`hub did not start within 15 s:\n${hub.output()}`);
 }
 
-const release = (program: string) => path.join(ROOT, 'target', 'release', program);
-const [HUB, ADMIN, PARTS] =
-  SERVER === 'new'
-    ? [[release('tilee-hub')], [release('tilee-hub'), 'admin'], []]
-    : [[process.execPath, path.join(ROOT, 'hub', 'dist', 'main.js')], [process.execPath, path.join(ROOT, 'hub', 'dist', 'admin.js')], [release('tilee-front')]];
-/** Whose name a hub takes a file from with certificates of authorities it is to trust beside the public ones. */
-const AUTHORITIES = SERVER === 'new' ? 'EXTRA_CA_FILE' : 'NODE_EXTRA_CA_CERTS';
+const HUB = built('tilee-hub');
 
 function requireBuild(): void {
-  const missing = [...HUB, ...ADMIN.slice(0, 2), ...PARTS, path.join(ROOT, 'shell', 'dist', 'index.html')].filter((file) => path.isAbsolute(file) && !fs.existsSync(file));
-  if (missing.length > 0) throw new Error(`The end-to-end tests run against the production build. Run "pnpm build" first (pnpm e2e does); missing: ${missing.join(', ')}`);
+  const missing = [HUB, path.join(ROOT, 'shell', 'dist', 'index.html')].filter((file) => !fs.existsSync(file));
+  if (missing.length > 0) throw new Error(`The end-to-end tests run against what is built: \`pnpm e2e\` builds it first. Missing: ${missing.join(', ')}`);
 }
 
 /** The admin CLI against the data of the hub with these settings; what it wrote to stdout. */
 function runAdmin(env: NodeJS.ProcessEnv, args: string[]): string {
-  const [program, ...first] = ADMIN;
-  const result = spawnSync(program!, [...first, ...args], { env, encoding: 'utf8' });
+  const result = spawnSync(HUB, ['admin', ...args], { env, encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`admin ${args.join(' ')} failed (${result.status}):\n${result.stderr}`);
   return result.stdout.trim();
 }
 
 /** The hub as whoever installs Tilee has it: a process of its own. */
 function asProcess(env: NodeJS.ProcessEnv): AtWork {
-  const [program, ...args] = HUB;
-  const child = spawn(program!, args, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(HUB, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   child.stdout?.on('data', (chunk: Buffer) => (log += chunk.toString()));
   child.stderr?.on('data', (chunk: Buffer) => (log += chunk.toString()));
@@ -110,10 +99,6 @@ function asProcess(env: NodeJS.ProcessEnv): AtWork {
       const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
       await exited;
       clearTimeout(timer);
-    },
-    killFront() {
-      const ended = spawnSync('pkill', ['-KILL', '-P', String(child.pid), 'tilee-front'], { encoding: 'utf8' });
-      if (ended.status !== 0) throw new Error(`the hub has no web front to kill: ${ended.stderr}`);
     },
     round() {
       throw new Error('a hub that is a process of its own makes its rounds by itself');
@@ -134,9 +119,6 @@ async function inTrial(env: Record<string, string>, settings: TrialSettings): Pr
       ended = true;
       log += (await hub.told(0)).log.map((line) => `${line}\n`).join('');
       await hub.close();
-    },
-    killFront() {
-      throw new Error('a hub of the trial has no web front of its own');
     },
     round: (name) => hub.round(name),
   };
@@ -190,8 +172,7 @@ interface AdminRun {
 /** The admin CLI as a process of its own, with the hub's environment; spawnSync would hold this process meanwhile. */
 function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
   return new Promise((resolve, reject) => {
-    const [program, ...first] = ADMIN;
-    const child = spawn(program!, [...first, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(HUB, ['admin', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -226,7 +207,7 @@ export async function startServerHub(extraEnv: Record<string, string> = {}, opti
     fs.writeFileSync(file, JSON.stringify({ providers: options.oidc }), { mode: 0o600 });
     extraEnv = { ...extraEnv, OIDC_FILE: file };
   }
-  if (options.authority) extraEnv = { ...extraEnv, [AUTHORITIES]: options.authority };
+  if (options.authority) extraEnv = { ...extraEnv, EXTRA_CA_FILE: options.authority };
   // The tests make many accounts by invitation, each taking a place.
   const { hub, env, stop, atWork } = await spawnHub(temp, { MODE: 'server', DATA_DIR: dataDir, PAGES: 'on', TRUSTED_PROXIES: '127.0.0.1,::1', MAX_WORKSPACES: '1000', ...extraEnv }, { trial: options.trial });
   return { hub: { ...hub, admin: (...args) => runAdmin(env, args), adminLater: (...args) => adminLater(env, args) }, stop, round: atWork.round };
@@ -283,8 +264,6 @@ interface RestartableHub extends ServerHub {
   cutStreams(): number;
   /** Stops the hub process, keeping its data. */
   kill(): Promise<void>;
-  /** Kills the web front alone, as a crash does; the hub goes on. */
-  killFront(): void;
   /** Starts it again on the same ports and data; `env` changes some of its settings, as a change of .env does. */
   restart(env?: Record<string, string>): Promise<void>;
   stop(): Promise<void>;
@@ -356,7 +335,6 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
       return cut;
     },
     kill: () => running.atWork.kill(),
-    killFront: () => running.atWork.killFront(),
     restart: async (env = {}) => {
       Object.assign(extra, env);
       running = await spawnHub(temp, extra, { fixed: { ...ports, publicOrigin: url } });

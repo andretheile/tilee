@@ -214,7 +214,7 @@ impl Sleep {
     }
 
     /// Whether it is not awake, and there is a machine that can start it.
-    pub fn is_asleep(&self, account: &str) -> bool {
+    pub(crate) fn is_asleep(&self, account: &str) -> bool {
         self.0.known.states().get(account).is_some_and(|is| is.state != SleepState::Awake) && self.0.known.machines().contains_key(account)
     }
 
@@ -223,22 +223,22 @@ impl Sleep {
     }
 
     /// Whether it sleeps or is on its way there or back, on a machine that starts it.
-    pub fn can_wake(&self, account: &str) -> bool {
+    pub(crate) fn can_wake(&self, account: &str) -> bool {
         self.0.known.states().get(account).is_some_and(|is| is.state != SleepState::Awake) && self.0.known.machines().contains_key(account)
     }
 
     /// Whether this workspace sleeps at times, so that what it found out is worth keeping for when it does.
-    pub fn is_possible(&self, account: &str) -> bool {
+    pub(crate) fn is_possible(&self, account: &str) -> bool {
         !self.0.times.after.is_zero() && self.0.known.machines().contains_key(account)
     }
 
     /// The runner of the account's workspace connected.
-    pub fn runner_came(&self, everyone: &Everyone<'_>, account: &Arc<str>) -> Answer<()> {
+    pub(crate) fn runner_came(&self, everyone: &Everyone<'_>, account: &Arc<str>) -> Answer<()> {
         self.with(everyone, |now| now.runner_came(account))
     }
 
     /// Wakes it for its person, who does not wait for it.
-    pub fn try_again(&self, everyone: &Everyone<'_>, account: &Arc<str>) -> Answer<()> {
+    pub(crate) fn try_again(&self, everyone: &Everyone<'_>, account: &Arc<str>) -> Answer<()> {
         self.with(everyone, |now| now.wake(account, Why::Retry))
     }
 
@@ -257,7 +257,7 @@ impl Sleep {
 
     /// Puts the workspace to sleep for an operator, when it is needed for nothing. The error is why it does not sleep.
     /// `anyway`: also when its account does not let it.
-    pub async fn put_to_sleep(&self, account: &Arc<str>, anyway: bool) -> Result<(), String> {
+    pub(crate) async fn put_to_sleep(&self, account: &Arc<str>, anyway: bool) -> Result<(), String> {
         let needed = self.0.needs.ask(Some(account), self.0.kit.clock.now() + SOON).await;
         let (says, said) = oneshot::channel();
         let account = Arc::clone(account);
@@ -266,7 +266,7 @@ impl Sleep {
     }
 
     /// Wakes the workspace for an operator, and waits for it. The error is why it is not awake.
-    pub async fn wake_up(&self, account: &Arc<str>) -> Result<(), String> {
+    pub(crate) async fn wake_up(&self, account: &Arc<str>) -> Result<(), String> {
         let (says, said) = oneshot::channel();
         let of = Arc::clone(account);
         self.change(move |now| now.wake_up(&of, says)).await.map_err(|error| error.to_string())?;

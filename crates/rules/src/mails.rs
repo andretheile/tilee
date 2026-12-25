@@ -232,25 +232,22 @@ impl Mail<'_> {
             },
 
             Mail::WorkspaceReady { origin } => match language {
-                En => mail!("Your {app} board is ready", "Your workspace on {app} is ready now. Sign in at {origin} to connect your AI and start."),
-                De => mail!(
-                    "Dein Board bei {app} ist bereit",
-                    "Dein Arbeitsbereich bei {app} ist jetzt bereit. Melde dich unter {origin} an, um deine KI zu verbinden und loszulegen."
-                ),
+                En => mail!("Your {app} board is ready", "Your board on {app} is ready now. Sign in at {origin} to connect your AI and start."),
+                De => mail!("Dein Board bei {app} ist bereit", "Dein Board bei {app} ist jetzt bereit. Melde dich unter {origin} an, um deine KI zu verbinden und loszulegen."),
             },
 
             Mail::WorkspaceConnected { handle, time } => match language {
                 En => mail!(
-                    "A workspace was connected to your {app} board",
-                    "A workspace of your own was connected to your board @{handle} at {time} (UTC), with a token made in Settings, Workspace.",
-                    "Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it.",
-                    "If this was not you, change your password at once: that ends the token. Then look in Settings, Workspace.",
+                    "A computer was connected to your {app} board",
+                    "A computer of your own was connected to your board @{handle} at {time} (UTC), with a key made in Settings, Where your AI runs.",
+                    "Whoever runs that computer sees your chats with your AI, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it.",
+                    "If this was not you, change your password at once: that ends the key. Then look in Settings, Where your AI runs.",
                 ),
                 De => mail!(
-                    "Mit deinem Board bei {app} wurde ein Arbeitsbereich verbunden",
-                    "Mit deinem Board @{handle} wurde um {time} (UTC) ein eigener Arbeitsbereich verbunden, mit einem Token aus Einstellungen, Arbeitsbereich.",
-                    "Wer diesen Arbeitsbereich betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen, und kann dein Board ändern und was andere davon sehen.",
-                    "Warst du das nicht, ändere sofort dein Passwort: das beendet das Token. Sieh dann unter Einstellungen, Arbeitsbereich nach.",
+                    "Mit deinem Board bei {app} wurde ein Computer verbunden",
+                    "Mit deinem Board @{handle} wurde um {time} (UTC) ein eigener Computer verbunden, mit einem Schlüssel aus Einstellungen, Wo deine KI läuft.",
+                    "Wer diesen Computer betreibt, sieht deine Chats mit deiner KI, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen, und kann dein Board ändern und was andere davon sehen.",
+                    "Warst du das nicht, ändere sofort dein Passwort: Das beendet den Schlüssel. Sieh dann unter Einstellungen, Wo deine KI läuft, nach.",
                 ),
             },
 
@@ -376,12 +373,10 @@ impl Mail<'_> {
                 };
                 paragraphs.extend(match (workspace, language) {
                     (Workspace::None, _) => None,
-                    (Workspace::Ours { days }, En) => Some(format!("The files of your workspace are removed from the server within {days} days.")),
-                    (Workspace::Ours { days }, De) => Some(format!("Die Dateien deines Arbeitsbereichs werden innerhalb von {days} Tagen vom Server entfernt.")),
-                    (Workspace::Theirs, En) => Some("Your own workspace is disconnected. Its files are on your computer and stay there until you delete them.".to_owned()),
-                    (Workspace::Theirs, De) => {
-                        Some("Dein eigener Arbeitsbereich ist getrennt. Seine Dateien sind auf deinem Computer und bleiben dort, bis du sie löschst.".to_owned())
-                    }
+                    (Workspace::Ours { days }, En) => Some(format!("What your AI made and kept on the server is removed within {days} days.")),
+                    (Workspace::Ours { days }, De) => Some(format!("Was deine KI auf dem Server angelegt und aufbewahrt hat, wird innerhalb von {days} Tagen entfernt.")),
+                    (Workspace::Theirs, En) => Some("Your own computer is disconnected. The files there stay until you delete them.".to_owned()),
+                    (Workspace::Theirs, De) => Some("Dein eigener Computer ist getrennt. Die Dateien dort bleiben, bis du sie löschst.".to_owned()),
                 });
                 (subject, paragraphs)
             }

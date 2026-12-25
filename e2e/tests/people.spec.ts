@@ -11,7 +11,7 @@
 // before.
 
 import type { Locator, Page } from '@playwright/test';
-import { tileMenuEntry } from '../support/menu.ts';
+import { readHint, tileMenuEntry } from '../support/menu.ts';
 import { putToUse } from '../support/press.ts';
 import { apiCall, expect, pinned, test, type World } from '../support/server.ts';
 
@@ -142,7 +142,7 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
   await (await tileMenuEntry(alice.page.locator(pinned('plain')), 'Share')).click();
   await expect(alice.page.getByRole('dialog')).toBeVisible();
   await expect(alice.page.getByTestId('people-switch')).toHaveCount(0);
-  await alice.page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await alice.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await (await tileMenuEntry(alice.page.locator(pinned('chores')), 'Share')).click();
   const toggle = alice.page.getByRole('checkbox', { name: /Let this tile know the people it is shared with/ });
   await expect(toggle).not.toBeChecked();
@@ -153,7 +153,7 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
   await toggle.check();
   await expect(toggle).toBeChecked();
   await expect(alice.page.getByTestId('people-author')).toContainText('Your own builder wrote its page');
-  await alice.page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await alice.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
 
   // The owner is asked like the others, in the tile's place.
   await expect(alice.page.locator(pinned('chores')).getByTestId('people-step')).toBeVisible();
@@ -227,7 +227,7 @@ test('with the keyboard, "Use it without my name" leaves the person unnamed, and
   await carol.page.goto('/settings/your-name-in-tiles');
   const row = carol.page.locator('.people-row[data-widget="chores"]');
   await expect(row).toHaveAttribute('data-answer', 'no');
-  await expect(carol.page.getByText('stays there after a no')).toBeVisible();
+  expect(await readHint(carol.page, 'Your name in tiles')).toContain('stays there after a no');
   await row.getByRole('button', { name: 'Show my name' }).click();
   await expect(row).toHaveAttribute('data-answer', 'yes');
   await carol.page.goto('/shared');

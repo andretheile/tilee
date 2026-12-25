@@ -312,7 +312,7 @@ impl Kept {
     }
 
     /// Removes the bytes of the files whose time is over.
-    pub async fn clear_away(&self) -> Answer<()> {
+    pub(crate) async fn clear_away(&self) -> Answer<()> {
         let over = self.kit.look_at_all(|everyone| {
             let mut over =
                 everyone.db().prepare_cached("SELECT user_id, id FROM given_files WHERE kind = 'chat' AND expired = 0 AND expires_at IS NOT NULL AND expires_at <= ?")?;
@@ -333,7 +333,7 @@ impl Kept {
 
     /// Removes the files that no row knows, as the hub may have been stopped between the one and the other. For the start,
     /// before anything new comes.
-    pub async fn remove_unknown(&self) -> Answer<()> {
+    pub(crate) async fn remove_unknown(&self) -> Answer<()> {
         let users = self.kit.settings.data_dir.join("users");
         let found = aside(move || {
             let mut found = Vec::new();

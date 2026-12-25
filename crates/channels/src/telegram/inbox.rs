@@ -267,7 +267,7 @@ impl Telegram {
 }
 
 /// The command that a message begins with, in small letters: `/Start@tilee_bot now` is `start`.
-pub fn command_of(message: &str) -> Option<String> {
+pub(crate) fn command_of(message: &str) -> Option<String> {
     let word = message.strip_prefix('/')?.split(char::is_whitespace).next()?;
     let (command, bot) = word.split_once('@').map_or((word, None), |(command, bot)| (command, Some(bot)));
     let is_name = |name: &str| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');

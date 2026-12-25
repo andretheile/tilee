@@ -86,7 +86,7 @@ async fn each(keeper: &Arc<Keeper>, served: bool, does: Does) -> Answer<HashSet<
 
 /// Forgets the scripts that nobody's names reach an hour after they were kept or tried, and at once those that the names
 /// of an account reach which is `gone`.
-pub async fn drop_scripts(keeper: &Arc<Keeper>, began: Time, gone: HashSet<Arc<str>>) -> Answer<usize> {
+pub(crate) async fn drop_scripts(keeper: &Arc<Keeper>, began: Time, gone: HashSet<Arc<str>>) -> Answer<usize> {
     let (mut dropped, mut after, gone) = (0, Arc::<str>::from(""), Arc::new(gone));
     loop {
         let (of, from, gone) = (Arc::clone(keeper), Arc::clone(&after), Arc::clone(&gone));

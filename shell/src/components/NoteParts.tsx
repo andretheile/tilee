@@ -3,7 +3,7 @@
 // picture (Memory.tsx). Whose notes these are, what a note says of itself, and what was done to one last.
 
 import { useEffect } from 'react';
-import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '@tilee/hub/shared';
+import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
@@ -111,7 +111,7 @@ export function thingText(thing: Thing): string {
     const text = /^\d{4}-\d{2}-\d{2}$/.test(words) && !Number.isNaN(Date.parse(words)) ? dayText(words) : words.slice(0, 2 * THING_MOST).replace(HIDDEN, ' ').trim();
     return text ? [{ first, text }] : [];
   });
-  const line = [...said.sort((a, b) => a.first - b.first).map((one) => one.text).join(' · ')];
+  const line = [...said.sort((a, b) => a.first - b.first).map((one) => one.text).join(', ')];
   return line.length > THING_MOST ? `${line.slice(0, THING_MOST - 1).join('').trimEnd()}…` : line.join('');
 }
 

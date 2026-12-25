@@ -42,11 +42,11 @@ export function keyOf(entry) {
 
 /** The table as Markdown: the runs, then one row per run and scenario. */
 export function renderStressTable(results) {
-  const lines = ['| Run | Server | Machine | Accounts, runners, pages | Commit |', '| --- | --- | --- | --- | --- |'];
+  const lines = ['| Run | Machine | Accounts, runners, pages | Commit |', '| --- | --- | --- | --- |'];
   for (const r of results) {
     const m = r.machine;
     const machine = `${m.cpu}, ${m.cores} cores, ${Math.round(m.memoryBytes / 2 ** 30)} GB, ${m.os}, Node ${m.node}`;
-    lines.push(`| ${cell(r.label)} | ${r.server} | ${cell(machine)} | ${r.options.accounts}, ${r.options.runners}, ${r.options.pages} | ${(r.commit?.sha ?? '–').slice(0, 8)}${r.commit?.hubChanged ? ' (hub changed)' : ''} |`);
+    lines.push(`| ${cell(r.label)} | ${cell(machine)} | ${r.options.accounts}, ${r.options.runners}, ${r.options.pages} | ${(r.commit?.sha ?? '–').slice(0, 8)}${r.commit?.hubChanged ? ' (hub changed)' : ''} |`);
   }
   lines.push('', '| Run | Scenario | Outcome | Key numbers | Seconds |', '| --- | --- | --- | --- | --- |');
   for (const r of results) for (const entry of r.scenarios) lines.push(`| ${cell(r.label)} | ${entry.name} | ${cell(outcomeOf(entry))} | ${cell(keyOf(entry))} | ${entry.seconds ?? '–'} |`);

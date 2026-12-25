@@ -373,7 +373,7 @@ impl Chat {
     }
 
     async fn asks_for_switch(&self, account: &Arc<str>, tile: &str, on: bool, trigger: Trigger) -> Option<String> {
-        let Ok(asked) = self.workspaces.ask(account, trigger).await else {
+        let Ok(asked) = self.workspaces.ask(account, trigger.for_pages(json!({ "widget": tile }))).await else {
             self.switches.answered(account, tile);
             return None;
         };

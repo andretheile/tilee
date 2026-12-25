@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { starters } from '../../gallery/starters.mjs';
-import type { ThemeFile } from '../../hub/src/shared/types.ts';
+import type { ThemeFile } from '../../shell/src/shared/types.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { ROOT } from '../support/hub.ts';
 

@@ -9,8 +9,8 @@
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
+import { chooseChat } from '../support/chat.ts';
 import { expect, test } from '../support/server.ts';
-import { G } from '../support/german.ts';
 import { api } from '../support/page.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -84,7 +84,6 @@ test('next steps as buttons under the newest answer: a press sends that text, an
     await expect(answers.last()).toContainText('Shall I add a chart?');
     await expect(buttons).toHaveCount(2);
     await page.reload();
-    await page.getByRole('button', { name: 'Chat' }).click();
     await page.getByRole('tab', { name: tab }).click();
     await expect(chat.locator('.chat-msg[data-role="agent"]').last()).toContainText('Shall I add a chart?');
     await expect(buttons).toHaveText([YES, NO]);
@@ -143,7 +142,7 @@ test('a routine asks in its tile’s chat with buttons: a press answers it, the 
   const openIt = async () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Chat' }).click();
-    await chat.getByRole('button', { name: 'Weather' }).click();
+    await chooseChat(chat, 'Weather');
   };
   /** The chat as it is, on a desk in English and on a phone in German, light and dark. */
   const shots = async (name: string) => {
@@ -153,7 +152,7 @@ test('a routine asks in its tile’s chat with buttons: a press answers it, the 
       await page.setViewportSize({ width, height });
       await page.goto('/');
       await page.getByRole('button', { name: 'Chat' }).first().click();
-      await chat.getByRole('button', { name: 'Weather' }).click();
+      await chooseChat(chat, 'Weather');
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
         await shot(page, `${name}-${width}-${colorScheme}-${language}`);
@@ -165,9 +164,7 @@ test('a routine asks in its tile’s chat with buttons: a press answers it, the 
   };
 
   await openIt();
-  const empty = 'This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.';
-  await expect(chat.getByText(empty)).toBeVisible();
-  expect(G(empty)).toContain('die Routinen der Kachel antworten hier und lesen, was du zurückschreibst.');
+  await expect(chat.locator('.chat-empty-title')).toHaveText('Ask about Weather');
   await shots('empty');
 
   const run = () => api(page, origin, 'POST', `/api/routines/${made.body.id}/run`);

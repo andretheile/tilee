@@ -6,18 +6,9 @@ use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
 
 use super::contents::{Kind, row_bytes};
-use super::today::ArchivedEntries;
+use crate::account::{Account, Own};
 use crate::error::{Error, Result};
-use crate::question::Account;
 use crate::store::Person;
-
-/// An account's data as an archive holds it.
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Data {
-    widgets: Vec<Archived>,
-    now_zone: Option<ArchivedEntries>,
-}
 
 /// What a tile holds, as an archive has it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -40,24 +31,34 @@ impl Archived {
     }
 }
 
-#[derive(Serialize)]
-pub struct Imported {
-    /// The tiles whose own contents stayed.
-    kept: Vec<String>,
+impl Own<'_> {
+    /// Puts what an archive has of the tiles in the place of what all tiles hold, and answers those whose own contents
+    /// stayed: they were written since `keep_since`, as the workspace's own runner may write before this. What belongs to the
+    /// replaced contents goes with them, as an archive holds none of that.
+    pub fn import_contents(&self, all: &[Archived], keep_since: Option<Time>) -> Result<Vec<String>> {
+        let (db, since) = (self.db(), keep_since.unwrap_or(Time(i64::MAX)));
+        db.execute("DELETE FROM tiles WHERE updated_at < ?", [since])?;
+        db.execute_batch("DELETE FROM earlier; DELETE FROM proposed; DELETE FROM answers; DELETE FROM shown;")?;
+        let kept: Vec<String> = db.prepare("SELECT tile FROM tiles ORDER BY tile")?.query_map([], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut put =
+            db.prepare("INSERT OR IGNORE INTO tiles (tile, updated_at, size, gone_since, writer, by_id, other, change_since, json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?2, ?7)")?;
+        for tile in all {
+            put.execute(params![tile.widget, tile.updated_at, tile.bytes(), tile.gone_since, Kind::Unknown, tile.by_self.then_some(self.id), tile.json])?;
+        }
+        self.file.recount();
+        let total = self.file.used()?;
+        if total > self.options.data_limit {
+            return Err(Error::OverLimit { total, limit: self.options.data_limit });
+        }
+        self.file.unnamed.borrow_mut().clear();
+        Ok(kept)
+    }
 }
 
 impl Account<'_> {
-    pub fn has_data(&self) -> Result<bool> {
-        Ok(self.db().prepare_cached("SELECT 1 FROM tiles UNION ALL SELECT 1 FROM today WHERE kind = 'entries'")?.exists([])?)
-    }
-
     /// How many bytes all that the tiles hold takes, of the most that an account may keep.
-    pub fn contents_size(&self) -> Result<i64> {
+    pub fn size_of_contents(&self) -> Result<i64> {
         self.file.used()
-    }
-
-    pub fn export(&self) -> Result<Data> {
-        Ok(Data { widgets: self.export_contents()?, now_zone: self.export_entries()? })
     }
 
     /// What all tiles hold, for an archive.
@@ -69,42 +70,8 @@ impl Account<'_> {
         Ok(tiles.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Puts an archive's data in the place of the account's, all of it or, over the limit, nothing. What was
-    /// written since `keep_since` stays over the archive's.
-    pub fn import(&self, Data { widgets, now_zone }: &Data, keep_since: Option<Time>) -> Result<Imported> {
-        self.file.change(|| {
-            self.import_entries(now_zone.as_ref(), keep_since)?;
-            Ok(Imported { kept: self.import_contents(widgets, keep_since)? })
-        })
-    }
-
-    /// Puts what an archive has of the tiles in the place of what all tiles hold, and answers those whose own contents
-    /// stayed: they were written since `keep_since`, as the workspace's own runner may write before this. What belongs to the
-    /// replaced contents goes with them, as an archive holds none of that.
-    pub fn import_contents(&self, all: &[Archived], keep_since: Option<Time>) -> Result<Vec<String>> {
-        let kept = self.file.change(|| {
-            let (db, since) = (self.db(), keep_since.unwrap_or(Time(i64::MAX)));
-            db.execute("DELETE FROM tiles WHERE updated_at < ?", [since])?;
-            db.execute_batch("DELETE FROM earlier; DELETE FROM proposed; DELETE FROM answers; DELETE FROM shown;")?;
-            let kept: Vec<String> = db.prepare("SELECT tile FROM tiles ORDER BY tile")?.query_map([], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
-            let mut put = db
-                .prepare("INSERT OR IGNORE INTO tiles (tile, updated_at, size, gone_since, writer, by_id, other, change_since, json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?2, ?7)")?;
-            for tile in all {
-                put.execute(params![tile.widget, tile.updated_at, tile.bytes(), tile.gone_since, Kind::Unknown, tile.by_self.then_some(self.id), tile.json])?;
-            }
-            self.file.recount();
-            let total = self.file.used()?;
-            if total > self.options.data_limit {
-                return Err(Error::OverLimit { total, limit: self.options.data_limit });
-            }
-            Ok(kept)
-        })?;
-        self.file.unnamed.borrow_mut().clear();
-        Ok(kept)
-    }
-
     /// Deletes the earlier and the proposed contents that are older than they are kept, and answers how many.
-    pub fn drop_old(&self) -> Result<usize> {
+    pub(crate) fn drop_old(&self) -> Result<usize> {
         Ok(self.drop_old_earlier()? + self.drop_old_proposed()?)
     }
 

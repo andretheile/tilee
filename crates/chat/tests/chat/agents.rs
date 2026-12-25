@@ -135,7 +135,7 @@ async fn the_only_one_that_is_signed_in_answers() {
     for conversation in ["assistant", "builder", "assistant:todo"] {
         let state = hub.reads(conversation).await;
         let last = state["messages"].as_array().unwrap().last().unwrap();
-        assert_eq!((&last["notice"], &last["textSaid"]), (&json!("agent"), &json!({ "code": "chat.took_over", "values": { "agent": "Codex", "from": "Claude Code" } })));
+        assert_eq!((&last["notice"], &last["textSaid"]), (&json!("agent"), &json!({ "code": "chat.took_over", "values": { "agent": "ChatGPT", "from": "Claude" } })));
     }
     // Routines wait until a person chose it, which may be the same one.
     let starts = async || hub.starts(routine()).await.map(|run| run.status);
@@ -286,7 +286,7 @@ async fn somebody_new_is_greeted_with_what_they_could_ask_for() {
     hub.change(|chat, own| chat.welcomes(own, Agent::Claude)).await;
     let greeting = &hub.reads("builder").await["messages"][0];
     assert_eq!((&greeting["notice"], &greeting["textSaid"]["code"]), (&json!("welcome"), &json!("welcome.greeting")));
-    assert_eq!(greeting["text"], "Claude Code is connected and builds your board here. Tell it what you'd like to see, in your own words.");
+    assert_eq!(greeting["text"], "Claude is connected and builds your board here. Tell it what you'd like to see, in your own words.");
     assert_eq!(greeting["suggestions"], json!(["Show the weather where I live", "A list of things to do this week", "Make the colours warmer"]));
     assert_eq!(greeting["suggestionsSaid"], json!([{ "code": "welcome.weather" }, { "code": "welcome.todo" }, { "code": "welcome.colours" }]));
 }

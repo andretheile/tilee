@@ -467,7 +467,7 @@ test('a widget of a workspace without a database says so with a clear code, and 
   await expect(weekly(page).locator('#state')).toHaveText(/^Error no_database: this workspace has no database for widgets yet/);
   await openSetting(page, 'Database');
   const dialog = page.locator('dialog.settings-dialog');
-  await expect(dialog.locator('.database-reason')).toHaveText('Your workspace has no database yet: its runner needs an update.');
+  await expect(dialog.locator('.database-reason')).toHaveText('There is no database for tiles yet: this server needs an update first. Ask your administrator.');
 });
 
 test('the settings show the tables with their columns and sizes, and the allowance; over it, a calm warning', async ({ world }) => {
@@ -481,8 +481,8 @@ test('the settings show the tables with their columns and sizes, and the allowan
   await expect(dialog.getByRole('heading', { name: 'Database' })).toBeVisible();
   const tables = dialog.getByRole('list', { name: 'Tables' });
   await expect(tables.locator('.database-table-name')).toHaveText(['weekly', 'activities', 'wellness_daily']);
-  await expect(dialog.locator('[data-table="activities"] .database-table-size')).toHaveText(/^about 40 rows · /);
-  await expect(dialog.getByRole('list', { name: 'Columns of activities' }).locator('li')).toHaveText(['idint8', 'local_datedate', 'typetext', 'distance_mfloat8', 'avg_hrfloat4']);
+  await expect(dialog.locator('[data-table="activities"] .database-table-size')).toHaveText([/^about 40 rows$/, /./]);
+  await expect(dialog.getByLabel('Columns of activities')).toHaveText('id, local_date, type, distance_m, avg_hr');
   await expect(dialog.getByTestId('allowance')).toContainText('508 MB of 8 GB');
   // Nowhere to type SQL.
   await expect(dialog.locator('.settings-content').locator('textarea, input[type="text"]')).toHaveCount(0);
@@ -493,9 +493,9 @@ test('the settings show the tables with their columns and sizes, and the allowan
   // Over the allowance: the settings' list and the view say so, calmly.
   await runner.reportUsage({ files: Math.round(7.6 * 1024 ** 3), database: Math.round(0.7 * 1024 ** 3), limit: 8 * 1024 ** 3, over: true });
   await dialog.getByRole('button', { name: 'Refresh' }).click();
-  await expect(dialog.locator('.allowance-over')).toContainText('Your workspace is over its allowance');
+  await expect(dialog.locator('.allowance-over')).toContainText('Your space for files and the database is full');
   await inBoth(page, 'database-over', dialog.getByTestId('allowance'));
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   // The settings' list shows the usage, marked over; the notices say what it means.
   await openSettings(page);
@@ -509,7 +509,7 @@ test('a job on the tile: start, progress with the note, stop; how it ended is in
   await (await tileMenuEntry(tile, 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Weekly distance' });
   await expect(list.locator('.jobs-item-title')).toHaveText(['Import everything since 2020', 'Sync the last month']);
-  await expect(list.locator('[data-job="backfill"] .jobs-item-meta')).toHaveText('Not run yet · may run 6 h');
+  await expect(list.locator('[data-job="backfill"] .jobs-item-meta')).toHaveText('Not run yet');
   await inBoth(page, 'job-idle', page);
   await list.locator('[data-job="backfill"]').getByRole('button', { name: 'Start' }).click();
   const started = await runner.waitForTrigger('job-start');

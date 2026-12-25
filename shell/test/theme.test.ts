@@ -34,7 +34,7 @@ import {
   tokensForAnotherAccount,
   variantsOf,
   worstTileColour,
-} from '@tilee/hub/shared';
+} from '../src/shared/index.ts';
 
 /** Accents people pick, and the hard ones: pure yellow, pure blue, white, black, grey. */
 const NAMED = ['#ffff00', '#0000ff', '#ff0000', '#00ff00', '#00ffff', '#ff00ff', '#ffffff', '#000000', '#808080', '#4f7cff', '#c44628', '#ff8800', '#7f00ff', '#ffd400', '#00a86b'];

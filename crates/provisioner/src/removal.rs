@@ -132,7 +132,7 @@ impl Provisioner {
 
     /// Finds out what the removals took that a kill cut off, so that the hub hears how they ended. A container that is
     /// gone counts as taken by the removal: that somebody took it by hand meanwhile, nobody can know.
-    pub async fn look_after_what_was_cut_off(self: &Arc<Self>) -> Result<()> {
+    pub(crate) async fn look_after_what_was_cut_off(self: &Arc<Self>) -> Result<()> {
         let cut_off: Vec<_> = self.desk(|desk| desk.cut_off().map(|(job, removing)| (job.clone(), removing.clone())).collect());
         for (job, removing) in cut_off {
             let gone = self.machine.what_went(&removing).await?;
@@ -143,7 +143,7 @@ impl Provisioner {
 
     /// Ends the adoptions of containers that are gone or replaced: a workspace that is made later under the same handle
     /// is not adopted by them.
-    pub async fn look_after_adoptions(self: &Arc<Self>) -> Result<()> {
+    pub(crate) async fn look_after_adoptions(self: &Arc<Self>) -> Result<()> {
         let adopted: Vec<_> = self.desk(|desk| desk.state().adopted.clone());
         for adoption in adopted {
             let container = self.machine.container(&adoption.handle).await?;
@@ -174,7 +174,7 @@ impl Provisioner {
     }
 
     /// Deletes the volumes whose days are over.
-    pub async fn delete_volumes(self: &Arc<Self>) {
+    pub(crate) async fn delete_volumes(self: &Arc<Self>) {
         // They wait while removals are off, and go once they are on again.
         if !self.settings.removes {
             return;

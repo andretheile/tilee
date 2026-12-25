@@ -25,7 +25,7 @@ const GITHUB: &str = "/gh/";
 const CDNJS: &str = "/ajax/libs/";
 
 /// The longest path that is looked at.
-pub const PATH_MOST: usize = 512;
+pub(crate) const PATH_MOST: usize = 512;
 /// How many parts the path of a file has within its package.
 const PARTS: usize = 16;
 /// What jsDelivr gives as a module, after a package's version or a file's name.

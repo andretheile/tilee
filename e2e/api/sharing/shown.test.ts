@@ -58,7 +58,7 @@ describe('what others share', () => {
   it('comes without what only its owner does with it, which may name accounts and keys', async () => {
     const OWNERS = {
       refresh: { command: './refresh.mjs --api-key sk-SECRET', every: '15m', secrets: ['EXAMPLE_EMAIL'] },
-      connect: { command: './connect.py', title: 'Sign in to Example' },
+      connect: { command: './connect.py', title: 'Connect Example' },
       jobs: { import: { command: './import.mjs', title: 'Import your history' } },
       setup: [{ id: 'signin', title: 'Sign in to Example', does: 'connect' }, { id: 'history', title: 'Your history', does: 'job:import' }],
     };

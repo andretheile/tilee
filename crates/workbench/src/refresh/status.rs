@@ -130,12 +130,12 @@ impl From<Run> for Status {
 
 impl Status {
     /// Whether its person has to look at it: it failed, or a secret is missing.
-    pub fn is_trouble(&self) -> bool {
+    pub(crate) fn is_trouble(&self) -> bool {
         self.ok == Some(false) || !self.missing_secrets.is_empty()
     }
 
     /// Names this trouble. A script that fails run after run is one, until it worked once in between.
-    pub fn names_trouble(&self) -> String {
+    pub(crate) fn names_trouble(&self) -> String {
         if self.ok == Some(false) {
             return format!("since:{}", self.last_success.map(|at| at.to_string()).unwrap_or_default());
         }
@@ -146,7 +146,7 @@ impl Status {
 
     /// Between when a change of the tile was made that may have broken its script; `None` while it did not fail often
     /// enough in a row for the page to offer a repair.
-    pub fn broken_between(&self, every: &Every) -> Option<(Time, Time)> {
+    pub(crate) fn broken_between(&self, every: &Every) -> Option<(Time, Time)> {
         let Failing { times, since } = self.failing.as_ref()?;
         // Of one that runs seldom, a third failure would be a day or more away.
         let often = if every.ms() > SELDOM { 2 } else { 3 };
@@ -156,7 +156,7 @@ impl Status {
 
     /// Says to whoever builds the tile that its script failed, with the end of what it said. That often quotes the service
     /// it asked, so it is marked as text from outside, on one line and quoted so that nothing in it can end the quotation.
-    pub fn says_failure(&self, tile: &TileName, problems: &mut Problems) {
+    pub(crate) fn says_failure(&self, tile: &TileName, problems: &mut Problems) {
         if self.ok == Some(false) {
             let message = json::quoted(&text::quotable(&self.message));
             problems.warning(&format!("widgets/{tile}/widget.json"), say!("problem.refresh_failed", message = message), "");

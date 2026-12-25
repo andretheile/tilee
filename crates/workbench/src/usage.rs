@@ -111,7 +111,7 @@ struct Room {
 
 async fn room(State(kit): State<Arc<Kit>>, caller: Caller) -> Answer<Json<Room>> {
     let limit = kit.settings.data_limit;
-    Ok(Json(kit.look(&caller.account, move |own| Ok(Room { used: own.contents_size()?, limit, workspace: own.get("")? })).await?))
+    Ok(Json(kit.look(&caller.account, move |own| Ok(Room { used: own.size_of_contents()?, limit, workspace: own.get("")? })).await?))
 }
 
 async fn report(State(this): State<Arc<Usages>>, caller: Caller, sent: Sent) -> Answer<impl IntoResponse> {

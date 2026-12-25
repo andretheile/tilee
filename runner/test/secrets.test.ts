@@ -109,7 +109,7 @@ describe('the secrets store', () => {
     // Encrypted for another name, or a bad name: refused, nothing stored.
     const other = await store.setEncrypted('OTHER_KEY', await sealed('API_KEY', 'x-1234567890'));
     expect(other.ok).toBe(false);
-    expect(other.message).toContain('could not be decrypted');
+    expect(other.message).toContain('could not be read, because its encryption changed');
     expect((await store.setEncrypted('BOARD_TOKEN', await sealed('BOARD_TOKEN', 'x'))).message).toContain('may not start with BOARD_');
     expect(store.list().map((e) => e.name)).toEqual(['API_KEY']);
 
@@ -134,7 +134,7 @@ describe('the secrets store', () => {
     expect(log.has('secrets.mode-fixed')).toBe(true);
     expect(store.list()).toHaveLength(50);
     const full = await store.setEncrypted('KEY_50', await pageEncryptSecret(store.publicKey, 'KEY_50', 'v-1234567890'));
-    expect(full).toMatchObject({ ok: false, message: expect.stringContaining('at most 50 secrets') });
+    expect(full).toMatchObject({ ok: false, message: expect.stringContaining('at most 50 keys') });
     expect((await store.setEncrypted('KEY_1', await pageEncryptSecret(store.publicKey, 'KEY_1', 'new-1234567890'))).ok).toBe(true); // replacing one is fine
 
     fs.writeFileSync(file, '{ not json');
@@ -276,7 +276,7 @@ describe('secrets in the workspace', () => {
     // Sealed for another name: the runner refuses it.
     const wrong = await call(s.hub, s.cookie, 'PUT', '/api/secrets/OTHER_KEY', await pageEncryptSecret(s.user.secrets!.publicKey, 'WEATHER_KEY', 'other-1234567890'));
     const refused = await s.hub.waitFor(() => s.user.outcomes.find((o) => o.trigger.id === wrong.json.trigger), 5000, 'answer');
-    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining('could not be decrypted') });
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining('could not be read, because its encryption changed') });
 
     const del = await call(s.hub, s.cookie, 'DELETE', '/api/secrets/WEATHER_KEY');
     expect(del.status).toBe(202);

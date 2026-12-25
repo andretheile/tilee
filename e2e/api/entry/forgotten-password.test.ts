@@ -14,7 +14,7 @@ const status = async (browser: Browser) => (await browser.api('GET', '/api/me'))
 async function proven(world: MailWorld, address: string): Promise<Browser> {
   const browser = world.browser();
   expect((await browser.api('POST', '/api/codes', { purpose: 'reset', address })).status).toBe(202);
-  const typed = await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo(address)).at(-1)) });
+  const typed = await browser.api('POST', '/api/codes/current/verify', { code: await world.codeTo(address) });
   expect(typed.status).toBe(200);
   return browser;
 }

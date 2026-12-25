@@ -180,7 +180,7 @@ it('what begins to wait by time alone is seen as well: a sign-in of an agent tha
   await later(2 * MINUTE_MS);
   expect(phone.came).toEqual([]);
   await later(SOON_MS);
-  expect(await phone.says(1)).toEqual([['Ada’s board', 'Your sign-in to Claude Code ends soon']]);
+  expect(await phone.says(1)).toEqual([['Ada’s board', 'Your sign-in to Claude ends soon']]);
   expect(phone.shown[0]!.notification.navigate).toBe(`${world.origin}/settings/agent-sign-in`);
 });
 

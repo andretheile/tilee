@@ -133,7 +133,7 @@ describe('model and thinking level', () => {
     expect(outcome.ok).toBe(true);
     await until(() => n.log.events.some((e) => e.event === 'run.end' && e.fields.run === 'run_nolevel'), 10_000, 'the run');
     expect(argvOf(n, 'run_nolevel')[0]!).not.toContain('--reasoning-effort');
-    expect(n.log.events.filter((e) => e.event === 'run.effort-ignored').map((e) => e.fields)).toEqual([{ run: 'run_nolevel', agent: 'grok', effort: 'high', reason: 'Grok Build has no setting for a thinking level' }]);
+    expect(n.log.events.filter((e) => e.event === 'run.effort-ignored').map((e) => e.fields)).toEqual([{ run: 'run_nolevel', agent: 'grok', effort: 'high', reason: 'Grok has no setting for a thinking level' }]);
 
     const g = await setup('antigravity');
     await setModels(g, { builder: { model: 'gemini-fake', effort: 'low' } });

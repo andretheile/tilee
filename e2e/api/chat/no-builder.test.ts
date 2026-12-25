@@ -127,7 +127,7 @@ describe('a person without the builder', () => {
     expect(routineRun.prompt.startsWith(`${NO_BUILDER_LINE}\n\n`)).toBe(true);
     await end(routineRun.run);
     // With the builder again, the assistant is told nothing of it: before the message stands what the
-    // routine wrote (chat-context.ts) and nothing else, and before the next one nothing at all.
+    // routine wrote and nothing else, and before the next one nothing at all.
     await switchBuilder('alice', true);
     await send('And now?', 'assistant');
     const again = await nextRun(3);

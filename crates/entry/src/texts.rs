@@ -48,7 +48,7 @@ pub(crate) enum ToAccept {
 
 impl Texts {
     /// The hash of the terms, if this person has yet to accept them, and why.
-    pub fn to_accept(&self, person: &Choices) -> Option<(&str, ToAccept)> {
+    pub(crate) fn to_accept(&self, person: &Choices) -> Option<(&str, ToAccept)> {
         let terms = self.terms.as_deref()?;
         match &person.terms {
             Some(accepted) if accepted.hash == terms => None,

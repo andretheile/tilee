@@ -40,7 +40,7 @@ pub(crate) struct Me {
 
 impl Me {
     /// Whom the session acts for, and no more.
-    pub fn who_alone(self) -> Self {
+    pub(crate) fn who_alone(self) -> Self {
         Self { on_server: None, ..self }
     }
 }

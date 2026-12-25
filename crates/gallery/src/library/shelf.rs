@@ -212,7 +212,7 @@ impl Shelf {
     }
 
     /// The hash of the files that a take of this starter writes now.
-    pub fn starter_hash(&self, id: &Id) -> Option<&str> {
+    pub(crate) fn starter_hash(&self, id: &Id) -> Option<&str> {
         self.get(id).filter(|entry| entry.of == Of::Product).map(|_| self.state(id))
     }
 

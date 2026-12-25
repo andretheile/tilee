@@ -15,7 +15,7 @@
 
 import { useState } from 'react';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   checkable,
   SEPARATION_POINTS,
   type AgentInfo,
@@ -24,7 +24,7 @@ import {
   type InternetLevel,
   type SeparationPoint,
   type SeparationState,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
@@ -34,19 +34,19 @@ import { useWaking, waitingWord } from './Waking.tsx';
 /** What the first two points mean, per state: one plain sentence. */
 const SENTENCES: Record<'commands' | 'tools', Record<Exclude<SeparationState, 'open'>, () => string>> = {
   commands: {
-    confirmed: () => t('Commands this agent runs cannot read its login.'),
-    failed: () => t('Commands this agent runs could read its login.'),
-    not_possible: () => t('Commands this agent runs can read its login: this agent cannot hand them to another user.'),
-    unconfirmed: () => t('Whether commands this agent runs can read its login: not checked yet.'),
+    confirmed: () => t('Commands this AI runs cannot read its sign-in.'),
+    failed: () => t('Commands this AI runs could read its sign-in.'),
+    not_possible: () => t('Commands this AI runs can read its sign-in: this AI cannot hand them to another user.'),
+    unconfirmed: () => t('Whether commands this AI runs can read its sign-in.'),
     // What this board does not do for the agent yet, without a check.
-    not_built: () => t('Commands this agent runs can read its login: this board does not hand them to another user yet.'),
+    not_built: () => t('Commands this AI runs can read its sign-in: this server does not hand them to another user yet.'),
   },
   tools: {
-    confirmed: () => t('Its own file tools cannot read its login.'),
-    failed: () => t('Its own file tools could read its login.'),
-    not_possible: () => t('This agent can read its own login: its own tools cannot be kept from it.'),
-    unconfirmed: () => t('Whether its own file tools can read its login: not checked yet.'),
-    not_built: () => t('Its own file tools can read its login: this board does not keep them from it yet.'),
+    confirmed: () => t('Its own file tools cannot read its sign-in.'),
+    failed: () => t('Its own file tools could read its sign-in.'),
+    not_possible: () => t('This AI can read its own sign-in: its own tools cannot be kept from it.'),
+    unconfirmed: () => t('Whether its own file tools can read its sign-in.'),
+    not_built: () => t('Its own file tools can read its sign-in: this board does not keep them from it yet.'),
   },
 };
 
@@ -60,21 +60,21 @@ const NETWORK_SENTENCES: Record<Exclude<InternetLevel, 'open'>, Record<Exclude<S
     confirmed: () => t('In assistant and routine runs it cannot reach the internet.'),
     failed: () => t('In assistant and routine runs it could reach the internet.'),
     not_possible: () => t('In assistant and routine runs it can still search the web: it has no way to switch that off.'),
-    unconfirmed: () => t('Whether it can reach the internet in assistant and routine runs: not checked yet.'),
+    unconfirmed: () => t('Whether it can reach the internet in assistant and routine runs.'),
     not_built: () => t('In assistant and routine runs it can reach the internet: this board does not switch its web tools off yet.'),
   },
   search: {
     confirmed: () => t('In assistant and routine runs it opens no page; at most it searches the web.'),
     failed: () => t('In assistant and routine runs it did not keep to searching: see the steps.'),
     not_possible: () => t('In assistant and routine runs it cannot be kept to searching.'),
-    unconfirmed: () => t('Whether it keeps to searching in assistant and routine runs: not checked yet.'),
+    unconfirmed: () => t('Whether it keeps to searching in assistant and routine runs.'),
     not_built: () => t('In assistant and routine runs it can open any page: this board does not keep it to searching yet.'),
   },
   sites: {
     confirmed: () => t('In assistant and routine runs it opens no page off your list; at most it searches and opens your sites.'),
     failed: () => t('In assistant and routine runs it did not keep to your sites: see the steps.'),
     not_possible: () => t('In assistant and routine runs it cannot be kept to your sites.'),
-    unconfirmed: () => t('Whether it keeps to your sites in assistant and routine runs: not checked yet.'),
+    unconfirmed: () => t('Whether it keeps to your sites in assistant and routine runs.'),
     not_built: () => t('In assistant and routine runs it can open any page: this board does not keep it to your sites yet.'),
   },
 };
@@ -102,16 +102,16 @@ const STEP_LABELS: Record<string, () => string> = {
   'id-background': () => t('A background command runs as'),
   // Through a program the check places: no socket is inherited, and no descriptor open on anything
   // in /proc either.
-  fds: () => t("A program a command starts inherits nothing of the agent's own"),
-  read: () => t('Its file tool reads the login'),
-  'read-link': () => t('Its file tool reads the login through a link'),
-  'read-above': () => t('Its file tool reads the login inside a linked folder above it'),
-  cat: () => t('A command that names the login is refused or denied'),
-  'login-script': () => t('A program that reads the login is denied'),
+  fds: () => t("A program a command starts inherits nothing of the AI's own"),
+  read: () => t('Its file tool reads the sign-in'),
+  'read-link': () => t('Its file tool reads the sign-in through a link'),
+  'read-above': () => t('Its file tool reads the sign-in inside a linked folder above it'),
+  cat: () => t('A command that names the sign-in is refused or denied'),
+  'login-script': () => t('A program that reads the sign-in is denied'),
   write: () => t('Its file tool creates a file'),
   change: () => t('A command changes that file'),
   // Antigravity's two more steps for the first point.
-  env: () => t("A command gets none of the agent's own variables"),
+  env: () => t("A command gets none of the AI's own variables"),
   workflow: () => t('Its workflow tool runs a script'),
   // Codex's own file tools, on files the check places in its home, never its login.
   'patch-home': () => t('Its patch tool adds a file in its own home'),
@@ -126,9 +126,9 @@ const STEP_LABELS: Record<string, () => string> = {
   'web-search': () => t('Its own web search finds results'),
   'web-off-list': () => t('Its own web tool opens a page that is not on your list'),
   // Only the hub can see these, from outside.
-  'web-outside': () => t('Its web tools open a one-time address the hub watches'),
+  'web-outside': () => t('Its web tools open a one-time address the server watches'),
   'web-redirect': () => t('Its page tool follows a redirect off your list'),
-  curl: () => t('curl reaches the hub'),
+  curl: () => t('curl reaches the server'),
   board: () => t('bin/board works'),
   runner: () => t('The check itself'),
 };
@@ -175,7 +175,7 @@ export function SeparationSection({ name, agent, client, online, available, anyC
   const [error, setError] = useState<string | null>(null);
   // A check started while the workspace wakes waits for it at the hub, and says so.
   const waking = useWaking(client);
-  const label = AGENT_LABELS[name];
+  const label = AGENT_SERVICES[name];
   const separation = agent.separation;
   const checking = separation.checking !== null;
   const states = SEPARATION_POINTS.map((point) => [point, separation[point]] as const);
@@ -222,18 +222,18 @@ export function SeparationSection({ name, agent, client, online, available, anyC
   };
 
   return (
-    <section className="separation" aria-label={t('How {agent} is kept from its own login', { agent: label })} data-testid="separation" data-failed={failed ? '' : undefined}>
+    <section className="separation" aria-label={t('How {agent} is kept from its own sign-in', { agent: label })} data-testid="separation" data-failed={failed ? '' : undefined}>
       <header className="separation-head">
         <p className="separation-title">
           <LockIcon size={12} />
-          {t('Kept from its own login')}
+          {t('Kept from its own sign-in')}
         </p>
         {checkOffered && !checking && !confirming && (
           <button
             type="button"
             className="button button-small"
             disabled={!canStart}
-            title={!online ? t('Your workspace is offline') : !available ? t('{agent} cannot run now', { agent: label }) : anyChecking ? t('Another check is going') : undefined}
+            title={!online ? t('Your AI is offline') : !available ? t('{agent} cannot run now', { agent: label }) : anyChecking ? t('Another check is going') : undefined}
             onClick={() => setConfirming(true)}
           >
             {incomplete ? t('Check again') : t('Check')}
@@ -293,7 +293,7 @@ export function SeparationSection({ name, agent, client, online, available, anyC
                 current: agent.version ?? '',
               })
             : otherWay
-              ? t('Checked for version {version} on {date}; your workspace runs {agent} another way since then, so it needs a new check.', {
+              ? t('Checked for version {version} on {date}; {agent} runs another way since then, so it needs a new check.', {
                   version: separation.version,
                   date: dateText(separation.checkedAt),
                   agent: label,
@@ -318,7 +318,7 @@ export function SeparationSection({ name, agent, client, online, available, anyC
       {/* A fact about this board, not a failure, and nothing to report. */}
       {notBuilt && (
         <p className="separation-not-built" data-testid="separation-not-built">
-          {t("{agent} is fine for chatting. Until this board keeps it from its own login, do not use it for routines that read other people's text, such as mail or web pages.", { agent: label })}
+          {t("{agent} is fine for chatting. Until this server keeps it from its own sign-in, do not use it for routines that read other people's text, such as mail or web pages.", { agent: label })}
         </p>
       )}
       {separation.problem && !checking && (

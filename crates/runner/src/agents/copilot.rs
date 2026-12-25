@@ -165,7 +165,7 @@ const POLICY: &str = "Access denied by policy settings";
 
 fn wrong(kind: &str, message: &str) -> Wrong {
     let name = if kind.is_empty() { "unknown" } else { kind };
-    let mut message = if message.is_empty() { format!("GitHub Copilot CLI reported an error ({name})") } else { message.to_owned() };
+    let mut message = if message.is_empty() { format!("GitHub Copilot reported an error ({name})") } else { message.to_owned() };
     let mut is_policy = says(&message, "access denied by policy");
     if matches!(kind, "policy" | "authorization") && !is_policy {
         message = format!("{POLICY}: {message}");
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(word(&[error("quota", "No more"), done(0)]), Some(Err(Wrong { kind: Some(ErrorKind::RateLimit), message: "No more".into() })));
         let policy = Wrong { kind: Some(ErrorKind::Auth), message: "Access denied by policy settings: no".into() };
         assert_eq!([word(&[error("policy", "no")]), word(&[error("", "Access denied by policy settings: no")])], [Some(Err(policy.clone())), Some(Err(policy))]);
-        assert_eq!(word(&[error("", "")]), Some(Err(Wrong::new("GitHub Copilot CLI reported an error (unknown)"))));
+        assert_eq!(word(&[error("", "")]), Some(Err(Wrong::new("GitHub Copilot reported an error (unknown)"))));
     }
 
     #[test]

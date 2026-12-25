@@ -15,7 +15,8 @@ serde_json.workspace = true
 tilee-hub.workspace = true
 tilee-kit.workspace = true
 tilee-net.workspace = true
-tilee-storage.workspace = true
+tilee-rules.workspace = true
+tilee-storage = { workspace = true, features = ["heard"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt-multi-thread"] }
 
 [lints]

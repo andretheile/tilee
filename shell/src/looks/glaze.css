@@ -2,8 +2,8 @@
  * glaze, "Glazed tiles": a tiled wall. Square tiles edge to edge with a thin grout between them. The
  * accent is the glaze: the day is one large tile in it, folders are thinned with white, and the bar and
  * the free places carry a pattern made from the board's name. Yellow says "today" and nothing else.
- * The tones are made of the accent in effect (hub/src/shared/looks/tones.ts) and come as variables.
- * Inside the tiles: hub/src/shared/looks/glaze.ts.
+ * The tones are made of the accent in effect (shell/src/shared/looks/tones.ts) and come as variables.
+ * Inside the tiles: shell/src/shared/looks/glaze.ts.
  */
 :root[data-style='glaze'] {
   --tile-edge: 0px;

@@ -34,7 +34,7 @@ const LISTED: u32 = 200;
 /// A send that takes longer than this broke off, and another one may begin. It has to be longer than a send may take.
 pub const LEASE: Duration = Duration::from_mins(5);
 /// The gallery is asked at most this often how something stands.
-pub const ASKED_EVERY: Duration = Duration::from_mins(1);
+pub(crate) const ASKED_EVERY: Duration = Duration::from_mins(1);
 /// So many are asked about in one go.
 const ASKED_AT_ONCE: u32 = 10;
 
@@ -294,7 +294,7 @@ impl<'a> Stored<'a> {
     }
 
     /// An account's, the oldest first.
-    pub fn of_account(&self, account: &str) -> Result<Vec<Proposal>> {
+    pub(crate) fn of_account(&self, account: &str) -> Result<Vec<Proposal>> {
         self.all("WHERE user_id = ? ORDER BY made_at", [account])
     }
 
@@ -317,7 +317,7 @@ impl<'a> Stored<'a> {
     }
 
     /// What there is of each entry of an account, of these proposals of it.
-    pub fn by_entry(&self, all: Vec<Proposal>) -> Result<HashMap<String, Proposed>> {
+    pub(crate) fn by_entry(&self, all: Vec<Proposal>) -> Result<HashMap<String, Proposed>> {
         let mut entries = HashMap::<_, Vec<_>>::new();
         for proposal in all {
             if let Some(entry) = proposal.entry.clone() {
@@ -467,7 +467,7 @@ impl<'a> Stored<'a> {
     }
 
     /// The gallery did not merge it. How it stands is asked again at once.
-    pub fn not_merged(&self, id: &str, failure: &Failure) -> Answer<()> {
+    pub(crate) fn not_merged(&self, id: &str, failure: &Failure) -> Answer<()> {
         self.change("UPDATE gallery_proposals SET failure = ?, asked_at = NULL WHERE id = ? AND state = 'sent'", [&to_string(failure)?, id])?;
         Ok(())
     }
@@ -482,7 +482,7 @@ impl<'a> Stored<'a> {
     }
 
     /// The gallery did not say how it stands. What was known stays.
-    pub fn not_answered(&self, id: &str) -> Result<()> {
+    pub(crate) fn not_answered(&self, id: &str) -> Result<()> {
         self.change("UPDATE gallery_proposals SET check_failed_at = COALESCE(check_failed_at, ?) WHERE id = ? AND state = 'sent'", params![self.at(), id]).map(drop)
     }
 

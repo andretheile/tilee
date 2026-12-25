@@ -6,7 +6,8 @@
 // page's own requests for them are answered here.
 
 import type { Page } from '@playwright/test';
-import type { ChatMessage, ChatResponse, Conversation, TileChat } from '../../hub/src/shared/types.ts';
+import type { ChatMessage, ChatResponse, Conversation, TileChat } from '../../shell/src/shared/types.ts';
+import { chooseChat } from '../support/chat.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { expect, test, type World } from '../support/server.ts';
@@ -145,7 +146,7 @@ test('at 1440: a mark per question and none for an answer, the title on pointing
   await expect(tip).toContainText('Move the dentist to Friday afternoon, please');
   await marks.nth(4).hover();
   await expect(tip).toContainText('Morning summary');
-  await expect(tip).toContainText(/Routine · Today, /);
+  await expect(tip).toContainText(/Routine, Today, /);
   await page.mouse.move(10, 10);
   await expect(tip).toHaveCount(0);
 
@@ -186,13 +187,12 @@ test('at 1440: a mark per question and none for an answer, the title on pointing
   await expect(marks.nth(6)).toHaveAttribute('aria-current', 'true');
 
   // A tile chat has its own marks.
-  const chips = panel.getByRole('group', { name: 'Assistant chats' });
-  await chips.getByRole('button', { name: 'Weather' }).click();
+  await chooseChat(panel, 'Weather');
   await expect(rail.getByRole('button')).toHaveCount(4);
   await expect(rail.getByRole('button').first()).toHaveAttribute('aria-label', 'Jump to: Will it rain in Berlin on Saturday?');
 
   // No rail with fewer than three marks, though the log overflows; nor where it does not overflow.
-  await chips.getByRole('button', { name: 'Echo' }).click();
+  await chooseChat(panel, 'Echo');
   await expect(panel.locator('.chat-msg[data-role="user"]')).toHaveCount(2);
   expect(await log.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(rail).toHaveCount(0);
@@ -225,10 +225,10 @@ test('at 390 with a finger: the "Questions" button and its list, a tap jumps and
   await expect(entries.nth(6)).toHaveAttribute('aria-current', 'true');
   await expect(entries.nth(6)).toBeFocused();
   await expect(entries.nth(4)).toContainText('Morning summary');
-  await expect(entries.nth(4)).toContainText('Routine · ');
+  await expect(entries.nth(4)).toContainText('Routine');
   // Grouped by the breaks: the first day, the next day, the new conversation today.
   await expect(list.locator('.chat-topics-day')).toHaveCount(3);
-  await expect(list.locator('.chat-topics-day').nth(2)).toHaveText('Today · New conversation');
+  await expect(list.locator('.chat-topics-day').nth(2)).toHaveText('TodayNew conversation');
   for (const entry of await entries.all()) expect((await entry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // A tap jumps and closes.
@@ -268,7 +268,7 @@ test('in German: the marks, their titles and the buttons speak German', async ({
   await expect(marks.nth(0)).toHaveAttribute('aria-label', G('Jump to: {title}', { title: 'What is on my list today?' }));
   await expect(marks.nth(4)).toHaveAttribute('aria-label', G('Jump to the routine’s report: {title}', { title: 'Morning summary' }));
   await marks.nth(4).hover();
-  await expect(rail.getByRole('tooltip')).toContainText(`${G('Routine')} · ${G('Today')}, `);
+  await expect(rail.getByRole('tooltip')).toContainText(`${G('Routine')}, ${G('Today')}, `);
   await marks.nth(0).click();
   await expect(panel.getByRole('button', { name: G('Jump to the newest message') })).toBeVisible();
 });

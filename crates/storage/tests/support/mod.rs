@@ -1,41 +1,42 @@
-//! A store in a folder of its own, asked as the hub asks it.
+//! A store in a folder of its own, with a clock that stands.
 
 #![allow(dead_code, reason = "each test program uses its own part of it")]
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::sync::Arc;
 
-use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_storage::{Asked, Clock, DueRecord, Forgotten, Options, Person, Result, Store, Swept, Time};
+use tilee_storage::tiles::{Kind, NewContents, NewProposal, NoteCopy, Written};
+use tilee_storage::{Account, Clock, Forgotten, Options, Own, Person, Result, Store, Swept, Time};
 
-/// The time of every question that names no other.
+/// What the clock shows until a test moves it.
 pub const NOW: Time = Time(1_797_000_000_000);
 pub const DAY: i64 = 24 * 60 * 60 * 1000;
 
 pub struct Hub {
     pub store: Store,
+    pub clock: Clock,
     pub folder: Arc<TempDir>,
 }
 
 impl Hub {
     pub fn new() -> Self {
-        Self::with(json!({}))
+        Self::with(|_| {})
     }
 
-    /// `budgets` may also have an option of the store's.
-    pub fn with(budgets: Value) -> Self {
-        Self::of(Arc::new(tempfile::tempdir().unwrap()), budgets)
+    /// One that keeps more or less than others do.
+    pub fn with(limits: impl FnOnce(&mut Options)) -> Self {
+        Self::of(Arc::new(tempfile::tempdir().unwrap()), limits)
     }
 
     /// A second store of the same folder is as one of another process.
-    pub fn of(folder: Arc<TempDir>, mut budgets: Value) -> Self {
-        let messages = budgets.as_object_mut().unwrap().remove("messagesPerConversation").unwrap_or(json!(500));
-        let options = json!({ "dataLimit": 20_000_000, "earlierPerTile": 20, "earlierDays": 30, "proposedDays": 7, "messagesPerConversation": messages, "budgets": budgets });
-        let options: Options = serde_json::from_value(options).unwrap();
-        Self { store: Store::new(folder.path(), &options, Clock::new()), folder }
+    pub fn of(folder: Arc<TempDir>, limits: impl FnOnce(&mut Options)) -> Self {
+        let mut options = Options { proposed_days: 7, ..Options::with(20_000_000) };
+        limits(&mut options);
+        let clock = Clock::new();
+        clock.set(Some(NOW));
+        Self { store: Store::new(folder.path(), &options, clock.clone()), clock, folder }
     }
 
     pub fn file(&self, account: &str) -> PathBuf {
@@ -53,20 +54,22 @@ impl Hub {
         files.flatten().any(|file| fs::read(file.path()).unwrap().windows(text.len()).any(|bytes| bytes == text.as_bytes()))
     }
 
-    pub fn asked(&self, account: &str, question: Value, contents: Option<String>) -> Asked {
-        Asked { account: account.into(), stands: true, now: NOW, question: question.to_string(), contents }
+    pub fn looks<T: Send + 'static>(&self, account: &str, work: impl FnOnce(&Account<'_>) -> Result<T> + Send + 'static) -> T {
+        self.store.look(account, work).wait().unwrap()
     }
 
-    pub fn try_ask(&self, asked: Asked) -> Result<(Value, Option<String>)> {
-        wait(|done| self.store.ask(asked, done)).map(|answer| (serde_json::from_str(&answer.said).unwrap(), answer.contents))
-    }
-
-    pub fn ask(&self, account: &str, question: Value) -> Value {
-        self.try_ask(self.asked(account, question, None)).unwrap().0
+    pub fn changes<T: Send + 'static>(&self, account: &str, work: impl FnOnce(&Own<'_>) -> Result<T> + Send + 'static) -> T {
+        self.store.change(account, work).wait().unwrap()
     }
 
     pub fn contents(&self, account: &str, tile: &str) -> Option<String> {
-        self.try_ask(self.asked(account, tiles(json!({ "get": { "tile": tile } })), None)).unwrap().1
+        let tile = tile.to_owned();
+        self.looks(account, move |account| account.contents(&tile)).map(|contents| contents.json)
+    }
+
+    /// How many bytes the account's contents take.
+    pub fn used(&self, account: &str) -> i64 {
+        self.looks(account, |account| account.size_of_contents())
     }
 
     pub fn write(&self, account: &str, tile: &str, contents: impl ToString) {
@@ -74,52 +77,64 @@ impl Hub {
     }
 
     pub fn write_as(&self, account: &str, tile: &str, person: &str, contents: impl ToString) {
-        let written = self.try_ask(self.asked(account, write(tile, person), Some(contents.to_string()))).unwrap().0;
-        assert_eq!(written["ok"], json!(true));
+        let (new, json) = (by(tile, person), contents.to_string());
+        assert!(matches!(self.changes(account, move |own| own.write_contents(&new, &json)), Written::Done { .. }));
     }
 
     pub fn propose(&self, account: &str, tile: &str) {
-        let question = tiles(json!({ "propose": {
-            "tile": tile, "base": null, "before": null, "from": "list.pdf", "run": "r1", "routine": null, "conversation": "board", "dataVersion": null, "read": null,
-        } }));
-        self.try_ask(self.asked(account, question, Some("[]".into()))).unwrap();
+        let new = NewProposal {
+            tile: tile.into(),
+            base: None,
+            before: None,
+            from: "list.pdf".into(),
+            run: "r1".into(),
+            routine: None,
+            conversation: "board".into(),
+            data_version: None,
+            read: None,
+        };
+        self.changes(account, move |own| own.propose(&new, "[]"));
     }
 
     pub fn show(&self, account: &str, words: &str) {
-        self.ask(account, tiles(json!({ "setShown": { "copies": [{ "entry": "p1", "sha": "s1", "set": null, "page": "Page", "words": words }], "wanted": ["p1 s1"] } })));
+        let copy = NoteCopy { entry: "p1".into(), sha: "s1".into(), set: None, page: "Page".into(), words: words.into() };
+        self.changes(account, move |own| own.set_shown(&[copy], &["p1 s1".into()]));
     }
 
-    pub fn sweep(&self, now: Time) -> Result<Swept> {
-        wait(|done| self.store.sweep(now, done))
-    }
-
-    pub fn due(&self, kind: &str, until: Time) -> Vec<DueRecord> {
-        wait(|done| self.store.due(kind.into(), until, NOW, done)).unwrap()
+    /// The pass over all files, this long after now.
+    pub fn sweep(&self, later: i64) -> Result<Swept> {
+        self.clock.set(Some(at(later)));
+        let swept = self.store.sweep().wait();
+        self.clock.set(Some(NOW));
+        swept
     }
 
     pub fn forget(&self, person: &str, accounts: &[&str], everywhere: bool) -> Result<Forgotten> {
         let person = Person { id: person.into(), handle: person.into() };
-        wait(|done| self.store.forget_person(person, accounts.iter().map(ToString::to_string).collect(), everywhere, NOW, done))
+        self.store.forget_person(person, accounts.iter().map(ToString::to_string), everywhere).wait()
     }
 
     pub fn close(&self) {
-        wait(|done| self.store.close(done)).unwrap();
+        self.store.close().wait().unwrap();
     }
 }
 
-/// A question about the tiles.
-pub fn tiles(question: impl Into<Value>) -> Value {
-    json!({ "tiles": question.into() })
+/// A moment this many milliseconds after now.
+pub fn at(later: i64) -> Time {
+    Time(NOW.0 + later)
 }
 
-/// The question that writes a tile's contents as a change of its own.
-pub fn write(tile: &str, person: &str) -> Value {
-    tiles(json!({ "write": { "tile": tile, "kind": "person", "person": person, "by": person, "run": null, "dataVersion": null, "putBack": null, "alone": true } }))
-}
-
-/// Waits for what is given to `done`.
-pub fn wait<T: Send + 'static>(ask: impl FnOnce(Box<dyn FnOnce(Result<T>) + Send>)) -> Result<T> {
-    let (done, answer) = mpsc::channel();
-    ask(Box::new(move |given| done.send(given).unwrap()));
-    answer.recv_timeout(Duration::from_secs(30)).expect("an answer")
+/// Contents that a person writes as a change of its own.
+pub fn by(tile: &str, person: &str) -> NewContents {
+    NewContents {
+        tile: tile.into(),
+        kind: Kind::Person,
+        person: Some(person.into()),
+        by: Some(person.into()),
+        run: None,
+        data_version: None,
+        put_back: None,
+        alone: true,
+        base: None,
+    }
 }

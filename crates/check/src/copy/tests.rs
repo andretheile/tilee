@@ -78,7 +78,7 @@ fn a_tile_without_a_title_is_called_by_its_name() {
     assert_eq!((&*copy.title, &*copy.description, wrong(&copy)), ("counter", "", vec!["widget.json widget_json".to_owned()]));
 }
 
-/// The old hub reckoned these hashes. They are kept with what people offered.
+/// Version 0.5 reckoned these hashes. They are kept with what people offered.
 #[test]
 fn the_hash_is_of_all_that_is_shown() {
     let copy = with_manifest(json!({}));
@@ -140,7 +140,7 @@ fn what_the_workspace_left_out_is_told_and_nothing_else_is_taken_from_it() {
     let copy = Copy::read(files(&[(PAGE, None)]), &left, "counter", none);
     assert_eq!(wrong(&copy), ["index.html link", "connect.mjs secret_value", "pictures/ not_allowed", "refresh.mjs:3 secret_value"]);
     let problems = copy.problems(&[]);
-    assert_eq!(problems[1].message, "The value of your secret ? is in this file.");
+    assert_eq!(problems[1].message, "The value of your key ? is in this file.");
     assert_eq!(problems[2].message, "An offer holds files only, no folders.");
     assert_eq!(json!(problems[3].said), json!({ "code": "library.problem.secret_value", "values": { "secret": "WEATHER_API_KEY" } }));
 }

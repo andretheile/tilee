@@ -61,7 +61,7 @@ impl Off {
     }
 
     /// Whether the workspace of an account still has one that is switched off.
-    pub fn is_any_there(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
+    pub(crate) fn is_any_there(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
         Ok(everyone.db().prepare_cached("SELECT 1 FROM playbook_consents WHERE user_id = ? AND pending = 1")?.exists([account])?)
     }
 

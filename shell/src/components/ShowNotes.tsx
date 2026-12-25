@@ -1,5 +1,5 @@
 // Who else sees a page of the person's notes: said on the page itself, note by note, and changed there
-// (Knows.tsx has the page). The hub keeps who sees what and in which words (hub/src/entry-shares.ts);
+// (Knows.tsx has the page). The hub keeps who sees what and in which words (crates/sharing/src/notes);
 // this only says it, and asks for a change in the person's name.
 //
 // - Somebody sees single notes and never "the page": what comes to it later stays the person's own.
@@ -11,11 +11,12 @@
 // - Nothing here runs without a press, and an assistant can only suggest it in words.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '@tilee/hub/shared';
+import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
+import { Facts } from './Facts.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { dayText, Loading, pageKind, sourceText, type SetKey } from './NoteParts.tsx';
@@ -321,9 +322,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
                       </span>
                       <span className="member-names">
                         <span className="member-name">{one.name}</span>
-                        <span className="member-handle">
-                          @{one.handle} · {t('{n} of {all} notes', { n: facts.filter((fact) => seesFact(one, fact)).length, all: facts.length })}
-                        </span>
+                        <Facts className="member-handle" of={[`@${one.handle}`, t('{n} of {all} notes', { n: facts.filter((fact) => seesFact(one, fact)).length, all: facts.length })]} />
                       </span>
                       <button type="button" className="button button-small" aria-label={t('Choose what {name} sees', { name: one.name })} onClick={() => choose(one.handle)}>
                         {t('Choose…')}
@@ -397,7 +396,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
             <ul className="show-hints field-hint">
               <li>{t('The title and the first words of the page go along. Everything else on it stays yours, and so does what your assistant adds.')}</li>
               <li>{t('What you correct yourself is new for {name} at once. When your assistant changes something, you are asked first.', { name: person.name })}</li>
-              <li>{t('{name} is asked once and can say no. The server keeps these words while you show them, so that they can be read while your workspace sleeps.', { name: person.name })}</li>
+              <li>{t('{name} is asked once and can say no. The server keeps these words while you show them, so that they can be read while your AI sleeps.', { name: person.name })}</li>
               <li>{t('What {name} or an assistant of theirs writes down from it stays there when you stop.', { name: person.name })}</li>
             </ul>
           </>

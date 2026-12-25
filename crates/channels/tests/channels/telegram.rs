@@ -141,7 +141,7 @@ async fn a_code_from_settings_pairs_a_chat() {
     assert_eq!(shown["link"], format!("https://t.me/tilee_test_bot?start={}", code.replace('-', "")));
     assert_eq!(hub.telegram_of("anna").await["pairingUntil"], "2026-12-24T08:10:00.000Z");
     let stranger = "Tilee: this bot answers only people who paired it with their account, in Settings, Notifications.\n\
-                    Tilee: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Benachrichtigungen, mit ihrem Konto verbunden haben.";
+                    Tilee: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Mitteilungen, mit ihrem Konto verbunden haben.";
     assert_eq!(world.write(&hub, NOBODY, "Hello?").await, stranger);
     assert_eq!(world.write(&hub, NOBODY, "ABCD-EFGH-2345").await, stranger);
 
@@ -274,7 +274,7 @@ async fn what_a_person_writes_goes_to_their_assistant() {
 
     // Why it was not taken, in words.
     for (code, why) in [
-        ("not_signed_in", "Not passed on to your assistant: the agent has to be signed in again, on the board."),
+        ("not_signed_in", "Not passed on to your assistant: your AI has to be signed in again, on the board."),
         ("message_too_long", "Not passed on: a message may have at most 8000 characters."),
         ("something_new", "Not passed on to your assistant: it could not be passed on now. Try again later, or write on the board."),
     ] {
@@ -316,7 +316,7 @@ async fn a_message_waits_for_a_workspace_that_starts() {
     assert_eq!(world.write(&hub, BO, "Eleven").await, full);
     hub.kit.clock.move_by(2 * MINUTE);
     let said = world.says(&hub, BO, 12).await;
-    assert!(said[2..].iter().all(|said| said.starts_with("Not passed on to your assistant: your workspace is not running.")), "{said:?}");
+    assert!(said[2..].iter().all(|said| said.starts_with("Not passed on to your assistant: your AI is offline.")), "{said:?}");
 }
 
 #[tokio::test]

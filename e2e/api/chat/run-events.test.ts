@@ -2,8 +2,7 @@
 // smaller one on the main loop, with the same answers; batches of a run go on in the order they
 // came; the bus hands events to the open streams in slices, each stream's in their order. What a
 // page sees is what it sees of batches sent one after the other, also when two batches come close
-// together. (The main loop's pause while the largest batch is handed to twelve streams is measured
-// in main-loop.test.ts.)
+// together.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { REPORT } from '../support/board.ts';

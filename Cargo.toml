@@ -77,10 +77,10 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# A panic unwinds, as by default: it ends the task or the call it happened in, never the whole server.
+# What an image ships, and what the tests start. A panic unwinds, as by default: it ends the task or the call it
+# happened in, never the whole server. No `lto` and no single `codegen-units`: small servers build their own image,
+# and with those one process of the compiler takes 3.7 GB instead of 1, for a hub that answers no more a second.
 [profile.release]
-lto = true
-codegen-units = 1
 strip = true
 
 # Hashing a password is to take long, but in the tests it would take a second without this.

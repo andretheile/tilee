@@ -56,12 +56,7 @@ pub(crate) const VALUE: Limit = Limit { most: VALUE_MAX_BYTES + 16, too_large: (
 
 /// The name of a secret in a path.
 pub(crate) fn name(text: &str) -> Answer<SecretName> {
-    SecretName::try_from(text).map_err(|why| {
-        let why = why.to_string();
-        // As a part of a sentence, which the message of an error is.
-        let why = why.strip_prefix("A ").map_or_else(|| why.clone(), |rest| format!("a {rest}"));
-        Refusal::invalid("invalid_name", why.trim_end_matches('.').to_owned())
-    })
+    SecretName::try_from(text).map_err(|why| Refusal::invalid("invalid_name", why.to_string().trim_end_matches('.').to_owned()))
 }
 
 /// Whether one of this name would be one too many beside these.

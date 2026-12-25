@@ -138,9 +138,9 @@ mod tests {
     #[test]
     fn a_program_that_says_nothing_is_told_by_its_end() {
         let ended = |exit, errors: &str| ended(Agent::Codex, exit, errors, "").message;
-        assert_eq!(ended(0, " \n"), "Codex ended without a result");
-        assert_eq!(ended(3, "one\ntwo\nthree\nfour\n"), "Codex exited with code 3: two three four");
-        assert_eq!(ended(-9, ""), "Codex was stopped by SIGKILL");
+        assert_eq!(ended(0, " \n"), "ChatGPT ended without a result");
+        assert_eq!(ended(3, "one\ntwo\nthree\nfour\n"), "ChatGPT exited with code 3: two three four");
+        assert_eq!(ended(-9, ""), "ChatGPT was stopped by SIGKILL");
         let long = super::ended(Agent::Codex, 1, &"x".repeat(5000), "");
         assert!(long.message.chars().count() < MESSAGE && long.message_said.is_some());
     }

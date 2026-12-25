@@ -106,7 +106,7 @@
 //     `--disallowedTools mcp__<name>`, which depends on that same name). Not tried with a signed-in
 //     run with such a connector. What holds either way is the hub's rule: while runs of the account
 //     are going, a call through an app is held to the rights of each of those runs, and messaging
-//     the assistant is refused (hub/src/mcp-rights.ts, heldByRuns).
+//     the assistant is refused (crates/apps, heldByRuns).
 //   - Not confirmed by a signed-in run; that is what "Check" (check.ts) is for.
 //
 // Not tried for real here: the sign-in in a pseudo-terminal, and a run in this image.
@@ -115,7 +115,7 @@ import { detailOf, say } from '../said.ts';
 import { classifyText, failureFromExit, kindFromStatus, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str } from './common.ts';
 import type { Adapter, ErrorKind, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Claude Code';
+const LABEL = 'Claude';
 
 /**
  * The tools of an assistant or routine run that are removed, because they reach a host

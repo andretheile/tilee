@@ -280,14 +280,12 @@ impl Kit {
     /// Goes over the files of all accounts and deletes what was kept there for long enough, such as earlier contents of
     /// tiles. The answer is who has copies of notes there, for others to see.
     pub async fn sweep_files(&self) -> Answer<Vec<String>> {
-        let now = self.clock.now();
-        let swept = Pending::<_, Refusal>::of(|done| self.store.sweep(now, move |swept| done(swept.map_err(Refusal::from))));
-        Ok(swept.await?.showing)
+        Ok(self.store.sweep().await?.showing)
     }
 
     /// The runs of agents that wait or go now, of every account that has any.
     pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
-        self.store.underway_now()
+        self.store.underway()
     }
 
     /// Deletes what an account that is deleted has for itself, and takes its name out of what all others have. Files that
@@ -295,7 +293,7 @@ impl Kit {
     pub async fn forget(&self, account: &str, handle: &str) -> Answer<Forgotten> {
         self.store.delete(account).await?;
         let person = tilee_storage::Person { id: account.to_owned(), handle: handle.to_owned() };
-        Ok(Pending::of(|done| self.store.forget_person(person, Vec::new(), true, self.clock.now(), done)).await?)
+        Ok(self.store.forget_person(person, [], true).await?)
     }
 
     /// Writes what an account has anew, so that nothing is left in its file of what was deleted.
@@ -333,9 +331,7 @@ impl Kit {
     /// Ends all work and closes what is stored, after what was asked before.
     pub async fn close(&self) {
         self.work.end().await;
-        let (done, closed) = tokio::sync::oneshot::channel();
-        self.store.close(move |end| _ = done.send(end));
-        if let Ok(Err(error)) = closed.await {
+        if let Err(error) = self.store.close().await {
             self.log.warn("store-not-closed", &[("error", &error)]);
         }
         if let Some(Err(error)) = self.events().map(|events| events.keep(true)) {

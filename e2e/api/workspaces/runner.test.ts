@@ -88,7 +88,7 @@ describe('what it was asked', () => {
     await world.runner('alice');
     const id = await asks();
     const { data } = await page.waitFor(({ event }) => event === 'trigger');
-    expect(data).toMatchObject({ id, ok: false, message: expect.stringMatching(/did not answer/) });
+    expect(data).toMatchObject({ id, ok: false, message: expect.stringMatching(/no answer within/) });
     expect(await answers(id)).toBe('404 unknown_trigger');
   });
 

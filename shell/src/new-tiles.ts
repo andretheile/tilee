@@ -2,7 +2,7 @@
 // (the gallery, the builder, Shared with me, another device). The board marks them until the person has
 // seen them, and goes to the one the person has just added (show-new-tiles.ts).
 
-import { allPinnedWidgets, hasPinnedWidget, type BoardResponse } from '@tilee/hub/shared';
+import { allPinnedWidgets, hasPinnedWidget, type BoardResponse } from './shared/index.ts';
 
 /**
  * The widgets that are new on `board`: the `known` ones still on it, and those `before` did not have. A

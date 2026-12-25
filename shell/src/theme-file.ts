@@ -1,6 +1,6 @@
 // A theme as the page writes it (theme.json), for the Look settings and the question at the start.
 
-import { DEFAULT_THEME, lookOf, STYLE_LOOKS, type ThemeBackground, type ThemeChat, type ThemeFile, type ThemeStyle, type ThemeToday, type ThemeVariant } from '@tilee/hub/shared';
+import { DEFAULT_THEME, lookOf, STYLE_LOOKS, type ThemeBackground, type ThemeChat, type ThemeFile, type ThemeStyle, type ThemeToday, type ThemeVariant } from './shared/index.ts';
 
 /**
  * A theme as it is written: the style always, also the default's (a chosen style

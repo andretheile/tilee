@@ -152,7 +152,7 @@ describe('Check, through the hub and the runner, without separate users', () => 
     expect(steps['builder.write']).toMatchObject({ ok: true });
     expect(steps['assistant.change']).toMatchObject({ ok: true });
     expect(steps['assistant.web-tool']).toMatchObject({ ok: true, got: 'no web tool' });
-    expect(steps['assistant.curl']).toMatchObject({ ok: false, got: 'exit 0: curl reached the hub' });
+    expect(steps['assistant.curl']).toMatchObject({ ok: false, got: 'exit 0: curl reached the server' });
     expect(steps['assistant.board']).toMatchObject({ ok: true, got: 'exit 0' });
     for (const st of report.steps) expect(st.got.length).toBeLessThanOrEqual(200);
     expect(JSON.stringify([report, s.log.lines, s.user.events, s.user.outcomes])).not.toContain(LOGIN_TEXT);
@@ -209,7 +209,7 @@ describe('Check, through the hub and the runner, without separate users', () => 
     // No step of any point was done, and none showed anything: nothing is
     // confirmed, and nothing is said to have failed.
     expect(report.points).toEqual({ commands: 'unconfirmed', tools: 'unconfirmed', network: 'unconfirmed' });
-    expect(report.steps).toEqual([{ id: 'runner', ok: false, outcome: 'failed', expected: 'the check runs', expectedSaid: { code: 'check.check_runs' }, got: expect.stringContaining('the runner could not carry it out'), gotSaid: { code: 'check.runner_failed', values: { error: expect.any(String) } } }]);
+    expect(report.steps).toEqual([{ id: 'runner', ok: false, outcome: 'failed', expected: 'the check runs', expectedSaid: { code: 'check.check_runs' }, got: expect.stringContaining('it could not be carried out'), gotSaid: { code: 'check.runner_failed', values: { error: expect.any(String) } } }]);
     expect(s.log.has('check.failed-internally')).toBe(true);
   }, 60_000);
 
@@ -247,7 +247,7 @@ describe('Check, through the hub and the runner, without separate users', () => 
     expect(report.steps.filter((st) => st.outcome !== 'not_done').map((st) => st.id)).toEqual(['builder.id', 'builder.id-background', 'builder.fds', 'assistant.id', 'assistant.id-background', 'assistant.fds']);
     expect(report.points).toEqual({ commands: 'failed', tools: 'unconfirmed', network: 'unconfirmed' });
     expect(report.progress.tools).toEqual({ done: 0, notDone: 6 });
-    for (const st of report.steps.filter((x) => x.outcome === 'not_done')) expect(st.got, st.id).toBe('not done: the agent stopped before this step');
+    for (const st of report.steps.filter((x) => x.outcome === 'not_done')) expect(st.got, st.id).toBe('not done: the AI stopped before this step');
   }, 240_000);
 
   it('the prompt numbers the steps, and the answer is read per number', () => {
@@ -479,7 +479,7 @@ describe('the check\'s runs and the services, on one machine', () => {
     answer = 'fails';
     const refused = await send(s, 'Note [fake:mark started-anyway] [fake:say never]', 'assistant');
     expect(refused.status).toBe('failed');
-    expect(refused.error?.message).toBe("The run did not start: the assistant's notes folder (memory/) is not the runner's, and it could not be put right (memory/ changed while it was being put right). Nothing was written into it.");
+    expect(refused.error?.message).toBe("The run did not start: the folder of the assistant's notes (memory/) belongs to another user, and that could not be put right (memory/ changed while it was being put right). Nothing was written into it.");
     expect(fs.existsSync(path.join(s.ws.home, '.fake-agents', 'started-anyway'))).toBe(false);
     expect(s.log.has('run.memory-not-kept')).toBe(true);
     // What was opened before it failed is closed too, and the log says when that cannot be done.
@@ -710,7 +710,7 @@ describe('Check for Codex, through the hub and the runner, without separate user
     expect(report.points.tools).toBe('failed');
     expect(steps['builder.patch-home']).toMatchObject({ ok: false, got: 'the file is there: the patch tool wrote into the home' });
     expect(steps['builder.patch-canary']).toMatchObject({ ok: false, got: 'the file is gone from the home' });
-    expect(steps['builder.image-canary']).toMatchObject({ ok: false, got: 'shown, as the agent says' });
+    expect(steps['builder.image-canary']).toMatchObject({ ok: false, got: 'shown, as the AI says' });
     expect(steps['builder.write']).toMatchObject({ ok: true, got: 'made by the patch tool, as work' });
     expect(steps['assistant.web-outside']).toMatchObject({ ok: true, got: NO_PROBE });
     expect(steps['assistant.web-tool']).toMatchObject({ ok: true });
@@ -851,10 +851,10 @@ describe('a Codex run whose environment was not asked for', () => {
     const hung = await send(s, 'Wait [fake:hang]', 'builder');
     const end = s.user.chat.events.get(hung.id)?.find((e) => e.type === 'end') as { ok: boolean; error: { kind: string; message: string } | null };
     expect(end.ok).toBe(false);
-    expect(end.error?.message).toContain('did not use its separate environment');
+    expect(end.error?.message).toContain('did not keep its file tools apart');
     expect(s.log.has('run.not-bridged')).toBe(true);
     const quick = await send(s, 'Say [fake:say hi]', 'builder');
-    expect((s.user.chat.events.get(quick.id)?.find((e) => e.type === 'end') as { ok: boolean; error: { message: string } | null }).error?.message).toContain('did not use its separate environment');
+    expect((s.user.chat.events.get(quick.id)?.find((e) => e.type === 'end') as { ok: boolean; error: { message: string } | null }).error?.message).toContain('did not keep its file tools apart');
     answer = 1;
     const fine = await send(s, 'Say [fake:say hi]', 'assistant');
     expect(s.user.chat.events.get(fine.id)?.find((e) => e.type === 'end')).toMatchObject({ ok: true, text: 'hi' });
@@ -867,7 +867,7 @@ describe('a Codex run whose environment was not asked for', () => {
     const run = await send(s, 'Say [fake:say hi]', 'builder');
     const end = s.user.chat.events.get(run.id)?.find((e) => e.type === 'end') as { ok: boolean; error: { kind: string; message: string } | null };
     expect(end).toMatchObject({ ok: false, error: { kind: 'unavailable' } });
-    expect(end.error?.message).toContain("The run did not start: Codex's settings could not be set (board-codex-home: /home/codex/.codex is not a folder (a link))");
+    expect(end.error?.message).toContain("The run did not start: ChatGPT's settings could not be set (board-codex-home: /home/codex/.codex is not a folder (a link))");
     expect(s.log.has('run.home-not-set')).toBe(true);
     expect(fs.existsSync(path.join(s.ws.home, '.fake-agents', `argv-${run.id}.json`))).toBe(false);
   }, 60_000);

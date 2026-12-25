@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../src/theme-file.ts';
-import { DEFAULT_THEME, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type ThemeFile } from '@tilee/hub/shared';
+import { DEFAULT_THEME, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type ThemeFile } from '../src/shared/index.ts';
 
 const day: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };
 const earlier = THEME_STYLES.filter((style) => STYLE_LOOKS[style].variantOf);

@@ -45,7 +45,7 @@ impl Says {
             (De, Self::Paired) => format!(
                 "Dieser Chat ist jetzt mit @{handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von @{handle}, als wäre es auf diesem Board getippt, \
                  und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es \
-                 später mit /unpair oder unter Einstellungen, Benachrichtigungen."
+                 später mit /unpair oder unter Einstellungen, Mitteilungen."
             ),
             (En, Self::Start) => {
                 format!("This chat is paired with @{handle} on {app}. Write to your assistant here. If this is not your account, send /unpair.")
@@ -59,7 +59,7 @@ impl Says {
             ),
             (De, Self::Occupied) => format!(
                 "Dieser Chat ist mit @{handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser \
-                 Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von @{handle}, unter Einstellungen, Benachrichtigungen."
+                 Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von @{handle}, unter Einstellungen, Mitteilungen."
             ),
             (En, Self::Unpaired) => {
                 format!("This chat is no longer paired with @{handle} on {app}: nothing more goes from here to that board, and nothing comes back here.")
@@ -97,13 +97,10 @@ impl Says {
 
 fn reason(code: &str, language: Language) -> String {
     let (en, de) = match code {
-        "workspace_offline" => (
-            "your workspace is not running. Start it on the board, then send it again.",
-            "dein Arbeitsbereich läuft nicht. Starte ihn auf dem Board und schick die Nachricht dann noch einmal.",
-        ),
-        "no_active_agent" => ("no agent is chosen for the chat yet. Choose one on the board.", "für den Chat ist noch kein Agent gewählt. Wähle einen auf dem Board."),
-        "not_signed_in" => ("the agent has to be signed in again, on the board.", "der Agent muss auf dem Board neu angemeldet werden."),
-        "agent_unavailable" => ("the agent is paused, or its time is up; the board says more.", "der Agent ist pausiert, oder seine Zeit ist um; mehr steht auf dem Board."),
+        "workspace_offline" => ("your AI is offline. Send it again once it is back.", "deine KI ist offline. Schick die Nachricht noch einmal, sobald sie wieder da ist."),
+        "no_active_agent" => ("no AI is chosen for the chat yet. Choose one on the board.", "für den Chat ist noch keine KI gewählt. Wähle eine auf dem Board."),
+        "not_signed_in" => ("your AI has to be signed in again, on the board.", "deine KI muss auf dem Board neu angemeldet werden."),
+        "agent_unavailable" => ("your AI is paused, or its time is up; the board says more.", "deine KI ist pausiert, oder ihre Zeit ist um; mehr steht auf dem Board."),
         "queue_full" => (
             "several messages are waiting already. Send this one when your assistant has caught up.",
             "es warten schon mehrere Nachrichten. Schick diese, wenn dein Assistent aufgeholt hat.",
@@ -112,8 +109,8 @@ fn reason(code: &str, language: Language) -> String {
             ("a command takes no files. Send the file in a message of its own.", "ein Befehl nimmt keine Dateien. Schick die Datei in einer eigenen Nachricht.")
         }
         "no_files" => (
-            "files cannot reach your workspace now; the board says why when you attach one there.",
-            "Dateien können deinen Arbeitsbereich gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.",
+            "files cannot reach your AI now; the board says why when you attach one there.",
+            "Dateien können deine KI gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.",
         ),
         "too_large" => {
             let most = super::FILE_MOST / (1024 * 1024);
@@ -122,7 +119,7 @@ fn reason(code: &str, language: Language) -> String {
                 De => format!("die Datei ist größer als {most} MB."),
             };
         }
-        "uploads_full" => ("too many files wait for your workspace already.", "es warten schon zu viele Dateien auf deinen Arbeitsbereich."),
+        "uploads_full" => ("too many files wait for your AI already.", "es warten schon zu viele Dateien auf deine KI."),
         "file_failed" => ("the file could not be fetched from Telegram. Send it again.", "die Datei konnte nicht von Telegram geholt werden. Schick sie noch einmal."),
         _ => (
             "it could not be passed on now. Try again later, or write on the board.",
@@ -133,10 +130,10 @@ fn reason(code: &str, language: Language) -> String {
 }
 
 /// What a chat that the hub does not know is told, whatever it sent. Nobody knows its language.
-pub fn to_stranger(app: &str) -> String {
+pub(crate) fn to_stranger(app: &str) -> String {
     format!(
         "{app}: this bot answers only people who paired it with their account, in Settings, Notifications.\n\
-         {app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Benachrichtigungen, mit ihrem Konto verbunden haben."
+         {app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Mitteilungen, mit ihrem Konto verbunden haben."
     )
 }
 

@@ -52,7 +52,7 @@ describe('PUT /api/layout and PUT /api/theme', () => {
       expect(res.body.error.message).toMatch(pattern);
     };
     await refused([{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }, { widget: 'notes', x: 2, y: 1, w: 4, h: 2 }], /overlaps/);
-    await refused([{ widget: 'ghost', x: 0, y: 0, w: 4, h: 3 }], /unknown widget "ghost"/);
+    await refused([{ widget: 'ghost', x: 0, y: 0, w: 4, h: 3 }], /unknown tile "ghost"/);
     await refused([{ widget: 'todo', x: 10, y: 0, w: 4, h: 3 }], /x \+ w must be at most 12/);
     await refused([{ widget: 'todo', x: 0, y: 0, w: 4, h: 0 }], /h must be at least 1/);
     await refused([{ widget: 'todo', x: 0, y: 0, w: 4, h: 3, css: 'x' }], /css is not a known field/);

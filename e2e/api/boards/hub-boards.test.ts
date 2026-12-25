@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatJson } from '../../../rules/board-rules.ts';
 import { handover, hubPerson, olderEntry, ownWorkspace, pair, placeOf, putView, storedFile, take, tryTake, unpair, wasTaken, workspaceOf } from '../support/hub-board.ts';
-import { codeIn, createMailWorld, PASSWORD, type MailWorld } from '../support/mail-world.ts';
+import { createMailWorld, PASSWORD, type MailWorld } from '../support/mail-world.ts';
 import { idFor } from '../support/numbers.ts';
 import { heldBody } from '../support/wire.ts';
 import { createWorld, type World } from '../support/world.ts';
@@ -398,7 +398,7 @@ describe('starters, late edits, a first board that fails, and scripts', () => {
     fs.writeFileSync(inTheWay, 'in the way');
     const carol = mailWorld.browser();
     expect((await carol.api('POST', '/api/codes', { purpose: 'signup', address: 'carol@example.org', language: 'en' })).status).toBe(202);
-    const code = codeIn((await mailWorld.mailsTo('carol@example.org')).at(-1));
+    const code = await mailWorld.codeTo('carol@example.org');
     expect((await carol.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
     const created = await carol.api('POST', '/api/signup', { handle: 'carol', name: 'Carol', password: PASSWORD, language: 'en' });
     expect(created.status, created.text).toBe(201);

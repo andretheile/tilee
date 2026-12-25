@@ -8,7 +8,7 @@
 // the gallery's App, the person's own card says where its proposal for everyone stands.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
+import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { canShareWithEveryone, changeRequest, entriesFor, ideasFor, needsWorkspace, proposalStateText, type GalleryFilter } from '../gallery.ts';
@@ -20,11 +20,11 @@ import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
-import { CardFace, GalleryFilters, GallerySection, useLivePreviews } from './GalleryCards.tsx';
+import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
 import { hasAssistantHere } from './Knows.tsx';
 import { MemoryCard, memoryFits } from './MemoryCard.tsx';
 import { ScriptCard, scriptFits } from './Script.tsx';
-import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
+import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
@@ -43,6 +43,8 @@ interface Props {
 
 /** How long the search waits after the last key before it asks the hub. */
 const SEARCH_DELAY_MS = 350;
+/** The filter's kinds, in their order. */
+const KINDS: readonly GalleryFilter[] = ['all', 'starters', 'people', 'galleries', 'ideas'];
 
 type Listing = { entries: LibraryEntry[] } | null;
 
@@ -54,8 +56,10 @@ export function GalleryView({ board, tokens, state, client }: Props) {
     document.title = [title, board.appName].join(' · ');
   }, [title, board.appName]);
 
-  const [filter, setFilter] = useState<GalleryFilter>('all');
-  const [query, setQuery] = useState('');
+  // Without the builder (switched off by an administrator): no ideas, which are requests to it, and no "Start from this".
+  const noBuilder = state.noBuilder;
+  const kinds = noBuilder ? KINDS.filter((value) => value !== 'ideas') : KINDS;
+  const { filter, setFilter, query, setQuery, q } = useGalleryView(kinds);
   const [all, setAll] = useState<Listing>(null);
   const [allError, setAllError] = useState<string | null>(null);
   const [found, setFound] = useState<{ q: string; entries: LibraryEntry[] } | null>(null);
@@ -99,7 +103,6 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   }, [client, lang]);
 
   // The search, once the person stops typing for a moment.
-  const q = query.trim();
   useEffect(() => {
     if (!q) {
       setFound(null);
@@ -141,11 +144,6 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const order = useMemo(() => (q ? entries : [...people, ...starters, ...shared]).map((e) => e.id), [q, entries, people, starters, shared]);
   const live = useLivePreviews(order);
 
-  // Without the builder (switched off by an administrator): no ideas, which are requests to it, and no "Start from this".
-  const noBuilder = state.noBuilder;
-  useEffect(() => {
-    if (noBuilder && filter === 'ideas') setFilter('all');
-  }, [noBuilder, filter]);
   // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
   const sharing = useSharing(board, state, client, tokens);
   const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
@@ -179,11 +177,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
       <main className="sub-main">
         <div className="sub-intro">
           <h1 className="sub-title">{t('Gallery')}</h1>
-          <p className="sub-lead">
-            {noBuilder
-              ? t('What a board can hold: tiles people here offered, starters to take as they are, and tiles people gave to everyone. Each tile shows made-up data, never anybody’s own.')
-              : t('What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.')}
-          </p>
+          <p className="sub-lead">{t('All tiles here show example data.')}</p>
           {state.actor === null && (
             // The first step of First steps, on the board: two questions and tiles suggested from them. The gallery stays the full list.
             <p className="sub-lead">
@@ -201,7 +195,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
           )}
         </div>
         <div className="gallery-tools">
-          <GalleryFilters filter={filter} values={(['all', 'starters', 'people', 'galleries', 'ideas'] as const).filter((value) => !noBuilder || value !== 'ideas')} onFilter={setFilter} />
+          <GalleryFilters filter={filter} values={kinds} onFilter={setFilter} />
           <label className="gallery-search">
             <span className="sr-only">{t('Search the gallery')}</span>
             <SearchIcon size={14} />
@@ -209,7 +203,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
               className="input"
               type="search"
               value={query}
-              maxLength={500}
+              maxLength={SEARCH_MAX}
               placeholder={t('Search the gallery')}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -241,7 +235,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         {source && !q && (filter === 'all' || filter === 'people') && (
           <GallerySection
             heading={t('From people here')}
-            text={t('Tiles the people of this server offered to each other.')}
+            alone={filter === 'people'}
             empty={t('Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.')}
             count={people.length}
             id="gallery-people"
@@ -256,21 +250,22 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         {source && !q && (filter === 'all' || filter === 'starters') && (
           <GallerySection
             heading={t('Starters')}
-            text={t('They come with {app} and work without an account, a key or a secret.', { app: board.appName })}
+            alone={filter === 'starters'}
             empty={t('No starters are shown on this server.')}
             count={starters.length + own.length}
             id="gallery-starters"
           >
             {own}
             {starters.map((entry) => (
-              <EntryCard key={entry.id} entry={entry} {...cardProps} starterSaid />
+              <EntryCard key={entry.id} entry={entry} {...cardProps} />
             ))}
           </GallerySection>
         )}
         {source && !q && (filter === 'all' || filter === 'galleries') && (
           <GallerySection
             heading={t('From galleries')}
-            text={t('Tiles that people gave to everyone, from the galleries this server follows. Each card says which gallery it comes from; its page was written by someone outside this server.')}
+            alone={filter === 'galleries'}
+            hint={t('Tiles that people gave to everyone, from the galleries this server follows. Someone outside this server wrote them.')}
             empty={t('No tile of a gallery is shown on this server.')}
             count={shared.length}
             id="gallery-shared"
@@ -285,7 +280,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         {ideas && ideaFilter && (
           <GallerySection
             heading={t('Ideas')}
-            text={t('Things the builder can make for you, often with your own accounts or data. Ask, and it builds one of your own.')}
+            alone={filter === 'ideas'}
             empty={q ? t('No idea fits “{q}”.', { q }) : t('No ideas here yet.')}
             count={shownIdeas.length}
             id="gallery-ideas"
@@ -351,17 +346,17 @@ interface CardProps {
   admin: boolean;
   /** The board lives on the hub, without a workspace: a tile with a script or a project cannot be taken yet. */
   hubBoard: boolean;
-  /** It stands under the heading "Starters". */
-  starterSaid?: boolean;
 }
 
-function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard, starterSaid }: CardProps) {
+function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard }: CardProps) {
   // Said before the press, so that a take can no longer fail after it for want of a workspace.
   const needs = needsWorkspace(entry, hubBoard);
   const isLive = live.has(entry.id);
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+  /** The tile stands open in its card, to be tried. */
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
   const take = useTake({
@@ -442,7 +437,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
         appName={appName}
         needsWorkspace={needs}
         hubBoard={hubBoard}
-        starterSaid={starterSaid}
+        onOpen={setOpen}
       />
       {chosen === entry.id && (
         <p className="gallery-chosen" role="status">
@@ -494,7 +489,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
         ) : needs ? (
           <button
             type="button"
-            className="button button-primary"
+            className="button"
             aria-describedby={titleId}
             onClick={() => {
               // The settings have every way to one; a server that offers none has no such entry, and the card says so.
@@ -503,12 +498,12 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
               navigate('/');
             }}
           >
-            {t('Get a workspace first')}
+            {t('Connect your AI first')}
           </button>
         ) : (
           <>
-            <TakeButton action="add" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} primary />
-            {!noBuilder && <TakeButton action="start" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />}
+            <TakeButton action="add" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />
+            {open && !noBuilder && <TakeButton action="start" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />}
           </>
         )}
       </div>
@@ -528,7 +523,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
       )}
       {take.installing ? (
         <p className="field-hint" role="status" data-testid="take-installing">
-          {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+          {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
         </p>
       ) : (
         (state.phase === 'loading' || state.phase === 'taking') && (
@@ -626,7 +621,6 @@ function TakeButton({
   waiting,
   wakes,
   onStart,
-  primary = false,
 }: {
   action: TakeAction;
   /** The card's title: a list of buttons that say the same tells them apart by it. */
@@ -637,7 +631,6 @@ function TakeButton({
   /** This card's take waits for the workspace's wake. */
   wakes: boolean;
   onStart: (action: TakeAction) => void;
-  primary?: boolean;
 }) {
   const taking = state.phase === 'loading' || state.phase === 'taking';
   const busy = taking || waiting;
@@ -645,7 +638,7 @@ function TakeButton({
   return (
     <button
       type="button"
-      className={primary ? 'button button-primary' : 'button'}
+      className="button"
       disabled={busy}
       aria-describedby={describedBy}
       onClick={() => onStart(action)}
@@ -662,9 +655,6 @@ function IdeaCard({ idea, client }: { idea: GalleryIdea; client: BoardClient }) 
   const titleId = useId();
   return (
     <article className="gallery-card gallery-idea" aria-labelledby={titleId} data-idea={idea.id}>
-      <span className="gallery-idea-mark" aria-hidden="true">
-        <SparkIcon size={14} />
-      </span>
       <h3 id={titleId} className="gallery-card-title">
         {idea.title}
       </h3>

@@ -103,7 +103,7 @@ mod tests {
         serde_json::from_value(json!({ "name": "sleep_data", "package": "garth", "lock": lock, "hosts": hosts, "purpose": "Reads your sleep – \"well\"" })).unwrap()
     }
 
-    /// The digests are those of the hub in TypeScript, which pages have open while the server changes to this one.
+    /// The digests are those of version 0.5: a page that was open before an update still agrees to what it shows.
     #[test]
     fn a_page_shows_it_with_what_a_yes_to_it_names() {
         let shown = serde_json::to_value(project().shown()).unwrap();

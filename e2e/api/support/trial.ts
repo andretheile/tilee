@@ -1,8 +1,5 @@
-// The trial: a hub made for the tests, and the only thing they use of a server beside its own ports. There
-// is one program for each server, and both answer the same requests on a socket of theirs:
-//
-//   hub/trial/main.ts        the hub in TypeScript (`TILEE_TRIAL` is unset, or `old`)
-//   target/release/tilee-trial   the hub in Rust (`TILEE_TRIAL=new`)
+// The trial: a hub made for the tests, and the only thing they use of a server beside its own ports. It is a
+// program (crates/trial) that answers requests on a socket of its own.
 //
 // It is the hub itself, with four things that a real one does not have: a clock that is set, rounds that
 // are made when they are asked for, shorter waits and smaller limits, and addresses in the network that
@@ -17,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
-/** Which server the tests run against. */
-export const SERVER: 'old' | 'new' = process.env.TILEE_TRIAL === 'new' ? 'new' : 'old';
+/** A program as `pnpm native` builds it for the tests. */
+export const built = (program: string) => path.join(ROOT, 'target', 'release', program);
 
 /** Work that a hub does again and again by itself. In a trial each is done when it is asked for (`round`), or by itself as often as `every` says. */
 export type Round =
@@ -222,8 +219,8 @@ export class TrialHub {
     return this.#ask('told', { mark });
   }
 
-  /** Makes one round now, and answers when it is over. */
-  async round(name: Round): Promise<void> {
+  /** Makes one round now, or one of everything there is, and answers when it is over. */
+  async round(name?: Round): Promise<void> {
     await this.#ask('round', { name });
   }
 
@@ -245,6 +242,11 @@ export class TrialHub {
   /** Moves the account's workspace, as the ways of the page do it in the end. */
   async workspace(handle: string, to: WorkspaceMode): Promise<void> {
     await this.#ask('workspace', { handle, to });
+  }
+
+  /** Every statement that was asked of `hub.sqlite` since the last time, by any hub of this trial, with the steps in which SQLite answers it. */
+  plans(): Promise<Record<string, string[]>> {
+    return this.#ask('plans', {});
   }
 
   /** Stops the hub as SIGTERM does. */
@@ -269,16 +271,16 @@ export class Trial {
   static async start(): Promise<Trial> {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tilee-trial-'));
     const socket = path.join(folder, 'trial.sock');
-    const [program, ...args] = SERVER === 'new' ? [path.join(ROOT, 'target', 'release', 'tilee-trial')] : [process.execPath, path.join(ROOT, 'hub', 'trial', 'main.ts')];
+    const program = built('tilee-trial');
     // It ends when its standard input does, so that none is left over from a test that broke off.
-    const child = spawn(program!, [...args, socket], { stdio: ['pipe', 'pipe', 'inherit'], env: { PATH: process.env.PATH, TZ: process.env.TZ } });
+    const child = spawn(program, [socket], { stdio: ['pipe', 'pipe', 'inherit'], env: { PATH: process.env.PATH, TZ: process.env.TZ } });
     process.once('exit', () => {
       child.kill('SIGKILL');
       fs.rmSync(folder, { recursive: true, force: true });
     });
     await new Promise<void>((resolve, reject) => {
       child.once('error', reject);
-      child.once('exit', (code) => reject(new Error(`the trial ended with ${code} before it listened: ${[program, ...args].join(' ')}`)));
+      child.once('exit', (code) => reject(new Error(`the trial ended with ${code} before it listened: ${program}`)));
       // Its first bytes say that it listens.
       child.stdout.once('data', () => resolve());
     });

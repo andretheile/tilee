@@ -169,7 +169,7 @@ async fn a_board_without_what_was_handed_over_is_refused_three_times() {
     }
     // The person is told once.
     let news = hub.news();
-    assert!(news.len() == 1 && news[0].contains("its upload did not hold widgets/notes/index.html, widgets/notes/widget.json as"), "{news:?}");
+    assert!(news.len() == 1 && news[0].contains("it did not keep widgets/notes/index.html, widgets/notes/widget.json as"), "{news:?}");
     assert_eq!(sends(&hub, PUBLISHED, &files, &handed["id"], json!([])).await.0, 200);
     let left = hub.asks("cara", "GET", "/api/me/workspace/left", "").await.1;
     assert_eq!((&left["by"], paths(&left["files"])), (&json!("tries"), vec!["widgets/notes/index.html", "widgets/notes/widget.json"]));

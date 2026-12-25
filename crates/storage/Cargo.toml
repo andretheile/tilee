@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Keeps what is asked of `hub.sqlite`, for the tests from outside.
+heard = ["rusqlite/trace"]
+
 [dependencies]
 aws-lc-rs.workspace = true
 indexmap.workspace = true

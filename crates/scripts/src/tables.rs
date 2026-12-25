@@ -83,7 +83,7 @@ impl<'a> Tables<'a> {
 
     /// Remembers what an account was shown, and of all of it the newest `most`. When it was shown is right to the hour,
     /// so that a tile which many look at is not written down each time.
-    pub fn name_shown(&self, account: &str, scripts: &[Arc<str>], most: u32) -> Result<()> {
+    pub(crate) fn name_shown(&self, account: &str, scripts: &[Arc<str>], most: u32) -> Result<()> {
         let mut named = 0;
         for script in scripts {
             named += self.change(

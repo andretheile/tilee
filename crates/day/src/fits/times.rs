@@ -71,7 +71,7 @@ impl Times {
     }
 
     /// Whether it is to be looked now who has rules at all.
-    pub fn finds_people(&mut self, now: Time) -> bool {
+    pub(crate) fn finds_people(&mut self, now: Time) -> bool {
         // The clock may have been set back.
         let is_time = self.found.is_none_or(|found| now < found || now >= found + PEOPLE);
         if is_time {
@@ -93,7 +93,7 @@ impl Times {
     }
 
     /// Something else changed for an account: its board, what is shared with it or by it, or its time zone.
-    pub fn account_changed(&mut self, account: &Arc<str>, now: Time) {
+    pub(crate) fn account_changed(&mut self, account: &Arc<str>, now: Time) {
         for person in self.readers.of_any(account).chain([account]) {
             changes(&mut self.people, person, &What::All, now, (self.gather, self.most));
         }

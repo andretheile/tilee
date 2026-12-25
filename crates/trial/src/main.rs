@@ -2,12 +2,12 @@
 //!
 //! It is the hub itself (`crates/hub`), many of them in one program, with what a real one has not: a clock that is set, rounds
 //! that are made when they are asked for, shorter waits and smaller limits, and addresses in the network that stand for
-//! others. `e2e/api/support/trial.ts` declares what it answers on its socket, and `hub/trial/main.ts` answers the same for
-//! the hub in TypeScript. No image has it.
+//! others. `e2e/api/support/trial.ts` declares what it answers on its socket. No image has it.
 //!
-//! It ends when its standard input does.
+//! It ends when its standard input does. Without a socket it answers one question from there (`question.rs`).
 
 mod people;
+mod question;
 
 use std::collections::HashMap;
 use std::io::{self, Read};
@@ -243,11 +243,18 @@ async fn told(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Mark { 
 
 #[derive(Deserialize)]
 struct Round {
-    name: String,
+    /// Without one it is a round of everything.
+    name: Option<String>,
 }
 
 async fn round(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Round { name }): Json<Round>) -> Told {
     let (hub, _) = trial.hub(id)?;
+    let Some(name) = name else {
+        for name in hub.kit().work.rounds() {
+            hub.kit().work.round(name).await;
+        }
+        return Ok(Json(json!({})));
+    };
     if hub.kit().work.round(&name).await || OF_MACHINES.contains(&&*name) { Ok(Json(json!({}))) } else { Err(Refused::wrong(format!("there is no round \"{name}\""))) }
 }
 
@@ -264,6 +271,12 @@ async fn settled(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
     Ok(Json(json!({})))
 }
 
+/// Every statement that was asked of the hubs' `hub.sqlite` since the last time, and how SQLite answers it.
+async fn plans(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
+    let (hub, _) = trial.hub(id)?;
+    Ok(Json(json!(hub.kit().look_at_all(|everyone| Ok(everyone.plans()?)).await?)))
+}
+
 async fn close(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
     let (hub, _) = trial.hub(id)?;
     trial.hubs().remove(&id);
@@ -273,7 +286,11 @@ async fn close(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
 
 #[tokio::main]
 async fn main() -> io::Result<()> {
-    let socket = std::env::args().nth(1).ok_or_else(|| io::Error::other("tilee-trial <socket>"))?;
+    let Some(socket) = std::env::args().nth(1) else {
+        let question: question::Question = serde_json::from_reader(io::stdin())?;
+        println!("{}", question.answer());
+        return Ok(());
+    };
     let router = Router::new()
         .route("/hubs", post(start))
         .route("/clock", post(clock))
@@ -281,6 +298,7 @@ async fn main() -> io::Result<()> {
         .route("/hubs/{id}/told", post(told))
         .route("/hubs/{id}/round", post(round))
         .route("/hubs/{id}/settled", post(settled))
+        .route("/hubs/{id}/plans", post(plans))
         .route("/hubs/{id}/person", post(people::person))
         .route("/hubs/{id}/session", post(people::session))
         .route("/hubs/{id}/workspace", post(people::workspace))

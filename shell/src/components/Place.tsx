@@ -4,12 +4,14 @@
 // step says whose page it is and that a widget's page can pass on what is put into it, the
 // sentence a take of another person's entry says: the same step in the arrange tray.
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { hasPinnedWidget } from '@tilee/hub/shared';
+import { useId, useRef, useState } from 'react';
+import { hasPinnedWidget } from '../shared/index.ts';
 import { boardWithEdits, canReach, isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { othersPageSentence } from '../gallery.ts';
 import { t } from '../i18n/index.ts';
-import { CheckIcon, CloseIcon, PinIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { CheckIcon, PinIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
 import { waitingWord } from './Waking.tsx';
 
 export interface PlaceButtonProps {
@@ -33,7 +35,7 @@ export function PlaceButton({ widgetRef, title, ownerName, size, state, client }
   // An edit of the board wakes a sleeping workspace, or runs directly on the hub.
   const online = canReach(board.workspace) || state.workspaceMode === 'hub';
   const waiting = busy && isWaking(board.workspace);
-  const offline = t('Your workspace is offline, so your board cannot change now');
+  const offline = t('Your AI is offline, so your board cannot change now');
   const act = (action: () => Promise<void>) => {
     setBusy(true);
     void action().finally(() => setBusy(false));
@@ -105,10 +107,7 @@ function PlaceDialog({ title, ownerName, label, onPut, onCancel }: { title: stri
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const put = useRef(false);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   return (
     <dialog
       ref={ref}
@@ -133,9 +132,7 @@ function PlaceDialog({ title, ownerName, label, onPut, onCancel }: { title: stri
               {othersPageSentence(ownerName)}
             </p>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         <footer className="dialog-foot">
           <button type="button" className="button" onClick={() => ref.current?.close()}>

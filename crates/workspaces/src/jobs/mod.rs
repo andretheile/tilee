@@ -214,7 +214,7 @@ impl Jobs {
     }
 
     /// Tries again to make the workspace of an account; the id of the job. `None` when the last try has not failed.
-    pub fn make_again(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<Option<String>> {
+    pub(crate) fn make_again(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<Option<String>> {
         let Some(job) = Job::queue_again(everyone, account)? else { return Ok(None) };
         self.queued(everyone, account, &job)?;
         Ok(Some(job))
@@ -283,7 +283,7 @@ impl Jobs {
     }
 
     /// When the files go of the workspace of `handle`, which was removed `since` then, if its machine said so.
-    pub fn files_go(&self, everyone: &Everyone<'_>, handle: &str, since: Time) -> Option<Time> {
+    pub(crate) fn files_go(&self, everyone: &Everyone<'_>, handle: &str, since: Time) -> Option<Time> {
         self.at(everyone).memory.machines.files_go(handle, since)
     }
 
@@ -302,7 +302,7 @@ impl Jobs {
     }
 
     /// Why nobody would stop the workspace of `handle` now, if so.
-    pub fn no_stop(&self, everyone: &Everyone<'_>, handle: &str) -> Answer<Option<&'static str>> {
+    pub(crate) fn no_stop(&self, everyone: &Everyone<'_>, handle: &str) -> Answer<Option<&'static str>> {
         self.at(everyone).memory.machines.no_stop(everyone, handle)
     }
 
@@ -319,7 +319,7 @@ impl Jobs {
     }
 
     /// The runner of an account's workspace connected.
-    pub fn runner_came(&self, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
+    pub(crate) fn runner_came(&self, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
         let Some(account) = everyone.account(account)? else { return Ok(()) };
         let last = Job::that_made(everyone, &account)?.pop();
         // Also after a try that failed: then somebody made it by hand.

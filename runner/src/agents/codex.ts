@@ -51,7 +51,7 @@
 //   environment (seen in the test container).
 // - The hub's own MCP endpoint (`denyMcpUrls`) is not passed: the account's connectors stay
 //   (docker/codex/requirements.toml) and no setting that turns one off by its URL is documented
-//   here, so only the hub's rule for apps while runs are going (hub/src/mcp-rights.ts) holds.
+//   here, so only the hub's rule for apps while runs are going (crates/apps) holds.
 //
 // - Model and thinking level, confirmed against `codex exec --help` and `codex exec
 //   resume --help` of 0.172.0 in the board-workspace image: both list "-m, --model <MODEL> Model the
@@ -75,7 +75,7 @@ import { classifyText, failureFromExit, truncate, activityEvent, describeTool, t
 import { detailOf, RUNNER_SAID, say, type Sentence } from '../said.ts';
 import type { Adapter, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Codex';
+const LABEL = 'ChatGPT';
 /**
  * How long after the CLI started its environment must have been asked for. The
  * real 0.172.0 asked within a second in the test container; this leaves room for a slow start.

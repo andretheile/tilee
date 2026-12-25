@@ -46,7 +46,7 @@ impl<'a> Tag<'a> {
     }
 
     /// Whether the element goes on to an end tag.
-    pub fn has_end(&self) -> bool {
+    pub(crate) fn has_end(&self) -> bool {
         !matches!(self.name.as_str(), "area" | "base" | "br" | "col" | "embed" | "frame" | "hr" | "img" | "input" | "link" | "meta" | "param" | "source" | "track" | "wbr")
     }
 

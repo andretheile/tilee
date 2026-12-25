@@ -93,7 +93,7 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
             (say("The terms of use of this server have changed".into(), "Die Nutzungsbedingungen dieses Servers haben sich geändert".into()), "/".into())
         }
         "terms" => (say("This server has terms of use".into(), "Dieser Server hat Nutzungsbedingungen".into()), "/".into()),
-        "address" => (say("Add an e-mail address".into(), "E-Mail-Adresse hinzufügen".into()), "/settings/e-mail-address".into()),
+        "address" => (say("Add e-mail address".into(), "E-Mail-Adresse hinzufügen".into()), "/settings/e-mail-address".into()),
         // The tile opens with the question at its top.
         "ask" => {
             let (name, asked) = (text("/ask/asker"), text("/ask/text"));
@@ -148,7 +148,7 @@ mod tests {
             (json!({ "kind": "signin", "agent": "codex", "ended": false }), "Your sign-in to {agent} ends soon", "/settings/agent-sign-in"),
             (json!({ "kind": "terms", "state": "changed" }), "The terms of use of this server have changed", "/"),
             (json!({ "kind": "terms", "state": "new" }), "This server has terms of use", "/"),
-            (json!({ "kind": "address" }), "Add an e-mail address", "/settings/e-mail-address"),
+            (json!({ "kind": "address" }), "Add e-mail address", "/settings/e-mail-address"),
             (
                 json!({ "kind": "ask", "ask": { "asker": "{name}", "text": "{text}" }, "tile": { "widget": "@bo/plants", "title": null } }),
                 "{name} asks: {text}",
@@ -161,7 +161,7 @@ mod tests {
             ),
         ];
         for (facts, english, opens) in cases {
-            let said = |language| one(&facts, language).unwrap().text.replace("Codex", "{agent}");
+            let said = |language| one(&facts, language).unwrap().text.replace("ChatGPT", "{agent}");
             assert_eq!((&said(Language::En)[..], &one(&facts, Language::En).unwrap().opens[..]), (english, opens));
             assert!(bell.contains(&format!("t('{english}'")), "the bell does not say {english}");
             let german_line = format!("  '{english}': '{}',", said(Language::De));

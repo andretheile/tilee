@@ -237,7 +237,7 @@ impl Library {
         let tile = whole.copy(&self.stock.sources).ok_or_else(unknown_entry)?;
         let is_on_hub = self.is_on_hub(&caller.account).await?;
         if is_on_hub && (tile.has_script() || whole.project.is_some()) {
-            return Err(needs_workspace("this tile includes a script and needs a workspace, which Settings, Workspace sets up"));
+            return Err(needs_workspace("this tile includes a script and needs an AI of your own, which Settings, Where your AI runs, sets up"));
         }
         let is_agreed = if version == whole.entry.facts.version {
             whole.is_agreed(agreed, &tile, reader, is_on_hub)

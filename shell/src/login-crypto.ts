@@ -139,7 +139,7 @@ async function encryptForRunner(
   runnerKey: LoginPublicJwk,
   options: EncryptOptions = {},
 ): Promise<EncryptedLoginCode> {
-  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The workspace sent a key this page cannot use.'));
+  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The sign-in cannot go on: what came back cannot be used here. Try again.'));
   const subtle = options.subtle ?? globalThis.crypto?.subtle;
   if (!subtle) throw new EncryptionError(t('This browser cannot encrypt here: the page must be opened over https.'));
   const encoder = new TextEncoder();

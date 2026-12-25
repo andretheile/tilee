@@ -2,13 +2,13 @@
 
 Made by `node eval/stress.mjs table` from `2026-12-25-new-soak.json`, `2026-12-25-new.json`, `2026-12-25-old-again-2.json`, `2026-12-25-old-again.json`, `2026-12-25-old.json`. Each scenario ran in a hub of its own, started from its own copy of the run's seeded accounts, on one machine (eval/README.md, "The hub under stress"). A scenario passed when every verdict held; the verdicts' bounds are named in each scenario's file. Times compare only between runs on the same machine.
 
-| Run | Server | Machine | Accounts, runners, pages | Commit |
-| --- | --- | --- | --- | --- |
-| new-soak | new | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 80db4866 |
-| new | new | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 80db4866 |
-| old-again-2 | old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | e744c3d4 |
-| old-again | old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | e744c3d4 |
-| old | old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 34c27a81 |
+| Run | Machine | Accounts, runners, pages | Commit |
+| --- | --- | --- | --- |
+| new-soak | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 80db4866 |
+| new | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 80db4866 |
+| old-again-2 | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | e744c3d4 |
+| old-again | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | e744c3d4 |
+| old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 34c27a81 |
 
 | Run | Scenario | Outcome | Key numbers | Seconds |
 | --- | --- | --- | --- | --- |

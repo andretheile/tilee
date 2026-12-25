@@ -103,7 +103,6 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
 
     await page.goto('/settings/sign-ins');
     const settings = page.getByTestId('sign-ins-settings');
-    await expect(settings.getByText('None yet.')).toBeVisible();
     await settings.getByRole('button', { name: 'Add a sign-in with Example ID' }).click();
     // The password is asked first, as adding a passkey asks.
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();

@@ -4,7 +4,6 @@
 use std::time::Duration;
 
 use rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
 
 use super::Everyone;
@@ -16,21 +15,8 @@ const HOUR: i64 = 60 * 60_000;
 /// A session ends this long after its last use.
 pub const SESSION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    Start { person: String, session: String },
-    SignedIn { session: String },
-    Acts { session: String },
-    ActAs { session: String, account: Option<String> },
-    End { session: String },
-    Token { token: String, answering: bool },
-    Holds { account: String, token: String, answering: bool },
-}
-
 /// Whom a session signs in.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SignedIn {
     pub person: Profile,
     /// The page account it acts for, while the person manages it.
@@ -40,15 +26,14 @@ pub struct SignedIn {
 }
 
 /// Whom a session acts for: the ids of the person, and of the account, which is the person's or a page account.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Acts {
     pub person: String,
     pub account: String,
 }
 
 /// Whose a workspace's token is.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TokenOf {
     pub account: String,
     /// It is one that the person made, and this is the first time it is used.
@@ -78,18 +63,6 @@ WHERE s.hash = ?";
 const ANSWERING: &str = "u.suspended_at IS NULL AND EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id AND d.step IN ('marked', 'logout'))";
 
 impl Everyone<'_> {
-    pub(super) fn answer_sign_in(&self, question: Question) -> Result<String> {
-        Ok(match question {
-            Question::Start { person, session } => serde_json::to_string(&self.start_session(&person, &session)?),
-            Question::SignedIn { session } => serde_json::to_string(&self.signed_in(&session)?),
-            Question::Acts { session } => serde_json::to_string(&self.acts(&session)?),
-            Question::ActAs { session, account } => serde_json::to_string(&self.act_as(&session, account.as_deref())?),
-            Question::End { session } => serde_json::to_string(&self.end_session(&session)?),
-            Question::Token { token, answering } => serde_json::to_string(&self.token(&token, answering)?),
-            Question::Holds { account, token, answering } => serde_json::to_string(&self.holds(&account, &token, answering)?),
-        }?)
-    }
-
     /// Starts a session. False for whoever cannot sign in: a page account, whose managers act for it, or an account
     /// that is not served.
     pub fn start_session(&self, person: &str, session: &str) -> Result<bool> {

@@ -10,9 +10,10 @@
 
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import { FakeRunner, type AgentState, type Trigger } from '../support/fake-runner.ts';
+import { openCard } from '../support/gallery.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { addMenu, chooseToAdd, openSetting, tileMenu } from '../support/menu.ts';
@@ -98,7 +99,10 @@ async function switchBuilder(admin: Page, handle: string, on: boolean): Promise<
     await admin.goto('/');
     await openSetting(admin, 'Accounts', { exact: true });
   }
-  const builder = dialog.locator(`.account-row[data-handle="${handle}"]`).getByRole('switch', { name: `Builder for @${handle}` });
+  const row = dialog.locator(`.account-row[data-handle="${handle}"]`);
+  const builder = row.getByRole('switch', { name: `Builder for @${handle}` });
+  await expect(row).toBeVisible();
+  if (!(await builder.isVisible())) await row.locator('.account-details > summary').click();
   await builder.click();
   if (on) await expect(builder).toBeChecked();
   else await expect(builder).not.toBeChecked();
@@ -140,7 +144,7 @@ test('switched off, the person works with the assistant only, without a reload; 
     const models = page.getByRole('dialog', { name: 'Models and internet' });
     await expect(models.locator('.model-rows')).toBeVisible();
     await expect(models.locator('.model-rows')).not.toContainText('Builder');
-    await models.getByRole('button', { name: 'Done' }).click();
+    await models.getByRole('button', { name: 'Close', exact: true }).click();
 
     // The gallery, reached inside the page: a starter can be added, but not started from; no ideas.
     // Without a builder nothing can be described or changed in words: neither the "+" nor a tile's menu offers it.
@@ -151,6 +155,7 @@ test('switched off, the person works with the assistant only, without a reload; 
     await chooseToAdd(page, 'gallery');
     const starter = page.locator('article.gallery-card[data-entry="st_weather"]');
     await expect(starter.getByRole('button', { name: 'Add to my board' })).toBeVisible();
+    await expect((await openCard(starter)).locator('.gallery-facts')).toContainText('api.open-meteo.com');
     await expect(starter.getByRole('button', { name: 'Start from this' })).toHaveCount(0);
     await expect(page.locator('#gallery-ideas')).toHaveCount(0);
     await expect(page.getByRole('radio', { name: 'Ideas' })).toHaveCount(0);
@@ -233,6 +238,7 @@ test('"New accounts get the builder" switched off: an account made afterwards st
     await admin.goto('/');
     await openSetting(admin, 'Accounts', { exact: true });
     const accounts = admin.getByRole('dialog', { name: 'Accounts' });
+    for (const handle of ['emil', 'dora']) await accounts.locator(`.account-row[data-handle="${handle}"] .account-details > summary`).click();
     await expect(accounts.getByRole('switch', { name: 'Builder for @emil' })).not.toBeChecked();
     await expect(accounts.getByRole('switch', { name: 'Builder for @dora' })).toBeChecked();
   } finally {

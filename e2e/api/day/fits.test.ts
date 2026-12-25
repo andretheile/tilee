@@ -1,4 +1,4 @@
-// What must fit, kept and checked by the hub (fits.ts, fits-api.ts): an assistant proposes and only the
+// What must fit, kept and checked by the hub: an assistant proposes and only the
 // person watches; the check runs after a change, at midnight and at a start, reads the tiles the person
 // has on their board with the right they have then, and what it finds is theirs alone; a rule that cannot
 // be checked any more says so and never looks as if all were well.

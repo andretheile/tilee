@@ -5,12 +5,15 @@
 // Only their owner's page ever gets them (GET /api/playbooks).
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { PlaybookInfo } from '@tilee/hub/shared';
+import type { PlaybookInfo } from '../shared/index.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { CloseIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { WithHint } from './Hint.tsx';
+import { SpinnerIcon } from './icons.tsx';
 
 /** The state in a word: what the list and the dialog say beside the switch. */
 function stateWord(playbook: PlaybookInfo): string {
@@ -21,12 +24,12 @@ function stateWord(playbook: PlaybookInfo): string {
 /** What is the case, in a sentence, and what follows from it. */
 function stateSentence(playbook: PlaybookInfo, reachable: boolean): string {
   if (playbook.state === 'on') {
-    return playbook.pending ? t('Your workspace is switching them on.') : t('Your assistant follows these instructions when it works with this tile.');
+    return playbook.pending ? t('They are being switched on.') : t('Your assistant follows these instructions when it works with this tile.');
   }
   if (playbook.pending) {
     return reachable
-      ? t('Off. Your workspace is putting them aside; your assistant waits for that before it starts.')
-      : t('Off. Your workspace puts them aside as soon as it is online; your assistant waits for that before it starts.');
+      ? t('Off. They are being put aside; your assistant waits for that before it starts.')
+      : t('Off. They are put aside as soon as your AI is back; your assistant waits for that before it starts.');
   }
   return t('Off since {time}. Your assistant does not read them; the text stays here, so you can switch them on again.', { time: playbook.offSince ? fullTime(playbook.offSince) : '' });
 }
@@ -47,7 +50,7 @@ function takenSentence(playbook: PlaybookInfo): string | null {
 function cannotSwitchOn(playbook: PlaybookInfo, reachable: boolean): string | null {
   if (playbook.taken?.hidden) return t('An administrator of this server hides the tile they came with, so they cannot be switched on.');
   if (playbook.text === null) return t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.');
-  if (!reachable) return t('Your workspace is offline. Start it to switch them on again.');
+  if (!reachable) return t('Your AI is offline. You can switch them on again once it is back.');
   return null;
 }
 
@@ -120,12 +123,14 @@ export function PlaybookBody({ playbook, state, client }: { playbook: PlaybookIn
     <div className="playbook-body" data-testid="playbook" data-widget={playbook.widget} data-state={playbook.state} data-pending={playbook.pending ? 'true' : 'false'}>
       <div className="page-switch">
         {control}
-        <span className="page-switch-text">
-          <span className="page-switch-name">
-            {stateWord(playbook)} {playbook.pending && <SpinnerIcon size={12} />}
+        <WithHint about={stateWord(playbook)} hint={!playbook.pending && stateSentence(playbook, reachable)}>
+          <span className="page-switch-text">
+            <span className="page-switch-name">
+              {stateWord(playbook)} {playbook.pending && <SpinnerIcon size={12} />}
+            </span>
+            {playbook.pending && <span className="field-hint">{stateSentence(playbook, reachable)}</span>}
           </span>
-          <span className="page-switch-hint">{stateSentence(playbook, reachable)}</span>
-        </span>
+        </WithHint>
       </div>
       {problem}
       {taken && (
@@ -154,10 +159,7 @@ export function PlaybookDialog({ widget, title, client, onClose }: { widget: str
   const titleId = useId();
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const { playbooks, error } = usePlaybooks(client, state);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const playbook = playbooks?.find((p) => p.widget === widget) ?? null;
   return (
     <dialog
@@ -172,17 +174,17 @@ export function PlaybookDialog({ widget, title, client, onClose }: { widget: str
     >
       <div className="dialog-body">
         <header className="dialog-head">
-          <div>
-            <h2 id={titleId}>{t('Instructions for the assistant')}</h2>
-            <p className="dialog-lead">
-              {playbook?.taken
+          <WithHint
+            about={t('Instructions for the assistant')}
+            hint={
+              playbook?.taken
                 ? t('What your assistant follows when it works with “{title}”. They came with the tile from the gallery.', { title })
-                : t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })}
-            </p>
-          </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+                : t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })
+            }
+          >
+            <h2 id={titleId}>{t('Instructions for the assistant')}</h2>
+          </WithHint>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {error ? (
           <p className="form-error" role="alert">
@@ -238,7 +240,7 @@ function PlaybookRow({ playbook, state, client, reachable, onRead }: { playbook:
     <li className="secret-row playbook-row" data-widget={playbook.widget} data-state={playbook.state}>
       <div className="secret-head">
         <span className="secret-name">{playbook.title}</span>
-        <span className="secret-meta">{playbook.rewritten ? `${stateWord(playbook)} · ${t('written again')}` : stateWord(playbook)}</span>
+        {playbook.rewritten && <span className="secret-meta">{t('written again')}</span>}
         <span className="secret-actions">
           <button type="button" className="button button-small" aria-label={t('Read the instructions for “{title}”', { title: playbook.title })} onClick={onRead}>
             {t('Read')}
@@ -246,7 +248,7 @@ function PlaybookRow({ playbook, state, client, reachable, onRead }: { playbook:
           {control}
         </span>
       </div>
-      {(playbook.pending || playbook.state === 'off') && <p className="field-hint">{stateSentence(playbook, reachable)}</p>}
+      {playbook.pending && <p className="field-hint">{stateSentence(playbook, reachable)}</p>}
       {problem}
     </li>
   );

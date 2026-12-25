@@ -59,7 +59,7 @@ describe('guided sign-in', () => {
     const res = await call(s.hub, s.cookie, 'POST', `/api/agents/logins/${login.id}/code`, encrypted);
     expect(res.status).toBe(202);
     const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
-    expect(end).toEqual({ step: 'done', ok: true, message: 'Signed in to Claude Code.' });
+    expect(end).toEqual({ step: 'done', ok: true, message: 'Signed in to Claude.' });
     await s.hub.waitFor(() => s.user.agents?.claude?.signedIn === true, 10_000, 'a fresh agents report');
     expect(s.user.agents!.claude).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2030-01-01T00:00:00.000Z', detail: '', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] });
 
@@ -87,7 +87,7 @@ describe('guided sign-in', () => {
     expect(stray.status).toBe(409);
 
     fs.writeFileSync(path.join(fakeState(s.ws.home), 'approved'), ''); // the user entered the code on OpenAI's site
-    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to Codex.' });
+    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to ChatGPT.' });
     await s.hub.waitFor(() => s.user.agents?.codex?.signedIn === true, 10_000, 'report');
     expect(s.user.agents!.codex!.method).toBe('subscription');
   });
@@ -130,7 +130,7 @@ describe('guided sign-in', () => {
     const login = await startLogin(s, 'claude');
     const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
     expect(end.ok).toBe(false);
-    expect(end.message).toBe("Claude Code did not show a sign-in link. Sign in from a terminal in the workspace instead, as the user claude, with the CLI's own sign-in; Settings, Your AI, says at its foot how to open one.");
+    expect(end.message).toBe("Claude did not show a sign-in link. Sign in from a terminal instead, as the user claude, with the program's own sign-in; Settings, Your AI, says under Details how to open one.");
   });
 
   it('can be cancelled from the page', async () => {
@@ -192,7 +192,7 @@ describe('guided sign-in', () => {
     const need = await s.hub.waitFor(() => stepOf(login, 'need-code'), 10_000, 'need-code');
     await call(s.hub, s.cookie, 'POST', `/api/agents/logins/${login.id}/code`, await pageEncrypt(need.publicKey, login.id, 'a-wrong-one'));
     const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
-    expect(end).toEqual({ step: 'done', ok: false, message: 'The sign-in did not finish: Claude Code exited with code 1.' });
+    expect(end).toEqual({ step: 'done', ok: false, message: 'The sign-in did not finish: Claude exited with code 1.' });
   });
 
   it('a code with control characters is never typed into the CLI', async () => {
@@ -282,7 +282,7 @@ describe('guided sign-in of the Antigravity CLI, with the stand-in agy', () => {
     expect([url.hostname, url.pathname, url.searchParams.get('redirect_uri')]).toEqual(['accounts.google.com', '/o/oauth2/auth', 'https://antigravity.google/oauth-callback']);
     expect(link.url).toContain('state=FAKEstate'); // the whole link
     await call(s.hub, s.cookie, 'POST', `/api/agents/logins/${login.id}/code`, await pageEncrypt(need.publicKey, login.id, 'agy-code-4/0AfakeCode'));
-    expect(await s.hub.waitFor(() => done(login), 15_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to Antigravity CLI.' });
+    expect(await s.hub.waitFor(() => done(login), 15_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to Google AI.' });
     // The stand-in, like the real program, does not end by itself: the runner ended it.
     const pid = readPid(s.ws.home, 'login.pid')!;
     await until(() => !isAlive(pid), 5000, 'the CLI to be ended');
@@ -313,7 +313,7 @@ describe('guided sign-in of the Antigravity CLI, with the stand-in agy', () => {
     const need = await s.hub.waitFor(() => stepOf(login, 'need-code'), 10_000, 'need-code');
     const sent = Date.now();
     await call(s.hub, s.cookie, 'POST', `/api/agents/logins/${login.id}/code`, await pageEncrypt(need.publicKey, login.id, 'a-made-up-code'));
-    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: false, message: 'Antigravity CLI did not accept the code. Each sign-in link takes one code: start the sign-in again.' });
+    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: false, message: 'Google AI did not accept the code. Each sign-in link takes one code: start the sign-in again.' });
     expect(Date.now() - sent).toBeLessThan(8000); // not the time limit
     expect(s.log.events.find((e) => e.event === 'login.end')!.fields.reason).toBe('code-refused');
     expect(login.steps.map((st) => st.step)).toEqual(['link', 'need-code', 'done']);
@@ -345,7 +345,7 @@ describe('guided sign-in of the Antigravity CLI, with the stand-in agy', () => {
     const login = await startLogin(s, 'antigravity');
     const need = await s.hub.waitFor(() => stepOf(login, 'need-code'), 10_000, 'need-code');
     await call(s.hub, s.cookie, 'POST', `/api/agents/logins/${login.id}/code`, await pageEncrypt(need.publicKey, login.id, 'c0de'));
-    expect(await s.hub.waitFor(() => done(login), 15_000, 'done')).toEqual({ step: 'done', ok: false, message: 'Antigravity CLI said the sign-in worked, but it could not be confirmed. Start the sign-in again.' });
+    expect(await s.hub.waitFor(() => done(login), 15_000, 'done')).toEqual({ step: 'done', ok: false, message: 'Google AI said the sign-in worked, but it could not be confirmed. Start the sign-in again.' });
   });
 
   it('ends at the time limit and ends the CLI', async () => {
@@ -389,7 +389,7 @@ describe('guided sign-in of Grok Build, with the stand-in grok', () => {
     expect(answered(s)).toEqual([0, 1]);
     expect(stepOf(login, 'need-code')).toBeUndefined();
     fs.writeFileSync(path.join(fakeState(s.ws.home), 'approved'), ''); // the person approved the sign-in on the vendor's site
-    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to Grok Build.' });
+    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to Grok.' });
     expect(login.steps.map((st) => st.step)).toEqual(['link', 'done']);
     await s.hub.waitFor(() => s.user.agents?.grok?.signedIn === true, 10_000, 'a fresh agents report');
     expect(s.user.agents!.grok!.method).toBe('subscription');
@@ -460,7 +460,7 @@ describe('guided sign-in of GitHub Copilot CLI, with the stand-in copilot', () =
     expect(link).toEqual({ step: 'link', url: 'https://github.com/login/device', userCode: 'AB12-CD34' });
     expect(stepOf(login, 'need-code')).toBeUndefined();
     fs.writeFileSync(path.join(fakeState(s.ws.home), 'approved'), ''); // the user entered the code at GitHub
-    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to GitHub Copilot CLI.' });
+    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to GitHub Copilot.' });
     await s.hub.waitFor(() => s.user.agents?.copilot?.signedIn === true, 10_000, 'a fresh agents report');
     expect(fs.statSync(copilotLoginFile(s.ws.home)).mode & 0o777).toBe(0o600);
     // The question was answered once, and logged without anything of the screen.

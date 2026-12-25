@@ -37,7 +37,7 @@ impl GalleryId {
 
     /// Whether it is the product's own gallery.
     #[must_use]
-    pub fn is_product(&self) -> bool {
+    pub(crate) fn is_product(&self) -> bool {
         self.0 == Self::PRODUCT
     }
 }

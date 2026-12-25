@@ -9,7 +9,7 @@
 // when something was looked at.
 
 import { Fragment, useEffect, useState } from 'react';
-import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '@tilee/hub/shared';
+import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
@@ -271,7 +271,7 @@ export function FitProposal({ info, state, client }: { info: FitRuleInfo; state:
 export function repairRule(state: ClientState, client: BoardClient, rule: { id: string; say: string }): (() => void) | null {
   if (state.workspaceMode === 'hub') return null;
   return () => {
-    client.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can. bin/board rule list shows what is missing.', { rule: rule.say, id: rule.id }));
+    client.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can.', { rule: rule.say, id: rule.id }));
     navigate('/');
   };
 }
@@ -300,16 +300,13 @@ export function FitsPanel({ state, client }: { state: ClientState; client: Board
     <div className="settings-body routines-panel">
       {rules && state.workspaceMode === 'hub' && (
         <p className="dialog-notice" role="status">
-          {t("You don't have a workspace yet. The assistant, whom you tell a rule, works there with your AI.")}
+          {t("You have no AI yet. You tell your assistant a rule, and it works with your AI.")}
         </p>
       )}
       {!rules ? (
         <p className="share-hint">{state.fitsError ?? t('Loading…')}</p>
       ) : rules.length === 0 ? (
         <div className="routines-empty">
-          <span className="chat-empty-icon" aria-hidden="true">
-            <FitsIcon size={18} />
-          </span>
           <p className="chat-empty-title">{t('No rules yet')}</p>
           <p>{t('Tell your assistant in the chat what must fit, for example: every match has four cars. Its answer shows what the rule reads and what it finds today, and “Watch this” there switches it on.')}</p>
         </div>

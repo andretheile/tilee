@@ -90,7 +90,7 @@ impl Link {
         Ok(())
     }
 
-    pub fn set_assistant(everyone: &Everyone<'_>, person: &str, channel: Channel, on: bool) -> Result<()> {
+    pub(crate) fn set_assistant(everyone: &Everyone<'_>, person: &str, channel: Channel, on: bool) -> Result<()> {
         everyone.db().prepare_cached("UPDATE channel_links SET assistant = ?3 WHERE user_id = ?1 AND channel = ?2")?.execute(params![person, channel.as_str(), on])?;
         Ok(())
     }
@@ -103,7 +103,7 @@ fn today(everyone: &Everyone<'_>, person: &str) -> Result<String> {
 }
 
 /// How many messages went to a person on this channel today.
-pub fn sent_today(everyone: &Everyone<'_>, person: &str, channel: Channel) -> Result<i64> {
+pub(crate) fn sent_today(everyone: &Everyone<'_>, person: &str, channel: Channel) -> Result<i64> {
     let mut sent = everyone.db().prepare_cached("SELECT sent FROM channel_days WHERE user_id = ? AND channel = ? AND day = ?")?;
     Ok(sent.query_one(params![person, channel.as_str(), today(everyone, person)?], |row| row.get(0)).optional()?.unwrap_or(0))
 }

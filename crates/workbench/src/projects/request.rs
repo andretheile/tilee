@@ -163,7 +163,7 @@ impl Request {
     }
 
     /// One that the workspace carries out. Its word counts also when it comes late.
-    pub fn carried_out(own: &Account<'_>, id: &str) -> Answer<Self> {
+    pub(crate) fn carried_out(own: &Account<'_>, id: &str) -> Answer<Self> {
         let request = own.get::<Self>(id)?.filter(|request| request.card.status == Status::Applying);
         request.ok_or_else(|| Refusal::missing("not_found", "There is no such request being carried out."))
     }

@@ -110,9 +110,9 @@ impl Board {
 
     /// The tile of what the assistant knows. There is one, on the board or beside it.
     pub(super) async fn add_memory(self, AddMemory { avoid }: AddMemory) -> Answer {
-        match self.memory().await {
-            Ok(Some(name)) => return Answer::no(say!("take.memory_there", name = name)),
-            Ok(None) => {}
+        match self.has_memory().await {
+            Ok(true) => return Answer::no(say!("take.memory_there")),
+            Ok(false) => {}
             Err(refusal) => return Answer::no(say!("take.failed", error = super::reason(&refusal))),
         }
         let title = "Memory";
@@ -123,13 +123,12 @@ impl Board {
         self.add(new, |name| format!("Add widgets/{name}/, what the assistant knows")).await
     }
 
-    /// The folder of the tile of what the assistant knows.
-    async fn memory(&self) -> tilee_workspace::refusal::Result<Option<String>> {
+    /// Whether the board has the tile of what the assistant knows, or had it and still holds it.
+    async fn has_memory(&self) -> tilee_workspace::refusal::Result<bool> {
         let found = self.repository.find(Place::Folder, &["widgets/*/widget.json"]).await?;
         let manifests = self.repository.read(Place::Folder, &found, FILE_MAX_BYTES as u64).await?;
         let is_memory = |manifest: &[u8]| matches!(json::parse(&String::from_utf8_lossy(manifest)), Ok(Value::Object(manifest)) if Kind::of(&manifest) == Kind::Memory);
-        let path = manifests.into_iter().find(|(_, manifest)| is_memory(manifest)).map(|(path, _)| path);
-        Ok(path.and_then(|path| path.split('/').nth(1).map(str::to_owned)))
+        Ok(manifests.iter().any(|(_, manifest)| is_memory(manifest)))
     }
 
     /// What there is to know of a taken tile, before the person decides on a newer version of it.

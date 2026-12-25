@@ -1,6 +1,6 @@
 // The way to an account: an invitation, a code that proves a mail address, and what the page sends in the end.
 
-import { codeIn, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
+import { PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import type { MeResponse } from './types.ts';
 import type { Answer, World } from './world.ts';
 
@@ -23,7 +23,7 @@ export async function proven(world: MailWorld, address: string, { code, language
   const browser = world.browser();
   const asked = await browser.api('POST', '/api/codes', { purpose: 'signup', address, language, ...(code ? { invite: code } : {}) });
   if (asked.status !== 202) throw new Error(`no code for ${address}: ${asked.status} ${asked.text}`);
-  const typed = await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo(address)).at(-1)) });
+  const typed = await browser.api('POST', '/api/codes/current/verify', { code: await world.codeTo(address) });
   if (typed.status !== 200) throw new Error(`the code for ${address} was refused: ${typed.status} ${typed.text}`);
   return browser;
 }
@@ -35,7 +35,7 @@ export async function resetPassword(world: MailWorld, address: string, language 
   const browser = world.browser();
   const asked = await browser.api('POST', '/api/codes', { purpose: 'reset', address, language });
   if (asked.status !== 202) throw new Error(`no code for ${address}: ${asked.status} ${asked.text}`);
-  const typed = await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo(address)).at(-1)) });
+  const typed = await browser.api('POST', '/api/codes/current/verify', { code: await world.codeTo(address) });
   if (typed.status !== 200) throw new Error(`the code for ${address} was refused: ${typed.status} ${typed.text}`);
   beforeIt();
   const set = await browser.api('POST', '/api/password-reset', { password: 'a brand new password' });

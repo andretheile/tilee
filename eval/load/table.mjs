@@ -1,4 +1,4 @@
-// The load benchmark's tables across result files: per run its server, machine, seeding and start, one row
+// The load benchmark's tables across result files: per run its machine, seeding and start, one row
 // per stage (how long the hub let others wait, its memory and processor, the requests and their failures),
 // where the ramp gave way, and the requests per kind of the active stage.
 
@@ -56,7 +56,7 @@ function stageRow(result, stage) {
 }
 
 /** The processor's time a request cost the hub, in milliseconds of one core, with all else it did in the stage; null for a stage of few. */
-export function perRequest(stage) {
+function perRequest(stage) {
   if (!stage?.cpu || stage.totals.count < 100) return null;
   return Math.round((stage.cpu * stage.seconds * 1e5) / stage.totals.count) / 100;
 }
@@ -64,14 +64,14 @@ export function perRequest(stage) {
 /** The table as Markdown: the runs, then one row per stage. */
 export function renderLoadTable(results) {
   const lines = [];
-  lines.push('| Run | Server | Machine | Accounts, runners, pages | Seeding | Start (median of 3) | Ramp gave way |', '| --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| Run | Machine | Accounts, runners, pages | Seeding | Start (median of 3) | Ramp gave way |', '| --- | --- | --- | --- | --- | --- |');
   for (const r of results) {
     const m = r.machine;
     const machine = `${m.cpu}, ${m.cores} cores, ${Math.round(m.memoryBytes / 2 ** 30)} GB, ${m.os}, Node ${m.node}`;
     const seeding = r.seeding ? `${((r.seeding.peopleMs + r.seeding.boardsMs) / 1000).toFixed(0)} s, data ${mb(r.seeding.dataFolderBytes)} MB (hub.sqlite ${mb(r.seeding.hubSqliteBytes)} MB)` : '–';
     const start = r.start?.accounts ? `${ms(median(r.start.accounts.ms))} ms (10 accounts: ${ms(median(r.start.small?.ms))} ms)` : '–';
     const ramp = r.ramp ? (r.ramp.gaveWay ? `×${r.ramp.gaveWay.factor}: ${r.ramp.gaveWay.why.join('; ')}` : `held to ×${r.ramp.ceiling}`) : '–';
-    lines.push(`| ${cell(r.label)} | ${r.server} | ${cell(machine)} | ${r.options.accounts}, ${r.options.runners}, ${r.options.pages} | ${cell(seeding)} | ${cell(start)} | ${cell(ramp)} |`);
+    lines.push(`| ${cell(r.label)} | ${cell(machine)} | ${r.options.accounts}, ${r.options.runners}, ${r.options.pages} | ${cell(seeding)} | ${cell(start)} | ${cell(ramp)} |`);
   }
   lines.push('', '| Run | Stage | Wait ms: median / 99th / longest | Memory MB: start → end (most) | Processor (cores) | Processor ms a request | Requests | Failed | Slowest kind (99th) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const r of results) for (const stage of r.stages) lines.push(stageRow(r, stage));
@@ -106,15 +106,16 @@ const held = (result) => result.stages.findLast((s) => s.name.startsWith('ramp '
 const rateOf = (stage) => (stage ? (stage.totals.count - stage.totals.failed) / stage.seconds : null);
 const unit = (n, of) => (Number.isFinite(n) ? `${n < 10 ? Math.round(n * 100) / 100 : Math.round(n).toLocaleString('en')} ${of}` : null);
 
-/** The old server's run and the new one's side by side, for every two that were made alike on the same machine. */
+/** The runs that were made alike on the same machine, side by side, the earlier one first. */
 export function renderComparisons(results) {
-  const alike = (r) => JSON.stringify([r.machine, r.options]);
+  const alike = Map.groupBy(results, (r) => JSON.stringify([r.machine, r.options]));
   const parts = [];
-  for (const now of results.filter((r) => r.server === 'new')) {
-    const before = results.findLast((r) => r.server === 'old' && alike(r) === alike(now));
-    if (!before) continue;
-    const rows = COMPARED.map(([what, read]) => [what, read(before), read(now)]).filter(([, a, b]) => a !== null && b !== null);
-    parts.push(`### ${cell(before.label)}, ${cell(now.label)}`, '', '| What | Old server | New server |', '| --- | --- | --- |', ...rows.map((row) => `| ${row.join(' | ')} |`), '');
+  for (const runs of alike.values()) {
+    if (runs.length < 2) continue;
+    runs.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const labels = runs.map((r) => cell(r.label));
+    const rows = COMPARED.map(([what, read]) => [what, ...runs.map(read)]).filter((row) => !row.includes(null));
+    parts.push(`### ${labels.join(', ')}`, '', `| What | ${labels.join(' | ')} |`, `| --- |${' --- |'.repeat(runs.length)}`, ...rows.map((row) => `| ${row.join(' | ')} |`), '');
   }
   return parts.join('\n');
 }
@@ -140,7 +141,7 @@ export function loadDocument(results, files) {
     renderLoadTable(results),
   ];
   const compared = renderComparisons(results);
-  if (compared) parts.push('## The old and the new server', '', 'The hub in TypeScript and the one in Rust that takes its place, each with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.', '', compared);
+  if (compared) parts.push('## Runs side by side', '', 'Runs with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.', '', compared);
   for (const r of results) {
     const active = r.stages.find((s) => s.name === 'active');
     if (!active) continue;

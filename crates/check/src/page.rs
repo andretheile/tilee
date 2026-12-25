@@ -19,7 +19,7 @@ use crate::problem::{Lines, Problem, Reason};
 const FAULTS_TOLD: usize = 40;
 
 /// The faults of a page, each once for a line, by their lines.
-pub fn page_faults(page: &str) -> Vec<Problem> {
+pub(crate) fn page_faults(page: &str) -> Vec<Problem> {
     let mut found = BTreeSet::new();
     let lines = Lines::of(page);
     let mut add = |at: usize, fault: Fault| {

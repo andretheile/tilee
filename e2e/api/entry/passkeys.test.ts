@@ -2,7 +2,7 @@
 // password, signs in with it, names it and takes it away again, and a new password ends them all.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { codeIn, PASSWORD, type MailWorldOptions } from '../support/mail-world.ts';
+import { PASSWORD, type MailWorldOptions } from '../support/mail-world.ts';
 import { createPasskeyWorld, NOT_SIGNED_IN, said, type PasskeyWorld } from '../support/passkey-world.ts';
 import { heldBody } from '../support/wire.ts';
 import { SoftAuthenticator } from '../support/soft-authenticator.ts';
@@ -230,7 +230,7 @@ describe('a new password ends them', () => {
     const reset = async () => {
       const visitor = world.browser();
       await visitor.api('POST', '/api/codes', { purpose: 'reset', address: 'anna@example.org', language: 'en' });
-      const code = codeIn((await world.mailsTo('anna@example.org')).at(-1));
+      const code = await world.codeTo('anna@example.org');
       expect((await visitor.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
       expect((await visitor.api('POST', '/api/password-reset', { password: NEW })).status).toBe(200);
       return (await world.mailsTo('anna@example.org')).at(-1)!;

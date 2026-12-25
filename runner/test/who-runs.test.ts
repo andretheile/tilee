@@ -285,7 +285,7 @@ describe('one run of a kind at a time', () => {
     const next = await s.hub.sendTrigger('ann', { type: 'agent-run', run: 'run_next', agent: 'claude', prompt: 'Next', conversation: 'c_next', newConversation: true, mode: 'builder', origin: 'chat', model: null, effort: null, runToken: `br_${'n'.repeat(43)}` }).outcome;
     expect(next).toMatchObject({ ok: true });
     await ended(s, first);
-    expect(endOf(s, first)).toMatchObject({ ok: false, error: { kind: 'cancelled', message: 'The hub went on to the next run, so this one was stopped.' } });
+    expect(endOf(s, first)).toMatchObject({ ok: false, error: { kind: 'cancelled', message: 'The server went on to the next run, so this one was stopped.' } });
     await until(() => s.log.events.some((e) => e.event === 'run.end' && e.fields.run === 'run_next'), 15_000, 'the next run');
     expect(s.log.events.find((e) => e.event === 'run.took-over')?.fields).toMatchObject({ run: 'run_next', from: first.id, mode: 'builder' });
     expect(s.log.events.find((e) => e.event === 'run.end' && e.fields.run === 'run_next')?.fields).toMatchObject({ ok: true });

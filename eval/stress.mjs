@@ -2,7 +2,7 @@
 // The stress scenarios' command (eval/README.md, "The hub under stress"):
 //
 //   node eval/stress.mjs list                       the scenarios, and how long each takes at the defaults
-//   node eval/stress.mjs run [--server new|old] [--scenario <name>]... [--accounts <n>] [--runners <n>] [--pages <n>]
+//   node eval/stress.mjs run [--scenario <name>]... [--accounts <n>] [--runners <n>] [--pages <n>]
 //                            [--seconds <s>] [--minutes <m>] [--label <label>] [--out <folder>]
 //                            [--rate <actions>] [--run-seconds <s>] [--tiles <n>]
 //   node eval/stress.mjs table [<result file>...] [--out <file>]   prints the table and writes eval/STRESS.md
@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { SERVERS, missing } from './load/hub-process.mjs';
+import { missing } from './load/hub-process.mjs';
 import { runStress } from './stress/run.mjs';
 import { ONLY_WHEN_NAMED, SCENARIOS } from './stress/scenarios/index.mjs';
 import { readStressResult, renderStressTable, stressDocument } from './stress/table.mjs';
@@ -30,15 +30,14 @@ function usage(message) {
   if (message) console.error(`stress: ${message}\n`);
   console.error(`Usage:
   node eval/stress.mjs list
-  node eval/stress.mjs run [--server new|old] [--scenario <name>]... [--accounts <n>] [--runners <n>] [--pages <n>]
+  node eval/stress.mjs run [--scenario <name>]... [--accounts <n>] [--runners <n>] [--pages <n>]
                            [--seconds <s>] [--minutes <m>] [--label <label>] [--out <folder>]
                            [--rate <actions>] [--run-seconds <s>] [--tiles <n>]
   node eval/stress.mjs table [<result file>...] [--out <file>]
 
 Scenarios: ${SCENARIOS.map((s) => s.name).join(', ')} (${[...ONLY_WHEN_NAMED].join(', ')} only when named).
 It starts a hub of its own for every scenario on 127.0.0.1 and removes it afterwards; it never loads
-another hub. --server says which: new is the one in Rust (target/release/tilee-hub), old the one in
-TypeScript (hub/dist).`);
+another hub.`);
   process.exit(2);
 }
 
@@ -88,15 +87,13 @@ function list() {
 }
 
 async function run(values) {
-  const server = values.server ?? 'new';
-  if (!SERVERS.includes(server)) usage(`--server is ${SERVERS.join(' or ')}`);
-  const build = missing(server);
-  if (build) usage(`that server is not built: ${build}`);
+  const first = missing();
+  if (first) usage(first);
   const names = values.scenario ?? [];
   const unknown = names.filter((n) => !SCENARIOS.some((s) => s.name === n));
   if (unknown.length > 0) usage(`no scenario ${unknown.join(', ')}; the scenarios are ${SCENARIOS.map((s) => s.name).join(', ')}`);
   const scenarios = names.length > 0 ? SCENARIOS.filter((s) => names.includes(s.name)) : SCENARIOS.filter((s) => !ONLY_WHEN_NAMED.has(s.name));
-  const options = { server, ...optionsOf(values), label: values.label ?? `${server}, ${optionsOf(values).accounts} accounts`, scenarios: scenarios.map((s) => s.name) };
+  const options = { ...optionsOf(values), label: values.label ?? `${optionsOf(values).accounts} accounts`, scenarios: scenarios.map((s) => s.name) };
   const log = (line) => console.log(line);
   log(`A hub of its own for each scenario, on 127.0.0.1: ${options.accounts} accounts, ${options.runners} runners, ${options.pages} pages, ${options.seconds} s a stage.`);
   const result = await runStress(options, scenarios, log);
@@ -131,7 +128,6 @@ const options = {
   'run-seconds': { type: 'string' },
   label: { type: 'string' },
   out: { type: 'string' },
-  server: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 };
 

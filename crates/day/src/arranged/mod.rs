@@ -76,7 +76,7 @@ impl Arranged {
     }
 
     /// Ends an order whose routine may not send one any more, as `may` says of a routine by its id.
-    pub fn ends_unless(own: &Own<'_>, may: impl FnOnce(&str) -> Answer<bool>) -> Answer<()> {
+    pub(crate) fn ends_unless(own: &Own<'_>, may: impl FnOnce(&str) -> Answer<bool>) -> Answer<()> {
         let order = Self::kept(&own.today()?).and_then(|kept| kept.order);
         if let Some(Order { routine, .. }) = order
             && !may(&routine.id)?

@@ -1,5 +1,5 @@
 // Server mode, MCP: the consent page at /oauth/authorize, where a person lets an AI app of their own
-// (Claude, ChatGPT, Gemini…) use their board through MCP (hub/src/oauth-api.ts, flow C).
+// (Claude, ChatGPT, Gemini…) use their board through MCP (crates/apps, flow C).
 //
 // The app opens this page with its OAuth request in the query. The page hands that query unchanged to
 // the hub (`GET /api/oauth/authorization?<query>`), which checks it and says what to show: the app's
@@ -21,7 +21,7 @@
 // request and brings it back only where the server lets apps in (`apps` of the sign-in options).
 
 import { useEffect, useId, useState } from 'react';
-import { APP_SCOPES, type AppScope, type AuthorizationView } from '@tilee/hub/shared';
+import { APP_SCOPES, type AppScope, type AuthorizationView } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { navigate, replaceSearch } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';

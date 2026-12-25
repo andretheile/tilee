@@ -76,7 +76,7 @@
 //     replace them; a name the session puts into "writes" leaves the requests), and "orphaned". A
 //     routine run's token may write a shared widget that its routine "writes". A draft without the
 //     routine's widget switches the routine off and marks it orphaned.
-//   - Routines' approval, as hub/src/routines-api.ts has it: a routine a token creates has
+//   - Routines' approval, as crates/day/src/routines has it: a routine a token creates has
 //     "approved": false and "proposedRun" (the run token's run, or for the workspace token the run
 //     going, a builder run first); one a session creates is approved unless the session says
 //     otherwise. A token that sends "approved", or "enabled": true for a routine that is not (or no
@@ -92,7 +92,7 @@
 //   - PUT /api/workspace/secrets (workspace token): { "secrets": [{ "name", "updatedAt" }],
 //     "publicKey": <P-256 JWK>, "protected": true | false (optional) }, nothing else; an entry with
 //     any other field is 400, so that a value can never be reported. It answers { "ok", "stored" }:
-//     as hub/src/secrets-api.ts, only a report with "protected": true is stored (false or
+//     as crates/workbench/src/secrets, only a report with "protected": true is stored (false or
 //     absent is not refused, it is "not protected": the hub forgets
 //     an earlier report and the page says so). The option secretsNeedProtection: false stores any
 //     report, for tests of a runner without separate users. GET /api/workspace/secrets answers
@@ -112,7 +112,7 @@
 //     { "type": "connect-start", "connect", "widget" }. A link that is not https or has a user name
 //     or password in it is answered 403 link_not_allowed, the hub sends connect-cancel and ends the
 //     connection; "note" (300), "label" (120) and "message" (500) are cut, not refused; the code's
-//     body has at most 4 KB (hub/src/connect-api.ts, connects.ts). Steps
+//     body has at most 4 KB (crates/workbench). Steps
 //     arrive at POST /api/workspace/connects/:connect/steps: { "step": "link", "url", "note" },
 //     { "step": "need-code", "publicKey", "label" }, { "step": "done", "ok", "message" }, and go to the
 //     shell as `connect` { "connect", "widget", "step", ...fields }. The code is POST /api/connects/
@@ -126,7 +126,7 @@
 //   - Page arrangement: PUT /api/layout (session) also takes { "page": { "pinned" } },
 //     or { "page": null } to drop it, and sends { "type": "board-edit", "page": ... }.
 
-// How long an agent is available, as hub/src/agent-access.ts and agents-api.ts do it:
+// How long an agent is available, as crates/chat/src/agents does it:
 //   - Triggers: { "type": "access-set", "agent", "staySignedIn", "signedInUntil" } ("always" with null:
 //     no limit; hours with a time: a sign-in that ends then; hours with null: nothing is counted),
 //     { "type": "pause", "agent", "until" }, { "type": "resume", "agent" }. Sent only while the
@@ -190,8 +190,8 @@
 //     the number, "separation" carries it as "separationRev", and another number reads "unconfirmed".
 //     The page's GET /api/agents/:agent/check (and its "unseen") is not in this mock.
 
-// The database, the file space and jobs of a workspace, the runner-facing side, as the hub (hub/src)
-// has them:
+// The database, the file space and jobs of a workspace, the runner-facing side, as the hub has
+// them:
 //   - The four triggers db-query, db-info, job-start and job-stop are never answered with POST
 //     /api/workspace/triggers/:id/result. Each one's id is a UUID and is the query's or the job's
 //     own id (job-stop carries the id of the job it stops).
@@ -203,7 +203,7 @@
 //     column name over 128 or a type over 64 characters, more rows than limits.rows, a row without
 //     exactly one value per column, values nested deeper than 32, or any other key is 400. The hub
 //     waits at most 10 seconds; a late answer, a second one, or one for an id it does not know is
-//     404 unknown_query, and a body of the wrong shape 400 invalid_body (as the hub, hub/src/queries.ts). "rows" of a table is the server's estimate, -1 while it has none. The test
+//     404 unknown_query, and a body of the wrong shape 400 invalid_body (as the hub, crates/workbench/src/queries). "rows" of a table is the server's estimate, -1 while it has none. The test
 //     helpers POST /mock/db-query/:handle and POST /mock/db-info/:handle send one and answer with
 //     what the runner answered; without a usage report they answer 409 no_database, as a widget's
 //     query does on the hub.
@@ -386,11 +386,11 @@ export interface AgentAccess {
   signedInUntil: string | null;
   paused: boolean;
   pausedUntil: string | null;
-  /** The time of a sign-in is being counted (hub/src/agent-access.ts `counting`). */
+  /** The time of a sign-in is being counted (crates/chat/src/agents `counting`). */
   counting: boolean;
 }
 /** The hub's names of the agents, for its messages. */
-export const AGENT_LABELS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build', antigravity: 'Antigravity', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode' };
+export const AGENT_LABELS: Record<string, string> = { claude: 'Claude', codex: 'ChatGPT', grok: 'Grok', antigravity: 'Google AI', copilot: 'GitHub Copilot', opencode: 'OpenCode' };
 
 export type LoginStep =
   | { step: 'link'; url: string; userCode: string | null }
@@ -542,7 +542,7 @@ export const MODEL_CHOICES: Record<string, { models: string[]; efforts: string[]
   codex: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
   grok: { models: [], efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
   antigravity: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-  // As hub/src/models.ts has it (a model of the catalog, or `auto`).
+  // As crates/chat/src/settings has it (a model of the catalog, or `auto`).
   copilot: { models: [], efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
   opencode: { models: [], efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
 };
@@ -733,7 +733,7 @@ export interface UserState {
   /** The assistant's note at the top of Today (PUT /api/now-note), or null. */
   nowNote: { text: string; until: string; by: 'assistant' | 'routine'; at: string } | null;
   routines: Routine[];
-  /** What must fit (GET and POST /api/rules), as hub/src/shared/types.ts has FitRuleInfo; a test sets the rest of it. */
+  /** What must fit (GET and POST /api/rules), as shell/src/shared/types.ts has FitRuleInfo; a test sets the rest of it. */
   rules: { id: string; rule: FitRule; watched: boolean; on: boolean; tiles: { tile: string; title: string }[]; result: unknown; proposedRun: string | null; replaces: string | null }[];
   /** Questions to other people (GET /api/workspace/asks), and whom the user may ask about a tile; a test sets them, a run prepares. */
   asks: { asks: unknown[]; prepared: Record<string, unknown>[] };
@@ -2351,7 +2351,7 @@ export class MockHub {
       return true;
     }
     if (path === '/api/workspace/projects/state' && method === 'PUT') {
-      // With each project's contract, as the hub takes it (projects-api.ts).
+      // With each project's contract, as the hub takes it.
       const body = (await this.body(req, 512 * 1024)) as { projects?: unknown[] };
       // As the hub: a state is kept only for a project of the record.
       const named = new Set(user.projects.record.map((p) => p.name));
@@ -2404,7 +2404,7 @@ export class MockHub {
 
     // ---- jobs
     if (path === '/api/jobs' && method === 'GET') {
-      // As the hub answers it (hub/src/jobs-api.ts): every declared job of the draft, flat, with the
+      // As the hub answers it (crates/workbench/src/jobs): every declared job of the draft, flat, with the
       // run that is going or the last one.
       this.requireSession(who.via);
       const files = user.snapshots.draft?.files ?? {};
@@ -2531,7 +2531,7 @@ export class MockHub {
   }
 
   /**
-   * Files attached to a message, as the hub (hub/src/uploads-api.ts) has them. POST /api/chat/uploads (a session
+   * Files attached to a message, as the hub (crates/chat) has them. POST /api/chat/uploads (a session
    * only): the body is the file (at most 25 MB, else 413 too_large), its name percent-encoded in
    * X-Upload-Name (control characters become spaces, trimmed, 1 to 255 characters, else 400
    * invalid_name), its type in Content-Type (type/subtype without parameters, else
@@ -2561,7 +2561,7 @@ export class MockHub {
   }
 
   /**
-   * Publishing from a source, as the hub (hub/src/publish-api.ts) has it: a source's publish, checked by the
+   * Publishing from a source, as the hub (crates/workbench) has it: a source's publish, checked by the
    * hub, reaches the runner as the trigger `{ "type": "publish", "id", "kind", "name", "source",
    * "version", "place" }`; GET /api/workspace/publish/:id (the workspace token, its own user's) answers
    * what was published, a widget as `{ "files": [{ "path", "content" }] }` (application/json) and a
@@ -2617,7 +2617,7 @@ export class MockHub {
   }
 
   /**
-   * Downloading one's tiles, as the hub (hub/src/export-api.ts) has it: a download of the person's tiles
+   * Downloading one's tiles, as the hub (crates/workbench) has it: a download of the person's tiles
    * reaches the runner as the trigger `{ "type": "export", "id" }`, answered on its own path: PUT
    * /api/workspace/export/:id (the workspace token, its own user's) takes the body runner/src/export.ts
    * makes, while the hub waits for that id; 404 unknown_export for anything else. The hub checks the
@@ -2652,7 +2652,7 @@ export class MockHub {
     return true;
   }
 
-  /** The runner's uploads of the workspace's sites, with the workspace token (sites-api.ts). */
+  /** The runner's uploads of the workspace's sites, with the workspace token. */
   private async routeSites(req: http.IncomingMessage, res: http.ServerResponse, method: string, path: string, user: UserState, who: Who): Promise<boolean> {
     if (this.opts.mode !== 'server') return false;
     if (path === '/api/workspace/sites' && method === 'GET') {
@@ -2817,7 +2817,7 @@ export class MockHub {
 
   private async routeFilesAndUploads(req: http.IncomingMessage, res: http.ServerResponse, method: string, path: string, user: UserState, who: Who): Promise<boolean> {
     let m: RegExpExecArray | null;
-    // ---- files given to the person (hub/src/given-files-api.ts; a picture is told by
+    // ---- files given to the person (crates/tiles; a picture is told by
     // its first bytes here, where the hub decodes and encodes it anew, and nothing else is checked)
     if (path === '/api/workspace/files' && method === 'POST') {
       if (who.via !== 'token') throw new ApiError(403, 'token_not_allowed', 'given files are uploaded through the workspace runner');
@@ -3419,7 +3419,7 @@ export class MockHub {
     return { ...view, signedInUntil: user.access[agent]?.counting ? view.signedInUntil : null };
   }
 
-  /** Why a run of the agent may not start (hub/src/agent-access.ts `unavailable`), or null. */
+  /** Why a run of the agent may not start (crates/chat/src/agents `unavailable`), or null. */
   unavailableInfo(user: UserState, agent: string): { message: string; skipped: string } | null {
     const a = user.access[agent];
     if (!a) return null;
@@ -3559,7 +3559,7 @@ export class MockHub {
     return { ephemeralKey: b!.ephemeralKey, iv: b!.iv, ciphertext: b!.ciphertext };
   }
 
-  /** Whether the workspace can keep secrets, as hub/src/secret-reports.ts has it. */
+  /** Whether the workspace can keep secrets, as crates/workbench/src/secrets has it. */
   private secretsState(user: UserState): { available: true } | { available: false; reason: 'not_protected' | 'not_reported' } {
     if (user.secretsUnprotected) return { available: false, reason: 'not_protected' };
     if (!user.secrets) return { available: false, reason: 'not_reported' };
@@ -3583,7 +3583,7 @@ export class MockHub {
   private async routeSecretsConnectPush(req: http.IncomingMessage, res: http.ServerResponse, method: string, path: string, url: URL, user: UserState, who: Who): Promise<boolean> {
     let m: RegExpExecArray | null;
 
-    // ---- secrets (as hub/src/secrets-api.ts and secret-reports.ts have it)
+    // ---- secrets (as crates/workbench/src/secrets has it)
     if (path === '/api/workspace/secrets' && method === 'PUT') {
       const body = (await this.body(req, 64 * 1024)) as Record<string, unknown>;
       const list = body?.secrets;
@@ -3647,7 +3647,7 @@ export class MockHub {
     }
     if ((m = /^\/api\/secrets\/([^/]+)$/.exec(path)) && (method === 'PUT' || method === 'DELETE')) {
       this.requireSession(who.via);
-      // The order of hub/src/secrets-api.ts: the name, the body, whether secrets can be kept, the
+      // The order of crates/workbench/src/secrets: the name, the body, whether secrets can be kept, the
       // number of names, the workspace being online.
       const name = decodeURIComponent(m[1] ?? '');
       if (!isSecretName(name)) throw new ApiError(400, 'invalid_name', 'Not a name a secret may have');
@@ -3675,7 +3675,7 @@ export class MockHub {
       return true;
     }
 
-    // ---- connecting a service (as hub/src/connect-api.ts and connects.ts have it)
+    // ---- connecting a service (as crates/workbench has it)
     if ((m = /^\/api\/widgets\/([^/]+)\/connect$/.exec(path)) && method === 'POST') {
       this.requireSession(who.via);
       const widget = decodeURIComponent(m[1] ?? '');

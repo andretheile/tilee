@@ -147,7 +147,7 @@ impl Reader for Lines {
                     "SUCCESS" => heard.has_answered(text(&result["response"])),
                     status => {
                         let said = [&result["error"], &result["error"]["message"]].into_iter().filter_map(Value::as_str).find(|said| !said.is_empty());
-                        let message = said.map_or_else(|| format!("Antigravity ended with status {}", if status.is_empty() { "unknown" } else { status }), str::to_owned);
+                        let message = said.map_or_else(|| format!("Google AI ended with status {}", if status.is_empty() { "unknown" } else { status }), str::to_owned);
                         heard.has_failed(Wrong { kind: matches!(status, "CANCELED" | "INTERRUPTED").then_some(ErrorKind::Cancelled), message });
                     }
                 }
@@ -241,7 +241,7 @@ mod tests {
 
         let failed = |result: Value| hear(Box::new(Lines), &[json!({ "event": "result", "result": result })]).1.word.unwrap().unwrap_err();
         assert_eq!(failed(json!({ "status": "ERROR", "error": { "message": "no" } })), Wrong::new("no"));
-        assert_eq!(failed(json!({ "status": "CANCELED" })), Wrong { kind: Some(ErrorKind::Cancelled), message: "Antigravity ended with status CANCELED".into() });
+        assert_eq!(failed(json!({ "status": "CANCELED" })), Wrong { kind: Some(ErrorKind::Cancelled), message: "Google AI ended with status CANCELED".into() });
     }
 
     #[test]

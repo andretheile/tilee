@@ -92,7 +92,7 @@ impl Going {
         })
     }
 
-    pub fn was_heard(&self, run: &str) -> bool {
+    pub(crate) fn was_heard(&self, run: &str) -> bool {
         self.with(run, |one| one.heard).unwrap_or_default()
     }
 
@@ -101,7 +101,7 @@ impl Going {
     }
 
     /// The runs of which nothing was heard since then, each with its account.
-    pub fn silent_since(&self, then: Time) -> Vec<(Arc<str>, Arc<str>)> {
+    pub(crate) fn silent_since(&self, then: Time) -> Vec<(Arc<str>, Arc<str>)> {
         self.table().runs.iter().filter(|(_, one)| one.last < then).map(|(run, one)| (Arc::clone(&one.account), Arc::clone(run))).collect()
     }
 

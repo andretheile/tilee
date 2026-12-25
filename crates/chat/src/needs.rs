@@ -33,7 +33,7 @@ impl Chat {
 
 impl Kept {
     /// What a workspace that sleeps is woken for when this run waits for it.
-    pub fn wakes_for(&self) -> Why {
+    pub(crate) fn wakes_for(&self) -> Why {
         if self.run.origin == Origin::Routine { Why::Routine } else { Why::Chat }
     }
 }

@@ -3,8 +3,9 @@
 // offer of such a tile. Everything in them is what the hub read itself (the lock's packages and
 // versions, the record's hosts) or text of someone else's, shown as text.
 
-import type { PackageVersion } from '@tilee/hub/shared';
+import type { PackageVersion } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
+import { Facts } from './Facts.tsx';
 
 export function Hosts({ hosts, before }: { hosts: string[]; before?: string[] }) {
   const added = before ? hosts.filter((h) => !before.includes(h)) : [];
@@ -32,7 +33,7 @@ export function Hosts({ hosts, before }: { hosts: string[]; before?: string[] })
 export function Reach() {
   return (
     <p className="field-hint project-reach">
-      {t('Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files in the file space, and the assistant runs its commands for you. It runs as a user of its own and cannot read your secrets, your sign-ins or other projects’ folders.')}
+      {t('Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files, and the assistant runs its commands for you. It runs as a user of its own and cannot read your keys and passwords, your sign-ins or other projects’ folders.')}
     </p>
   );
 }
@@ -63,10 +64,14 @@ export function PackagesList({ packages }: { packages: PackageVersion[] }) {
 export function MainPackage({ p }: { p: { package: string; version: string } }) {
   return (
     <p className="field-hint">
-      {t('Package: {name} {version}', { name: p.package, version: p.version })} ·{' '}
-      <a href={pypiPage({ name: p.package, version: p.version })} target="_blank" rel="noreferrer noopener">
-        {t('its page on PyPI')}
-      </a>
+      <Facts
+        of={[
+          t('Package: {name} {version}', { name: p.package, version: p.version }),
+          <a href={pypiPage({ name: p.package, version: p.version })} target="_blank" rel="noreferrer noopener">
+            {t('its page on PyPI')}
+          </a>,
+        ]}
+      />
     </p>
   );
 }

@@ -316,7 +316,7 @@ test('an empty tile whose refresh failed is not collapsed by itself and shows wh
   await button(page, 'Collapse Notes').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
   await expect(tileOf(page, 'notes').locator('.tile-refresh-error')).toBeHidden();
-  await expect(tileOf(page, 'notes').getByRole('img', { name: 'Something is wrong with Notes. The notices say what.' })).toBeVisible();
+  await expect(tileOf(page, 'notes').getByRole('img', { name: 'Something is wrong with Notes. The notifications say what.' })).toBeVisible();
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
 });
 

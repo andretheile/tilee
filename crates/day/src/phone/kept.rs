@@ -103,12 +103,12 @@ impl OnPhone {
 
     /// Keeps what a look found. When its time is another one now than `was`, the tile said something meanwhile, and it is
     /// looked at again then.
-    pub fn learns(self, found: Self, was: Time) -> Self {
+    pub(crate) fn learns(self, found: Self, was: Time) -> Self {
         if self.next_at == Some(was) { found } else { Self { next_at: self.next_at, ..found } }
     }
 
     /// It has nothing to say that anybody knows of.
-    pub fn without_lines(&self) -> Self {
+    pub(crate) fn without_lines(&self) -> Self {
         Self { next_at: None, ..self.clone() }
     }
 
@@ -122,7 +122,7 @@ impl OnPhone {
     }
 
     /// Whether the person reads something else of the two in the tile's menu.
-    pub fn looks_like(&self, other: &Self) -> bool {
+    pub(crate) fn looks_like(&self, other: &Self) -> bool {
         self.held == other.held
     }
 

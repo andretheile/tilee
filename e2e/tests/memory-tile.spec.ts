@@ -269,7 +269,7 @@ test('at rest nothing is said about anybody’s health, nor what somebody else w
 test('a tile one line high, and without anything new', async ({ world }) => {
   const { runner, page } = await board(world, 'memory-low', { notes: family(), place: { x: 0, y: 0, w: 4, h: 1 } });
   const rest = tile(page).getByTestId('memory-rest');
-  await expect(rest.locator('.memory-short')).toHaveText('2 new · Swimming, Nora');
+  await expect(rest.locator('.memory-short')).toHaveText('2 new: Swimming, Nora');
   await expect(rest.locator('.memory-short')).toBeVisible();
   await expect(rest.locator('.memory-line')).toBeHidden();
   await expect(rest.locator('.memory-small')).toBeHidden();
@@ -369,7 +369,7 @@ for (const [width, mode, style] of [[360, 'light', 'day'], [390, 'dark', 'day'],
     await opened(page).getByRole('searchbox', { name: G('Find a person, a place or a plan') }).fill('Kinder');
     await shot(page, `memory-find-de-${width}-${style}-${mode}`);
     await opened(page).locator('.memory-found .knows-entry').first().click();
-    await expect(centre(page)).toHaveAccessibleName(`${LONG[0]} 0, ${G('Person')}`);
+    await expect(centre(page)).toHaveAccessibleName(`${LONG[0]} 0, ${G('Person#note')}`);
     await still(page);
     expect((await wrong(picture(page).locator('.memory-dot'))).filter((one) => !one.includes(' on '))).toEqual([]);
     await fitsWidth(page);
@@ -410,7 +410,7 @@ test('a workspace that is not there: it says so, and asks by itself once it is',
   const { runner, page } = await world.user('memory-off', { files: files(), notes: family() });
   await page.goto('/');
   const rest = tile(page).getByTestId('memory-rest');
-  await expect(rest).toHaveText('Your workspace is offline.');
+  await expect(rest).toHaveText('Your AI is offline.');
   await rest.click();
   await expect(page.locator('.memory-empty').getByRole('alert')).toBeVisible();
   await expect(page.locator('.memory-empty').getByRole('button', { name: 'Try again' })).toBeVisible();
@@ -481,7 +481,7 @@ test('its card among the ready-made tiles puts it on the board, once, and back a
 
 test('in the look whose board is a list it is one line, and opens beside the list', async ({ world }) => {
   const { page } = await board(world, 'memory-list', { notes: family(), style: 'lines', place: { x: 0, y: 0, w: 4, h: 4, collapsed: true } });
-  await expect(tile(page).locator('.tile-line-words')).toHaveText('2 new · Swimming, Nora');
+  await expect(tile(page).locator('.tile-line-words')).toHaveText('2 new: Swimming, Nora');
   await expect(tile(page).locator('.tile-line-words')).toBeVisible();
   await expect(tile(page).locator('.memory-line')).toBeHidden();
   await shot(page, 'memory-list-1440');

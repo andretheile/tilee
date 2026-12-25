@@ -93,7 +93,7 @@ impl Proposals {
     // The person
 
     /// What became of proposing what an account offers, by the ids of its entries.
-    pub async fn of_account(self: &Arc<Self>, account: &Arc<str>) -> Answer<HashMap<String, Proposed>> {
+    pub(crate) async fn of_account(self: &Arc<Self>, account: &Arc<str>) -> Answer<HashMap<String, Proposed>> {
         let (of, now) = (Arc::clone(account), self.kit.clock.now());
         let look = self.look(move |stored| {
             let all = stored.of_account(&of)?;

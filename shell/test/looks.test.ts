@@ -1,9 +1,9 @@
-// What a look may bring besides its colours (hub/src/shared/looks.ts): settings of its own, which hide what
+// What a look may bring besides its colours (shell/src/shared/looks.ts): settings of its own, which hide what
 // theme.json holds of them without touching it, a font; and the page's store of the fonts
 // (shell/src/looks/font-store.ts). An earlier style, which has none of it, is given it here.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FONT_STACKS, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, tileLook, wornTheme, type FrameFont, type StyleLook, type ThemeFile } from '@tilee/hub/shared';
+import { FONT_STACKS, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, tileLook, wornTheme, type FrameFont, type StyleLook, type ThemeFile } from '../src/shared/index.ts';
 import { fontStore } from '../src/looks/font-store.ts';
 
 const before = { ...STYLE_LOOKS };

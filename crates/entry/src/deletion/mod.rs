@@ -61,7 +61,7 @@ pub(crate) struct Sure {
 
 impl Sure {
     /// Whether it is this account that they mean.
-    pub fn is_of(&self, handle: &str) -> bool {
+    pub(crate) fn is_of(&self, handle: &str) -> bool {
         self.handle.as_str().is_some_and(|typed| handle_in(typed) == handle)
     }
 

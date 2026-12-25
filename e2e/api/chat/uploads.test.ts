@@ -197,7 +197,7 @@ describe('the way of a file', () => {
     expect(next).not.toHaveProperty('attachments');
     const notices = (await world.api<ChatResponse>('GET', '/api/chat?conversation=builder', { as: 'alice' })).body.messages.filter((m) => m.notice === 'attachment');
     expect(notices.map((m) => m.text)).toEqual([
-      'Not passed on to the agent, because it waited more than a day for your workspace: kept.txt, lost.txt. Attach them again if you still want the agent to have them.',
+      'Not passed on to your AI, because they waited more than a day: kept.txt, lost.txt. Attach them again if you still want your AI to have them.',
     ]);
   });
 });

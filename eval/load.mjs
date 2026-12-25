@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The load benchmark's command (eval/README.md, "The hub under load"):
 //
-//   node eval/load.mjs run [--server new|old] [--accounts <n>] [--runners <n>] [--pages <n>] [--seconds <s>] [--label <label>]
+//   node eval/load.mjs run [--accounts <n>] [--runners <n>] [--pages <n>] [--seconds <s>] [--label <label>]
 //                          [--stage <name>]... [--rate <actions>] [--tiles <n>] [--run-seconds <s>]
 //                          [--ramp-ceiling <factor>] [--out <folder>]
 //   node eval/load.mjs table [<result file>...] [--out <file>]   prints the table and writes eval/LOAD.md
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { SERVERS, missing } from './load/hub-process.mjs';
+import { missing } from './load/hub-process.mjs';
 import { STAGES, runLoad } from './load/run.mjs';
 import { loadDocument, readLoadResult, renderLoadTable } from './load/table.mjs';
 
@@ -23,14 +23,13 @@ const RESULTS_DIR = path.join(EVAL_DIR, 'load', 'results');
 function usage(message) {
   if (message) console.error(`load: ${message}\n`);
   console.error(`Usage:
-  node eval/load.mjs run [--server new|old] [--accounts <n>] [--runners <n>] [--pages <n>] [--seconds <s>] [--label <label>]
+  node eval/load.mjs run [--accounts <n>] [--runners <n>] [--pages <n>] [--seconds <s>] [--label <label>]
                          [--stage <name>]... [--rate <actions>] [--tiles <n>] [--run-seconds <s>]
                          [--ramp-ceiling <factor>] [--out <folder>]
   node eval/load.mjs table [<result file>...] [--out <file>]
 
 Stages, in this order: ${STAGES.join(', ')}. It starts a hub of its own on 127.0.0.1 and
-removes it afterwards; it never loads another hub. --server says which: new is the one in Rust
-(target/release/tilee-hub), old the one in TypeScript (hub/dist).`);
+removes it afterwards; it never loads another hub.`);
   process.exit(2);
 }
 
@@ -56,13 +55,10 @@ function resultFile(dir, date, label) {
 }
 
 async function run(values) {
-  const server = values.server ?? 'new';
-  if (!SERVERS.includes(server)) usage(`--server is ${SERVERS.join(' or ')}`);
-  const build = missing(server);
-  if (build) usage(`that server is not built: ${build}`);
+  const first = missing();
+  if (first) usage(first);
   const accounts = Math.round(count(values, 'accounts', 1000, 10, 100_000));
   const options = {
-    server,
     accounts,
     runners: Math.round(count(values, 'runners', 100, 0, accounts)),
     pages: Math.round(count(values, 'pages', 100, 0, accounts)),
@@ -72,7 +68,7 @@ async function run(values) {
     runMs: count(values, 'run-seconds', 12, 0.1, 600) * 1000,
     rampCeiling: Math.round(count(values, 'ramp-ceiling', 512, 2, 4096)),
     stages: values.stage?.length ? values.stage : STAGES,
-    label: values.label ?? `${server}, ${accounts} accounts`,
+    label: values.label ?? `${accounts} accounts`,
   };
   const unknown = options.stages.filter((s) => !STAGES.includes(s));
   if (unknown.length > 0) usage(`no stage ${unknown.join(', ')}; the stages are ${STAGES.join(', ')}`);
@@ -109,7 +105,6 @@ const options = {
   stage: { type: 'string', multiple: true },
   label: { type: 'string' },
   out: { type: 'string' },
-  server: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 };
 

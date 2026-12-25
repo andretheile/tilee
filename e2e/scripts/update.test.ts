@@ -4,18 +4,17 @@
 // container appears, it reports its agents to the server with the token add-workspace gave it, or reports a
 // sign-in lost, or says nothing.
 
-import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { REPORT } from '../api/support/board.ts';
 import { Machine as Provisioned } from '../api/support/machine.ts';
 import { idFor } from '../api/support/numbers.ts';
-import { SERVER } from '../api/support/trial.ts';
+import { built } from '../api/support/trial.ts';
 import type { EventStream } from '../api/support/wire.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
-import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, ROOT, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './support/docker.ts';
+import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './support/docker.ts';
 
 /** The admin CLI of the server on trial, as a process of its own. */
-const ADMIN = SERVER === 'new' ? { program: path.join(ROOT, 'target', 'release', 'tilee-hub'), args: ['admin'] } : { program: process.execPath, args: [path.join(ROOT, 'hub', 'src', 'admin.ts')] };
+const ADMIN = { program: built('tilee-hub'), args: ['admin'] };
 
 const NEXT = 'board-workspace:next';
 const NEXT_ID = `sha256:${'b'.repeat(64)}`;

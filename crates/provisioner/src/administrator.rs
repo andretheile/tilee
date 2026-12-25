@@ -21,7 +21,7 @@ use crate::work::gib;
 const SHOWN: usize = 10;
 
 impl Provisioner {
-    pub async fn obey(self: &Arc<Self>, command: Command) -> Said {
+    pub(crate) async fn obey(self: &Arc<Self>, command: Command) -> Said {
         let named = serde_json::to_value(&command).unwrap_or_default();
         let word = |name: &str| named[name].as_str().unwrap_or_default().to_owned();
         self.log.info("command", &[("command", &word("command")), ("arg", &word("arg"))]);

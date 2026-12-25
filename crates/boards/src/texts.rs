@@ -86,7 +86,7 @@ impl Texts {
         Self { files, lost: BTreeSet::new() }
     }
 
-    pub fn into_files(self) -> BoardFiles {
+    pub(crate) fn into_files(self) -> BoardFiles {
         BoardFiles { files: self.files, damaged: self.lost }
     }
 
@@ -95,7 +95,7 @@ impl Texts {
     }
 
     /// How much text it has that is not in the same place of the other.
-    pub fn new_bytes(&self, before: &Self) -> u64 {
+    pub(crate) fn new_bytes(&self, before: &Self) -> u64 {
         self.files.iter().filter(|(path, text)| before.files.get(path) != Some(text)).map(|(_, text)| text.len() as u64).sum()
     }
 
@@ -125,7 +125,7 @@ impl Texts {
         Ok(made)
     }
 
-    pub fn dress(&mut self, theme: &Theme) {
+    pub(crate) fn dress(&mut self, theme: &Theme) {
         if let Some(text) = file_text(&json!(theme), self.files.get(&Path::Theme).map(|text| &**text)) {
             self.files.insert(Path::Theme, text.into());
         }

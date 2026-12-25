@@ -3,7 +3,7 @@
 use axum::http::{HeaderMap, HeaderName};
 
 /// The encodings answers are sent in, the best first.
-pub const ENCODINGS: [&str; 3] = ["zstd", "br", "gzip"];
+pub(crate) const ENCODINGS: [&str; 3] = ["zstd", "br", "gzip"];
 
 /// All values of a header, as one list.
 pub fn text(headers: &HeaderMap, name: &HeaderName) -> String {
@@ -12,7 +12,7 @@ pub fn text(headers: &HeaderMap, name: &HeaderName) -> String {
 
 /// The encodings an `Accept-Encoding` takes (RFC 9110, 12.5.3), the one with the most weight first, and
 /// among equals the first of ours.
-pub fn wanted_encodings(accepts: &str) -> Vec<&'static str> {
+pub(crate) fn wanted_encodings(accepts: &str) -> Vec<&'static str> {
     let weights: Vec<(String, f32)> = accepts
         .split(',')
         .map(|part| {

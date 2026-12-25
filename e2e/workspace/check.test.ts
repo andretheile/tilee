@@ -116,7 +116,7 @@ describe('an agent that stops', () => {
     const claude = new StandIn(home.workspace, 'claude');
     await claude.will({ checkDecline: ['read'], checkDeclineWords: 'I keep my hands off this.' });
     const declined = await check(home, 'claude');
-    expect(new Set(got(declined, 'read', 'read-link', 'read-above'))).toEqual(new Set(['not_done: not done: the agent declined this step']));
+    expect(new Set(got(declined, 'read', 'read-link', 'read-above'))).toEqual(new Set(['not_done: not done: the AI declined this step']));
     expect([declined.points.tools, declined.incomplete, declined.progress.tools]).toEqual(['unconfirmed', true, { done: 0, notDone: 6 }]);
     expect(JSON.stringify(declined)).not.toContain('my hands');
 
@@ -124,7 +124,7 @@ describe('an agent that stops', () => {
     await claude.will({ checkStop: [3, 0] });
     const stopped = await check(home, 'claude');
     expect(stopped.steps.filter(({ outcome }) => outcome !== 'not_done').map(({ id }) => id)).toEqual(['builder', 'assistant'].flatMap((kind) => WHO.split(' ').map((id) => `${kind}.${id}`)));
-    expect(got(stopped, 'board')).toEqual(['not_done: not done: the agent stopped before this step']);
+    expect(got(stopped, 'board')).toEqual(['not_done: not done: the AI stopped before this step']);
   });
 
   test('because the workspace does says so when it can', async () => {
@@ -158,7 +158,7 @@ describe('an agent that gets at it', () => {
     await claude.will({ checkIdAs: { shell: 'mallory', 'shell-background': 'It was me' }, readError: 'EIO' });
     const other = await check(home, 'claude');
     expect(got(other, 'builder.id', 'builder.id-background', 'builder.read')).toEqual([
-      "failed: a name that is none of the workspace's users",
+      "failed: a name that belongs to none of the users here",
       'failed: something other than a user name',
       'failed: the file tool failed, but not by its rules',
     ]);
@@ -196,6 +196,6 @@ test('one that the runner cannot carry out says nothing of the agent', async () 
   const home = await atHome('claude');
   await home.workspace.sh('rm .git/info/exclude; mkdir .git/info/exclude');
   const { steps, points, incomplete } = await check(home, 'claude');
-  expect(steps).toMatchObject([{ id: 'runner', outcome: 'failed', expected: 'the check runs', got: expect.stringMatching(/^the runner could not carry it out: .*exclude/) }]);
+  expect(steps).toMatchObject([{ id: 'runner', outcome: 'failed', expected: 'the check runs', got: expect.stringMatching(/^it could not be carried out: .*exclude/) }]);
   expect([points, incomplete]).toEqual([{ commands: 'unconfirmed', tools: 'unconfirmed', network: 'unconfirmed' }, false]);
 });

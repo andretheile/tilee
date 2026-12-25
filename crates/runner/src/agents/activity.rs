@@ -154,7 +154,7 @@ mod tests {
             ("run_command", json!({ "CommandLine": "ls" }), "Running ls"),
             ("Grep", json!({ "path": "widgets", "pattern": "TODO" }), "Searching for TODO"),
             ("list_dir", json!({ "target_file": "/repo/widgets" }), "Searching for widgets"),
-            ("Glob", json!(null), "Searching the workspace"),
+            ("Glob", json!(null), "Searching your files"),
             ("web_search", json!({ "query": "rain" }), "Searching the web for rain"),
             ("search_web", json!({ "query": "rain" }), "Searching the web for rain"),
             ("WebFetch", json!({ "url": "https://example.org/" }), "Reading https://example.org/"),

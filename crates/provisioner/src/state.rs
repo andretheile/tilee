@@ -384,12 +384,12 @@ impl State {
     }
 
     /// Takes back the count of a job that does not come to run.
-    pub fn uncount(&mut self, job: &Job) {
+    pub(crate) fn uncount(&mut self, job: &Job) {
         self.window.retain(|counted| counted.job != *job || counted.runs > 0);
     }
 
     /// Counts a place for a start or a stop, or says why it gets none.
-    pub fn count_place(&mut self, job: &Job, now: Time) -> Result<(), String> {
+    pub(crate) fn count_place(&mut self, job: &Job, now: Time) -> Result<(), String> {
         let lately = || self.sleep.places.iter().filter(|place| place.at > now - HOUR);
         let same = lately().filter(|place| (place.job.kind, &place.job.handle) == (job.kind, &job.handle)).count();
         if same >= PLACES_PER_HOUR {
@@ -408,7 +408,7 @@ impl State {
         self.sleep.stops.iter().filter(|stop| stop.handle == *handle && stop.at > now - HOUR).count()
     }
 
-    pub fn count_stop(&mut self, handle: &Handle, now: Time) {
+    pub(crate) fn count_stop(&mut self, handle: &Handle, now: Time) {
         self.sleep.stops.push(Stop { handle: handle.clone(), at: now });
     }
 }
@@ -416,7 +416,7 @@ impl State {
 // The jobs that ran.
 impl State {
     /// The job that had this one's id and was another one.
-    pub fn other_of_id(&self, job: &Job, now: Time) -> Option<&Job> {
+    pub(crate) fn other_of_id(&self, job: &Job, now: Time) -> Option<&Job> {
         let slept = self.sleep.ran.iter().filter(|ran| ran.at > now - HOUR);
         let ran = self.ran.iter().chain(slept).map(|ran| &ran.job);
         let known = ran.chain(self.window.iter().map(|counted| &counted.job)).chain(self.accepted.iter().map(|accepted| &accepted.job));
@@ -429,7 +429,7 @@ impl State {
     }
 
     /// Whether a start or a stop has run within the hour, or its end is not told yet.
-    pub fn slept_already(&self, job: &Job, now: Time) -> bool {
+    pub(crate) fn slept_already(&self, job: &Job, now: Time) -> bool {
         self.sleep.ran.iter().any(|ran| ran.job.id == job.id && ran.at > now - HOUR) || self.accepted.iter().any(|accepted| accepted.job.id == job.id)
     }
 
@@ -470,14 +470,14 @@ impl State {
     }
 
     /// The hub knows this end, and nothing more is told of the job. Of which kind it was, if its end was still to be told.
-    pub fn end_is_known(&mut self, job: &JobId, end: &End) -> Option<Kind> {
+    pub(crate) fn end_is_known(&mut self, job: &JobId, end: &End) -> Option<Kind> {
         let at = self.accepted.iter().position(|accepted| accepted.job.id == *job && accepted.end() == Some(end))?;
         Some(self.accepted.remove(at).job.kind)
     }
 
     /// The ends of starts and stops that the hub has not taken within an hour. They are told no more: what runs, it hears
     /// with the inventory.
-    pub fn give_up_ends(&mut self, now: Time) -> Vec<Job> {
+    pub(crate) fn give_up_ends(&mut self, now: Time) -> Vec<Job> {
         let is_over = |accepted: &mut Accepted| accepted.outcome.as_ref().and_then(|outcome| outcome.at).is_some_and(|at| at <= now - HOUR);
         self.accepted.extract_if(.., is_over).map(|accepted| accepted.job).collect()
     }
@@ -489,7 +489,7 @@ impl State {
 
 // What is said of workspaces.
 impl State {
-    pub fn adopted(&self, handle: &Handle) -> Option<&DockerId> {
+    pub(crate) fn adopted(&self, handle: &Handle) -> Option<&DockerId> {
         self.adopted.iter().find(|adoption| adoption.handle == *handle).map(|adoption| &adoption.container)
     }
 
@@ -508,7 +508,7 @@ impl State {
     }
 
     /// This deletion, if nobody has taken it back.
-    pub fn same_deletion(&mut self, deletion: &Deletion) -> Option<&mut Deletion> {
+    pub(crate) fn same_deletion(&mut self, deletion: &Deletion) -> Option<&mut Deletion> {
         self.deletions.iter_mut().find(|listed| (&listed.handle, &listed.job) == (&deletion.handle, &deletion.job))
     }
 
@@ -519,7 +519,7 @@ impl State {
     }
 
     /// Nothing more is to be done with a volume. `deleted`: when it was, if it was this deletion that took it.
-    pub fn is_done_with(&mut self, deletion: &Deletion, volume: &Volume, deleted: Option<Time>) {
+    pub(crate) fn is_done_with(&mut self, deletion: &Deletion, volume: &Volume, deleted: Option<Time>) {
         if let Some(at) = deleted
             && !self.deleted_by(&deletion.job).contains(&volume.name)
         {
@@ -532,7 +532,7 @@ impl State {
     }
 
     /// The volumes that were deleted after this job had removed their workspace.
-    pub fn deleted_by(&self, job: &JobId) -> Vec<String> {
+    pub(crate) fn deleted_by(&self, job: &JobId) -> Vec<String> {
         self.taken.iter().filter(|taken| taken.kind == Took::Deletion && taken.job == *job).flat_map(|taken| taken.names.clone()).collect()
     }
 
@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn a_file_of_the_provisioner_before_this_one_is_read_and_written_as_it_was() {
-        // Written by the one in TypeScript, with everything that it could have in it.
+        // Written by that of version 0.5, with everything that it could have in it.
         let before = include_str!("state/version-5.json");
         let folder = tempfile::tempdir().unwrap();
         State::parse(before).unwrap().write(folder.path(), at(0)).unwrap();

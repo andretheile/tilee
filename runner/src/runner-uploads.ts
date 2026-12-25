@@ -391,7 +391,7 @@ export class RunnerUploads {
         }
         const head = await git.head();
         if (!head) {
-          log.warn('upload.skipped', { kind, reason: 'the repository has no commits yet' });
+          log.warn('upload.skipped', { kind, reason: 'nothing has been saved yet' });
           return;
         }
         const built = await buildPublished(git, head, this.o.guard);

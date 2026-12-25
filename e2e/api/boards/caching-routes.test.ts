@@ -109,7 +109,7 @@ beforeAll(async () => {
   const chat = (await world.api('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
   const download = chat.messages.flatMap((m: { files?: { id: string; url: string | null }[] }) => m.files ?? []).find((f: { id: string }) => f.id === file.body.id);
   REAL.widgets['a given file: a download of the chat (/f/)']!.push(new URL(download.url).pathname);
-  // A script the hub keeps, as a fetch leaves it (tile-libraries.ts): its bytes by their hash, its
+  // A script the hub keeps, as a fetch leaves it: its bytes by their hash, its
   // row, and an account that names it (what no account that is neither suspended nor being deleted
   // names is not served).
   const script = Buffer.from(`window.chart = 1;\n`.repeat(200));

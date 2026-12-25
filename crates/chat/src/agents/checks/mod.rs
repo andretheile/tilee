@@ -136,7 +136,7 @@ impl Checks {
     }
 
     /// Those that go, of all accounts: whose, of which agent, and since when.
-    pub fn all_going(&self) -> Vec<(Arc<str>, Agent, Time)> {
+    pub(crate) fn all_going(&self) -> Vec<(Arc<str>, Agent, Time)> {
         self.table().going.iter().map(|(account, one)| (Arc::clone(account), one.agent, one.started_at)).collect()
     }
 
@@ -161,7 +161,7 @@ impl Checks {
     }
 
     /// Somebody came to where the address of a check leads on to; `false` when no check goes that has it.
-    pub fn is_led_here(&self, secret: &str) -> bool {
+    pub(crate) fn is_led_here(&self, secret: &str) -> bool {
         self.reached(secret, Has::Target, |check| check.seen.redirected = true).is_some()
     }
 

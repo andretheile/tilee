@@ -19,7 +19,7 @@ use super::{Itself, TOPICS, Telegram};
 const AGAIN: Duration = Duration::from_secs(5);
 
 /// Whether the bot had topics when it was asked last.
-pub fn had_topics(everyone: &Everyone<'_>) -> Result<bool> {
+pub(crate) fn had_topics(everyone: &Everyone<'_>) -> Result<bool> {
     Ok(everyone.db().query_one("SELECT topics FROM telegram_offset", [], |row| row.get(0))?)
 }
 

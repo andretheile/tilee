@@ -104,7 +104,7 @@ export interface CheckTimings {
   runLimitMs: number;
   /**
    * The whole check, its rounds asked again included, from the trigger on. The
-   * hub gives a check up after 30 minutes (hub/src/checks.ts); this leaves the report time to arrive.
+   * hub gives a check up after 30 minutes (crates/chat/src/agents); this leaves the report time to arrive.
    */
   checkLimitMs: number;
   /** A round is asked again only with at least this long for it. */

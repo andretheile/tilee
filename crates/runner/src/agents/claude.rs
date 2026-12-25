@@ -205,7 +205,7 @@ impl Lines {
         let words = trim(text(&result["result"]));
         let errors = result["errors"].as_array().into_iter().flatten().filter_map(Value::as_str);
         let words: Vec<_> = once(if words.is_empty() { said } else { words }).chain(errors).filter(|words| !words.is_empty()).collect();
-        let mut message = if words.is_empty() { "Claude Code reported an error".to_owned() } else { words.join(" ") };
+        let mut message = if words.is_empty() { "Claude reported an error".to_owned() } else { words.join(" ") };
         let kind = kind.or_else(|| kind_of_status(&result["api_error_status"])).or_else(|| kind_of(&result["api_error_type"]));
         let kind = kind.or_else(|| kind_in(&message)).or_else(|| kind_in(said)).or(self.used_up.map(|_| ErrorKind::RateLimit));
         let kind = kind.or(self.retried.kind.filter(|_| result["terminal_reason"] == "api_error"));
@@ -277,7 +277,7 @@ mod tests {
         let subscription = read(r#"{ "loggedIn": true, "authMethod": "claude.ai", "email": "a@b.example", "loginExpiresAt": "2030-01-01T00:00:00.000Z" }"#);
         assert_eq!(subscription, Some((Some(true), Some(Method::Subscription), Some("2030-01-01T00:00:00.000Z".into()), None)));
         let token = read(r#"{ "loggedIn": true, "authMethod": "oauth_token", "loginExpiresAt": null }"#).unwrap();
-        assert_eq!((token.1, token.3.unwrap()), (Some(Method::Subscription), "Signed in with a long-lived token from the environment.".into()));
+        assert_eq!((token.1, token.3.unwrap()), (Some(Method::Subscription), "Signed in with a long-lived key from the environment.".into()));
         assert_eq!(read(r#"{ "loggedIn": true, "authMethod": "api_key" }"#).unwrap().1, Some(Method::ApiKey));
         assert_eq!(read(r#"{ "loggedIn": false }"#).unwrap().0, Some(false));
         assert_eq!([read(""), read("[]"), read(r#"{ "loggedIn": "yes" }"#)], [None, None, None]);
@@ -325,10 +325,10 @@ mod tests {
         let refused = |code: &str| json!({ "type": "assistant", "error": code, "message": { "content": [{ "type": "text", "text": "API Error" }] } });
         assert_eq!(wrong(&[refused("authentication_failed"), failed(json!({}))]), Wrong { kind: Some(ErrorKind::Auth), message: "API Error".into() });
         assert_eq!(wrong(&[failed(json!({ "result": "You've hit your limit", "errors": ["again"] }))]).message, "You've hit your limit again");
-        assert_eq!(wrong(&[failed(json!({ "api_error_status": 529 }))]), Wrong { kind: Some(ErrorKind::RateLimit), message: "Claude Code reported an error".into() });
+        assert_eq!(wrong(&[failed(json!({ "api_error_status": 529 }))]), Wrong { kind: Some(ErrorKind::RateLimit), message: "Claude reported an error".into() });
         let used_up = |at: Value| json!({ "type": "rate_limit_event", "rate_limit_info": { "status": "rejected", "resetsAt": at } });
         for at in [json!(1_900_000_000), json!("2030-03-17T17:46:40.000Z")] {
-            assert_eq!(wrong(&[used_up(at), failed(json!({}))]).message, "Claude Code reported an error (resets at 2030-03-17T17:46:40.000Z)");
+            assert_eq!(wrong(&[used_up(at), failed(json!({}))]).message, "Claude reported an error (resets at 2030-03-17T17:46:40.000Z)");
         }
         let retried = json!({ "type": "system", "subtype": "api_retry", "error": "overloaded", "error_status": 529 });
         assert_eq!(wrong(&[retried.clone(), failed(json!({ "terminal_reason": "api_error" }))]).kind, Some(ErrorKind::RateLimit));

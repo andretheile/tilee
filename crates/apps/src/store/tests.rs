@@ -1,5 +1,3 @@
-use std::sync::mpsc;
-
 use rusqlite::types::FromSql;
 use tempfile::TempDir;
 use tilee_storage::{Clock, Directory, RetiredKey, Settings};
@@ -16,6 +14,7 @@ const VERIFIER: &str = "a-verifier-of-an-app-that-is-long-enough-to-be-one";
 /// A server with the people `ann` and `bob`, and what time it is there.
 struct Server {
     directory: Directory,
+    clock: Clock,
     now: i64,
     _data: TempDir,
 }
@@ -31,7 +30,8 @@ impl Server {
     fn new() -> Self {
         let data = tempfile::tempdir().unwrap();
         let settings = Settings { pages: true, retired: RetiredKey::of(b"the server's secret") };
-        let server = Self { directory: Directory::open(data.path(), settings, Clock::new()).unwrap(), now: NOW, _data: data };
+        let clock = Clock::new();
+        let server = Self { directory: Directory::open(data.path(), settings, clock.clone()).unwrap(), clock, now: NOW, _data: data };
         for person in ["ann", "bob"] {
             server.does(&format!("INSERT INTO users (id, handle, name, password, created_at) VALUES ('{person}', '{person}', '{person}', '', '')"));
         }
@@ -39,9 +39,8 @@ impl Server {
     }
 
     fn with<T: Send + 'static>(&self, work: impl FnOnce(&Store<'_>) -> Answer<T> + Send + 'static) -> T {
-        let (done, answer) = mpsc::channel();
-        self.directory.with(Time(self.now), move |everyone| Ok(everyone.change(|| Ok(work(&Store::of(everyone)))).unwrap()), move |answer| done.send(answer).unwrap());
-        answer.recv().unwrap().unwrap().unwrap()
+        self.clock.set(Some(Time(self.now)));
+        self.directory.change(move |everyone| work(&Store::of(everyone))).wait().unwrap()
     }
 
     fn does(&self, sql: &str) {

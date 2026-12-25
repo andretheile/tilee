@@ -216,7 +216,7 @@ impl Desk {
     }
 
     /// Why the state cannot be written, while it cannot.
-    pub fn is_not_written(&self) -> Option<&str> {
+    pub(crate) fn is_not_written(&self) -> Option<&str> {
         self.written.as_ref().err().map(String::as_str)
     }
 
@@ -234,7 +234,7 @@ impl Desk {
     }
 
     /// What the hub knows of this machine is no longer true.
-    pub fn inventory_changed(&mut self) {
+    pub(crate) fn inventory_changed(&mut self) {
         self.actions.push(Action::ShowInventory);
     }
 
@@ -246,7 +246,7 @@ impl Desk {
 // Jobs come, and wait.
 impl Desk {
     /// A job as the hub wrote it.
-    pub fn deliver(&mut self, delivered: Result<Delivery, NoJob>) {
+    pub(crate) fn deliver(&mut self, delivered: Result<Delivery, NoJob>) {
         if self.stopping {
             return;
         }
@@ -586,7 +586,7 @@ impl Desk {
     }
 
     /// What a removal took, however it ended.
-    pub fn has_taken(&mut self, job: &Job, gone: Vec<String>, at: Time) {
+    pub(crate) fn has_taken(&mut self, job: &Job, gone: Vec<String>, at: Time) {
         let state = self.change();
         if let Some(accepted) = state.accepted(&job.id) {
             accepted.removing = None;
@@ -597,13 +597,13 @@ impl Desk {
     }
 
     /// The removals that were cut off, each with what it was to take. Their end is told once that was looked at.
-    pub fn cut_off(&self) -> impl Iterator<Item = (&Job, &Removing)> {
+    pub(crate) fn cut_off(&self) -> impl Iterator<Item = (&Job, &Removing)> {
         let cut_off = self.state.accepted.iter().filter(|accepted| accepted.end().is_none() && !self.jobs.contains_key(&accepted.job.id));
         cut_off.filter_map(|accepted| Some((&accepted.job, accepted.removing.as_ref()?)))
     }
 
     /// What a removal that was cut off had taken.
-    pub fn had_taken(&mut self, job: &Job, at: Time, gone: Vec<String>) {
+    pub(crate) fn had_taken(&mut self, job: &Job, at: Time, gone: Vec<String>) {
         let said = if gone.is_empty() { "it had removed nothing".into() } else { format!("before that it had removed {}", gone.join(" and ")) };
         let end = End::new(Some(Code::DockerError), &format!("{INTERRUPTED}; {said}."), &self.settings.image);
         self.log.warn("job.interrupted", &[("id", &job.id), ("type", &job.kind), ("handle", &job.handle), ("code", &code(&end)), ("removed", &gone.join(","))]);
@@ -628,7 +628,7 @@ impl Desk {
 
     /// Writes down that a volume goes, right before it does: gone after a kill, it is known to have been deleted. False
     /// when it may not go.
-    pub fn is_about_to_delete(&mut self, deletion: &Deletion, volume: &Volume) -> bool {
+    pub(crate) fn is_about_to_delete(&mut self, deletion: &Deletion, volume: &Volume) -> bool {
         let now = self.clock.now();
         if !self.state.mark(deletion, volume, Some(now)) {
             return false;

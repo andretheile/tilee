@@ -3,7 +3,7 @@
 // `dim` lays the page colour over it, `blur` blurs it. Nothing of this reaches a widget.
 
 import { useLayoutEffect, useState } from 'react';
-import { DEFAULT_THEME, STYLE_LOOKS, type GradientPreset, type ThemeBackground, type ThemeTokens } from '@tilee/hub/shared';
+import { DEFAULT_THEME, STYLE_LOOKS, type GradientPreset, type ThemeBackground, type ThemeTokens } from '../shared/index.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { lite } from '../lite.ts';
 

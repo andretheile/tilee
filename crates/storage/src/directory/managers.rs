@@ -2,7 +2,6 @@
 //! act for it. Whoever has managed it longest is its owner, at first the one who made it.
 
 use rusqlite::params;
-use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
 
 use super::Everyone;
@@ -14,56 +13,8 @@ use crate::time::Text;
 
 const DAY: i64 = 24 * 60 * 60_000;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    Manages {
-        person: String,
-        account: String,
-    },
-    /// The page accounts that a person manages.
-    ManagedBy {
-        person: String,
-    },
-    /// The persons who manage a page account, the owner first.
-    Managers {
-        account: String,
-    },
-    /// The id of a page account's owner.
-    Owner {
-        account: String,
-    },
-    /// The page accounts that nobody else manages.
-    OnlyManagedBy {
-        person: String,
-    },
-
-    /// Makes a page account, and the person its owner. `listed` as an administrator says it (handles.rs).
-    Create {
-        id: String,
-        handle: String,
-        name: String,
-        person: String,
-        limits: Limits,
-        listed: bool,
-    },
-    /// Has a person manage a page account as well. `most` is how many they may. False where they do already.
-    Add {
-        account: String,
-        person: String,
-        most: i64,
-    },
-    /// Takes a person off a page account, asked for by somebody who manages it.
-    Remove {
-        account: String,
-        person: String,
-        asker: String,
-    },
-}
-
 /// Null: as many as there are.
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// How many page accounts a person may manage.
     pub managed: i64,
@@ -74,7 +25,7 @@ pub struct Limits {
 }
 
 /// A program that may publish tiles to an account.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct Source {
     pub id: String,
     pub name: String,
@@ -84,21 +35,6 @@ pub struct Source {
 const STAYS: &str = "NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = p.id)";
 
 impl Everyone<'_> {
-    pub(super) fn answer_managers(&self, question: Question) -> Result<String> {
-        use Question::*;
-        let json = match question {
-            Manages { person, account } => serde_json::to_string(&self.manages(&person, &account)?),
-            ManagedBy { person } => serde_json::to_string(&self.managed_by(&person)?),
-            Managers { account } => serde_json::to_string(&self.managers(&account)?),
-            Owner { account } => serde_json::to_string(&self.owner(&account)?),
-            OnlyManagedBy { person } => serde_json::to_string(&self.only_managed_by(&person)?),
-            Create { id, handle, name, person, limits, listed } => serde_json::to_string(&self.create_page_account(&id, &handle, &name, &person, limits, listed)?),
-            Add { account, person, most } => serde_json::to_string(&self.add_manager(&account, &person, most)?),
-            Remove { account, person, asker } => serde_json::to_string(&self.remove_manager(&account, &person, &asker)?),
-        };
-        Ok(json?)
-    }
-
     pub fn manages(&self, person: &str, account: &str) -> Result<bool> {
         let mut manages = self.db.prepare_cached(
             "SELECT 1 FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page' JOIN users p ON p.id = m.manager_id AND p.kind = 'person'

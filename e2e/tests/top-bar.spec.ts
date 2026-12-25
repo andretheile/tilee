@@ -11,6 +11,7 @@
 // moves the board.
 
 import type { Locator, Page } from '@playwright/test';
+import { chatAbout } from '../support/chat.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
@@ -137,7 +138,7 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     await expect(bar.locator('.conn')).toBeHidden();
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Arrange', 'View published', 'Help', 'First steps', 'Settings', 'Sign out']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Arrange', 'See it as others do', 'Help', 'First steps', 'Settings', 'Sign out']);
     await expect(menu.getByRole('separator')).toHaveCount(2);
     const m = await box(menu);
     expect(m.x).toBeGreaterThanOrEqual(0);
@@ -148,8 +149,8 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
   }
   // The menu's entries do what they say.
   await page.locator('.account-button').click();
-  await page.getByRole('menuitem', { name: 'View published' }).click();
-  await expect(page.getByText('You are looking at the published board')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'See it as others do' }).click();
+  await expect(page.getByText('This is your board as others see it.')).toBeVisible();
   await (await addMenu(page)).getByRole('menuitem', { name: 'Ready-made' }).click();
   await expect(page).toHaveURL(/\/gallery$/);
 });
@@ -173,7 +174,7 @@ test('on a wide screen the bar holds the +, the bell and the account, is one row
     }
     return held;
   });
-  expect(groups).toEqual([['Arrange', 'View published'], ['Help', 'First steps'], ['Settings', 'Sign out']]);
+  expect(groups).toEqual([['Arrange', 'See it as others do'], ['Help', 'First steps'], ['Settings', 'Sign out']]);
   // No entry is the current page on the board itself.
   await expect(menu.locator('[aria-current]')).toHaveCount(0);
   // The keys: the first entry has the focus, arrows move it round, Home and End.
@@ -330,8 +331,8 @@ test('on a phone the chat is the whole screen, and Board at its start goes back 
   const b = await box(back);
   expect(b.x).toBeLessThan(40);
   expect(b.height).toBeGreaterThanOrEqual(44);
-  // The chips of the tile chats are on the screen.
-  await expect(panel.getByRole('group', { name: 'Assistant chats' })).toBeInViewport();
+  // What the chat is about is on the screen.
+  await expect(chatAbout(panel)).toBeInViewport();
   await back.tap();
   await expect(panel).toHaveCount(0);
   // The board is where it was.
@@ -351,7 +352,7 @@ test('in German the bar stays one line at a wide screen and on a phone, also wit
     await oneRow(page, `German at ${size.width}`);
   }
   await page.locator('.account-button').click();
-  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('Arrange'), G('View published'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
+  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('Arrange'), G('See it as others do'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
 });
 
 test('"Live" shows only while the page is not live, and what it says then stays in the bar', async ({ world }) => {
@@ -527,7 +528,7 @@ test('"Shared with me" and the gallery have the board\'s bar: the way back to th
   // The chat opens on the gallery itself.
   await page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat' }).click();
   await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible();
-  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(page).toHaveURL(/\/gallery\?chat=assistant$/);
 });
 
 test('on a phone the bar\'s buttons are all as large as each other, the account too', async ({ world }) => {
@@ -634,7 +635,7 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await page.mouse.move(1, 1);
   await page.locator('.board-title').focus();
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notices say what.' })).toBeVisible();
+  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notifications say what.' })).toBeVisible();
   await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
 });
 
@@ -682,9 +683,10 @@ test('at rest the bar\'s hidden buttons take no room: a title two columns wide i
   await expect(shopping.getByRole('button', { name: 'More for Shopping list' })).toHaveCSS('opacity', '1');
   expect(await boxes()).toEqual(before);
   await page.mouse.move(1, 1);
-  // In Arrange the size badge and the remove button stand at the bar's end, where no mark shows.
+  // In Arrange the remove button stands at the bar's end, where no mark shows; the size only while it changes.
   await chooseInMenu(page, 'Arrange');
-  await expect(page.locator('.arrange-size').first()).toBeVisible();
+  await expect(page.locator('.arrange-layer').first()).toBeVisible();
+  await expect(page.locator('.arrange-size')).toHaveCount(0);
   await expect(weather.locator('.tile-mark')).toBeHidden();
   await expect(weather.locator('.share-badge')).toBeHidden();
 });

@@ -44,7 +44,7 @@ pub(super) fn find<'a>(board: &'a Board, tile: &str, name: &str) -> Option<Decla
 }
 
 impl Declared<'_> {
-    pub fn definition(&self) -> Definition {
+    pub(crate) fn definition(&self) -> Definition {
         let Job { command, secrets, limit, ask, .. } = self.job;
         Definition {
             command: command.clone(),

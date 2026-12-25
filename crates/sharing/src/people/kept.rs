@@ -186,7 +186,7 @@ impl Kept<'_> {
     }
 
     /// One person's marks here, whether the tile may show them or not.
-    pub fn marks_of(&self, person: &str) -> Answer<Vec<OwnMark>> {
+    pub(crate) fn marks_of(&self, person: &str) -> Answer<Vec<OwnMark>> {
         let mut marks = self.everyone.db().prepare_cached("SELECT key, value, at FROM people_marks WHERE owner_id = ? AND widget = ? AND person_id = ? ORDER BY key")?;
         let marks = marks.query_map([self.owner, self.tile, person], |row| Ok(OwnMark { key: row.get(0)?, value: row.get(1)?, at: row.get(2)? }))?;
         Ok(marks.collect::<rusqlite::Result<_>>()?)

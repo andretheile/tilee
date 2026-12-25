@@ -439,7 +439,7 @@ mod tests {
         }
         let (shown, said) = pinned(&[tile("pace", 0, 0), tile("shoes", 3, 2), tile("gone", 8, 0)]);
         assert_eq!(shown, json!([tile("pace", 0, 0), tile("gone", 8, 0)]));
-        assert_eq!(said, ["pinned[1] (\"shoes\") overlaps pinned[0] (\"pace\"); it is not shown", "pinned[2].widget: unknown widget \"gone\" (no widgets/gone/ directory)"]);
+        assert_eq!(said, ["pinned[1] (\"shoes\") overlaps pinned[0] (\"pace\"); it is not shown", "pinned[2].widget: unknown tile \"gone\" (no folder widgets/gone/)"]);
         let odd = with(tile("pace", 0, 0), json!({ "phone": 201, "collapsed": 1, "colour": "red" }));
         let every = [
             "pinned[0].colour is not a known field and is ignored",
@@ -532,7 +532,7 @@ mod tests {
         assert_eq!(order_from_page(&json!({ "page": null }), own), Ok(None));
         let refused = [
             (tile("pace", 9, 0), "pinned[0] x + w must be at most 12"),
-            (tile("gone", 0, 0), "pinned[0].widget: unknown widget \"gone\" (no widgets/gone/ directory)"),
+            (tile("gone", 0, 0), "pinned[0].widget: unknown tile \"gone\" (no folder widgets/gone/)"),
             (with(tile("pace", 0, 0), json!({ "colour": 1 })), "pinned[0].colour is not a known field"),
             (with(tile("pace", 0, 0), json!({ "collapsed": 1 })), "pinned[0].collapsed must be true or false, whether the user collapsed the tile or opened it"),
             (with(folder("f", 0, 0, &[tile("pace", 0, 0)]), json!({ "cover": "x" })), "pinned[0].cover must name one of the folder's tiles"),

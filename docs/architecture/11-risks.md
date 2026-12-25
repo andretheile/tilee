@@ -4,11 +4,11 @@ What can go wrong, and what we owe. Ordered by how much it would hurt. What stay
 
 ## Risks
 
-### The change-over to the new hub comes in one step
+### The hub in Rust is young
 
-The new hub is seen by people only when all of it is there. Something the tests do not hold will be found then.
+It came in one step, and nobody lived with it before. Something the tests do not hold will be found by people.
 
-**What we do:** the same tests run against both hubs. What is on the disk and on the wire stays, so that going back is starting the old one. The dev stage has it first, and the live server gets a fresh backup.
+**What we do:** the tests from outside passed on the old hub and on this one before the change. What is on the disk and on the wire stayed as it was, so that going back is starting the old image. The dev stage has each change first, and the live server gets a fresh backup.
 
 ### An agent does what somebody else wrote
 
@@ -56,9 +56,9 @@ Much of Tilee was written in a short time by coding agents, for one owner.
 
 | Debt | What it costs | Paid when |
 |---|---|---|
-| **Two languages on the server** until the change-over, with a layer between them | Everything in between exists twice, or is passed through | The old hub goes ([what is built](05-building-blocks.md#what-is-built)) |
+| **Two runners.** The image of the workspace has the one in TypeScript while the one in Rust grows beside it | What changes in one has to change in the other | The new one does all of it ([what is built](05-building-blocks.md#what-is-built)) |
 | **Rules in Rust and in TypeScript**, where the page decides too | Two places to change, held together by cases both have to pass | It stays, but should stay small |
 | **Open sign-up has no cost** for whoever asks for a code, and accounts that nobody uses stay | On a server for strangers an administrator has to watch it | Not planned yet |
 | **Three numbers in chapter 10 are the old hub's** (M3, M4 and M6), as no benchmark measures them | We know how the new hub does elsewhere, and only assume it there | Not planned yet |
-| **The types of the API** are written in TypeScript, in the old hub | Where they live once it is gone is open | Before the change-over |
+| **The types of the API** are written twice, by hand: in the areas of the hub, and for the page in `shell/src/shared/types.ts` | Only the tests from outside and in a browser notice when the two differ | Not planned yet |
 | **The base images in `docker/`** are raised by hand | Somebody has to remember it | Not planned yet |

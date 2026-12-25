@@ -450,14 +450,14 @@ describe('restoring one widget', () => {
     const other = await restoreWidget(g, 'a', onlyB);
     expect(other).toEqual({
       ok: false,
-      message: `commit ${onlyB.slice(0, 7)} did not change widgets/a/`,
+      message: `Version ${onlyB.slice(0, 7)} did not change the tile a`,
       messageSaid: { code: 'restore.widget.not_changed', values: { sha: onlyB.slice(0, 7), name: 'a' } },
     });
     const unknown = await restoreWidget(g, 'a', 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef');
     expect(unknown.message).toMatch(/does not exist/);
     expect(unknown.messageSaid).toEqual({ code: 'restore.no_commit', values: { sha: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' } });
     expect((await restoreWidget(g, 'a', '--all')).ok).toBe(false);
-    expect((await restoreWidget(g, 'zzz', onlyB)).message).toMatch(/did not change widgets\/zzz\//);
+    expect((await restoreWidget(g, 'zzz', onlyB)).message).toMatch(/did not change the tile zzz$/);
     // Nothing was saved or committed by a refusal.
     expect(git(dir, env, 'rev-parse', 'HEAD')).toBe(head);
     expect(git(dir, env, 'status', '--porcelain')).toBe('M widgets/a/index.html');

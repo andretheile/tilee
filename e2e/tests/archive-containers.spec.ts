@@ -107,13 +107,13 @@ test('a workspace with a database, a file, a repository with history and a signe
   await openSetting(page, 'Your AI');
   const agents = page.getByRole('dialog', { name: 'Your AI' });
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   const field = dialog.getByLabel('Code from claude.com');
   await expect(field).toBeEnabled({ timeout: 90_000 });
   await field.fill(FAKE_CODE);
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 90_000 });
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible({ timeout: 90_000 });
   await dialog.getByRole('button', { name: 'Done' }).click();
   await until('claude signed in, by the runner\'s report', () => signedIn(from), 120_000);
   await page.close();

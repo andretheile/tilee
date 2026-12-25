@@ -8,10 +8,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use scrypt::{Params, scrypt};
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::json;
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::{Everyone, Kit, Refusal};
+use tilee_storage::joining::{NewAddress, NewInvitation, NewPerson as Joining, NewWorkspace};
 use tilee_storage::{Profile, WorkspaceMode};
 use tokio::task::spawn_blocking;
 
@@ -52,30 +52,30 @@ pub async fn person(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(n
 
 fn make(kit: &Kit, everyone: &Everyone<'_>, NewPerson { handle, name, address, .. }: &NewPerson, password: &str) -> Result<String, Refused> {
     let code = hash(&random_secret());
-    let invitation = json!({ "id": hash(&code), "code": code, "handle": null, "note": null, "madeBy": null, "places": 1_000_000, "listed": false });
-    may::<Value>(everyone, &json!({ "joining": { "invite": invitation } }))?;
+    let invitation = NewInvitation { id: hash(&code), code, handle: None, note: None, made_by: None, places: 1_000_000, listed: false };
+    everyone.invite(&invitation).map_err(Refusal::from)?.map_err(refused)?;
+    let mut person = Joining {
+        id: String::new(),
+        handle: handle.clone(),
+        name: name.clone(),
+        password: password.to_owned(),
+        language: None,
+        timezone: None,
+        terms: None,
+        address: address.as_ref().map(|address| NewAddress { lookup: address.to_lowercase(), display: address.clone() }),
+        identity: None,
+    };
+    // Its workspace is one that the server makes, as an invitation's always is, and nobody leads it through the first steps.
+    let workspace = NewWorkspace { places: None, onboarding: false, job: None };
     let mut drawn = 0;
     let account = loop {
-        let id = kit.tuning.account_number(handle, drawn);
-        let person = json!({
-            "id": id, "handle": handle, "name": name, "password": password, "language": null, "timezone": null, "terms": null, "address": null, "identity": null,
-        });
-        // Its workspace is one that the server makes, as an invitation's always is, and nobody leads it through the first
-        // steps.
-        let workspace = json!({ "places": null, "onboarding": false, "job": null });
-        match may::<Value>(everyone, &json!({ "joining": { "accept": { "code": code, "person": person, "workspace": workspace } } })) {
+        person.id = kit.tuning.account_number(handle, drawn);
+        match everyone.accept(&invitation.code, &person, Some(&workspace)).map_err(Refusal::from)? {
             // The number is another account's still.
-            Err(Refused(_, why)) if why.contains("id_taken") => drawn += 1,
-            made => {
-                made?;
-                break id;
-            }
+            Err(tilee_storage::Refusal::IdTaken) => drawn += 1,
+            made => break made.map_err(refused)?.id,
         }
     };
-    if let Some(address) = address {
-        let address = json!({ "lookup": address.to_lowercase(), "display": address });
-        may::<Value>(everyone, &json!({ "waysIn": { "setAddress": { "person": account, "address": address } } }))?;
-    }
     begin_session(everyone, &account)
 }
 
@@ -90,7 +90,7 @@ pub async fn workspace(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Jso
     let (hub, _) = trial.hub(id)?;
     let moved = hub.kit().change_all(move |everyone| {
         let moved = known(everyone, &handle).and_then(|account| {
-            asked::<Value>(everyone, &json!({ "workspaces": { "move": { "account": account.id, "to": to } } }))?;
+            everyone.move_workspace(&account.id, to).map_err(Refusal::from)?;
             Ok(account.id)
         });
         Ok(moved)
@@ -124,11 +124,6 @@ fn known(everyone: &Everyone<'_>, handle: &str) -> Result<Profile, Refused> {
     everyone.called(handle).map_err(Refusal::from)?.ok_or_else(|| Refused::wrong(format!("there is no account {handle}")))
 }
 
-/// What the directory answers to something that may be refused.
-fn may<T: DeserializeOwned>(everyone: &Everyone<'_>, question: &Value) -> Result<T, Refused> {
-    asked::<Result<T, Value>>(everyone, question)?.map_err(|why| Refused::wrong(why.to_string()))
-}
-
-fn asked<T: DeserializeOwned>(everyone: &Everyone<'_>, question: &Value) -> Result<T, Refusal> {
-    Ok(serde_json::from_str(&everyone.answer(&question.to_string())?)?)
+fn refused(why: tilee_storage::Refusal) -> Refused {
+    Refused::wrong(format!("{why:?}"))
 }

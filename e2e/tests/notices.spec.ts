@@ -58,13 +58,13 @@ test('the bell stands beside the + at rest; its dot and its name say nothing, th
   await expect(bell(page)).toBeVisible();
   const controls = await page.locator('.board-bar .topbar-actions > :visible').evaluateAll((els) => els.map((e) => [...e.classList].join(' ')));
   expect(controls).toEqual(['add-tile', 'notices', 'account']);
-  await expect(bell(page)).toHaveAccessibleName('Notices');
+  await expect(bell(page)).toHaveAccessibleName('Notifications');
   await expect(page.getByTestId('notices-dot')).toHaveCount(0);
 
   // Something New: the dot in the accent, no number.
   await shareFromTheo(world, server);
   await expect(bell(page)).toHaveAttribute('data-dot', 'waits', { timeout: 10_000 });
-  await expect(bell(page)).toHaveAccessibleName('Notices: something waits for you');
+  await expect(bell(page)).toHaveAccessibleName('Notifications: something waits for you');
   const dot = page.getByTestId('notices-dot');
   await expect(dot).toHaveText('');
   expect(await dot.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await colourOf(page, '--board-accent'));
@@ -72,7 +72,7 @@ test('the bell stands beside the + at rest; its dot and its name say nothing, th
   // A problem: red, the look's colour for one.
   await runner.reportUsage(OVER);
   await expect(bell(page)).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
-  await expect(bell(page)).toHaveAccessibleName('Notices: a problem');
+  await expect(bell(page)).toHaveAccessibleName('Notifications: a problem');
   expect(await dot.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await colourOf(page, '--board-danger'));
 });
 
@@ -81,7 +81,7 @@ test('an account with nothing going on: the panel says so in one sentence', asyn
   await runner.connect();
   await page.goto('/');
   const panel = await openNotices(page);
-  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Notices');
+  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Notifications');
   await expect(panel.getByTestId('notices-empty')).toHaveText('Nothing new. Nothing waits for you.');
   await expect(panel.locator('section.notices-group')).toHaveCount(0);
   await expect(panel.getByTestId('notices-clear')).toHaveCount(0);
@@ -110,7 +110,7 @@ test('New entries are read after a moment in view: the dot goes when the panel c
   await expect(bell(page)).not.toHaveAttribute('data-dot', /.*/, { timeout: 10_000 });
   await expect(bell(other)).not.toHaveAttribute('data-dot', /.*/, { timeout: 10_000 });
   await page.reload();
-  await expect(bell(page)).toHaveAccessibleName('Notices');
+  await expect(bell(page)).toHaveAccessibleName('Notifications');
   const again = noticeOf(await openNotices(page), 'share');
   await expect(again).not.toHaveAttribute('data-unread', '');
   await expect(again.locator('.notice-title')).toHaveText('Theo Example shares “Echo” with you');
@@ -140,7 +140,7 @@ test('every New entry and every problem can be put away, one by one or with Clea
   await expect(panel.getByRole('button', { name: 'Clear all' })).toBeVisible();
 
   // One problem of the hub's, put away: gone; it is "seen", not solved.
-  await noticeOf(panel, 'storage-over').getByRole('button', { name: 'Dismiss “Your workspace is over its allowance”' }).click();
+  await noticeOf(panel, 'storage-over').getByRole('button', { name: 'Dismiss “Your space is full”' }).click();
   await expect(noticeOf(panel, 'storage-over')).toHaveCount(0);
   // One of the page's own, put away: gone here, and on another device of the account.
   const own = noticeOf(panel, 'problem').first();
@@ -217,13 +217,13 @@ test('the keyboard: Enter opens the panel with the focus in it, Tab reaches ever
   await expect(bell(page)).toHaveAttribute('data-dot', 'waits', { timeout: 10_000 });
   await bell(page).focus();
   await page.keyboard.press('Enter');
-  const panel = page.getByRole('dialog', { name: 'Notices' });
+  const panel = page.getByRole('dialog', { name: 'Notifications' });
   await expect(panel).toBeFocused();
   await expect(bell(page)).toHaveAttribute('aria-expanded', 'true');
   expect(await groupsOf(panel)).toEqual(['waiting', 'new']);
   await expect(panel.getByRole('region', { name: 'Waiting for you' })).toBeVisible();
   await expect(panel.getByRole('region', { name: 'New' })).toBeVisible();
-  await expect(panel.getByRole('listitem', { name: 'Your sign-in to Claude Code ends soon' })).toBeVisible();
+  await expect(panel.getByRole('listitem', { name: 'Your sign-in to Claude ends soon' })).toBeVisible();
   // Tab: Clear all at the head, the sign-in's button, then the share's "Show" and its dismiss.
   const reached: string[] = [];
   for (let i = 0; i < 4; i++) {
@@ -268,7 +268,7 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   const problems = panel.locator('section[data-group="problems"]');
   // The tile that cannot be shown, with its folder's name; one sentence, one thing to do.
   const broken = problems.locator('.notice').filter({ hasText: 'can’t be shown' });
-  await expect(broken.locator('.notice-title')).toHaveText('The tile “Extra · owes” can’t be shown');
+  await expect(broken.locator('.notice-title')).toHaveText('The tile “owes (Extra)” can’t be shown');
   await expect(broken.locator('.notice-sentence')).toHaveText('A file of it is broken.');
   await expect(broken.locator('.notice-action')).toHaveText('Ask the builder to fix it');
   // The look: what the person sees, and where to choose one.
@@ -277,8 +277,8 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   await expect(look.locator('.notice-sentence')).toHaveText('It shows the standard look until you choose one in Settings, Look.');
   await expect(look.locator('.notice-action')).toHaveText('Choose a look');
   // The folder Extra takes its cover tile's name: the tile is named once.
-  await expect(problems.locator('.notice-title').filter({ hasText: 'Extra' })).toHaveText(['Something is wrong in “Extra”', 'The tile “Extra · owes” can’t be shown']);
-  await expect(panel).not.toContainText('Extra · Extra');
+  await expect(problems.locator('.notice-title').filter({ hasText: 'Extra' })).toHaveText(['Something is wrong in “Extra”', 'The tile “owes (Extra)” can’t be shown']);
+  await expect(panel).not.toContainText('Extra (Extra)');
   await expect(panel).not.toContainText('widget.json');
   await expect(panel).not.toContainText('theme.json');
   await expect(panel).not.toContainText('JSON');
@@ -286,13 +286,13 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   // "Ask the builder to fix it": the builder's chat, the request in its input, nothing sent.
   await broken.getByRole('button', { name: 'Ask the builder to fix it' }).click();
   await expect(panel).toHaveCount(0);
-  await expect(page.getByLabel('Message to the builder')).toHaveValue('The tile owes cannot be shown: a file in widgets/owes/ is broken. Fix it so that the tile shows again.');
+  await expect(page.getByLabel('Message to the builder')).toHaveValue('The tile owes cannot be shown: one of its files is broken. Fix it so that the tile shows again.');
 
   // In German.
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.goto('/');
   panel = await openNotices(page);
-  await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('The tile “{tile}” can’t be shown', { tile: 'Extra · owes' }));
+  await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('The tile “{tile}” can’t be shown', { tile: 'owes (Extra)' }));
   await expect(panel.getByRole('button', { name: G('Ask the builder to fix it') })).toBeVisible();
   await expect(panel.getByText(G('It shows the standard look until you choose one in {place}.', { place: 'Einstellungen, Aussehen' }))).toBeVisible();
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'en' })).toBe(200);
@@ -393,7 +393,7 @@ test.describe('with terms of use and an administrator', () => {
       expect(await groupsOf(panel)).toEqual(['admin']);
       await expect(noticeOf(panel, 'admin-terms').locator('.notice-title')).toHaveText('1 person has not accepted the terms of use');
       await page.keyboard.press('Escape');
-      await expect(bell(page)).toHaveAccessibleName('Notices');
+      await expect(bell(page)).toHaveAccessibleName('Notifications');
 
       // All four: the terms wait, a problem, a New one, the administrator's.
       unaccepted('chief');
@@ -412,7 +412,7 @@ test.describe('with terms of use and an administrator', () => {
         expect(await entry.locator('.notice-action').count()).toBeLessThanOrEqual(1);
         expect(await entry.locator('.notice-sentence').count()).toBeLessThanOrEqual(1);
       }
-      await expect(bell(page)).toHaveAccessibleName('Notices: a problem');
+      await expect(bell(page)).toHaveAccessibleName('Notifications: a problem');
 
       // The terms: "Read the terms" shows them with "Accept"; the panel closes, the dialog stays.
       const terms = noticeOf(panel, 'terms');
@@ -439,7 +439,7 @@ test.describe('with terms of use and an administrator', () => {
       await workspaceOffline(page, true);
       await page.reload();
       await expect(bell(page)).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
-      await expect(bell(page)).toHaveAccessibleName('Notices: a problem');
+      await expect(bell(page)).toHaveAccessibleName('Notifications: a problem');
       let entry = noticeOf(await openNotices(page), 'workspace-offline');
       await expect(entry.locator('.notice-dot')).toHaveAttribute('data-dot', 'problem');
       await page.keyboard.press('Escape');
@@ -450,12 +450,12 @@ test.describe('with terms of use and an administrator', () => {
       const panel = await openNotices(page);
       await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Problems']);
       entry = noticeOf(panel, 'workspace-offline');
-      await expect(entry.locator('.notice-title')).toHaveText('Your workspace is offline');
-      await expect(entry.locator('.notice-sentence')).toHaveText('The board still works; scripts, agent runs and restores wait until it is back.');
+      await expect(entry.locator('.notice-title')).toHaveText('Your AI is offline');
+      await expect(entry.locator('.notice-sentence')).toHaveText('The board still works; scripts, answers and restores wait until it is back.');
       await expect(entry.locator('.notice-dot')).not.toHaveAttribute('data-dot', /.*/);
       await page.keyboard.press('Escape');
       await expect(bell(page)).not.toHaveAttribute('data-dot', /.*/);
-      await expect(bell(page)).toHaveAccessibleName('Notices');
+      await expect(bell(page)).toHaveAccessibleName('Notifications');
     } finally {
       await page.context().close();
     }
@@ -467,16 +467,16 @@ test.describe('with terms of use and an administrator', () => {
     const { page, runner } = await board(browser, berta, 'de');
     try {
       await runner.reportUsage(OVER);
-      await expect(bell(page)).toHaveAccessibleName(G('Notices: a problem'), { timeout: 10_000 });
-      await expect(bell(page)).toHaveAttribute('title', G('Notices'));
+      await expect(bell(page)).toHaveAccessibleName(G('Notifications: a problem'), { timeout: 10_000 });
+      await expect(bell(page)).toHaveAttribute('title', G('Notifications'));
       const panel = await openNotices(page);
-      await expect(panel.getByRole('heading', { level: 2 })).toHaveText(G('Notices'));
+      await expect(panel.getByRole('heading', { level: 2 })).toHaveText(G('Notifications'));
       await expect(panel.getByRole('heading', { level: 3 })).toHaveText([G('Problems')]);
       const over = noticeOf(panel, 'storage-over');
-      await expect(over.locator('.notice-title')).toHaveText(G('Your workspace is over its allowance'));
+      await expect(over.locator('.notice-title')).toHaveText(G('Your space is full'));
       await expect(over.locator('.notice-sentence')).toHaveText(G('Scripts that write files and jobs wait until you make room.'));
       await expect(over.getByRole('button', { name: G('Open Database') })).toBeVisible();
-      await expect(over.locator('.notice-dismiss')).toHaveAccessibleName(G('Dismiss “{title}”', { title: G('Your workspace is over its allowance') }));
+      await expect(over.locator('.notice-dismiss')).toHaveAccessibleName(G('Dismiss “{title}”', { title: G('Your space is full') }));
       await expect(panel.getByTestId('notices-clear')).toHaveText(G('Clear all'));
     } finally {
       await page.context().close();

@@ -80,7 +80,7 @@ impl Waiting {
     }
 
     /// Something may have begun to wait for an account.
-    pub fn look_soon(&self, account: &Arc<str>) {
+    pub(crate) fn look_soon(&self, account: &Arc<str>) {
         self.look(Look { account: Arc::clone(account), at: Instant::now() + self.gathers, going: Some(self.shared.kit.work.going()) });
     }
 

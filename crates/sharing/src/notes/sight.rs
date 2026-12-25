@@ -55,7 +55,7 @@ pub(super) struct Standing {
 
 impl Standing {
     /// They see some older words.
-    pub fn is_older(&self) -> bool {
+    pub(crate) fn is_older(&self) -> bool {
         self.head.is_some() || self.facts.values().any(Option::is_some)
     }
 }
@@ -113,7 +113,7 @@ impl Sight {
         self.0.iter().filter(move |entry| entry.page == *page).filter_map(|entry| if let Words::Fact(fact) = &entry.words { Some((entry, fact)) } else { None })
     }
 
-    pub fn page_count(&self) -> usize {
+    pub(crate) fn page_count(&self) -> usize {
         self.heads().count()
     }
 

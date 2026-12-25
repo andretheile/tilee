@@ -89,12 +89,12 @@ impl Job {
 
     /// The jobs that made a workspace for the account, or were to, the oldest first; not those from before there was the
     /// account, as somebody else may have had its handle.
-    pub fn that_made(everyone: &Everyone<'_>, account: &Profile) -> Answer<Vec<Self>> {
+    pub(crate) fn that_made(everyone: &Everyone<'_>, account: &Profile) -> Answer<Vec<Self>> {
         Self::found(everyone, "handle = ? AND type = 'create' AND created_at >= ? ORDER BY created_at, rowid", [&account.handle, &account.created_at])
     }
 
     /// The last tries to make the workspaces of accounts that wait for them, where that failed; the `most` that did so last.
-    pub fn that_failed(everyone: &Everyone<'_>, most: usize) -> Answer<Vec<Self>> {
+    pub(crate) fn that_failed(everyone: &Everyone<'_>, most: usize) -> Answer<Vec<Self>> {
         let which = "type = 'create' AND state = 'failed' AND ready_at IS NULL
              AND EXISTS (SELECT 1 FROM users u WHERE u.handle = workspace_jobs.handle AND u.workspace_mode = 'provisioned' AND u.created_at <= workspace_jobs.created_at)
              AND NOT EXISTS (SELECT 1 FROM workspace_jobs k WHERE k.handle = workspace_jobs.handle AND k.type = 'create'
@@ -120,7 +120,7 @@ impl Job {
     }
 
     /// The one with this id.
-    pub fn with_id(everyone: &Everyone<'_>, id: &str) -> Answer<Option<Self>> {
+    pub(crate) fn with_id(everyone: &Everyone<'_>, id: &str) -> Answer<Option<Self>> {
         Ok(Self::found(everyone, "id = ?", [id])?.pop())
     }
 
@@ -143,7 +143,7 @@ impl Job {
 
     /// Queues one that starts, stops or removes the workspace of `handle`; its id. Nothing else may go on with it.
     /// `machine`: where it is, if no machine lists it.
-    pub fn queue_other(everyone: &Everyone<'_>, handle: &str, kind: Kind, machine: Option<&str>) -> Answer<String> {
+    pub(crate) fn queue_other(everyone: &Everyone<'_>, handle: &str, kind: Kind, machine: Option<&str>) -> Answer<String> {
         let (id, now) = (Self::new_id(), Text(everyone.now()));
         let queue = "INSERT INTO workspace_jobs (id, handle, type, state, machine, created_at, updated_at) VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?5)";
         everyone.db().prepare_cached(queue)?.execute(params![id, handle, kind, machine, now])?;
@@ -151,7 +151,7 @@ impl Job {
     }
 
     /// Queues one that tries again to make the workspace of an account, if the last try failed and nothing goes on; its id.
-    pub fn queue_again(everyone: &Everyone<'_>, account: &Profile) -> Answer<Option<String>> {
+    pub(crate) fn queue_again(everyone: &Everyone<'_>, account: &Profile) -> Answer<Option<String>> {
         let last = Self::that_made(everyone, account)?.pop();
         // If its runner came after all, somebody made it by hand.
         let has_failed = last.is_some_and(|job| job.state == State::Failed && job.ready_at.is_none());
@@ -160,7 +160,7 @@ impl Job {
     }
 
     /// The last one with which a provisioner began to make the workspace of `handle`.
-    pub fn that_began(everyone: &Everyone<'_>, handle: &str) -> Answer<Option<Self>> {
+    pub(crate) fn that_began(everyone: &Everyone<'_>, handle: &str) -> Answer<Option<Self>> {
         let which = format!("handle = ? AND type = 'create' AND (step IS NOT NULL OR ready_at IS NOT NULL OR {LEFT_SOMETHING}) ORDER BY created_at, rowid");
         Ok(Self::found(everyone, &which, [handle])?.pop())
     }
@@ -196,7 +196,7 @@ impl Job {
 
     /// Whether whoever accepts it has the token that it was sent with last, by the first characters of its hash. A job that
     /// brings none is accepted without.
-    pub fn is_named_by(&self, token: Option<&str>) -> bool {
+    pub(crate) fn is_named_by(&self, token: Option<&str>) -> bool {
         match (self.kind, token) {
             (Kind::Create, Some(named)) => self.token.as_ref().is_some_and(|token| secrets::is_same(&named.to_ascii_lowercase(), &token[..TOKEN_NAMED])),
             (Kind::Create, None) => false,

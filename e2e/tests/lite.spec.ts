@@ -6,7 +6,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { newBrowserContext, startMailHub } from '../support/mail.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, readHint } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
 
@@ -104,7 +104,7 @@ test('"Drawing" in the Look settings switches lite on and off, loading the page 
   let dialog = await openSetting(page, 'Look');
   let drawing = dialog.getByRole('radiogroup', { name: 'Drawing' });
   await expect(drawing.getByRole('radio', { name: 'Full' })).toBeChecked();
-  await expect(dialog.getByText('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.')).toBeVisible();
+  expect(await readHint(dialog, 'Drawing')).toBe('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.');
 
   await drawing.getByText('Lite', { exact: true }).click();
   await page.waitForURL(/[?&]lite=1/);
@@ -121,7 +121,7 @@ test('"Drawing" in the Look settings switches lite on and off, loading the page 
   await openSetting(page, G('Look'));
   drawing = dialog.getByRole('radiogroup', { name: G('Drawing') });
   await expect(drawing.getByRole('radio', { name: G('Lite') })).toBeChecked();
-  await expect(dialog.getByText(G('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.'))).toBeVisible();
+  expect(await readHint(dialog, G('Drawing'), G)).toBe(G('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.'));
   await drawing.getByText(G('Full'), { exact: true }).click();
   await page.waitForURL(/[?&]lite=0/);
   await expect(page.locator('dialog.settings-dialog').getByRole('radiogroup', { name: G('Drawing') }).getByRole('radio', { name: G('Full') })).toBeChecked();

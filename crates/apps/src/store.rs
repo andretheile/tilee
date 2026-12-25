@@ -131,7 +131,7 @@ impl<'a> Store<'a> {
     }
 
     /// Keeps what an app's document said just now.
-    pub fn keep_document(&self, id: &str, Document { name, returns }: Document) -> Answer<App> {
+    pub(crate) fn keep_document(&self, id: &str, Document { name, returns }: Document) -> Answer<App> {
         // Only somebody who is signed in has a document read, so a new one is kept even where there is no room.
         if self.app(id)?.is_none() {
             self.make_room()?;
@@ -171,7 +171,7 @@ impl<'a> Store<'a> {
         Ok(Some((app, secret)))
     }
 
-    pub fn is_secret_of(&self, app: &str, secret: &str) -> Answer<bool> {
+    pub(crate) fn is_secret_of(&self, app: &str, secret: &str) -> Answer<bool> {
         let mut find = self.db.prepare_cached("SELECT secret_hash FROM oauth_clients WHERE id = ?")?;
         let kept: Option<String> = find.query_one([app], |row| row.get(0)).optional()?.flatten();
         // Compared for an app without one too, so that the time it takes tells nothing.
@@ -216,7 +216,7 @@ impl<'a> Store<'a> {
     }
 
     /// What an app gets for a code. A code that was refused holds as before.
-    pub fn redeem(&self, redeems: &Redeems) -> Answer<Result<Tokens, NoTokens>> {
+    pub(crate) fn redeem(&self, redeems: &Redeems) -> Answer<Result<Tokens, NoTokens>> {
         struct Code {
             account: String,
             app: String,
@@ -401,7 +401,7 @@ impl<'a> Store<'a> {
 
     /// Forgets what has run out: codes, tokens, grants whose app has not come for so long that nothing refreshes them any
     /// more, and apps that nobody lets in.
-    pub fn forget_what_ran_out(&self) -> Answer<()> {
+    pub(crate) fn forget_what_ran_out(&self) -> Answer<()> {
         for ran_out in ["DELETE FROM oauth_codes WHERE expires_at <= ?", "DELETE FROM oauth_tokens WHERE expires_at <= ?"] {
             self.db.prepare_cached(ran_out)?.execute([self.now.0])?;
         }

@@ -4,8 +4,7 @@
 
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Problem } from '../../hub/src/shared/types.ts';
-import { validateManifest } from '../../hub/src/validate.ts';
+import { readManifest } from '../../e2e/api/support/files.ts';
 import { cleanupTmp, runBoard, TEMPLATE_DIR, tmpDir, write, writeWorkspace } from './helpers.ts';
 import fs from 'node:fs';
 
@@ -17,7 +16,7 @@ const base = {
   version: 1,
   title: 'Example Sync',
   refresh: { command: './refresh.py', every: '30m', secrets: ['EXAMPLE_SESSION'] },
-  connect: { command: './connect.py', title: 'Sign in to Example', secrets: ['EXAMPLE_EMAIL', 'EXAMPLE_PASSWORD', 'EXAMPLE_SESSION'] },
+  connect: { command: './connect.py', title: 'Connect Example', secrets: ['EXAMPLE_EMAIL', 'EXAMPLE_PASSWORD', 'EXAMPLE_SESSION'] },
   jobs: { import: { command: './job.py import', title: 'Import your history', secrets: ['EXAMPLE_SESSION'], limit: '2h' } },
 };
 const step = (id: string, does: string, title = `Step ${id}`) => ({ id, title, does });
@@ -64,8 +63,7 @@ async function localSetupLines(manifest: unknown): Promise<string[]> {
 describe('bin/board check and the hub agree on a tile\'s set-up steps', () => {
   it.each(cases)('%s', async (_name, setup, named) => {
     const manifest = { ...base, setup };
-    const problems: Problem[] = [];
-    const checked = validateManifest(manifest, 'widgets/sync/widget.json', problems);
+    const { manifest: checked, problems } = readManifest(manifest, 'widgets/sync/widget.json');
     const hubErrors = problems.filter((p) => p.level === 'error' && p.message.includes('setup'));
     const local = await localSetupLines(manifest);
     const localErrors = local.filter((line) => line.startsWith('error'));
@@ -84,19 +82,19 @@ describe('bin/board check and the hub agree on a tile\'s set-up steps', () => {
 
   it('the settings of the project the widget names: a step of its own, beside the others', async () => {
     const manifest = { ...base, project: 'example_sync', setup: [step('email', 'secret:EXAMPLE_EMAIL'), step('choose', 'settings'), step('signin', 'connect')] };
-    const problems: Problem[] = [];
-    expect(validateManifest(manifest, 'widgets/sync/widget.json', problems)?.setup).toEqual(manifest.setup);
-    expect(problems.filter((p) => p.level === 'error' && p.message.includes('setup'))).toEqual([]);
+    const hub = readManifest(manifest, 'widgets/sync/widget.json');
+    expect(hub.manifest?.setup).toEqual(manifest.setup);
+    expect(hub.problems.filter((p) => p.level === 'error' && p.message.includes('setup'))).toEqual([]);
     const local = await localSetupLines(manifest);
     expect(local.filter((line) => line.startsWith('error')), local.join('\n')).toEqual([]);
   });
 
   it('a step\'s unknown field is a warning in both, and the steps stay', async () => {
     const manifest = { ...base, setup: [{ ...step('signin', 'connect'), colour: 'red' }] };
-    const problems: Problem[] = [];
-    expect(validateManifest(manifest, 'widgets/sync/widget.json', problems)?.setup).toEqual([step('signin', 'connect')]);
-    expect(problems.filter((p) => p.level === 'error')).toEqual([]);
-    expect(problems.some((p) => p.level === 'warning' && p.message.includes('colour'))).toBe(true);
+    const hub = readManifest(manifest, 'widgets/sync/widget.json');
+    expect(hub.manifest?.setup).toEqual([step('signin', 'connect')]);
+    expect(hub.problems.filter((p) => p.level === 'error')).toEqual([]);
+    expect(hub.problems.some((p) => p.level === 'warning' && p.message.includes('colour'))).toBe(true);
     const local = await localSetupLines(manifest);
     expect(local.filter((line) => line.startsWith('error'))).toEqual([]);
     expect(local.some((line) => line.startsWith('warning') && line.includes('colour'))).toBe(true);
@@ -104,14 +102,14 @@ describe('bin/board check and the hub agree on a tile\'s set-up steps', () => {
 
   it('a tile without a connect script, or an embed, has no step that names one', async () => {
     const withoutConnect = { version: 1, title: 'X', setup: [step('signin', 'connect')] };
-    const problems: Problem[] = [];
-    expect(validateManifest(withoutConnect, 'widgets/sync/widget.json', problems)?.setup).toBeUndefined();
-    expect(problems.map((p) => p.message).join('\n')).toContain('declares no connect script');
+    const hub = readManifest(withoutConnect, 'widgets/sync/widget.json');
+    expect(hub.manifest?.setup).toBeUndefined();
+    expect(hub.problems.map((p) => p.message).join('\n')).toContain('declares no connect script');
     expect((await localSetupLines(withoutConnect)).join('\n')).toContain('declares no connect script');
     const embed = { version: 1, title: 'X', kind: 'embed', embed: { url: 'https://example.org/' }, setup: [step('signin', 'connect')] };
-    const embedProblems: Problem[] = [];
-    expect(validateManifest(embed, 'widgets/sync/widget.json', embedProblems)?.setup).toBeUndefined();
-    expect(embedProblems.some((p) => p.message.includes('setup is read only'))).toBe(true);
+    const hubOfEmbed = readManifest(embed, 'widgets/sync/widget.json');
+    expect(hubOfEmbed.manifest?.setup).toBeUndefined();
+    expect(hubOfEmbed.problems.some((p) => p.message.includes('setup is read only'))).toBe(true);
     expect((await localSetupLines(embed)).join('\n')).toContain('no set-up steps');
   });
 });

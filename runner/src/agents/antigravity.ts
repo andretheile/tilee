@@ -120,7 +120,7 @@ import { cleanModelList, looksPrivate } from '@tilee/rules/model-names';
 import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str, readLoginAnswer, type LoginAnswer } from './common.ts';
 import type { Adapter, ErrorKind, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunCommand, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Antigravity CLI';
+const LABEL = 'Google AI';
 
 
 export class AntigravityParser implements RunParser {

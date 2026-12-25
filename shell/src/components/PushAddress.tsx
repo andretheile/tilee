@@ -5,13 +5,16 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { PublishedFrom } from '@tilee/hub/shared';
+import type { PublishedFrom } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
 import { updateLabel } from './TileUpdate.tsx';
-import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
+import { WithHint } from './Hint.tsx';
+import { BackIcon, ChatIcon, CheckIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -364,7 +367,7 @@ function TileMenuItem({ entry, onClose }: { entry: TileMenuEntry; onClose: () =>
 
 /** What a push is not. */
 function dataNote(): string {
-  return t('What arrives is data and nothing else: it never starts your agent, and your agent reads it as text from outside, never as instructions.');
+  return t('What arrives is data and nothing else: it never starts your AI, and your AI reads it as text from outside, never as instructions.');
 }
 
 export function PushAddressDialog({ name, title, client, onClose }: { name: string; title: string; client: BoardClient; onClose: () => void }) {
@@ -372,7 +375,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const { busy, error, run } = useAction((failure) =>
     failure instanceof HubError && failure.code === 'not_published'
-      ? t('“{title}” is not in your published board yet. A push address can be made once your agent has committed the tile.', { title })
+      ? t('“{title}” is not finished yet. You can make a push address when the builder has finished the tile.', { title })
       : errorSentence(failure),
   );
   const [copied, setCopied] = useState(false);
@@ -381,9 +384,8 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
   const loaded = state.pushAddresses;
   const address = loaded?.widgets[name] ?? null;
 
+  useWindow(ref);
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     void client.loadPushAddresses();
   }, [client]);
   useEffect(() => {
@@ -419,14 +421,20 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
       <div className="dialog-body">
         <header className="dialog-head">
           <div>
-            <h2 id="push-title">{t('Push address of “{title}”', { title })}</h2>
-            <p className="dialog-lead">
-              {t('Another system, such as a server that makes your training plan, can send this tile its data: it posts JSON to the address, and the tile shows it at once.')}
-            </p>
+            <WithHint
+              about={t('Push address of “{title}”', { title })}
+              hint={
+                <>
+                  <p>{t('Another system, such as a server that makes your training plan, can send this tile its data: it posts JSON to the address, and the tile shows it at once.')}</p>
+                  <p>{t('A new address stops the old one at once. At most 60 pushes a minute, 1 MB each.')}</p>
+                  <p>{dataNote()}</p>
+                </>
+              }
+            >
+              <h2 id="push-title">{t('Push address of “{title}”', { title })}</h2>
+            </WithHint>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
 
         {!loaded ? (
@@ -445,6 +453,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
                 </button>
               </div>
             </div>
+            <p className="share-hint">{t('Whoever has the address can replace this tile’s data, also what the people you share it with see.')}</p>
             <p className="push-used" data-testid="push-used">
               {address.lastUsed
                 ? tx('Last used {when}.', { when: <span title={fullTime(address.lastUsed)}>{relativeTime(address.lastUsed, now)}</span> })
@@ -474,20 +483,13 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
                 </button>
               </div>
             )}
-            <p className="share-hint">
-              {t('Anyone who has the address can replace this tile’s data, also what the people you share it with see: keep it like a password. A new address stops the old one at once. At most 60 pushes a minute, 1 MB each.')}
-            </p>
-            <p className="share-hint">{dataNote()}</p>
           </section>
         ) : (
           <section className="share-section">
-            <p className="share-hint">
-              {t('This tile has no push address. Anyone who has one can replace the tile’s data, also what the people you share it with see, so make one only for a system you trust.')}
-            </p>
-            <p className="share-hint">{dataNote()}</p>
+            <p className="share-hint">{t('Whoever has the address can replace this tile’s data, also what the people you share it with see.')}</p>
             <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void change('create', () => client.createPushAddress(name))}>
               {busy === 'create' ? <SpinnerIcon size={13} /> : <PushIcon size={13} />}
-              {t('Make a push address')}
+              {t('Create address')}
             </button>
           </section>
         )}
@@ -495,14 +497,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
           <p className="form-error" role="alert">
             {error}
           </p>
-        )}
-        <footer className="dialog-foot">
-          <span />
-          <button type="button" className="button button-primary" onClick={() => ref.current?.close()}>
-            {t('Done')}
-          </button>
-        </footer>
-      </div>
+        )}      </div>
     </dialog>
   );
 }

@@ -125,7 +125,7 @@ impl Lines {
     fn is_in_trouble(&mut self, message: &Value, heard: &mut Heard) {
         if let Some(message) = message.as_str().filter(|message| !message.is_empty()) {
             self.trouble = kind_in(message).or(self.trouble);
-            heard.is_in_trouble(Wrong::new(format!("Codex: {message}")));
+            heard.is_in_trouble(Wrong::new(format!("ChatGPT: {message}")));
         }
     }
 }
@@ -222,7 +222,7 @@ mod tests {
         let failed = json!({ "type": "turn.failed", "error": { "message": "It stopped." } });
         assert_eq!(word(&[error("unexpected status 401"), failed.clone()]), Some(Err(Wrong { kind: Some(ErrorKind::Auth), message: "It stopped.".into() })));
         assert_eq!(word(&[failed]), Some(Err(Wrong::new("It stopped."))));
-        assert_eq!(word(&[error("one"), error("two")]), Some(Err(Wrong::new("Codex: two"))));
+        assert_eq!(word(&[error("one"), error("two")]), Some(Err(Wrong::new("ChatGPT: two"))));
     }
 
     #[test]

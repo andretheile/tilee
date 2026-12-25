@@ -151,7 +151,7 @@ impl Joining {
 
     /// Refuses somebody who cannot have an account of this handle now. It is asked before their password is hashed, so that
     /// nobody has that done for nothing.
-    pub fn may_join(&self, everyone: &Everyone<'_>, handle: &str, code: Option<&str>) -> Answer<Option<Invite>> {
+    pub(crate) fn may_join(&self, everyone: &Everyone<'_>, handle: &str, code: Option<&str>) -> Answer<Option<Invite>> {
         let invite = self.admits(everyone, code)?;
         if invite.as_ref().and_then(|invite| invite.handle.as_ref()).is_some_and(|only| only != handle) {
             return Err(Refusal::invalid("handle_mismatch", "this invite is for another handle"));
@@ -227,7 +227,7 @@ impl Problem {
     }
 
     /// The same as far as the word itself tells.
-    pub fn in_word(handle: &str) -> Option<Self> {
+    pub(crate) fn in_word(handle: &str) -> Option<Self> {
         match Handle::try_from(handle) {
             Err(_) => Some(Self::new(handle, &Refused::Invalid)),
             Ok(word) => (!word.is_for_accounts()).then(|| Self::new(handle, &Refused::Reserved)),
@@ -236,7 +236,7 @@ impl Problem {
 
     /// The same for whoever runs the server, who can do something about a workspace that nothing but a machine's report
     /// names.
-    pub fn for_operator(everyone: &Everyone<'_>, handle: &str, refused: &Refused) -> Answer<Refusal> {
+    pub(crate) fn for_operator(everyone: &Everyone<'_>, handle: &str, refused: &Refused) -> Answer<Refusal> {
         let is_listed_only = everyone.handle_problem(handle, None, true)?.is_none();
         Ok(match everyone.listed_workspace(handle)?.filter(|_| is_listed_only) {
             Some(listed) => Refusal::conflict(
@@ -274,7 +274,7 @@ impl From<Problem> for Refusal {
 
 impl Entry {
     /// Tells those who run the server that their list of invitations and new accounts is another one now.
-    pub fn tell_operators(&self, everyone: &Everyone<'_>) {
+    pub(crate) fn tell_operators(&self, everyone: &Everyone<'_>) {
         let live = self.kit.live.clone();
         everyone.after(move || tell_operators(&live));
     }

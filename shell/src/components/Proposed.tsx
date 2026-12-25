@@ -11,13 +11,15 @@
 // said in words too, and then "Look" is the button that stands out.
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '@tilee/hub/shared';
+import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { quoted, unsureWords } from '../file-reading.ts';
 import { proposedThings, proposedWords, toldWhole } from '../contents-words.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
 import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
 
@@ -30,9 +32,9 @@ const source = (from: string): string => t('from “{source}”', { source: quot
 
 const waits = (made: ProposedContents): boolean => made.state === 'open' || made.state === 'changed';
 
-/** "adds 2, changes 1 · from “plan.jpg”". */
+/** "adds 2, changes 1, from “plan.jpg”". */
 export function proposedLine(made: ProposedContents): string {
-  return made.state === 'changed' ? t('This tile changed since. Read it again?') : `${proposedWords(made.changes)} · ${source(made.from)}`;
+  return made.state === 'changed' ? t('This tile changed since. Read it again?') : `${proposedWords(made.changes)}, ${source(made.from)}`;
 }
 
 /** What became of one that waits no longer. */
@@ -202,7 +204,7 @@ function ProposedCard({ one, client, state, onLook }: { one: RunProposed; client
       <p className="routine-proposal-head">
         {waiting ? <PencilIcon size={13} /> : known?.state === 'taken' ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
         <span role={waiting ? undefined : 'status'}>
-          {tx('{title}: {changes}', { title, changes: known && waiting ? proposedLine(known) : known ? `${endedWords(known)} · ${source(known.from)}` : endedWords(null) })}
+          {tx('{title}: {changes}', { title, changes: known && waiting ? proposedLine(known) : known ? `${endedWords(known)}, ${source(known.from)}` : endedWords(null) })}
         </span>
       </p>
       {known && <ProposedThings made={known} />}
@@ -221,9 +223,8 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [shown, setShown] = useState<{ made: ProposedContents; data: unknown } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useWindow(ref);
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     let here = true;
     client.lookAtProposed(id).then(
       ({ proposed, data }) => here && setShown({ made: proposed, data }),
@@ -262,9 +263,7 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
             <h2 id={titleId}>{made ? t('“{title}” with this change', { title }) : t('Look#at')}</h2>
             {made && waits(made) && <p className="dialog-lead">{proposedLine(made)}</p>}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {made && <ProposedThings made={made} />}
         {error ? (

@@ -102,7 +102,7 @@ pub(super) struct Given {
 
 impl Given {
     /// Without what says when the workspace was awake: to the quarter of an hour before.
-    pub fn told_less(self) -> Self {
+    pub(crate) fn told_less(self) -> Self {
         let as_of = Time(self.as_of.0 - self.as_of.0.rem_euclid(super::QUARTER));
         Self { as_of, stale: None, ..self }
     }

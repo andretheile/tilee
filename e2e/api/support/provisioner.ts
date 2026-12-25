@@ -5,8 +5,9 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cleanupTmp, FakeDocker, ROOT, SCRIPTS } from '../../scripts/support/docker.ts';
+import { cleanupTmp, FakeDocker, SCRIPTS } from '../../scripts/support/docker.ts';
 import { tempDir } from './folders.ts';
+import { built } from './trial.ts';
 import { waitFor } from './wait.ts';
 import type { EventStream } from './wire.ts';
 import { createWorld, type World, type WorldOptions } from './world.ts';
@@ -46,7 +47,7 @@ export class Provisioner {
     docker.addHub();
     const root = process.getuid?.() === 0;
     if (root) spawnSync('chown', ['-R', String(ITS_USER), folder, docker.dir, path.dirname(socket)]);
-    const child = spawn(path.join(ROOT, 'target', 'release', 'tilee-provisioner'), ['run'], {
+    const child = spawn(built('tilee-provisioner'), ['run'], {
       stdio: ['ignore', 'pipe', 'inherit'],
       ...(root && { uid: ITS_USER }),
       env: {

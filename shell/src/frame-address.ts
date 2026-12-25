@@ -2,7 +2,7 @@
 // link's and a preview's (WidgetFrame.tsx, Preview.tsx). A module of its own, so that a preview's
 // frame needs nothing of frames.ts, which answers the person's own widgets.
 
-import { FRAME_LOCALE_PATTERN } from '@tilee/hub/shared';
+import { FRAME_LOCALE_PATTERN } from './shared/index.ts';
 import { language, locale } from './i18n/index.ts';
 
 /**

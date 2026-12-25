@@ -91,7 +91,7 @@ impl Hub {
         self.news.notify_one();
     }
 
-    pub fn connected_since(&self) -> Option<Time> {
+    pub(crate) fn connected_since(&self) -> Option<Time> {
         *self.connected.borrow()
     }
 
@@ -120,7 +120,7 @@ impl Hub {
     }
 
     /// Makes the connection anew, because the hub writes some things only then.
-    pub fn connect_anew(&self, reason: &str) {
+    pub(crate) fn connect_anew(&self, reason: &str) {
         let mut made = self.made_anew.lock().unwrap_or_else(PoisonError::into_inner);
         if self.connected_since().is_none() || made.is_some_and(|at| at.elapsed() < BETWEEN_NEW_CONNECTIONS) {
             return;

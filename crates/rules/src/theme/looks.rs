@@ -1,7 +1,7 @@
 //! The tables of the looks: what every style, variant and colour plate is made of. All of it is a decision of design;
 //! what has to hold for each of them (how well its text reads) is checked in the tests.
 //!
-//! The page has the same tables (`hub/src/shared/theme.ts`, `looks.ts`): the cases in `docs/test-vectors/theme.json` keep
+//! The page has the same tables (`shell/src/shared/theme.ts`, `looks.ts`): the cases in `docs/test-vectors/theme.json` keep
 //! the two alike.
 
 use super::colour::Colour;

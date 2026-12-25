@@ -112,7 +112,10 @@ describe('switching a playbook off and on', () => {
     // Until the runner answers, a switch on is refused, so the page is told to wait.
     expect(await todo()).toMatchObject({ state: 'off', pending: true });
     expect((await set({ on: true, sha: SHA })).body).toMatchObject({ error: { code: 'playbook_busy' } });
+    const page = await world.shell('alice');
     expect(await world.answer('alice', trigger.id as string, true)).toBe(200);
+    await waitFor(() => page.events.find(({ event, data }) => event === 'trigger' && (data as { id: string }).id === trigger.id));
+    expect(page.events.find(({ event }) => event === 'trigger')!.data).toEqual({ id: trigger.id, type: 'playbook-set', widget: 'todo', ok: true, message: '' });
     expect(await todo()).toMatchObject({ state: 'off', pending: false, text: TEXT, sha256: SHA, offSince: expect.any(String), rewritten: false });
 
     // On: only the text shown.

@@ -67,7 +67,7 @@ impl Moment {
     }
 
     /// Whether this one is not after another: two that have times by them, else by their days.
-    pub fn is_not_after(self, other: Self) -> bool {
+    pub(crate) fn is_not_after(self, other: Self) -> bool {
         self.at.zip(other.at).map_or(self.day <= other.day, |(this, other)| this <= other)
     }
 }
@@ -129,7 +129,7 @@ impl Booked {
     }
 
     /// How many are at the same time as `span`: two that have times by them, else by their days.
-    pub fn meeting(&self, span: &Span) -> usize {
+    pub(crate) fn meeting(&self, span: &Span) -> usize {
         match span.times {
             Some(times) => self.times.meeting(times) + self.without_times.meeting(span.days()),
             None => self.days.meeting(span.days()),
@@ -168,7 +168,7 @@ impl AskedDays {
     }
 
     /// Asks no more for the days of `span`; returns how many it asked for.
-    pub fn leave_out(&mut self, span: &Span) -> usize {
+    pub(crate) fn leave_out(&mut self, span: &Span) -> usize {
         let before = self.0.len();
         self.0.retain(|day, _| *day < span.from || *day > span.to);
         before - self.0.len()

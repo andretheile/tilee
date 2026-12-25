@@ -131,9 +131,9 @@ mod tests {
         let turn = workspace.repository.turn().await;
         let said = |made: Result<Sentence, NotMade>| json!(made.map_or_else(|why| why.answer(Sentence::plain), Answer::yes_with));
         let back = async |sha: &str, tile: &str| said(one(&turn, sha, &tile.try_into().unwrap()).await);
-        assert_eq!(said(whole(&turn, "nothing").await)["message"], "commit nothing does not exist in the workspace repository");
+        assert_eq!(said(whole(&turn, "nothing").await)["message"], "This earlier version (nothing) does not exist");
         assert_eq!(back("--all", "clock").await["messageSaid"]["code"], "restore.no_commit");
-        assert_eq!(back(&first, "clock").await["message"], format!("commit {} did not change widgets/clock/", &first[..7]));
+        assert_eq!(back(&first, "clock").await["message"], format!("Version {} did not change the tile clock", &first[..7]));
         assert_eq!(back(&sha, "weather").await["messageSaid"]["code"], "restore.widget.not_changed");
         assert_eq!(workspace.commits(), before);
         assert_eq!(

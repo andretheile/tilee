@@ -58,16 +58,16 @@ describe('Claude Code', () => {
     // The runner's sentence with its code, the CLI's own lines as a value.
     expect(parser.result({ code: 1, signal: null, stderr: 'Error: something odd\n' }).error).toEqual({
       kind: 'crash',
-      message: 'Claude Code exited with code 1: Error: something odd',
-      messageSaid: { code: 'run.cli_exit_output', values: { agent: 'Claude Code', code: '1', output: 'Error: something odd' } },
+      message: 'Claude exited with code 1: Error: something odd',
+      messageSaid: { code: 'run.cli_exit_output', values: { agent: 'Claude', code: '1', output: 'Error: something odd' } },
     });
-    expect(parser.result({ code: null, signal: 'SIGKILL', stderr: '' }).error).toEqual({ kind: 'crash', message: 'Claude Code was stopped by SIGKILL', messageSaid: { code: 'run.cli_signal', values: { agent: 'Claude Code', signal: 'SIGKILL' } } });
+    expect(parser.result({ code: null, signal: 'SIGKILL', stderr: '' }).error).toEqual({ kind: 'crash', message: 'Claude was stopped by SIGKILL', messageSaid: { code: 'run.cli_signal', values: { agent: 'Claude', signal: 'SIGKILL' } } });
     expect(parser.result({ code: 1, signal: null, stderr: 'Invalid API key · Please run /login' }).error?.kind).toBe('auth');
-    expect(parser.result({ code: null, signal: null, stderr: '', startError: 'claude is not installed' }).error).toMatchObject({ kind: 'crash', message: 'Claude Code could not be started: claude is not installed' });
+    expect(parser.result({ code: null, signal: null, stderr: '', startError: 'claude is not installed' }).error).toMatchObject({ kind: 'crash', message: 'Claude could not be started: claude is not installed' });
     expect(parser.result({ code: null, signal: null, stderr: '', startError: 'claude is not installed', startMissing: 'claude' }).error).toEqual({
       kind: 'crash',
-      message: 'Claude Code could not be started: claude is not installed',
-      messageSaid: { code: 'run.cli_missing', values: { agent: 'Claude Code', command: 'claude' } },
+      message: 'Claude could not be started: claude is not installed',
+      messageSaid: { code: 'run.cli_missing', values: { agent: 'Claude', command: 'claude' } },
     });
   });
 
@@ -267,7 +267,7 @@ describe('Grok Build', () => {
     cancelled.feed(JSON.stringify({ type: 'text', data: 'Partly' }));
     cancelled.feed(JSON.stringify({ type: 'end', stopReason: 'cancelled', sessionId: 'not-a-uuid' }));
     expect(cancelled.sessionId).toBeNull();
-    expect(cancelled.result({ code: 0, signal: null, stderr: '' })).toMatchObject({ ok: false, text: 'Partly', error: { message: 'Grok Build ended the run early (cancelled)' } });
+    expect(cancelled.result({ code: 0, signal: null, stderr: '' })).toMatchObject({ ok: false, text: 'Partly', error: { message: 'Grok ended the run early (cancelled)' } });
   });
 
   it('the prompt and the manual on stdin; its shell and plan only, search where the run may search; a session only of its form', () => {
@@ -388,15 +388,15 @@ function fakeRun(outputs: Record<string, Partial<CommandResult>>): RunCommand & 
 
 describe('login state without model usage', () => {
   it('Claude Code: claude auth status --json, never passing on the email or organisation', async () => {
-    const status = (data: unknown, code = 0) => checkAgent(ADAPTERS.claude, fakeRun({ 'claude --version': { stdout: '2.1.326 (Claude Code)\n' }, 'claude auth status --json': { stdout: JSON.stringify(data), code } }));
+    const status = (data: unknown, code = 0) => checkAgent(ADAPTERS.claude, fakeRun({ 'claude --version': { stdout: '2.1.326 (Claude)\n' }, 'claude auth status --json': { stdout: JSON.stringify(data), code } }));
     const signedIn = await status({ loggedIn: true, authMethod: 'claude.ai', email: 'ann@example.invalid', orgName: 'Ann Org', loginExpiresAt: '2099-12-20T10:00:00.000Z' });
     expect(signedIn).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2099-12-20T10:00:00.000Z', detail: '', models: [] });
     expect(JSON.stringify(signedIn)).not.toMatch(/ann@|Ann Org/);
-    expect(await status({ loggedIn: true, authMethod: 'oauth_token', loginExpiresAt: null })).toMatchObject({ signedIn: true, method: 'subscription', detail: 'Signed in with a long-lived token from the environment.' });
+    expect(await status({ loggedIn: true, authMethod: 'oauth_token', loginExpiresAt: null })).toMatchObject({ signedIn: true, method: 'subscription', detail: 'Signed in with a long-lived key from the environment.' });
     expect(await status({ loggedIn: true, authMethod: 'api_key' })).toMatchObject({ method: 'api-key' });
     expect(await status({ loggedIn: true, authMethod: 'third_party' })).toMatchObject({ method: null });
     expect(await status({ loggedIn: false, authMethod: 'none', loginExpiresAt: null }, 1)).toMatchObject({ signedIn: false, method: null, detail: 'Not signed in.' });
-    expect(await status({ loggedIn: true, authMethod: 'claude.ai', loginExpiresAt: '2020-01-01T00:00:00Z' })).toMatchObject({ signedIn: true, detail: 'The login may have ended; sign in again.' });
+    expect(await status({ loggedIn: true, authMethod: 'claude.ai', loginExpiresAt: '2020-01-01T00:00:00Z' })).toMatchObject({ signedIn: true, detail: 'The sign-in may have ended; sign in again.' });
     expect(await status('not json')).toMatchObject({ signedIn: null });
   });
 
@@ -432,10 +432,10 @@ describe('login state without model usage', () => {
     expect(signedIn.run.calls).toEqual(['agy --version', STATUS]); // nothing that could start a prompt
     expect(await status({ stdout: '{"state": "signed-out", "why": "no-refresh-token"}\n' }).state).toMatchObject({ signedIn: false, detail: 'Not signed in.' });
     expect(await status({ stdout: '{"state": "unknown", "why": "link"}\n' }).state).toMatchObject({ signedIn: null, detail: expect.stringContaining('behind a link') });
-    expect(await status({ stdout: '{"state": "unknown", "why": "not-json"}\n' }).state).toMatchObject({ signedIn: null, detail: expect.stringContaining('not in a form the runner knows') });
+    expect(await status({ stdout: '{"state": "unknown", "why": "not-json"}\n' }).state).toMatchObject({ signedIn: null, detail: expect.stringContaining('has an unknown form') });
     // Not an answer of the program, a failure of it, or no program: unknown, never signed in.
     for (const out of [{ stdout: 'signed in' }, { stdout: '{"state": "signed-in"}' }, { stdout: '{"state": "signed-in", "stamp": "x"}' }, { code: 3, stdout: '{"state": "signed-in", "stamp": "0123456789abcdef"}' }, null]) {
-      expect(await status(out).state, JSON.stringify(out)).toMatchObject({ signedIn: null, detail: 'Could not read the login state of Antigravity CLI.' });
+      expect(await status(out).state, JSON.stringify(out)).toMatchObject({ signedIn: null, detail: 'Could not read whether Google AI is signed in.' });
     }
   });
 
@@ -484,8 +484,8 @@ describe('login state without model usage', () => {
       signedIn: false,
       method: null,
       expiresAt: null,
-      detail: 'Claude Code is not installed in this workspace.',
-      detailSaid: { code: 'agent.not_installed', values: { agent: 'Claude Code' } },
+      detail: 'Claude is not installed here.',
+      detailSaid: { code: 'agent.not_installed', values: { agent: 'Claude' } },
       models: [],
     });
   });
@@ -493,7 +493,7 @@ describe('login state without model usage', () => {
 
 describe('common helpers', () => {
   it('versions, error kinds and activity labels', () => {
-    expect(parseVersion('2.1.326 (Claude Code)')).toBe('2.1.326');
+    expect(parseVersion('2.1.326 (Claude)')).toBe('2.1.326');
     expect(parseVersion('codex-cli 0.172.0')).toBe('0.172.0');
     expect(parseVersion('2026.11.22-e9042b2')).toBe('2026.11.22-e9042b2');
     expect(parseVersion('no version here')).toBeNull();

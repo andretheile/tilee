@@ -64,7 +64,7 @@ impl Peer {
         })
     }
 
-    pub fn card_is_old(&self, now: Millis) -> bool {
+    pub(crate) fn card_is_old(&self, now: Millis) -> bool {
         !(self.card_at..self.card_at + CARD_COUNTS_FOR).contains(&now)
     }
 }

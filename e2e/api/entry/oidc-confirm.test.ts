@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { codeIn, PASSWORD, type Browser } from '../support/mail-world.ts';
+import { PASSWORD, type Browser } from '../support/mail-world.ts';
 import { createOidcWorld, failed, saysAddress, type OidcWorld } from '../support/oidc-world.ts';
 
 let world: OidcWorld;
@@ -214,7 +214,7 @@ describe('an account without a password', () => {
     const anna = await passwordless();
     const browser = world.browser();
     expect((await browser.api('POST', '/api/codes', { purpose: 'reset', address: 'anna@example.org' })).status).toBe(202);
-    expect((await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo('anna@example.org')).at(-1)) })).status).toBe(200);
+    expect((await browser.api('POST', '/api/codes/current/verify', { code: await world.codeTo('anna@example.org') })).status).toBe(200);
     const set = await browser.api('POST', '/api/password-reset', { password: PASSWORD });
     expect([set.status, set.body.noPassword]).toEqual([200, undefined]);
     expect((await browser.api('GET', '/api/me/identities')).body.identities).toEqual([]);

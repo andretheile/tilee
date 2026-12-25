@@ -133,7 +133,7 @@ async fn who_is_signed_in_goes_on() {
     let state = now(&hub).await;
     assert_eq!((&state["active"], &state["agents"]["codex"]["signedIn"]), (&json!("codex"), &json!(false)));
     let state = hub.reads("assistant").await;
-    assert!(said(&state).contains(&("signed-in", "Signed in to Codex again. Send your message again to go on.")), "{state}");
+    assert!(said(&state).contains(&("signed-in", "ChatGPT is connected again. Send your message again to go on.")), "{state}");
     for conversation in ["builder", "assistant:todo"] {
         let state = hub.reads(conversation).await;
         assert!(!said(&state).iter().any(|(about, _)| *about == "signed-in"), "{state}");
@@ -157,7 +157,7 @@ async fn a_link_that_is_not_the_vendors_is_shown_to_nobody() {
     let stopped = runner.hears().await;
     assert_eq!(stopped, json!({ "id": stopped["id"], "type": "login-cancel", "login": login }));
     let end = page.hears().await;
-    assert_eq!((&end["ok"], &end["messageSaid"]), (&json!(false), &json!({ "code": "login.link_not_allowed", "values": { "agent": "Claude Code" } })));
+    assert_eq!((&end["ok"], &end["messageSaid"]), (&json!(false), &json!({ "code": "login.link_not_allowed", "values": { "agent": "Claude" } })));
     assert!(!end.to_string().contains("example.net") && !hub.log().join("\n").contains("example.net"));
     assert_eq!(now(&hub).await["login"], Value::Null);
 }

@@ -881,7 +881,7 @@ function validateExtras(name, problems) {
   }
 }
 
-// The set-up steps the page shows on the tile: the hub's check (hub/src/validate.ts, setupOf) says the same.
+// The set-up steps the page shows on the tile: the hub's check (crates/rules/src/manifest, setupOf) says the same.
 const SETUP_STEPS_MAX = 6;
 const SETUP_ID_RE = /^[a-z][a-z0-9-]{0,23}$/;
 const SETUP_TITLE_MAX = 80;
@@ -1278,7 +1278,7 @@ function validateBoard(widgets, problems, advice) {
   return { placed, tiles, folderOf };
 }
 
-// The rules of a tile and of a folder, as the hub has them (hub/src/validate.ts;
+// The rules of a tile and of a folder, as the hub has them (crates/rules/src/manifest;
 // runner/test/board-tiles.test.ts holds the two together): what the hub refuses is an error here,
 // what it ignores with a warning is a warning here.
 const BOARD_MAX_TILES = 200;
@@ -4034,7 +4034,7 @@ const LOCAL_SECRETS = 'This board is local: secrets and the runner that runs scr
 /**
  * Text from outside, such as what a script printed of a service's answer: one line, nothing in it
  * that is not shown, plain quotation marks, and quoted as JSON, so that nothing in it can end the
- * quotation or start a line of its own (hub/src/shared/types.ts, cleanEventNote, does the same).
+ * quotation or start a line of its own (shell/src/shared/types.ts, cleanEventNote, does the same).
  */
 function quoteOutside(text) {
   return JSON.stringify(String(text == null ? '' : text)
@@ -4113,7 +4113,7 @@ async function secretsList(args) {
     console.log('\nDeclared by widgets but not set:');
     const w = Math.max(...wanted.map((x) => x.name.length));
     for (const x of wanted) console.log(`  ${pad(x.name, w)}  wanted by ${(Array.isArray(x.widgets) ? x.widgets : []).join(', ') || users(x.name)}`);
-    console.log('\nThe user enters them on the board page: Settings, Secrets. Never ask for a value in the chat,\n' +
+    console.log('\nThe user enters them on the board page: Settings, Keys and passwords. Never ask for a value in the chat,\n' +
       'and never write one into a file. A value that comes from a sign-in is stored by the widget\'s connect script.');
   }
   return 0;

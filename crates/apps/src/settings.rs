@@ -60,7 +60,7 @@ impl Settings {
     }
 
     /// Whether this names the tools: the host in any case, and with a `/` at the end or without.
-    pub fn is_resource(&self, named: &str) -> bool {
+    pub(crate) fn is_resource(&self, named: &str) -> bool {
         let Ok(url) = Url::parse(named) else { return false };
         let says_more = url.query().is_some_and(|query| !query.is_empty()) || named.contains('#') || !url.username().is_empty() || url.password().is_some();
         let path = url.path();
@@ -100,7 +100,7 @@ impl Returns {
 
     /// Whether the operator allows only some paths at this host, so that one who reads of an address that was refused has to
     /// know its path as well.
-    pub fn goes_by_path(&self, host: &str) -> bool {
+    pub(crate) fn goes_by_path(&self, host: &str) -> bool {
         let mut of_host = self.places.iter().filter(|place| place.host == host).peekable();
         of_host.peek().is_some() && of_host.all(|place| place.path.is_some())
     }

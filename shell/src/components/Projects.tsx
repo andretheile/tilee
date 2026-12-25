@@ -9,7 +9,7 @@
 // runner is shown as text.
 
 import { useEffect, useRef, useState } from 'react';
-import { projectTitle, type ProjectLicence, type PackagesRequestView, type ProjectRequestView, type ProjectView, type RepositoryRequestView } from '@tilee/hub/shared';
+import { projectTitle, type ProjectLicence, type PackagesRequestView, type ProjectRequestView, type ProjectView, type RepositoryRequestView } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
@@ -31,19 +31,19 @@ const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1
 
 function Licence({ licence }: { licence: ProjectLicence | null | undefined }) {
   if (!licence || (!licence.line && !licence.spdx)) return <p className="field-hint">{t('Licence: the repository states none.')}</p>;
-  const what = [licence.spdx, licence.line].filter(Boolean).join(' · ');
+  const what = [licence.spdx, licence.line].filter(Boolean).join(', ');
   return <p className="field-hint">{licence.file ? t('Licence, as the repository states it: {what} ({file})', { what, file: licence.file }) : t('Licence, as the repository states it: {what}', { what })}</p>;
 }
 
 function History({ r }: { r: RepositoryRequestView }) {
-  if (r.fromCommit === r.commit) return <p className="field-hint">{t('The commit stays as it is; only the hosts change.')}</p>;
-  if (r.history === 'rewritten') return <p className="form-error">{t('The new commit does not continue the current one: the repository’s history was rewritten (a force-push) or the repository was replaced.')}</p>;
-  if (r.history === 'gone') return <p className="form-error">{t('The current commit is no longer in the repository: its history was rewritten or the repository was replaced.')}</p>;
-  if (r.history === 'unknown') return <p className="form-error">{t('More than 1,000 commits lie between them, or the history was rewritten: they were not counted.')}</p>;
+  if (r.fromCommit === r.commit) return <p className="field-hint">{t('The version stays as it is; only the hosts change.')}</p>;
+  if (r.history === 'rewritten') return <p className="form-error">{t('The new version does not continue the current one: the repository’s history was rewritten (a force-push) or the repository was replaced.')}</p>;
+  if (r.history === 'gone') return <p className="form-error">{t('The current version is no longer in the repository: its history was rewritten or the repository was replaced.')}</p>;
+  if (r.history === 'unknown') return <p className="form-error">{t('More than 1,000 changes lie between them, or the history was rewritten: they were not counted.')}</p>;
   const subjects = r.subjects ?? [];
   return (
     <details className="project-subjects">
-      <summary>{r.commits === 1 ? t('1 commit between them') : t('{n} commits between them', { n: String(r.commits ?? 0) })}</summary>
+      <summary>{r.commits === 1 ? t('1 change between them') : t('{n} changes between them', { n: String(r.commits ?? 0) })}</summary>
       <ul>
         {subjects.map((s) => (
           <li key={s.commit}>
@@ -88,22 +88,22 @@ function RepositoryRequest({ r }: { r: RepositoryRequestView }) {
       <p className="field-hint">{t('Repository: {url}', { url: r.url })}</p>
       {r.kind === 'add' ? (
         <p className="field-hint">
-          {t('At commit {commit}', { commit: r.commit })}
+          {t('Version {commit}', { commit: r.commit })}
           {r.how && r.how !== 'commit' ? ` (${r.how})` : ''}
-          {r.committedAt ? ` · ${t('made {when}', { when: r.committedAt })}` : ''}
+          {r.committedAt ? `, ${t('made {when}', { when: r.committedAt })}` : ''}
         </p>
       ) : (
         <p className="field-hint">
-          {t('From commit {from}', { from: r.fromCommit ?? '' })}
+          {t('From version {from}', { from: r.fromCommit ?? '' })}
           <br />
-          {t('to commit {to}', { to: r.commit })}
+          {t('to version {to}', { to: r.commit })}
           {r.how && r.how !== 'commit' ? ` (${r.how})` : ''}
-          {r.committedAt ? ` · ${t('made {when}', { when: r.committedAt })}` : ''}
+          {r.committedAt ? `, ${t('made {when}', { when: r.committedAt })}` : ''}
         </p>
       )}
       {r.kind === 'update' && <History r={r} />}
       {r.kind === 'add' && r.fetchSecret === null && <Licence licence={r.licence} />}
-      {r.kind === 'add' && r.fetchSecret && <p className="field-hint">{t('It is fetched only after your yes, with your secret: what it holds and its licence are shown once it is there.')}</p>}
+      {r.kind === 'add' && r.fetchSecret && <p className="field-hint">{t('It is fetched only after your yes, with your key: what it holds and its licence are shown once it is there.')}</p>}
       {r.fileCount !== undefined && r.bytes !== undefined && <p className="field-hint">{t('{files} files, {mb} MB', { files: String(r.fileCount), mb: mb(r.bytes) })}</p>}
       {r.locks && r.locks.length > 0 && <p className="field-hint">{t('Its packages come from: {files}', { files: r.locks.join(', ') })}</p>}
       {/* Exact versions without hashes are not exact files. */}
@@ -129,11 +129,8 @@ function RepositoryRequest({ r }: { r: RepositoryRequestView }) {
           <pre>{r.lockDiff}</pre>
           {r.lockDiffCut && (
             <p className="field-hint">
-              {t('Cut at 64 KB of {kb} KB. The builder shows you the whole change with: bin/board project diff {name} --to {to} -- {files}', {
+              {t('Cut at 64 KB of {kb} KB. Ask the builder to show you the whole change.', {
                 kb: String(Math.ceil((r.lockDiffBytes ?? 0) / 1024)),
-                name: r.name,
-                to: r.commit,
-                files: (r.lockFiles ?? []).join(' '),
               })}
             </p>
           )}
@@ -174,7 +171,7 @@ function RequestCard({ r, busy, onApprove, onDecline }: { r: ProjectRequestView;
       {r.source === 'packages' ? <PackagesRequest r={r} /> : <RepositoryRequest r={r} />}
       {r.kind === 'add' && <Reach />}
       <Hosts hosts={r.hosts} before={r.kind === 'update' ? r.currentHosts : undefined} />
-      {r.source === 'repository' && r.fetchSecret && <p className="field-hint">{t('Read with your secret {name}, which goes to {host} only.', { name: r.fetchSecret.name, host: r.fetchSecret.host })}</p>}
+      {r.source === 'repository' && r.fetchSecret && <p className="field-hint">{t('Read with your key {name}, which goes to {host} only.', { name: r.fetchSecret.name, host: r.fetchSecret.host })}</p>}
       {r.source === 'packages' && r.take && <p className="field-hint">{t('You said yes to it when you took “{title}” from the gallery.', { title: r.take.title })}</p>}
       {r.purpose && (
         <p className="field-hint">
@@ -191,7 +188,7 @@ function RequestCard({ r, busy, onApprove, onDecline }: { r: ProjectRequestView;
           </button>
         </div>
       )}
-      {r.status === 'applying' && <p className="field-hint">{t('Being carried out in your workspace…')}</p>}
+      {r.status === 'applying' && <p className="field-hint">{t('Being carried out…')}</p>}
       {r.status === 'applied' && <p className="field-hint">{t('Done.')}</p>}
       {r.status === 'declined' && <p className="field-hint">{r.message ?? t('Declined.')}</p>}
       {r.status === 'expired' && <p className="field-hint">{t('Nobody answered it within a week.')}</p>}
@@ -205,7 +202,7 @@ const STATE: Record<ProjectView['state'], () => string> = {
   fetching: () => t('being fetched'),
   building: () => t('its environment is being built'),
   failed: () => t('not working'),
-  missing: () => t('not in the workspace yet'),
+  missing: () => t('not there yet'),
 };
 
 /**
@@ -237,9 +234,6 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
 
   return (
     <div className="settings-body projects-settings" ref={ref}>
-      <p className="field-hint">
-        {t('A project is a program your workspace runs, from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, wrapped in tiles. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(data?.slots ?? 4) })}
-      </p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -272,8 +266,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
             {projects.map((p) => (
               <li key={p.name} className="project-item" data-project={p.name}>
                 <div className="project-item-head">
-                  <strong>{titleOf(p)}</strong> <span className="badge">{STATE[p.state]()}</span>
-                  {p.env && <span className="badge">{p.env}</span>}
+                  <strong>{titleOf(p)}</strong> {p.state !== 'ready' && <span className="badge">{STATE[p.state]()}</span>}
                 </div>
                 {p.source === 'packages' ? (
                   <>
@@ -285,13 +278,13 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
                 ) : (
                   <>
                     <p className="field-hint">{t('Repository: {url}', { url: p.url })}</p>
-                    <p className="field-hint">{t('At commit {commit}', { commit: p.commit })}</p>
+                    <p className="field-hint">{t('Version {commit}', { commit: p.commit })}</p>
                     {p.message && <p className="form-error">{p.message}</p>}
                     <Licence licence={p.licence} />
                   </>
                 )}
                 <Hosts hosts={p.hosts} />
-                {p.source === 'repository' && p.fetchSecret && <p className="field-hint">{t('Read with your secret {name}, which goes to {host} only.', { name: p.fetchSecret.name, host: p.fetchSecret.host })}</p>}
+                {p.source === 'repository' && p.fetchSecret && <p className="field-hint">{t('Read with your key {name}, which goes to {host} only.', { name: p.fetchSecret.name, host: p.fetchSecret.host })}</p>}
                 {p.purpose && (
                   <p className="field-hint">
                     {purposeWords(p.source === 'packages' ? p.offered : null, p.purpose)}
@@ -310,7 +303,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
                     className="button button-small"
                     disabled={busy === p.name}
                     onClick={() => {
-                      if (window.confirm(t('Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.', { name: titleOf(p) }))) void run(() => client.removeProject(p.name), p.name);
+                      if (window.confirm(t('Remove the project {name}? Its folder is emptied; its tiles stop working until it is added again.', { name: titleOf(p) }))) void run(() => client.removeProject(p.name), p.name);
                     }}
                   >
                     {t('Remove')}

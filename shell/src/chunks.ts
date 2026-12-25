@@ -2,7 +2,7 @@
 // the help, the operator's texts, the German catalog (i18n/de.ts) and the help's
 // texts (i18n/help/). Their files are named by their contents' hashes, so a page that stays open
 // while the hub is updated asks for a name that is gone. The hub answers that with a plain 404
-// (hub/src/static.ts), never with the page's HTML, and the import fails.
+// (crates/web/src/build.rs), never with the page's HTML, and the import fails.
 //
 // What a failed load then does: it is not kept as failed, so that the next try asks again; and the
 // page learns whether the hub serves another build now (page-build.ts), which puts the notice for

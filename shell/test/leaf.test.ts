@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { daysLeft, moonAt, moonOn, weekNumber, weekRule } from '../src/calendar.ts';
-import { dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase } from '@tilee/hub/shared';
+import { dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase } from '../src/shared/index.ts';
 
 const day = (text: string): Date => {
   const [y, m, d] = text.split('-').map(Number);

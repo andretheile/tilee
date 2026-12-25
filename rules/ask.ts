@@ -1,4 +1,4 @@
-// A question to the people who have a tile (hub/src/asks.ts): its text and answers as they are kept, and
+// A question to the people who have a tile (crates/sharing/src/asks): its text and answers as they are kept, and
 // what the change it may carry says for a person, before the press and after. The hub and the page use
 // the same, so that what the window shows is what is sent.
 //

@@ -94,19 +94,18 @@ export class Person extends Visitor {
     await expect(this.page).toHaveURL(`${this.tilee.url}/welcome`);
   }
 
-  /** From the welcome page to the board: the workspace is ready, and their AI is signed in there. */
+  /** From the welcome page to the board: their AI is signed in, which waits by itself until the workspace is ready. */
   async connectAgent(): Promise<void> {
     const { page } = this;
-    await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready', { timeout: SLOW });
-    await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
-    await page.getByRole('button', { name: 'Continue with Claude' }).click();
+    await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
+    await page.getByRole('button', { name: 'Connect Claude' }).click();
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: SLOW });
     const code = page.getByLabel('Code from claude.com');
     await expect(code).toBeEnabled({ timeout: SLOW });
     await code.fill(AGENT_CODE);
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Claude Code is connected' })).toBeVisible({ timeout: SLOW });
+    await expect(page.getByRole('heading', { name: 'Claude is connected' })).toBeVisible({ timeout: SLOW });
     await page.getByRole('button', { name: 'Go to my board' }).click();
     await expect(page).toHaveURL(`${this.tilee.url}/`);
   }
@@ -266,7 +265,7 @@ export class Person extends Visitor {
     await window.getByRole('radio', { name: right }).check({ force: true });
     await window.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(window.locator('.share-told')).toContainText(other.name);
-    await window.getByRole('button', { name: 'Done' }).click();
+    await window.getByRole('button', { name: 'Close', exact: true }).click();
   }
 
   /** Finds a tile that `owner` just shared among the notices and puts it on the board. */
@@ -291,7 +290,7 @@ export class Person extends Visitor {
     await expect(window.getByTestId('far-confirm')).toContainText(`@${other.fullAddress}`);
     await window.getByRole('button', { name: 'Yes, share it' }).click();
     await expect(window.locator('.share-told')).toContainText(`Offered to @${other.fullAddress}`);
-    await window.getByRole('button', { name: 'Done' }).click();
+    await window.getByRole('button', { name: 'Close', exact: true }).click();
   }
 
   /** Finds the offer of `owner`, who is on another server, among the notices, takes the tile and puts it on the board. */

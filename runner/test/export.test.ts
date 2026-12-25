@@ -1,7 +1,7 @@
 // The board's files at the newest commit, for the person's download of their tiles
 // (runner/src/export.ts), in real temporary git repositories; and the trigger `export` answered
 // through the runner on the hub's path, with a secret of the workspace in a file that is then left
-// out. What the hub does with it is hub/test/export.test.ts's.
+// out. What the hub does with it is e2e/api/workbench's.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

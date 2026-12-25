@@ -95,7 +95,7 @@ impl Boards {
 }
 
 impl Both<Arc<Board>> {
-    pub fn are_same(&self) -> bool {
+    pub(crate) fn are_same(&self) -> bool {
         self.draft.is_same_as(&self.published)
     }
 }

@@ -33,7 +33,7 @@ pub struct PublicKey([u8; KEY_BYTES]);
 
 impl PublicKey {
     /// The key the other end showed in the handshake, or none when it is no Ed25519 key.
-    pub fn from_tls(shown: &CertificateDer<'_>) -> Option<Self> {
+    pub(crate) fn from_tls(shown: &CertificateDer<'_>) -> Option<Self> {
         let key = shown.as_ref().strip_prefix(&PUBLIC_PREFIX)?;
         Some(Self(key.try_into().ok()?))
     }
@@ -63,7 +63,7 @@ impl SecretKey {
         Ok(Self(seed))
     }
 
-    pub fn from_secret_text(text: &str) -> Result<Self> {
+    pub(crate) fn from_secret_text(text: &str) -> Result<Self> {
         from_text(text).map(Self)
     }
 
@@ -79,7 +79,7 @@ impl SecretKey {
     }
 
     /// The key as TLS uses it, with the public key in place of a certificate.
-    pub fn for_tls(&self) -> Result<Arc<CertifiedKey>> {
+    pub(crate) fn for_tls(&self) -> Result<Arc<CertifiedKey>> {
         let private = PrivatePkcs8KeyDer::from([&PRIVATE_PREFIX[..], &self.0[..]].concat());
         let public = CertificateDer::from([&PUBLIC_PREFIX[..], &self.public()?.0[..]].concat());
         let signer = any_eddsa_type(&private).map_err(|error| anyhow!("TLS takes no such key: {error}"))?;

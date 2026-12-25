@@ -18,13 +18,15 @@
 // time: while one waits, every button that takes waits.
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '@tilee/hub/shared';
+import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '../shared/index.ts';
 import { errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { needsScriptStep, needsTakeStep, othersPageSentence, outsidePageSentence, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
-import { AlertIcon, CloseIcon, KeyIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { AlertIcon, KeyIcon } from './icons.tsx';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
 import { onBoardLine } from './TileUpdate.tsx';
 import { settingsPlace } from '../settings-place.ts';
@@ -57,11 +59,11 @@ export function takeErrorText(error: unknown): string {
       case 'changed':
         return t('This changed since you looked at it. Look at it again, then take it.');
       case 'project_in_the_way':
-        return t('A project of the same name is in your workspace already, or a request for one waits. Remove or change it in {place}, then take the tile again.', { place: settingsPlace('projects') });
+        return t('You have a project of the same name already, or a request for one waits. Remove or change it in {place}, then take the tile again.', { place: settingsPlace('projects') });
       case 'too_many_projects':
-        return t('Your workspace has no free place for this tile’s project. Remove a project in {place}, then take the tile again.', { place: settingsPlace('projects') });
+        return t('There is no free place for this tile’s project. Remove a project in {place}, then take the tile again.', { place: settingsPlace('projects') });
       case 'not_protected':
-        return t('This tile runs a project, which needs a workspace with separate users. Your administrator updates it first.');
+        return t('This tile runs a project, and this server needs an update for that. Ask your administrator.');
       default:
         return errorSentence(error);
     }
@@ -71,7 +73,7 @@ export function takeErrorText(error: unknown): string {
 
 /** How a take ended, when it did not: the runner's sentence, or the page's. */
 export function outcomeText(outcome: TriggerOutcome): string {
-  return outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('The workspace did not answer. Try again in a moment.');
+  return outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('There was no answer. Try again in a moment.');
 }
 
 /**
@@ -264,10 +266,7 @@ interface StepProps {
 function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: StepProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const withScript = needsScriptStep(entry);
   const scripts = withScript ? scriptFiles(entry.files) : [];
   const hosts = joinAnd(entry.contacts);
@@ -293,9 +292,13 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
             </p>
             {entry.onBoard && entry.onBoard.length > 0 && (
               // Taking it again makes a second tile beside the one there; an update is in that tile's menu.
-              <p className="dialog-lead" data-testid="take-on-board">
-                {entry.onBoard.map((tile) => onBoardLine(tile, (entry.onBoard?.length ?? 0) > 1)).join(' · ')}
-              </p>
+              <div data-testid="take-on-board">
+                {entry.onBoard.map((tile) => (
+                  <p key={tile.widget} className="dialog-lead">
+                    {onBoardLine(tile, (entry.onBoard?.length ?? 0) > 1)}
+                  </p>
+                ))}
+              </div>
             )}
             {entry.playbook && !instructions && (
               // This take writes no instructions for the assistant: the page gets their text only when it would.
@@ -312,17 +315,15 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
               <p className="dialog-lead" data-testid="script-sentence">
                 {entry.gallery && !entry.by.name
                   ? entry.contacts.length > 0
-                    ? t('This tile brings a script by someone outside this server. It runs in your workspace and contacts {hosts}.', { hosts })
-                    : t('This tile brings a script by someone outside this server. It runs in your workspace; no address it contacts can be read from it.')
+                    ? t('This tile brings a script by someone outside this server. It runs for you and contacts {hosts}.', { hosts })
+                    : t('This tile brings a script by someone outside this server. It runs for you; no address it contacts can be read from it.')
                   : entry.contacts.length > 0
-                    ? t('This tile brings a script by {name}. It runs in your workspace and contacts {hosts}.', { name: entry.by.name, hosts })
-                    : t('This tile brings a script by {name}. It runs in your workspace; no address it contacts can be read from it.', { name: entry.by.name })}
+                    ? t('This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: entry.by.name, hosts })
+                    : t('This tile brings a script by {name}. It runs for you; no address it contacts can be read from it.', { name: entry.by.name })}
               </p>
             )}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {changed && (
           <p className="panel-notice" data-tone="danger" role="alert" data-testid="script-changed">
@@ -339,7 +340,7 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
                   ? t('These addresses are what could be read in the script’s text: while it runs, it can put together others and contact them too.')
                   : t('While it runs, it can put addresses together and contact them.')}
               </li>
-              <li>{t('Like every script of your tiles, it can also read and change your workspace’s database and its file space, and read your repository.')}</li>
+              <li>{t('Like every script of your tiles, it can also read and change your database and your files, and read the code of your tiles.')}</li>
               {gets !== null && gets.length > 0 && (
                 <li data-testid="script-secrets">
                   <KeyIcon size={12} /> {t('It will get your {names} from its first run.', { names: joinAnd(gets) })}
@@ -433,7 +434,7 @@ export function ProjectPart({ project, by, gallery }: { project: EntryProjectVie
       <h3 id="take-project" className="share-heading">
         {t('Its project: {name}', { name: project.name })}
       </h3>
-      <p className="share-hint">{t('Taking it sets this project up in your workspace first, and the tile follows. It shows in {place}, where you can remove it.', { place: settingsPlace('projects') })}</p>
+      <p className="share-hint">{t('Taking it sets this project up for you first, and the tile follows. It shows in {place}, where you can remove it.', { place: settingsPlace('projects') })}</p>
       {gallery !== null && (
         <p className="share-hint" data-testid="take-project-gallery">
           {gallery

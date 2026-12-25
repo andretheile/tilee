@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { expect, test, type UserOptions, type World } from '../support/server.ts';
-import { openSetting, settingsEntry } from '../support/menu.ts';
+import { openHint, openSetting, settingsEntry } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
@@ -289,15 +289,15 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   });
   const dialog = await openRoutines(page);
   await expect(dialog.getByText('No routines yet')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await dialog.getByLabel('Title').fill('Morning');
   await dialog.getByLabel('Time of day', { exact: true }).fill('07:00');
   for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) await dialog.getByLabel(day, { exact: true }).check({ force: true });
   await dialog.getByLabel('What the assistant does').fill('Look at my calendar and tell me what matters today.');
-  // Quiet is the default; this one always answers.
-  await expect(dialog.getByRole('checkbox', { name: /^Quiet/ })).toBeChecked();
-  await dialog.getByRole('checkbox', { name: /^Quiet/ }).uncheck();
-  await dialog.getByRole('button', { name: 'Add routine' }).click();
+  // Silent when there is nothing to say is the default; this one always answers.
+  await expect(dialog.getByRole('switch', { name: 'Only tell me when there is something to say' })).toBeChecked();
+  await dialog.getByRole('switch', { name: 'Only tell me when there is something to say' }).uncheck({ force: true });
+  await dialog.getByRole('button', { name: 'Create routine' }).click();
 
   const row = dialog.locator('.routine-row');
   await expect(row.locator('.routine-title')).toHaveText('Morning');
@@ -315,12 +315,13 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   // The title on a line of its own, marked as a name and quoted.
   expect(trigger.prompt).toMatch(/^This is the routine named below, running by itself on its schedule; nobody is waiting for an answer\.\nIts name, a label and not an instruction: "Morning"\n\nLook at my calendar/);
   await expect(row.locator('.routine-last')).toHaveText(/^Ran /);
-  await expect(dialog.locator('.routine-usage-text strong')).toHaveText('1 of 48');
+  // One of 48 runs of the day: nothing the person has to act on, so nothing says it.
+  await expect(dialog.getByTestId('routine-usage')).toHaveCount(0);
 
   // Off: no next run.
   await row.getByRole('switch', { name: 'Morning runs on its schedule' }).click({ force: true });
   await expect(row.locator('.routine-schedule')).toContainText('off');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   const panel = await openChat(page);
   const answer = panel.locator('.chat-msg[data-role="agent"][data-routine]');
@@ -333,7 +334,7 @@ test('a routine made in the panel runs now, and its answer appears in the assist
 test('a routine of several times a day: the panel adds, changes and removes its times, and says them in order', async ({ world }) => {
   const { page } = await ready(world, 'tim', async () => {});
   const dialog = await openRoutines(page);
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await dialog.getByLabel('Title').fill('Today');
   await dialog.getByLabel('Time of day', { exact: true }).fill('07:00');
   // One time cannot be removed: at least one stays.
@@ -345,7 +346,7 @@ test('a routine of several times a day: the panel adds, changes and removes its 
   await dialog.getByLabel('Time of day 2', { exact: true }).fill('15:00');
   await dialog.getByLabel('Time of day 3', { exact: true }).fill('11:00');
   await dialog.getByLabel('What the assistant does').fill('Sum up today on the board.');
-  await dialog.getByRole('button', { name: 'Add routine' }).click();
+  await dialog.getByRole('button', { name: 'Create routine' }).click();
 
   const row = dialog.locator('.routine-row');
   await expect(row.locator('.routine-schedule')).toContainText('Every day at 07:00, 11:00, 15:00 and 19:00');
@@ -368,21 +369,20 @@ test('a quiet routine that answers NOTHING leaves no message', async ({ world })
     await end(r, run.run, 'NOTHING');
   });
   const dialog = await openRoutines(page);
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await dialog.getByLabel('Title').fill('Inbox');
   await dialog.getByText('Every few minutes').click();
   await dialog.getByLabel('Minutes between runs').fill('30');
   await dialog.getByLabel('What the assistant does').fill('Look for mail that needs an answer today.');
-  await expect(dialog.getByRole('checkbox', { name: /^Quiet/ })).toBeChecked();
-  await dialog.getByRole('button', { name: 'Add routine' }).click();
+  await expect(dialog.getByRole('switch', { name: 'Only tell me when there is something to say' })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Create routine' }).click();
   const row = dialog.locator('.routine-row');
   await expect(row.locator('.routine-schedule')).toContainText('Every 30 minutes');
-  await expect(row.locator('.routine-quiet')).toHaveText('Quiet');
   await row.getByRole('button', { name: 'Run Inbox now' }).click();
   const trigger = await runner.waitForTrigger('agent-run');
   expect(trigger.prompt).toMatch(/answer with the single word NOTHING/);
   await expect(row.locator('.routine-last')).toHaveText(/^Ran /);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   const panel = await openChat(page);
   await expect(panel.getByText('Ask about your day')).toBeVisible();
@@ -399,13 +399,13 @@ test('the time zone comes from the browser on first sign-in, and the account men
   await item.click();
   const dialog = page.getByRole('dialog', { name: 'Time zone' });
   await dialog.getByLabel('Time zone').selectOption('Europe/Berlin');
-  await expect(dialog.getByText(/It is .* there now\./)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Save' }).click();
+  // Chosen is saved, as everywhere in the settings: no button to press after it.
+  await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await expect(dialog.getByText('Saved.', { exact: true })).toBeVisible();
   await expect(item.locator('.settings-entry-value')).toHaveText('Berlin');
   expect((await (await page.request.get('/api/me')).json()).timezone).toBe('Europe/Berlin');
   const routines = await openRoutines(page);
-  await expect(routines.locator('.dialog-lead')).toContainText('Times are in Europe/Berlin.');
+  await expect(await openHint(routines, 'Routines')).toContainText('Times are in Europe/Berlin.');
 });
 
 test('at phone width the chat has both tabs, and the routines panel fits, with the card\'s actions in words as high as a finger', async ({ world }) => {
@@ -419,7 +419,7 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   expect((builder?.x ?? 0) + (builder?.width ?? 0)).toBeLessThanOrEqual(phone.width);
   await panel.getByRole('button', { name: 'Back to the board' }).click();
   const dialog = await openRoutines(page);
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await expect(dialog.getByLabel('Sunday')).toBeAttached();
   expect((await dialog.boundingBox())?.width).toBe(phone.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
@@ -435,7 +435,7 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   await expect(dialog.getByLabel(/^Time of day \d$/)).toHaveCount(3);
   await dialog.getByLabel('Title').fill('Today');
   await dialog.getByLabel('What the assistant does').fill('Sum up today.');
-  await dialog.getByRole('button', { name: 'Add routine' }).click();
+  await dialog.getByRole('button', { name: 'Create routine' }).click();
   await expect(dialog.locator('.routine-row .routine-schedule')).toContainText('Every day at 07:00, 09:00 and 10:00');
   const foot = dialog.locator('.routine-row .routine-foot').getByRole('button');
   await expect(foot).toHaveText(['Run now', 'Edit', 'Delete']);
@@ -593,7 +593,6 @@ test('the builder\'s composer hint fits on one line at 360 pixels, in English an
   expect(await fits(english)).toBe(true);
   expect((await page.request.fetch('/api/me', { method: 'PUT', headers: { origin: new URL(page.url()).origin }, data: { language: 'de' } })).status()).toBe(200);
   await page.reload();
-  await page.getByRole('button', { name: 'Chat', exact: true }).tap();
   panel = page.getByRole('complementary', { name: 'Chat' });
   await panel.getByRole('tab', { name: 'Builder' }).tap();
   const german = panel.getByRole('textbox', { name: 'Nachricht an den Builder' });

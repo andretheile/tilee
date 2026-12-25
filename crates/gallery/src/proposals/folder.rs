@@ -103,7 +103,7 @@ pub struct ShownFolder<'a> {
 
 impl Typed {
     /// Whether this is a yes to what is offered now, and to the text as it is now.
-    pub fn is_yes_to(&self, offer: &Offer) -> Answer<()> {
+    pub(crate) fn is_yes_to(&self, offer: &Offer) -> Answer<()> {
         let project = offer.project.as_ref().map(Project::shown);
         if self.consent != CONSENT.0 {
             let current = json!({ "version": CONSENT.0, "text": consent(project.as_ref()) });
@@ -211,12 +211,12 @@ pub fn judge(name: &str, files: &[File], project: Option<(&str, &[File])>) -> Ve
 }
 
 /// Where the gallery has a tile.
-pub fn tile_path(name: &str) -> String {
+pub(crate) fn tile_path(name: &str) -> String {
     format!("tiles/{name}")
 }
 
 /// Where it has a project.
-pub fn project_path(name: &str) -> String {
+pub(crate) fn project_path(name: &str) -> String {
     format!("projects/{name}")
 }
 

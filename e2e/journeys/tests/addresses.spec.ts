@@ -31,7 +31,7 @@ test('two servers have a person of the same name each, and neither is taken for 
   await field.press('Enter');
   await expect(window.getByRole('alert')).toHaveText('That address is on another server. Here you can only name people who have an account on this one.');
   await expect(window.locator('.share-person-row')).toHaveCount(0);
-  await window.getByRole('button', { name: 'Done' }).click();
+  await window.getByRole('button', { name: 'Close', exact: true }).click();
 
   await mira.share('todo', 'Todo', here, 'Can look', await here.address());
   await here.takeShared('todo', 'Todo', mira);

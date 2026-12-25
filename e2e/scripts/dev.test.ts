@@ -6,6 +6,7 @@ import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { built } from '../api/support/trial.ts';
 import { cleanupTmp, ROOT, tmpDir, until } from './support/docker.ts';
 
 let dev: ChildProcess;
@@ -26,11 +27,11 @@ async function freeRow(): Promise<number> {
   }
 }
 
-/** What a browser gets that opens `path`, by the name `host`. */
+/** What a browser gets that opens `path`, by the name `host`. It asks `localhost`, which is ::1 for Vite on some machines. */
 const open = (path: string, host = `localhost:${port}`) =>
   new Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }>((resolve, reject) => {
     http
-      .get({ host: '127.0.0.1', port, path, headers: { host, accept: 'text/html' } }, (res) => {
+      .get({ host: 'localhost', port, path, headers: { host, accept: 'text/html' } }, (res) => {
         let text = '';
         res.on('data', (chunk: Buffer) => (text += chunk.toString()));
         res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
@@ -41,14 +42,16 @@ const open = (path: string, host = `localhost:${port}`) =>
 beforeAll(async () => {
   port = await freeRow();
   dev = spawn(process.execPath, [path.join(ROOT, 'tools', 'dev', 'start.mjs')], {
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, MODE: 'server', DATA_DIR: tmpDir('tilee-dev-'), PORT: String(port), TILEE_HUB: path.join(ROOT, 'target', 'release', 'tilee-hub') },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, MODE: 'server', DATA_DIR: tmpDir('tilee-dev-'), PORT: String(port), TILEE_HUB: built('tilee-hub') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (const from of [dev.stdout!, dev.stderr!]) from.on('data', (chunk: Buffer) => (said += chunk.toString()));
   await until('the board', async () => {
     if (dev.exitCode !== null) throw new Error(`it ended with ${dev.exitCode}: ${said}`);
     return (await open('/').catch(() => null))?.status === 200;
-  }, 30_000);
+  }, 30_000).catch((error: Error) => {
+    throw new Error(`${error.message}: ${said}`);
+  });
 });
 
 afterAll(async () => {

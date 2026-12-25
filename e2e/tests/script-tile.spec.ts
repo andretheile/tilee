@@ -63,11 +63,11 @@ test('without an AI a person writes a script in the gallery, and its tile shows 
   await code(page).fill('import os\nprint(os.environ["DISK_TOKEN"])');
   await form(page).getByLabel('Also while nobody looks at the board').check();
   // A name that cannot be a secret's is said before anything is sent.
-  await form(page).getByLabel('Secrets it gets').fill('disk-token');
+  await form(page).getByLabel('Keys it gets').fill('disk-token');
   await form(page).getByRole('button', { name: 'Add to my board' }).click();
-  await expect(form(page).getByRole('alert')).toContainText('disk-token: A secret name is');
+  await expect(form(page).getByRole('alert')).toContainText('disk-token: The name of a key is');
   expect(runner.received.filter((trigger) => trigger.type === 'script-write')).toHaveLength(0);
-  await form(page).getByLabel('Secrets it gets').fill('DISK_TOKEN');
+  await form(page).getByLabel('Keys it gets').fill('DISK_TOKEN');
   await shot(page, 'script-form-1440');
   await form(page).getByRole('button', { name: 'Add to my board' }).click();
   await expect(form(page)).toHaveCount(0);

@@ -74,7 +74,7 @@ impl Sealed {
     }
 
     /// The same with what stands beside it in the field of this name, which anybody can read.
-    pub async fn read_beside(sent: Sent, name: Option<&str>, limit: &Limit) -> Answer<(Self, Value)> {
+    pub(crate) async fn read_beside(sent: Sent, name: Option<&str>, limit: &Limit) -> Answer<(Self, Value)> {
         let too_large = || Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, limit.too_large.0, limit.too_large.1);
         // As base64url in JSON, with the page's key beside it.
         let body = sent.bytes(limit.most * 4 / 3 + 1024).await;

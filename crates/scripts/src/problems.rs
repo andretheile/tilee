@@ -48,7 +48,7 @@ impl Missing {
     }
 
     /// The hub does not serve what is at this address.
-    pub fn not_served(address: &str, fault: Fault) -> Self {
+    pub(crate) fn not_served(address: &str, fault: Fault) -> Self {
         let reason = match fault {
             Fault::Version => say!("library.fault.version"),
             Fault::Kind => say!("library.fault.kind"),
@@ -61,7 +61,7 @@ impl Missing {
     }
 
     /// The script loads more others than are followed.
-    pub fn parts_cut(address: &str) -> Self {
+    pub(crate) fn parts_cut(address: &str) -> Self {
         Self { is_error: false, said: say!("problem.library_parts_cut", address = address, n = PARTS_MOST) }
     }
 

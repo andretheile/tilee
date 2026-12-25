@@ -23,7 +23,7 @@ fn not_made(handle: &str, code: &str, message: &str) -> [String; 3] {
 
 /// The mail to Anna, who waited.
 fn is_ready() -> [String; 3] {
-    ["anna@example.org", "Your Tilee board is ready", "Your workspace on Tilee is ready now. Sign in at https://tilee.example to connect your AI and start."].map(str::to_owned)
+    ["anna@example.org", "Your Tilee board is ready", "Your board on Tilee is ready now. Sign in at https://tilee.example to connect your AI and start."].map(str::to_owned)
 }
 
 impl Hub {
@@ -241,7 +241,7 @@ async fn what_may_have_been_bad_luck_is_tried_once_more() {
     assert_eq!(hub.mails().await, [not_made("anna", "timeout", "the provisioner reported no end within 10 minutes after it accepted the job")]);
     assert!(runner.ends().await, "the token that it was made with ends");
     let setup = hub.setup("anna").await;
-    let sentence = "Your workspace couldn't be set up. The person who runs Tilee has been told and will fix it.";
+    let sentence = "Your board couldn't be set up. The person who runs Tilee has been told and will fix it.";
     assert_eq!((&setup["state"], &setup["message"], &setup["messageSaid"]["code"]), (&json!("failed"), &json!(sentence), &json!("workspace.failed")), "and no more than that");
 
     // An administrator has it tried again.

@@ -8,7 +8,7 @@
 // is answered as on the lists page.
 
 import { useId, useState, type RefObject } from 'react';
-import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser, type Audience, type ShareAccess } from '@tilee/hub/shared';
+import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser, type Audience, type ShareAccess } from '../shared/index.ts';
 import { errorSentence, HubError, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { CloseIcon, SpinnerIcon } from './icons.tsx';
@@ -241,9 +241,10 @@ export function PersonRows({
           <span className="avatar avatar-sm" aria-hidden="true">
             {initials(person.name)}
           </span>
-          <span className="member-names">
+          <span className="member-names" title={`@${person.handle}`}>
             <span className="member-name">{person.name}</span>
-            <span className="member-handle">@{person.handle}</span>
+            {/* Two people may have chosen the same name. */}
+            {persons.some((other) => other !== person && other.name === person.name) && <span className="member-handle">@{person.handle}</span>}
           </span>
           <AccessSelect value={person.access} label={t('What {name} may do', { name: person.name })} disabled={disabled} onChange={(access) => onAccess(person.handle, access)} />
           <button

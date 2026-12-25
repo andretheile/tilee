@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { dissolved, moveIntoFolder, newFolderWith, takeOutOfFolder, withCollapsed, withFolderTiles } from '../src/folders.ts';
 import * as rules from '../../rules/board-rules.ts';
-import { normalizePinnedEntry, stackedPlaces, type GridLength, type PinnedEntry } from '@tilee/hub/shared';
+import { normalizePinnedEntry, stackedPlaces, type GridLength, type PinnedEntry } from '../src/shared/index.ts';
 
 const t = (widget: string, x: number, y: number, collapsed?: boolean) => ({ widget, x, y, w: 4, h: 2, ...(collapsed === undefined ? {} : { collapsed }) });
 

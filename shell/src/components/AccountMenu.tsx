@@ -1,12 +1,12 @@
 // The account of the person signed in: the bar's one menu, and of the settings how much the account's
 // data takes, Sign out and the Time zone. Signing in is in Account.tsx.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { personAddress, type AccountUser, type StorageResponse } from '@tilee/hub/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { personAddress, type AccountUser, type StorageResponse } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { browserTimeZone, type BoardClient } from '../client.ts';
 import { navigate } from '../hooks.ts';
-import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
+import { formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
 import { FormError, messageFor } from './Account.tsx';
 import { MenuPopover, type MoreEntry } from './Chrome.tsx';
 import { HELP_PATH } from './Foot.tsx';
@@ -184,7 +184,7 @@ export function StorageNote({ storage }: { storage: StorageResponse }) {
         </p>
       )}
       {workspace && storage.workspace && (
-        <p className="menu-storage" data-testid="workspace-usage" data-over={storage.workspace.over ? '' : undefined} title={t("Your workspace's files and database together, of its allowance")}>
+        <p className="menu-storage" data-testid="workspace-usage" data-over={storage.workspace.over ? '' : undefined} title={t("Your files and database together, of the space you have")}>
           {storage.workspace.databasePresent === false
             ? t('Files: {used} of {limit} (no database yet)', { used: sizeText(storage.workspace.files), limit: sizeText(storage.workspace.limit) })
             : t('Files and database: {used} of {limit}', { used: sizeText(storage.workspace.files + storage.workspace.database), limit: sizeText(storage.workspace.limit) })}
@@ -200,7 +200,8 @@ function AccountPopover({ ref, name, user, serverName, actor, groups, onClose, o
       {name !== null && (
         <div className="menu-head">
           <p className="menu-name">{name}</p>
-          <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user ?? '' }) : `@${user}`}</p>
+          <p className="menu-handle">@{user}</p>
+          {actor && <p className="menu-handle">{t('Page account')}</p>}
           {user !== null && serverName !== null && (
             <p className="menu-address" title={t('This account’s name on other servers. It is not an e-mail address.')}>
               {personAddress(user, serverName)}
@@ -234,14 +235,6 @@ function timeZones(current: string | null): string[] {
   return [...all].sort((a, b) => (a === 'UTC' ? -1 : b === 'UTC' ? 1 : a.localeCompare(b)));
 }
 
-function clockIn(timezone: string): string {
-  try {
-    return formatDate(new Date(), { timeZone: timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
-}
-
 /** The settings' Sign out: the same act as the account menu's, where a search for "log out" finds it. */
 export function SignOutPanel({ client }: { client: BoardClient }) {
   const [busy, setBusy] = useState(false);
@@ -269,36 +262,41 @@ export function SignOutPanel({ client }: { client: BoardClient }) {
 export function TimezonePanel({ timezone, client }: { timezone: string | null; client: BoardClient }) {
   const device = browserTimeZone();
   const [value, setValue] = useState(timezone ?? device ?? 'UTC');
-  const { busy, error, run } = useAction(messageFor);
+  const { error, run } = useAction(messageFor);
   const [saved, setSaved] = useState(false);
   const zones = timeZones(timezone);
-  const id = useId();
 
-  const save = () => {
+  /** The zone the server has, and the one chosen last: with the arrow keys one follows the other while the first is being saved. */
+  const kept = useRef(timezone);
+  const wanted = useRef(timezone);
+  const choose = (zone: string) => {
+    wanted.current = zone;
+    setValue(zone);
     setSaved(false);
-    return run(async () => {
-      await client.setTimezone(value);
-      setSaved(true);
+    void run(async () => {
+      try {
+        while (wanted.current !== null && wanted.current !== kept.current) {
+          const next = wanted.current;
+          await client.setTimezone(next);
+          kept.current = next;
+        }
+        setSaved(true);
+      } catch (failure) {
+        wanted.current = kept.current;
+        if (kept.current !== null) setValue(kept.current);
+        throw failure;
+      }
     });
   };
 
   return (
-    <form
-      className="settings-body timezone-panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
+    <div className="settings-body timezone-panel">
       <label className="field">
         <span className="field-label">{t('Time zone')}</span>
         <select
           className="input"
           value={value}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setSaved(false);
-          }}
+          onChange={(event) => choose(event.target.value)}
         >
           {zones.map((zone) => (
             <option key={zone} value={zone}>
@@ -306,31 +304,21 @@ export function TimezonePanel({ timezone, client }: { timezone: string | null; c
             </option>
           ))}
         </select>
-        <span className="field-hint">{t('It is {time} there now.', { time: clockIn(value) })}</span>
       </label>
       {device && device !== value && (
         <button
           type="button"
           className="button button-small timezone-device"
-          onClick={() => {
-            setValue(device);
-            setSaved(false);
-          }}
+          onClick={() => choose(device)}
         >
           <ClockIcon size={12} />
           {t("Use this device's: {zone}", { zone: device.replace(/_/g, ' ') })}
         </button>
       )}
       <FormError message={error} />
-      <div className="entry-actions">
-        <button type="submit" className="button button-primary" disabled={busy !== null || value === timezone} aria-describedby={id}>
-          {busy && <SpinnerIcon size={13} />}
-          {t('Save')}
-        </button>
-        <span className="field-hint" id={id} role="status">
-          {saved ? t('Saved.') : ''}
-        </span>
-      </div>
-    </form>
+      <p className="field-hint" role="status">
+        {saved ? t('Saved.') : ''}
+      </p>
+    </div>
   );
 }

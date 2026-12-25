@@ -100,7 +100,7 @@ impl Sites {
     }
 
     /// Answers with a site under a host that it was given, where nothing else is, and with `tiles` under every other.
-    pub fn at_their_hosts(self: &Arc<Self>, tiles: Router) -> Router {
+    pub(crate) fn at_their_hosts(self: &Arc<Self>, tiles: Router) -> Router {
         let sites = Arc::clone(self);
         let site = move |method: Method, client: Client, uri: Uri, headers: HeaderMap| {
             let sites = Arc::clone(&sites);
@@ -216,7 +216,7 @@ fn with_slash(uri: &Uri) -> Response {
 }
 
 /// Whoever refused something here, the answer has a browser do nothing.
-pub fn barred(mut answer: Response, refused: &HeaderMap) -> Response {
+pub(crate) fn barred(mut answer: Response, refused: &HeaderMap) -> Response {
     if answer.status().is_client_error() || answer.status().is_server_error() {
         for (name, value) in refused {
             answer.headers_mut().insert(name, value.clone());

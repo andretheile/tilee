@@ -3,7 +3,7 @@
 // search, what a card says about an entry's script and secrets, and what of an entry the step of a
 // take shows.
 
-import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
+import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 
 /** The gallery's address: for signed-in accounts of the server, and for visitors where anyone may register. */
@@ -193,7 +193,7 @@ export function playbookSentence(entry: Pick<LibraryEntry, 'playbook' | 'gallery
   if (!entry.playbook) return null;
   if (entry.gallery?.id === PRODUCT_GALLERY) {
     return onHub
-      ? t('It comes without the instructions for the assistant its maker wrote for it: a board without a workspace has no assistant to follow them.')
+      ? t('It comes without the instructions for the assistant its maker wrote for it: this board has no AI of its own, so no assistant follows them.')
       : t('It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.');
   }
   return entry.gallery
@@ -230,7 +230,7 @@ export function linesOf(text: string): string[] {
  */
 export function consentText(): string {
   return t(
-    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.",
+    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.",
   );
 }
 

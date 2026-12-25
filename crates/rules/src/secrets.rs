@@ -29,11 +29,11 @@ checked_text! {
 /// Why a name is no secret's, in the hub's words; the runner has its own for its readers.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NoSecretName {
-    #[error("A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.")]
+    #[error("The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.")]
     Form,
-    #[error("A secret name may not start with {0}: such a name could change how the workspace's tools run.")]
+    #[error("The name of a key may not start with {0}: such a name could change how the server's tools run.")]
     Prefix(&'static str),
-    #[error("{0} cannot be the name of a secret: it would change how the workspace's tools run.")]
+    #[error("{0} cannot be the name of a key: it would change how the server's tools run.")]
     Reserved(&'static str),
 }
 
@@ -69,8 +69,8 @@ mod tests {
             assert_eq!(named(bad), Err(NoSecretName::Form), "{bad:?}");
         }
         assert_eq!(named("LD_PRELOAD"), Err(NoSecretName::Prefix("LD_")));
-        assert_eq!(named("BOARD_TOKEN").unwrap_err().to_string(), "A secret name may not start with BOARD_: such a name could change how the workspace's tools run.");
-        assert_eq!(named("PATH").unwrap_err().to_string(), "PATH cannot be the name of a secret: it would change how the workspace's tools run.");
+        assert_eq!(named("BOARD_TOKEN").unwrap_err().to_string(), "The name of a key may not start with BOARD_: such a name could change how the server's tools run.");
+        assert_eq!(named("PATH").unwrap_err().to_string(), "PATH cannot be the name of a key: it would change how the server's tools run.");
         assert!(serde_json::from_str::<SecretName>(r#""PATH""#).is_err());
     }
 }

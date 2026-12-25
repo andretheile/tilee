@@ -32,9 +32,12 @@ FROM ${RUST_IMAGE} AS programs
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
-# The script that every tile gets, which the hub carries.
-COPY hub/src/sdk/ hub/src/sdk/
-RUN cargo build --release --locked --package tilee-hub --package tilee-pictures
+# A compiler takes up to 1 GB, and other people's workspaces may run beside this: so no more of them at once
+# than there are GB free, or processors.
+RUN free="$(awk '/^MemAvailable:/ {print int($2 / 1000000)}' /proc/meminfo)"; jobs="$(nproc)"; \
+    if [ "$free" -lt "$jobs" ]; then jobs="$free"; fi; \
+    if [ "$jobs" -lt 1 ]; then jobs=1; fi; \
+    cargo build --release --locked --jobs "$jobs" --package tilee-hub --package tilee-pictures
 
 # ---------------------------------------------------------------- the page
 FROM ${NODE_IMAGE} AS page
@@ -42,12 +45,10 @@ ARG PNPM_VERSION
 RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY hub/package.json hub/
 COPY shell/package.json shell/
 COPY rules/package.json rules/
 RUN pnpm install --frozen-lockfile --filter @tilee/shell...
 COPY rules/ rules/
-COPY hub/src/shared/ hub/src/shared/
 COPY shell/ shell/
 RUN pnpm --filter @tilee/shell build
 

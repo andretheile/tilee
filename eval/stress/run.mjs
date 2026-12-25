@@ -26,7 +26,6 @@ export async function runStress(options, scenarios, log) {
     date: startedAt.slice(0, 10),
     startedAt,
     endedAt: null,
-    server: options.server,
     commit: commit(),
     machine: machine(),
     options: { ...options },

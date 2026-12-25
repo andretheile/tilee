@@ -213,7 +213,7 @@ impl Underway {
     }
 
     /// The same, of one that goes.
-    pub fn take_going(self, id: &str) -> Option<(Kept, Option<Message>)> {
+    pub(crate) fn take_going(self, id: &str) -> Option<(Kept, Option<Message>)> {
         self.take(id).filter(|(one, _)| one.run.status == Status::Running)
     }
 
@@ -232,7 +232,7 @@ impl Underway {
     }
 
     /// The one that goes in a conversation.
-    pub fn going_in(&self, conversation: &Conversation) -> Option<&Run> {
+    pub(crate) fn going_in(&self, conversation: &Conversation) -> Option<&Run> {
         self.runs().find(|run| run.status == Status::Running && run.conversation == *conversation)
     }
 
@@ -244,7 +244,7 @@ impl Underway {
         self.0.into_iter().find(|(one, _)| one.run.conversation.mode() == mode)
     }
 
-    pub fn waiting_in(&self, mode: Mode) -> usize {
+    pub(crate) fn waiting_in(&self, mode: Mode) -> usize {
         self.waiting(|run| run.conversation.mode() == mode)
     }
 

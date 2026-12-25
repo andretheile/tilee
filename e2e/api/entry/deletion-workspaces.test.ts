@@ -77,7 +77,7 @@ describe('the machine', () => {
     await gone(world, 'pia');
     const [mail] = await deletedMails(world, 'pia@example.org');
     expect(mail!.subject).toBe('Dein Konto bei Example wurde gelöscht');
-    expect(mail!.text).toContain('Die Dateien deines Arbeitsbereichs werden innerhalb von 5 Tagen vom Server entfernt.');
+    expect(mail!.text).toContain('Was deine KI auf dem Server angelegt und aufbewahrt hat, wird innerhalb von 5 Tagen entfernt.');
     expect(await waiting()).toEqual([]);
     // Only the machine's own report still names it, for as long as it keeps the files.
     expect(tracesOf(world, 'pia')).toEqual(['provisioners.inventory']);
@@ -126,7 +126,7 @@ describe('by hand', () => {
     await goes(pia, 'pia');
     await removalsAreOff('pia');
     await gone(world, 'pia');
-    expect((await deletedMails(world, 'pia@example.org'))[0]!.text).toContain('The files of your workspace are removed from the server within 7 days.');
+    expect((await deletedMails(world, 'pia@example.org'))[0]!.text).toContain('What your AI made and kept on the server is removed within 7 days.');
     const command = 'scripts/remove-workspace pia --delete-volumes --no-dump';
     const [entry, ...more] = await waiting();
     expect([entry, more]).toEqual([{ handle: 'pia', deletedAt: expect.any(String), since: expect.any(String), until: expect.any(String), reason: 'invalid_job', command }, []]);

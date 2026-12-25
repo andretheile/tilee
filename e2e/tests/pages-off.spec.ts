@@ -36,14 +36,14 @@ test('with pages off, nothing offers a page, and every page address has none', a
     await expect(dialog.getByRole('checkbox', { name: 'Everyone on this server' })).toBeVisible();
     await expect(dialog.getByText('Your page')).toHaveCount(0);
     await expect(dialog.getByRole('checkbox', { name: /On my page/ })).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
     // The settings have page accounts, and no page.
     await expect(await settingsEntry(page, 'Page accounts')).toBeVisible();
     await expect(await settingsEntry(page, /page$/i)).toHaveCount(0);
     await openSetting(page, 'Look');
     await expect(page.locator('nav.settings-nav').getByRole('link', { name: 'Page settings' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
 
     // Arranging is for the board only.
     await chooseInMenu(page, 'Arrange');

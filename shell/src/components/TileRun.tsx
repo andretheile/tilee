@@ -1,5 +1,5 @@
 // Server mode: a tile whose script runs at the person's connector, at home (`"runsAt"` in its
-// widget.json; hub/src/connectors-api.ts). Nothing of it runs there before the person said yes to
+// widget.json; crates/workbench/src/connectors). Nothing of it runs there before the person said yes to
 // exactly its files, on the board, with an address for each place it wants to reach:
 //
 // - the yes card, in the place of the tile's page while the tile waits for the yes or its files
@@ -13,14 +13,16 @@
 // is read by people without technical knowledge: plain sentences, and "tile" for a widget.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { TileRunInfo, TileRunReason, TileRunResponse } from '@tilee/hub/shared';
+import type { TileRunInfo, TileRunReason, TileRunResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { sizeText } from '../attachments.ts';
-import { CheckIcon, CloseIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { ShownText } from './Take.tsx';
 import { bodyRoom } from '../fit.ts';
 
@@ -53,7 +55,7 @@ export function tileRunLine(runsAt: TileRunInfo): string | null {
       // The hub's reason: what the widget.json declares, the limit of tiles, or a page account.
       return runsAt.reason ? t('This tile’s script does not run: {reason}', { reason: reasonText(runsAt.reason) }) : null;
     case 'no_files':
-      return t('This tile’s script runs at your connector “{name}”. Your workspace has not sent its files yet; you can allow it once they are here.', { name });
+      return t('This tile’s script runs at your connector “{name}”. Its files have not arrived yet; you can allow it once they are here.', { name });
     case 'approved':
       return runsAt.online ? null : t('Your connector “{name}” is not connected, so this tile’s script does not run. The tile shows what it last had.', { name });
     default:
@@ -135,18 +137,13 @@ interface DialogProps {
 export function TileRunDialog({ client, connectorId, connector, widget, title, onClose }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   return (
     <dialog ref={ref} className="dialog tile-setup-dialog" aria-labelledby={id} onClose={onClose} data-testid="tile-run-dialog">
       <div className="dialog-body">
         <header className="dialog-head">
           <h2 id={id}>{t('{title} at home', { title })}</h2>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         <div className="tile-setup tile-setup-in-dialog tile-run">
           <TileRunBody client={client} connectorId={connectorId} connector={connector} widget={widget} onWithdrawn={() => ref.current?.close()} />
@@ -277,14 +274,14 @@ function TileRunBody({ client, connectorId, connector, widget, onWithdrawn }: Bo
             <dd>{everyText(run.refresh.every)}</dd>
           </div>
           <div>
-            <dt>{t('Secrets')}</dt>
-            <dd>{secrets.length > 0 ? secrets.join(', ') : t('none#secrets')}</dd>
+            <dt>{t('Keys and passwords')}</dt>
+            <dd>{secrets.length > 0 ? secrets.join(', ') : t('none#keys')}</dd>
           </div>
         </dl>
       )}
 
       {run.digest === null ? (
-        <p className="first-step-reason">{t('Your workspace has not sent the files of this tile yet. You can allow it once they are here.')}</p>
+        <p className="first-step-reason">{t('The files of this tile have not arrived yet. You can allow it once they are here.')}</p>
       ) : (
         <section className="tile-run-files" aria-labelledby={`${ids}-files`}>
           <h5 className="tile-run-heading" id={`${ids}-files`}>

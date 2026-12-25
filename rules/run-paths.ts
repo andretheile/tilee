@@ -1,5 +1,5 @@
 // The methods and paths a run token may use, by the kind of run. The hub refuses every other request
-// with a run's token with 403 `token_not_allowed` (hub/src/auth.ts), the runner's socket answers
+// with a run's token with 403 `token_not_allowed` (crates/kit/src/access.rs), the runner's socket answers
 // everything else itself with the same, so that nothing else, least of all a path that needs no
 // sign-in (pages, public links and their data and queries, push addresses, explore, the probe), ever
 // reaches the hub with a run's token (runner/src/board-socket.ts), and the runner's stand-in hub
@@ -26,16 +26,16 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   DELETE          /api/now/:widget            a name, or a reference @owner/name
  *   GET, HEAD, POST /api/routines               what a token creates is a proposal
  *   PATCH, DELETE   /api/routines/:id
- *   POST            /api/workspace/runs/:run/next   its own run's next steps (bin/board suggest; chat-api.ts)
+ *   POST            /api/workspace/runs/:run/next   its own run's next steps (bin/board suggest)
  *   POST            /api/workspace/projects/:name/settings/proposals   a value it proposes for a project's
- *                                               setting (bin/board project settings --propose; projects-api.ts
- *                                               refuses a routine's and a check's)
+ *                                               setting (bin/board project settings --propose;
+ *                                               a routine's and a check's are refused)
  *   GET, HEAD       /api/workspace/files        what was given to the person (bin/board file list)
  *   DELETE          /api/workspace/files/:id    (bin/board file remove); giving is the runner's own path
  * An assistant or routine run only:
  *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
  *   GET, HEAD       /api/rules                            the person's rules and what does not fit (bin/board rule list)
- *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
+ *   POST            /api/workspace/runs/:run/suggestion   its own run
  *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels (bin/board tell)
  *   GET, HEAD       /api/workspace/asks                   the questions its user sees, and those prepared for
  *                                                         them (bin/board ask list, show)
@@ -45,17 +45,17 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *                                                         its user sends or not; no run ever reaches /api/asks
  *   GET, HEAD       /api/workspace/arrange                the summary of the person's board (bin/board arrange)
  *   PUT             /api/workspace/runs/:run/arrange      its own run, the day's order of the board
- *                                                         (arrange-api.ts refuses all but the arranging routine's)
+ *                                                         (refused to all but the arranging routine's)
  *   POST            /api/workspace/runs/:run/propose      its own run, new contents for a tile that wait for the
- *                                                         person's yes (bin/board data propose; proposed-api.ts
- *                                                         takes a routine's for the person's own tiles only)
+ *                                                         person's yes (bin/board data propose; a
+ *                                                         routine's for the person's own tiles only)
  * An assistant's run in a chat only (no routine's):
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
  *                                                         user; writing needs the share's `edit`
  *   GET, HEAD       /api/workspace/shown-notes            the notes others show its user (bin/board notes show @…);
- *                                                         shown-api.ts refuses all but the board's own chat
+ *                                                         refused to all but the board's own chat
  *   POST            /api/workspace/runs/:run/undo         its own run, the last change its user's assistant made
- *                                                         to a widget's data (bin/board data undo; contents-api.ts)
+ *                                                         to a widget's data (bin/board data undo)
  *   POST            /api/rules                            proposes a rule (bin/board rule add), which the person
  *                                                         watches or not; none is ever switched or deleted by a run
  * A builder run only:

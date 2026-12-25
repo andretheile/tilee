@@ -216,7 +216,7 @@ impl Kept {
     }
 
     /// Keeps what a look came to.
-    pub fn learns(&mut self, Look { now, zone, tiles, came_to }: Look) {
+    pub(crate) fn learns(&mut self, Look { now, zone, tiles, came_to }: Look) {
         for (was, is) in self.tiles.iter_mut().zip(tiles) {
             if let Some(is) = is {
                 *was = Reads { version: was.version, ..is };
@@ -257,13 +257,13 @@ impl Kept {
     }
 
     /// Whether somebody sees something else in it than in `before`. That a look was on another day is nothing to see.
-    pub fn looks_other_than(&self, before: &Self) -> bool {
+    pub(crate) fn looks_other_than(&self, before: &Self) -> bool {
         let seen = |rule: &Self| Self { known: None, ..rule.clone() };
         seen(self) != seen(before)
     }
 
     /// The person allows it. What does not fit now is a line at once, and no news to a phone: they have just read it.
-    pub fn is_watched_from_now_on(&mut self) {
+    pub(crate) fn is_watched_from_now_on(&mut self) {
         (self.watched, self.on, self.replaces, self.news) = (true, true, None, None);
     }
 
@@ -279,7 +279,7 @@ impl Kept {
     }
 
     /// The person puts its line off, until something else does not fit.
-    pub fn waits_until(&mut self, until: Time) {
+    pub(crate) fn waits_until(&mut self, until: Time) {
         self.later = Some(until);
     }
 

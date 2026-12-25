@@ -134,7 +134,7 @@ describe('messages in and answers out', () => {
     // It is waited for, as it may have just restarted.
     expect(world.telegram.to(CHAT).some(({ text }) => text.includes('not running'))).toBe(false);
     await world.pass(2 * MINUTE_MS);
-    await world.said(CHAT, 'your workspace is not running');
+    await world.said(CHAT, 'your AI is offline');
     expect(await asked()).toEqual([]);
   });
 

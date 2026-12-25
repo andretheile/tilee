@@ -12,7 +12,7 @@
 // `board:error` is ignored too, never reported). This module imports nothing that talks to the hub,
 // and needs no DOM: components/Preview.tsx listens to the frames and posts what this answers.
 
-import { PREVIEW_UPDATED_AT, tileLook, type ShellToWidgetMessage, type ThemeTokens } from '@tilee/hub/shared';
+import { PREVIEW_UPDATED_AT, tileLook, type ShellToWidgetMessage, type ThemeTokens } from './shared/index.ts';
 
 /** As the SDK limits a write: what a preview may keep at most, as JSON. */
 export const PREVIEW_DATA_MAX_BYTES = 1024 * 1024;

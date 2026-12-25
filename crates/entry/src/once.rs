@@ -21,7 +21,7 @@ impl Once {
     }
 
     /// Uses it. False if somebody did already.
-    pub fn use_up(&self, text: &str, ends: Time, now: Time) -> bool {
+    pub(crate) fn use_up(&self, text: &str, ends: Time, now: Time) -> bool {
         let mut used = self.used();
         while used.first().is_some_and(|(ends, _)| *ends <= now) || used.len() >= self.most {
             used.pop_first();

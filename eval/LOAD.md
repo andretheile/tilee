@@ -2,14 +2,14 @@
 
 Made by `node eval/load.mjs table` from `2026-12-25-new-5000.json`, `2026-12-25-new-fresh.json`, `2026-12-25-new.json`, `2026-12-25-old-5000.json`, `2026-12-25-old-fresh.json`, `2026-12-25-old.json`. Each run started a hub of its own on one machine, seeded it with made-up accounts and went through the stages in order (eval/README.md, "The hub under load"). The wait is how long the hub took for a question that needs nothing, asked every 50 ms; its memory and its processor's time are those of its process and of the programs it started, and the processor column says how many cores that was on average. Numbers compare only between runs on the same machine.
 
-| Run | Server | Machine | Accounts, runners, pages | Seeding | Start (median of 3) | Ramp gave way |
-| --- | --- | --- | --- | --- | --- | --- |
-| new-5000 | new | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 5000, 100, 100 | 109 s, data 746 MB (hub.sqlite 14 MB) | 31 ms (10 accounts: 29 ms) | ×512: the benchmark could not keep the pace (0 actions skipped, its own loop's 99th 210.1 ms) |
-| new-fresh | new | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 21 s, data 151 MB (hub.sqlite 4 MB) | – | – |
-| new | new | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 23 s, data 151 MB (hub.sqlite 4 MB) | 32 ms (10 accounts: 29 ms) | ×512: the benchmark could not keep the pace (0 actions skipped, its own loop's 99th 164.9 ms) |
-| old-5000 | old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 5000, 100, 100 | 146 s, data 745 MB (hub.sqlite 14 MB) | 7662 ms (10 accounts: 571 ms) | ×256: 1 of 100 questions that need nothing waited 49275.2 ms or longer; the benchmark could not keep the pace (12563 actions skipped, its own loop's 99th 124.7 ms) |
-| old-fresh | old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 28 s, data 151 MB (hub.sqlite 4 MB) | – | – |
-| old | old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 26 s, data 151 MB (hub.sqlite 4 MB) | 1813 ms (10 accounts: 550 ms) | ×256: 1 of 100 questions that need nothing waited 19745.3 ms or longer; the benchmark could not keep the pace (7109 actions skipped, its own loop's 99th 96.6 ms) |
+| Run | Machine | Accounts, runners, pages | Seeding | Start (median of 3) | Ramp gave way |
+| --- | --- | --- | --- | --- | --- |
+| new-5000 | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 5000, 100, 100 | 109 s, data 746 MB (hub.sqlite 14 MB) | 31 ms (10 accounts: 29 ms) | ×512: the benchmark could not keep the pace (0 actions skipped, its own loop's 99th 210.1 ms) |
+| new-fresh | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 21 s, data 151 MB (hub.sqlite 4 MB) | – | – |
+| new | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 23 s, data 151 MB (hub.sqlite 4 MB) | 32 ms (10 accounts: 29 ms) | ×512: the benchmark could not keep the pace (0 actions skipped, its own loop's 99th 164.9 ms) |
+| old-5000 | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 5000, 100, 100 | 146 s, data 745 MB (hub.sqlite 14 MB) | 7662 ms (10 accounts: 571 ms) | ×256: 1 of 100 questions that need nothing waited 49275.2 ms or longer; the benchmark could not keep the pace (12563 actions skipped, its own loop's 99th 124.7 ms) |
+| old-fresh | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 28 s, data 151 MB (hub.sqlite 4 MB) | – | – |
+| old | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 26 s, data 151 MB (hub.sqlite 4 MB) | 1813 ms (10 accounts: 550 ms) | ×256: 1 of 100 questions that need nothing waited 19745.3 ms or longer; the benchmark could not keep the pace (7109 actions skipped, its own loop's 99th 96.6 ms) |
 
 | Run | Stage | Wait ms: median / 99th / longest | Memory MB: start → end (most) | Processor (cores) | Processor ms a request | Requests | Failed | Slowest kind (99th) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -78,13 +78,13 @@ Made by `node eval/load.mjs table` from `2026-12-25-new-5000.json`, `2026-12-25-
 | old | most tile-writes | 27 / 57 / 81 | 884 → 885 (885) | 1.806 | 1.13 | 16076 (1591.7/s) | 0 | page.tile-write 56 ms |
 | old | sleep | 1.1 / 9.3 / 37 | 885 → 610 (885) | 0.048 | 4.38 | 860 (11.0/s) | 0 | runner.snapshot 221 ms |
 
-## The old and the new server
+## Runs side by side
 
-The hub in TypeScript and the one in Rust that takes its place, each with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.
+Runs with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.
 
 ### old-5000, new-5000
 
-| What | Old server | New server |
+| What | old-5000 | new-5000 |
 | --- | --- | --- |
 | Start with all accounts, to the first answer | 7,662 ms | 31 ms |
 | Memory with nobody there | 217 MB | 42 MB |
@@ -104,7 +104,7 @@ The hub in TypeScript and the one in Rust that takes its place, each with the sa
 
 ### old-fresh, new-fresh
 
-| What | Old server | New server |
+| What | old-fresh | new-fresh |
 | --- | --- | --- |
 | Memory, the most over the whole run | 492 MB | 82 MB |
 | Most board-reads a second | 1,163 a second | 6,214 a second |
@@ -114,31 +114,31 @@ The hub in TypeScript and the one in Rust that takes its place, each with the sa
 | Most tile-writes a second | 2,773 a second | 7,315 a second |
 | … and the processor's time for each | 0.67 ms | 0.37 ms |
 
-### old, new
+### new, old
 
-| What | Old server | New server |
+| What | new | old |
 | --- | --- | --- |
-| Start with all accounts, to the first answer | 1,813 ms | 32 ms |
-| Memory with nobody there | 211 MB | 42 MB |
-| Memory with the runners and the pages connected | 322 MB | 130 MB |
-| Memory, the most over the whole run | 885 MB | 194 MB |
-| Processor in the active stage | 4.7 % of a core | 2.2 % of a core |
-| The most requests a second that it held, as people mix them | 1,918 a second | 3,740 a second |
-| … and within how long it answered 99 of 100 questions that need nothing | 17 ms | 4.1 ms |
-| `page.board` as people use it: half within, 99 of 100 within | 8.5 ms, 17 ms | 5.9 ms, 16 ms |
-| `page.tile-doc` as people use it: half within, 99 of 100 within | 3.1 ms, 13 ms | 2.5 ms, 22 ms |
-| `page.data-get` as people use it: half within, 99 of 100 within | 1.7 ms, 3.6 ms | 1.8 ms, 2.8 ms |
-| `page.data-put` as people use it: half within, 99 of 100 within | 2.9 ms, 6.4 ms | 2.7 ms, 5.2 ms |
-| `page.query` as people use it: half within, 99 of 100 within | 4.3 ms, 5.2 ms | 4.7 ms, 8.6 ms |
-| `page.shared-data` as people use it: half within, 99 of 100 within | 1.7 ms, 4.2 ms | 1.8 ms, 5.1 ms |
-| `page.search` as people use it: half within, 99 of 100 within | 3.1 ms, 8.1 ms | 2.4 ms, 14 ms |
-| `page.chat-send` as people use it: half within, 99 of 100 within | 7.6 ms, 12 ms | 5.3 ms, 8.1 ms |
-| Most board-reads a second | 797 a second | 6,585 a second |
-| … and the processor's time for each | 1.5 ms | 0.48 ms |
-| Most tile-reads a second | 3,886 a second | 34,036 a second |
-| … and the processor's time for each | 0.37 ms | 0.09 ms |
-| Most tile-writes a second | 1,592 a second | 6,131 a second |
-| … and the processor's time for each | 1.13 ms | 0.42 ms |
+| Start with all accounts, to the first answer | 32 ms | 1,813 ms |
+| Memory with nobody there | 42 MB | 211 MB |
+| Memory with the runners and the pages connected | 130 MB | 322 MB |
+| Memory, the most over the whole run | 194 MB | 885 MB |
+| Processor in the active stage | 2.2 % of a core | 4.7 % of a core |
+| The most requests a second that it held, as people mix them | 3,740 a second | 1,918 a second |
+| … and within how long it answered 99 of 100 questions that need nothing | 4.1 ms | 17 ms |
+| `page.board` as people use it: half within, 99 of 100 within | 5.9 ms, 16 ms | 8.5 ms, 17 ms |
+| `page.tile-doc` as people use it: half within, 99 of 100 within | 2.5 ms, 22 ms | 3.1 ms, 13 ms |
+| `page.data-get` as people use it: half within, 99 of 100 within | 1.8 ms, 2.8 ms | 1.7 ms, 3.6 ms |
+| `page.data-put` as people use it: half within, 99 of 100 within | 2.7 ms, 5.2 ms | 2.9 ms, 6.4 ms |
+| `page.query` as people use it: half within, 99 of 100 within | 4.7 ms, 8.6 ms | 4.3 ms, 5.2 ms |
+| `page.shared-data` as people use it: half within, 99 of 100 within | 1.8 ms, 5.1 ms | 1.7 ms, 4.2 ms |
+| `page.search` as people use it: half within, 99 of 100 within | 2.4 ms, 14 ms | 3.1 ms, 8.1 ms |
+| `page.chat-send` as people use it: half within, 99 of 100 within | 5.3 ms, 8.1 ms | 7.6 ms, 12 ms |
+| Most board-reads a second | 6,585 a second | 797 a second |
+| … and the processor's time for each | 0.48 ms | 1.5 ms |
+| Most tile-reads a second | 34,036 a second | 3,886 a second |
+| … and the processor's time for each | 0.09 ms | 0.37 ms |
+| Most tile-writes a second | 6,131 a second | 1,592 a second |
+| … and the processor's time for each | 0.42 ms | 1.13 ms |
 
 ## new-5000: requests of the active stage
 

@@ -1,4 +1,4 @@
-// Finishing a line of Today (now-done.ts): what a press writes comes from the tile's stored line alone,
+// Finishing a line of Today: what a press writes comes from the tile's stored line alone,
 // reaches nothing but that tile's data, and is the person's own change with the right they have then;
 // a line whose matter is done is gone without the tile's page; "Undo" takes back only what it changed;
 // "Tomorrow" ends at the person's midnight and is not offered where the line would be missed.

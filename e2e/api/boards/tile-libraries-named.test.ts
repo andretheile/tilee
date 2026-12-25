@@ -142,7 +142,7 @@ describe('a script in turn', () => {
     await tiles.stores('alice', pageWith(root));
     expect(tiles.requests).toHaveLength(51);
     expect(await tiles.missing('alice')).toEqual([
-      { level: 'warning', code: 'parts_cut', message: `${at(root)} loads more scripts in turn than the hub follows for one script (50 at most), so the tile goes without the rest` },
+      { level: 'warning', code: 'parts_cut', message: `${at(root)} loads more scripts in turn than the server follows for one script (50 at most), so the tile goes without the rest` },
     ]);
   });
 
@@ -177,7 +177,7 @@ describe('a script that could not be had', () => {
       { level: 'error', code: 'not_had', reason: 'library.reason.missing', message: whole(missing, 'the code host has no such file') },
       { level: 'error', code: 'not_had', reason: 'library.reason.redirect', message: whole(elsewhere, 'the code host sent it elsewhere') },
       { level: 'error', code: 'not_had', reason: 'library.reason.status', message: whole(refused, 'the code host refused it') },
-      { level: 'warning', code: 'not_had', reason: 'library.reason.unreachable', message: whole(busy, 'the code host could not be reached; the hub tries again later') },
+      { level: 'warning', code: 'not_had', reason: 'library.reason.unreachable', message: whole(busy, 'the code host could not be reached; the server tries again later') },
       { level: 'error', code: 'not_had', reason: 'library.reason.too_large', message: whole(large, 'it is larger than 10 MB') },
     ]);
     expect(tiles.asked(CHART)).toBe(0);

@@ -41,7 +41,7 @@ impl Reason {
     }
 
     /// How long it is left alone. A file that is missing may be a version that a tile named before it was published.
-    pub fn again_after(self) -> Duration {
+    pub(crate) fn again_after(self) -> Duration {
         match self {
             Self::Unreachable => 15 * MINUTE,
             Self::Missing => 60 * MINUTE,

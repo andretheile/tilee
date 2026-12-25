@@ -228,7 +228,7 @@ test('Settings, Apps with access: the address to copy, the app with its rights a
 
   await grant.getByRole('button', { name: 'Remove access' }).click();
   await grant.getByRole('group').getByRole('button', { name: 'Remove access' }).click();
-  await expect(settings.getByTestId('app-grants-none')).toBeVisible();
+  await expect(settings.getByRole('heading', { name: 'Your board’s address for apps' })).toBeVisible();
   await expect(grant).toHaveCount(0);
   // Gone at the hub too.
   const left = await page.evaluate(async () => (await (await fetch('/api/oauth/grants', { headers: { Accept: 'application/json' } })).json()) as { grants: unknown[] });

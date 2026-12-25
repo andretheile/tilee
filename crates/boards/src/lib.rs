@@ -135,7 +135,7 @@ impl<T> Both<T> {
         }
     }
 
-    pub fn of_mut(&mut self, view: View) -> &mut T {
+    pub(crate) fn of_mut(&mut self, view: View) -> &mut T {
         match view {
             View::Draft => &mut self.draft,
             View::Published => &mut self.published,

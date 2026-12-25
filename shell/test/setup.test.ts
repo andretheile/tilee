@@ -2,7 +2,7 @@
 // That nobody but its owner gets them is in e2e/api/sharing/shown.test.ts.
 
 import { describe, expect, it } from 'vitest';
-import { setupAction, setupDone } from '@tilee/hub/shared';
+import { setupAction, setupDone } from '../src/shared/index.ts';
 
 const done = (data: unknown) => [...setupDone(data)].sort();
 

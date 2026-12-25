@@ -213,7 +213,7 @@ impl Plan {
     }
 
     /// `asked`: the state by which the person named it, which may be the one that removed the tile. `state` still had it.
-    pub fn restore_tile(tile: TileName, asked: &State, state: &State, files: TileTexts) -> Self {
+    pub(crate) fn restore_tile(tile: TileName, asked: &State, state: &State, files: TileTexts) -> Self {
         let brings = Brings { tile: tile.clone(), taken: None };
         let (names, message) = (json!({ "sha": asked.id, "widget": tile }), format!("Restore widgets/{tile}/ from {}", moment(state)));
         let plan = Self::new("restore", names, message, move |texts| {

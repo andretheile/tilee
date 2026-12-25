@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COLOR_PLATES, contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, worstTileColour, STYLE_LOOKS, THEME_PALETTES, THEME_STYLES, type ThemeFile, type ThemePalette } from '@tilee/hub/shared';
+import { COLOR_PLATES, contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, worstTileColour, STYLE_LOOKS, THEME_PALETTES, THEME_STYLES, type ThemeFile, type ThemePalette } from '../src/shared/index.ts';
 
 const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 const sheets = fs.readdirSync(SHELL).filter((f) => f.endsWith('.css'));
@@ -26,7 +26,7 @@ describe('the connection status in the header', () => {
     const fading: string[] = [];
     for (const sheet of sheets) {
       for (const [selector, declarations] of rules(fs.readFileSync(path.join(SHELL, sheet), 'utf8'))) {
-        // The status and its label; the dot (.conn-dot) is no text and may pulse.
+        // The status and its label; the dot (.conn-dot) is no text.
         const hits = selector.split(',').some((s) => /\.conn(?![-\w])|\.conn-label\b/.test(s) && !/\.conn-dot\b/.test(s.trim().split(/\s+/).at(-1) ?? ''));
         if (hits && /(^|;|\s)(opacity|filter)\s*:/.test(declarations)) fading.push(`${sheet}: ${selector}`);
       }

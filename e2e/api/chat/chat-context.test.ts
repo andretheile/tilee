@@ -1,8 +1,8 @@
-// What a run is told of what was said while it was not there (chat-context.ts): a routine's question
+// What a run is told of what was said while it was not there: a routine's question
 // reaches the chat with the person's answer, and the answer reaches the routine's next run; each once
 // for an agent's session, from its own conversation alone, within limits, quoted as a record. The
 // buttons under a routine's report (bin/board suggest). What a message by Telegram brings of the tiles'
-// chats is in channels-topics.test.ts.
+// chats is in the tests of channels.
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { boardFiles, REPORT } from '../support/board.ts';

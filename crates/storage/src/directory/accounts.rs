@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
 use tilee_rules::Language;
 
@@ -13,73 +12,8 @@ use super::refusal::{Outcome, Refusal};
 use crate::error::Result;
 use crate::time::Text;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    /// Who an account is.
-    Account {
-        id: String,
-    },
-    /// The account that has a handle.
-    Called {
-        handle: String,
-    },
-    /// The handle of an account, also while nothing but the deletion of it is left.
-    Handle {
-        id: String,
-    },
-    /// Whether an account is there, and served.
-    State {
-        id: String,
-    },
-    /// How many accounts there are.
-    Count,
-
-    Rename {
-        account: String,
-        name: String,
-    },
-    /// What an account chose, and what an administrator chose for it.
-    Choices {
-        account: String,
-    },
-    /// Chooses a language; with `first` only while the account has none.
-    SetLanguage {
-        account: String,
-        language: String,
-        first: bool,
-    },
-    /// Chooses a time zone, and says whether it is another one.
-    SetTimezone {
-        account: String,
-        timezone: String,
-    },
-    /// Accepts the terms of use whose text has this hash.
-    AcceptTerms {
-        person: String,
-        terms: String,
-    },
-
-    /// Lets a person use the builder or not, and says whether they could before.
-    SetBuilder {
-        person: String,
-        on: bool,
-    },
-    /// Whether a new person may use the builder.
-    BuilderForNew,
-    SetBuilderForNew {
-        on: bool,
-    },
-    /// Suspends an account or lifts that, and says whether it was otherwise before.
-    Suspend {
-        account: String,
-        suspended: bool,
-    },
-}
-
 /// Whether an account is there, and served.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum State {
     Unknown,
     Served,
@@ -92,15 +26,14 @@ pub enum State {
 }
 
 /// How many accounts there are, without those that are being deleted: their places are free already.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Count {
     /// Persons and page accounts.
     pub accounts: i64,
     pub persons: i64,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub struct Choices {
     pub language: Option<String>,
     pub timezone: Option<String>,
@@ -111,37 +44,16 @@ pub struct Choices {
     pub builder: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct Terms {
     pub hash: String,
-    at: String,
+    pub at: String,
 }
 
 /// The columns of [`Profile::read`].
 pub(super) const PROFILE: &str = "id, handle, name, created_at, kind, workspace_mode";
 
 impl Everyone<'_> {
-    pub(super) fn answer_accounts(&self, question: Question) -> Result<String> {
-        use Question::*;
-        let json = match question {
-            Account { id } => serde_json::to_string(&self.account(&id)?),
-            Called { handle } => serde_json::to_string(&self.called(&handle)?),
-            Handle { id } => serde_json::to_string(&self.handle(&id)?),
-            State { id } => serde_json::to_string(&self.state(&id)?),
-            Count => serde_json::to_string(&self.count()?),
-            Rename { account, name } => serde_json::to_string(&self.rename(&account, &name)?),
-            Choices { account } => serde_json::to_string(&self.choices(&account)?),
-            SetLanguage { account, language, first } => serde_json::to_string(&self.set_language(&account, &language, first)?),
-            SetTimezone { account, timezone } => serde_json::to_string(&self.set_timezone(&account, &timezone)?),
-            AcceptTerms { person, terms } => serde_json::to_string(&self.accept_terms(&person, &terms)?),
-            SetBuilder { person, on } => serde_json::to_string(&self.set_builder(&person, on)?),
-            BuilderForNew => serde_json::to_string(&self.builder_for_new()?),
-            SetBuilderForNew { on } => serde_json::to_string(&self.set_builder_for_new(on)?),
-            Suspend { account, suspended } => serde_json::to_string(&self.suspend(&account, suspended)?),
-        };
-        Ok(json?)
-    }
-
     pub fn account(&self, id: &str) -> Result<Option<Profile>> {
         let mut account = self.db.prepare_cached(&format!("SELECT {PROFILE} FROM users WHERE id = ?"))?;
         Ok(account.query_one([id], |row| Profile::read(row, 0)).optional()?)

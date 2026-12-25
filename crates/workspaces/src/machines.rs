@@ -189,7 +189,7 @@ impl Machines {
     }
 
     /// Why nobody would stop this workspace now, if so.
-    pub fn no_stop(&self, everyone: &Everyone<'_>, handle: &str) -> Answer<Option<&'static str>> {
+    pub(crate) fn no_stop(&self, everyone: &Everyone<'_>, handle: &str) -> Answer<Option<&'static str>> {
         let Some((name, _)) = self.of(everyone, Placed { handle, machine: None, is_new: false }, &HashSet::new())? else {
             let nobody = self.0.values().all(|machine| machine.open.is_none());
             return Ok(Some(if nobody { "no provisioner is connected" } else { "its machine's provisioner is not connected" }));
@@ -198,7 +198,7 @@ impl Machines {
     }
 
     /// When the files go of the workspace of `handle`, which was removed `since` then, if its machine said so.
-    pub fn files_go(&self, handle: &str, since: Time) -> Option<Time> {
+    pub(crate) fn files_go(&self, handle: &str, since: Time) -> Option<Time> {
         let said_since = |machine: &&Machine| machine.said_at.as_ref().and_then(|at| at.parse::<Time>().ok()).is_some_and(|at| at >= since);
         let said = self.0.values().filter(said_since).filter_map(|machine| machine.inventory.as_ref());
         said.flat_map(|inventory| &inventory.workspaces).filter(|workspace| *workspace.handle == *handle).find_map(|workspace| workspace.delete_at)

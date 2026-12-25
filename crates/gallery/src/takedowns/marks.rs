@@ -80,7 +80,7 @@ impl<'a> Marks<'a> {
     }
 
     /// The operator's command that takes that back.
-    pub fn lifted_by(&self, subject: &Subject) -> Answer<String> {
+    pub(crate) fn lifted_by(&self, subject: &Subject) -> Answer<String> {
         Ok(match subject {
             Subject::Account(account) => format!("unsuspend {}", self.all.handle(account)?.unwrap_or_default()),
             Subject::Gallery(gallery) => format!("galleries show {gallery}"),

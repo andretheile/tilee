@@ -36,7 +36,7 @@ impl Failed {
                     "The mail server refused the user name or password. Nothing is tried again until the person enters them anew (Settings, Mailbox). Tell the person.",
                 ),
                 Fail::Unavailable => ("unavailable", "The mail server is not available right now."),
-                Fail::Protocol => ("protocol", "The mail server answered in a way this workspace does not read."),
+                Fail::Protocol => ("protocol", "The mail server gave an answer that cannot be read here."),
                 Fail::TooLarge => ("too_large", "The mail server sent more than this workspace reads at once."),
                 Fail::NoFolder => ("no_folder", "There is no folder of that name; bin/board mail folders lists them."),
                 Fail::NoMessage => ("no_message", "There is no mail with this id in that folder."),

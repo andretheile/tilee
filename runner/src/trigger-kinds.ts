@@ -1,5 +1,5 @@
 // How the runner treats each kind of request the hub sends over the trigger stream
-// (hub/src/shared/triggers.ts has them as the hub sends them). Everything the runner has to decide about
+// (shell/src/shared/triggers.ts has them as the hub sends them). Everything the runner has to decide about
 // a kind stands in its one entry, in the table of the part that carries it out (runner.ts, `kinds`; notes.ts and
 // tables-and-kept.ts have their own), so that a new kind cannot be answered twice, or keep a workspace
 // awake, because one of several lists did not name it.

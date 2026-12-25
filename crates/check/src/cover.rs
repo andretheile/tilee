@@ -14,7 +14,7 @@ regex!(CHART_LIBRARY, r"(?i)chart\.js|chartjs|/d3@|/d3/|echarts|apexcharts|plotl
 
 /// What would make the cover of a tile better: no field or form outside `t-detail`, and a size of at most 4 by 4,
 /// or 6 by 4 for a chart. `size` is the one it has at first, in columns and rows.
-pub fn cover_warnings(page: &str, size: Option<(u32, u32)>) -> Vec<Problem> {
+pub(crate) fn cover_warnings(page: &str, size: Option<(u32, u32)>) -> Vec<Problem> {
     let cover = Cover::read(page);
     let fields = cover.fields.into_iter().map(|(line, element)| Problem::new("index.html", line, Reason::CoverField, say!("library.warning.cover_field", element = element)));
     let most = if cover.has_chart { 6 } else { 4 };

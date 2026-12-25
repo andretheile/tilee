@@ -6,15 +6,14 @@
 // and ends its share as before.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { isFolder, parseWidgetRef, tileReach, type Audience, type BoardResponse, type PinnedEntry, type PinnedFolder, type ShareAccess, type SharesResponse } from '@tilee/hub/shared';
+import { isFolder, parseWidgetRef, tileReach, type Audience, type BoardResponse, type PinnedEntry, type PinnedFolder, type ShareAccess, type SharesResponse } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { checkFolderName, folderKeyFor, NEW_FOLDER_SIZE, withoutTile } from '../folders.ts';
 import { firstFree } from '../layout.ts';
 import { t } from '../i18n/index.ts';
-import { CheckIcon, GlobeIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
+import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { Head, NameField, useModal } from './FolderDialogs.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
-import { peopleText } from './Sharing.tsx';
 import { joinAnd, shownTitle } from '../tile-names.ts';
 
 /** A size for a tile whose manifest names none. */
@@ -39,7 +38,7 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, state: ClientStat
     const title = shownTitle(manifest) ?? widget;
     if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('It is for you alone.') });
     else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
-    else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('Your agent has not committed it yet.') });
+    else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('The builder is still working on it.') });
     else out.own.push({ widget, title });
   }
   return out;
@@ -94,7 +93,7 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
   return (
     <dialog {...modal} className="dialog folder-dialog folder-share-dialog" aria-labelledby={titleId} data-testid="folder-share">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Share the tiles of “{folder}”', { folder: name })} lead={t('Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself is not shared.')} onClose={onClose} />
+        <Head id={titleId} title={t('Share the tiles of “{folder}”', { folder: name })} hint={<><p>{t('Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself is not shared.')}</p><p>{t('Each tile keeps what it is shared with besides. To stop sharing a tile, open its own Share.')}</p></>} onClose={onClose} />
         <section className="share-section" aria-label={t('People')}>
           {shared === null && (
             // Only chosen here: whether a handle typed by hand is somebody's is said when it is shared.
@@ -132,12 +131,9 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
                         disabled={busy || shared !== null}
                         onChange={() => setChosen(access !== null ? chosen.filter((l) => l.id !== list.id) : [...chosen, { id: list.id, access: 'view' }])}
                       />
-                      <span className="share-option-icon" aria-hidden="true">
-                        <UsersIcon size={14} />
-                      </span>
                       <span className="share-option-text">
                         <span className="share-option-name">{list.name}</span>
-                        <span className="share-option-meta">{peopleText(list.members.length)}</span>
+                        {list.members.length === 0 && <span className="share-option-meta">{t('Nobody on it yet')}</span>}
                       </span>
                     </label>
                     {access !== null && (
@@ -154,12 +150,8 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
               <li className="share-row">
                 <label className="share-option">
                   <input type="checkbox" checked={instance !== false} disabled={busy || shared !== null} onChange={() => setInstance(instance === false ? 'view' : false)} />
-                  <span className="share-option-icon" aria-hidden="true">
-                    <GlobeIcon size={14} />
-                  </span>
                   <span className="share-option-text">
                     <span className="share-option-name">{t('Everyone on this server')}</span>
-                    <span className="share-option-meta">{t('Every person with an account here')}</span>
                   </span>
                 </label>
                 {instance !== false && <AccessSelect value={instance} label={t('What everyone on this server may do')} disabled={busy || shared !== null} onChange={setInstance} />}
@@ -194,7 +186,6 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
                 </ul>
               </>
             )}
-            <p className="share-hint">{t('Each tile keeps what it is shared with besides. To stop sharing a tile, open its own Share: there is no unsharing a folder as a whole.')}</p>
           </section>
         )}
         {shared !== null && (
@@ -207,23 +198,17 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
             {error}
           </p>
         )}
-        <footer className="dialog-foot">
-          {shared !== null ? (
-            <button type="button" className="button button-primary" onClick={onClose}>
-              {t('Done')}
+        {shared === null && (
+          <footer className="dialog-foot">
+            <button type="button" className="button" onClick={onClose}>
+              {t('Cancel')}
             </button>
-          ) : (
-            <>
-              <button type="button" className="button" onClick={onClose}>
-                {t('Cancel')}
-              </button>
-              <button type="button" className="button button-primary" disabled={nobody || busy || own.length === 0 || published === null} onClick={() => void share()}>
-                {busy && <SpinnerIcon size={13} />}
-                {t('Share {n} tile|Share {n} tiles', { n: own.length })}
-              </button>
-            </>
-          )}
-        </footer>
+            <button type="button" className="button button-primary" disabled={nobody || busy || own.length === 0 || published === null} onClick={() => void share()}>
+              {busy && <SpinnerIcon size={13} />}
+              {t('Share {n} tile|Share {n} tiles', { n: own.length })}
+            </button>
+          </footer>
+        )}
       </div>
     </dialog>
   );
@@ -376,7 +361,7 @@ export function SharedFolderDialog({
   return (
     <dialog {...modal} className="dialog folder-dialog" aria-labelledby={titleId} data-testid="shared-folder">
       <div className="dialog-body">
-        <Head id={titleId} title={t('A folder for the tiles from {name}', { name: owner })} lead={joinAnd(tiles.map((tile) => `“${tile.title}”`))} onClose={onClose} />
+        <Head id={titleId} title={t('A folder for the tiles from {name}', { name: owner })} lead={joinAnd(tiles.map((tile) => `“${tile.title}”`))} hint={<p>{t('The folder is yours: arrange it as you like. The tiles stay {name}’s, and go when {name} stops sharing them.', { name: owner })}</p>} onClose={onClose} />
         <form
           className="folder-new"
           onSubmit={(event) => {
@@ -385,7 +370,6 @@ export function SharedFolderDialog({
           }}
         >
           <NameField label={t('Name of the folder')} value={name} onChange={setName} />
-          <p className="share-hint">{t('The folder is yours: arrange it as you like. The tiles stay {name}’s, and go when {name} stops sharing them.', { name: owner })}</p>
           {error && (
             <p className="form-error" role="alert">
               {error}
@@ -397,7 +381,7 @@ export function SharedFolderDialog({
             </button>
             <button type="submit" className="button button-primary" disabled={checked === null || busy}>
               {busy && <SpinnerIcon size={13} />}
-              {t('Make the folder')}
+              {t('Create folder')}
             </button>
           </footer>
         </form>

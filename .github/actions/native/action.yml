@@ -1,31 +1,29 @@
-# The hub's parts written in Rust (`pnpm native`), built once and kept: the job "Rust parts" of test.yml
-# uses this first, and the jobs after it then find what it built in GitHub's cache, under a name that
-# holds the hash of everything they are built from. When nothing is kept under that name (an entry was
-# dropped), a job builds them itself, so no job depends on the cache.
+# The hub as the tests start it (`pnpm native`), built once and kept: the job "The hub, built" of test.yml
+# uses this first, and the jobs after it then find it in GitHub's cache, under a name that holds the hash of
+# everything it is built from. When nothing is kept under that name (an entry was dropped), a job builds it
+# itself, so no job depends on the cache.
 #
-# They are built without link-time optimization, which more than halves the wait and changes nothing a
-# suite looks at. The programs as they are shipped, with it, are the images': the journeys and
-# hub-image.yml build and start those.
+# It is built as the images are (the profile `release` in Cargo.toml). What is in an image is started by the
+# journeys and hub-image.yml, which build those.
 #
 # A run for a pull request can read what dev and main kept, and what it keeps itself only it can read, so
 # nothing that a pull request built reaches another one, dev or a release. No image is built from this.
 #
 # The program for the tests from outside (tilee-trial, e2e/api/README.md) is among them, and so are the
 # workspace's runner in Rust and its helpers (e2e/workspace/README.md).
-name: The hub's parts written in Rust
-description: Restores tilee-front, tilee-picture, tilee-provisioner, tilee-gallery, tilee-trial, tilee-runner, tilee-workspace and the addon from the cache, or builds and keeps them.
+name: The hub, built for the tests
+description: Restores tilee-hub, tilee-picture, tilee-provisioner, tilee-gallery, tilee-trial, tilee-runner and tilee-workspace from the cache, or builds and keeps them.
 runs:
   using: composite
   steps:
     - id: built
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
-        # Every program of the hub's is named tilee-…; the .d files beside them are Cargo's notes.
+        # Every program is named tilee-…; the .d files beside them are Cargo's notes.
         path: |
           target/release/tilee-*
           !target/release/tilee-*.d
-          hub/native/tilee.node
-        key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/**', 'hub/scripts/build-native.mjs', '.github/actions/native/action.yml') }}
+        key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/**', '.github/actions/native/action.yml') }}
     # The crates of others, compiled: what is left to build then is ours. Only a push keeps them.
     - id: crates
       if: steps.built.outputs.cache-hit != 'true'
@@ -40,11 +38,8 @@ runs:
         key: native-crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.github/actions/native/action.yml') }}-${{ hashFiles('Cargo.lock') }}
         restore-keys: native-crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.github/actions/native/action.yml') }}-
     - if: steps.built.outputs.cache-hit != 'true'
-      run: rustup toolchain install && node hub/scripts/build-native.mjs && TILEE_TRIAL=new TILEE_RUNNER=new node hub/scripts/build-native.mjs
+      run: rustup toolchain install && cargo build --release --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-gallery -p tilee-trial -p tilee-runner -p tilee-workspace
       shell: bash
-      env:
-        CARGO_PROFILE_RELEASE_LTO: 'off'
-        CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     - if: steps.built.outputs.cache-hit != 'true' && steps.crates.outputs.cache-hit != 'true' && github.event_name == 'push'
       uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
@@ -55,6 +50,6 @@ runs:
           target/release/build
           target/release/deps
         key: ${{ steps.crates.outputs.cache-primary-key }}
-    # `pnpm native`, which the suites' commands begin with, then only looks whether they are there.
+    # `pnpm native`, which the suites' commands begin with, then does nothing.
     - run: echo "NATIVE_BUILT=1" >> "$GITHUB_ENV"
       shell: bash

@@ -21,7 +21,7 @@ In a hurry: chapter 4, then the pictures of 3 and 5.
 
 ## Not built yet
 
-The server is being moved from TypeScript to Rust ([decision 2](09-decisions.md#2-the-backend-is-written-in-rust)). These chapters describe it as it will be. What is not there yet carries the words **Not built yet**, and [chapter 5](05-building-blocks.md#what-is-built) lists all of it with what does its work until then.
+What is described here and not there yet carries the words **Not built yet**. [Chapter 5](05-building-blocks.md#what-is-built) says what of the move to Rust ([decision 2](09-decisions.md#2-the-backend-is-written-in-rust)) is still to come.
 
 ## What stands elsewhere
 

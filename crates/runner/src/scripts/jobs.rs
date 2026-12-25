@@ -494,7 +494,7 @@ until [ -e go ]; do sleep 0.02; done; echo "$BOARD_JOB ${BOARD_JOB_INPUT-none}" 
         assert_eq!(heard(&stand, "j1", |_| true).await, json!({ "progress": 1.0, "note": "with [secret TOKEN] and [secret TOKEN]" }));
         assert_eq!((stand.jobs.is_busy(), written_down(&stand)), (Some("a job runs"), 1));
         let refused = start(&stand, "j2").await;
-        assert_eq!(refused["message"], "Another job is running in this workspace (runs: Import); one job runs at a time.");
+        assert_eq!(refused["message"], "Another job is running (runs: Import); one job runs at a time.");
         assert_eq!(end(&stand, "j2").await["messageSaid"]["code"], "job.running_other");
 
         stand.workspace.write("widgets/runs/go", "");

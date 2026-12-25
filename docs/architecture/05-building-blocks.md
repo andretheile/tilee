@@ -78,7 +78,7 @@ flowchart TB
 
 ### Hub
 
-**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it, and lets search engines show the hub's own pages where the operator wants that. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. An account's archive is written and read here, but what of an account is in one, what is left out of it and what an import brings back says each area for its own part. The socket of the provisioner is to come.
+`crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it, and lets search engines show the hub's own pages where the operator wants that. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. An account's archive is written and read here, but what of an account is in one, what is left out of it and what an import brings back says each area for its own part.
 
 | Offers | Hides |
 |---|---|
@@ -90,29 +90,29 @@ flowchart TB
 
 ### Areas
 
-**Begun.** Each is one crate with a subject whole: its service, its SQL, its timers and its routes. This is their order, from the top; one of them uses those further down. How they are cut may still change while they are built.
+Each is one crate with a subject whole: its service, its SQL, its timers and its routes. This is their order, from the top; one of them uses those further down.
 
 | Area | What it is for |
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There** |
-| **day** | Today, routines, and the rules of what must fit. **There** |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
+| **day** | Today, routines, and the rules of what must fit |
 | **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
-| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
-| **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
-| **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words. **There** |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it |
+| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
+| **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
+| **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
-| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too. |
-| **scripts** | The scripts that tiles load from the two code hosts, which the hub fetches once, keeps and serves itself. **There** |
+| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too |
+| **scripts** | The scripts that tiles load from the two code hosts, which the hub fetches once, keeps and serves itself |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
 
 ### Scripts
 
-**There**, for the areas to come. `crates/scripts` has the scripts that tiles load from jsDelivr and cdnjs. A tile names a script by its address there, and the hub gives it to the tile from its own origin, under the same path. So the code hosts never hear who looks at a tile, and a tile goes on working whatever becomes of them.
+`crates/scripts` has the scripts that tiles load from jsDelivr and cdnjs. A tile names a script by its address there, and the hub gives it to the tile from its own origin, under the same path. So the code hosts never hear who looks at a tile, and a tile goes on working whatever becomes of them.
 
 | Offers | Hides |
 |---|---|
@@ -124,7 +124,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Gallery
 
-**Begun.** `crates/gallery` has what tiles are made from. One gallery comes with the product, in the folder `gallery/`; an operator may name others by their addresses.
+`crates/gallery` has what tiles are made from. One gallery comes with the product, in the folder `gallery/`; an operator may name others by their addresses.
 
 | Offers | Hides |
 |---|---|
@@ -142,7 +142,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Tiles
 
-**There.** `crates/tiles` answers at the tiles' origin. That origin is another site than the page's, so that a tile, which may be made by anybody, is never a part of the page for a browser. Nobody is signed in there. An address says what it leads to and for whom it was made, and whether they may still see it is asked every time.
+`crates/tiles` answers at the tiles' origin. That origin is another site than the page's, so that a tile, which may be made by anybody, is never a part of the page for a browser. Nobody is signed in there. An address says what it leads to and for whom it was made, and whether they may still see it is asked every time.
 
 | Offers | Hides |
 |---|---|
@@ -161,7 +161,7 @@ A **preview** is a tile that somebody sees before they have it. The gallery says
 
 ### Apps
 
-**There.** `crates/apps` stands above all other areas. An app gets in by OAuth, and then calls tools by the Model Context Protocol at the one address `/api/mcp`; its token opens nothing else.
+`crates/apps` stands above all other areas. An app gets in by OAuth, and then calls tools by the Model Context Protocol at the one address `/api/mcp`; its token opens nothing else.
 
 | Offers | Hides |
 |---|---|
@@ -172,7 +172,7 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 
 ### Entry
 
-**There.** `crates/entry` knows who somebody is and what an account is, from the first visit to its deletion.
+`crates/entry` knows who somebody is and what an account is, from the first visit to its deletion.
 
 | Offers | Hides |
 |---|---|
@@ -189,7 +189,7 @@ A **page account** has no way in of its own. Those who manage it act for it from
 
 ### Sharing
 
-**There.** `crates/sharing` has who sees what of whom, and what follows from it. Whether somebody may see a tile is not asked here but of [storage](#storage), by every area alike.
+`crates/sharing` has who sees what of whom, and what follows from it. Whether somebody may see a tile is not asked here but of [storage](#storage), by every area alike.
 
 | Offers | Hides |
 |---|---|
@@ -205,7 +205,7 @@ A question to a tile's people is settled here too. It goes to their bell and the
 
 ### Day
 
-**There.** `crates/day` has what a person's day brings. All of it is on the board that a page gets, or at routes of its own, so that other areas ask it for next to nothing.
+`crates/day` has what a person's day brings. All of it is on the board that a page gets, or at routes of its own, so that other areas ask it for next to nothing.
 
 | Offers | Hides |
 |---|---|
@@ -220,7 +220,7 @@ One routine of a person may put their board in order for the day. Its run reads 
 
 ### Meaning
 
-**There**, for the gallery to come. `crates/meaning` finds what somebody asks for in their own words among their published tiles and in the library. A server without the embedding service (`EMBED_URL`) has none of it, and searches go by the words.
+`crates/meaning` finds what somebody asks for in their own words among their published tiles and in the library. A server without the embedding service (`EMBED_URL`) has none of it, and searches go by the words.
 
 | Offers | Hides |
 |---|---|
@@ -231,7 +231,7 @@ What it does by itself: it keeps a vector for every published tile and everythin
 
 ### Workspaces
 
-**There.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection. The provisioners of the server's machines connect the same way, on a socket of their own that no network reaches.
+`crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection. The provisioners of the server's machines connect the same way, on a socket of their own that no network reaches.
 
 | Offers | Hides |
 |---|---|
@@ -262,7 +262,7 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 
 ### Channels
 
-**There.** `crates/channels` tells a person something outside the page. Whoever has something for them says it once, in the step in which it happened, and says what it is and not how it gets there.
+`crates/channels` tells a person something outside the page. Whoever has something for them says it once, in the step in which it happened, and says what it is and not how it gets there.
 
 | Offers | Hides |
 |---|---|
@@ -278,7 +278,7 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 
 ### Chat
 
-**There.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. Two things are known in memory alone, as they live for minutes: a sign-in, whose code is encrypted for the person's workspace and kept nowhere, and a check of an agent.
+`crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. Two things are known in memory alone, as they live for minutes: a sign-in, whose code is encrypted for the person's workspace and kept nowhere, and a check of an agent.
 
 An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. An assistant hears each time how its person wishes it to be, which the workbench keeps. All of that is looked up when the run goes, not when it is asked for.
 
@@ -313,7 +313,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 
 ### Kit
 
-**There.** `crates/kit` is what every area uses, so that none has an answer of its own to the same question. An area is made with the `Kit` and gives its `Routes`; the example at the top of `crates/kit/src/lib.rs` is a whole one.
+`crates/kit` is what every area uses, so that none has an answer of its own to the same question. An area is made with the `Kit` and gives its `Routes`; the example at the top of `crates/kit/src/lib.rs` is a whole one.
 
 | Offers | Hides |
 |---|---|
@@ -335,7 +335,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 
 ### Web
 
-**There**, and used by nobody yet. `crates/web` is how browsers reach the hub, and everything that is sent to them as files. It decides nothing about who may have what: the area does whose route it is.
+`crates/web` is how browsers reach the hub, and everything that is sent to them as files. It decides nothing about who may have what: the area does whose route it is.
 
 | Offers | Hides |
 |---|---|
@@ -347,7 +347,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 
 ### Net
 
-**There.** `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
+`crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
 
 | Offers | Hides |
 |---|---|
@@ -359,7 +359,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 
 ### Mail
 
-**There.** `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
+`crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
 
 | Offers | Hides |
 |---|---|
@@ -370,7 +370,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 
 ### Storage
 
-**There.** `crates/storage` has what is stored in databases: a file for each account (`Store`) and one for the accounts themselves and what is between them (`Directory`).
+`crates/storage` has what is stored in databases: a file for each account (`Store`) and one for the accounts themselves and what is between them (`Directory`).
 
 | Offers | Hides |
 |---|---|
@@ -381,11 +381,9 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `due_now`: whose records are due | That no file has to be opened to know it |
 | `Clock` | Real time, or that of a test |
 
-[Inside storage](#inside-storage) shows how. Until the old hub is gone, both types also take questions as JSON (`ask`), for its TypeScript.
+[Inside storage](#inside-storage) shows how.
 
 ### Parts that know one thing
-
-**There**, all of them.
 
 | Crate | What it is for | What it hides |
 |---|---|---|
@@ -402,13 +400,13 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 
 ### Ground
 
-| Crate | What it is for | |
-|---|---|---|
-| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, its reader of files and a person's own scripts, a board with its folders and its page, a board's look, snapshots, tiles that are taken, sites |
-| **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
-| **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
-| **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
-| **log** | One line for each event. What anybody on the internet can cause is written once a minute with a count | There |
+| Crate | What it is for |
+|---|---|
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check |
+| **clock** | A moment, as every program counts and writes it, and a clock that a test can set |
+| **disk** | Files that are never reached through a link, and folders replaced as a whole |
+| **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows |
+| **log** | One line for each event. What anybody on the internet can cause is written once a minute with a count |
 
 What the page decides too stays in TypeScript in `rules/` as well, and both are held to the cases in `docs/test-vectors/`.
 
@@ -467,9 +465,9 @@ flowchart LR
 
 **Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
-**Provisioner. There.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
+**Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
-**Link. There.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
+**Link.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
 
 ## The page
 
@@ -512,28 +510,4 @@ What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).
 
 ## What is built
 
-As of 24 December 2026, on the branch where the server is moved.
-
-| Part | State | Until then |
-|---|---|---|
-| storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, mail, web, document, scripts, check, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
-| rules | **Begun** | `rules/`, `hub/src/` |
-| gallery | **Begun** | `hub/src/` |
-| entry | **There** | `hub/src/` |
-| workspaces | **There** | `hub/src/` |
-| boards | **There** | `hub/src/` |
-| meaning | **There**, for the gallery to come | `hub/src/` |
-| workbench | **Begun** | `hub/src/` |
-| sharing | **There** | `hub/src/` |
-| chat | **Begun** | `hub/src/` |
-| tiles | **There** | `hub/src/` |
-| day | **There** | `hub/src/` |
-| channels | **Begun** | `hub/src/` |
-| hub | **Begun** | `hub/src/` |
-| provisioner | **There**, and in use | |
-| workspace | **Begun** | `runner/exec/` |
-| runner | **Begun** | `runner/src/` |
-| Page, tile SDK, embedding service | **There**, and stay as they are | |
-
-The new hub grows beside the old one and takes its place in one step ([decision 3](09-decisions.md#3-a-new-hub-beside-the-old-one-and-one-change-over)). With the old hub go `hub/`, `crates/front`, which answers on its ports, and `crates/node`, through which it loads what is written in Rust. Until then the old hub never opens a database by Node's own SQLite: two copies of SQLite in one process undo each other's file locks.
+All of it but one: **the runner in Rust**. `crates/runner` and `crates/workspace` have what [Inside a workspace](#inside-a-workspace) says they have, and the image of the workspace still has the runner in TypeScript (`runner/`), which does all of it. The new one takes its place as the hub's did, in one step, once `e2e/workspace` passes on both.

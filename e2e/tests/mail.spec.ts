@@ -298,7 +298,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await bell.focus();
     await page.keyboard.press('Enter');
     const hint = noticeOf(page.getByTestId('notices-panel'), 'address');
-    await expect(hint.locator('.notice-title')).toHaveText('Add an e-mail address');
+    await expect(hint.locator('.notice-title')).toHaveText('Add e-mail address');
     await expect(hint.locator('.notice-sentence')).toHaveText('So that you can set a new password yourself if you forget yours.');
     await hint.getByRole('button', { name: 'Add one' }).focus();
     await page.keyboard.press('Enter');
@@ -321,7 +321,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await expect(dialog.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
     await typeAndEnter(page, codeOf(sent));
     await expect(dialog.getByRole('status')).toHaveText('Confirmed. You can sign in with it, and get a new password by e-mail.');
-    await dialog.getByRole('button', { name: 'Done' }).focus();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
     await page.keyboard.press('Enter');
     await account.focus();
     await page.keyboard.press('Enter');
@@ -425,7 +425,7 @@ test.describe('mail being down', () => {
         });
         expect(res.status).toBe(202);
       }
-      await expect.poll(() => down.server.output().includes('mail.down until'), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => down.server.output().includes('mail.down until='), { timeout: 10_000 }).toBe(true);
       const context = await newBrowserContext(browser, down.server);
       try {
         const page = await context.newPage();

@@ -8,11 +8,11 @@ use rusqlite::ErrorCode;
 use rustix::process::{Resource, getrlimit};
 use tilee_clock::Time;
 
+use crate::account::{Account, Own};
 use crate::error::{Error, Result};
 use crate::file::File;
-use crate::question::{Account, Answer, Own, Question, said};
 use crate::records::Due;
-use crate::store::{Asked, Options};
+use crate::store::Options;
 use crate::worker::{Reply, Watch, Worker};
 
 /// The threads that have the files: each account is one of theirs.
@@ -117,38 +117,6 @@ pub struct Shard {
 }
 
 impl Shard {
-    pub fn ask(&mut self, Asked { account: id, stands, now, question, contents }: Asked) -> Result<Answer> {
-        if !is_account(&id) {
-            return Err(Error::Account(id));
-        }
-        let question: Question = serde_json::from_str(&question)?;
-        if matches!(question, Question::Forget) {
-            self.forget(&id)?;
-            return said(());
-        }
-        let (records, chat) = (matches!(question, Question::Records(_)), matches!(question, Question::Chat(_)));
-        let options = self.options.clone();
-        let nowhere;
-        let file = if stands && (question.writes() || self.has(&id)) {
-            self.file(&id)?
-        } else if question.writes() {
-            nowhere = File::nowhere()?;
-            &nowhere
-        } else {
-            self.empty()?
-        };
-        let account = Account { id: &id, file, now, options: &options };
-        let answer = account.answer(question, contents)?;
-        if records {
-            let due = if stands { account.due()? } else { Vec::new() };
-            self.keep_due(id, due);
-        } else if chat {
-            let runs = stands && account.runs_any()?;
-            self.keep_running(&id, runs);
-        }
-        Ok(answer)
-    }
-
     /// Has `work` look at what an account has: nothing, where it has no file.
     pub fn look<T, E: From<Error>>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> std::result::Result<T, E>) -> std::result::Result<T, E> {
         if !is_account(id) {
@@ -271,17 +239,12 @@ impl Shard {
         self.open.contains_key(id) || self.path(id).exists()
     }
 
-    /// The account is deleted: its file goes, and nothing is written of it any more.
+    /// The account is deleted: its file goes with what SQLite keeps beside it, and nothing is written of it any more.
     pub fn delete(&mut self, id: &str) -> Result<()> {
         if !is_account(id) {
             return Err(Error::Account(id.to_owned()));
         }
         self.gone.insert(id.to_owned());
-        self.forget(id)
-    }
-
-    /// Closes an account's file and deletes it with what SQLite keeps beside it.
-    fn forget(&mut self, id: &str) -> Result<()> {
         self.open.remove(id);
         self.due.remove(id);
         self.running.remove(id);
@@ -339,8 +302,7 @@ mod tests {
 
     #[test]
     fn work_that_never_answers_has_an_error_for_an_answer() {
-        let options = serde_json::from_str(r#"{"dataLimit":1,"earlierPerTile":1,"earlierDays":1,"proposedDays":1,"messagesPerConversation":1}"#).unwrap();
-        let shards = Shards::start(1, Path::new("unused"), &options);
+        let shards = Shards::start(1, Path::new("unused"), &Options::with(1));
         let (told, heard) = mpsc::channel();
         let reply = || {
             let told = told.clone();

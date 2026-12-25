@@ -9,7 +9,7 @@ use crate::time::Text;
 /// How many lines are kept of an account.
 const LINES: i64 = 200;
 
-/// A sentence for a person: a code of the hub's sentences (`hub/src/said.ts`), with its values.
+/// A sentence for a person: a code of the hub's sentences (`crates/rules/src/said/hub.rs`), with its values.
 #[derive(Debug, Serialize)]
 pub struct Said {
     code: String,
@@ -27,20 +27,13 @@ impl Said {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Line {
     pub at: String,
     pub tile: String,
     /// What it says in English, where no code does.
     pub text: String,
     pub said: Option<Value>,
-}
-
-/// What a change of the sharing answers, with the codes of the lines it wrote in the owner's log.
-#[derive(Debug, Serialize)]
-struct Logged<T> {
-    answer: T,
-    logged: Vec<String>,
 }
 
 impl Everyone<'_> {
@@ -74,11 +67,6 @@ impl Everyone<'_> {
     /// The codes of the lines that were written since this was asked last, for the server's monitoring.
     pub fn logged(&self) -> Vec<String> {
         self.logged.take()
-    }
-
-    /// The answer of a question that may have written such lines.
-    pub(super) fn with_logged<T: Serialize>(&self, answer: T) -> serde_json::Result<String> {
-        serde_json::to_string(&Logged { answer, logged: self.logged() })
     }
 
     /// A person as such a line names them. It goes with their account, by the handle.

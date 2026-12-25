@@ -9,16 +9,16 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
-import { waitFor } from './wait.ts';
+import { built } from '../../api/support/trial.ts';
 import { STAND_INS } from './alone.ts';
 import { SERVER } from './mail-server.ts';
 import { HOST } from './out-there.ts';
 import { endOf, Failed, linesOf, run } from './program.ts';
+import { waitFor } from './wait.ts';
 import type { Running, Setting } from './workspace.ts';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const MACHINE = path.join(ROOT, 'crates/workspace/tests/machine');
-const BUILT = path.join(process.env.CARGO_TARGET_DIR ?? path.join(ROOT, 'target'), process.env.TILEE_BUILT ?? 'release');
 /** The rights of root that the start needs, and those of the volumes' preparation (scripts/add-workspace). */
 const [START, PREPARE] = [',+setuid,+setgid,+net_admin', ',+chown,+dac_override,+fowner,+fsetid'];
 
@@ -36,7 +36,7 @@ let image: Promise<ChildProcess> | null = null;
 async function makeImage(): Promise<ChildProcess> {
   if (process.getuid?.() !== 0) throw new Error("the runner in Rust runs as one of the image's users here, so these tests need root");
   const nothing = '/bin/true';
-  const args = ['--mount', 'sh', `${MACHINE}/image.sh`, path.join(BUILT, 'tilee-workspace'), nothing, path.join(ROOT, 'docker/workspace/users.sh'), path.join(ROOT, 'docker/postgres')];
+  const args = ['--mount', 'sh', `${MACHINE}/image.sh`, built('tilee-workspace'), nothing, path.join(ROOT, 'docker/workspace/users.sh'), path.join(ROOT, 'docker/postgres')];
   const made = spawn('unshare', args, { stdio: ['pipe', 'pipe', 'pipe'] });
   const said = linesOf(made);
   const ended = endOf(made).then((code) => Promise.reject(new Error(`the image could not be made (${code}): ${said.join('\n')}`)));
@@ -51,7 +51,7 @@ async function makeImage(): Promise<ChildProcess> {
     for agent in antigravity codex copilot; do cp -R "$6/$agent" board/; done
     install -d -m 0755 ../etc/claude-code; install -m 0644 "$6/claude-code/managed-mcp.json" ../etc/claude-code/; echo "$7" > ../etc/claude-code/managed-settings.json
     chown -R root:root .; chmod -R go=u-w board/workspace-template board/antigravity board/codex board/copilot fake-cli`;
-  const given = [path.join(BUILT, 'tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS, path.join(ROOT, 'docker'), claudesRules()];
+  const given = [built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS, path.join(ROOT, 'docker'), claudesRules()];
   await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', ...given]);
   return made;
 }

@@ -34,7 +34,7 @@ impl Tokens {
     }
 
     /// Makes one for the workspace of the person's own. What was said of the one that they had before counts no longer.
-    pub fn make_own(&self, everyone: &Everyone<'_>, person: &str) -> Answer<String> {
+    pub(crate) fn make_own(&self, everyone: &Everyone<'_>, person: &str) -> Answer<String> {
         let token = make(everyone, person, Whose::Persons)?;
         mark(everyone, person, false)?;
         self.changed(everyone, person);
@@ -42,7 +42,7 @@ impl Tokens {
     }
 
     /// Ends whichever token the account's workspace has, and what was said of that workspace.
-    pub fn end_any(&self, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
+    pub(crate) fn end_any(&self, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
         let had_one = everyone.end_workspace_token(account, None)?;
         if mark(everyone, account, false)? || had_one {
             self.changed(everyone, account);

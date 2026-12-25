@@ -14,62 +14,6 @@ use super::refusal::{Outcome, Refusal};
 use crate::error::{Error, Result};
 use crate::time::Text;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    /// Begins an account's deletion.
-    Begin {
-        account: String,
-        by: By,
-        with: With,
-    },
-    /// Every account that is being deleted, the oldest first.
-    All,
-    One {
-        account: String,
-    },
-    /// Takes a mark's lease until then, or keeps it as long. False while another has it.
-    Lease {
-        account: String,
-        owner: String,
-        until: Time,
-    },
-    Release {
-        account: String,
-        owner: String,
-    },
-    /// Notes that a step is done, after that one, by whoever has the lease. False where another went on.
-    Step {
-        account: String,
-        after: String,
-        done: String,
-        owner: String,
-    },
-    /// Notes what became of the workspace: the id of the job that removes it, or why there is none.
-    SetJob {
-        account: String,
-        job: String,
-    },
-    /// Notes in how many days the workspace will be gone, as the mail says.
-    SetDays {
-        account: String,
-        days: i64,
-    },
-    /// Everything is done, the mail too: the mark goes, and the handle stays retired.
-    End {
-        account: String,
-        owner: String,
-    },
-
-    /// Adds retired handles that a copy outside of the file has, and answers with all.
-    KeepRetired {
-        retired: Vec<Retired>,
-    },
-    /// Begins the deletion of the accounts that a backup brought back: there is one with a handle that was retired
-    /// after it was made. Nobody is sent a mail again.
-    DeleteAgain,
-}
-
 /// Who has an account deleted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,8 +38,7 @@ impl FromSql for By {
 }
 
 /// The page accounts that go with a person, which nobody else manages.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub enum With {
     All,
     /// These, by their handles. It must be all of them, so that somebody knows what goes.
@@ -103,15 +46,14 @@ pub enum With {
 }
 
 /// The accounts that are being deleted now, first the one that was asked for.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub struct Begun {
     pub accounts: Vec<String>,
     /// The person was taken off these page accounts, which others manage too.
     pub taken_off: Vec<TakenOff>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct TakenOff {
     pub account: String,
     /// The sources that ended with that.
@@ -119,8 +61,7 @@ pub struct TakenOff {
 }
 
 /// An account that is being deleted, as it was when that began.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub struct Deletion {
     pub user: String,
     pub handle: String,
@@ -141,7 +82,7 @@ pub struct Deletion {
 }
 
 /// A handle's HMAC, and when its account was deleted.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Retired {
     pub hash: String,
@@ -170,24 +111,6 @@ impl Deletion {
 }
 
 impl Everyone<'_> {
-    pub(super) fn answer_deleting(&self, question: Question) -> Result<String> {
-        use Question::*;
-        let json = match question {
-            Begin { account, by, with } => serde_json::to_string(&self.begin_deletion(&account, by, &with, true)?),
-            All => serde_json::to_string(&self.deletions()?),
-            One { account } => serde_json::to_string(&self.deletion(&account)?),
-            Lease { account, owner, until } => serde_json::to_string(&self.lease(&account, &owner, until)?),
-            Release { account, owner } => serde_json::to_string(&self.release(&account, &owner)?),
-            Step { account, after, done, owner } => serde_json::to_string(&self.step(&account, &after, &done, &owner)?),
-            SetJob { account, job } => serde_json::to_string(&self.keep_job(&account, &job)?),
-            SetDays { account, days } => serde_json::to_string(&self.keep_days(&account, days)?),
-            End { account, owner } => serde_json::to_string(&self.end_deletion(&account, &owner)?),
-            KeepRetired { retired } => serde_json::to_string(&self.keep_retired(&retired)?),
-            DeleteAgain => serde_json::to_string(&self.delete_again()?),
-        };
-        Ok(json?)
-    }
-
     /// Marks an account as being deleted, and with a person the page accounts that nobody else manages. Off the
     /// others they are taken at once, so that somebody else owns those from now on. With `mail` the person is told
     /// at the end.

@@ -1,15 +1,11 @@
 # The server from outside
 
-The tests in this folder ask a whole server over HTTP, as the page, a runner, a stranger with a link and an operator meet it. They know nothing of its inside, so that the same file judges two servers: the hub in TypeScript (`hub/`) and the one in Rust that takes its place ([docs/architecture](../../docs/architecture/README.md)).
+The tests in this folder ask a whole server over HTTP, as the page, a runner, a stranger with a link and an operator meet it. They know nothing of its inside ([docs/architecture](../../docs/architecture/README.md)).
 
 ```sh
-pnpm api:test                          # the hub in TypeScript; builds what it needs first
-pnpm api:test chat                     # one folder of them, or one file
-pnpm api:new                           # the hub in Rust: target/release/tilee-trial
-pnpm api:new chat
+pnpm api:test             # builds what it needs first
+pnpm api:test chat        # one folder of them, or one file
 ```
-
-Both pass all of them, and every pull request to the branch of the hub in Rust runs them on both.
 
 `support/world.ts` is what a test has of a server: people with sessions and workspace tokens, requests, event streams, the admin CLI, the log. `createWorld({ env })` starts one with the settings that an operator writes into `.env`, and `closeWorlds` ends those of a test.
 
@@ -59,10 +55,10 @@ Around it stand those a server has to do with, each in a file of its own. What t
 ## What a test may use
 
 1. **What anybody outside can use**: the routes, the event streams, the admin CLI, and stand-ins in this process for what the server talks to (a mail relay, Telegram, a gallery, a provider of identities).
-2. **The trial** (`support/trial.ts`): the program that has the servers of a test file. It is the server itself with a clock that can be set, rounds that are made when they are asked for, shorter waits, smaller limits and a network of stand-ins. Everything it can do is declared in that file, for both servers. What a test could reach by a route does not belong there.
+2. **The trial** (`support/trial.ts`): the program that has the servers of a test file. It is the server itself with a clock that can be set, rounds that are made when they are asked for, shorter waits, smaller limits and a network of stand-ins. Everything it can do is declared in that file. What a test could reach by a route does not belong there.
 3. **What is on the disk**, where a test is about it: `world.db` is the server's database, `world.file('alice')` what is kept of one account (`support/account-file.ts`), and `world.dataDir` the data folder. Their form is kept from version to version, so it is no inside. A test looks there for what is left of an account, or puts there what an earlier version left. What a route answers it asks the route.
 
-A test never imports from `hub/src` or from a crate. What the page works out by itself, without asking a server, is tested in `shell/test` (`pnpm shell:test`). The types of answers come from `support/types.ts`, as the page has them.
+A test never imports from a crate. What the page works out by itself, without asking a server, is tested in `shell/test` (`pnpm shell:test`). The types of answers come from `support/types.ts`, as the page has them.
 
 ## Time
 
@@ -72,8 +68,8 @@ A request returns after everything the server said before it on its event stream
 
 ## Refusals
 
-A test holds the status and the code of a refusal. A message that refuses a body begins with the place in it (`events.0.text: …`); a test holds the place and not the words after it, which each server has its own of. What a person reads on a page is said by the page, from the code.
+A test holds the status and the code of a refusal. A message that refuses a body begins with the place in it (`events.0.text: …`); a test holds the place and not the words after it. What a person reads on a page is said by the page, from the code.
 
 ## The log
 
-`world.logged('mail.refused')` gives the lines of one event. A line's event name and the values in it are the same in both servers; how the values are written is not, so a test looks for the value (`@alice`, a code, a number) and not for the whole line.
+`world.logged('mail.refused')` gives the lines of one event. A line's event name and the values in it are promised; how the values are written is not, so a test looks for the value (`@alice`, a code, a number) and not for the whole line.
