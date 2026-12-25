@@ -170,15 +170,15 @@ describe('the settings the hub reads, and the compose files', () => {
   });
 
   it.each([
-    { word: 'embed', reads: ['EMBED_BACKEND', 'EMBED_MODEL_DIR', 'EMBED_PORT', 'EMBED_TEST_DELAY_MS', 'EMBED_TEST_LOAD_DELAY_MS'] },
-    { word: 'speech', reads: ['SPEECH_BACKEND', 'SPEECH_MODEL_DIR', 'SPEECH_PORT', 'SPEECH_TEST_DELAY_MS'] },
-  ])('compose.$word.yaml gives the service its settings from .env, and the service and the hub one internal network', ({ word, reads }) => {
+    { word: 'embed', files: ['crates/embed/src/main.rs'], reads: ['EMBED_BACKEND', 'EMBED_MODEL_DIR', 'EMBED_PORT', 'EMBED_RUNTIME'] },
+    { word: 'speech', files: ['speech/server.py', 'speech/backends.py'], reads: ['SPEECH_BACKEND', 'SPEECH_MODEL_DIR', 'SPEECH_PORT', 'SPEECH_TEST_DELAY_MS'] },
+  ])('compose.$word.yaml gives the service its settings from .env, and the service and the hub one internal network', ({ word, files, reads }) => {
     const text = read(`compose.${word}.yaml`);
     const its = `${word.toUpperCase()}_`;
     for (const [name, fallback] of Object.entries(SERVICE_FROM_ENV).filter(([name]) => name.startsWith(its))) expect(text).toContain(`\${${name}:-${fallback}}`);
     // What the service reads: its backend from compose, the rest fixed by the image or for its own tests.
-    const service = read(`${word}/server.py`) + read(`${word}/backends.py`);
-    expect([...new Set([...service.matchAll(/os\.environ\.get\("([A-Z][A-Z0-9_]*)"/g)].map((m) => m[1]!))].sort()).toEqual(reads);
+    const service = files.map(read).join('');
+    expect([...new Set([...service.matchAll(/\b(?:os\.environ\.get|setting)\("([A-Z][A-Z0-9_]*)"/g)].map((m) => m[1]!))].sort()).toEqual(reads);
     expect(text).toContain(`\nnetworks:\n  ${word}:\n    name: board-${word}\n    internal: true\n`);
     expect(text).not.toMatch(/^\s*ports:/m);
     // The service is on that network and on no other; the hub joins it.
