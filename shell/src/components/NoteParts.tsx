@@ -53,16 +53,17 @@ export function tilesOnBoard(board: BoardResponse | null): ReadonlyMap<string, s
   return tiles;
 }
 
-/** What a page is about, or that it is a tile, in a word. */
-export const pageKind = (kind: PageKind | 'tile'): string => KINDS[kind]();
+/** What a page is about, or that it is a tile or a note of the person's own, in a word. */
+export const pageKind = (kind: PageKind | 'tile' | 'note'): string => KINDS[kind]();
 
-const KINDS: Record<PageKind | 'tile', () => string> = {
+const KINDS: Record<PageKind | 'tile' | 'note', () => string> = {
   person: () => t('Person#note'),
   place: () => t('Place#note'),
   plan: () => t('Plan#note'),
   habit: () => t('Habit#note'),
   topic: () => t('Topic#note'),
   tile: () => t('Tile#note'),
+  note: () => t('Your note'),
 };
 
 /** A note's day, which is a date without a time: the same day wherever the page is. */

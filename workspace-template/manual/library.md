@@ -95,6 +95,15 @@ A name told to a tile is for showing; whoever may write a tile's data can write 
 - Offer the controls only while `board.me` is not null, and show everyone's marks to all. Give every item an id from the start (never its place in a list): a mark belongs to its key. Marks under a key whose item is gone are not shown; the owner clears them with the next "clear".
 - Limits: 30 people, 500 keys with marks per widget, 1 KB per mark, 60 marks a minute per person.
 
+## Notes in the user's graph
+
+The board can draw the user's own notes and what their assistants noted as one picture, with the links between them. A widget that holds notes can offer it, as the starter "Notebook" does.
+
+- **The data.** `notes`, a list at the top of the data, each `{ "id", "title", "text" }`: `text` is Markdown, and `[[Title]]` in it links to the note of that title, or to the assistant's page of it. `edited` (an ISO time), `folder` and a list `folders` of `{ "id", "name", "icon" }` are shown where they are there.
+- **Offer it only while `board.canOpenGraph` is true**: the opened widget on its owner's own board. Everywhere else it is false, so the widget must be whole without it.
+- **`board.openGraph(id)`** in a click handler: `id` is the note to begin with; left out, it shows all of them. Store what the user is writing first. It rejects with a `code`: `no_press`, `not_here`.
+- **`board.onOpenNote(fn)`** calls `fn(id)` when the user opens one of the widget's own notes in the picture: show it. The widget is never told what the assistants noted.
+
 ## Asking the people who have a widget
 
 The board can ask the people a widget is shared with something about it: "Who can drive on Saturday?", with two to five answers of one press each. The user does that from the widget's menu ("Ask the others…"); a widget can offer it where the question arises, with the question filled in. Nobody is asked by the widget: it opens the board's own window, and the person's press there asks.

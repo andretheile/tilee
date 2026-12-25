@@ -3,7 +3,7 @@
 // linked with, is followed, searched, corrected and deleted there; everything at once; by the keyboard
 // and for a screen reader; with none, few and very many pages, long names, in German; a workspace that
 // is not there; and it is for its owner alone: no way out of the board in its menu, not on a wall, and
-// left behind when a folder is shared. Its card among the ready-made tiles. In all looks.
+// left behind when a folder is shared. Its card among the ready-made tiles, which puts it back. In all looks.
 //
 // With SHOTS_DIR set, the tests also leave pictures there.
 
@@ -23,7 +23,7 @@ interface Look {
   mode?: string;
   style?: string;
   place?: Place;
-  /** Without the tile on the board: to be added. */
+  /** Without the tile. */
   without?: boolean;
   /** Both tiles in a folder. */
   folder?: boolean;
@@ -455,28 +455,31 @@ test('not on a wall, where everybody in the room reads', async ({ world }) => {
   expect(asked).toEqual([]);
 });
 
-test('its card among the ready-made tiles puts it on the board, once, and back after it was taken off', async ({ world }) => {
-  const { runner, page } = await board(world, 'memory-add', { notes: family(), without: true });
+test('taken off the board it goes back from its card among the ready-made tiles; whoever has none is not offered one', async ({ world }) => {
+  const { runner, page } = await board(world, 'memory-back', { notes: family() });
   await page.goto('/gallery');
   const card = page.getByTestId('memory-card');
   await expect(card.getByRole('heading', { name: 'Memory' })).toBeVisible();
-  await shot(page, 'memory-card-1440');
-  await card.getByRole('button', { name: 'Add to my board' }).click();
-  await expect(card).toContainText('Added.');
-  expect(runner.received.filter((trigger) => trigger.type === 'memory-tile')).toHaveLength(1);
-  await card.getByRole('link', { name: 'Open my board' }).click();
-  await expect(tile(page).locator('.memory-line')).toHaveText('Swimming is on Thursdays now.');
+  await expect(card).toContainText('On your board.');
+  await page.goto('/');
   await takeOff(tile(page));
   await page.goto('/gallery');
+  await shot(page, 'memory-card-1440');
   await card.getByRole('button', { name: 'Put back' }).click();
   await expect(card).toContainText('Added.');
-  await page.goto('/');
-  await expect(tile(page)).toHaveCount(1);
-  expect(runner.received.filter((trigger) => trigger.type === 'memory-tile')).toHaveLength(1);
+  await card.getByRole('link', { name: 'Open my board' }).click();
+  await expect(tile(page).locator('.memory-line')).toHaveText('Swimming is on Thursdays now.');
+  expect(runner.received.filter((trigger) => trigger.type === 'memory-tile')).toHaveLength(0);
   // Found by its words, and where it is on the board the card says so.
   await page.goto('/gallery');
   await page.getByRole('searchbox').first().fill('assistant knows');
   await expect(card).toContainText('On your board.');
+
+  // The notebook's graph shows the same, so a board without the tile has the starter and not this card.
+  const without = await board(world, 'memory-none', { notes: family(), without: true });
+  await without.page.goto('/gallery');
+  await expect(without.page.locator('article.gallery-card[data-entry="st_notebook"]')).toBeVisible();
+  await expect(without.page.getByTestId('memory-card')).toHaveCount(0);
 });
 
 test('in the look whose board is a list it is one line, and opens beside the list', async ({ world }) => {

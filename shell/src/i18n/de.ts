@@ -5692,6 +5692,7 @@ export const de = {
   'Everything#notes': 'Alles',
   'Whose notes': 'Wessen Notizen',
   'Find a person, a place or a plan': 'Person, Ort oder Plan finden',
+  'Find a note, a person or a plan': 'Notiz, Person oder Plan finden',
   'Everything at once': 'Alles auf einmal',
   'One page at a time': 'Eine Seite nach der anderen',
   '“{title}” and what it is linked with': '„{title}“ und was damit verbunden ist',
@@ -5704,10 +5705,16 @@ export const de = {
   '{n} more page is not in the picture. Find it by its name.|{n} more pages are not in the picture. Find them by their names.':
     '{n} weitere Seite steht nicht im Bild. Finde sie über ihren Namen.|{n} weitere Seiten stehen nicht im Bild. Finde sie über ihre Namen.',
   'It is for you alone.': 'Sie ist nur für dich.',
-  'There was no answer. Look at the board: the tile may be there in a moment.':
-    'Es kam keine Antwort. Sieh auf dem Board nach: Die Kachel ist vielleicht gleich da.',
-  'The tile could not be added.': 'Die Kachel konnte nicht hinzugefügt werden.',
   'On your board.': 'Auf deinem Board.',
+  // The same picture in the place of an opened notebook, with the person's own notes (NotebookGraph.tsx).
+  'Graph of your notes': 'Graph deiner Notizen',
+  'Your note': 'Deine Notiz',
+  'Your assistant': 'Dein Assistent',
+  'Notes#back': 'Notizen',
+  'Open this note': 'Notiz öffnen',
+  'Edited {day}': 'Bearbeitet am {day}',
+  'What your assistant knows is on its way.': 'Was dein Assistent weiß, kommt gleich dazu.',
+  'No notes yet. Write one, and it shows here.': 'Noch keine Notizen. Schreib eine, dann erscheint sie hier.',
   Mia: 'Mia',
   'School#example': 'Schule',
   'Choir#example': 'Chor',
