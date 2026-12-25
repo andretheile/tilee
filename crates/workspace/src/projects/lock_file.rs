@@ -80,7 +80,7 @@ fn loose(why: impl Into<String>) -> Refusal {
 /// Packages for pip, each with its exact version: what is here is all that pip is given, and nothing in it is an
 /// option of pip's but a hash.
 #[derive(Debug, Default)]
-pub(super) struct Requirements {
+pub struct Requirements {
     lines: Vec<Requirement>,
 }
 
@@ -114,11 +114,11 @@ impl Requirements {
         Ok(Self { lines })
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         self.lines.is_empty()
     }
 
-    pub fn is_hashed(&self) -> bool {
+    pub(super) fn is_hashed(&self) -> bool {
         self.lines.iter().all(|line| !line.hashes.is_empty())
     }
 

@@ -4,7 +4,7 @@
 #
 # $1: what the test does to the container before it starts. $2: the rights. The rest: the start program's arguments.
 # BOOT_VOLUMES: an empty folder for its volumes, which the next container goes on with. Without it they go with this one.
-# A folder `database` in it is the database's.
+# A folder `database` in it is the database's. BOOT_MOUNTS: which of them it has, when that is not all of them.
 set -eu
 mount -t tmpfs -o mode=0755 machine /mnt/root
 volumes=${BOOT_VOLUMES:-/mnt/root/volumes}
@@ -12,7 +12,7 @@ mkdir -p /mnt/root/changes /mnt/root/work "$volumes" /mnt/root/root
 mount -t overlay -o lowerdir=/mnt/image:/,upperdir=/mnt/root/changes,workdir=/mnt/root/work machine /mnt/root/root
 [ -e "$volumes/home" ] || cp -a /mnt/volumes/. "$volumes/"
 root=/mnt/root/root
-for volume in home workspace files files/kept tmp; do mount --bind "$volumes/$volume" "$root/$volume"; done
+for volume in ${BOOT_MOUNTS:-home workspace files files/kept tmp}; do mount --bind "$volumes/$volume" "$root/$volume"; done
 [ ! -e "$volumes/database" ] || mount --bind "$volumes/database" "$root/var/lib/board/db"
 mount --rbind /dev "$root/dev"
 mount -t tmpfs -o mode=1777 shm "$root/dev/shm"

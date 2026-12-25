@@ -37,6 +37,13 @@ pub struct Ran {
     pub missing: Vec<SecretName>,
 }
 
+impl Ran {
+    /// Of one that did not start, or had nothing to say.
+    pub fn without(came: Came) -> Self {
+        Self { came, printed: None, missing: Vec::new() }
+    }
+}
+
 #[derive(Debug)]
 pub enum Came {
     Well,

@@ -22,8 +22,8 @@ export async function runAlone(): Promise<(setting: Setting) => Promise<Running>
   if (NOT_ROOT.uid) for (const folder of [place, repository, home]) fs.chownSync(folder, NOT_ROOT.uid, NOT_ROOT.gid);
   const env = { PATH: `${STAND_INS}:${process.env.PATH!}`, HOME: home, LANG: 'C.UTF-8', NODE_NO_WARNINGS: '1' };
 
-  return async ({ hub, token, more }) => {
-    const settings = { ...more, BOARD_HUB_URL: hub, BOARD_TOKEN: token, WORKSPACE_DIR: repository, BOARD_TEMPLATE_DIR: path.join(ROOT, 'workspace-template'), BOARD_UNSEPARATED_FOR_TESTS: '1' };
+  return async ({ hub, token, more, home: atHome }) => {
+    const settings = { ...more, ...(atHome && { BOARD_ROLE: 'connector' }), BOARD_HUB_URL: hub, BOARD_TOKEN: token, WORKSPACE_DIR: repository, BOARD_TEMPLATE_DIR: path.join(ROOT, 'workspace-template'), BOARD_UNSEPARATED_FOR_TESTS: '1' };
     const runner = spawn(process.execPath, [path.join(ROOT, 'runner/src/main.ts')], { cwd: repository, env: { ...env, ...settings }, stdio: ['ignore', 'pipe', 'pipe'], ...NOT_ROOT });
     const [log, ended] = [linesOf(runner), endOf(runner)];
     return {
