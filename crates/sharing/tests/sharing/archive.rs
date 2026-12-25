@@ -350,7 +350,7 @@ async fn what_no_export_writes_is_refused() {
     ];
     for (at, value) in forms {
         let error = why(&|file| *file.pointer_mut(at).unwrap() = value.clone());
-        assert!(error.starts_with("shares, page, embedHosts: "), "{at}: {error}");
+        assert!(error.starts_with(&format!("{}: ", at[1..].replace('/', "."))), "{at}: {error}");
     }
     let unknown = why(&|file| file["shares"]["pageShares"][0]["more"] = 1.into());
     assert!(unknown.contains("unknown field `more`"), "{unknown}");
