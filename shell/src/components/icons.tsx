@@ -419,6 +419,22 @@ export const PaperclipIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** A microphone: speaking instead of writing. */
+export const MicrophoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="5.75" y="1.75" width="4.5" height="7.5" rx="2.25" />
+    <path d="M3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2" />
+  </Svg>
+);
+
+/** A loudspeaker, crossed out when nothing is read aloud. */
+export const SpeakerIcon = ({ off = false, ...p }: IconProps & { off?: boolean }) => (
+  <Svg {...p}>
+    <path d="M2.25 6.25v3.5H4.5L7.75 12.5v-9L4.5 6.25Z" />
+    {off ? <path d="m10.5 6.25 3.5 3.5M14 6.25l-3.5 3.5" /> : <path d="M10.25 6.25a2.5 2.5 0 0 1 0 3.5M12.25 4.25a5.3 5.3 0 0 1 0 7.5" />}
+  </Svg>
+);
+
 /** A sheet with a folded corner: a file. */
 export const FileIcon = (p: IconProps) => (
   <Svg {...p}>

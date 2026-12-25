@@ -111,7 +111,7 @@ PROVISIONER="$(setting DEPLOY_PROVISIONER_CONTAINER board-provisioner)"
 HUB_VOLUME="$(setting DEPLOY_HUB_VOLUME board-hub-data)"
 PROV_VOLUME="$(setting DEPLOY_PROVISIONER_VOLUME board-provisioner-state)"
 # The images, as compose.yaml and scripts/ name them.
-declare -A IMAGE=([hub]=board-hub [workspace]=board-workspace [provisioner]=board-provisioner [embed]=board-embed)
+declare -A IMAGE=([hub]=board-hub [workspace]=board-workspace [provisioner]=board-provisioner [embed]=board-embed [speech]=board-speech)
 STATE="$(setting DEPLOY_STATE_DIR "$HOME/.local/state/tilee-deploy/$STAGE")"
 BACKUPS="$(setting DEPLOY_BACKUP_DIR)"
 [[ -n "$BACKUPS" ]] || die "DEPLOY_BACKUP_DIR is not set (where scripts/backup writes, such as ~/backups)"
@@ -237,11 +237,13 @@ env_value() {
     | sed -E "s/\r$//; s/^\"([^\"]*)\".*$/\1/; t; s/^'([^']*)'.*$/\1/; t; s/[[:space:]]+#.*$//; s/[[:space:]]+$//"
 }
 # The images this installation runs: the hub and the workspace always, the provisioner when .env
-# switches it on, the embedding service when COMPOSE_FILE names compose.embed.yaml.
+# switches it on, the embedding service when COMPOSE_FILE names compose.embed.yaml, the speech
+# service when it names compose.speech.yaml.
 images_used() {
   local list="hub workspace"
   if [[ -n "$(env_value PROVISIONER_SOCKET)" ]]; then list+=" provisioner"; fi
   if [[ ":$(env_value COMPOSE_FILE):" == *":compose.embed.yaml:"* ]]; then list+=" embed"; fi
+  if [[ ":$(env_value COMPOSE_FILE):" == *":compose.speech.yaml:"* ]]; then list+=" speech"; fi
   echo "$list"
 }
 
@@ -480,7 +482,7 @@ healthy() {
 # "<kind> <image id>" lines of what runs now (:latest), for going back.
 current_images() {
   local kind id
-  for kind in hub workspace provisioner embed; do
+  for kind in hub workspace provisioner embed speech; do
     id="$(image_id "${IMAGE[$kind]}:latest")"
     if [[ -n "$id" ]]; then echo "$kind $id"; fi
   done
@@ -522,7 +524,7 @@ build_image() {
 untag_build() {
   local commit="$1" kind no_prune=()
   if [[ -f "$STATE/builds/$commit" ]]; then no_prune=(--no-prune); fi
-  for kind in hub workspace provisioner embed; do docker image rm "${no_prune[@]}" "${IMAGE[$kind]}:$commit" >/dev/null 2>&1 || true; done
+  for kind in hub workspace provisioner embed speech; do docker image rm "${no_prune[@]}" "${IMAGE[$kind]}:$commit" >/dev/null 2>&1 || true; done
 }
 
 # The images the deployer's builds made ($STATE/builds/<commit>) that are untagged now: removed,

@@ -14,6 +14,7 @@ This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md
 | `board-provisioner` | Makes workspaces for the hub (optional, [The provisioner](#the-provisioner)) | `board-provisioner-state`, `board-provisioner-token`, `board-provision` |
 | `board-link` | The hub's end of the link to other machines that run workspaces (optional, [Workspaces on other machines](#workspaces-on-other-machines)) | `board-link-state` (its key and the machines it lets in), `board-provision`; network `board-link` |
 | `board-embed` | Search by meaning (optional, [Finding widgets by meaning](#finding-widgets-by-meaning)) | network `board-embed` |
+| `board-speech` | Speaking to the assistant and the builder (optional, [Speaking to Tilee](#speaking-to-tilee)) | network `board-speech` |
 
 A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub tilee-hub admin <command>` ([The admin CLI](#the-admin-cli)).
 
@@ -31,7 +32,7 @@ Start and update the hub with `scripts/up`, always. It builds and starts the hub
 The table is in the project's README, [What it needs](../README.md#what-it-needs). What it rests on:
 
 - **Memory.** Count about 1.5 GB for each workspace that is awake at the same time. What a workspace is given is a limit, not what it uses: the provisioner gives each 1.5 GB (`PROVISION_MEMORY`) and starts no more than fit in its budget (`PROVISION_MEMORY_BUDGET`, 12 GB), and `scripts/add-workspace` gives 2 GB (`BOARD_WS_MEMORY`). For ten people, 16 GB assume that workspaces sleep when unused ([Workspaces that sleep](#workspaces-that-sleep)). A workspace on one's own computer runs in 2 GB with `BOARD_WS_MEMORY=1g` and one agent. Docker must be able to limit a container's memory ([When Docker cannot limit memory](#when-docker-cannot-limit-memory)).
-- **Measured on x86-64:** an idle hub about 45 MB, the provisioner about 30 MB, search by meaning (optional) about 410 MB, a workspace about 180 MB while idle and about 660 MB after agent runs.
+- **Measured on x86-64:** an idle hub about 45 MB, the provisioner about 30 MB, search by meaning (optional) about 410 MB, speaking to Tilee (optional) about 1.1 GB, a workspace about 180 MB while idle and about 660 MB after agent runs.
 - **Building the hub.** `scripts/up` builds it on the server, unless you take [a published image](#official-builds). A compiler takes up to 1 GB, and the build starts only as many at once as there are GB of memory free: with two processors it took 1.8 GB for 12 minutes.
 - **Disk.** The workspace image with every agent program takes about 3 GB, and more while it builds; without agent programs (`WITH_AGENTS=0`) it is much smaller; ready-made tiles and the scripts that people write themselves run there all the same. Beside it, each workspace may fill its allowance, 8 GB by default.
 - **Network.** Ports 80 and 443 reachable from the people who use it, and from Let's Encrypt for Caddy's certificates. Outgoing HTTPS for certificates, the tiles' script libraries and the galleries of tile ideas, and your mail server if you set up mail. A workspace opens no port. It needs outgoing HTTPS to its hub, its agent's vendor, package registries and whatever its tiles' scripts fetch.
@@ -134,6 +135,7 @@ Never set the header without the range: anyone who reaches port 443 directly cou
 docker build -f docker/hub.Dockerfile -t board-hub:latest .
 docker build -f docker/workspace.Dockerfile -t board-workspace .
 docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml only
+docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose.speech.yaml only
 docker build -f docker/link.Dockerfile -t board-link .            # with compose.link.yaml only
 scripts/up --no-build
 ```
@@ -549,6 +551,36 @@ The hub's `EMBED_URL` is set by `compose.embed.yaml` (`http://board-embed:8080`)
 **What is reachable.** The service runs as its own user with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its log holds counts and times, never a text. Its network `board-embed` is internal (no way out of the server) and holds only the hub and the service.
 
 **Switching it off.** Take `compose.embed.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-embed && docker network rm board-embed`, and if you like `docker image rm board-embed:latest`. The hub keeps the vectors it made (about 3 KB per part of a tile in `hub.sqlite`) and uses them again when the service comes back with the same model.
+
+### Speaking to Tilee
+
+With the speech service a chat has a microphone beside its field: somebody speaks to the assistant or the builder, a pause sends what they said, and the answer is read to them. What they say becomes words on this server, by a small model, Moondream's Parakeet Ultra (CC BY 4.0), which knows 25 European languages and hears by itself which one is spoken. It works with every AI, because the AI gets the words like any typed message.
+
+**Where the voice goes.** From the page to the hub and from there to the service, phrase by phrase, and nowhere else. Neither keeps the sound, and neither writes it or its words into a log. What is quiet never leaves the device. The words are then a message in the chat, which goes to the person's AI like any other. The answer is read by a voice of the device itself; a voice that a browser's maker speaks on its own servers is not used, and a device without a voice of its own reads nothing aloud.
+
+**Switching it on.**
+
+```sh
+# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.speech.yaml
+docker build -f docker/speech.Dockerfile -t board-speech:latest .    # once, and after a change of speech/
+scripts/up --no-build
+```
+
+The build downloads the model's files from Hugging Face (about 670 MB, no account), checks each against its SHA-256 in `speech/model.json`, and fails when the model does not understand a spoken example. The running container fetches nothing. `docker logs board-speech` says `ready` a few seconds after the start; until then, and whenever the service does not answer, the chat says that the server can't hear and one types. Browsers give a page the microphone only over `https://`, or on the computer that the hub runs on.
+
+**What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 900 MB on disk. The service holds up to about 1.1 GB of memory, of which 630 MB are the model's file, which the system may drop and read again when memory is short. A sentence of 4 seconds takes about half a second, the longest phrase (28 seconds) about 3. Of 150 recordings each of the public test set [FLEURS](https://huggingface.co/datasets/google/fleurs), it got 5.5 % of the words wrong in German and 5.4 % in English, a number written in another way than expected counted as wrong. The service listens to one phrase after the other. `docker logs board-speech` shows the time of each on your server.
+
+| Setting (read only with `compose.speech.yaml`) | What it does | When not set |
+|---|---|---|
+| `SPEECH_MEMORY` | The service's memory limit, as Docker writes it | `2g` |
+| `SPEECH_CPUS` | How many processors it may use (`2`, `1.5`); words take longer with fewer | `2` |
+| `SPEECH_BACKEND` | `model`. `length` (says how long a sound was, without the model) is for the tests | `model` |
+
+The hub's `SPEECH_URL` is set by `compose.speech.yaml` (`http://board-speech:8080`) and never written into `.env`; without it no chat has a microphone. An account may send 150 seconds of speech a minute.
+
+**What is reachable.** The service runs as its own user with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its log holds lengths and times, never a word. Its network `board-speech` is internal (no way out of the server) and holds only the hub and the service.
+
+**Switching it off.** Take `compose.speech.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-speech && docker network rm board-speech`, and if you like `docker image rm board-speech:latest`.
 
 ### Metrics for Prometheus
 
@@ -1085,6 +1117,7 @@ docker build -f docker/workspace.Dockerfile -t board-workspace .  # when the wor
 scripts/update-workspaces --dry-run                               # what it will do for each workspace
 scripts/update-workspaces                                         # every workspace, one after another; volumes are kept
 docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ changed; then scripts/up --no-build
+docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose.speech.yaml, when speech/ changed; then scripts/up --no-build
 ```
 
 To have the hub's health address name the commit it runs (`/api/health` answers `{"ok":true,"revision":"<commit>"}`), build it with the commit as a build argument and start it without building: `docker build -f docker/hub.Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t board-hub:latest .`, then `scripts/up --no-build`. A deployer on the server can do all of this by itself for each new commit of a branch, once the repository's workflow passed: [`docs/deployments.md`](../docs/deployments.md).
@@ -1110,7 +1143,7 @@ scripts/up --no-build                      # starts it; without --no-build, scri
 scripts/official-build show                # which build the hub runs
 ```
 
-Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner or search by meaning, build their images first (`docker build -f docker/provisioner.Dockerfile -t board-provisioner .`, `docker build -f docker/embed.Dockerfile -t board-embed:latest .`).
+Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner, search by meaning or speaking to Tilee, build their images first (`docker build -f docker/provisioner.Dockerfile -t board-provisioner .`, `docker build -f docker/embed.Dockerfile -t board-embed:latest .`, `docker build -f docker/speech.Dockerfile -t board-speech:latest .`).
 
 **What is published.** `ghcr.io/andretheile/tilee-hub` and `ghcr.io/andretheile/tilee-workspace`, for x86-64 and arm64, under the version (`0.6.0`). The workspace image holds no agent programs, because it passes on no vendor's program: `scripts/official-build get hub workspace` suits a server whose workspaces run scripts only. For workspaces with an agent, build the image here as before.
 
@@ -1150,6 +1183,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | nftables | `NFTABLES_VERSION`, for `nftables` and `libnftables1` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy nftables'`. A Debian security update removes the old version from the archive; the build then fails until this is raised |
 | age (the archives' encryption) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` | The release and its files at `github.com/FiloSottile/age` |
 | The embedding service | `PYTHON_IMAGE` in `docker/embed.Dockerfile`; the packages and their hashes in `embed/requirements.txt`; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
+| The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | As for the embedding service. `runner/test/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
 
 The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates.
 

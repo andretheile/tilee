@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Downloads the model's files that model.json names into a folder, each from its repository at its
 fixed revision, and checks each against its size and SHA-256.
-docker/embed.Dockerfile runs it while the image is built; the running service fetches nothing.
+docker/embed.Dockerfile and docker/speech.Dockerfile run it while the images are built; the running
+services fetch nothing.
 
   python3 fetch_model.py <model.json> <folder>
 

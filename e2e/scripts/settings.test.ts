@@ -12,7 +12,7 @@ import { ROOT } from './support/docker.ts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -20,6 +20,7 @@ const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.ya
  */
 const SET_BY_FILE: Record<string, { file: string; value: string }> = {
   EMBED_URL: { file: 'compose.embed.yaml', value: 'http://board-embed:8080' },
+  SPEECH_URL: { file: 'compose.speech.yaml', value: 'http://board-speech:8080' },
   // Where the relay's password file and the privacy notice are mounted.
   SMTP_PASSWORD_FILE: { file: 'compose.mail.yaml', value: '/run/secrets/smtp-password' },
   PRIVACY_FILE: { file: 'compose.privacy.yaml', value: '/run/board/privacy.md' },
@@ -54,8 +55,8 @@ const FROM_ENV_BY_FILE: Record<string, { file: string; required: boolean }> = {
   GALLERY_APP_ID: { file: 'compose.gallery.yaml', required: false },
   GALLERY_PROPOSE_REPOSITORY: { file: 'compose.gallery.yaml', required: false },
 };
-/** The embedding service's settings from .env (compose.embed.yaml), with the default each has there. */
-const SERVICE_FROM_ENV: Record<string, string> = { EMBED_BACKEND: 'model', EMBED_MEMORY: '3g', EMBED_CPUS: '2' };
+/** The settings of the services beside the hub from .env (compose.embed.yaml, compose.speech.yaml), with the default each has there. */
+const SERVICE_FROM_ENV: Record<string, string> = { EMBED_BACKEND: 'model', EMBED_MEMORY: '3g', EMBED_CPUS: '2', SPEECH_BACKEND: 'model', SPEECH_MEMORY: '2g', SPEECH_CPUS: '2' };
 
 /** Set to these values in compose.yaml, the same on every server. */
 const FIXED_IN_COMPOSE: Record<string, string> = { MODE: 'server', HOST: '0.0.0.0', DATA_DIR: '/data', ALLOWED_HOSTS: 'hub:4400' };
@@ -165,22 +166,24 @@ describe('the settings the hub reads, and the compose files', () => {
     for (const name of Object.keys(SET_BY_FILE)) expect(readme, `docker/README.md`).toContain(`\`${name}\``);
     // Its list names every optional compose file, and one example line adds the usual ones.
     for (const file of COMPOSE_FILES.filter((f) => f !== 'compose.yaml')) expect(example, file).toMatch(new RegExp(`^#.*\\b${file.replace(/\./g, '\\.')}\\b`, 'm'));
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml:compose\.mail\.yaml:compose\.privacy\.yaml:compose\.imprint\.yaml:compose\.terms\.yaml$/m);
+    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml:compose\.speech\.yaml:compose\.mail\.yaml:compose\.privacy\.yaml:compose\.imprint\.yaml:compose\.terms\.yaml$/m);
   });
 
-  it('compose.embed.yaml gives the service its settings from .env, and the service and the hub one internal network', () => {
-    const text = read('compose.embed.yaml');
-    for (const [name, fallback] of Object.entries(SERVICE_FROM_ENV)) expect(text).toContain(`\${${name}:-${fallback}}`);
-    // What the service reads (embed/server.py): its backend from compose, the rest fixed by the image
-    // or for its own tests.
-    const service = read('embed/server.py');
-    const reads = new Set([...service.matchAll(/os\.environ\.get\("([A-Z][A-Z0-9_]*)"/g)].map((m) => m[1]!));
-    expect([...reads].sort()).toEqual(['EMBED_BACKEND', 'EMBED_MODEL_DIR', 'EMBED_PORT', 'EMBED_TEST_DELAY_MS', 'EMBED_TEST_LOAD_DELAY_MS']);
-    expect(text).toMatch(/\nnetworks:\n {2}embed:\n {4}name: board-embed\n {4}internal: true\n/);
+  it.each([
+    { word: 'embed', reads: ['EMBED_BACKEND', 'EMBED_MODEL_DIR', 'EMBED_PORT', 'EMBED_TEST_DELAY_MS', 'EMBED_TEST_LOAD_DELAY_MS'] },
+    { word: 'speech', reads: ['SPEECH_BACKEND', 'SPEECH_MODEL_DIR', 'SPEECH_PORT', 'SPEECH_TEST_DELAY_MS'] },
+  ])('compose.$word.yaml gives the service its settings from .env, and the service and the hub one internal network', ({ word, reads }) => {
+    const text = read(`compose.${word}.yaml`);
+    const its = `${word.toUpperCase()}_`;
+    for (const [name, fallback] of Object.entries(SERVICE_FROM_ENV).filter(([name]) => name.startsWith(its))) expect(text).toContain(`\${${name}:-${fallback}}`);
+    // What the service reads: its backend from compose, the rest fixed by the image or for its own tests.
+    const service = read(`${word}/server.py`) + read(`${word}/backends.py`);
+    expect([...new Set([...service.matchAll(/os\.environ\.get\("([A-Z][A-Z0-9_]*)"/g)].map((m) => m[1]!))].sort()).toEqual(reads);
+    expect(text).toContain(`\nnetworks:\n  ${word}:\n    name: board-${word}\n    internal: true\n`);
     expect(text).not.toMatch(/^\s*ports:/m);
     // The service is on that network and on no other; the hub joins it.
-    expect(text).toMatch(/\n {2}embed:\n[\s\S]*\n {4}networks:\n {6}- embed\n\nnetworks:/);
-    expect(text).toMatch(/\n {2}hub:\n {4}environment:\n {6}EMBED_URL: http:\/\/board-embed:8080\n {4}networks:\n {6}- embed\n/);
+    expect(text).toMatch(new RegExp(`\\n {2}${word}:\\n[\\s\\S]*\\n {4}networks:\\n {6}- ${word}\\n\\nnetworks:`));
+    expect(text).toContain(`\n  hub:\n    environment:\n      ${its}URL: http://board-${word}:8080\n    networks:\n      - ${word}\n`);
   });
 
   // What the operator writes themselves: secrets, and the server's texts.

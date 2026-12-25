@@ -57,6 +57,7 @@ tilee-search = { path = "crates/search" }
 tilee-servers = { path = "crates/servers" }
 tilee-sharing = { path = "crates/sharing" }
 tilee-sites = { path = "crates/sites" }
+tilee-speech = { path = "crates/speech" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }

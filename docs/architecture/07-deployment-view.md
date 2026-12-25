@@ -22,6 +22,7 @@ flowchart TB
         end
         subgraph Inner["internal networks, no way out"]
             Embed["<b>board-embed</b><br/>(optional)"]
+            Speech["<b>board-speech</b><br/>(optional)"]
         end
         Prov["<b>board-provisioner</b><br/>no network"]
         Socket["Docker's socket"]
@@ -33,6 +34,7 @@ flowchart TB
     WA -->|"hub:4400"| Hub
     WB -->|"hub:4400"| Hub
     Hub --> Embed
+    Hub --> Speech
     Hub --- Data
     Prov -->|"socket in board-provision"| Hub
     Prov --> Socket
@@ -42,7 +44,7 @@ flowchart TB
 
 - **Each workspace has a network of its own**, which only the hub joins. It reaches the hub and the internet, and no other workspace. It also reaches every address its host answers on, which [the operator has to close](../../docker/README.md#warning-workspaces-can-reach-the-host).
 - **The provisioner has no network.** It holds Docker's socket, and so whoever controls it is root on that computer. That is why it takes from the hub only a kind of job, a handle and a token.
-- **What is optional is a file.** Mail, Telegram, search by meaning, numbers, events, identity providers and the link each have a `compose.<part>.yaml`, which the operator names in `.env`. A server without it runs nothing of it.
+- **What is optional is a file.** Mail, Telegram, search by meaning, speech, numbers, events, identity providers and the link each have a `compose.<part>.yaml`, which the operator names in `.env`. A server without it runs nothing of it.
 - **What must be kept** is the hub's volume and each workspace's. `scripts/backup` copies them, except for the home volumes with the agents' sign-ins and secrets, which are in no backup.
 
 Which container has which volume is [a table in the guide](../../docker/README.md#what-runs-on-a-server), and so is [how much a server needs](../../docker/README.md#how-much-a-server-needs).

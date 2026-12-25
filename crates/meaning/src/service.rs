@@ -51,18 +51,7 @@ enum Task {
 
 impl Service {
     pub fn read(env: &Env, net: &Net) -> Result<Option<Self>, Wrong> {
-        let Some(value) = env.get("EMBED_URL") else { return Ok(None) };
-        let is_plain = |url: &Url| {
-            matches!(url.scheme(), "http" | "https")
-                && url.path() == "/"
-                && url.username().is_empty()
-                && url.password().is_none()
-                && url.query().is_none()
-                && url.fragment().is_none()
-        };
-        let at = Url::parse(value).ok().filter(is_plain);
-        let at = at.ok_or_else(|| Wrong(format!("EMBED_URL must be an http address without a path, such as http://board-embed:8080; got \"{value}\"")))?;
-        Ok(Some(Self { net: net.clone(), at }))
+        Ok(env.service("EMBED_URL", "http://board-embed:8080")?.map(|at| Self { net: net.clone(), at }))
     }
 
     /// The model that it runs now.

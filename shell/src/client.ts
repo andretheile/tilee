@@ -46,6 +46,7 @@ import {
   type HandleCheck,
   type TermsResponse,
   type SigninOptions,
+  type SpokenMessage,
   type VisitorGalleryResponse,
   type PasskeyInfo,
   type PasskeyOptionsResponse,
@@ -622,6 +623,8 @@ export interface Outgoing {
   waiting: 'server' | 'workspace' | null;
   /** The files it carries: the hub's ids, with the previews this page made. */
   attachments?: OutgoingAttachment[];
+  /** It was spoken. */
+  voice?: SpokenMessage;
 }
 
 /** A file a message carries: the id of its upload, and a picture's preview. */
@@ -3716,16 +3719,18 @@ export class BoardClient implements DataSource {
    * Sends a message. Its key makes it safe to send again after a lost answer: the hub stores and
    * runs a message with the same key once. When the server does not answer, the message stays in
    * the outbox and goes by itself once the server (and after a restart the workspace) is back; the
-   * error is still thrown, so that the chat can say so (reach.ts).
+   * error is still thrown, so that the chat can say so (reach.ts). Resolves with the message as the
+   * hub has it.
    */
-  async sendMessage(text: string, conversation: Conversation, attachments: OutgoingAttachment[] = []): Promise<void> {
+  async sendMessage(text: string, conversation: Conversation, attachments: OutgoingAttachment[] = [], voice?: SpokenMessage): Promise<ChatMessage> {
     const current = this.#state.outbox[conversation];
     const same = current?.text === text && (current.attachments ?? []).map((a) => a.id).join() === attachments.map((a) => a.id).join();
-    const pending: Outgoing = same ? { ...current, waiting: null } : { text, key: newKey(), waiting: null, ...(attachments.length > 0 ? { attachments } : {}) };
+    const pending: Outgoing = same ? { ...current, waiting: null } : { text, key: newKey(), waiting: null, ...(attachments.length > 0 ? { attachments } : {}), ...(voice ? { voice } : {}) };
     this.#setOutbox(conversation, pending);
     try {
-      await this.#postMessage(text, conversation, pending.key, pending.attachments ?? []);
+      const message = await this.#postMessage(text, conversation, pending);
       if (this.#state.outbox[conversation]?.key === pending.key) this.#setOutbox(conversation, null);
+      return message;
     } catch (error) {
       if (this.#state.outbox[conversation]?.key !== pending.key) throw error;
       if (error instanceof UnreachableError) {
@@ -3770,7 +3775,7 @@ export class BoardClient implements DataSource {
         const pending = this.#state.outbox[conversation];
         if (!pending) continue;
         try {
-          await this.sendMessage(pending.text, conversation, pending.attachments ?? []);
+          await this.sendMessage(pending.text, conversation, pending.attachments ?? [], pending.voice);
           this.#set({ delivered: { conversation, text: pending.text, at: Date.now() } });
         } catch {
           // It waits again (the server or the workspace), or it was refused and the chat shows why.
@@ -3781,7 +3786,7 @@ export class BoardClient implements DataSource {
     });
   }
 
-  async #postMessage(text: string, conversation: Conversation, key: string, attachments: OutgoingAttachment[]): Promise<void> {
+  async #postMessage(text: string, conversation: Conversation, { key, voice, attachments = [] }: Outgoing): Promise<ChatMessage> {
     // The files it carries, by the ids of their uploads, and the previews of its pictures.
     const files =
       attachments.length > 0
@@ -3791,7 +3796,7 @@ export class BoardClient implements DataSource {
           }
         : {};
     // A chat command the hub answers itself comes back with its answer.
-    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation, key, ...files });
+    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation, key, ...(voice ? { voice } : {}), ...files });
     // Usually the `chat` events were first; this covers a stream that is reconnecting.
     for (const message of 'notice' in answer && answer.notice ? [answer.message, answer.notice] : [answer.message]) {
       const chat = this.#state.chats[conversation];
@@ -3799,6 +3804,13 @@ export class BoardClient implements DataSource {
         this.#setChat(conversation, { ...chat, messages: [...chat.messages, message].slice(-CHAT_KEEP) }, false);
       }
     }
+    return answer.message;
+  }
+
+  /** The words of something the person said (voice/); empty when there are none in the sound. */
+  async spokenWords(sound: Int16Array<ArrayBuffer>): Promise<string> {
+    const { text } = await this.#call<{ text: string }>('POST', '/api/speech/words', sound);
+    return text;
   }
 
   // --- the model and thinking level ------------------------------------------------------

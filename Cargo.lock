@@ -1986,6 +1986,7 @@ dependencies = [
  "tilee-rules",
  "tilee-scripts",
  "tilee-sharing",
+ "tilee-speech",
  "tilee-storage",
  "tilee-tiles",
  "tilee-web",
@@ -2282,6 +2283,22 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tilee-disk",
+]
+
+[[package]]
+name = "tilee-speech"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-stand-ins",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]

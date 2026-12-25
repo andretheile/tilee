@@ -52,6 +52,9 @@ pub(crate) struct Message {
     /// The name of the app that a person's message came through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    /// How a person said it who did not type it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<Voice>,
     /// The files that a person sent with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
@@ -83,6 +86,16 @@ pub(crate) struct Attachment {
     /// A small picture of it, which the page made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
+}
+
+/// Somebody spoke a message, and gets the answer so.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Voice {
+    /// They read it.
+    Read,
+    /// Their device reads it to them.
+    Aloud,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -222,6 +235,7 @@ impl Message {
             routine: None,
             channel: None,
             app: None,
+            voice: None,
             attachments: Vec::new(),
             files: Vec::new(),
             model: None,
