@@ -329,6 +329,7 @@ An agent can propose a change of its person's settings, ask for a key by its nam
 |---|---|
 | `Routes::at`: a route, and who may use it | How a cookie or a token becomes a `Caller`, and what is refused before an area hears of it |
 | `change`, `look`; `change_if`: a change of one account that depends on something between accounts | The [three rules of order](08-concepts.md#order) |
+| `typed`: a route that says what it takes and what it answers, by Rust types | The page's TypeScript written from them (`pnpm api:types`), and a test that fails while it is not up to date |
 | `Refusal`: why something is not done | The form of every error, and that what broke is in the log and not in the answer |
 | `Sent`: the body of a request, up to a size | Bytes counted as they arrive, and slow senders |
 | `live`: telling pages, workspaces and connectors something as it happens, the same to all or to each what is for them alone | Who hears it, slow readers, and that a stream ends with its session or token |
@@ -489,6 +490,15 @@ flowchart LR
 - **It hears of changes on one stream** (`GET /api/events`) and never talks to a workspace.
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
+
+**Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`. So far the day is one (`shell/src/day`: Today, the routines, what must fit). The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
+
+| Part | Offers | Hides |
+|---|---|---|
+| **server** | `ask`: one call by its route. `kept`: an answer that stays current by itself, once for the whole page. `hear`: one kind of live news | Waiting while the hub is away, the stream and its gaps, answers that come too late, and that everything is forgotten when the person is signed out. Which routes there are, what they take and what they answer is written from the hub's own routes (`api.ts`, by `pnpm api:types`) |
+| **parts** | `offers`: a place in one area that others fill, such as the cards under an answer in the chat, or an entry of the settings | Who fills it: the area that has the place does not know |
+| **day** | Today, the panels of the routines and of the rules, and their cards | What was hidden or finished a moment ago and can still be taken back, and when the hub learns of it |
+| **page** | The page, put together: it fills the places, and gives an area what it has to know of the others | |
 
 ## Inside storage
 
