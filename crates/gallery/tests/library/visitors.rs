@@ -81,7 +81,7 @@ async fn the_list_is_the_same_for_everybody_and_anybody_may_keep_it() {
     let held = request("GET", header::IF_NONE_MATCH, headers[header::ETAG].to_str().unwrap()).await;
     assert_eq!((held.status(), held.headers().get(header::ETAG)), (StatusCode::NOT_MODIFIED, headers.get(header::ETAG)));
     assert_eq!(request("HEAD", header::ACCEPT, "*/*").await.status(), 200);
-    assert_eq!(request("POST", header::ACCEPT, "*/*").await.status(), 401);
+    assert_eq!(request("POST", header::ACCEPT, "*/*").await.status(), 404);
 }
 
 #[tokio::test]
