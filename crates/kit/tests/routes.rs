@@ -262,8 +262,12 @@ async fn says_that_nothing_is_there_to_who_is_signed_in() {
     assert_eq!(hub.asks(request("GET", "/api/nothing")).await, is(401, "not_signed_in"));
     assert_eq!(hub.asks(as_anna("GET", "/api/nothing")).await, is(404, "not_found"));
     assert_eq!(hub.asks(as_anna("POST", "/api/mine").header(header::ORIGIN, PAGE)).await, is(404, "not_found"));
-    assert_eq!(hub.asks(request("POST", "/api/mine")).await, is(401, "not_signed_in"));
+    assert_eq!(hub.asks(request("PATCH", "/api/now-note")).await, is(401, "not_signed_in"));
+    // A path that they may use otherwise is no secret to strangers.
     assert_eq!(hub.asks(request("DELETE", "/api/mine")).await, is(200, "nobody"));
+    for open in ["/api/mine", "/api/pages/x", "/api/push/x", "/api/session"] {
+        assert_eq!(hub.asks(request("PATCH", open)).await, is(404, "not_found"), "{open}");
+    }
     assert_eq!((hub.asks(request("GET", "/")).await, hub.asks(request("GET", "/anna")).await), (is(200, "the page"), is(200, "the page")));
     let response = hub.answers(as_anna("GET", "/api/nothing")).await;
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
