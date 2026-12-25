@@ -22,7 +22,7 @@ const BLOCKS_LEAST: usize = 3;
 /// More than any address has, also of a visitor who is on many lists.
 const SEALED_MOST: usize = 4096;
 
-/// The keys, drawn from the server's secret. Addresses that an earlier hub made with it hold on.
+/// The keys, drawn from the server's secret. Addresses that were made with it before an update hold on.
 pub(crate) struct Keys {
     tickets: Key,
     seals: LessSafeKey,
@@ -153,7 +153,7 @@ mod tests {
         Shared { o: "100000000000001".into(), w: "todo".into() }
     }
 
-    /// Both were made by the hub before this one, at eight; its tickets held for up to an hour more.
+    /// How both are made never changes, so that those from before an update hold on.
     const TICKET: &str = "1798146000.L62SP2IBtA7LJk6qDgNvDs0_St3y1N85y3RRFjDVo4g";
     const SEALED: &str = "ZUoEEgD330oKB2Dg2ABDR3GuAQ2OmJnS5oDvD9YGdZkMM2vKAT-On5l-GatmaUrJQZdFneq6WnaYhodEP2gN4C1YPYjGEiYEIW-6ZfWvNCytqbfove0zQQ6RB4wH-c-kO6x4R6WqXhDTBnThdc5SIztZgpGBM-WAFK2e999ysxD690xhYgsN50ee124-LcWBfS2GzgHybgvLr-wlvBcV-9DAAib-lFaiZGcrHRrKMwovo7lzcWtcdK7tZ6IPK807ea7-gUUqmk2dcOZgBq7_uW5wHIrfRHKDn8aF1w";
 

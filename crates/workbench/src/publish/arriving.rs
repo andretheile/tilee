@@ -104,7 +104,7 @@ pub(super) struct Parcel {
 pub(super) struct Shelf(PathBuf);
 
 impl Shelf {
-    /// Below the hub's data folder. What an earlier hub left there is removed: its sources publish it again.
+    /// Below the hub's data folder. What was on its way when the hub stopped is no more: its sources publish it again.
     pub fn new(data: &Path) -> io::Result<Self> {
         let folder = data.join("publish");
         tilee_disk::start_anew(&folder)?;

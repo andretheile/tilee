@@ -85,7 +85,7 @@ mod tests {
         assert_eq!(marked(&homes).unwrap(), Marked::Not);
         mark(&homes).unwrap();
         assert_eq!(marked(&homes).unwrap(), Marked::Prepared);
-        // As the image has it, and as earlier versions left it.
+        // As the image has it, and with a list of what was moved.
         write(r#"{"layout": "users", "phase": "done", "manifest": {".claude": "0123"}}"#);
         assert_eq!(marked(&homes).unwrap(), Marked::Prepared);
         for text in [

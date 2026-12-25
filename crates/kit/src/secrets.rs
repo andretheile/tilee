@@ -217,7 +217,7 @@ mod tests {
         assert!(ServerSecret::load_or_make(folder.path()).is_err());
     }
 
-    /// Those of version 0.5: what it signed holds after an update.
+    /// What was signed before an update holds after it.
     #[test]
     fn keys_are_drawn_as_they_always_were() {
         let secret = ServerSecret::of(&[7; 32]);

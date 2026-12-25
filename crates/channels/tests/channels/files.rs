@@ -156,7 +156,7 @@ async fn files_hold_up_no_text_and_accounts_take_turns() {
     let telegram = &world.telegram;
     world.pair(&hub, "anna", ANNA).await;
     world.pair(&hub, "bo", BO).await;
-    // Until somebody has the files, those that an earlier hub left wait.
+    // Those that lie there from before the hub started wait until somebody has the files.
     let waits = |id: i64, who: &str, chat: i64| format!("({id}, '{who}', '{chat}', '', {0}, {0}, 0, 'bbbbbbbbbbbbbbbbbbbbbbbb', 1)", NOW.0);
     let rows = [waits(101, "anna", ANNA), waits(102, "anna", ANNA), waits(103, "anna", ANNA), waits(104, "bo", BO), waits(105, "bo", BO)].join(",");
     hub.sql(format!("INSERT INTO telegram_outbox (id, user_id, chat_id, body, queued_at, due_at, sending, file, follows) VALUES {rows}")).await;

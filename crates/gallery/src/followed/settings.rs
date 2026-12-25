@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn a_gallery_keeps_its_id_while_it_keeps_its_address() {
         let ways = ["https://ideas.example.org/a", "https://IDEAS.example.org:443/a/", "https://ideas.example.org/b/../a"];
-        // As the hub before this one made it, for marks that administrators set.
+        // Marks that administrators set are kept under it, so how it is made never changes.
         let id = format!("g{}", &sha256("https://ideas.example.org/a")[..10]);
         assert!(ways.iter().all(|way| ids(way) == [id.as_str()]));
         assert_eq!(ids("https://ideas.example.org:8443/a, product").len(), 2);
