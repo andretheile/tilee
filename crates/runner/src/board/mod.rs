@@ -16,6 +16,7 @@ use std::sync::Arc;
 use tilee_log::Log;
 
 use crate::hub::Hub;
+use crate::projects::Projects;
 use crate::repo::Repository;
 use crate::reports::{Kind, Reporter, Reports};
 use crate::scripts::Scripts;
@@ -29,12 +30,24 @@ use watch::Watch;
 /// What goes up of the latest commit, and the draft, which names it.
 const OF_COMMIT: [Kind; 6] = [Kind::Draft, Kind::Published, Kind::TileRuns, Kind::Sites, Kind::Offers, Kind::History];
 
+/// What it works with.
+pub struct Parts {
+    pub repository: Arc<Repository>,
+    pub secrets: Secrets,
+    pub scripts: Scripts,
+    pub projects: Projects,
+    pub reports: Reports,
+    pub hub: Hub,
+    pub log: Log,
+}
+
 /// A copy of it is the same one.
 #[derive(Clone)]
 pub struct Board {
     repository: Arc<Repository>,
     secrets: Secrets,
     scripts: Scripts,
+    projects: Projects,
     reports: Reports,
     unsent: Unsent,
     awaited: Arc<Awaited>,
@@ -45,9 +58,9 @@ pub struct Board {
 }
 
 impl Board {
-    pub fn new(repository: Arc<Repository>, secrets: Secrets, scripts: Scripts, reports: Reports, hub: Hub, awaited: Awaited, log: Log) -> Self {
+    pub fn new(Parts { repository, secrets, scripts, projects, reports, hub, log }: Parts, awaited: Awaited) -> Self {
         let unsent = Unsent::new(reports.clone(), log.clone());
-        Self { repository, secrets, scripts, reports, unsent, awaited: Arc::new(awaited), public: Arc::default(), edits: Arc::default(), hub, log }
+        Self { repository, secrets, scripts, projects, reports, unsent, awaited: Arc::new(awaited), public: Arc::default(), edits: Arc::default(), hub, log }
     }
 
     pub fn report(&self, reporter: &mut Reporter) {

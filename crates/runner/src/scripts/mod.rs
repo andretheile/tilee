@@ -34,6 +34,7 @@ use crate::reports::{Kind, NotSent, Report, Reports};
 use crate::secrets::News;
 use crate::triggers::{Answer, Kinds};
 use declared::Tiles;
+pub use declared::secrets as declared_secrets;
 pub use jobs::Jobs;
 pub use runs::Starter;
 pub use schedule::NoWindow;
@@ -107,8 +108,9 @@ impl Scripts {
         self.0.reports.tried(Kind::Draft, &mut drafts).await;
         self.recall().await;
         self.read().await;
-        // A script may read the one, and is told of the other.
-        tokio::join!(self.0.starter.database.settled(), self.0.starter.allowance.measured_once());
+        // A script may read the one, is told of the other, and may run in the third.
+        let Starter { database, allowance, projects, .. } = &*self.0.starter;
+        tokio::join!(database.settled(), allowance.measured_once(), projects.settled());
         self.0.stage.send_if_modified(|stage| *stage == Stage::Begins && std::mem::replace(stage, Stage::Goes) == Stage::Begins);
         self.0.reports.changed(Kind::Scripts);
         tokio::join!(self.keep_reading(drafts), self.hear(news), self.run_what_is_due());
@@ -169,6 +171,7 @@ impl Scripts {
     async fn hear(&self, mut news: UnboundedReceiver<News>) {
         while let Some(news) = news.recv().await {
             self.change(|schedules, now| match news {
+                News::Entered(secret) if self.0.starter.projects.is_fetch_secret(&secret) => {}
                 News::Entered(secret) => schedules.secret_entered(&secret, now),
                 News::Changed(secret) => schedules.secret_changed(&secret),
             });
@@ -197,6 +200,7 @@ impl Scripts {
             match &ran.came {
                 Came::Well => log.info("refresh.done", &[("widget", &tile), ("ms", &ms)]),
                 Came::Held(why) => log.warn("refresh.not-started", &[("widget", &tile), ("reason", &why.text)]),
+                Came::Waits(why) => log.info("refresh.not-started", &[("widget", &tile), ("reason", &why.text)]),
                 Came::Failed(why) => log.warn("refresh.failed", &[("widget", &tile), ("ms", &ms), ("reason", &why.text.lines().last().unwrap_or_default())]),
             }
             self.change(|schedules, now| schedules.ended(&tile, &script, ran, now));
@@ -336,6 +340,7 @@ pub mod tests {
             repository: Arc::clone(&workspace.repository),
             users: Users::together(),
             callers,
+            projects: crate::projects::tests::none(&workspace.repository, &secrets, hub),
             secrets,
             database: crate::database::tests::none(hub),
             allowance: crate::allowance::tests::of_nothing(hub),

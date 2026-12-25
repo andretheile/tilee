@@ -5,14 +5,14 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use rustix::io::Errno;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::folder::{EachName, Folder, MAX_DEPTH};
 
 const MOST_ENTRIES: u64 = 2_000_000;
 const EXAMPLES: usize = 5;
 
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Size {
     pub bytes: u64,
     pub entries: u64,

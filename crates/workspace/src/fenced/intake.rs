@@ -43,7 +43,7 @@ struct Request {
     timeout_s: u64,
 }
 
-pub fn intake() -> ExitCode {
+pub(crate) fn intake() -> ExitCode {
     answer(REQUEST, run)
 }
 

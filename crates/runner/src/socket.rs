@@ -6,6 +6,8 @@
 //! has the paths of its kind ([`run_paths`]), with its own token, which it never sees. Whatever else either asks for is
 //! refused here and never reaches the hub.
 
+mod projects;
+
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,6 +37,7 @@ use crate::callers::{Caller, Callers, Does, Place, Run, Script};
 use crate::database::Database;
 use crate::hub::{Hub, HubFailure, Passed};
 use crate::kept::{Kept, NotKept, Span};
+use crate::projects::Projects;
 use crate::scripts::Scripts;
 
 /// How long the hub has for what is asked of it, and how long for a file.
@@ -67,6 +70,7 @@ pub struct Parts {
     pub board: Board,
     pub database: Database,
     pub allowance: Allowance,
+    pub projects: Projects,
     pub kept: Kept,
     pub hub: Hub,
     pub log: Log,
@@ -183,6 +187,7 @@ impl Socket {
                 Ok(Json(self.parts.allowance.view()).into_response())
             }
             "/runner/db/ensure" => self.make_database(&caller, request.method()).await,
+            path if path == "/runner/projects" || path.starts_with("/runner/projects/") => self.projects(&caller, path, request).await,
             path if path.starts_with("/api/") => {
                 let with = match &*caller {
                     Caller::Script(script) => Self::may_script(&caller, script, request.method(), path)?,
@@ -312,7 +317,7 @@ impl Socket {
             #[serde(flatten)]
             asking: Asking,
         }
-        let Caller::Script(Script { tile, does: by @ (Does::Refresh | Does::Job), asked }) = caller else {
+        let Caller::Script(Script { tile, does: by @ (Does::Refresh | Does::Job), asked, .. }) = caller else {
             let said = format!(
                 "Only a widget's refresh script or job asks for a run of that widget's routine, and this request came from {caller}. To try it, run the script with bin/board refresh <widget>."
             );
@@ -380,7 +385,7 @@ impl Socket {
             path: String,
             name: Option<String>,
         }
-        let Caller::Script(Script { tile, does, .. }) = caller else {
+        let Caller::Script(Script { tile, user, .. }) = caller else {
             let said = format!("Only a widget's script or job keeps a file in /files/kept/, and this request came from {caller}.");
             return Err(forbidden("not_a_script_or_job", format!("file keep: {caller}"), said));
         };
@@ -388,7 +393,7 @@ impl Socket {
         let sent = body(request, ASKING_MAX, || no(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "a path and a name are far smaller than this")).await?;
         let invalid = |_| no(StatusCode::BAD_REQUEST, "invalid_body", "the body is { \"path\": \"<absolute path>\", \"name\"? }");
         let Keep { path, name } = serde_json::from_slice(&sent).map_err(invalid)?;
-        let kept = self.parts.kept.keep(tile, does.user(), &path, name).await;
+        let kept = self.parts.kept.keep(tile, *user, &path, name).await;
         Ok(kept.map_or_else(IntoResponse::into_response, |file| Json(json!({ "ok": true, "file": file })).into_response()))
     }
 
@@ -474,6 +479,7 @@ mod tests {
     use crate::board::Awaited;
     use crate::reports::Reports;
     use crate::scripts::tests::{Stand, refresh, write};
+    use crate::users::User;
 
     /// A workspace whose scripts have a socket, which `s <method> <path> [curl's other words]` asks and which tells the answer.
     async fn stand(script: &str) -> Stand {
@@ -487,10 +493,19 @@ mod tests {
     fn socket(stand: &Stand) -> Socket {
         let log = Log::new(Box::new(drop));
         let Stand { workspace, scripts, callers, secrets, hub, .. } = stand;
-        let awaited = Awaited::new(None, None);
-        let board = Board::new(Arc::clone(&workspace.repository), secrets.clone(), scripts.clone(), Reports::new(log.clone()), hub.clone(), awaited, log.clone());
+        let projects = crate::projects::tests::none(&workspace.repository, secrets, hub);
+        let of_board = crate::board::Parts {
+            repository: Arc::clone(&workspace.repository),
+            secrets: secrets.clone(),
+            scripts: scripts.clone(),
+            projects: projects.clone(),
+            reports: Reports::new(log.clone()),
+            hub: hub.clone(),
+            log: log.clone(),
+        };
+        let board = Board::new(of_board, Awaited::new(None, None));
         let (database, allowance, kept) = (crate::database::tests::none(hub), crate::allowance::tests::of_nothing(hub), crate::kept::tests::of_nothing(hub));
-        Socket::new(Parts { callers: callers.clone(), scripts: scripts.clone(), board, database, allowance, kept, hub: hub.clone(), log })
+        Socket::new(Parts { callers: callers.clone(), scripts: scripts.clone(), board, database, allowance, projects, kept, hub: hub.clone(), log })
     }
 
     async fn run(stand: &Stand, script: &str) {
@@ -534,7 +549,7 @@ mod tests {
         let token = format!("br_{}", "x".repeat(43));
         // What this process starts is of the run.
         let ask = async |kind, words: &[&str]| {
-            let known = stand.callers.begin(Run { id: "r1".to_owned().try_into().unwrap(), kind, token: token.clone().try_into().unwrap() }, None).await;
+            let known = stand.callers.begin(Run { id: "r1".to_owned().try_into().unwrap(), kind, token: token.clone().try_into().unwrap(), message: String::new() }, None).await;
             known.has_started(rustix::process::getpid());
             let mut curl = tokio::process::Command::new("curl");
             curl.args(["-s", "-w", " %{http_code}", "--unix-socket"]).arg(stand.workspace.path("../board.sock"));
@@ -612,7 +627,7 @@ mod tests {
         let stand = stand("true").await;
         let mut socket = socket(&stand);
         socket.parts.hub = hub;
-        let caller = Arc::new(Caller::Script(Script::new("clock".try_into().unwrap(), Does::Refresh)));
+        let caller = Arc::new(Caller::Script(Script::new("clock".try_into().unwrap(), Does::Refresh, User::Script)));
         let give = || {
             let (socket, caller) = (socket.clone(), Arc::clone(&caller));
             tokio::spawn(async move { socket.give(&caller, Request::post("/runner/files/give").body("x".into()).unwrap()).await })

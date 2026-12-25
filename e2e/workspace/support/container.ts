@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
 import { waitFor } from '../../api/support/wait.ts';
 import { STAND_INS } from './alone.ts';
+import { HOST } from './out-there.ts';
 import { endOf, Failed, linesOf, run } from './program.ts';
 import type { Running, Setting } from './workspace.ts';
 
@@ -64,15 +65,21 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
   const volumes = path.join(place, 'volumes');
   fs.mkdirSync(path.join(volumes, 'database'), { recursive: true });
 
-  return async ({ hub, token, more }) => {
+  return async ({ hub, token, more, outThere }) => {
     const { port } = new URL(hub);
+    const projects = outThere && {
+      BOARD_PROJECTS_TEST_HOSTS: `${HOST}=127.0.0.1:${outThere.port}`,
+      BOARD_PROJECTS_TEST_CA: '/opt/out-there.pem',
+      BOARD_PROJECTS_TEST_PYPI: `https://${HOST}/simple/`,
+    };
     // As `compose.workspace.yaml` does it before every start: the volumes are prepared without the two folders in them
     // that are mounted on their own then.
     const before = `umount /files/kept; rmdir /files/kept 2> /dev/null || true
       printf %s ${token} | setpriv --no-new-privs --bounding-set=-all${PREPARE} --inh-caps=-all /opt/board/runner/exec/board-prep forward --token-stdin
       for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done
-      install -d -o db -g db -m 0700 /var/lib/board/db`;
-    const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...more }).map(([name, value]) => `${name}=${value}`);
+      install -d -o db -g db -m 0700 /var/lib/board/db
+      echo '${outThere?.authority ?? ''}' > /opt/out-there.pem`;
+    const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...projects, ...more }).map(([name, value]) => `${name}=${value}`);
     const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, '/opt/board/bin/tilee-runner'], {
       env: { PATH: process.env.PATH, BOOT_ENV: env.join(' '), BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -85,8 +92,10 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
     // Below run.sh, the container's first process is the child of `unshare`.
     const childOf = async (pid: number | undefined) => Number(await run('pgrep', ['-f', '-P', String(pid), 'unshare|tini']));
     const init = await childOf(await childOf(container.pid));
-    const door = await openDoor(init, Number(port), place);
-    void ended.then(() => door.close());
+    for (const there of [Number(port), ...(outThere ? [outThere.port] : [])]) {
+      const door = await openDoor(init, there, place);
+      void ended.then(() => door.close());
+    }
 
     const within = [`--target=${init}`, '--mount', '--net', '--pid', '--root', '--wdns=/workspace'];
     const like = (user: string, groups: string) => ['setpriv', `--reuid=${user}`, `--regid=${user}`, groups, '--no-new-privs', '--bounding-set=-all', '--inh-caps=-all'];
@@ -120,7 +129,7 @@ async function unlessEnded(script: () => Promise<string>): Promise<string> {
 
 /** Has the container reach a port of this machine at the same port of its own: from there by a socket in a folder, which both networks see. */
 async function openDoor(container: number, port: number, place: string): Promise<{ close(): void }> {
-  const socket = path.join(place, `door-${container}`);
+  const socket = path.join(place, `door-${container}-${port}`);
   const way = (from: net.Socket, to: net.Socket) => {
     from.pipe(to).pipe(from);
     for (const [one, other] of [[from, to], [to, from]] as const) one.on('error', () => other.destroy()).on('close', () => other.destroy());

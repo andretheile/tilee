@@ -123,13 +123,13 @@ fn only_a_program_of_the_projects_environment_is_a_command() {
         json!({ "program": "../bin/probe", "timeout_s": 5 }),
         json!({ "program": "probe", "timeout_s": 61 }),
         json!({ "program": "probe", "timeout_s": 5, "env": { "LD_PRELOAD": "/x" } }),
-        json!({ "program": "probe", "timeout_s": 5, "args": ["x".repeat(1025)] }),
         json!({ "program": "probe", "timeout_s": "5" }),
         json!([]),
     ];
     for request in bad {
         assert_eq!(asks(request.clone()), "bad_request", "{request}");
     }
+    assert_eq!(asks(json!({ "program": "probe", "timeout_s": 5, "args": ["x".repeat(1025)] })), "bad_arguments");
     container.sh("chown work /var/lib/board/projects/project1/env/bin");
     assert_eq!(asks(json!({ "program": "probe", "timeout_s": 5 })), "bad_slot");
     // Its service starts nothing else, and nobody but the runner may ask it.

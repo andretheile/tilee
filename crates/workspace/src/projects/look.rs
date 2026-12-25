@@ -1,7 +1,7 @@
 //! What is said of a repository before anything of it is installed: to the person who is asked for a yes, and to
 //! whoever builds with it. All its words are a stranger's, and none of them hides anything.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_rules::projects::{ChangedFile, Commit, History, Licence, LockFile, Repository, Subject, Text};
 use tilee_rules::text::{first, is_hidden, spaced, spelled_out, trim};
@@ -20,13 +20,14 @@ const SUBJECTS: usize = 200;
 const CHANGED: usize = 300;
 const LOCK_DIFF: usize = 64 * 1024;
 
-#[derive(Debug, Serialize)]
-pub(super) struct Difference {
-    from: Commit,
-    to: Commit,
-    text: String,
+/// What git shows between two commits.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Difference {
+    pub from: Commit,
+    pub to: Commit,
+    pub text: String,
     /// There is more of it.
-    cut: bool,
+    pub cut: bool,
 }
 
 /// What a request says of a repository, whose project is at the commit `current` or new.

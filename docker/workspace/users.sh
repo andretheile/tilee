@@ -75,7 +75,6 @@ folder 2775 root files /files
 # Where a script or a job writes the secrets that it hands back: it can reach its own file there and list none.
 folder 2710 runner script /run/board/script-out
 folder 2710 runner job /run/board/job-out
-folder 0711 root root /run/board/project-out
 folder 0711 root root /run/board/home-out
 folder 0755 root root /tmp/board
 folder 3770 root tmp-builder /tmp/board/builder
@@ -92,7 +91,7 @@ for n in 1 2 3 4; do
   group "$((1240 + n))" "project-read$n"
   user "$((1200 + n))" "project$n" $nologin "/var/lib/board/projects/project$n/home" ask-runner,ask-db,files,shell,posix-sh
   folder 0750 "project$n" "project-read$n" "/var/lib/board/projects/project$n"
-  folder 2710 runner "project$n" "/run/board/project-out/project$n"
+  folder 2710 runner "project$n" "/run/board/project$n-out"
   asked "$((1230 + n))" "projcmd$n"
   user "$((1220 + n))" "projcmd$n" $nologin "/var/lib/board/project-runs/projcmd$n" "ask-db,project-read$n"
   folder 0700 "projcmd$n" "projcmd$n" "/var/lib/board/project-runs/projcmd$n"

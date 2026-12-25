@@ -17,7 +17,7 @@ use tokio::task::JoinSet;
 
 use crate::agents::Agents;
 use crate::allowance::Allowance;
-use crate::board::{Awaited, Board};
+use crate::board::{self, Awaited, Board};
 use crate::callers::Callers;
 use crate::check::{self, Checks};
 use crate::database::{Database, Tables};
@@ -25,6 +25,7 @@ use crate::hub::{Came, Hub};
 use crate::kept::Kept;
 use crate::notes::NotesPage;
 use crate::person::Person;
+use crate::projects::{self, Projects};
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
 use crate::runs::{self, Runs};
@@ -35,12 +36,13 @@ use crate::sleep;
 use crate::socket::{self, Socket};
 use crate::triggers::{Kinds, Triggers};
 use crate::uploads::Uploads;
-use crate::users::{User, Users};
+use crate::users::{Slot, User, Users};
 
 const TRIGGERS: &str = "/api/workspace/triggers";
 const SECRETS: &str = ".board/secrets.json";
 const SOCKET: &str = ".board/board.sock";
-const JOBS: &str = ".board-runner/jobs.json";
+/// What the runner writes down of its own work.
+const WORK: &str = ".board-runner";
 /// The start of the container made one here for each user that runs scripts of tiles.
 const WRITABLE: &str = "/run/board";
 
@@ -86,6 +88,24 @@ pub async fn run(
     env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
     let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), Arc::clone(&repository), hub.clone(), reports.clone(), log.clone())?;
     let (callers, person) = (Callers::default(), Person::default());
+    if settings.projects.are_any() {
+        log.warn("projects.test-settings", &[("note", &"settings for tests with a stand-in git host")]);
+    }
+    let work = settings.home.join(WORK);
+    let parts = projects::Parts {
+        repository: Arc::clone(&repository),
+        users: users.clone(),
+        secrets: secrets.clone(),
+        database: database.clone(),
+        allowance: allowance.clone(),
+        person: person.clone(),
+        reports: reports.clone(),
+        hub: hub.clone(),
+        env: env.clone(),
+        stand_ins: settings.projects.clone(),
+        log: log.clone(),
+    };
+    let projects = Projects::open(parts, &work)?;
     let starter = Arc::new(Starter {
         repository: Arc::clone(&repository),
         writable: writable(&users, settings)?,
@@ -94,12 +114,22 @@ pub async fn run(
         secrets: secrets.clone(),
         database: database.clone(),
         allowance: allowance.clone(),
+        projects: projects.clone(),
         person: person.clone(),
         env,
     });
-    let jobs = Jobs::open(Arc::clone(&starter), settings.home.join(JOBS), hub.clone(), log.clone())?;
+    let jobs = Jobs::open(Arc::clone(&starter), work.join("jobs.json"), hub.clone(), log.clone())?;
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
-    let board = Board::new(Arc::clone(&repository), secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
+    let parts = board::Parts {
+        repository: Arc::clone(&repository),
+        secrets: secrets.clone(),
+        scripts: scripts.clone(),
+        projects: projects.clone(),
+        reports: reports.clone(),
+        hub: hub.clone(),
+        log: log.clone(),
+    };
+    let board = Board::new(parts, Awaited::new(held, taken));
     let kept = Kept::new(files, users.clone(), allowance.clone(), hub.clone(), log.clone());
     let socket = Socket::new(socket::Parts {
         callers: callers.clone(),
@@ -107,14 +137,23 @@ pub async fn run(
         board: board.clone(),
         database: database.clone(),
         allowance: allowance.clone(),
+        projects: projects.clone(),
         kept: kept.clone(),
         hub: hub.clone(),
         log: log.clone(),
     });
     let uploads = Uploads { space: files, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
     let memory = Memory::of(settings.repository.clone());
-    let parts =
-        runs::Parts { agents: agents.clone(), repository: Arc::clone(&repository), board: board.clone(), uploads, callers, secrets: secrets.clone(), person: person.clone() };
+    let parts = runs::Parts {
+        agents: agents.clone(),
+        repository: Arc::clone(&repository),
+        board: board.clone(),
+        uploads,
+        callers,
+        secrets: secrets.clone(),
+        projects: projects.clone(),
+        person: person.clone(),
+    };
     let runs = Runs::open(parts, memory.clone(), &settings.home, log.clone())?;
     runs.close_notes().await;
     let checks = Checks::new(check::Parts { agents: agents.clone(), runs: runs.clone(), repository, users, hub: hub.clone(), log: log.clone() });
@@ -124,6 +163,7 @@ pub async fn run(
     board.report(&mut reporter);
     reporter.add(Kind::Agents, agents.report());
     reporter.add(Kind::Secrets, secrets.report());
+    reporter.add(Kind::Projects, projects.report());
     reporter.add(Kind::Scripts, scripts.report());
     reporter.add(Kind::Usage, allowance.report());
     reporter.add(Kind::AssistantTables, tables.report());
@@ -134,6 +174,7 @@ pub async fn run(
     board.answer(&mut kinds);
     scripts.answer(&mut kinds);
     jobs.answer(&mut kinds);
+    projects.answer(&mut kinds);
     agents.answer(&mut kinds);
     runs.answer(&mut kinds);
     notes.answer(&mut kinds);
@@ -148,6 +189,7 @@ pub async fn run(
         agents: agents.clone(),
         checks: checks.clone(),
         runs: runs.clone(),
+        projects: projects.clone(),
         reports: reports.clone(),
     };
     sleep::answer(&mut kinds, parts, log.clone());
@@ -168,6 +210,7 @@ pub async fn run(
     beside.spawn(database.keep());
     beside.spawn(allowance.keep());
     beside.spawn(tables.keep());
+    beside.spawn(projects.clone().keep());
     beside.spawn(kept.keep_order());
     beside.spawn(jobs.clone().keep());
     log.info("socket.listening", &[("path", &path.display())]);
@@ -178,6 +221,7 @@ pub async fn run(
                 Came::Connected => {
                     reports.anew(all.iter().copied());
                     agents.connected();
+                    projects.connected();
                 }
                 Came::Asked(trigger) => triggers.take(trigger),
             },
@@ -215,7 +259,7 @@ fn writable(users: &Users, settings: &Settings) -> io::Result<PathBuf> {
         return Ok(WRITABLE.into());
     }
     let folder = settings.home.join(".board");
-    for user in [User::Script, User::Job] {
+    for user in [User::Script, User::Job].into_iter().chain(Slot::all().map(User::Project)) {
         std::fs::create_dir_all(folder.join(format!("{}-out", user.name())))?;
     }
     Ok(folder)

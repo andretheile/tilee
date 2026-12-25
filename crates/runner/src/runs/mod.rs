@@ -43,6 +43,7 @@ use crate::board::Board;
 use crate::callers::{self, Callers};
 use crate::hub::Id;
 use crate::person::Person;
+use crate::projects::Projects;
 use crate::repo::Repository;
 use crate::said::say;
 use crate::secrets::Secrets;
@@ -94,6 +95,7 @@ pub struct Parts {
     pub uploads: Uploads,
     pub callers: Callers,
     pub secrets: Secrets,
+    pub projects: Projects,
     pub person: Person,
 }
 
@@ -362,7 +364,7 @@ impl Runs {
 
     /// Has the agent do what it is asked for, and leaves nothing of it running.
     async fn work(&self, asked: &Asked, agent: &Use, internet: Option<(Level, Vec<Site>)>, stop: &Stop, telling: &Telling) -> Outcome {
-        let Parts { uploads, callers, .. } = &self.0.parts;
+        let Parts { uploads, callers, projects, .. } = &self.0.parts;
         let users = &uploads.users;
         let hands = hands(asked);
         let files = match asked.files.len() {
@@ -383,6 +385,7 @@ impl Runs {
             hands,
             env: self.env(asked, internet.as_ref(), passing(mode(asked))),
             internet,
+            commands: if asked.is_builders() { Vec::new() } else { projects.commands_path() },
             kept: if asked.is_builders() { &[] } else { &KEPT },
             hidden: passing(if asked.is_builders() { "assistant" } else { "builder" }),
             own_mcp: asked.own_mcp.clone(),
@@ -390,7 +393,9 @@ impl Runs {
         };
         // Its service has just answered, so the user is there.
         let user = users.number(hands).unwrap_or_default();
-        let going = callers.begin(callers::Run { id: asked.run.clone(), kind: asked.kind, token: asked.token.clone() }, user).await;
+        // Nobody wrote what a check asks.
+        let message = asked.check.as_ref().map_or_else(|| asked.prompt.clone(), |_| String::new());
+        let going = callers.begin(callers::Run { id: asked.run.clone(), kind: asked.kind, token: asked.token.clone(), message }, user).await;
         let mut tell = |event| match event {
             Event::Starts(leader) => going.has_started(leader),
             Event::Says(text) => telling.tell(Told::Text { text }),

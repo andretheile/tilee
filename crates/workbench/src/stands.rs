@@ -45,7 +45,7 @@ impl Workbench {
             // No mark says of these that they are done, but what they are about.
             let setup_waits = open.iter().any(|step| match &step.does {
                 Does::Secret(secret) => !secrets.has(name, secret),
-                Does::Settings => !tile.manifest.project.as_ref().is_some_and(|project| set_up.contains(project.as_str())),
+                Does::Settings => !tile.manifest.project.as_ref().is_some_and(|project| set_up.contains(&**project)),
                 Does::Connect | Does::Job(_) => true,
             });
             (name.clone(), Stand { refresh, setup_waits })

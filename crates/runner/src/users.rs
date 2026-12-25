@@ -5,6 +5,7 @@
 //! user's rights are all that it has.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -15,10 +16,15 @@ use std::time::Duration;
 
 use rustix::pipe::{PipeFlags, pipe_with};
 use rustix::process::{Pid, Signal, kill_process_group};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use tilee_rules::agents::Agent;
+use tilee_rules::projects::MAX;
 use tilee_workspace::exec::{self, Answer, Control};
 use tilee_workspace::ids::Account;
 use tilee_workspace::refusal::{About as _, Refusal, Result};
+use tilee_workspace::request::Failure;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::net::unix::pipe::{Receiver, Sender};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
@@ -42,6 +48,41 @@ const OPEN: &str = "/opt/board/runner/exec/board-open";
 /// What gives a program a terminal of its own, and its size. A link is on one line there, however long it is.
 const TERMINAL: [&str; 3] = ["/opt/board/runner/exec/board-terminal", "1000", "50"];
 
+/// One of the places that a workspace has for projects. Each has two users of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct Slot(u8);
+
+impl Slot {
+    pub fn all() -> impl Iterator<Item = Self> {
+        (1..=MAX as u8).map(Self)
+    }
+
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+}
+
+impl From<Slot> for u8 {
+    fn from(slot: Slot) -> Self {
+        slot.0
+    }
+}
+
+impl TryFrom<u8> for Slot {
+    type Error = String;
+
+    fn try_from(number: u8) -> Result<Self, String> {
+        Self::all().find(|slot| slot.0 == number).ok_or_else(|| format!("there is no slot {number}"))
+    }
+}
+
+impl fmt::Display for Slot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// The users of the image that the runner has programs started as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum User {
@@ -55,7 +96,14 @@ pub enum User {
     Quiet,
     /// Whose home has the login of an agent's CLI, which only that CLI itself gets at.
     Agent(Agent),
+    /// Whose the folder of a project is, and as whom all of its programs run but its commands.
+    Project(Slot),
+    /// As whom the commands of a project run that an assistant calls. It reaches no network.
+    Command(Slot),
 }
+
+const PROJECTS: [&str; MAX] = ["project1", "project2", "project3", "project4"];
+const COMMANDS: [&str; MAX] = ["projcmd1", "projcmd2", "projcmd3", "projcmd4"];
 
 impl User {
     /// Its name, which its service has too.
@@ -67,6 +115,8 @@ impl User {
             Self::Quiet => "quiet",
             Self::Agent(Agent::Antigravity) => "agy",
             Self::Agent(agent) => agent.as_str(),
+            Self::Project(slot) => PROJECTS[slot.0 as usize - 1],
+            Self::Command(slot) => COMMANDS[slot.0 as usize - 1],
         }
     }
 }
@@ -152,6 +202,22 @@ impl Users {
             return Err(Refusal::new("EFBIG", format!("{name}: it said more than {} MB", MOST >> 20)));
         }
         Ok(Output { exit, out, errors: String::from_utf8_lossy(&errors).into_owned() })
+    }
+
+    /// Asks a helper of the image that takes one request and gives one answer (`tilee_workspace::request`). One that says
+    /// nothing `within` that time is ended.
+    pub async fn ask_helper<T: DeserializeOwned>(&self, user: User, command: Command, request: &impl Serialize, within: Duration) -> Result<T, Failure> {
+        let no_answer = |code: &str, why: String| Failure { code: code.to_owned(), message: why, log: String::new() };
+        let request = serde_json::to_vec(request).map_err(|error| no_answer("bad_request", error.to_string()))?;
+        let said = match timeout(within, self.run(user, command, request)).await {
+            Ok(said) => said?.out,
+            Err(_) => return Err(no_answer("timeout", format!("the helper did not answer within {} seconds", within.as_secs()))),
+        };
+        let unreadable = |error: serde_json::Error| no_answer("no_answer", format!("the helper gave no answer that can be read ({error})"));
+        let mut answer: Map<String, Value> = serde_json::from_slice(&said).map_err(unreadable)?;
+        // Beside this word it is all what was asked for, or all why not.
+        let is_done = answer.remove("ok") == Some(Value::Bool(true));
+        if is_done { T::deserialize(Value::Object(answer)).map_err(unreadable) } else { Err(Failure::deserialize(Value::Object(answer)).map_err(unreadable)?) }
     }
 
     /// Starts a program that wants a terminal. What it says is all in `out` then; only when it could not be started,
@@ -251,7 +317,11 @@ impl Users {
             // It is not to be trusted any more: whoever is left may have kept it from that. Only a new start of the container
             // ends them now.
             Answer::AllEnded { left, .. } => {
-                let refusal = gone(service, &format!("{left} processes of {service} are still there after it ended them"));
+                let left = format!("{left} processes of {service} are still there after it ended them");
+                if matches!(user, User::Project(_) | User::Command(_)) {
+                    return Err(Refusal::new("EBUSY", left));
+                }
+                let refusal = gone(service, &left);
                 self.lost(user, &refusal);
                 Err(refusal)
             }
@@ -303,10 +373,11 @@ impl Users {
         answered.await.inspect_err(|refusal| self.lost(user, refusal))
     }
 
-    /// Remembers a service that is gone.
+    /// Remembers a service that is gone. Those for projects are started again, and nothing else needs one.
     fn lost(&self, user: User, refusal: &Refusal) {
         if let How::Apart { gone, .. } = &*self.0
             && refusal.is(GONE)
+            && !matches!(user, User::Project(_) | User::Command(_))
         {
             gone.send_if_modified(|gone| gone.is_none() && gone.replace(format!("{}: {refusal}", user.name())).is_none());
         }
@@ -314,7 +385,7 @@ impl Users {
 }
 
 /// The code of a refusal by which a service is gone.
-const GONE: &str = "ESERVICE";
+pub const GONE: &str = "ESERVICE";
 
 fn gone(service: &str, why: &str) -> Refusal {
     Refusal::new(GONE, format!("the {service} service is gone: {why}"))

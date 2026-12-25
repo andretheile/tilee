@@ -8,6 +8,7 @@ import { waitFor } from '../../api/support/wait.ts';
 import type { World } from '../../api/support/world.ts';
 import { runAlone } from './alone.ts';
 import { runInContainer } from './container.ts';
+import type { OutThere } from './out-there.ts';
 
 export const RUNNER: 'old' | 'new' = process.env.TILEE_RUNNER === 'new' ? 'new' : 'old';
 /** Whether agents, scripts and the runner are users of their own. Without that a workspace keeps no secrets. */
@@ -38,6 +39,8 @@ export interface Setting {
   token: string;
   /** What its administrator says of it beside that, as variables of its environment. */
   more: Record<string, string>;
+  /** What stands for the hosts out there that its projects come from. Only one with users of its own keeps projects. */
+  outThere?: OutThere;
 }
 
 export class Workspace {
@@ -46,6 +49,8 @@ export class Workspace {
   readonly #start: (setting: Setting) => Promise<Running>;
   /** What its next start is told beside where its server is. */
   readonly settings: Record<string, string> = {};
+  /** What its projects find out there from its next start on. */
+  outThere?: OutThere;
   #running: Running | null = null;
 
   constructor(world: World, handle: string, start: (setting: Setting) => Promise<Running>) {
@@ -65,7 +70,7 @@ export class Workspace {
   /** The same without waiting for the server. */
   async begin(token?: string): Promise<void> {
     // Where it finds the server is another address than people have.
-    this.#running = await this.#start({ hub: `http://localhost:${this.#world.env.PORT}`, token: token ?? (await this.#world.tokenFor(this.#handle)), more: this.settings });
+    this.#running = await this.#start({ hub: `http://localhost:${this.#world.env.PORT}`, token: token ?? (await this.#world.tokenFor(this.#handle)), more: this.settings, outThere: this.outThere });
   }
 
   get log(): string[] {

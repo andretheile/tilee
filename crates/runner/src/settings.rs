@@ -2,12 +2,20 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
-use tilee_net::Url;
+use tilee_net::{Lookup, Net, NotAnAuthority, Parts, Url};
+use tilee_rules::projects::Host;
+use tilee_workspace::projects::Kind;
 
 /// Where the image has what a new workspace starts from.
 const TEMPLATE: &str = "/opt/board/workspace-template";
+/// What stands in for a host out there is found at this address of the network's own, in [`StandIns::net`].
+const OUT_THERE: Ipv4Addr = Ipv4Addr::new(93, 184, 216, 34);
+/// The hosts from which an environment is installed.
+const PYPI: [&str; 2] = ["pypi.org", "files.pythonhosted.org"];
+const NPM: [&str; 2] = ["registry.npmjs.org", "registry.yarnpkg.com"];
 /// What is for the runner alone. Nothing that it starts gets these.
 const OWN: [&str; 6] = ["BOARD_TOKEN", "BOARD_ALLOWANCE", "BOARD_HUB_PLAIN_HTTP_HOST", TOGETHER, "BOARD_PROJECTS_TEST_", "BOARD_MAIL_TEST_"];
 /// Set by the tests from outside alone: the runner starts everything as itself. No image, compose file or command that is
@@ -28,8 +36,62 @@ pub struct Settings {
     pub allowance: Option<String>,
     /// The runner's own home, which nobody else can enter.
     pub home: PathBuf,
+    pub projects: StandIns,
     /// What the programs that it starts get of its environment.
     pub passed_on: BTreeMap<String, String>,
+}
+
+/// What stands in for the hosts that projects reach, in the tests from outside. Only whoever starts the container can set it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StandIns {
+    /// Hosts, and where each is found.
+    hosts: BTreeMap<String, SocketAddr>,
+    /// The file with the certificate of whoever signed theirs.
+    pub authority: Option<String>,
+    /// The address of the index of Python's packages.
+    pub index: Option<String>,
+}
+
+impl StandIns {
+    fn read(env: &Env) -> Self {
+        let hosts = env.get("BOARD_PROJECTS_TEST_HOSTS").unwrap_or_default().split(',').filter_map(|entry| {
+            let (host, at) = entry.trim().split_once('=')?;
+            Some((host.to_owned(), at.parse().ok()?))
+        });
+        let text = |name| env.get(name).map(str::to_owned);
+        Self { hosts: hosts.collect(), authority: text("BOARD_PROJECTS_TEST_CA"), index: text("BOARD_PROJECTS_TEST_PYPI") }
+    }
+
+    pub fn are_any(&self) -> bool {
+        *self != Self::default()
+    }
+
+    /// The way out of the projects' programs.
+    pub fn net(&self) -> Result<Net, NotAnAuthority> {
+        if self.hosts.is_empty() {
+            return Net::new(Parts::default());
+        }
+        // Each host has an address there that nobody asks for, for which the stand-in answers.
+        let numbered = || self.hosts.iter().zip(1..).map(|((host, at), port)| (host.clone(), SocketAddr::from((OUT_THERE, port)), *at));
+        let found: HashMap<_, _> = numbered().map(|(host, there, _)| (host, there)).collect();
+        let lookup = Lookup::new(move |host, port| {
+            let there = found.get(&host).copied();
+            async move {
+                match there {
+                    Some(there) => Ok(vec![there]),
+                    None => Ok(tokio::net::lookup_host((host, port)).await?.collect()),
+                }
+            }
+        });
+        Net::new(Parts { lookup, stands: numbered().map(|(_, there, at)| (there, at)).collect(), ..Parts::default() })
+    }
+
+    /// The hosts from which an environment of this kind is installed.
+    pub fn index_hosts(&self, kind: Kind) -> Vec<Host> {
+        let own = self.index.as_deref().filter(|_| kind == Kind::Python).and_then(|index| Url::parse(index).ok()?.host_str().map(str::to_owned));
+        let hosts = own.map_or_else(|| if kind == Kind::Python { PYPI } else { NPM }.map(str::to_owned).to_vec(), |own| vec![own]);
+        hosts.into_iter().filter_map(|host| Host::try_from(host).ok()).collect()
+    }
 }
 
 /// Why the runner does not start, for whoever set it up.
@@ -77,6 +139,7 @@ impl Settings {
         };
         Ok(Self {
             hub: hub.trim_end_matches('/').to_owned(),
+            projects: StandIns::read(env),
             passed_on: env.passed_on(&token),
             allowance: env.get("BOARD_ALLOWANCE").map(str::to_owned),
             token,

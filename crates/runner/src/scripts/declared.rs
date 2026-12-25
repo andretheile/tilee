@@ -1,8 +1,11 @@
 //! What the tiles say of their scripts, as their files are in the folder now.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value};
-use tilee_rules::manifest::{LongScript, Refreshing, Script, uses_database, windows_over_limit};
+use tilee_rules::manifest::{self, LongScript, Refreshing, Script, uses_database, windows_over_limit};
 use tilee_rules::names::TileName;
+use tilee_rules::secrets::SecretName;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
 use tilee_rules::text::first_units;
 use tilee_workspace::find::Found;
@@ -53,21 +56,28 @@ pub async fn tiles(repository: &Repository) -> Result<Tiles> {
     Ok(Tiles { scripts: declared, unreadable, use_database })
 }
 
+/// The secrets that any script of a tile asks for.
+pub async fn secrets(repository: &Repository) -> Result<BTreeSet<SecretName>> {
+    let found = repository.find(Place::Folder, &["widgets/*/widget.json"]).await?;
+    let manifests = manifests(repository, &found).await?;
+    Ok(manifests.iter().filter_map(|(_, manifest)| manifest.as_ref()).flat_map(manifest::secrets).collect())
+}
+
 /// The script that connects a tile to a service, or why it cannot be run.
 pub async fn connecting(repository: &Repository, tile: &TileName) -> Result<Script, String> {
-    let script = Script::connecting(&manifest(repository, tile).await?, &repository.tile(tile));
+    let script = Script::connecting(&manifest_of(repository, tile).await?, &repository.tile(tile));
     let script = script.ok_or_else(|| format!("Widget \"{tile}\" has no connect script."))?;
     startable(repository, tile, "connect", script, |script| script).await
 }
 
 /// The script of a tile's job, or why it cannot be run.
 pub async fn job(repository: &Repository, tile: &TileName, name: &str) -> Result<LongScript, String> {
-    let job = LongScript::of(&manifest(repository, tile).await?, name, &repository.tile(tile));
+    let job = LongScript::of(&manifest_of(repository, tile).await?, name, &repository.tile(tile));
     let job = job.ok_or_else(|| format!("Widget \"{tile}\" has no job \"{}\".", first_units(name, 40)))?;
     startable(repository, tile, &format!("job {name}"), job, |job| &job.script).await
 }
 
-async fn manifest(repository: &Repository, tile: &TileName) -> Result<Map<String, Value>, String> {
+async fn manifest_of(repository: &Repository, tile: &TileName) -> Result<Map<String, Value>, String> {
     let file = format!("widgets/{tile}/widget.json");
     let unreadable = || format!("{file} cannot be read right now.");
     let found = repository.find(Place::Folder, &[&file]).await.map_err(|_| unreadable())?;

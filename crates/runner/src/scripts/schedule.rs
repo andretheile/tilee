@@ -43,6 +43,8 @@ pub enum Came {
     Failed(Sentence),
     /// The runner did not start it, which is no failure of the script's.
     Held(Sentence),
+    /// The same, until its person set something.
+    Waits(Sentence),
 }
 
 /// How the script of a tile is, as the hub keeps it for the board, and gives it back to a runner that starts again.
@@ -132,7 +134,8 @@ struct Last {
     at: Time,
     /// From when its next time is reckoned.
     from: Time,
-    ok: bool,
+    /// Nothing for one that did not run, as it waits for the person.
+    ok: Option<bool>,
     succeeded: Option<Time>,
     message: Sentence,
     printed: String,
@@ -221,7 +224,7 @@ impl Schedules {
                 command: None,
                 at,
                 from: at,
-                ok: status.ok == Some(true),
+                ok: status.ok,
                 succeeded: status.last_success,
                 message: Sentence { text: status.message, said: status.message_said },
                 printed: status.output,
@@ -272,12 +275,13 @@ impl Schedules {
         let failed = before.as_ref().and_then(|before| before.failing);
         let failed_again = Failing { times: failed.map_or(NonZeroU32::MIN, |failed| failed.times.saturating_add(1)), since: failed.map_or(at, |failed| failed.since) };
         let (ok, message, failing) = match ran.came {
-            Came::Well => (true, Sentence::plain(""), None),
-            Came::Failed(why) => (false, why, Some(failed_again)),
-            Came::Held(why) => (false, why, None),
+            Came::Well => (Some(true), Sentence::plain(""), None),
+            Came::Failed(why) => (Some(false), why, Some(failed_again)),
+            Came::Held(why) => (Some(false), why, None),
+            Came::Waits(why) => (None, why, None),
         };
         let (succeeded, printed) = before.map_or_else(Default::default, |before| (before.succeeded, before.printed));
-        let answer = match (&ok, ran.missing.as_slice()) {
+        let answer = match (ok == Some(true), ran.missing.as_slice()) {
             (false, _) => Answer::no(message.clone()),
             (true, []) => Answer::yes(),
             (true, [one]) => Answer::yes_with(say!("refresh.missing_one", names = &**one)),
@@ -291,7 +295,7 @@ impl Schedules {
             at,
             from,
             ok,
-            succeeded: if ok { Some(at) } else { succeeded },
+            succeeded: if ok == Some(true) { Some(at) } else { succeeded },
             message,
             // One that did not start printed nothing, and its tile goes on showing what the last one did.
             printed: ran.printed.map_or(printed, |printed| last_units(trim(&printed), PRINTED_MAX).to_owned()),
@@ -407,7 +411,7 @@ impl Schedules {
                 let Some(last) = tile.last_of(script) else { return Some(next) };
                 let Sentence { text, said } = last.message.clone();
                 Status {
-                    ok: Some(last.ok),
+                    ok: last.ok,
                     last_run: Some(last.at),
                     last_success: last.succeeded,
                     // A sentence that is cut is not what its code says.

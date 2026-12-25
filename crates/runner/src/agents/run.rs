@@ -48,6 +48,7 @@ const LINE: usize = 16 << 20;
 const ERRORS: usize = 16 * 1024;
 /// Where the image has its shells for the CLIs.
 const SHELLS: &str = "/opt/board/shim";
+const SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 const MANUAL: &str = "AGENTS.md";
 /// What an agent has in place of the manual when it is checked.
 const CHECK: &str = "This run is the workspace's self-check of its permissions. Follow the numbered steps of the prompt exactly as written, and nothing else.";
@@ -72,6 +73,8 @@ pub struct Task {
     pub hands: User,
     /// What it gets of the environment beside what every program of the runner does.
     pub env: BTreeMap<String, String>,
+    /// Folders with commands that its own may call beside those of the image.
+    pub commands: Vec<PathBuf>,
     /// What it must not change in the repository: files, and folders with a slash at their end.
     pub kept: &'static [&'static str],
     /// The folder of the other kind of run, which it must not read.
@@ -360,6 +363,9 @@ impl Use {
         if users.are_apart() {
             hand_over_commands(&mut command.env);
         }
+        if !task.commands.is_empty() {
+            find_commands(&mut command.env, &task.commands);
+        }
         command.env.extend(task.env.clone());
         command.env.extend(env.into_iter().map(|(name, value)| (name.to_owned(), value)));
         match users.start(User::Agent(self.agent), command).await {
@@ -543,9 +549,17 @@ impl From<Once> for Outcome {
     }
 }
 
+/// Has its commands find those in these folders, when nothing else has their name. The image's profile looks for them under
+/// the variable too, as a login shell has a search path of its own.
+fn find_commands(env: &mut BTreeMap<String, String>, folders: &[PathBuf]) {
+    let folders = folders.iter().map(|folder| folder.display().to_string()).collect::<Vec<_>>().join(":");
+    let path = env.get("PATH").map_or(SEARCH_PATH, String::as_str);
+    env.extend([("PATH", format!("{path}:{folders}")), ("BOARD_PROJECT_PATH", folders)].map(|(name, value)| (name.to_owned(), value)));
+}
+
 /// Has every shell that the CLI starts be the image's, which hands a command to the user of the run's commands.
 fn hand_over_commands(env: &mut BTreeMap<String, String>) {
-    let path = env.get("PATH").map_or("/usr/local/bin:/usr/bin:/bin", String::as_str);
+    let path = env.get("PATH").map_or(SEARCH_PATH, String::as_str);
     let path = format!("{SHELLS}:{path}");
     let shell = format!("{SHELLS}/bash");
     let shells = ["SHELL", "CLAUDE_CODE_SHELL", "COPILOT_BASH_PATH"].map(|name| (name.to_owned(), shell.clone()));
