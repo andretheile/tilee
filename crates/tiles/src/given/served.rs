@@ -30,7 +30,7 @@ const FRAMES: [&str; 5] = ["iframe", "frame", "object", "embed", "fencedframe"];
 /// What is sealed.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "k")]
-enum Sealed {
+pub(super) enum Sealed {
     /// A file of the chat, for as long as this session acts for its account.
     #[serde(rename = "cf")]
     OfChat {
@@ -74,11 +74,11 @@ impl Given {
     /// for an hour, and so does the document that has them.
     pub async fn addresses(&self, shown: &Address, tile: TileId) -> Answer<BTreeMap<String, String>> {
         let pictures = self.kept.pictures(tile).await?;
-        let address = |id| self.address(&Sealed::OfTile { id, shown: shown.clone() });
+        let address = |id| self.address_of(&Sealed::OfTile { id, shown: shown.clone() });
         Ok(pictures.into_iter().map(|(key, id)| (key, address(id))).collect())
     }
 
-    fn address(&self, sealed: &Sealed) -> String {
+    pub(super) fn address_of(&self, sealed: &Sealed) -> String {
         format!("{}/f/{}", self.kit.settings.tiles.as_str(), self.kit.seal_steadily(PURPOSE, sealed))
     }
 
