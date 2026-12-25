@@ -4,18 +4,34 @@
 import { useSyncExternalStore } from 'react';
 import { ask, type Answer, type Route, type Sends } from './ask.ts';
 import { whenSignedOut } from './session.ts';
-import { hear, whenMissed } from './stream.ts';
+import { hear, whenFirstUp, whenMissed } from './stream.ts';
 
 /** The routes that only read and need nothing besides their address. */
 type Read = { [R in Route]: R extends `GET ${string}` ? (Sends<R> extends [] ? R : never) : never }[Route];
 
-/** The event by which the hub says that an answer is another one now. What has none is not kept: whoever needs it asks. */
+/** When an answer that somebody asked for is asked for again, besides after every gap in the stream. */
+interface Again {
+  /** The events by which the hub says that it is another one now. */
+  on: readonly string[];
+  /** It must not be older than the stream: what the hub said between the page's first requests and that went past it. */
+  sinceStream?: true;
+  /**
+   * Every page has it, whether the person looks at it or not. After a gap it waits a random moment: many pages come
+   * back together after a restart, and what somebody looks at should not wait behind it.
+   */
+  onEveryPage?: true;
+}
+
+/** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
   'GET /api/routines': 'routines',
   'GET /api/rules': 'rules',
-} satisfies Partial<Record<Read, string>>;
+} as const satisfies Partial<Record<Read, string | Again>>;
 
 type Keeps = keyof typeof AGAIN;
+
+/** The most that an answer on every page waits after a gap. */
+const MOMENT_MS = 2000;
 
 export interface Seen<T> {
   /** The last answer; null until there is one. */
@@ -32,6 +48,8 @@ export interface Kept<T> {
    * that it is another one, and after a gap in the stream.
    */
   readonly load: () => Promise<void>;
+  /** Asks for it once more where somebody did already, as something changed that the hub's events do not say; else nothing. */
+  readonly again: () => Promise<void>;
   /** Changes the answer at hand by what the hub said to a change of the person's; nothing while there is none. */
   readonly change: (to: (value: T) => T) => void;
 }
@@ -58,11 +76,13 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     answered = turn;
     set(next);
   };
-  const again = () => {
-    if (seen.value !== null) void load();
-  };
-  hear(AGAIN[route], again);
-  whenMissed(again);
+  // One that is still on its way may be older than what happened meanwhile.
+  const again = () => (seen.value !== null || asked > answered ? load() : Promise.resolve());
+  const said: string | Again = AGAIN[route];
+  const { on, sinceStream, onEveryPage }: Again = typeof said === 'string' ? { on: [said] } : said;
+  for (const event of on) hear(event, () => void again());
+  if (sinceStream) whenFirstUp(() => void again());
+  whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
   whenSignedOut(() => {
     answered = asked;
     set(NOTHING);
@@ -74,6 +94,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
       return () => hearers.delete(hearer);
     },
     load,
+    again,
     change: (to) => {
       if (seen.value !== null) set({ ...seen, value: to(seen.value) });
     },
