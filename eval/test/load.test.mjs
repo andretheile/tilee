@@ -11,6 +11,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { folderBytes } from '../load/folder.mjs';
 import { SERVERS, missing } from '../load/hub-process.mjs';
 import { answerIn } from '../load/most.mjs';
 import { timesBetween } from '../load/stats.mjs';
@@ -148,6 +149,21 @@ describe('the load benchmark', () => {
     assert.match(table, /^\| Memory with nobody there \| 211 MB \| 19 MB \|$/m);
     assert.equal(table.includes('Processor'), false, 'what only one of them has is left out');
     assert.equal(renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6, { accounts: 5000 })]), '', 'with other accounts there is nothing to compare');
+    assert.equal(renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6, { stages: ['start'] })]), '', 'nor after other stages, as each adds to the one before');
+  });
+
+  it('counts a folder with all that is in it, and a file with two names once', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tilee-folder-test-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'a', 'b'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'one'), 'x'.repeat(100));
+      fs.writeFileSync(path.join(dir, 'a', 'b', 'two'), 'x'.repeat(20));
+      fs.linkSync(path.join(dir, 'one'), path.join(dir, 'a', 'one-again'));
+      assert.equal(await folderBytes(dir), 120);
+      assert.equal(await folderBytes(path.join(dir, 'nothing')), 0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('knows where an answer ends', () => {

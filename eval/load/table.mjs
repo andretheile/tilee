@@ -85,6 +85,8 @@ const COMPARED = [
   ['Memory with the runners and the pages connected', (r) => unit(stageOf(r, 'connected')?.memory?.rssEnd / 1e6, 'MB')],
   ['Memory, the most over the whole run', (r) => unit(Math.max(...r.stages.map((s) => s.memory?.rssMax ?? NaN)) / 1e6, 'MB')],
   ['Processor in the active stage', (r) => unit(stageOf(r, 'active')?.cpu * 100, '% of a core')],
+  ['The most requests a second that it held, as people mix them', (r) => unit(rateOf(held(r)), 'a second')],
+  ['… and within how long it answered 99 of 100 questions that need nothing', (r) => unit(held(r)?.wait?.p99, 'ms')],
   ...['page.board', 'page.tile-doc', 'page.data-get', 'page.data-put', 'page.query', 'page.shared-data', 'page.search', 'page.chat-send'].map((kind) => [
     `\`${kind}\` as people use it: half within, 99 of 100 within`,
     (r) => {
@@ -99,12 +101,14 @@ const COMPARED = [
 ];
 
 const stageOf = (result, name) => result.stages.find((s) => s.name === name);
+/** The last step of the ramp before the one that gave way. */
+const held = (result) => result.stages.findLast((s) => s.name.startsWith('ramp ') && s.name !== `ramp ×${result.ramp?.gaveWay?.factor}`);
 const rateOf = (stage) => (stage ? (stage.totals.count - stage.totals.failed) / stage.seconds : null);
 const unit = (n, of) => (Number.isFinite(n) ? `${n < 10 ? Math.round(n * 100) / 100 : Math.round(n).toLocaleString('en')} ${of}` : null);
 
 /** The old server's run and the new one's side by side, for every two that were made alike on the same machine. */
 export function renderComparisons(results) {
-  const alike = (r) => JSON.stringify([r.machine, { ...r.options, stages: undefined }]);
+  const alike = (r) => JSON.stringify([r.machine, r.options]);
   const parts = [];
   for (const now of results.filter((r) => r.server === 'new')) {
     const before = results.findLast((r) => r.server === 'old' && alike(r) === alike(now));
@@ -136,7 +140,7 @@ export function loadDocument(results, files) {
     renderLoadTable(results),
   ];
   const compared = renderComparisons(results);
-  if (compared) parts.push('## The old and the new server', '', 'The hub in TypeScript and the one in Rust that takes its place, each with the same accounts and the same work on the same machine.', '', compared);
+  if (compared) parts.push('## The old and the new server', '', 'The hub in TypeScript and the one in Rust that takes its place, each with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.', '', compared);
   for (const r of results) {
     const active = r.stages.find((s) => s.name === 'active');
     if (!active) continue;

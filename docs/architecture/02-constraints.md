@@ -12,7 +12,7 @@ What was given, and what every solution has to live with. What we chose ourselve
 | **A server is a 64-bit Linux machine with Docker**, x86-64 or arm64, with Docker Engine 26 and Compose 2.26 or later | No Kubernetes, no cloud service that has to be there. A Raspberry Pi counts as a server |
 | **Two host names**, one for the page and one for the tiles | A tile's origin is never the page's |
 | **A workspace may stand behind somebody's home router** | It calls the hub, and nothing ever calls it |
-| **Memory is what a server runs out of first**: about 1.5 GB is planned for each workspace that is awake, and an idle hub took about 180 MB ([measured](../../docker/README.md#how-much-a-server-needs)) | Workspaces sleep when nothing needs them, and can stand on other machines |
+| **Memory is what a server runs out of first**: about 1.5 GB is planned for each workspace that is awake, and an idle hub takes about 45 MB ([measured](../../docker/README.md#how-much-a-server-needs)) | Workspaces sleep when nothing needs them, and can stand on other machines |
 
 ## Organizational
 

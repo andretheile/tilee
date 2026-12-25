@@ -30,18 +30,18 @@ The [five goals](01-introduction-and-goals.md#quality-goals) of chapter 1 as sce
 
 | | What happens | What must be true | Measured last | Checked by |
 |---|---|---|---|---|
-| N1 | The hub is killed in the middle of work, three times | Everything that was answered is there, every run ends, everybody comes back by themselves | Down for 0.4 s, everybody back after 2.2 s | `eval/stress.mjs`, `hub-kill` |
-| N2 | An operator updates the hub | The same | Down for 0.8 s at most, everybody back after 2.9 s | `hub-stop` |
+| N1 | The hub is killed in the middle of work, three times | Everything that was answered is there, every run ends, everybody comes back by themselves | Down for 0.07 s (the old hub: 2.6 s), everybody back 4.5 s later | `eval/stress.mjs`, `hub-kill` |
+| N2 | An operator updates the hub | The same | Down for 0.23 s at most (the old hub: 2.5 s), everybody back 4.9 s later | `hub-stop` |
 | N3 | The power fails | The server comes up by itself with everything on it | | A journey |
 | N4 | Two people change one tile at once | Both changes are in it, or one of them hears that it changed | | Browser tests |
-| N5 | A workspace loses its connection during a run | The run goes on and its answer arrives, or it ends as failed within five minutes and a bit | 50 of 50 went on, last after 6 s; after a restart 50 of 50 ended, last after 309 s | `runner-loss` |
+| N5 | A workspace loses its connection during a run | The run goes on and its answer arrives, or it ends as failed within five minutes and a bit | 50 of 50 went on, last after 6 s; after a restart 50 of 50 ended, last after 303 s | `runner-loss` |
 
 ## Easy to run small
 
 | | What happens | What must be true | Measured last |
 |---|---|---|---|
 | E1 | Somebody with a Linux computer and two host names sets up a server | Three settings in one file, three commands | The journeys set up their servers as the guide says |
-| E2 | A hub has nothing to do | It takes little | About 180 MB of memory; a workspace about 180 MB idle and 660 MB after runs |
+| E2 | A hub has nothing to do | It takes little | 42 MB of memory with 1,000 accounts (the old hub: 213 MB); a workspace about 180 MB idle and 660 MB after runs |
 | E3 | An operator wants no mail, no search by meaning, no AI | Every one of them can be left out, and the board works | Browser tests run without them |
 | E4 | A server is lost | A backup of one folder brings everything back but the agents' sign-ins and secrets | A journey loses a server and gets it back |
 
@@ -49,17 +49,17 @@ The [five goals](01-introduction-and-goals.md#quality-goals) of chapter 1 as sce
 
 | | What happens | What must be true | Measured last |
 |---|---|---|---|
-| M1 | 1,000 or 5,000 accounts, 100 pages and 100 workspaces active at once, more and more requests | The slowest of 100 waits less than 100 ms for the hub's attention, and less than 1 % of requests fail | Held up to about 960 requests a second (13 ms); not at 1,700 |
-| M2 | A server has 5,000 accounts and not 10 | It starts about as fast | 0.41 s and 0.36 s |
+| M1 | 1,000 or 5,000 accounts, 100 pages and 100 workspaces active at once, more and more requests | The slowest of 100 waits less than 100 ms for the hub's attention, and less than 1 % of requests fail | Held at 3,740 requests a second (4 ms), the most that the benchmark could send beside it. The old hub held 1,920 (17 ms), and at 2,400 people waited up to a minute |
+| M2 | A server has 5,000 accounts and not 10 | It starts about as fast | 0.03 s and 0.03 s (the old hub: 7.7 s and 0.6 s) |
 | M3 | 5,000 workspaces sleep | Looking after them takes no time anybody notices | 0.04 s a round, 36 s before it was mended |
 | M4 | A tile shared with everybody changes, and 2,000 people are online | Saving it stays quick | 3.5 ms, 96 ms before |
-| M5 | A change is to be heard by 1,500 open boards | All hear it before a person would notice | 58 ms |
+| M5 | A change is to be heard by 5,000 open boards | All hear it before a person would notice | 82 ms (the old hub: 101 ms) |
 | M6 | A person opens a board, and 1,000 tiles are shared with everybody | It is quick | 2 ms, 50 ms before |
-| M7 | One account or one workspace floods the hub | The others notice nothing | The slowest of 100 waited 1.6 ms instead of 1.4 |
-| M8 | 100 connections stop reading | They are cut, and memory stays | 100 of 100 cut, 25 MB more at most |
-| M9 | 1,000 people sign in at the same moment | All are in within three minutes | **Not held:** 273 got in, and 727 were told after half a minute that they had tried too often. [A debt](11-risks.md#debts) |
+| M7 | One account or one workspace floods the hub | The others notice nothing | The slowest of 100 waited 3 ms instead of 1.1 |
+| M8 | 100 connections stop reading | They are cut, and memory stays | 100 of 100 cut, 30 MB more at most |
+| M9 | 1,000 people sign in at the same moment | All are in within three minutes | All 1,000 were in after 127 s. The old hub let 424 in and told the others that they had tried too often |
 
-M1, M2 and M7 to M9: 19 December 2026, [load](../../eval/LOAD.md) and [stress](../../eval/STRESS.md). M3, M4 and M6: [pull request 119](https://github.com/andretheile/tilee/pull/119). M5: [pull request 124](https://github.com/andretheile/tilee/pull/124).
+M1, M2, M5 and M7 to M9, and N1, N2, N5 and E2 above: 25 December 2026, the hub in Rust and the old one after each other on one machine with 4 processors, [load](../../eval/LOAD.md) and [stress](../../eval/STRESS.md). M3, M4 and M6 are the old hub's: [pull request 119](https://github.com/andretheile/tilee/pull/119).
 
 ## Easy to change
 

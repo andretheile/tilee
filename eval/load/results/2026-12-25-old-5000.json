@@ -1,0 +1,1667 @@
+{
+  "format": 2,
+  "label": "old-5000",
+  "date": "2026-12-25",
+  "startedAt": "2026-12-25T05:05:06.893Z",
+  "endedAt": "2026-12-25T05:20:59.784Z",
+  "server": "old",
+  "commit": {
+    "sha": "e744c3d4ce8932f06d4e07648ea43dda2fe78790",
+    "hubChanged": false
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memoryBytes": 16868499456,
+    "os": "Linux 6.18.44-fc-v5705 x64",
+    "node": "v22.24.0"
+  },
+  "options": {
+    "accounts": 5000,
+    "runners": 100,
+    "pages": 100,
+    "seconds": 60,
+    "tiles": 4,
+    "rate": 0.1,
+    "runMs": 12000,
+    "rampCeiling": 512,
+    "stages": [
+      "start",
+      "first",
+      "idle",
+      "connected",
+      "active",
+      "ramp"
+    ]
+  },
+  "seeding": {
+    "accounts": 5000,
+    "peopleMs": 53010,
+    "boardsMs": 93327,
+    "dataFolderBytes": 745455515,
+    "hubSqliteBytes": 13852672
+  },
+  "start": {
+    "small": {
+      "accounts": 10,
+      "ms": [
+        681,
+        571,
+        549
+      ]
+    },
+    "accounts": {
+      "accounts": 5000,
+      "ms": [
+        8206,
+        7623,
+        7662
+      ]
+    }
+  },
+  "stages": [
+    {
+      "name": "first",
+      "seconds": 75,
+      "wait": {
+        "median": 1.3,
+        "p95": 1.6,
+        "p99": 2.1,
+        "max": 5.4,
+        "samples": 1475
+      },
+      "memory": {
+        "rssStart": 239919104,
+        "rssEnd": 216854528,
+        "rssMax": 239919104
+      },
+      "cpu": 0.064,
+      "peaks": {
+        "pages": 0,
+        "runners": 0,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {},
+      "totals": {
+        "count": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 13885440,
+        "dataFolder": 745488291
+      },
+      "benchmarkLoop": {
+        "p99": 0.6,
+        "max": 6.2
+      }
+    },
+    {
+      "name": "idle",
+      "seconds": 60,
+      "wait": {
+        "median": 1.2,
+        "p95": 1.5,
+        "p99": 1.7,
+        "max": 6,
+        "samples": 1196
+      },
+      "memory": {
+        "rssStart": 216985600,
+        "rssEnd": 217116672,
+        "rssMax": 217116672
+      },
+      "cpu": 0.019,
+      "peaks": {
+        "pages": 0,
+        "runners": 0,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {},
+      "totals": {
+        "count": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 13885440,
+        "dataFolder": 745488291
+      },
+      "benchmarkLoop": {
+        "p99": 0.3,
+        "max": 2
+      }
+    },
+    {
+      "name": "connected",
+      "seconds": 75.7,
+      "wait": {
+        "median": 0.9,
+        "p95": 1.5,
+        "p99": 6.1,
+        "max": 56,
+        "samples": 1516
+      },
+      "memory": {
+        "rssStart": 265785344,
+        "rssEnd": 388653056,
+        "rssMax": 446021632
+      },
+      "cpu": 0.207,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "page.board": {
+          "count": 100,
+          "failed": 0,
+          "median": 9.2,
+          "p95": 17.3,
+          "p99": 20.2,
+          "max": 27.8,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 400,
+          "failed": 0,
+          "median": 2.7,
+          "p95": 7.3,
+          "p99": 8.8,
+          "max": 11.5,
+          "failures": {}
+        },
+        "page.events-open": {
+          "count": 100,
+          "failed": 0,
+          "median": 1.2,
+          "p95": 4.1,
+          "p99": 5.6,
+          "max": 6.6,
+          "failures": {}
+        },
+        "page.load-other": {
+          "count": 900,
+          "failed": 0,
+          "median": 2.9,
+          "p95": 8.9,
+          "p99": 16.4,
+          "max": 22.2,
+          "failures": {}
+        },
+        "page.notices": {
+          "count": 100,
+          "failed": 0,
+          "median": 4.7,
+          "p95": 12.7,
+          "p99": 14.9,
+          "max": 16.2,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 50,
+          "failed": 0,
+          "median": 5.9,
+          "p95": 13,
+          "p99": 14.4,
+          "max": 14.4,
+          "failures": {}
+        },
+        "page.sign-in": {
+          "count": 254,
+          "failed": 154,
+          "median": 81.1,
+          "p95": 86.7,
+          "p99": 91.7,
+          "max": 103,
+          "failures": {
+            "429 busy": 154
+          }
+        },
+        "page.tile-doc": {
+          "count": 450,
+          "failed": 0,
+          "median": 5.9,
+          "p95": 12.5,
+          "p99": 26.7,
+          "max": 33.1,
+          "failures": {}
+        },
+        "runner.history": {
+          "count": 100,
+          "failed": 0,
+          "median": 80.3,
+          "p95": 153.6,
+          "p99": 163.4,
+          "max": 164.7,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 50,
+          "failed": 0,
+          "median": 1.5,
+          "p95": 4.3,
+          "p99": 5.1,
+          "max": 5.1,
+          "failures": {}
+        },
+        "runner.report": {
+          "count": 1100,
+          "failed": 0,
+          "median": 7.2,
+          "p95": 17,
+          "p99": 22.9,
+          "max": 32.6,
+          "failures": {}
+        },
+        "runner.snapshot": {
+          "count": 200,
+          "failed": 0,
+          "median": 108.6,
+          "p95": 179.2,
+          "p99": 211.6,
+          "max": 223.7,
+          "failures": {}
+        },
+        "runner.stream-open": {
+          "count": 100,
+          "failed": 0,
+          "median": 12.2,
+          "p95": 93.7,
+          "p99": 99.8,
+          "max": 102.5,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 100,
+          "failed": 0,
+          "median": 6,
+          "p95": 13.8,
+          "p99": 18.1,
+          "max": 18.6,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 4004,
+        "failed": 154,
+        "refused": 154
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 760137936
+      },
+      "benchmarkLoop": {
+        "p99": 1,
+        "max": 210.5
+      },
+      "connectMs": 15680,
+      "runnersConnected": 100,
+      "pagesLoaded": 100
+    },
+    {
+      "name": "active",
+      "seconds": 66.2,
+      "wait": {
+        "median": 0.9,
+        "p95": 1.2,
+        "p99": 1.5,
+        "max": 12,
+        "samples": 1337
+      },
+      "memory": {
+        "rssStart": 388653056,
+        "rssEnd": 352702464,
+        "rssMax": 393113600
+      },
+      "cpu": 0.052,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 9,
+          "failed": 0,
+          "median": 12038.3,
+          "p95": 12046.1,
+          "p99": 12046.1,
+          "max": 12046.1,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 9,
+          "failed": 0,
+          "median": 7.6,
+          "p95": 12.2,
+          "p99": 12.2,
+          "max": 12.2,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 400,
+          "failed": 0,
+          "median": 1.8,
+          "p95": 2.5,
+          "p99": 3,
+          "max": 5.1,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 144,
+          "failed": 0,
+          "median": 3.5,
+          "p95": 4.9,
+          "p99": 6.2,
+          "max": 8.3,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 31,
+          "failed": 0,
+          "median": 4.7,
+          "p95": 11.1,
+          "p99": 17.5,
+          "max": 17.5,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 64,
+          "failed": 0,
+          "median": 3.5,
+          "p95": 5.2,
+          "p99": 8.9,
+          "max": 8.9,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 204,
+          "failed": 0,
+          "median": 2.5,
+          "p95": 4.4,
+          "p99": 5.9,
+          "max": 8.4,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 102,
+          "failed": 0,
+          "median": 2.1,
+          "p95": 2.8,
+          "p99": 3.3,
+          "max": 4,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 102,
+          "failed": 0,
+          "median": 3.3,
+          "p95": 5.6,
+          "p99": 6.7,
+          "max": 8.8,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 27,
+          "failed": 0,
+          "median": 1.6,
+          "p95": 2.9,
+          "p99": 5,
+          "max": 5,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 63,
+          "failed": 0,
+          "median": 2.1,
+          "p95": 4.1,
+          "p99": 6.5,
+          "max": 6.5,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 9,
+          "failed": 0,
+          "median": 1.3,
+          "p95": 2.4,
+          "p99": 2.4,
+          "max": 2.4,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 1164,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 766723069
+      },
+      "benchmarkLoop": {
+        "p99": 0.9,
+        "max": 4.9
+      },
+      "rate": 0.1,
+      "actions": 606,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×2",
+      "seconds": 60,
+      "wait": {
+        "median": 0.7,
+        "p95": 1,
+        "p99": 1.8,
+        "max": 6.3,
+        "samples": 1197
+      },
+      "memory": {
+        "rssStart": 352702464,
+        "rssEnd": 360800256,
+        "rssMax": 360939520
+      },
+      "cpu": 0.063,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 7,
+          "failed": 0,
+          "median": 12029.9,
+          "p95": 12041.8,
+          "p99": 12041.8,
+          "max": 12041.8,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 9,
+          "failed": 0,
+          "median": 5.6,
+          "p95": 7.3,
+          "p99": 7.3,
+          "max": 7.3,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 790,
+          "failed": 0,
+          "median": 1.6,
+          "p95": 2,
+          "p99": 2.7,
+          "max": 5.4,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 308,
+          "failed": 0,
+          "median": 2.6,
+          "p95": 3.7,
+          "p99": 4.5,
+          "max": 9.8,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 34,
+          "failed": 0,
+          "median": 4.2,
+          "p95": 6.1,
+          "p99": 6.1,
+          "max": 6.1,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 56,
+          "failed": 0,
+          "median": 2.9,
+          "p95": 3.7,
+          "p99": 4.1,
+          "max": 4.1,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 392,
+          "failed": 0,
+          "median": 2.2,
+          "p95": 3.3,
+          "p99": 4.5,
+          "max": 13.4,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 196,
+          "failed": 0,
+          "median": 1.6,
+          "p95": 2.1,
+          "p99": 2.7,
+          "max": 2.7,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 196,
+          "failed": 0,
+          "median": 2.9,
+          "p95": 4.8,
+          "p99": 5.9,
+          "max": 16.8,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 30,
+          "failed": 0,
+          "median": 1.4,
+          "p95": 2.1,
+          "p99": 2.4,
+          "max": 2.4,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 56,
+          "failed": 0,
+          "median": 1.8,
+          "p95": 3,
+          "p99": 4.4,
+          "max": 4.4,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 9,
+          "failed": 0,
+          "median": 1.1,
+          "p95": 1.4,
+          "p99": 1.4,
+          "max": 1.4,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 2083,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 777497067
+      },
+      "benchmarkLoop": {
+        "p99": 0.9,
+        "max": 2.6
+      },
+      "factor": 2,
+      "actions": 1085,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×4",
+      "seconds": 60,
+      "wait": {
+        "median": 0.7,
+        "p95": 0.9,
+        "p99": 1.1,
+        "max": 3.4,
+        "samples": 1198
+      },
+      "memory": {
+        "rssStart": 360718336,
+        "rssEnd": 368037888,
+        "rssMax": 368381952
+      },
+      "cpu": 0.087,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12033.3,
+          "p95": 12056,
+          "p99": 12056,
+          "max": 12056,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 6.4,
+          "p95": 13.7,
+          "p99": 13.7,
+          "max": 13.7,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 1599,
+          "failed": 0,
+          "median": 1.7,
+          "p95": 2.8,
+          "p99": 3.8,
+          "max": 6,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 602,
+          "failed": 0,
+          "median": 2.7,
+          "p95": 3.7,
+          "p99": 5.2,
+          "max": 28.4,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 30,
+          "failed": 0,
+          "median": 5.1,
+          "p95": 8.7,
+          "p99": 9.6,
+          "max": 9.6,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 59,
+          "failed": 0,
+          "median": 2.9,
+          "p95": 3.8,
+          "p99": 4.1,
+          "max": 4.1,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 694,
+          "failed": 0,
+          "median": 1.9,
+          "p95": 3.1,
+          "p99": 4.3,
+          "max": 24.1,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 347,
+          "failed": 0,
+          "median": 1.7,
+          "p95": 2.3,
+          "p99": 2.6,
+          "max": 6,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 347,
+          "failed": 0,
+          "median": 2.9,
+          "p95": 5,
+          "p99": 13.3,
+          "max": 20.2,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 27,
+          "failed": 0,
+          "median": 1.5,
+          "p95": 3.3,
+          "p99": 4.5,
+          "max": 4.5,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 1.7,
+          "p95": 3.8,
+          "p99": 11.3,
+          "max": 11.3,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 1.1,
+          "p95": 4.5,
+          "p99": 4.5,
+          "max": 4.5,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 3805,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 784409160
+      },
+      "benchmarkLoop": {
+        "p99": 1,
+        "max": 3.1
+      },
+      "factor": 4,
+      "actions": 2045,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×8",
+      "seconds": 60,
+      "wait": {
+        "median": 0.6,
+        "p95": 0.9,
+        "p99": 1.1,
+        "max": 2.7,
+        "samples": 1197
+      },
+      "memory": {
+        "rssStart": 369172480,
+        "rssEnd": 384311296,
+        "rssMax": 386932736
+      },
+      "cpu": 0.124,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12030.3,
+          "p95": 12046.3,
+          "p99": 12046.3,
+          "max": 12046.3,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 7.8,
+          "p95": 17.7,
+          "p99": 17.7,
+          "max": 17.7,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 3135,
+          "failed": 0,
+          "median": 1.9,
+          "p95": 3.3,
+          "p99": 4.5,
+          "max": 11.9,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 1229,
+          "failed": 0,
+          "median": 2.6,
+          "p95": 4.2,
+          "p99": 6.9,
+          "max": 11.8,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 25,
+          "failed": 0,
+          "median": 5.2,
+          "p95": 8.3,
+          "p99": 10.7,
+          "max": 10.7,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 59,
+          "failed": 0,
+          "median": 3,
+          "p95": 4.1,
+          "p99": 4.3,
+          "max": 4.3,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 1460,
+          "failed": 0,
+          "median": 1.8,
+          "p95": 3,
+          "p99": 5.8,
+          "max": 13.7,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 731,
+          "failed": 0,
+          "median": 1.6,
+          "p95": 2.2,
+          "p99": 3.2,
+          "max": 7.3,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 730,
+          "failed": 0,
+          "median": 2.8,
+          "p95": 5.4,
+          "p99": 13.3,
+          "max": 19.3,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 23,
+          "failed": 0,
+          "median": 1.6,
+          "p95": 4.1,
+          "p99": 6.3,
+          "max": 6.3,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 1.7,
+          "p95": 3.8,
+          "p99": 5.9,
+          "max": 5.9,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 1,
+          "p95": 1.5,
+          "p99": 1.5,
+          "max": 1.5,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 7492,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 782934864
+      },
+      "benchmarkLoop": {
+        "p99": 1,
+        "max": 4
+      },
+      "factor": 8,
+      "actions": 3963,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×16",
+      "seconds": 60,
+      "wait": {
+        "median": 0.7,
+        "p95": 1.4,
+        "p99": 2.9,
+        "max": 7.3,
+        "samples": 1197
+      },
+      "memory": {
+        "rssStart": 386052096,
+        "rssEnd": 393228288,
+        "rssMax": 393228288
+      },
+      "cpu": 0.198,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12038.7,
+          "p95": 12050.8,
+          "p99": 12050.8,
+          "max": 12050.8,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 9.4,
+          "p95": 11.2,
+          "p99": 11.2,
+          "max": 11.2,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 6271,
+          "failed": 0,
+          "median": 2.6,
+          "p95": 4.6,
+          "p99": 6.9,
+          "max": 15.6,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 2519,
+          "failed": 0,
+          "median": 3.1,
+          "p95": 5.9,
+          "p99": 8.6,
+          "max": 15.1,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 32,
+          "failed": 0,
+          "median": 6.3,
+          "p95": 10.6,
+          "p99": 15.1,
+          "max": 15.1,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 61,
+          "failed": 0,
+          "median": 3.3,
+          "p95": 4.4,
+          "p99": 6,
+          "max": 6,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 2834,
+          "failed": 0,
+          "median": 1.9,
+          "p95": 3.7,
+          "p99": 6.5,
+          "max": 14.4,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 1417,
+          "failed": 0,
+          "median": 1.8,
+          "p95": 2.9,
+          "p99": 4.6,
+          "max": 13.9,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 1417,
+          "failed": 0,
+          "median": 3.4,
+          "p95": 7,
+          "p99": 15.1,
+          "max": 23.9,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 29,
+          "failed": 0,
+          "median": 2.2,
+          "p95": 3.7,
+          "p99": 5.1,
+          "max": 5.1,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 1.9,
+          "p95": 4.4,
+          "p99": 5.6,
+          "max": 5.6,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 1,
+          "p95": 1.5,
+          "p99": 1.5,
+          "max": 1.5,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 14680,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 784642283
+      },
+      "benchmarkLoop": {
+        "p99": 1,
+        "max": 5
+      },
+      "factor": 16,
+      "actions": 7791,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×32",
+      "seconds": 60,
+      "wait": {
+        "median": 0.7,
+        "p95": 2,
+        "p99": 4.4,
+        "max": 12.3,
+        "samples": 1197
+      },
+      "memory": {
+        "rssStart": 390823936,
+        "rssEnd": 395956224,
+        "rssMax": 397983744
+      },
+      "cpu": 0.344,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12049,
+          "p95": 12060.8,
+          "p99": 12060.8,
+          "max": 12060.8,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 14.1,
+          "p95": 19.3,
+          "p99": 19.3,
+          "max": 19.3,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 12512,
+          "failed": 0,
+          "median": 4.2,
+          "p95": 7.2,
+          "p99": 9.8,
+          "max": 22.2,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 4883,
+          "failed": 0,
+          "median": 4.7,
+          "p95": 8.5,
+          "p99": 10.5,
+          "max": 18,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 32,
+          "failed": 0,
+          "median": 9.9,
+          "p95": 16.8,
+          "p99": 18.7,
+          "max": 18.7,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 61,
+          "failed": 0,
+          "median": 4.6,
+          "p95": 7.2,
+          "p99": 10,
+          "max": 10,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 5698,
+          "failed": 0,
+          "median": 2.4,
+          "p95": 5.5,
+          "p99": 8,
+          "max": 14,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 2849,
+          "failed": 0,
+          "median": 2.5,
+          "p95": 4.4,
+          "p99": 7,
+          "max": 15.1,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 2849,
+          "failed": 0,
+          "median": 5.2,
+          "p95": 10,
+          "p99": 14.1,
+          "max": 29.2,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 30,
+          "failed": 0,
+          "median": 3.6,
+          "p95": 7.7,
+          "p99": 8.6,
+          "max": 8.6,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 2.8,
+          "p95": 6.6,
+          "p99": 8.6,
+          "max": 8.6,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 1.8,
+          "p95": 3.2,
+          "p99": 3.2,
+          "max": 3.2,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 29014,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 783423923
+      },
+      "benchmarkLoop": {
+        "p99": 1.4,
+        "max": 6.6
+      },
+      "factor": 32,
+      "actions": 15464,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×64",
+      "seconds": 60,
+      "wait": {
+        "median": 0.6,
+        "p95": 2.1,
+        "p99": 4.1,
+        "max": 11.7,
+        "samples": 1196
+      },
+      "memory": {
+        "rssStart": 397709312,
+        "rssEnd": 404439040,
+        "rssMax": 405561344
+      },
+      "cpu": 0.568,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12065.2,
+          "p95": 12075,
+          "p99": 12075,
+          "max": 12075,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 19.9,
+          "p95": 29.2,
+          "p99": 29.2,
+          "max": 29.2,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 24934,
+          "failed": 0,
+          "median": 6.2,
+          "p95": 10.1,
+          "p99": 12.2,
+          "max": 22.6,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 9478,
+          "failed": 0,
+          "median": 8,
+          "p95": 12.6,
+          "p99": 16,
+          "max": 23.6,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 28,
+          "failed": 0,
+          "median": 14.4,
+          "p95": 20.4,
+          "p99": 23.1,
+          "max": 23.1,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 60,
+          "failed": 0,
+          "median": 5.9,
+          "p95": 9.2,
+          "p99": 11.1,
+          "max": 11.1,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 11482,
+          "failed": 0,
+          "median": 3.7,
+          "p95": 8.8,
+          "p99": 12,
+          "max": 29.6,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 5741,
+          "failed": 0,
+          "median": 3.2,
+          "p95": 6.5,
+          "p99": 8.3,
+          "max": 15.6,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 5741,
+          "failed": 0,
+          "median": 8,
+          "p95": 13.9,
+          "p99": 17.4,
+          "max": 33.5,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 25,
+          "failed": 0,
+          "median": 5.6,
+          "p95": 8.3,
+          "p99": 11.3,
+          "max": 11.3,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 3.3,
+          "p95": 8.6,
+          "p99": 12,
+          "max": 12,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 2.2,
+          "p95": 3.9,
+          "p99": 3.9,
+          "max": 3.9,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 57589,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 785033812
+      },
+      "benchmarkLoop": {
+        "p99": 2.5,
+        "max": 12.9
+      },
+      "factor": 64,
+      "actions": 30773,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×128",
+      "seconds": 60,
+      "wait": {
+        "median": 2.7,
+        "p95": 13.3,
+        "p99": 17.2,
+        "max": 20.8,
+        "samples": 1196
+      },
+      "memory": {
+        "rssStart": 402694144,
+        "rssEnd": 417943552,
+        "rssMax": 418816000
+      },
+      "cpu": 1.014,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 0
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12080.6,
+          "p95": 12113.8,
+          "p99": 12113.8,
+          "max": 12113.8,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 34.7,
+          "p95": 40.7,
+          "p99": 40.7,
+          "max": 40.7,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 49773,
+          "failed": 0,
+          "median": 10.6,
+          "p95": 18.9,
+          "p99": 24.4,
+          "max": 97.2,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 19231,
+          "failed": 0,
+          "median": 13.8,
+          "p95": 22.2,
+          "p99": 26.8,
+          "max": 40.2,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 35,
+          "failed": 0,
+          "median": 28.9,
+          "p95": 39.5,
+          "p99": 57.5,
+          "max": 57.5,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 65,
+          "failed": 0,
+          "median": 11.3,
+          "p95": 17.6,
+          "p99": 22.1,
+          "max": 22.1,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 22962,
+          "failed": 0,
+          "median": 6.2,
+          "p95": 15.7,
+          "p99": 20.5,
+          "max": 95.7,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 11482,
+          "failed": 0,
+          "median": 5.4,
+          "p95": 12.2,
+          "p99": 17.3,
+          "max": 84.9,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 11484,
+          "failed": 0,
+          "median": 14.6,
+          "p95": 22.4,
+          "p99": 28.5,
+          "max": 81.3,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 33,
+          "failed": 0,
+          "median": 9.3,
+          "p95": 18.8,
+          "p99": 19.1,
+          "max": 19.1,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 4.6,
+          "p95": 14.3,
+          "p99": 18.6,
+          "max": 18.6,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 2.5,
+          "p95": 9.2,
+          "p99": 9.2,
+          "max": 9.2,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 115165,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 784789635
+      },
+      "benchmarkLoop": {
+        "p99": 5.1,
+        "max": 15.2
+      },
+      "factor": 128,
+      "actions": 61365,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×256",
+      "seconds": 60,
+      "wait": {
+        "median": 3479.2,
+        "p95": 48354.7,
+        "p99": 49275.2,
+        "max": 54357,
+        "samples": 137
+      },
+      "memory": {
+        "rssStart": 431493120,
+        "rssEnd": 853323776,
+        "rssMax": 856117248
+      },
+      "cpu": 2.67,
+      "peaks": {
+        "pages": 100,
+        "runners": 100,
+        "triggers": 1
+      },
+      "storageWait": null,
+      "requests": {
+        "chat.run": {
+          "count": 5,
+          "failed": 0,
+          "median": 20953.3,
+          "p95": 54439,
+          "p99": 54439,
+          "max": 54439,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 4,
+          "failed": 0,
+          "median": 724.6,
+          "p95": 950.1,
+          "p99": 950.1,
+          "max": 950.1,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 62983,
+          "failed": 0,
+          "median": 490.4,
+          "p95": 887.4,
+          "p99": 1168.9,
+          "max": 50958,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 23904,
+          "failed": 0,
+          "median": 467.6,
+          "p95": 819.5,
+          "p99": 1073.3,
+          "max": 47508.2,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 16,
+          "failed": 0,
+          "median": 1921.7,
+          "p95": 10968.9,
+          "p99": 10968.9,
+          "max": 10968.9,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 33,
+          "failed": 0,
+          "median": 342.7,
+          "p95": 871.6,
+          "p99": 875.8,
+          "max": 875.8,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 28529,
+          "failed": 0,
+          "median": 493.8,
+          "p95": 911.1,
+          "p99": 1727.3,
+          "max": 50614.9,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 14656,
+          "failed": 0,
+          "median": 385.8,
+          "p95": 729.7,
+          "p99": 940,
+          "max": 51067,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 14545,
+          "failed": 16,
+          "median": 435.3,
+          "p95": 844.8,
+          "p99": 1440.7,
+          "max": 29597.6,
+          "failures": {
+            "0 timeout": 16
+          }
+        },
+        "runner.query-answer": {
+          "count": 15,
+          "failed": 2,
+          "median": 306.9,
+          "p95": 592.4,
+          "p99": 592.4,
+          "max": 592.4,
+          "failures": {
+            "404 unknown_query": 2
+          }
+        },
+        "runner.run-events": {
+          "count": 29,
+          "failed": 0,
+          "median": 365.3,
+          "p95": 7034.5,
+          "p99": 27974.6,
+          "max": 27974.6,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 4,
+          "failed": 0,
+          "median": 169.1,
+          "p95": 426,
+          "p99": 426,
+          "max": 426,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 144723,
+        "failed": 18,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 18054624,
+        "dataFolder": 784248374
+      },
+      "benchmarkLoop": {
+        "p99": 124.7,
+        "max": 191
+      },
+      "factor": 256,
+      "actions": 78567,
+      "skipped": 12563
+    }
+  ],
+  "ramp": {
+    "gaveWay": {
+      "factor": 256,
+      "why": [
+        "1 of 100 questions that need nothing waited 49275.2 ms or longer",
+        "the benchmark could not keep the pace (12563 actions skipped, its own loop's 99th 124.7 ms)"
+      ]
+    },
+    "ceiling": 512
+  },
+  "notes": [],
+  "hubLog": {
+    "slow": 1,
+    "errors": 0
+  }
+}

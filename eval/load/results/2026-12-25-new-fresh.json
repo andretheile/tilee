@@ -1,0 +1,201 @@
+{
+  "format": 2,
+  "label": "new-fresh",
+  "date": "2026-12-25",
+  "startedAt": "2026-12-25T05:38:26.549Z",
+  "endedAt": "2026-12-25T05:39:19.390Z",
+  "server": "new",
+  "commit": {
+    "sha": "e744c3d4ce8932f06d4e07648ea43dda2fe78790",
+    "hubChanged": false
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memoryBytes": 16868499456,
+    "os": "Linux 6.18.44-fc-v5705 x64",
+    "node": "v22.24.0"
+  },
+  "options": {
+    "accounts": 1000,
+    "runners": 100,
+    "pages": 100,
+    "seconds": 60,
+    "tiles": 4,
+    "rate": 0.1,
+    "runMs": 12000,
+    "rampCeiling": 512,
+    "stages": [
+      "most"
+    ]
+  },
+  "seeding": {
+    "accounts": 1000,
+    "peopleMs": 10166,
+    "boardsMs": 10480,
+    "dataFolderBytes": 151052512,
+    "hubSqliteBytes": 4190208
+  },
+  "start": null,
+  "stages": [
+    {
+      "name": "most board-reads",
+      "seconds": 10.1,
+      "wait": {
+        "median": 1.1,
+        "p95": 2.4,
+        "p99": 8,
+        "max": 26.7,
+        "samples": 179
+      },
+      "memory": {
+        "rssStart": 34299904,
+        "rssEnd": 78458880,
+        "rssMax": 78458880
+      },
+      "cpu": 3.139,
+      "peaks": {
+        "pages": 0,
+        "runners": null,
+        "triggers": null
+      },
+      "storageWait": {
+        "count": 904231,
+        "median": 1,
+        "p99": 5
+      },
+      "requests": {
+        "page.board-read": {
+          "count": 62764,
+          "failed": 0,
+          "median": 9.5,
+          "p95": 15,
+          "p99": 20.3,
+          "max": 191.9,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 62764,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 4222976,
+        "dataFolder": 153182749
+      },
+      "benchmarkLoop": {
+        "p99": 1.1,
+        "max": 3.7
+      }
+    },
+    {
+      "name": "most tile-reads",
+      "seconds": 10.1,
+      "wait": {
+        "median": 1.1,
+        "p95": 1.8,
+        "p99": 2.4,
+        "max": 5,
+        "samples": 199
+      },
+      "memory": {
+        "rssStart": 78041088,
+        "rssEnd": 78487552,
+        "rssMax": 78487552
+      },
+      "cpu": 2.994,
+      "peaks": {
+        "pages": 0,
+        "runners": null,
+        "triggers": null
+      },
+      "storageWait": {
+        "count": 1078618,
+        "median": 1,
+        "p99": 1
+      },
+      "requests": {
+        "page.tile-read": {
+          "count": 398730,
+          "failed": 0,
+          "median": 1.5,
+          "p95": 2.4,
+          "p99": 3.3,
+          "max": 9.6,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 398730,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 4222976,
+        "dataFolder": 153182752
+      },
+      "benchmarkLoop": {
+        "p99": 0.7,
+        "max": 5.6
+      }
+    },
+    {
+      "name": "most tile-writes",
+      "seconds": 10.1,
+      "wait": {
+        "median": 0.7,
+        "p95": 1.2,
+        "p99": 1.7,
+        "max": 1.7,
+        "samples": 199
+      },
+      "memory": {
+        "rssStart": 81215488,
+        "rssEnd": 81608704,
+        "rssMax": 81608704
+      },
+      "cpu": 2.703,
+      "peaks": {
+        "pages": 0,
+        "runners": null,
+        "triggers": null
+      },
+      "storageWait": {
+        "count": 266822,
+        "median": 5,
+        "p99": 25
+      },
+      "requests": {
+        "page.tile-write": {
+          "count": 73885,
+          "failed": 0,
+          "median": 8.5,
+          "p95": 12.5,
+          "p99": 15.6,
+          "max": 31.1,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 73885,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 4222976,
+        "dataFolder": 164521793
+      },
+      "benchmarkLoop": {
+        "p99": 0.7,
+        "max": 5.5
+      }
+    }
+  ],
+  "ramp": null,
+  "notes": [],
+  "hubLog": {
+    "slow": 0,
+    "errors": 0
+  }
+}
