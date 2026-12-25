@@ -91,6 +91,11 @@ describe('the parts', () => {
     expect(write('en', helpEn, withApp).parts.tiles.body).not.toMatch(/Offer to the gallery/);
   });
 
+  it('are the pages that the hub lets search engines find', () => {
+    const { pages } = JSON.parse(fs.readFileSync(path.join(SHELL_SRC, '../../docs/test-vectors/help-pages.json'), 'utf8')) as { pages: string[] };
+    expect(pages).toEqual(HELP_PARTS);
+  });
+
   it('are the same in both languages, on every kind of server and on one the page could not ask', () => {
     const titles: Record<string, string[]> = {};
     for (const facts of [UNKNOWN_FACTS, ...servers().map(helpFacts)]) {

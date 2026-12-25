@@ -51,6 +51,8 @@ async function workspaceThatTookOver(w: MailWorld, handle: string): Promise<{ br
   expect((await putView(w, token, 'draft', draft, handed.id)).status).toBe(200);
   expect((await putView(w, token, 'published', published, handed.id)).status).toBe(200);
   expect(await workspaceOf(w, handle)).toEqual({ mode: 'byo', handover: false });
+  // The mail that tells of it is out before what follows sends another.
+  await w.settled();
   return { browser, token };
 }
 

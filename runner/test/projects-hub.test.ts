@@ -152,7 +152,9 @@ describe('the runner\'s ProjectManager and the real hub', () => {
     const v2 = commit('v2', { 'requirements.txt': 'tinydep==1.0.1\n', 'more.py': 'x = 1\n' });
     expect(await m.requestUpdate('coach', { ref: v2 })).toMatchObject({ ok: true, text: expect.stringContaining('(1 commit)') });
     const updateCard = ((await w.api('GET', '/api/projects', { as: 'alice' })).body as { requests: Array<Record<string, unknown>> }).requests.find((r) => r.kind === 'update')!;
-    expect(updateCard).toMatchObject({ fromCommit: v1, commit: v2, commits: 1, history: 'continues', changed: expect.arrayContaining([expect.objectContaining({ path: 'more.py' })]), changedMore: 0, purpose: 'My running coach', status: 'pending' });
+    expect(updateCard).toMatchObject({ fromCommit: v1, commit: v2, commits: 1, history: 'continues', changed: expect.arrayContaining([expect.objectContaining({ path: 'more.py' })]), purpose: 'My running coach', status: 'pending' });
+    // No more files than those: the server leaves a count of 0 out.
+    expect(updateCard).not.toHaveProperty('changedMore');
     expect(String(updateCard.lockDiff)).toContain('+tinydep==1.0.1');
     expect(await agree('update')).toEqual({ ok: true, message: '' });
     expect((await w.api('GET', '/api/workspace/projects', { token: 'alice' })).body.projects[0]).toMatchObject({ commit: v2 });
