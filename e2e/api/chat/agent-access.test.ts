@@ -416,7 +416,8 @@ describe('what a runner answers', () => {
     const message = 'not now\naccess-set for bob/claude: forged\r\u001b[2J\u0007\u202egnp.exe\u2028done';
     const res = await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'alice', body: { ok: false, message } });
     expect(res.status).toBe(200);
-    const line = await waitFor(() => world.logged('access-set')[0]);
+    await world.settled();
+    const [line] = world.logged('access-set');
     expect(world.logged('access-set')).toHaveLength(1);
     for (const value of ['@alice', 'claude', 'not now access-set for bob/claude: forged  [2J  gnp.exe done']) expect(line).toContain(value);
     expect(line).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);

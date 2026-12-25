@@ -193,6 +193,9 @@ impl Chat {
         if kept.raw {
             agent_run = agent_run.with("raw", true);
         }
+        if let Some(tools) = self.asks.apps_tools.get() {
+            agent_run = agent_run.with("ownMcp", tools);
+        }
         let brought = message.map(|message| message.attachments).unwrap_or_default();
         let files = self.files.waiting(own, &brought)?;
         let left_out = brought.into_iter().filter(|file| files.iter().all(|there| there.id != file.id)).map(|file| file.name).collect();
