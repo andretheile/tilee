@@ -50,7 +50,7 @@ use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::Stream;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
+use tilee_kit::{Answer, By, Caller, Deleted, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_mail::Post;
 use tilee_rules::abilities::{Abilities, Ability};
 use tilee_storage::{Back, Profile, WorkspaceMode};
@@ -206,6 +206,8 @@ impl Workspaces {
         let this = Self { kit: Arc::clone(kit), lines, needs, making, tokens, made, seen, post: post.clone(), leaving, machines };
         let shows = this.clone();
         kit.on(move |RequestEnded { account, .. }: &RequestEnded| shows.tell_pages(account));
+        let forgets = this.clone();
+        kit.on(move |Deleted { account }: &Deleted| forgets.forget(account));
         bell::tells(kit);
         Ok(this)
     }
