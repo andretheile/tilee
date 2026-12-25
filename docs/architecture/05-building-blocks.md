@@ -96,8 +96,8 @@ flowchart TB
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
-| **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
+| **day** | Today, routines, and the rules of what must fit. **There** |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, what they changed since somebody looked, pages of accounts, notes shown to others, tiles between this server and other ones, and what stands of all that behind the bell and in Telegram |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
@@ -170,16 +170,18 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 
 ### Day
 
-**Begun.** `crates/day` has what a person's day brings. All of it is on the board that a page gets, or at routes of its own, so that other areas ask it for next to nothing.
+**There.** `crates/day` has what a person's day brings. All of it is on the board that a page gets, or at routes of its own, so that other areas ask it for next to nothing.
 
 | Offers | Hides |
 |---|---|
-| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; routines; and the rules of what must fit | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day. When a routine is due and whose turn it is, why one is skipped, and how often a tile may ask for its own |
+| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; routines; the rules of what must fit; and the order in which a board stands for a day | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day. When a routine is due and whose turn it is, why one is skipped, and how often a tile may ask for its own |
 | `zone_changed`: a person's days begin at another time | What goes by their days |
 
 A rule of what must fit ("Every match has four cars") is data that an assistant writes once and the hub checks alone, with neither an agent nor the person's workspace. It is looked at a few seconds after something that it reads was changed, and when a day begins. Which tiles whose rules read is in memory, by tile, so a write to a tile that no rule reads costs one look into a table. The rules read each tile with the right that their person has at that moment. When one can no longer be checked, the person is told, as its silence would read as if all fitted.
 
 A routine is something that the person has their assistant do by itself, at its times or when its tile asks for it. What one does and may do is the person's to say: what an agent makes or changes of it waits for their yes, and anybody may take something away. One run of a routine goes at a time. One that comes due meanwhile waits for its turn, and the chat then has its run as it has any other. The day says to the workspaces when the next one is due, so that one that sleeps is awake by then.
+
+One routine of a person may put their board in order for the day. Its run reads what the hub knows of each tile, never what a tile holds, and sends the tiles in an order. What waits for the person stands first, whatever the run would have. The order is a text of Today and ends with the day: it changes nothing of the board as its person laid it out.
 
 ### Meaning
 
@@ -474,7 +476,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | sharing | **Begun** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
 | tiles | **Begun** | `hub/src/` |
-| day | **Begun** | `hub/src/` |
+| day | **There** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
 | provisioner | **There**, and in use | |

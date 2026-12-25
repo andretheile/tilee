@@ -285,7 +285,8 @@ describe('what an editor may do', () => {
 
     const pub = (await world.api('GET', `/api/public/${token}`)).body;
     expect(pub).toMatchObject({ data: { items: ['bread'] }, by: null });
-    expect(JSON.stringify(pub)).not.toContain('bob');
+    // What is sealed in the address may spell it by chance.
+    expect(JSON.stringify(pub).replace(pub.url, '')).not.toContain('bob');
     const event = await stream.waitFor((e) => e.event === 'data');
     expect(event.data).toEqual({ data: { items: ['bread'] }, updatedAt: expect.any(String), by: null });
     // The page: nobody signed in sees no name; Bob, who is on Family, does; Dave, who sees it only on the page, does not.

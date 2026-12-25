@@ -1,5 +1,6 @@
 //! What an account chooses for its page, and the hosts whose pages its tiles may show; and the list of all pages.
 
+use std::ops::Deref;
 use std::sync::Arc;
 
 use axum::Json;
@@ -8,17 +9,20 @@ use axum::http::{Method, Uri};
 use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_kit::live::Event;
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Sent, Who};
 use tilee_rules::addresses::Handle;
 use tilee_rules::manifest::Embed;
 use tilee_rules::text::{code_points, first_units, trim};
 use tilee_storage::pages::Page;
 
+use crate::tells::Again;
 use crate::{Sharing, handle_of, news};
 
 const BODY: usize = 16 * 1024;
 const ABOUT: usize = 160;
-const HOSTS: usize = 20;
+/// The most hosts whose pages an account's tiles may show.
+pub(crate) const HOSTS: usize = 20;
 
 pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
     let this = || Arc::clone(sharing);
@@ -51,9 +55,18 @@ struct Chosen {
     listed: Option<bool>,
 }
 
-#[derive(Deserialize)]
+/// What an account says of its page.
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(try_from = "String")]
-struct About(String);
+pub(crate) struct About(String);
+
+impl Deref for About {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
 
 impl TryFrom<String> for About {
     type Error = String;
@@ -113,9 +126,9 @@ async fn choose(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
         }
         let on_page: Vec<String> = everyone.audiences(&owner)?.into_iter().filter(|(_, audience)| audience.page).map(|(tile, _)| tile).collect();
         let see = || sharing.viewers_of(everyone, &owner, on_page.iter().map(String::as_str));
-        tells.again("shared", see()?);
+        tells.again(Again::Shared, see()?);
         everyone.set_page(&owner, &page)?;
-        tells.again("shared", see()?);
+        tells.again(Again::Shared, see()?);
         if was.enabled != page.enabled {
             // Who had a tile from the page alone has it no longer.
             news::follow(everyone, &owner)?;
@@ -125,7 +138,7 @@ async fn choose(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
         } else {
             tells.page_ended();
         }
-        tells.again("page", [&*owner]);
+        tells.event(&owner, Event::changed("page"));
         sharing.settings(everyone, &owner)
     });
     Ok(Json(settings.await?))
@@ -159,9 +172,9 @@ async fn allow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> 
     let allowed = this.write(&caller, &caller.account, move |everyone, board, tells| {
         everyone.set_hosts(&owner, &hosts)?;
         let embeds = board.tiles.iter().filter(|(_, tile)| tile.manifest.embed.is_some()).map(|(name, _)| &**name);
-        tells.again("shared", sharing.viewers_of(everyone, &owner, embeds)?);
+        tells.again(Again::Shared, sharing.viewers_of(everyone, &owner, embeds)?);
         tells.page();
-        tells.again("board", [&*owner]);
+        tells.event(&owner, Event::changed("board"));
         Ok(Hosts { hosts: everyone.hosts(&owner)? })
     });
     Ok(Json(allowed.await?))

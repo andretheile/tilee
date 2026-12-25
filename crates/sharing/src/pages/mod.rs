@@ -25,6 +25,7 @@ use tilee_storage::{Profile, Visitor, pages};
 use crate::Sharing;
 use crate::needs::{Look, Picture};
 
+pub(crate) use own::{About, HOSTS};
 pub(crate) use visits::Visits;
 
 pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {

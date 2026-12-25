@@ -63,9 +63,9 @@ impl Areas {
         let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })?;
         let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
-        let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
-        let for_sharing = ForSharing { says_build: SaysBuild::new(page, kit), boards: boards.clone(), tiles: Arc::clone(&tiles) };
-        let sharing = Sharing::new(kit, env, &workspaces, &boards, Arc::new(for_sharing))?;
+        let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
+        let for_sharing = ForSharing { says_build: SaysBuild::new(page, kit), boards: boards.clone(), tiles: Arc::clone(&tiles), day: day.clone() };
+        let sharing = Sharing::new(env, tilee_sharing::On { kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs: Arc::new(for_sharing) })?;
         let areas = [
             channels.routes(),
             workspaces.routes(),
@@ -95,12 +95,14 @@ pub(crate) fn commands(net: &Net) -> Commands {
         .and(tilee_chat::commands())
         .and(tilee_gallery::commands())
         .and(tilee_tiles::commands())
+        .and(tilee_sharing::commands())
         .and(tilee_mail::commands(net))
 }
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
-    tilee_channels::archive().and(tilee_boards::archive()).and(tilee_chat::archive()).and(tilee_tiles::archive()).and(tilee_day::archive())
+    let of_people = tilee_channels::archive().and(tilee_boards::archive()).and(tilee_chat::archive());
+    of_people.and(tilee_tiles::archive()).and(tilee_day::archive()).and(tilee_sharing::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.

@@ -14,6 +14,7 @@ use axum::routing::{get, post};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
+use tilee_chat::Writer;
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::hash::Sha256;
 use tilee_rules::notes::{self, Change, EntryId, FACT_MAX, FILE_BYTES_MAX, FactId, Far, NotePath, PageEntries, PageShown, PartShown};
@@ -25,7 +26,7 @@ use super::entry::Set;
 use super::kept::{self, Reader, Reply};
 use super::sight::{Beside, CannotShow, Choice, FACTS, Standing};
 use crate::Sharing;
-use crate::needs::Writer;
+
 use crate::own::done;
 
 const BODY: usize = 16 * 1024;
@@ -142,7 +143,8 @@ impl Sharing {
             page.entry.others += u32::from(fact.other);
             marks.extend(fact.run.clone());
         }
-        let runs = if marks.is_empty() { BTreeMap::new() } else { self.needs.writers(owner, marks).await? };
+        let chat = self.chat.clone();
+        let runs = if marks.is_empty() { BTreeMap::new() } else { self.kit.look(owner, move |own| chat.writers(own, &marks)).await? };
         Ok(PageNow { page: Some(page), runs, readers })
     }
 
