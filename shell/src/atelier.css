@@ -629,112 +629,268 @@
 }
 
 /*
- * The small board under the sentence (SampleBoard.tsx): its day and three tiles, still, on a piece of
- * the board, drawn with what the board and its tiles are drawn with, so that it follows the look.
+ * The picture of the front page and of the panel (FamilyWeek.tsx): two plans of a week, a question, the tile
+ * that answers it, and what somebody is asked on their phone. Drawn with what a board and its tiles are
+ * drawn with, so that it follows the look; its sizes go by its own text, which is larger on the front page.
  */
-.sample-board {
+.week {
+  position: relative;
   display: grid;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--board-border);
-  border-radius: calc(min(var(--board-radius), 16px) + 2px);
-  background: var(--board-bg);
+  gap: 0.7em;
   color: var(--board-fg);
-}
-
-.sample-day {
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-strong);
-  letter-spacing: -0.01em;
+  font-size: var(--fs-m);
   line-height: 1.35;
-  text-wrap: pretty;
 }
 
-.sample-tiles {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 10px;
-}
-
-.sample-tile {
+.week-card {
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: 0.45em;
   min-width: 0;
-  padding: 10px 12px 12px;
+  padding: 0.95em 1.05em 1.1em;
   border: 1px solid var(--tile-border);
-  border-radius: min(var(--board-radius), 12px);
+  border-radius: min(var(--board-radius), 14px);
   background: var(--board-surface);
   box-shadow: var(--tile-shadow);
 }
 
-.sample-tall {
-  grid-row: span 2;
+.week-row {
+  display: grid;
+  /* The day that matters is a little wider: it holds the longest name. */
+  grid-template-columns: 4.5em repeat(3, minmax(0, 1fr)) minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 0.35em;
+  align-items: center;
 }
 
-.sample-name {
-  overflow: hidden;
+.week-name {
   color: var(--board-muted);
-  font-size: var(--fs-s);
+  font-size: 0.86em;
   font-weight: var(--fw-strong);
-  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+.week-days {
+  color: var(--board-muted);
+  text-align: center;
+}
+
+.week-days > span {
+  font-size: 0.86em;
+}
+
+.week-days > [data-hard] {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+.week-cell {
+  display: grid;
+  place-items: center;
+  min-height: 2.35em;
+  border-radius: 0.6em;
+  background: color-mix(in srgb, var(--board-fg) 7%, var(--board-surface));
+  font-size: 0.86em;
   white-space: nowrap;
 }
 
-.sample-figure {
-  font-size: var(--fs-4xl);
+.week-cell[data-empty] {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 9%, transparent);
+}
+
+/* Who does it: a colour to a person, their name on it. */
+.week-cell[style] {
+  background: color-mix(in srgb, hsl(var(--week-hue) 60% 55%) 24%, var(--board-surface));
+}
+
+/* The day on which nobody can: in both plans, and whoever steps in. */
+.week-cell[data-hard] {
+  background: color-mix(in srgb, #ee9a2e 50%, var(--board-surface));
   font-weight: var(--fw-strong);
-  letter-spacing: -0.01em;
-  line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
-.sample-aside {
+.week-asked {
+  justify-self: end;
+  width: fit-content;
+  max-width: 86%;
+  padding: 0.7em 1.05em;
+  border-radius: 1.2em 1.2em 0.3em 1.2em;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  font-size: 1.08em;
+  text-wrap: balance;
+}
+
+.week-answer {
+  font-size: 1.45em;
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.week-why {
+  margin-bottom: 0.3em;
   color: var(--board-muted);
-  font-size: var(--fs-s);
-  letter-spacing: 0;
 }
 
-.sample-tile ul {
-  display: grid;
-  gap: 9px;
-  margin: 2px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-m);
-  line-height: 1.3;
+/* It lies over the foot of the tile that asks, below its last row. */
+.week-phone {
+  justify-self: end;
+  position: relative;
+  width: min(19em, 86%);
+  margin-top: -1.3em;
+  border-radius: 1.2em;
+  box-shadow: var(--shadow-raised);
 }
 
-.sample-tile li {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr);
-  gap: 8px;
+.week-question {
+  font-weight: var(--fw-strong);
+  text-wrap: balance;
 }
 
-.sample-tile li[data-done] {
-  color: var(--board-muted);
-  text-decoration: line-through;
+.week-answers {
+  display: flex;
+  gap: 0.45em;
+  margin-top: 0.15em;
 }
 
-.sample-tick {
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  margin-top: 1px;
-  border: 1.5px solid var(--board-muted);
-  border-radius: 50%;
+.week-answers > span {
+  padding: 0.3em 1.1em;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  font-weight: var(--fw-strong);
 }
 
-.sample-tile li[data-done] .sample-tick {
-  border-color: var(--board-accent);
+.week-answers > .week-yes {
+  border-color: transparent;
   background: var(--board-accent);
   color: var(--board-accent-fg);
 }
 
+/* Beside a form there is room for the plans and the answer. */
+.auth-aside .week-phone {
+  display: none;
+}
+
 /* In a low window it would push the form out of sight. */
 @media (max-height: 620px) {
-  .sample-board {
+  .auth-aside .week {
     display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- the front page (FrontPage.tsx) */
+
+.front-page {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 48px;
+  width: min(1120px, 100% - 48px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 28px 0 16px;
+  color: var(--board-fg);
+}
+
+.front-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.front-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.front-link {
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  color: var(--board-fg);
+  font-size: var(--fs-l);
+  text-decoration: none;
+}
+
+.front-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.front-page a.button {
+  text-decoration: none;
+}
+
+.front-main {
+  display: grid;
+  align-content: start;
+  gap: 64px;
+  min-width: 0;
+}
+
+.front-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: center;
+}
+
+.front-hero > * {
+  min-width: 0;
+}
+
+.front-hero .week {
+  font-size: var(--fs-xl);
+}
+
+.front-title {
+  font-size: clamp(32px, 2.2vw + 18px, 50px);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.front-text {
+  margin-top: 20px;
+  color: var(--board-muted);
+  font-size: var(--fs-2xl);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.front-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.front-steps > .button {
+  height: 46px;
+  padding: 0 22px;
+  font-size: var(--fs-xl);
+}
+
+.front-left {
+  margin-top: 16px;
+  color: var(--board-muted);
+  font-size: var(--fs-l);
+}
+
+:root[data-style='atelier'] .front-title {
+  font-family: var(--board-display);
+  font-weight: var(--fw-regular);
+}
+
+/* Between a phone and a large screen the picture is as large as beside a form. */
+@media (max-width: 1100px) {
+  .front-hero .week {
+    font-size: var(--fs-m);
   }
 }
 
@@ -814,7 +970,7 @@
     border-bottom: 1px solid var(--board-border);
   }
 
-  .auth-aside :is(.help-mark, .sample-board, .auth-links) {
+  .auth-aside :is(.help-mark, .week, .auth-links) {
     display: none;
   }
 
@@ -835,6 +991,48 @@
 
   .auth-shell > .auth-card {
     padding: 24px;
+  }
+
+  .front-page {
+    gap: 28px;
+    width: calc(100% - 36px);
+    padding-top: 18px;
+  }
+
+  .front-links {
+    gap: 2px;
+  }
+
+  .front-link-wide {
+    display: none;
+  }
+
+  .front-main {
+    gap: 48px;
+  }
+
+  .front-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .front-text {
+    margin-top: 12px;
+    font-size: var(--fs-xl);
+  }
+
+  .front-steps {
+    margin-top: 20px;
+  }
+}
+
+@media (max-width: 350px) {
+  .front-link-source {
+    display: none;
+  }
+
+  .front-hero .week {
+    font-size: var(--fs-s);
   }
 }
 
