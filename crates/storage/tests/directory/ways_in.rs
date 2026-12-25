@@ -1,15 +1,33 @@
-use serde_json::{Value, json};
-use tilee_storage::Time;
+use tilee_storage::{Address, Back, Identity, Moved, Outcome, PasswordSet, Refusal, SignedOut, Time, WithoutPassword, WorkspaceMode};
 
+use super::joining::{address, identity};
 use super::{DAY, NOW, Server, later};
 
 impl Server {
-    fn ways_in(&self, question: &Value) -> Value {
-        self.ask(NOW, &json!({ "waysIn": question }))
+    fn password(&self, person: &'static str) -> Option<String> {
+        self.now(|everyone| everyone.password(person))
+    }
+
+    fn sets_password(&self, person: &'static str) -> Option<PasswordSet> {
+        self.now(|everyone| everyone.set_password(person, "a hash"))
+    }
+
+    pub fn starts_reset(&self, person: &'static str, code: &'static str) -> bool {
+        self.now(move |everyone| everyone.start_reset(person, code))
+    }
+
+    pub fn sets_address(&self, person: &'static str, to: &'static str) -> Outcome<Option<Address>> {
+        self.now(move |everyone| everyone.set_address(person, &address(to)))
+    }
+
+    /// The identity a person has then, and whether it is new.
+    fn adds_identity(&self, person: &'static str, id: &'static str, provider: &'static str, subject: &'static str) -> Outcome<(Identity, bool)> {
+        let added = self.now(move |everyone| everyone.add_identity(person, &identity(id, provider, subject)));
+        added.map(|added| (added.identity.unwrap(), added.added))
     }
 
     /// Gives a person one of everything that lets somebody, or something, act for them.
-    fn lets_in(&self, person: &str) {
+    fn lets_in(&self, person: &'static str) {
         for sql in [
             "INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('session of ' || ?1, ?1, '2026-12-24T00:00:00.000Z', '2026-12-24T00:00:00.000Z')",
             "INSERT INTO devices (id, user_id, endpoint, p256dh, auth, label, created_at) VALUES (?1, ?1, ?1, '', '', '', '')",
@@ -23,8 +41,8 @@ impl Server {
             self.does(sql, &[person]);
         }
         self.gives_token(person, &format!("token of {person}"), true);
-        self.ways_in(&json!({ "startReset": { "person": person, "code": format!("link for {person}") } }));
-        self.ways_in(&json!({ "addIdentity": { "person": person, "identity": { "id": person, "provider": "example", "issuer": "issuer", "subject": person } } }));
+        self.now(move |everyone| everyone.start_reset(person, &format!("link for {person}")));
+        self.adds_identity(person, person, "example", person).unwrap();
     }
 
     /// How many of each are left.
@@ -45,8 +63,13 @@ impl Server {
         kinds.iter().map(|kind| self.finds(&format!("SELECT COUNT(*) FROM {kind} WHERE user_id = '{person}'"))).collect()
     }
 
-    fn resets(&self, now: Time, code: &str) -> Value {
-        self.ask(now, &json!({ "waysIn": { "reset": { "code": code } } }))
+    /// Whose password a link sets anew.
+    pub fn resets(&self, now: Time, code: &'static str) -> Option<String> {
+        self.at(now, move |everyone| everyone.reset(code))
+    }
+
+    fn finishes_reset(&self, code: &'static str, password: &'static str) -> Option<PasswordSet> {
+        self.now(move |everyone| everyone.finish_reset(code, password))
     }
 }
 
@@ -58,15 +81,16 @@ fn a_new_password_ends_every_other_way_in() {
         server.lets_in(person);
         assert_eq!(server.left(person), [1; 11]);
     }
-    let set = server.ways_in(&json!({ "setPassword": { "person": "1", "password": "a hash" } }));
+    let back = Some(Moved { from: WorkspaceMode::Byo, to: WorkspaceMode::Hub, back: Some(Back::Taken) });
+    let set = server.sets_password("1").unwrap();
     // The person's own workspace is out too, so the board is the hub's again.
-    assert_eq!((&set["user"]["workspaceMode"], &set["passkeysRemoved"], &set["identitiesRemoved"]), (&json!("hub"), &json!(1), &json!(1)));
-    assert_eq!(set["move"], json!({ "from": "byo", "to": "hub", "back": "taken" }));
+    assert_eq!((set.user.unwrap().workspace_mode, set.passkeys_removed, set.identities_removed), (WorkspaceMode::Hub, 1, 1));
+    assert_eq!(set.moved, back);
     assert_eq!((server.left("1"), server.left("2")), (vec![0; 11], vec![1; 11]));
-    assert_eq!(server.ways_in(&json!({ "password": { "person": "1" } })), "a hash");
+    assert_eq!(server.password("1").as_deref(), Some("a hash"));
 
     // By a link it is the same.
-    assert_eq!(server.ways_in(&json!({ "finishReset": { "code": "link for 2", "password": "another" } }))["move"]["back"], "taken");
+    assert_eq!(server.finishes_reset("link for 2", "another").unwrap().moved, back);
     assert_eq!(server.left("2"), [0; 11]);
 }
 
@@ -75,78 +99,68 @@ fn a_workspace_that_the_server_made_stays_when_its_person_gets_a_new_password() 
     let server = Server::with_people();
     server.does("UPDATE users SET workspace_mode = 'provisioned' WHERE id = ?", &["1"]);
     server.gives_token("1", "t", false);
-    let set = server.ways_in(&json!({ "setPassword": { "person": "1", "password": "a hash" } }));
-    assert_eq!((&set["user"]["workspaceMode"], &set["move"]), (&json!("provisioned"), &Value::Null));
+    let set = server.sets_password("1").unwrap();
+    assert_eq!((set.user.unwrap().workspace_mode, set.moved), (WorkspaceMode::Provisioned, None));
     assert_eq!(server.finds::<String>("SELECT hash FROM workspace_tokens"), "t");
 }
 
 #[test]
 fn only_a_person_has_a_password() {
     let server = Server::with_people();
-    assert_eq!(server.ways_in(&json!({ "password": { "person": "1" } })), "");
+    assert_eq!(server.password("1").as_deref(), Some(""));
     for account in ["3", "4"] {
-        assert_eq!(server.ways_in(&json!({ "password": { "person": account } })), Value::Null);
-        assert_eq!(server.ways_in(&json!({ "setPassword": { "person": account, "password": "a hash" } })), Value::Null);
-        assert_eq!(server.ways_in(&json!({ "startReset": { "person": account, "code": "c" } })), false);
+        assert_eq!((server.password(account), server.sets_password(account).is_some(), server.starts_reset(account, "c")), (None, false, false), "{account}");
     }
 }
 
 #[test]
 fn a_link_for_a_new_password_can_be_used_once_within_a_day() {
     let server = Server::with_people();
-    let start = |code: &str| server.ways_in(&json!({ "startReset": { "person": "1", "code": code } }));
-    assert_eq!((start("a"), start("b")), (json!(true), json!(true)));
-    assert_eq!((server.resets(NOW, "a"), server.resets(NOW, "b")), (Value::Null, json!("1")));
-    assert_eq!((server.resets(later(DAY - 1), "b"), server.resets(later(DAY), "b")), (json!("1"), Value::Null));
-    let finish = |code: &str, password: &str| server.ways_in(&json!({ "finishReset": { "code": code, "password": password } }));
-    assert_eq!((finish("a", "first"), finish("b", "second")["user"]["id"].clone(), finish("b", "third")), (Value::Null, json!("1"), Value::Null));
-    assert_eq!(server.ways_in(&json!({ "password": { "person": "1" } })), "second");
-    server.ask(NOW, &json!("forgetEnded"));
+    assert!(server.starts_reset("1", "a") && server.starts_reset("1", "b"));
+    let anna = Some("1".to_owned());
+    assert_eq!((server.resets(NOW, "a"), server.resets(NOW, "b")), (None, anna.clone()));
+    assert_eq!((server.resets(later(DAY - 1), "b"), server.resets(later(DAY), "b")), (anna, None));
+    let finishes = |code, password| server.finishes_reset(code, password).is_some();
+    assert_eq!((finishes("a", "first"), finishes("b", "second"), finishes("b", "third")), (false, true, false));
+    assert_eq!(server.password("1").as_deref(), Some("second"));
+    server.forgets_ended(NOW);
     assert_eq!(server.finds::<i64>("SELECT COUNT(*) FROM password_resets"), 0);
 }
 
 #[test]
 fn an_address_is_one_persons() {
     let server = Server::with_people();
-    let set = |person: &str, lookup: &str| server.ways_in(&json!({ "setAddress": { "person": person, "address": { "lookup": lookup, "display": lookup.to_uppercase() } } }));
-    assert_eq!(server.ways_in(&json!("anyAddress")), false);
-    assert_eq!(set("1", "a@example.org"), json!({ "Ok": null }));
-    let first = json!({ "lookup": "a@example.org", "display": "A@EXAMPLE.ORG", "verifiedAt": NOW.to_string() });
-    assert_eq!(server.ways_in(&json!({ "address": { "account": "1" } })), first);
-    assert_eq!((set("2", "a@example.org"), set("3", "c@example.org")), (json!({ "Err": { "reason": "address_taken" } }), json!({ "Err": { "reason": "not_a_person" } })));
-    assert_eq!(set("1", "b@example.org"), json!({ "Ok": first }));
-    let at = |address: &str| server.ways_in(&json!({ "personAt": { "address": address } }));
-    assert_eq!((at("a@example.org"), at("b@example.org"), server.ways_in(&json!("anyAddress"))), (Value::Null, json!("1"), json!(true)));
-    let remove = || server.ways_in(&json!({ "removeAddress": { "account": "1" } }));
-    assert_eq!((remove(), remove(), at("b@example.org")), (json!(true), json!(false), Value::Null));
+    let of = |account: &'static str| server.now(|everyone| everyone.address(account)).map(|address| (address.lookup, address.display));
+    let at = |address: &'static str| server.now(|everyone| everyone.person_at(address));
+    assert!(server.sets_address("1", "a@example.org").unwrap().is_none());
+    assert_eq!(of("1"), Some(("a@example.org".into(), "A@EXAMPLE.ORG".into())));
+    let refused = |person, to| server.sets_address(person, to).err();
+    assert_eq!((refused("2", "a@example.org"), refused("3", "c@example.org")), (Some(Refusal::AddressTaken), Some(Refusal::NotAPerson)));
+    assert_eq!(server.sets_address("1", "b@example.org").unwrap().unwrap().lookup, "a@example.org");
+    assert_eq!((at("a@example.org"), at("b@example.org")), (None, Some("1".into())));
 }
 
 #[test]
 fn a_person_has_one_identity_of_each_provider() {
     let server = Server::with_people();
-    let add = |person: &str, id: &str, provider: &str, subject: &str| {
-        server.ways_in(&json!({ "addIdentity": { "person": person, "identity": { "id": id, "provider": provider, "issuer": "issuer", "subject": subject } } }))
-    };
-    let added = add("1", "a", "example", "anna");
-    let identity = json!({ "id": "a", "userId": "1", "provider": "example", "issuer": "issuer", "subject": "anna", "createdAt": NOW.to_string(), "lastUsedAt": null });
-    assert_eq!(added, json!({ "Ok": { "identity": identity, "added": true } }));
-    assert_eq!(add("1", "b", "example", "anna"), json!({ "Ok": { "identity": identity, "added": false } }));
-    assert_eq!(
-        (add("2", "b", "example", "anna"), add("1", "b", "example", "else")),
-        (json!({ "Err": { "reason": "identity_taken" } }), json!({ "Err": { "reason": "provider_taken" } }))
-    );
-    assert_eq!(add("1", "b", "other", "else")["Ok"]["added"], true);
+    let adds = |person, id, provider, subject| server.adds_identity(person, id, provider, subject).map(|(identity, is_new)| (identity.id, is_new));
+    assert_eq!(adds("1", "a", "example", "anna"), Ok(("a".into(), true)));
+    assert_eq!(adds("1", "b", "example", "anna"), Ok(("a".into(), false)));
+    assert_eq!((adds("2", "b", "example", "anna"), adds("1", "b", "example", "else")), (Err(Refusal::IdentityTaken), Err(Refusal::ProviderTaken)));
+    assert_eq!(adds("1", "b", "other", "else"), Ok(("b".into(), true)));
 
-    server.ways_in(&json!({ "usedIdentity": { "id": "a" } }));
-    let known = server.ways_in(&json!({ "identity": { "issuer": "issuer", "subject": "anna" } }));
-    assert_eq!((&known["userId"], &known["lastUsedAt"]), (&json!("1"), &json!(NOW.to_string())));
-    let remove = |person: &str| server.ways_in(&json!({ "removeIdentity": { "person": person, "id": "a" } }));
-    assert_eq!((remove("2"), remove("1"), remove("1")), (json!(false), json!(true), json!(false)));
-    let left = server.ways_in(&json!({ "identities": { "person": "1" } }));
-    assert_eq!(left.as_array().unwrap().iter().map(|identity| &identity["id"]).collect::<Vec<_>>(), ["b"]);
+    let known = || server.now(|everyone| everyone.identity("issuer", "anna")).unwrap();
+    assert_eq!((known().user_id, known().created_at, known().last_used_at), ("1".into(), NOW.to_string(), None));
+    server.now(|everyone| everyone.used_identity("a"));
+    assert_eq!(known().last_used_at, Some(NOW.to_string()));
+    let remove = |person: &'static str| server.now(|everyone| everyone.remove_identity(person, "a"));
+    assert_eq!((remove("2"), remove("1"), remove("1")), (false, true, false));
+    let left = server.now(|everyone| everyone.identities("1"));
+    assert_eq!(left.iter().map(|identity| &*identity.id).collect::<Vec<_>>(), ["b"]);
 
-    server.ways_in(&json!({ "setPassword": { "person": "2", "password": "a hash" } }));
-    assert_eq!(server.ways_in(&json!("withoutPassword")), json!([{ "person": "1", "identities": [["other", "issuer"]] }]));
+    server.sets_password("2");
+    let without = server.now(|everyone| everyone.without_password());
+    assert_eq!(without, [WithoutPassword { person: "1".into(), identities: vec![("other".into(), "issuer".into())] }]);
 }
 
 #[test]
@@ -154,7 +168,8 @@ fn everyone_can_be_signed_out_at_once() {
     let server = Server::with_people();
     server.lets_in("1");
     server.lets_in("2");
-    assert_eq!(server.ways_in(&json!("signOutEveryone")), json!({ "sessions": 2, "devices": 2, "resets": 2, "apps": 2, "connectors": 2 }));
+    let ended = server.now(|everyone| everyone.sign_out_everyone());
+    assert_eq!(ended, SignedOut { sessions: 2, devices: 2, resets: 2, apps: 2, connectors: 2 });
     let left = server.left("1");
     assert_eq!(left, server.left("2"));
     // The passkeys, the identities and the workspaces' tokens are left, with which people sign in again.

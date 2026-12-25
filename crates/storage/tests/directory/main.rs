@@ -108,6 +108,11 @@ impl Server {
         done
     }
 
+    /// Deletes what is over by then.
+    pub fn forgets_ended(&self, now: Time) {
+        self.at(now, |everyone| everyone.forget_ended());
+    }
+
     pub fn ask(&self, now: Time, question: &Value) -> Value {
         let (done, answer) = mpsc::channel();
         self.directory.ask(now, question.to_string(), move |answer| done.send(answer).unwrap());

@@ -1,33 +1,35 @@
-use serde_json::{Value, json};
-use tilee_storage::{Clock, Directory, Settings};
+use tilee_storage::pages::{ListedPage, Page};
+use tilee_storage::{Clock, Directory, Kind, Named, Settings};
 
-use super::{NOW, Server, settings};
+use super::{Server, settings};
 
 impl Server {
-    fn asks_of_pages(&self, question: &Value) -> Value {
-        self.ask(NOW, &json!({ "pages": question }))
-    }
-
     /// Switches an account's page on, with the choice of being listed.
-    pub fn opens_page(&self, account: &str, listed: bool) {
-        let page = json!({ "enabled": true, "about": "Hello", "indexing": false, "background": true, "listed": listed });
-        self.asks_of_pages(&json!({ "setPage": { "account": account, "page": page } }));
+    pub fn opens_page(&self, account: &'static str, listed: bool) {
+        let page = Page { enabled: true, about: "Hello".into(), indexing: false, background: true, listed };
+        self.now(move |everyone| everyone.set_page(account, &page));
     }
 
-    fn shows_page(&self, account: &str) -> bool {
-        self.asks_of_pages(&json!({ "isShown": { "account": account } })) == json!(true)
+    fn page(&self, account: &'static str) -> Page {
+        self.now(|everyone| everyone.page(account))
+    }
+
+    fn shows_page(&self, account: &'static str) -> bool {
+        self.now(|everyone| everyone.page_is_shown(account))
+    }
+
+    fn listed_pages(&self) -> Vec<ListedPage> {
+        self.now(|everyone| everyone.listed_pages())
     }
 }
 
 #[test]
 fn a_page_is_off_until_it_is_chosen() {
     let server = Server::with_people();
-    let off = json!({ "enabled": false, "about": "", "indexing": false, "background": false, "listed": false });
-    let on = json!({ "enabled": true, "about": "Notes", "indexing": true, "background": false, "listed": true });
-    assert_eq!(server.asks_of_pages(&json!({ "page": { "account": "1" } })), off);
-    assert_eq!(server.asks_of_pages(&json!({ "setPage": { "account": "1", "page": on } })), off);
-    assert_eq!(server.asks_of_pages(&json!({ "setPage": { "account": "1", "page": off } })), on);
-    assert_eq!(server.asks_of_pages(&json!({ "page": { "account": "1" } })), off);
+    let on = Page { enabled: true, about: "Notes".into(), indexing: true, background: false, listed: true };
+    let choose = |page: Page| server.now(move |everyone| everyone.set_page("1", &page));
+    assert_eq!((server.page("1"), choose(on.clone())), (Page::default(), Page::default()));
+    assert_eq!((choose(Page::default()), server.page("1")), (on, Page::default()));
 }
 
 #[test]
@@ -37,12 +39,12 @@ fn a_page_is_shown_while_it_is_on_and_its_account_is_served() {
     server.opens_page("1", false);
     server.opens_page("3", true);
     assert!(server.shows_page("1") && server.shows_page("3") && !server.shows_page("2"));
-    let choir = json!({ "handle": "choir", "name": "The choir", "kind": "page", "about": "Hello" });
-    assert_eq!(server.asks_of_pages(&json!("listed")), json!([choir]));
+    let choir = ListedPage { whose: Named { handle: "choir".into(), name: "The choir".into() }, kind: Kind::Page, about: "Hello".into() };
+    assert_eq!(server.listed_pages(), [choir]);
     // The choir is Anna's alone.
     server.suspend("1");
     assert!(!server.shows_page("1") && !server.shows_page("3"));
-    assert_eq!(server.asks_of_pages(&json!("listed")), json!([]));
+    assert_eq!(server.listed_pages(), []);
 }
 
 #[test]
@@ -61,23 +63,23 @@ fn a_server_without_pages_shows_none() {
     server.opens_page("1", true);
     let without = Server { directory: Directory::open(server.dir.path(), Settings { pages: false, ..settings() }, Clock::new()).unwrap(), ..server };
     assert!(!without.shows_page("1"));
-    assert_eq!(without.asks_of_pages(&json!("listed")), json!([]));
-    assert_eq!(without.asks_of_pages(&json!({ "page": { "account": "1" } }))["enabled"], true);
+    assert_eq!(without.listed_pages(), []);
+    assert!(without.page("1").enabled);
 }
 
 #[test]
 fn an_account_allows_the_hosts_it_named_last() {
     let server = Server::with_people();
-    let set = |hosts: &[&str]| server.asks_of_pages(&json!({ "setHosts": { "account": "1", "hosts": hosts } }));
-    let hosts = || server.asks_of_pages(&json!({ "hosts": { "account": "1" } }));
-    let allows = |account: &str, host: &str| server.asks_of_pages(&json!({ "allowsHost": { "account": account, "host": host } }));
-    let any = || server.asks_of_pages(&json!({ "allowAnyHost": { "accounts": ["1", "2", "1", "x"] } }));
-    assert_eq!(any(), json!([]));
+    let set = |hosts: &[&str]| {
+        let hosts: Vec<String> = hosts.iter().map(ToString::to_string).collect();
+        server.now(move |everyone| everyone.set_hosts("1", &hosts));
+    };
+    let hosts = || server.now(|everyone| everyone.hosts("1"));
+    let allows = |account: &'static str, host: &'static str| server.now(move |everyone| everyone.allows_host(account, host));
     set(&["b.example", "a.example"]);
     set(&["c.example", "a.example"]);
-    assert_eq!(hosts(), json!(["a.example", "c.example"]));
-    assert_eq!((allows("1", "a.example"), allows("1", "b.example"), allows("2", "a.example")), (json!(true), json!(false), json!(false)));
-    assert_eq!(any(), json!(["1"]));
+    assert_eq!(hosts(), ["a.example", "c.example"]);
+    assert_eq!((allows("1", "a.example"), allows("1", "b.example"), allows("2", "a.example")), (true, false, false));
     set(&[]);
-    assert_eq!(hosts(), json!([]));
+    assert!(hosts().is_empty());
 }

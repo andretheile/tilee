@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use tilee_storage::Time;
 
+use super::sign_in::acting;
 use super::{DAY, HOUR, NOW, Server, later};
 
 impl Server {
@@ -79,9 +80,7 @@ fn a_manager_may_leave_and_only_the_owner_takes_another_off() {
     for person in ["2", "5"] {
         server.page_accounts(later(HOUR), &json!({ "add": { "account": "3", "person": person, "most": 9 } }));
     }
-    let sign_in = |question: Value| server.ask(NOW, &json!({ "signIn": question }));
-    sign_in(json!({ "start": { "person": "2", "session": "b" } }));
-    sign_in(json!({ "actAs": { "session": "b", "account": "3" } }));
+    assert!(server.start("2", "b") && server.act_as("b", Some("3")));
     server.publishes("3", "2", "s");
     server.publishes("3", "2", "r");
     server.publishes("3", "1", "of anna");
@@ -91,7 +90,7 @@ fn a_manager_may_leave_and_only_the_owner_takes_another_off() {
     assert_eq!(remove("4", "1"), json!({ "Err": reason("not_found") }));
     assert_eq!(remove("2", "1"), json!({ "Ok": [{ "id": "r", "name": "r" }, { "id": "s", "name": "s" }] }));
     assert_eq!(server.finds::<String>("SELECT group_concat(id) FROM publish_sources"), "of anna");
-    assert_eq!(sign_in(json!({ "acts": { "session": "b" } })), json!({ "person": "2", "account": "2" }));
+    assert_eq!(server.acts(NOW, "b"), acting("2", "2"));
 
     // The owner leaves, and the next one is it.
     assert_eq!(remove("1", "1")["Ok"][0]["id"], "of anna");

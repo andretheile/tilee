@@ -86,7 +86,7 @@ impl FromSql for WorkspaceMode {
 }
 
 /// An account as others are told of it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct Named {
     pub handle: String,
     pub name: String,

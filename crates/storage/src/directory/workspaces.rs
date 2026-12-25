@@ -3,7 +3,7 @@
 //! be done is kept with the account.
 
 use rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tilee_clock::Time;
 
 use super::Everyone;
@@ -12,98 +12,8 @@ use super::refusal::{Outcome, Refusal};
 use crate::error::Result;
 use crate::time::Text;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    /// Moves an account's board; null for an account that is not there.
-    Move {
-        account: String,
-        to: WorkspaceMode,
-    },
-    /// What is still to be done with an account's board.
-    Board {
-        account: String,
-    },
-    /// Every board that came back and is not brought back yet.
-    BoardsBack,
-    /// A board that came back is brought back.
-    BroughtBack {
-        account: String,
-        how: Back,
-    },
-    /// A board is handed over. False where it is not this hand-over that waits.
-    HandedOver {
-        account: String,
-        handover: String,
-    },
-
-    /// What is known of the token of an account's workspace, without the token.
-    Token {
-        account: String,
-    },
-    /// Gives an account's workspace a token, by its hash, in the place of the one it has. `own`: the person made it.
-    /// False for an account that is not there.
-    SetToken {
-        account: String,
-        token: String,
-        own: bool,
-    },
-    /// Ends the token of an account's workspace; with `token` only while it is this one.
-    EndToken {
-        account: String,
-        token: Option<String>,
-    },
-
-    /// The places for workspaces on a server that has so many.
-    Places {
-        total: i64,
-    },
-    /// Has the server make a workspace for a person whose board is on the hub, with a job of this id. It ends then,
-    /// unless the workspace is ready.
-    Request {
-        person: String,
-        places: i64,
-        job: String,
-        ends: Time,
-    },
-    /// Such a request, while it waits.
-    Requested {
-        person: String,
-    },
-    /// Whose requests should have ended.
-    RequestsOver,
-    /// When the next request ends.
-    NextRequestEnd,
-    /// The workspace is ready. False without a request.
-    FinishRequest {
-        person: String,
-    },
-    /// Ends a request without a workspace: the board is on the hub again. Null without a request.
-    GiveUpRequest {
-        person: String,
-    },
-    /// Queues a job of this id that makes a workspace.
-    QueueCreate {
-        handle: String,
-        job: String,
-    },
-
-    /// The workspaces that wait for an administrator to remove them, the oldest first.
-    Removals,
-    /// One that waits from now on. False where it waited already.
-    AddRemoval {
-        handle: String,
-        deleted_at: String,
-        until: String,
-        reason: String,
-    },
-    EndRemoval {
-        handle: String,
-    },
-}
-
 /// How a board came back to the hub.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Back {
     /// From a workspace that had taken it over: what that published is the board now.
@@ -127,7 +37,7 @@ impl Back {
 }
 
 /// What is still to be done with the board of an account that moved.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, PartialEq, Serialize)]
 pub struct Moving {
     /// The id of the hand-over that a workspace is still to take.
     pub handover: Option<String>,
@@ -141,7 +51,7 @@ pub struct BoardBack {
     pub back: Back,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct Moved {
     pub from: WorkspaceMode,
     pub to: WorkspaceMode,
@@ -149,7 +59,7 @@ pub struct Moved {
     pub back: Option<Back>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceToken {
     pub created_at: String,
@@ -170,7 +80,7 @@ pub struct Places {
 }
 
 /// Somebody asked for a workspace that the server makes.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceRequest {
     pub requested_at: Time,
@@ -178,7 +88,7 @@ pub struct WorkspaceRequest {
 }
 
 /// A workspace that the server made and whose account is deleted, which no provisioner removes.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Removal {
     pub handle: String,
@@ -191,35 +101,6 @@ pub struct Removal {
 }
 
 impl Everyone<'_> {
-    pub(super) fn answer_workspaces(&self, question: Question) -> Result<String> {
-        use Question::*;
-        let json = match question {
-            Move { account, to } => serde_json::to_string(&self.change(|| self.move_workspace(&account, to))?),
-            Board { account } => serde_json::to_string(&self.moving(&account)?),
-            BoardsBack => serde_json::to_string(&self.boards_back()?),
-            BroughtBack { account, how } => serde_json::to_string(&self.brought_back(&account, how)?),
-            HandedOver { account, handover } => serde_json::to_string(&self.handed_over(&account, &handover)?),
-            Token { account } => serde_json::to_string(&self.workspace_token(&account)?),
-            SetToken { account, token, own } => serde_json::to_string(&self.set_workspace_token(&account, &token, own)?),
-            EndToken { account, token } => serde_json::to_string(&self.end_workspace_token(&account, token.as_deref())?),
-            Places { total } => serde_json::to_string(&self.places(total)?),
-            Request { person, places, job, ends } => serde_json::to_string(&self.request(&person, places, &job, ends)?),
-            Requested { person } => serde_json::to_string(&self.requested(&person)?),
-            RequestsOver => serde_json::to_string(&self.requests_over()?),
-            NextRequestEnd => {
-                let next: Option<String> = self.db.query_one("SELECT MIN(ends_at) FROM managed_requests WHERE ends_at > ?", [Text(self.now)], |row| row.get(0))?;
-                serde_json::to_string(&next)
-            }
-            FinishRequest { person } => serde_json::to_string(&self.end_request(&person)?),
-            GiveUpRequest { person } => serde_json::to_string(&self.give_up_request(&person)?),
-            QueueCreate { handle, job } => serde_json::to_string(&self.queue_create(&handle, &job)?),
-            Removals => serde_json::to_string(&self.removals()?),
-            AddRemoval { handle, deleted_at, until, reason } => serde_json::to_string(&self.add_removal(&handle, &deleted_at, &until, &reason)?),
-            EndRemoval { handle } => serde_json::to_string(&self.end_removal(&handle)?),
-        };
-        Ok(json?)
-    }
-
     /// The one way in which an account's workspace mode changes, as a part of a change. A board that leaves the hub
     /// waits for the workspace to take it over; one that comes back is to be brought back by whoever asked.
     pub fn move_workspace(&self, account: &str, to: WorkspaceMode) -> Result<Option<Moved>> {

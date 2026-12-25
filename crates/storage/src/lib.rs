@@ -21,8 +21,8 @@ pub use account::{Account, Own};
 pub use chat::{ArchivedChat, ArchivedSession, Placed, Posted, Session, Taken, Underway};
 pub use directory::{
     Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Identity, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, NewAddress, Outcome,
-    PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode, WorkspaceRequest, is_account,
-    joining, open as open_directory, pages, sharing,
+    PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, SignedOut, State, Tables, Terms, TokenOf, Visitor, Way, WithoutPassword,
+    WorkspaceMode, WorkspaceRequest, WorkspaceToken, is_account, joining, open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};
 pub use file::Scrubbed;

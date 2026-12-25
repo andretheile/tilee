@@ -31,7 +31,7 @@ use crate::pending::{After, Pending};
 use crate::time::Text;
 use crate::worker::{Reply, Watch, Worker};
 
-pub use accounts::{Choices, Count, State};
+pub use accounts::{Choices, Count, State, Terms};
 pub use handles::{ListedWorkspace, RetiredKey};
 pub use joining::NewAddress;
 pub use overview::Listed;
@@ -40,21 +40,14 @@ pub use refusal::{Outcome, Refusal};
 pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
-pub use ways_in::{Address, Identity, PasswordSet};
-pub use workspaces::{Back, Moved, Moving, Places, Removal, WorkspaceRequest};
+pub use ways_in::{Address, Identity, PasswordSet, SignedOut, WithoutPassword};
+pub use workspaces::{Back, Moved, Moving, Places, Removal, WorkspaceRequest, WorkspaceToken};
 
 /// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Question {
-    Accounts(accounts::Question),
-    Handles(handles::Question),
-    Joining(joining::Question),
-    SignIn(sign_in::Question),
-    WaysIn(ways_in::Question),
     PageAccounts(managers::Question),
-    Workspaces(workspaces::Question),
-    Pages(pages::Question),
     Deleting(deleting::Question),
     Overview(overview::Question),
     /// Two numbers, of which one is another once anything in the file is.
@@ -65,13 +58,11 @@ enum Question {
 }
 
 /// What an answer depends on that is not in the file.
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug)]
 pub struct Settings {
     /// People may have public pages on this server.
     pub pages: bool,
     /// Of the server's secret.
-    #[serde(rename = "secret")]
     pub retired: RetiredKey,
 }
 
@@ -252,14 +243,7 @@ impl<'a> Everyone<'a> {
     /// Answers in JSON what is asked in JSON.
     pub fn answer(&self, question: &str) -> Result<String> {
         match serde_json::from_str(question)? {
-            Question::Accounts(question) => self.answer_accounts(question),
-            Question::Handles(question) => self.answer_handles(question),
-            Question::Joining(question) => self.answer_joining(question),
-            Question::SignIn(question) => self.answer_sign_in(question),
-            Question::WaysIn(question) => self.answer_ways_in(question),
             Question::PageAccounts(question) => self.answer_managers(question),
-            Question::Workspaces(question) => self.answer_workspaces(question),
-            Question::Pages(question) => self.answer_pages(question),
             Question::Deleting(question) => self.answer_deleting(question),
             Question::Overview(question) => self.answer_overview(question),
             Question::Version => Ok(serde_json::to_string(&self.version()?)?),
@@ -273,7 +257,9 @@ impl<'a> Everyone<'a> {
         Ok(version.query_one([], |row| Ok((row.get(0)?, row.get(1)?)))?)
     }
 
-    fn forget_ended(&self) -> Result<()> {
+    /// Deletes what is kept only for a time, once that is over: sessions, invitations, links for a new password and retired
+    /// handles.
+    pub fn forget_ended(&self) -> Result<()> {
         self.forget_sessions()?;
         self.forget_invitations()?;
         self.forget_resets()?;

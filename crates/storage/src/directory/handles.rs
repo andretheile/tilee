@@ -7,7 +7,7 @@ use std::fmt;
 
 use aws_lc_rs::hmac;
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Deserialize, Deserializer, Serialize, de};
+use serde::Serialize;
 use tilee_rules::addresses::{Handle, RESERVED_HANDLES};
 
 use super::Everyone;
@@ -15,20 +15,8 @@ use super::refusal::Refusal;
 use crate::error::Result;
 use crate::time::Text;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    /// Why no new account can have a handle, or null where one can. `invite`, the hash of an invitation's code, may
-    /// be for this very handle.
-    Problem { handle: String, invite: Option<String>, listed: bool },
-    /// Whether a handle was an account's that was deleted in the last twelve months.
-    IsRetired { handle: String },
-    /// The machine that says that it has a workspace of this name.
-    Listed { handle: String },
-}
-
 /// A workspace that is on a machine, as that said last.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListedWorkspace {
     pub machine: String,
@@ -65,15 +53,6 @@ impl RetiredKey {
     }
 }
 
-/// From the server's secret as its file has it, in hexadecimal.
-impl<'de> Deserialize<'de> for RetiredKey {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let hex = String::deserialize(deserializer)?;
-        let secret: Option<Vec<u8>> = hex.as_bytes().chunks(2).map(|byte| u8::from_str_radix(str::from_utf8(byte).ok().filter(|byte| byte.len() == 2)?, 16).ok()).collect();
-        secret.map(|secret| Self::of(&secret)).ok_or_else(|| de::Error::custom("the secret is not hexadecimal"))
-    }
-}
-
 impl fmt::Debug for RetiredKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("RetiredKey")
@@ -81,14 +60,6 @@ impl fmt::Debug for RetiredKey {
 }
 
 impl Everyone<'_> {
-    pub(super) fn answer_handles(&self, question: Question) -> Result<String> {
-        Ok(match question {
-            Question::Problem { handle, invite, listed } => serde_json::to_string(&self.handle_problem(&handle, invite.as_deref(), listed)?),
-            Question::IsRetired { handle } => serde_json::to_string(&self.is_retired(&handle)?),
-            Question::Listed { handle } => serde_json::to_string(&self.listed_workspace(&handle)?),
-        }?)
-    }
-
     /// Why no new account can have a handle. The one that an open invitation is for is taken, but not for that
     /// invitation (`invite`). So is that of a workspace that a machine still has, so that a new account never meets
     /// what another left there: only an invitation for this very handle and an administrator (`listed`) can say that
@@ -152,12 +123,7 @@ mod tests {
     /// Files have retired handles under this hash.
     #[test]
     fn a_retired_handle_has_the_hash_that_files_have() {
-        let hash = "c5c8e1e885c3ccc830703d6e23abab43ae8ee51425e67fbab22a08d82610c486";
-        assert_eq!(RetiredKey::of(b"the server's secret").hash("anna"), hash);
-        let settings: crate::Settings = serde_json::from_str(r#"{"pages":false,"secret":"74686520736572766572277320736563726574"}"#).unwrap();
-        assert_eq!(settings.retired.hash("anna"), hash);
-        for secret in ["7", "747", "7é", "zz"] {
-            assert!(serde_json::from_value::<RetiredKey>(serde_json::json!(secret)).is_err(), "{secret}");
-        }
+        let hash = RetiredKey::of(b"the server's secret").hash("anna");
+        assert_eq!(hash, "c5c8e1e885c3ccc830703d6e23abab43ae8ee51425e67fbab22a08d82610c486");
     }
 }
