@@ -475,9 +475,11 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
 /**
  * After a repetition: the board back to the task's baseline, which takes away the folders of the
  * tiles the run added (one commit of the board's history, as the page's restore makes it), and the
- * routines the run added deleted, as the page deletes one. What it removed, or why it could not.
+ * routines the run added deleted, as the page deletes one. The hub keeps what a tile holds under its
+ * name, for when it comes back, so an added tile is emptied first: the next builder may choose the
+ * same name for its own. What it removed, or why it could not.
  */
-async function cleanUp(hub, session, baseline, routinesBefore, routinesAfter, log) {
+export async function cleanUp(hub, session, baseline, routinesBefore, routinesAfter, log) {
   const cleaned = { tiles: [], routines: [] };
   try {
     const known = new Set((routinesBefore ?? []).map((r) => r.id));
@@ -490,6 +492,7 @@ async function cleanUp(hub, session, baseline, routinesBefore, routinesAfter, lo
     const kept = new Set(Object.values(baseline.names));
     const baselineWidgets = new Set(JSON.parse(baseline.shape).widgets.map((w) => w.slice(0, w.lastIndexOf('@'))));
     cleaned.tiles = Object.keys(draft.widgets ?? {}).filter((name) => !baselineWidgets.has(name) && !kept.has(name));
+    for (const tile of cleaned.tiles) await hub.call('PUT', `/api/data/${encodeURIComponent(tile)}`, 'null', { raw: true });
     if (shape(published) !== baseline.shape || draft.hasUnpublishedChanges || cleaned.tiles.length > 0) await restore(hub, baseline.sha, baseline.shape);
     if (cleaned.tiles.length + cleaned.routines.length > 0) log(`  cleaned up: ${[...cleaned.tiles.map((t) => `tile ${t}`), ...cleaned.routines.map((r) => `routine "${r}"`)].join(', ')}`);
   } catch (error) {

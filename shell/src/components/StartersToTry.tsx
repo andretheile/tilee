@@ -1,12 +1,9 @@
-// Three of the product's starters under the form of the sign-in page, to touch before signing up:
-// only on a hub where anyone may register, and only where no task waits for the sign-in (BoardApp.tsx).
-// They are the cards of the visitor's gallery (VisitorGallery.tsx), "Sign up to take it" included.
+// Three of the product's starters on the front page (FrontPage.tsx), to touch before signing up. They are
+// the cards of the visitor's gallery (VisitorGallery.tsx), "Sign up to take it" included.
 //
-// The page is for signing in first, and most who open it do that and never scroll. So the first screen
-// ends with this part's heading (styles.css, .auth-more), which costs no request; the visitor's list is
-// asked for once the tiles' place is in sight, and each tile's document once its own card is. When the
-// list fails or takes too long, the whole part is gone and the page is as it is without it: the link
-// to the gallery in the card above stays the way there.
+// Many who open the page never scroll. So the visitor's list is asked for once the tiles' place is in
+// sight, and each tile's document once its own card is. When the list fails or takes too long, the whole
+// part is gone: the page's links to the gallery stay the way there.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ThemeTokens, VisitorEntry } from '../shared/index.ts';
@@ -25,6 +22,8 @@ const IN_SIGHT = '0px';
 /** A list that takes longer counts as failed. */
 const LIST_WITHIN_MS = 8000;
 const nothing = () => {};
+/** The part's place in the page, for a link to it. */
+export const STARTERS_TO_TRY_ID = 'starters-to-try';
 
 export function StartersToTry({ client, tokens }: { client: BoardClient; tokens: ThemeTokens }) {
   const lang = useLanguage();
@@ -69,11 +68,10 @@ export function StartersToTry({ client, tokens }: { client: BoardClient; tokens:
   if ([...ids].some((id) => !live.has(id))) setLive(new Set([...live, ...ids]));
   if (entries === 'failed' || cards?.length === 0) return null;
   return (
-    <section className="auth-more" aria-labelledby={headingId} data-testid="starters-to-try">
+    <section className="auth-more" id={STARTERS_TO_TRY_ID} aria-labelledby={headingId} data-testid="starters-to-try">
       <h2 id={headingId} className="auth-more-title">
         {t('Try a few tiles')}
       </h2>
-      <p className="auth-more-text">{t('They show example data, and nothing is saved.')}</p>
       <div ref={place} className={cards ? 'auth-more-tiles gallery-grid' : 'auth-more-tiles'}>
         {!cards && <LoadingCards n={3} />}
         {cards?.map((entry) => (
