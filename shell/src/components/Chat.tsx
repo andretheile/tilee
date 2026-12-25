@@ -55,6 +55,7 @@ import { useLook } from '../look.ts';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
+import { useVoice } from '../voice/use-voice.ts';
 import { PreparedAskCard } from './AskPrepared.tsx';
 import { FitProposal } from './Fits.tsx';
 import { RoutineProposal } from './Routines.tsx';
@@ -68,6 +69,7 @@ import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
 import { Facts } from './Facts.tsx';
+import { MicrophoneButton, VoiceLine } from './Voice.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -569,6 +571,12 @@ function sendErrorText(error: unknown, agent: string | null): string {
     }
   }
   return t("Can't reach the server. Check your connection.");
+}
+
+/** Makes the field as tall as what it holds, up to a few lines. */
+function fitInput(input: HTMLTextAreaElement): void {
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
 }
 
 interface ChatPanelProps {
@@ -1143,8 +1151,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     draftToFocus.current = 0;
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
-    input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
+    fitInput(input);
   }, [draftKey, blocked]);
 
   // Whether files can be attached now: asked when the view opens, and again
@@ -1239,30 +1246,31 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const sendAfter = useRef(false);
   const sendRef = useRef<() => Promise<void>>(async () => {});
 
-  const send = async () => {
+  /** Sends what the field holds: the message as the hub has it, or null when it did not go. */
+  const post = async (): Promise<ChatMessage | null> => {
     const message = textRef.current.trim();
     // A message may be files only; it waits until every file has arrived.
     const attached = filesRef.current.filter((f) => f.state === 'ready' && f.id);
-    if ((!message && attached.length === 0) || blocked) return;
-    if (filesRef.current.some((f) => f.state !== 'ready')) return;
+    if ((!message && attached.length === 0) || blocked) return null;
+    if (filesRef.current.some((f) => f.state !== 'ready')) return null;
     const signature = `${message}\n${attached.map((f) => f.id).join(',')}`;
     if (onItsWay.current !== null) {
       // Enter again for the same message does nothing; a new one waits for this one.
       if (signature !== onItsWay.current) sendAfter.current = true;
-      return;
+      return null;
     }
     onItsWay.current = signature;
     setSending(true);
     setError(null);
-    let sent = false;
+    let sent: ChatMessage | null = null;
     try {
-      await client.sendMessage(message, conversation, attached.map((f) => ({ id: f.id!, preview: f.preview })));
-      sent = true;
+      sent = await client.sendMessage(message, conversation, attached.map((f) => ({ id: f.id!, preview: f.preview })), voice.mark());
       // The files went with it.
       onSentFiles(attached.map((f) => f.key));
       // Only what was sent leaves the input.
       const cleared = textRef.current.trim() === message;
       setText((current) => (current.trim() === message ? '' : current));
+      if (cleared) voice.wrote('');
       atBottom.current = true;
       if (cleared && inputRef.current) inputRef.current.style.height = '';
     } catch (failure) {
@@ -1271,15 +1279,36 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     } finally {
       onItsWay.current = null;
       setSending(false);
-      inputRef.current?.focus();
+      // Whoever speaks needs no keyboard, which would come up on a phone.
+      if (!voice.isOn) inputRef.current?.focus();
     }
     const next = sendAfter.current;
     sendAfter.current = false;
     // After a message that did not go through, the next one waits for the user: the chat says why,
     // and a message that waits for the server must not be replaced by it.
     if (sent && next) void sendRef.current();
+    return sent;
+  };
+  const voice = useVoice({
+    offered: state.mailOptions?.voice === true,
+    // Whoever has something built says more, and thinks in between.
+    sendsAfter: mode === 'builder' ? 3000 : 1500,
+    chat,
+    text,
+    client,
+    write: (words) => setText((current) => `${current.trimEnd()} ${words}`.trimStart().slice(0, TEXT_MAX)),
+    post,
+    trouble: setError,
+  });
+  const send = async () => {
+    if (voice.isOn) voice.send();
+    else await post();
   };
   sendRef.current = send;
+  // What is spoken makes the field grow as what is typed does.
+  useLayoutEffect(() => {
+    if (voice.isOn && inputRef.current) fitInput(inputRef.current);
+  }, [text, voice.isOn]);
 
   const signInAgain = () => {
     if (active) void client.startLogin(active);
@@ -1837,6 +1866,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             ))}
           </ul>
         )}
+        {voice.isOn && <VoiceLine voice={voice} />}
         {attachError && (
           <p className="form-error chat-attach-error" role="alert">
             {attachError}
@@ -1904,12 +1934,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             disabled={blocked}
             onChange={(event) => {
               setText(event.target.value);
+              voice.wrote(event.target.value);
               setError(null);
               // A changed message is a new one: it waits for the user, not for the server.
               if (waitingFor && event.target.value.trim() !== state.outbox[conversation]?.text) client.dropOutbox(conversation);
-              const el = event.target;
-              el.style.height = 'auto';
-              el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+              fitInput(event.target);
             }}
             onPaste={(event) => {
               // A picture (or any file) pasted is attached; pasted text stays text.
@@ -1934,6 +1963,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
               }
             }}
           />
+          {voice.offered && <MicrophoneButton voice={voice} disabled={blocked} />}
           <button
             type="submit"
             className="chat-send"

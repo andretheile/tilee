@@ -290,6 +290,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   too_many_pushes: () => t('Too many pushes to this address; try again in a minute.'),
   too_many_streams: () => t('Too many open views of this page; try again later.'),
   too_many_requests: () => t('Too many requests; try again in a minute.'),
+  speech_away: () => t("The server can't hear you right now. Try again in a moment, or type."),
   // Jobs.
   unknown_job: () => t('There is no such job.'),
   job_running: () => t('Another job is running; one runs at a time.'),

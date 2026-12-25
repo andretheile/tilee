@@ -1,0 +1,12 @@
+# The service's packages, for docker/speech.Dockerfile: installed with
+# `pip install --no-deps --require-hashes`, so exactly these files and nothing they would pull in.
+# Wheels for Linux on amd64 and arm64, Python 3.13. The length backend needs none of them.
+sherpa-onnx==2.0.4 \
+    --hash=sha256:95bdde099e4dceb73d8579ee4a3840d0493522434345b80408f12cd1e2137079 \
+    --hash=sha256:e6d37cbc0c68f944e22dd920b26dcabf7a83c395ed05d99165c06ab8c1fc83e8
+sherpa-onnx-core==2.0.4 \
+    --hash=sha256:085a997fd0d12f1b0dcc98c72dfeed8127be31d88399fb28122c524cb4585698 \
+    --hash=sha256:a3660eb06de68740740877fc9362ef871f2ea37f9bc4b9daf1b6309f5ede54a0
+numpy==2.5.4 \
+    --hash=sha256:6ffa07666f8da0eef81d149934a626d0d95fbd6838432a33e66245423a9062c0 \
+    --hash=sha256:1c2e71b04c6cad90026e544501bbe0ab9290fa8a4d845e7e8c0d124fb429c988

@@ -71,7 +71,7 @@ impl Chat {
         self.takes_file(
             &account,
             file,
-            Post { conversation: tile.map_or(Conversation::Assistant, Conversation::Tile), text, files: Brought::default(), key: Some(key), sent_by: None, through: Some(through) },
+            Post { conversation: tile.map_or(Conversation::Assistant, Conversation::Tile), text, files: Brought::default(), key: Some(key), sent_by: None, through: Some(through), voice: None },
         )
         .await?;
         Ok(None)

@@ -16,7 +16,7 @@ use crate::agents;
 use crate::commands::Command;
 use crate::conversation::Conversation;
 use crate::files::Preview;
-use crate::message::Message;
+use crate::message::{Message, Voice};
 use crate::run::{self, Kept, Run, Underway, shown};
 use crate::{Chat, Wrote, new_session};
 
@@ -69,6 +69,7 @@ pub(crate) struct Post {
     /// Who sends it for a page account.
     pub sent_by: Option<String>,
     pub through: Option<Through>,
+    pub voice: Option<Voice>,
 }
 
 /// The files that come with a message.
@@ -100,7 +101,7 @@ impl Chat {
     /// page, such as `workspace_offline`. A key that was taken before has what came of that.
     pub async fn takes(&self, account: &Arc<str>, Coming { waits, text, key, tile, through }: Coming) -> Answer<Took> {
         let conversation = tile.map_or(Conversation::Assistant, Conversation::Tile);
-        let post = Post { conversation, text, files: Brought::default(), key: Some(key), sent_by: None, through: Some(through) };
+        let post = Post { conversation, text, files: Brought::default(), key: Some(key), sent_by: None, through: Some(through), voice: None };
         let receives = || {
             let (chat, post) = (self.clone(), post.clone());
             // It is never for the builder.
@@ -131,7 +132,7 @@ impl Chat {
 
     /// Takes a person's message, to be answered as soon as it is its turn. A command of the hub's is answered at once, also
     /// while the workspace is away.
-    pub(crate) fn receives(&self, own: &Own<'_>, Post { conversation, text, files, key, sent_by, through }: Post, has_builder: bool) -> Answer<Received> {
+    pub(crate) fn receives(&self, own: &Own<'_>, Post { conversation, text, files, key, sent_by, through, voice }: Post, has_builder: bool) -> Answer<Received> {
         // Sent again, as whoever sent it did not hear what came of it.
         if let Some(taken) = key.as_deref().map(|key| own.taken(key)).transpose()?.flatten() {
             return before(taken);
@@ -154,6 +155,7 @@ impl Chat {
                 None => {}
             }
             message.attachments = attachments;
+            message.voice = voice;
             message
         };
         if let Some(command) = command {

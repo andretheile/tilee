@@ -63,6 +63,8 @@ export interface HelpFacts {
   passkeys: boolean | null;
   /** A person can connect a mailbox for the assistant to read in the workspace (MAILBOXES). */
   mailboxes: boolean | null;
+  /** The server turns speech into words (SPEECH_URL), so that a chat has a microphone. */
+  voice: boolean | null;
   /** Accounts can have a page (PAGES). */
   pages: boolean | null;
   /** The server has a privacy notice. */
@@ -92,6 +94,7 @@ export const UNKNOWN_FACTS: HelpFacts = {
   managedOnRequest: null,
   passkeys: null,
   mailboxes: null,
+  voice: null,
   pages: null,
   privacy: null,
   imprint: null,
@@ -117,6 +120,7 @@ export function helpFacts(options: SigninOptions | null): HelpFacts {
     managedOnRequest: options.workspaceMode === 'hybrid',
     passkeys: options.passkeys === true,
     mailboxes: options.mailboxes === true,
+    voice: options.voice === true,
     pages: options.pages === true,
     privacy: options.privacy,
     imprint: options.imprint,

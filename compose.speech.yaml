@@ -1,0 +1,42 @@
+# The speech service, for speaking to the assistant and the builder: its container and an internal
+# network that holds only it and the hub, which gets SPEECH_URL. Its image is built on the server.
+# docker/README.md, "Speaking to Tilee".
+
+services:
+  hub:
+    environment:
+      SPEECH_URL: http://board-speech:8080
+    networks:
+      - speech
+
+  speech:
+    image: board-speech:latest
+    build:
+      context: .
+      dockerfile: docker/speech.Dockerfile
+    container_name: board-speech
+    restart: unless-stopped
+    init: true
+    environment:
+      # `model`; `length` is for the tests.
+      SPEECH_BACKEND: ${SPEECH_BACKEND:-model}
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # About 0.9 GB at work (docker/README.md), most of it the model's file, which the system may drop.
+    mem_limit: ${SPEECH_MEMORY:-2g}
+    memswap_limit: ${SPEECH_MEMORY:-2g}
+    cpus: ${SPEECH_CPUS:-2}
+    pids_limit: 256
+    networks:
+      - speech
+
+networks:
+  speech:
+    name: board-speech
+    internal: true

@@ -6828,6 +6828,55 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   cursor: not-allowed;
 }
 
+/* The microphone. While it is open it fills with how loud the person is: that it hears them. */
+.chat-mic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  cursor: pointer;
+}
+
+.chat-mic:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.chat-mic:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.chat-mic[data-open],
+.chat-mic[data-open]:hover {
+  --level: calc(var(--voice-level, 0) * 100%);
+  background: linear-gradient(to top, color-mix(in srgb, var(--board-accent) 45%, var(--board-surface)) var(--level), color-mix(in srgb, var(--board-accent) 18%, var(--board-surface)) var(--level));
+  color: var(--board-fg);
+}
+
+/* A conversation by voice: how it stands, whether answers are read aloud, and its end. */
+.chat-voice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius-l);
+  background: var(--hover);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+.chat-voice p {
+  flex: 1;
+  min-width: 0;
+}
+
 .chat-send {
   display: grid;
   flex: none;
@@ -12001,9 +12050,19 @@ pre.routine-change-before {
     height: 44px;
   }
 
-  .chat-send {
+  .chat-send,
+  .chat-mic {
     width: 44px;
     height: 44px;
+  }
+
+  /* The two stand beside each other, and the field keeps the room. */
+  .chat-mic {
+    margin-right: -6px;
+  }
+
+  .chat-voice {
+    padding: 0 2px 0 12px;
   }
 
   /* The attach button and a file's remove button, 44 px to touch. */

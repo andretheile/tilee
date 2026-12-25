@@ -23,7 +23,7 @@ use crate::conversation::{Conversation, NoConversation};
 use crate::files::Preview;
 use crate::going::Its;
 use crate::heard::Batch;
-use crate::message::{REQUEST, Suggestion, UNDER, no_next_step};
+use crate::message::{REQUEST, Suggestion, UNDER, Voice, no_next_step};
 use crate::run::{Status, Underway};
 use crate::{Chat, Standing};
 
@@ -134,6 +134,8 @@ struct Written {
     #[serde(default)]
     conversation: Conversation,
     key: Option<Key>,
+    /// It was spoken, and not typed.
+    voice: Option<Voice>,
 }
 
 /// What a page names a message, so that it can send it again when it did not hear what came of it.
@@ -151,7 +153,7 @@ impl TryFrom<String> for Key {
 }
 
 async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
-    let Written { text, attachments, previews, conversation, key } = sent.json(512 * 1024).await?;
+    let Written { text, attachments, previews, conversation, key, voice } = sent.json(512 * 1024).await?;
     let text = trim(&text).to_owned();
     if text.is_empty() && attachments.is_empty() {
         return Err(Refusal::invalid("empty_message", "write something first"));
@@ -162,7 +164,7 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
     let files = brought(&chat, &caller.account, attachments, previews).await?;
     let key = key.map(|Key(key)| key);
     let sent_by = caller.person().filter(|person| **person != caller.account).map(|person| person.to_string());
-    let post = Post { conversation, text, files, key, sent_by, through: None };
+    let post = Post { conversation, text, files, key, sent_by, through: None, voice };
     let receives = || {
         let (asks, person, takes, post) = (caller.clone(), person_of(&caller), chat.clone(), post.clone());
         chat.kit.change_if(

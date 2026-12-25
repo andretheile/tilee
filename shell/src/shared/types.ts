@@ -2506,6 +2506,8 @@ export interface SigninOptions {
   telegram?: true;
   /** There, and true, only where the server offers notifications on devices (DEVICE_NOTIFICATIONS, at https). Never whether anyone allowed them. */
   devices?: true;
+  /** There, and true, only where the server can turn speech into words (SPEECH_URL): the chat then has a microphone. */
+  voice?: true;
   /** There, and true, only where PAGES is on. */
   pages?: true;
   /** There, and true, only where the administrator switched mailboxes on (MAILBOXES). Never whether anyone connected one. */
@@ -3978,6 +3980,9 @@ export const CHAT_NOTICES = [
 ] as const;
 export type ChatNotice = (typeof CHAT_NOTICES)[number];
 
+/** A message that was spoken, and not typed: the person reads its answer, or their device reads it to them. */
+export type SpokenMessage = 'read' | 'aloud';
+
 /** A chat message. */
 export interface ChatMessage {
   id: string;
@@ -4021,6 +4026,8 @@ export interface ChatMessage {
   attachments?: ChatAttachment[];
   /** On a user's message: the name of the app it came through (apps with access); left out for any other. */
   app?: string;
+  /** On a user's message that was spoken: whether the person reads the answer or has it read aloud. */
+  voice?: SpokenMessage;
   /**
    * On a builder's answer: the library's entries it offers
    * instead of building, at most three, each with one sentence of the builder's, shown as text. The
