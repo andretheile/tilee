@@ -23,7 +23,7 @@ What words mean here. In the page, some have a German name beside them.
 | **Journey** | A test of a whole Tilee, told as a story |
 | **Link** | The program that joins a further machine to the hub. Also: a public link to a tile |
 | **Look** | How a board is drawn. There are six |
-| **Memory** | The tile that draws what the assistant noted. Also the folder of these notes |
+| **Memory** | The folder of what the assistant noted. Also the tile of older boards that draws it; new ones have the graph of the starter Notebook |
 | **News** | What one area of the hub tells the others: that something happened |
 | **Page** | The web page of the board. A person's **public page** shows some of their tiles to everybody |
 | **Page account** | An account without a sign-in of its own, for a club for example, which people manage |

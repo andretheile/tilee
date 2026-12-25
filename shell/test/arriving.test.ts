@@ -3,7 +3,7 @@
 // library is in e2e/api/boards/arriving.test.ts.
 
 import { describe, expect, it } from 'vitest';
-import { ANSWERS, SHOWN, suggest, suggestable, TICKED, TOPICS, WHO, type Answers } from '../src/arriving.ts';
+import { ANSWERS, FIRST, SHOWN, suggest, suggestable, TICKED, TOPICS, WHO, type Answers } from '../src/arriving.ts';
 import type { LibraryEntry } from '../src/shared/index.ts';
 
 /** An entry as the library lists it: by default a starter without a script, its tags as given. */
@@ -103,5 +103,19 @@ describe('without a match', () => {
     const list = [idea('rent', ['money', 'flatshare']), idea('plants', ['household']), idea('offer', ['money'])];
     list[2]!.gallery = undefined;
     expect(suggest(list, ask('flatshare', 'money', 'everyday'), en)).toEqual([]);
+  });
+});
+
+describe('the notebook', () => {
+  const tiles = [entry('a', ['chores']), entry('b', ['chores']), entry('c', ['chores']), entry('d', ['chores']), entry(FIRST, ['notes'])];
+
+  it('stands first whatever was answered, and once', () => {
+    expect(ids(suggest(tiles, ask('family', 'everyday'), en))).toEqual([FIRST, 'a', 'b', 'c']);
+    for (const who of WHO) for (const topic of TOPICS) expect(ids(suggest(tiles, ask(who, topic), en)).filter((id, n) => id === FIRST || n === 0)).toEqual([FIRST]);
+  });
+
+  it('is not suggested where it is on the board already', () => {
+    const placed = entry(FIRST, ['notes'], { onBoard: [{ widget: 'notebook' } as NonNullable<LibraryEntry['onBoard']>[number]] });
+    expect(ids(suggest([...tiles.slice(0, 2), placed], ask('family', 'everyday'), en))).toEqual(['a', 'b']);
   });
 });

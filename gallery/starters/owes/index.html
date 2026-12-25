@@ -297,7 +297,7 @@
     const li = el('li');
     const row = el(board.readOnly ? 'div' : 'button', 'expense');
     const split = Array.isArray(e.split) && e.split.length && e.split.length < everyone ? fill(T.forSome, { names: e.split.map(name).join(', ') }) : '';
-    const paid = [isDate(e.date) ? shortDate(e.date) : '', fill(T.paidBy, { name: name(e.paidBy) }), split].filter(Boolean).join(' · ');
+    const paid = [isDate(e.date) ? shortDate(e.date) : '', fill(T.paidBy, { name: name(e.paidBy) }), split].filter(Boolean).join(', ');
     row.append(el('span', 'what', e.what || '–'), el('span', 'money', money(cents(e.amount) || 0)), el('span', 'paid', paid));
     if (!board.readOnly) {
       row.type = 'button';
@@ -324,8 +324,8 @@
 
     $('head').textContent = !loaded ? '' : transfers.length ? plural(T.toSettle, transfers.length) : T.allSquare;
     const spent = expenses.reduce((sum, e) => sum + (cents(e.amount) > 0 ? cents(e.amount) : 0), 0);
-    $('sub').textContent = expenses.length ? `${fill(T.spent, { amount: money(spent) })} · ${plural(T.expenseCount, expenses.length)}` : T.noExpenses;
-    $('tiny').textContent = transfers.length ? `${name(transfers[0].from)} → ${name(transfers[0].to)} · ${money(transfers[0].amount)}` : T.allSquare;
+    $('sub').textContent = expenses.length ? `${fill(T.spent, { amount: money(spent) })}, ${plural(T.expenseCount, expenses.length)}` : T.noExpenses;
+    $('tiny').textContent = transfers.length ? `${name(transfers[0].from)} → ${name(transfers[0].to)}: ${money(transfers[0].amount)}` : T.allSquare;
 
     if (COVER && transfers.length) {
       board.fitRows($('transfers'), transfers, (t) => transferRow(t, name), (n) => {

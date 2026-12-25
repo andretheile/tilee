@@ -275,7 +275,7 @@ impl Jobs {
         let settles = async {
             starter.allowance.look();
             // Whatever it left could read what the next one gets.
-            if let Err(error) = starter.users.end_all(User::Job).await {
+            if let Err(error) = starter.launcher.users.end_all(User::Job).await {
                 log.error("job.not-settled", &[("job", id), ("error", &error)]);
                 self.state().is_ending = true;
             }

@@ -103,7 +103,7 @@ window.fakeShell = (() => {
   const frames = new Map();    // name -> { el, cfg, answered }
   const widgets = new Map();   // widget -> { data, updatedAt, by, version }
   // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
-  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [], asks: [] };
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [], asks: [], graphs: [] };
   let hold = false;
   const queue = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -170,8 +170,16 @@ window.fakeShell = (() => {
       case 'board:ready':
         if (f.answered) return;
         f.answered = true;
-        post(f, { type: 'board:init', name: f.cfg.widget, theme: f.cfg.theme, readOnly: Boolean(f.cfg.readOnly), ...stateFor(f), ...peopleFor(f), ...asksFor(f) });
+        post(f, { type: 'board:init', name: f.cfg.widget, theme: f.cfg.theme, readOnly: Boolean(f.cfg.readOnly), ...stateFor(f), ...peopleFor(f), ...asksFor(f), ...(f.cfg.graph ? { graph: true } : {}) });
         break;
+      // The page's graph in the tile's place (cfg.graph: this frame has it), only right after a press on this frame.
+      case 'board:graph': {
+        const pressed = navigator.userActivation && navigator.userActivation.isActive && document.activeElement === f.el;
+        const code = !f.cfg.graph ? 'not_here' : !pressed ? 'no_press' : null;
+        log.graphs.push({ frame: f.cfg.name, note: m.note, refused: code });
+        later(() => post(f, { type: 'board:graph-result', id: m.id, ...(code ? { ok: false, error: code, code } : { ok: true }) }));
+        break;
+      }
       // What a tile wants to ask, only right after a press on this frame: the page opens its window and asks nobody yet.
       case 'board:ask': {
         const pressed = navigator.userActivation && navigator.userActivation.isActive && document.activeElement === f.el;
@@ -284,6 +292,8 @@ window.fakeShell = (() => {
       f.cfg.asks = { ...f.cfg.asks, asks };
       post(f, { type: 'board:asks', asks: clone(f.cfg.asks) });
     },
+    /** The person chose this note in the page's graph. */
+    openNote(name, note) { post(frames.get(name), { type: 'board:open-note', note }); },
     hold(value) { hold = value; },
     release() { hold = false; queue.splice(0).forEach(([f, m]) => store(f, m)); },
     queued: () => queue.length,
@@ -391,6 +401,7 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
       into: f.into,
       people: f.people,
       asks: f.asks,
+      graph: f.graph === true,
     });
   }
   for (const name of Object.keys(frames)) await page.waitForFunction((n) => window.fakeShell.ready(n), name);

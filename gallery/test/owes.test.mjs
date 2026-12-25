@@ -81,10 +81,10 @@ describe('the owes starter on a board', () => {
         first: document.querySelector('.expense').textContent,
       }));
       assert.equal(view.head, '3 Zahlungen, dann seid ihr quitt');
-      assert.equal(view.sub, '273,18 € ausgegeben · 6 Ausgaben');
+      assert.equal(view.sub, '273,18 € ausgegeben, 6 Ausgaben');
       assert.deepEqual(view.transfers, ['Jonas→Mia 34,33 €', 'Can→Mia 20,55 €', 'Can→Lena 5,10 €']);
       assert.deepEqual(view.balances, ['Lena+5,10 €', 'Jonas-34,33 €', 'Mia+54,88 €', 'Can-25,65 €']);
-      assert.equal(view.first, 'Blumen für Frau Kowalski12,99 €25. Nov. · Lena hat bezahlt');
+      assert.equal(view.first, 'Blumen für Frau Kowalski12,99 €25. Nov., Lena hat bezahlt');
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();

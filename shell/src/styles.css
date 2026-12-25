@@ -1774,14 +1774,109 @@ button.tile-collapse:disabled {
   color: var(--board-muted);
 }
 
-.status-loading {
-  animation: fade-in 0.4s 0.3s both;
-}
 
 @keyframes fade-in {
   from {
     opacity: 0;
   }
+}
+
+/*
+ * What stands in place of what still loads (Skeleton.tsx): still shapes in the size of what follows. It
+ * holds its place from the first moment and shows only after a while, so that what comes at once never
+ * flickers. Nothing in it moves.
+ */
+.skeleton {
+  --skeleton-fill: color-mix(in srgb, var(--board-fg) 9%, transparent);
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  animation: fade-in 0.2s 0.3s both;
+}
+
+.skeleton-bar,
+.skeleton-control {
+  display: block;
+  border-radius: var(--radius-pill);
+  background: var(--skeleton-fill);
+}
+
+/* As high as the letters of a line, in a line's height. */
+.skeleton-bar {
+  width: 40%;
+  height: 0.75em;
+  margin-block: 0.375em;
+}
+
+.skeleton-bar + .skeleton-bar {
+  width: 70%;
+}
+
+/* Where a part's heading stands, in its size. */
+.skeleton-bar.skeleton-heading {
+  width: 90px;
+  font-size: var(--fs-xl);
+}
+
+.skeleton[data-shape='cards'] {
+  gap: 14px;
+}
+
+.skeleton-control {
+  width: 56px;
+  height: 28px;
+}
+
+/* A name over a line, and a control at the end of both. */
+.skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  align-items: center;
+}
+
+.skeleton-row > .skeleton-control {
+  grid-area: 1 / 2 / span 2;
+}
+
+.skeleton-card {
+  display: block;
+  min-width: 0;
+  height: 380px;
+  padding: 18px 16px;
+  border: 1px solid var(--board-border);
+  border-radius: calc(var(--board-radius) + 4px);
+  background: var(--board-surface);
+}
+
+.skeleton[data-shape='page'] {
+  gap: var(--board-gap);
+}
+
+.skeleton-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: calc(var(--pad) * 0.9) 0 calc(var(--pad) * 0.75);
+  font-size: var(--fs-title);
+}
+
+.skeleton-top > .skeleton-bar {
+  width: 180px;
+}
+
+.skeleton-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--board-gap);
+}
+
+.skeleton-tiles > .skeleton-card {
+  height: 220px;
+  border-radius: var(--board-radius);
 }
 
 /* ---------------------------------------------------------------- server mode: header pieces */
@@ -2631,7 +2726,8 @@ button.tile-news-text {
   text-wrap: pretty;
 }
 
-.auth-more > .gallery-grid {
+/* Its size from the start: the visitor's list is asked for once it is in sight (StartersToTry.tsx). */
+.auth-more-tiles {
   min-height: 420px;
   margin: 16px 0;
 }
@@ -16768,6 +16864,22 @@ button.knows-link:hover {
   border-radius: 12% / 16%;
 }
 
+/* What the person wrote themselves, with an assistant's page of that name or without. */
+.memory-mark[data-own] {
+  border-width: 2px;
+  border-color: var(--memory-link);
+}
+
+.memory-mark[data-kind='note'] {
+  background: var(--board-surface);
+}
+
+/* The sign of a folder is a picture in its own colours. */
+.memory-icon {
+  font-size: 1.15em;
+  font-weight: 400;
+}
+
 .memory-dot[data-centre] > .memory-mark {
   border-color: transparent;
   background: var(--memory-centre-bg);
@@ -17311,6 +17423,50 @@ button.memory-dot:focus-visible {
   display: none;
 }
 
+/*
+ * The graph in the place of an opened notebook (NotebookGraph.tsx). The tile's own page stays behind it as
+ * it is, out of sight and out of reach, so that nothing of it is lost.
+ */
+.notebook-graph {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: var(--board-surface);
+}
+
+.notebook-graph:focus {
+  outline: none;
+}
+
+.widget-frame[data-covered] {
+  visibility: hidden;
+}
+
+.own-note {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.knows-page-head > .own-note {
+  margin: 12px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-m);
+}
+
+.own-note-head {
+  display: grid;
+  gap: 2px;
+}
+
+.own-note-text {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* The card in the gallery. */
 .gallery-preview > .memory-example {
   padding: 6px;
@@ -17335,6 +17491,10 @@ button.memory-dot:focus-visible {
   .memory-find {
     flex-basis: 100%;
     max-width: none;
+  }
+
+  .memory-back + .memory-find {
+    flex-basis: 180px;
   }
 
   .memory-views {

@@ -14,8 +14,9 @@ import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
 import { PublicPage } from './components/PublicPage.tsx';
 import { helpAddress } from './help.ts';
 import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from './hooks.ts';
-import { t, useLanguage } from './i18n/index.ts';
+import { useLanguage } from './i18n/index.ts';
 import { wall } from './wall.ts';
+import { LoadingRows } from './components/Skeleton.tsx';
 
 const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('./components/Help.tsx'));
@@ -97,7 +98,7 @@ function TextComing({ failed }: { failed: boolean }) {
   return (
     <div className="public-page">
       <StandardLookUnlessBoard />
-      <main className="public-status">{failed ? <PartFailed /> : <p className="status-text status-loading">{t('Loading…')}</p>}</main>
+      <main className="public-status">{failed ? <PartFailed /> : <LoadingRows />}</main>
     </div>
   );
 }

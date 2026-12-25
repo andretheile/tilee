@@ -92,7 +92,7 @@ test('the block says what passes the push service; Allow asks the browser only f
   const device = part.getByTestId('device');
   await expect(device).toHaveCount(1);
   await expect(device).toHaveAttribute('data-here', 'true');
-  await expect(device).toContainText(/Chrome · /);
+  await expect(device).toContainText(/Chrome \(/);
   await expect(device).toContainText('This device');
   await expect(part.getByRole('button', { name: 'Turn on' })).toHaveCount(0);
   // When something waits: on from the first device, and the person's to switch off and on.

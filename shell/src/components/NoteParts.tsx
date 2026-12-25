@@ -8,7 +8,7 @@ import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
-import { SpinnerIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
 export type SetKey = string | null;
@@ -53,16 +53,17 @@ export function tilesOnBoard(board: BoardResponse | null): ReadonlyMap<string, s
   return tiles;
 }
 
-/** What a page is about, or that it is a tile, in a word. */
-export const pageKind = (kind: PageKind | 'tile'): string => KINDS[kind]();
+/** What a page is about, or that it is a tile or a note of the person's own, in a word. */
+export const pageKind = (kind: PageKind | 'tile' | 'note'): string => KINDS[kind]();
 
-const KINDS: Record<PageKind | 'tile', () => string> = {
+const KINDS: Record<PageKind | 'tile' | 'note', () => string> = {
   person: () => t('Person#note'),
   place: () => t('Place#note'),
   plan: () => t('Plan#note'),
   habit: () => t('Habit#note'),
   topic: () => t('Topic#note'),
   tile: () => t('Tile#note'),
+  note: () => t('Your note'),
 };
 
 /** A note's day, which is a date without a time: the same day wherever the page is. */
@@ -128,9 +129,7 @@ export interface Done {
 
 export function Loading() {
   return (
-    <p className="field-hint" role="status">
-      <SpinnerIcon size={13} /> {t('Loading…')}
-    </p>
+    <LoadingRows />
   );
 }
 

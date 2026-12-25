@@ -4787,7 +4787,13 @@ export type WidgetToShellMessage =
    * in, only shortly after the person's own press or key while this frame has the keyboard; `request` is
    * null when it was none. Nobody is asked by this.
    */
-  | { type: 'board:ask'; id: number | string; request: TileAskRequest | null };
+  | { type: 'board:ask'; id: number | string; request: TileAskRequest | null }
+  /**
+   * `board.openGraph`: the page shows the notes in the tile's data in its own graph, in the tile's place,
+   * with `note` in the middle or all of them; only where its `board:init` said `graph`, and shortly after
+   * the person's own press or key while this frame has the keyboard.
+   */
+  | { type: 'board:graph'; id: number | string; note: string | null };
 
 /**
  * What the widget is told about who changed its data last: `by`, and `byMe`,
@@ -4819,9 +4825,10 @@ export type ShellToWidgetMessage =
    * person's: a page, a public link and a preview have none. `look`: the CSS of the board's look for its
    * tiles (looks.ts), empty for a style without one; apart from `theme`, which the tile's own code
    * reads. `fit`: the page shows this open tile as high as what it draws, so the SDK says that
-   * (`board:extent`) as it does of a cover.
+   * (`board:extent`) as it does of a cover. `graph`: the page shows the tile's notes in its own graph
+   * when the tile asks for it (`board:graph`).
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks; fit?: true } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks; fit?: true; graph?: true } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
@@ -4865,6 +4872,11 @@ export type ShellToWidgetMessage =
   | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string }
   /** The tile's open questions as they are now, to a frame that was given `asks` in its `board:init`. */
   | { type: 'board:asks'; asks: FrameAsks }
+  /** The person pressed "Open note" in the page's graph: the tile is shown again, and goes to that note. */
+  | { type: 'board:open-note'; note: string }
+  /** The answer to board:graph: it is open, or why it is not (`no_press`, `not_here`). */
+  | { type: 'board:graph-result'; id: number | string; ok: true }
+  | { type: 'board:graph-result'; id: number | string; ok: false; error: string; code: string }
   /** The answer to board:ask: the window is open, or why it is not (`no_press`, `not_here`, `invalid_ask`). */
   | { type: 'board:ask-result'; id: number | string; ok: true }
   | { type: 'board:ask-result'; id: number | string; ok: false; error: string; code: string };

@@ -19,6 +19,7 @@ import { HelpMark, PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
 import { BoardMark, SearchIcon } from './icons.tsx';
 import { noBoardLeft } from './Mail.tsx';
+import { LoadingCards } from './Skeleton.tsx';
 
 /** The kinds a visitor can filter by: there are no people's tiles and no ideas in words for them. */
 const FILTERS: readonly GalleryFilter[] = ['all', 'starters', 'galleries'];
@@ -130,7 +131,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
             {error}
           </p>
         )}
-        {!entries && !error && <p className="sub-empty">{t('Loading…')}</p>}
+        {!entries && !error && <LoadingCards n={8} headed />}
         {entries && q && (
           <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={shown.length} id="gallery-found">
             {shown.map((entry) => (

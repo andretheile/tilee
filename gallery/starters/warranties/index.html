@@ -30,7 +30,7 @@
   button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
   div.row { cursor: default; }
   .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .shop { color: var(--board-muted); font-weight: 400; }
+  .shop { margin-left: 6px; color: var(--board-muted); font-weight: 400; }
   .right { text-align: right; white-space: nowrap; }
   .line { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--board-muted); }
   .line .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -249,7 +249,7 @@
       row.addEventListener('click', () => openSheet(item));
     }
     const name = el('span', 'name', item.name);
-    if (item.shop) name.append(el('span', 'shop', ` · ${item.shop}`));
+    if (item.shop) name.append(el('span', 'shop', ` ${item.shop}`));
     const right = el('span', 'right');
     const line = el('span', 'line');
     if (s.state === 'return') {

@@ -289,7 +289,7 @@
       weeks.className = 'weeks';
       const w = Math.floor(left / 7);
       const d = left % 7;
-      if (left >= 14) weeks.textContent = ` · ${d ? fill(T.weeksAndDays, { weeks: plural(T.weeks, w), days: plural(T.days, d) }) : plural(T.weeks, w)}`;
+      if (left >= 14) weeks.textContent = ` (${d ? fill(T.weeksAndDays, { weeks: plural(T.weeks, w), days: plural(T.days, d) }) : plural(T.weeks, w)})`;
       $('unit').append(plural(T.daysToGo, left), weeks);
     } else if (left === 0) {
       $('count').textContent = T.todayBig;

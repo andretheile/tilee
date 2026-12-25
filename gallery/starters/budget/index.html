@@ -11,13 +11,15 @@
   }
 
   /* What is left this month, large; how much a day; whether spending keeps pace. The cover is the
-     figure and the pace; the day's share, the categories, the expenses and the forms are the opened tile's. */
+     figure, the pace and as many categories as there is room for, the fullest first; the day's share, the
+     expenses and the forms are the opened tile's. */
   .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
   .of { color: var(--board-muted); }
   body.over .amount { color: var(--board-danger); }
   .line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 3px; min-width: 0; }
   .chip.under { background: color-mix(in srgb, var(--board-success) 18%, var(--board-surface)); }
 
+  #first { flex: 1; min-height: 0; overflow: hidden; margin: 0 -6px; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
   ul { list-style: none; margin: 0; padding: 0; }
   .row {
@@ -68,6 +70,7 @@
   body.read-only .foot { display: none; }
 
   @media (max-height: 230px) { .scroll { display: none; } }
+  @media (max-height: 130px) { #first { display: none; } }
   @media (max-height: 170px) { .foot, .empty span, .empty svg, #perday { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 0; }
@@ -85,6 +88,7 @@
   <div class="total"><span class="amount t-figure" id="amount">–</span><span class="of" id="of"></span></div>
   <div class="line"><span class="t-detail" id="perday"></span><span class="chip t-chip" id="pace" hidden></span></div>
 </header>
+<ul class="t-cover" id="first" aria-label="{{t.categories}}"></ul>
 <div class="scroll t-fade t-detail" id="scroll">
   <ul id="cats" aria-label="{{t.categories}}"></ul>
   <h3 class="t-label" id="recent-title">{{t.recent}}</h3>
@@ -234,8 +238,9 @@
     return s;
   };
 
-  function categoryRow(c) {
-    const [li, el] = row(c.id ? () => openCategory(c) : null);   // "Other" is not a category to change
+  /** One category; a button that opens it in the form, but on the cover (`cover`) only to read. */
+  function categoryRow(c, cover = false) {
+    const [li, el] = row(c.id && !cover ? () => openCategory(c) : null);   // "Other" is not a category to change
     if (c.over) li.className = 'over';
     el.dataset.id = c.id;
     const figures = span('figures', '');
@@ -256,7 +261,7 @@
     el.dataset.id = e.id;
     const name = span('name', '');
     const category = categories.find((c) => c.id === e.category)?.name ?? T.other;
-    name.append(span('when', shortDate(e.date)), e.note ? `${e.note} · ${category}` : category);
+    name.append(span('when', shortDate(e.date)), e.note ? `${e.note}, ${category}` : category);
     el.append(name, span('figures', exact(cents(e.amount))));
     return li;
   }
@@ -269,7 +274,7 @@
     $('empty').hidden = !empty;
     // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
     document.body.classList.toggle('is-empty', empty && board.data !== null);
-    for (const id of ['top', 'scroll', 'foot']) $(id).hidden = empty || !loaded;
+    for (const id of ['top', 'first', 'scroll', 'foot']) $(id).hidden = empty || !loaded;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     $('empty-add').hidden = board.readOnly === true;
     if (loaded) sayNow(s, day);
@@ -282,10 +287,12 @@
     $('pace').hidden = s.budget === 0;
     $('pace').className = `chip t-chip ${pace > 0 ? 'under' : pace < 0 ? 't-warn' : ''}`;
     $('pace').textContent = pace === 0 ? T.onPlan : fill(pace > 0 ? T.underPlan : T.overPlan, { amount: euros(Math.abs(s.pace)) });
-    const rows = s.categories.map(categoryRow);
-    if (s.other) rows.push(categoryRow({ id: '', name: T.other, limit: 0, spent: s.other, over: false }));
+    const all = s.other ? [...s.categories, { id: '', name: T.other, limit: 0, spent: s.other, over: false }] : s.categories;
+    // On the cover the fullest first: what is over its limit, or will be soon.
+    const full = (c) => (c.limit ? c.spent / c.limit : 0);
+    board.fitRows($('first'), [...all].sort((a, b) => full(b) - full(a)), (c) => categoryRow(c, true));
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
-    $('cats').replaceChildren(...rows);
+    $('cats').replaceChildren(...all.map((c) => categoryRow(c)));
     const recent = [...s.expenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, RECENT);
     $('recent').replaceChildren(...recent.map(expenseRow));
     $('recent-title').hidden = recent.length === 0;
@@ -326,7 +333,7 @@
 
   function focusRow(id) {
     if (!id) return;
-    const el = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+    const el = $('scroll').querySelector(`.row[data-id="${CSS.escape(id)}"]`);
     if (el) {
       el.focus();
       focusNext = null;

@@ -96,6 +96,7 @@ import {
 } from './icons.tsx';
 import { shownTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
+import { LoadingRows } from './Skeleton.tsx';
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -1544,7 +1545,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
           }}
         >
           {!chat ? (
-            <p className="chat-empty">{state.chatError ?? t('Loading…')}</p>
+            state.chatError ? <p className="chat-empty">{state.chatError}</p> : <LoadingRows />
           ) : chat.messages.length === 0 && !run ? (
             tileTitle !== null ? (
               <div className="chat-empty">

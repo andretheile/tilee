@@ -28,6 +28,7 @@ import { CheckIcon, CloseIcon, LockIcon, PencilIcon, PlusIcon, SpinnerIcon, Tras
 import { settingsPlace } from '../settings-place.ts';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 import { useUnsaved } from './settings-foot.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Whether this browser can use passkeys at all. */
 function passkeysSupported(): boolean {
@@ -251,7 +252,7 @@ export function PasskeysSettings({ state, client }: { state: ClientState; client
   useEffect(() => {
     client.loadPasskeys().catch((error: unknown) => setFailed(passkeyErrorText(error)));
   }, [client]);
-  if (!list) return <p className="share-hint settings-body">{failed ?? t('Loading…')}</p>;
+  if (!list) return failed ? <p className="share-hint settings-body">{failed}</p> : <LoadingRows />;
   const supported = passkeysSupported();
   const full = list.passkeys.length >= list.max;
   return (

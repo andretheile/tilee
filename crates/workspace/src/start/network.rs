@@ -7,9 +7,9 @@ use std::io::Write as _;
 use std::net::IpAddr;
 use std::process::{Command, Stdio};
 
-use super::home_rules::{HOME_RANGES, HomeRules, Range};
+use super::home_rules::{HOME_RANGES, HomeRules, HomeUser, Range};
 use super::say;
-use super::services::{FENCED, HOMES, MAIL, PROJECTS};
+use super::services::{FENCED, MAIL, PROJECTS};
 use crate::agents::CLIS;
 use crate::ids::Account;
 use crate::refusal::{About as _, Refusal, Result};
@@ -85,21 +85,20 @@ fn own_sockets(clis: &[u32]) -> Table {
 /// also a user that has no tile now. `work` fetches packages for the tiles: it reaches what the computer does,
 /// but nothing in the home, and the name servers wherever they are.
 pub fn for_a_connector(rules: &HomeRules) -> Result<()> {
-    let homes = HOMES.iter().map(|name| Ok(Account::of(name)?.uid)).collect::<Result<Vec<_>>>()?;
+    let homes = HomeUser::ALL.iter().map(|user| Ok(Account::of(user.name())?.uid)).collect::<Result<Vec<_>>>()?;
     set(home(rules, &homes, Account::of("work")?.uid, &name_servers()))?;
-    let tiles: Vec<String> = rules.tiles.iter().map(|tile| format!("{}:{}", &*tile.widget, HOMES[tile.user])).collect();
-    say("home-rules", &[("tiles", &if tiles.is_empty() { "none".to_owned() } else { tiles.join(",") })]);
+    say("home-rules", &[("tiles", &rules)]);
     Ok(())
 }
 
 fn home(rules: &HomeRules, homes: &[u32], work: u32, name_servers: &[IpAddr]) -> Table {
     let families = [("ip", false), ("ip6", true)];
     let mut lines = Vec::new();
-    for tile in &rules.tiles {
+    for tile in rules.tiles() {
         for (family, is_v6) in families {
-            let reached = Range::without_inner(tile.reaches.values().copied().filter(|range| range.is_v6() == is_v6));
+            let reached = Range::without_inner(tile.reaches.ranges().filter(|range| range.is_v6() == is_v6));
             if !reached.is_empty() {
-                lines.push(format!("meta skuid {} {family} daddr {} accept", homes[tile.user], one_of(&reached)));
+                lines.push(format!("meta skuid {} {family} daddr {} accept", homes[tile.user as usize], one_of(&reached)));
             }
         }
     }

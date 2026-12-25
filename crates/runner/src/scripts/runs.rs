@@ -5,8 +5,9 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::io;
 use std::mem::take;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +16,7 @@ use tilee_rules::manifest::{Refreshing, Script};
 use tilee_rules::names::TileName;
 use tilee_rules::own_script::PRINTED_MAX;
 use tilee_rules::said::Sentence;
+use tilee_rules::secrets::SecretName;
 use tilee_rules::text::{last_units, trim};
 use tokio::net::unix::pipe::Receiver;
 use tokio::task::JoinHandle;
@@ -29,7 +31,7 @@ use crate::projects::{By, NoPlace, Place, Projects};
 use crate::repo::Repository;
 use crate::said::say;
 use crate::secrets::{Given, Secrets};
-use crate::users::{Command, Running, Users, last_of, signal};
+use crate::users::{Command, Running, User, Users, last_of, signal};
 
 /// A refresh script may run so long.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -40,21 +42,42 @@ const PRINTED: usize = 4 * PRINTED_MAX + 8 * 1024;
 /// What a program said is there when it has ended, unless something that it started goes on and holds its end of a pipe.
 const REST: Duration = Duration::from_secs(1);
 
-/// What every script of a tile is started with.
+/// What a workspace starts the scripts of its tiles with.
 pub struct Starter {
+    pub launcher: Launcher,
     pub repository: Arc<Repository>,
-    pub users: Users,
-    pub callers: Callers,
-    pub secrets: Secrets,
     pub database: Database,
     pub allowance: Allowance,
     pub projects: Projects,
+}
+
+/// What a script of a tile is started with wherever it runs.
+pub struct Launcher {
+    pub users: Users,
+    pub callers: Callers,
+    pub secrets: Secrets,
     pub person: Person,
     /// What it gets of the environment beside its secrets.
     pub env: BTreeMap<String, String>,
-    /// The folder with one for each user whose scripts can write there to a file that is made for them.
-    pub writable: PathBuf,
+    pub writable: Writable,
 }
+
+/// A script that is to run.
+pub struct Launch<'a> {
+    pub tile: &'a TileName,
+    pub does: Does,
+    pub user: User,
+    pub script: &'a Script,
+    /// The secrets that it gets.
+    pub secrets: Vec<SecretName>,
+    pub folder: PathBuf,
+    /// What this one alone gets in its environment: what counts less than everything else there, and what counts more.
+    pub settings: BTreeMap<String, String>,
+    pub more: BTreeMap<String, String>,
+}
+
+/// The folders in which the scripts of a user can write to a file that the runner makes for them.
+pub struct Writable(PathBuf);
 
 /// A script that runs, for as long as this is held.
 pub struct Started {
@@ -86,24 +109,30 @@ impl fmt::Display for NotStarted {
     }
 }
 
-impl Starter {
-    /// `more` is what this one alone gets in its environment.
-    pub async fn start(&self, tile: &TileName, does: Does, script: &Script, more: impl IntoIterator<Item = (&'static str, String)>) -> Result<Started, NotStarted> {
-        let mut place = match &script.project {
-            Some(project) => Some(self.projects.enter(project, if does == Does::Job { By::Job } else { By::Script }, &script.secrets).await.map_err(NotStarted::NoPlace)?),
-            None => None,
-        };
-        let user = place.as_ref().map_or(does.user(), |place| place.user);
-        let (settings, of_project) = place.as_mut().map(|place| (take(&mut place.settings), take(&mut place.env))).unwrap_or_default();
-        let secrets: Vec<_> = script.secrets.iter().filter(|secret| !self.projects.is_fetch_secret(secret)).cloned().collect();
-        let given = self.secrets.give(&secrets, &self.writable.join(format!("{}-out", user.name())));
+impl Writable {
+    /// The start of the container made one for each user. Without users of their own the runner makes them for `users`, in
+    /// a folder of its own.
+    pub fn open(users: &Users, own: &Path, of: impl IntoIterator<Item = User>) -> io::Result<Self> {
+        if users.are_apart() {
+            return Ok(Self("/run/board".into()));
+        }
+        let these = Self(own.to_owned());
+        of.into_iter().try_for_each(|user| std::fs::create_dir_all(these.of(user)))?;
+        Ok(these)
+    }
+
+    fn of(&self, user: User) -> PathBuf {
+        self.0.join(if let User::Home(home) = user { format!("home-out/{}", home.name()) } else { format!("{}-out", user.name()) })
+    }
+}
+
+impl Launcher {
+    pub async fn start(&self, Launch { tile, does, user, script, secrets, folder, settings, more }: Launch<'_>) -> Result<Started, NotStarted> {
+        let given = self.secrets.give(&secrets, &self.writable.of(user));
         let given = given.map_err(|error| NotStarted::Other(format!("its secrets could not be prepared ({error})")))?;
-        let more = more.into_iter().map(|(name, value)| (name.to_owned(), value));
         // Of two that have the same name the later one counts.
-        let every = self.env.clone().into_iter().chain(self.person.variables()).chain(self.allowance.variables());
-        let env = settings.into_iter().chain(every).chain(given.env.clone()).chain(more).chain(of_project).collect();
-        self.allowance.was_written();
-        let command = Command { program: script.program.to_string_lossy().into_owned(), args: script.args.clone(), env, folder: self.repository.tile(tile) };
+        let env = settings.into_iter().chain(self.env.clone()).chain(self.person.variables()).chain(given.env.clone()).chain(more).collect();
+        let command = Command { program: script.program.to_string_lossy().into_owned(), args: script.args.clone(), env, folder };
         let started = self.callers.start(callers::Script::new(tile.clone(), does, user), self.users.start(user, command)).await;
         let (running, known) = started.map_err(|refusal| match refusal.code.as_str() {
             "EACCES" => NotStarted::NotExecutable,
@@ -111,15 +140,37 @@ impl Starter {
             "ENOEXEC" => NotStarted::NoFirstLine,
             _ => NotStarted::Other(refusal.message),
         })?;
-        Ok(Started { running, given, known, place })
+        Ok(Started { running, given, known, place: None })
+    }
+}
+
+impl Starter {
+    /// `more` is what this one alone gets in its environment.
+    pub async fn start(&self, tile: &TileName, does: Does, script: &Script, more: impl IntoIterator<Item = (&'static str, String)>) -> Result<Started, NotStarted> {
+        let mut place = match &script.project {
+            Some(project) => Some(self.projects.enter(project, if does == Does::Job { By::Job } else { By::Script }, &script.secrets).await.map_err(NotStarted::NoPlace)?),
+            None => None,
+        };
+        let (settings, of_project) = place.as_mut().map(|place| (take(&mut place.settings), take(&mut place.env))).unwrap_or_default();
+        self.allowance.was_written();
+        let more = more.into_iter().map(|(name, value)| (name.to_owned(), value));
+        let launch = Launch {
+            tile,
+            does,
+            user: place.as_ref().map_or(does.user(), |place| place.user),
+            script,
+            secrets: script.secrets.iter().filter(|secret| !self.projects.is_fetch_secret(secret)).cloned().collect(),
+            folder: self.repository.tile(tile),
+            settings,
+            more: self.allowance.variables().into_iter().chain(more).chain(of_project).collect(),
+        };
+        Ok(Started { place, ..self.launcher.start(launch).await? })
     }
 
     /// Runs the script that fetches a tile's contents to its end, or until its time is over, or `stop`.
     pub async fn refresh(&self, tile: &TileName, script: &Refreshing, stop: impl Future<Output = ()>) -> Ran {
-        let not_started = |came| Ran { came, printed: None, missing: Vec::new() };
-        let could_not = |why: String| not_started(Came::Failed(say!("refresh.could_not_start", error = why)));
         if let Some(full) = self.allowance.refusal().filter(|_| script.writes_files) {
-            return not_started(Came::Held(say!("refresh.not_started", reason = full)));
+            return Ran::without(Came::Held(say!("refresh.not_started", reason = full)));
         }
         let mut stop = pin!(stop);
         if script.script.uses_database {
@@ -128,18 +179,32 @@ impl Starter {
                 () = &mut stop => Err("the runner is shutting down".to_owned()),
             };
             if let Err(why) = made {
-                return could_not(why);
+                return NotStarted::Other(why).into();
             }
         }
-        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known, place: _place } =
-            match self.start(tile, Does::Refresh, &script.script, []).await {
-                Ok(started) => started,
-                Err(NotStarted::NoPlace(NoPlace::Waits(why))) => return not_started(Came::Waits(say!("refresh.not_started", reason = why))),
-                Err(why) => return could_not(why.to_string()),
-            };
+        match self.start(tile, Does::Refresh, &script.script, []).await {
+            Ok(started) => started.until_its_end(tile, script.is_shown, stop).await,
+            Err(why) => why.into(),
+        }
+    }
+}
+
+impl From<NotStarted> for Ran {
+    fn from(why: NotStarted) -> Self {
+        Self::without(match why {
+            NotStarted::NoPlace(NoPlace::Waits(why)) => Came::Waits(say!("refresh.not_started", reason = why)),
+            why => Came::Failed(say!("refresh.could_not_start", error = why.to_string())),
+        })
+    }
+}
+
+impl Started {
+    /// Waits for the end of a script that fetches a tile's contents, or until its time is over, or `stop`.
+    pub async fn until_its_end(self, tile: &TileName, is_shown: bool, stop: impl Future<Output = ()>) -> Ran {
+        let Self { running: Running { input, out, errors, mut program }, mut given, known: _known, place: _place } = self;
         // It is asked nothing.
         drop(input);
-        let printed = tokio::spawn(last_of(out, if script.is_shown { PRINTED } else { 0 }));
+        let printed = tokio::spawn(last_of(out, if is_shown { PRINTED } else { 0 }));
         let errors = errors_of(errors);
         let is_over_time = tokio::select! {
             _ = program.end() => false,

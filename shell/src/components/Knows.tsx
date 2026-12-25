@@ -549,6 +549,8 @@ export interface Beside {
   news: NotesNews | null;
   /** What the page is linked with, both ways, in place of what each note says of it. */
   links: ReactNode;
+  /** What the person themselves wrote under this name, above what the assistant knows (NotebookGraph.tsx). */
+  own?: ReactNode;
 }
 
 /** One page: its notes one by one, what they are linked with, and what leads here. */
@@ -708,6 +710,8 @@ export function NotePage({
         {named.title}
       </h3>
       <Facts className="knows-entry-meta" of={[kind, beside?.whose]} />
+      {beside?.own}
+      {beside?.own && <h4>{t('What your assistant knows')}</h4>}
     </div>
   );
   if (gone || !page) {

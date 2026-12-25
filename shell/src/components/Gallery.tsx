@@ -22,13 +22,14 @@ import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
 import { hasAssistantHere } from './Knows.tsx';
-import { MemoryCard, memoryFits } from './MemoryCard.tsx';
+import { MemoryCard, memoryFits, memoryTile } from './MemoryCard.tsx';
 import { ScriptCard, scriptFits } from './Script.tsx';
 import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
 import { useSharing } from './ShareDialog.tsx';
+import { LoadingCards } from './Skeleton.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
@@ -164,8 +165,9 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
   // Ready-made too, but no entries anybody else could take: the page's own cards. A script is written
   // where there is a workspace that runs it, by whoever may have their board changed.
+  const memory = memoryTile(board);
   const own = [
-    hasAssistantHere(board, state) && (!q || memoryFits(q)) && <MemoryCard key="memory" board={board} client={client} />,
+    memory !== undefined && hasAssistantHere(board, state) && (!q || memoryFits(q)) && <MemoryCard key="memory" board={board} client={client} there={memory} />,
     state.workspaceMode !== 'hub' && !noBuilder && (!q || scriptFits(q)) && <ScriptCard key="script" board={board} client={client} />,
   ].filter((card) => card !== false);
 
@@ -222,7 +224,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
             {q ? searchError : allError}
           </p>
         )}
-        {loading && <p className="sub-empty">{t('Loading…')}</p>}
+        {loading && <LoadingCards n={8} headed />}
 
         {source && q && filter !== 'ideas' && (
           <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={entries.length + own.length} id="gallery-found">

@@ -58,7 +58,7 @@ async fn a_person_switches_on_what_they_want() {
     assert_eq!(
         set["device"],
         json!({
-            "key": key, "devices": [{ "id": id, "label": "Safari · iPhone", "since": "2026-12-24T08:00:00.000Z" }],
+            "key": key, "devices": [{ "id": id, "label": "Safari (iPhone)", "since": "2026-12-24T08:00:00.000Z" }],
             "assistant": true, "waits": false, "asks": false, "sentToday": 0, "max": 10,
         })
     );
@@ -232,7 +232,7 @@ async fn a_push_service_that_is_away_is_tried_again() {
     assert_eq!(
         hub.news(),
         [
-            "anna: A device of yours (Safari · iPhone) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there."
+            "anna: A device of yours, Safari (iPhone), takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there."
         ]
     );
     let (_, state) = hub.asks("anna", "GET", "/api/channels", Value::Null).await;

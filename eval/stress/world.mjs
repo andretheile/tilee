@@ -58,9 +58,10 @@ export class World {
     this.closers = new Set();
   }
 
-  /** Copies the seeded data folder and starts the hub on it. */
-  async start() {
+  /** Copies the seeded data folder and starts the hub on it, once `prepare` changed the copy. */
+  async start({ prepare = () => {} } = {}) {
     fs.cpSync(this.seed.dataDir, this.dataDir, { recursive: true });
+    prepare(this.dataDir);
     this.hub = new HubProcess({ dir: this.dir, dataDir: this.dataDir, accounts: this.accounts.length, log: this.log });
     return this.hub.start();
   }

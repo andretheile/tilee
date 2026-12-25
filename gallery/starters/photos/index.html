@@ -161,7 +161,7 @@
   }
   function captionOf(p) {
     const date = p.day ? dateOf(p.day) : '';
-    return p.caption && date ? `${p.caption} · ${date}` : p.caption || date;
+    return p.caption && date ? `${p.caption}, ${date}` : p.caption || date;
   }
 
   function problemText() {
@@ -270,7 +270,7 @@
     if (album.problem) $('problem').textContent = problemText();
     const counted = Math.max(album.count, photos.length);
     const about = fill(counted > photos.length ? T.some : T.all, { title: album.title, shown: photos.length, n: counted });
-    $('about').textContent = example ? T.exampleNote : album.readAt ? `${about} · ${fill(T.asOf, { when: when(album.readAt) })}` : about;
+    $('about').textContent = example ? T.exampleNote : album.readAt ? `${about}, ${fill(T.asOf, { when: when(album.readAt) })}` : about;
     $('controls').hidden = photos.length < 2;
 
     // Go on with the photo that was shown, else with the one whose turn it is by the clock.
