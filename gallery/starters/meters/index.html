@@ -50,8 +50,8 @@
   }
   .legend { display: flex; gap: 14px; color: var(--board-muted); font-size: var(--t-xs); }
   .legend span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: 5px; }
-  .legend .l-now::before { width: 9px; height: 9px; border-radius: 2px; background: var(--board-accent); }
-  .legend .l-before::before { width: 12px; height: 2px; border-radius: 1px; background: var(--board-fg); opacity: 0.55; }
+  .legend .l-now::before { width: 9px; height: 9px; background: var(--board-accent); }
+  .legend .l-before::before { width: 12px; height: 2px; background: var(--board-fg); opacity: 0.55; }
 
   /* The cover: the meters to choose from, this year's figure against the plan, and the chart; opened,
      also how it is worked out, the legend, the last reading and the buttons to add and change. */
@@ -417,12 +417,6 @@
     return node;
   }
 
-  /** A column with a 4 px rounded top, square at the baseline. */
-  function column(x, y, w, h) {
-    const r = Math.min(4, w / 2, h);
-    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
-  }
-
   function drawChart(readings, unit) {
     const svg = $('svg');
     svg.replaceChildren();
@@ -447,7 +441,7 @@
     svg.append(el('line', { class: 'base', x1: 0, x2: W, y1: bottom + 0.5, y2: bottom + 0.5 }));
     months.forEach((m, i) => {
       const cx = slot * i + slot / 2;
-      if (m.use !== null && m.use > 0) svg.append(el('path', { class: i === months.length - 1 ? 'now latest' : 'now', d: column(cx - barW / 2, y(m.use), barW, bottom - y(m.use)) }));
+      if (m.use !== null && m.use > 0) svg.append(el('rect', { class: i === months.length - 1 ? 'now latest' : 'now', x: cx - barW / 2, y: y(m.use), width: barW, height: bottom - y(m.use) }));
       // Last year's month: a short line at its height, so the season shows without a second colour.
       if (m.before !== null) svg.append(el('line', { class: 'before', x1: cx - barW / 2 - 2, x2: cx + barW / 2 + 2, y1: y(m.before), y2: y(m.before) }));
       svg.append(el('text', { class: 'tick', x: cx, y: H - 2, 'text-anchor': 'middle' }, monthFmt.format(new Date(`${m.month}-15T00:00:00Z`))));

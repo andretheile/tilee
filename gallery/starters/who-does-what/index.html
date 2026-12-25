@@ -200,7 +200,7 @@
     if (meta.length > 0) {
       const line = document.createElement('span');
       line.className = 'meta t-muted';
-      line.textContent = meta.join(' · ');
+      line.textContent = meta.join(', ');
       body.append(line);
     }
     const del = document.createElement('button');
@@ -260,7 +260,7 @@
     if (todo.length) {
       const b = document.createElement('b');
       b.textContent = String(todo.length);
-      $('tiny').append(b, ` · ${todo.map((i) => i.text).join(', ')}`);
+      $('tiny').append(b, `: ${todo.map((i) => i.text).join(', ')}`);
       $('tiny').title = fill(T.open, { n: todo.length });
     } else $('tiny').textContent = items.length ? T.allDone : '';
     $('bar').hidden = items.length === 0;

@@ -4,11 +4,12 @@
 import { useEffect } from 'react';
 import type { Chunk } from '../chunks.ts';
 import type { Connection } from '../client.ts';
-import { useChunk } from '../hooks.ts';
+import { useChunk, usePath } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { reloadWall } from '../page-build.ts';
 import { wall } from '../wall.ts';
 import { ConnectionIndicator } from './Connection.tsx';
+import { LoadingPage } from './Skeleton.tsx';
 
 /** On a wall a part that did not come is asked for again this often. */
 const WALL_AGAIN_MS = 30_000;
@@ -44,14 +45,31 @@ export function PartFailed() {
   );
 }
 
+/** The pages that hold cards, and those that hold rows; every other address behind the sign-in shows the board. */
+const CARDS_ROUTE = /^\/(gallery|shared)(\/|$)/;
+const ROWS_ROUTE = /^\/lists\/?$/;
+/** The pages of one step for a person who has no board yet or cannot sign in: they have no outline. */
+const STEP_ROUTE = /^\/(welcome|invite|reset|forgot|signup|oauth)(\/|$)/;
+
 /** The page while its board loads, or with what it has to say instead. */
 export function BoardStatus({ connection, children }: { connection?: Connection; children?: React.ReactNode }) {
-  return (
-    <div className="page">
-      <div className="status-screen">
-        {children ?? <p className="status-text status-loading">{t('Loading the board…')}</p>}
-        {connection && <ConnectionIndicator connection={connection} />}
+  const path = usePath();
+  if (children) {
+    return (
+      <div className="page">
+        <div className="status-screen">
+          {children}
+          {connection && <ConnectionIndicator connection={connection} />}
+        </div>
       </div>
+    );
+  }
+  const of = CARDS_ROUTE.test(path) ? 'cards' : ROWS_ROUTE.test(path) ? 'rows' : 'board';
+  return (
+    <div className={of === 'board' ? 'page' : 'page page-sub'}>
+      {!STEP_ROUTE.test(path) && <LoadingPage of={of} />}
+      {/* Nothing comes while the server is out of reach, and the outline alone would not say so. */}
+      {(connection === 'reconnecting' || connection === 'offline') && <ConnectionIndicator connection={connection} />}
     </div>
   );
 }

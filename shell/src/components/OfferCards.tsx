@@ -13,6 +13,7 @@ import { t, useLanguage } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { waitingWord } from './Waking.tsx';
 
@@ -136,9 +137,13 @@ function OfferCardView({
     return (
       <div className="chat-offer" data-entry={card.entry} data-state={loaded.kind}>
         <p className="chat-offer-sentence">{card.sentence}</p>
-        <p className="chat-offer-gone" role={loaded.kind === 'loading' ? undefined : 'status'}>
-          {loaded.kind === 'loading' ? t('Loading…') : loaded.kind === 'gone' ? t('This is no longer in the gallery.') : loaded.message}
-        </p>
+        {loaded.kind === 'loading' ? (
+          <LoadingRows n={1} />
+        ) : (
+          <p className="chat-offer-gone" role="status">
+            {loaded.kind === 'gone' ? t('This is no longer in the gallery.') : loaded.message}
+          </p>
+        )}
       </div>
     );
   }

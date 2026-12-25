@@ -54,6 +54,7 @@ import { sizeText } from '../attachments.ts';
 import { AlertIcon, CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
 import { Hosts, MainPackage, PackagesList } from './ProjectParts.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { ShownText } from './Take.tsx';
 import { scriptLine } from './TileUpdate.tsx';
 
@@ -191,7 +192,7 @@ export function CopyPath({ name, title, client, state, tokens, proposals, place 
 
   return (
     <div className="copy-path" data-place={place}>
-      {copy.kind === 'loading' && <p className="share-hint">{t('Loading…')}</p>}
+      {copy.kind === 'loading' && <LoadingRows />}
       {copy.kind === 'error' && (
         <div className="panel-notice" data-tone="danger" role="alert">
           <AlertIcon size={14} />
@@ -911,7 +912,7 @@ function EveryoneStage({
             {loadError}
           </p>
         ) : (
-          <p className="share-hint">{t('Loading…')}</p>
+          <LoadingRows />
         )}
       </Stage>
     );

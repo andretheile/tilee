@@ -14,6 +14,7 @@ import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The state in a word: what the list and the dialog say beside the switch. */
 function stateWord(playbook: PlaybookInfo): string {
@@ -191,9 +192,7 @@ export function PlaybookDialog({ widget, title, client, onClose }: { widget: str
             {error}
           </p>
         ) : playbooks === null ? (
-          <p className="field-hint" role="status">
-            <SpinnerIcon size={13} /> {t('Loading…')}
-          </p>
+          <LoadingRows />
         ) : playbook ? (
           <PlaybookBody playbook={playbook} state={state} client={client} />
         ) : (
@@ -216,7 +215,7 @@ export function PlaybooksSettings({ state, client }: { state: ClientState; clien
       </p>
     );
   }
-  if (!playbooks) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!playbooks) return <LoadingRows />;
   return (
     <div className="settings-body playbooks-settings" data-testid="playbooks-settings">
       {playbooks.length === 0 ? (

@@ -29,6 +29,7 @@ import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
 import { useSharing } from './ShareDialog.tsx';
+import { LoadingCards } from './Skeleton.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
@@ -222,7 +223,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
             {q ? searchError : allError}
           </p>
         )}
-        {loading && <p className="sub-empty">{t('Loading…')}</p>}
+        {loading && <LoadingCards n={8} headed />}
 
         {source && q && filter !== 'ideas' && (
           <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={entries.length + own.length} id="gallery-found">

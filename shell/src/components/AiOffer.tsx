@@ -16,6 +16,7 @@ import { still } from '../lite.ts';
 import { settingsPlace } from '../settings-place.ts';
 import type { WorkspaceStep } from './FirstSteps.tsx';
 import { ArrowIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { Onward } from './Steps.tsx';
 import { AgentChoices, WorkspaceStrip } from './Welcome.tsx';
 
@@ -188,9 +189,9 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         </>,
       );
     case 'loading':
-      return section(title, <p className="share-hint">{t('Loading…')}</p>);
+      return section(title, <LoadingRows n={2} />);
     case 'ready':
-      if (agent === undefined) return section(title, <p className="share-hint">{t('Loading…')}</p>);
+      if (agent === undefined) return section(title, <LoadingRows n={2} />);
       if (!reachable) {
         return section(
           title,

@@ -16,6 +16,7 @@ import { navigate } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { AlertIcon, CheckIcon, CloseIcon, FitsIcon, RefreshIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The days a result names. */
 const DAYS_NAMED = 5;
@@ -304,7 +305,7 @@ export function FitsPanel({ state, client }: { state: ClientState; client: Board
         </p>
       )}
       {!rules ? (
-        <p className="share-hint">{state.fitsError ?? t('Loading…')}</p>
+        state.fitsError ? <p className="share-hint">{state.fitsError}</p> : <LoadingRows />
       ) : rules.length === 0 ? (
         <div className="routines-empty">
           <p className="chat-empty-title">{t('No rules yet')}</p>

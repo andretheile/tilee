@@ -30,6 +30,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { AuthLayout } from './AuthLayout.tsx';
 import { CheckIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The page's address; BoardApp.tsx routes it. */
 export const AUTHORIZE_ROUTE = /^\/oauth\/authorize\/?$/;
@@ -226,9 +227,7 @@ export function AuthorizePage({ state, client }: { state: ClientState; client: B
   if (shown.kind === 'loading' || !signedIn) {
     return (
       <AuthLayout title={t('Apps with access')}>
-        <p className="status-text status-loading" role="status">
-          {t('Loading…')}
-        </p>
+        <LoadingRows />
       </AuthLayout>
     );
   }

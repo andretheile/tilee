@@ -29,6 +29,7 @@ import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } 
 import { formatDate, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { AlertIcon, CheckIcon, GlobeIcon, LockIcon, SpinnerIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 
 /** What the first two points mean, per state: one plain sentence. */
@@ -338,7 +339,7 @@ export function SeparationSection({ name, agent, client, online, available, anyC
           {details === null ? t('Show the steps of the last check') : t('Hide the steps')}
         </button>
       )}
-      {details === 'loading' && <p className="separation-note">{t('Loading…')}</p>}
+      {details === 'loading' && <LoadingRows n={2} />}
       {details === 'none' && <p className="separation-note">{t('There is no check to show yet.')}</p>}
       {details !== null && typeof details === 'object' && (
         <table className="separation-steps" data-testid="separation-steps">

@@ -16,6 +16,7 @@ import { t } from '../i18n/index.ts';
 import { littleLeft, WithHint } from './Hint.tsx';
 import { CheckIcon, ExternalIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { LoadingRows } from './Skeleton.tsx';
 import { SwitchRow } from './SwitchRow.tsx';
 
 export function ChannelsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
@@ -23,7 +24,7 @@ export function ChannelsSettings({ state, client }: { state: ClientState; client
   useEffect(() => {
     void client.loadChannels();
   }, [client]);
-  if (!channels) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!channels) return <LoadingRows />;
   return (
     <div className="settings-body channels-settings" data-testid="channels-settings">
       {!channels.telegram && !channels.mail && !channels.device && <p className="field-hint">{t('This server has no way to reach you outside the board yet: its administrator can set up a Telegram bot or mail.')}</p>}

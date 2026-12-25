@@ -11,6 +11,7 @@ import { t } from '../i18n/index.ts';
 import { sizeText } from './AccountMenu.tsx';
 import { littleLeft, WithHint } from './Hint.tsx';
 import { FileIcon, ImageIcon, ReloadIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { AssistantTables, KeptOriginals } from './TablesAndKept.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
@@ -94,7 +95,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
   return (
     <div className="settings-body database-settings" data-testid="database">
       {usage && <Allowance usage={usage} noBuilder={state.noBuilder} />}
-      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : <p className="share-hint">{busy ? t('Looking at the database…') : t('Loading…')}</p>)}
+      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : busy ? <p className="share-hint">{t('Looking at the database…')}</p> : <LoadingRows />)}
       {error && (
         <p className="form-error" role="alert">
           {error}

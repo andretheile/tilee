@@ -119,11 +119,11 @@ Every widget gets a base under its own styles, which always win. Use the classes
 - Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
 - Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
 - Adapt to tiles from 200x88 px (300x32 as a folder's cover line) to the board's width, and to a phone (356 px wide, as high as its content, `t-fill` on `<body>` for one that must fill; opened 390x714, check 390x390 too; a finger), never sideways. Read `manual/phone.md` before a chart, a list or a form.
-- Lead with the most important number (`t-figure`) or line (`t-lead`); short labels; one accent.
+- Lead with the main number (`t-figure`) or line (`t-lead`); short labels, no "·" between words; one accent.
 - At rest a tile is a cover: that lead, as many items as fit, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`. Read `manual/cover.md` before you write or reshape a widget's page: sizes, classes, `board.fitRows`.
 - Empty: `is-empty` on `<body>` and a `t-empty` naming the first step. A tile the person fills invites while its data is `null` and sets it once emptied (`data !== null && <nothing>`); one a script, routine or you fill sets it while `null` (as above). Missing fields never throw.
 - Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
-- Charts: inline SVG coloured with the variables (see `examples/weather`) or a library from a CDN below; label only the values that matter.
+- Charts: inline SVG in the variables' colours (see `examples/weather`) or a library from a CDN below; label only values that matter.
 
 The widget runs in a sandboxed frame with no network:
 

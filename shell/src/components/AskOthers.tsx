@@ -41,6 +41,7 @@ import { Facts } from './Facts.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { ChevronIcon, CloseIcon, PlusIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** How long the button that asks takes no press after a tile opened the window. */
 const SETTLE_MS = 700;
@@ -487,7 +488,7 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
 }
 
 function PeoplePick({ whom, error, picked, onToggle, onAll, id }: { whom: AskPeopleResponse | null; error: string | null; picked: ReadonlySet<string>; onToggle: (id: string) => void; onAll: (ids: readonly string[]) => void; id: string }) {
-  if (!whom) return error ? <p className="form-error" role="alert">{error}</p> : <p className="share-status" role="status"><SpinnerIcon size={13} /> {t('Loading…')}</p>;
+  if (!whom) return error ? <p className="form-error" role="alert">{error}</p> : <LoadingRows />;
   const can = whom.people.filter((person) => !person.not);
   const all = can.length > 0 && can.every((person) => picked.has(person.id));
   const count = can.filter((person) => picked.has(person.id)).length;

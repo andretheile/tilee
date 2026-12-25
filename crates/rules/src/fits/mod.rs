@@ -179,7 +179,7 @@ impl Rule {
         said::unknown_place(self, &contents).map_or(Ok(checked), Err)
     }
 
-    /// The line for what does not fit, at most `max` characters: "2 matches: too few cars · 9 Jan, 16 Jan". None when
+    /// The line for what does not fit, at most `max` characters: "2 matches: too few cars (9 Jan, 16 Jan)". None when
     /// all fits.
     pub fn line(&self, found: &Found, language: Language, max: usize) -> Option<String> {
         said::line(self, found, language, max)

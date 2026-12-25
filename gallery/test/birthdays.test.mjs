@@ -69,8 +69,8 @@ describe('the birthdays starter on a board', () => {
         noYear: [...document.querySelectorAll('#later li')].find((li) => li.textContent.includes('Okafor')).querySelector('.age').textContent,
       }));
       assert.equal(view.today, true);
-      assert.deepEqual(view.hero, ['Maya', 'Birthday today', 'turns 30 · Bring cake']);
-      assert.deepEqual(view.week, [['Nov29', 'Samturns 34', 'in 2 days'], ['Dec3', 'Grandma Roseturns 85 · Ring her, she loves a card', 'in 6 days']]);
+      assert.deepEqual(view.hero, ['Maya', 'Birthday today', 'turns 30 Bring cake']);
+      assert.deepEqual(view.week, [['Nov29', 'Samturns 34', 'in 2 days'], ['Dec3', 'Grandma Roseturns 85 Ring her, she loves a card', 'in 6 days']]);
       assert.deepEqual(view.later, ['Dad', 'Ellie', 'Leo (godson)', 'Mrs Okafor', 'Uncle Frank']);
       assert.equal(view.noYear, 'Next door, flowers', 'no age without a year');
       assert.deepEqual(await board.problems(), []);
@@ -79,7 +79,7 @@ describe('the birthdays starter on a board', () => {
     }
   });
 
-  it('is today\'s birthday and the one after on its cover, with nothing to press, and follows the opened tile', async (t) => {
+  it('is today\'s birthday and as many after it as fit on its cover, with nothing to press, and follows the opened tile', async (t) => {
     const html = starterPage('birthdays', 'en');
     const data = starterExample('birthdays', 'en');
     const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, open: { html, data, view: 'open', width: 758, height: 786 } });
@@ -87,7 +87,7 @@ describe('the birthdays starter on a board', () => {
     const cover = board.locator('cover');
     try {
       assert.equal(await cover.locator('#hero-name').textContent(), 'Maya');
-      assert.deepEqual(await cover.locator('#after .who .name').allTextContents(), ['Sam']);
+      assert.deepEqual(await cover.locator('#after .who .name').allTextContents(), ['Sam', 'Grandma Rose', 'Dad']);
       assert.equal(await cover.locator('#lists').isVisible(), false);
       assert.equal(await cover.getByRole('button', { name: 'Add a birthday' }).isVisible(), false);
       assert.equal(await cover.locator('#hero-open').isDisabled(), true);
@@ -101,7 +101,7 @@ describe('the birthdays starter on a board', () => {
       await open.getByLabel('Name').fill('Noor');
       await open.getByLabel('Birthday', { exact: true }).fill('1990-11-28');
       await open.getByRole('button', { name: 'Save' }).click();
-      await until(async () => JSON.stringify(await cover.locator('#after .who .name').allTextContents()) === '["Noor"]', { message: 'the cover follows' });
+      await until(async () => JSON.stringify(await cover.locator('#after .who .name').allTextContents()) === '["Noor","Sam","Grandma Rose"]', { message: 'the cover follows' });
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
@@ -158,7 +158,7 @@ describe('the birthdays starter on a board', () => {
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => [document.getElementById('hero-more').textContent, document.querySelector('#week li .rel').textContent, document.querySelector('#week li .age').textContent]);
-      assert.deepEqual(view, ['wird 30 · Kuchen mitbringen', 'übermorgen', 'wird 34']);
+      assert.deepEqual(view, ['wird 30 Kuchen mitbringen', 'übermorgen', 'wird 34']);
     } finally {
       await board.close();
     }
@@ -188,7 +188,7 @@ describe('the birthdays starter on a board', () => {
       assert.deepEqual({ ...stored, id: undefined }, { id: undefined, name: 'Carla', date: '1992-02-29', note: 'Leap day!' });
       // The only person is on the large card: the focus goes to it.
       await until(async () => (await focused()) === 'hero-open', { message: 'the focus on the large card' });
-      assert.deepEqual(await hero(), ['Carla', 'in 93 days · Sun 28 Feb', 'turns 35 · Leap day!']);
+      assert.deepEqual(await hero(), ['Carla', 'in 93 days (Sun 28 Feb)', 'turns 35 Leap day!']);
 
       // Change it: the year is not known after all.
       await k('Enter');

@@ -50,6 +50,11 @@ async function team(world: World, server: ServerHub, prefix: string, questions: 
 
 const say = async (page: Page, server: ServerHub, text = 'Ask who can drive on Saturday') => expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text, conversation: 'assistant' })).toBe(202);
 const cards = (page: Page) => page.locator('.chat-proposals').getByTestId('prepared-ask');
+/** The chat, once its panel has slid in: on its way, 44 pixels are measured as 43.99997 now and then. */
+const openChat = async (page: Page) => {
+  await page.locator('.chat-button').click();
+  await page.getByRole('complementary', { name: 'Chat' }).evaluate((panel) => Promise.all(panel.getAnimations().map((animation) => animation.finished)));
+};
 const askWindow = (page: Page) => page.getByTestId('ask-window');
 const strip = (page: Page, ref: string) => page.locator(pinned(ref)).getByTestId('tile-ask');
 
@@ -131,7 +136,7 @@ test('on a phone, in German: hostile words stay words, somebody who said no more
   expect(await apiCall(ada.page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await ada.page.goto('/');
   await say(ada.page, server);
-  await ada.page.locator('.chat-button').click();
+  await openChat(ada.page);
   const card = cards(ada.page);
   await expect(card.locator('strong')).toHaveText(hostile);
   await expect(card.locator('img, a')).toHaveCount(0);
@@ -177,7 +182,7 @@ test('on a phone, a question and a change for the same tile stand under one answ
   await ada.page.goto('/');
   await say(ada.page, server);
   await expect.poll(() => prepared.map((one) => one.status)).toEqual([201, 201]);
-  await ada.page.locator('.chat-button').click();
+  await openChat(ada.page);
   const card = cards(ada.page);
   const proposed = ada.page.getByTestId('proposed-change');
   const [first, second] = [(await proposed.boundingBox())!, (await card.boundingBox())!];

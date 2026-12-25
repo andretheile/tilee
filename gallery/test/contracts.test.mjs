@@ -92,14 +92,14 @@ describe('the contracts starter on a board', () => {
       }));
       // 460,80/12 + 24,99 + 29,90 + 13,99 + 84 + 39,90 + 89,40/12 + 19,50/3 + 9,99 (cancelled, not over yet)
       assert.equal(view.total, '255,12 €');
-      assert.equal(view.summary, '4 Fristen in den nächsten 30 Tagen · 3.061 € im Jahr');
+      assert.equal(view.summary, '4 Fristen in den nächsten 30 Tagen 3.061 € im Jahr');
       assert.deepEqual(view.rows.slice(0, 4), [
         ['urgent', 'Kfz-Versicherung', 'Kündigen bis Mo., 30. Nov.in 3 Tagen'],
         ['urgent', 'Streaming', 'Kündigen bis Mo., 30. Nov.in 3 Tagen'],
         ['soon', 'Fitnessstudio', 'Kündigen bis Di., 8. Dez.in 11 Tagen'],
         ['soon', 'Handyvertrag', 'Kündigen bis Di., 15. Dez.in 18 Tagen'],
       ]);
-      assert.deepEqual(view.rows.at(-1), ['quiet ending', 'Zeitung digital', 'Gekündigt · endet am Mi., 9. Dez.']);
+      assert.deepEqual(view.rows.at(-1), ['quiet ending', 'Zeitung digital', 'Gekündigt, endet am Mi., 9. Dez.']);
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
