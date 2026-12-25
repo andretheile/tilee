@@ -563,6 +563,12 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: { label: t('Look at them'), run: () => ctx.openDialog({ kind: 'playbook', widget: notice.tile.widget, title }) },
       };
     }
+    case 'given':
+      return {
+        title: t('New on your board: {title}', { title: tileTitle(board, notice.tile) }),
+        sentence: t('For your own notes, which you can link with each other. It is the last one on the board. If you do not need it, take it off, and it stays off.'),
+        action: { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
+      };
     case 'copy-ready': {
       const title = tileTitle(board, notice.tile);
       return {

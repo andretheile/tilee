@@ -2,16 +2,18 @@
 // what their assistants know as one picture, drawn by the page in the tile's place. A note and an
 // assistant's page of the same name are one dot; a note opens in the notebook from there; Back, a reload
 // and the keyboard; without an assistant it has the person's notes. Whoever the tile is shared with has
-// the graph of its notes alone, and hears nothing of the assistant's.
+// the graph of its notes alone, and hears nothing of the assistant's. A board from before the notebook gets
+// it once, by itself, and the bell says so.
 //
 // With SHOTS_DIR set, the tests also leave pictures there.
 
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { Locator, Page } from '@playwright/test';
 import { starters } from '../../gallery/starters.mjs';
 import { G } from '../support/german.ts';
 import { family, notedPage } from '../support/known-pages.ts';
-import { workspaceOffline } from '../support/menu.ts';
+import { noticeOf, openNotices, workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { putToUse } from '../support/press.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
@@ -229,3 +231,24 @@ for (const [style, mode] of [['day', 'dark'], ['terminal', 'dark'], ['contrast',
     await shot(page, `graph-both-1440-${style}-${mode}`);
   });
 }
+
+test('a board from before the notebook gets it once, and the bell says so', async ({ world, server }) => {
+  const { page, runner, handle } = await world.user('nbold', { viewport: { width: 1440, height: 900 } });
+  const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'));
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.prepare('UPDATE users SET created_at = ? WHERE handle = ?').run(ago(48), handle);
+  } finally {
+    db.close();
+  }
+  await runner.connect();
+  await page.goto('/');
+  const tile = page.locator(pinned('notebook'));
+  await expect(page.locator('.cell[data-new]', { has: tile })).toBeVisible();
+  await shot(page, 'given-board-1440');
+  const notice = noticeOf(await openNotices(page), 'given');
+  await expect(notice).toContainText('New on your board: Notebook');
+  await shot(page, 'given-notice-1440');
+  await notice.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(tile).toBeFocused();
+});

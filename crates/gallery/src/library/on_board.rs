@@ -101,6 +101,7 @@ impl Library {
         for (name, key, Newer { to }) in self.news_for(&asker.account, &board).await? {
             all.push(Notice::news(key, &json!({ "kind": "update", "tile": shown(&name), "to": to })));
         }
+        all.extend(self.notice_of_given(&asker.account, &board, shown).await?);
         let account = Arc::clone(&asker.account);
         let copies = self.kit.look_at_all(move |everyone| Ok(Offers::of(everyone).not_offered(&account, Notice::new_since(everyone.now()))?));
         for (tile, hash, at) in copies.await?.into_iter().take(COPIES_TOLD) {
