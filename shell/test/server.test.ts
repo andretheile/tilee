@@ -163,6 +163,37 @@ describe('an answer that is kept', () => {
     await sent[2]!.answer(answer('of the next one'));
     expect(known()).toEqual(['of the next one']);
   });
+
+  it('is there only while somebody shows it, where the page keeps it no longer than that', async () => {
+    const secrets = kept('GET /api/secrets');
+    openStream(HOLDER);
+    Stream.now.says('secrets');
+    expect(sent).toHaveLength(0);
+    const leave = [secrets.subscribe(() => {}), secrets.subscribe(() => {})];
+    void secrets.load();
+    await sent[0]!.answer({ secrets: [] });
+    leave[0]!();
+    Stream.now.says('secrets');
+    await sent[1]!.answer({ secrets: [{ name: 'KEY' }] });
+    expect(secrets.get().value?.secrets).toEqual([{ name: 'KEY' }]);
+    Stream.now.says('secrets');
+    leave[1]!();
+    expect(secrets.get().value).toBeNull();
+    await sent[2]!.answer({ secrets: [] });
+    expect(secrets.get().value).toBeNull();
+    Stream.now.says('secrets');
+    expect(sent).toHaveLength(3);
+  });
+
+  it('is tried again by the next news where every page has it and the first try failed', async () => {
+    const jobs = kept('GET /api/jobs');
+    openStream(HOLDER);
+    void jobs.load();
+    await sent[0]!.refuse(new Error('away'));
+    Stream.now.says('jobs');
+    await sent[1]!.answer({ jobs: [] });
+    expect(jobs.get().value).toEqual({ jobs: [] });
+  });
 });
 
 describe('the live stream', () => {
