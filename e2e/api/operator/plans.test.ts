@@ -23,6 +23,7 @@ const SMALL: Record<string, string> = {
   telegram_inbox: 'a queue: a row goes once it is answered',
   telegram_topic_ends: 'a queue: a row goes once the topic is closed',
   device_outbox: 'a queue: a row goes once it is sent or given up',
+  mail_waiting: 'a queue: a row goes once it is sent or given up',
   invites: 'an administrator makes each, and one that ended goes after 90 days',
   gallery_marks: 'one row for an idea of the galleries, of which there are some hundreds',
   provisioners: 'one row for each machine that workspaces run on',
@@ -34,6 +35,17 @@ const SHARED_BY_MANY = new Set(['approved', 'channel', 'enabled', 'ending', 'kin
 
 /** The statements that read the whole of a table that grows, by a part of their text, and why they may. */
 const ON_PURPOSE: Record<string, string> = {
+  'DELETE FROM sessions WHERE last_used_at': 'once a day; a few rows for each person',
+  'DELETE FROM password_resets WHERE expires_at': 'once a day; a row for each person who asked for a new password in the last days',
+  'DELETE FROM retired_handles WHERE retired_at': 'once a day; a row for each account that was deleted in the last year',
+  'DELETE FROM oauth_codes': 'once an hour; a code lives for minutes',
+  'DELETE FROM oauth_tokens': 'once an hour; a few rows for each app that somebody let in',
+  'FROM oauth_grants g WHERE NOT EXISTS': 'once an hour; a row for each app that somebody let in',
+  'DELETE FROM oauth_clients': 'once an hour; a row for each app that registered here',
+  'DELETE FROM tile_library_days': 'once an hour; a row for each day of the last week on which an account needed a library',
+  'FROM tile_library_views v WHERE v.user_id = u.id) < 2': 'once an hour, for the accounts whose stored pages were never read; it ends after 500',
+  'SELECT DISTINCT entry FROM taken_playbooks': 'one entry of a short index for each tile taken with instructions: 100 000 are read in milliseconds',
+  "FROM channel_links l WHERE channel = 'device'": 'every 10 minutes, before each of the accounts it finds is looked at one by one',
   'FROM instance_shares WHERE owner_id <> ?': 'what is shared with everyone on this server is shown to each of them',
   'FROM instance_shares s JOIN users u ON u.id = ?1': 'the same, and since when it is',
   'FROM library_entries e JOIN standing u ON u.id = e.user_id WHERE e.removed_at IS NULL': 'the library is shown whole',
