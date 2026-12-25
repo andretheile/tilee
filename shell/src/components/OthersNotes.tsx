@@ -13,7 +13,7 @@ import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { useOthersNotes } from '../others-notes.ts';
-import { Head, useModal } from './FolderDialogs.tsx';
+import { Head, useModal } from '../parts/Dialog.tsx';
 import { WithHint } from './Hint.tsx';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
 import { Loading, pageKind } from './NoteParts.tsx';

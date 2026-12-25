@@ -10,7 +10,7 @@ import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
 import type { PutBack } from './AddTile.tsx';
-import { Head, useModal } from './FolderDialogs.tsx';
+import { Head, useModal } from '../parts/Dialog.tsx';
 
 /** How long "Undo" stands. */
 const UNDO_MS = 8000;

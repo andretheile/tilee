@@ -13,7 +13,7 @@ import { reloadWall } from '../page-build.ts';
 import { hubFetch } from '../reach.ts';
 import { canStayAwake, chooseWall, isNight, readNight } from '../wall.ts';
 import { ReachBanner } from './Connection.tsx';
-import { Head, useModal } from './FolderDialogs.tsx';
+import { Head, useModal } from '../parts/Dialog.tsx';
 import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from './icons.tsx';
 
 /** How long the way out shows after a touch. */
