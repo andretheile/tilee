@@ -9,10 +9,10 @@
 // WHERE: that is how a table's live rows are kept apart (crates/storage/src/directory/hub.sql). The tables that stay
 // small, and the statements that read a whole table on purpose, are named below, each with the reason.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { haveClaude, publish } from '../support/board.ts';
-import type { Round } from '../support/trial.ts';
 import { createMailWorld, type MailWorld } from '../support/mail-world.ts';
+import { SearchService } from '../support/search-service.ts';
 import { DAY_MS } from '../support/world.ts';
 
 /** The tables that stay small however many accounts there are, and why. */
@@ -39,17 +39,16 @@ const ON_PURPOSE: Record<string, string> = {
   'FROM library_entries e JOIN standing u ON u.id = e.user_id WHERE e.removed_at IS NULL': 'the library is shown whole',
 };
 
-/** Every round there is. A name that is missing here is a mistake of types. */
-const ROUNDS = Object.keys({
-  routines: 0, 'line-tells': 0, asks: 0, fits: 0, devices: 0, 'device-waits': 0, jobs: 0, uploads: 0, 'given-files': 0, runs: 0, provisioning: 0, sleep: 0,
-  invitations: 0, galleries: 0, snapshots: 0, libraries: 0, playbooks: 0, index: 0, oauth: 0, files: 0, deletions: 0, mail: 0,
-} satisfies Record<Round, 0>) as Round[];
-
 /** What a page asks as it opens. */
 const OPENS = ['me', 'board', 'now', 'notices', 'chat?conversation=assistant', 'agents', 'routines', 'jobs', 'asks', 'shares', 'lists', 'channels', 'shown-notes', 'data/todo', 'library'];
 
 let world: MailWorld;
-afterEach(() => world.close());
+let search: SearchService;
+beforeEach(async () => (search = await SearchService.start()));
+afterEach(async () => {
+  await world.close();
+  await search.close();
+});
 
 /** What these statements read whole of the tables that may grow, as SQLite says it; a step that is not understood here counts too. */
 function readWhole(plans: Record<string, string[]>): string[] {
@@ -76,8 +75,9 @@ function readWhole(plans: Record<string, string[]>): string[] {
 
 describe('no table that grows with the accounts is read whole', () => {
   it('in a round, nor for what a page asks as it opens and a message to the assistant', async () => {
-    // With mail and notifications, so that it has every round.
-    world = await createMailWorld({ at: '2026-12-24T10:00:00Z', env: { DEVICE_NOTIFICATIONS: 'on', PUBLIC_ORIGIN: 'https://board.example.org' } });
+    // With mail, notifications, searches by meaning and apps, so that it has their rounds too.
+    const env = { DEVICE_NOTIFICATIONS: 'on', PUBLIC_ORIGIN: 'https://board.example.org', EMBED_URL: search.address, MCP: 'on' };
+    world = await createMailWorld({ at: '2026-12-24T10:00:00Z', env });
     await world.addUsers('alice', 'bob');
     for (const handle of ['alice', 'bob']) await publish(world, handle);
     await haveClaude(world, 'alice', 'bob');
@@ -93,7 +93,7 @@ describe('no table that grows with the accounts is read whole', () => {
 
     for (let day = 0; day < 2; day++) {
       await world.pass(DAY_MS / 2);
-      for (const round of ROUNDS) await world.round(round);
+      await world.round();
     }
     const inRounds = await world.plans();
     expect(Object.keys(inRounds).length).toBeGreaterThan(20);

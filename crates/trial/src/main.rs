@@ -243,11 +243,18 @@ async fn told(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Mark { 
 
 #[derive(Deserialize)]
 struct Round {
-    name: String,
+    /// Without one it is a round of everything.
+    name: Option<String>,
 }
 
 async fn round(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Round { name }): Json<Round>) -> Told {
     let (hub, _) = trial.hub(id)?;
+    let Some(name) = name else {
+        for name in hub.kit().work.rounds() {
+            hub.kit().work.round(name).await;
+        }
+        return Ok(Json(json!({})));
+    };
     if hub.kit().work.round(&name).await || OF_MACHINES.contains(&&*name) { Ok(Json(json!({}))) } else { Err(Refused::wrong(format!("there is no round \"{name}\""))) }
 }
 

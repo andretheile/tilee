@@ -217,8 +217,8 @@ export class TrialHub {
     return this.#ask('told', { mark });
   }
 
-  /** Makes one round now, and answers when it is over. */
-  async round(name: Round): Promise<void> {
+  /** Makes one round now, or one of everything there is, and answers when it is over. */
+  async round(name?: Round): Promise<void> {
     await this.#ask('round', { name });
   }
 

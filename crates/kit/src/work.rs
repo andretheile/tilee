@@ -142,7 +142,13 @@ impl Work {
         }
     }
 
-    /// The same without waiting for it ([`Round::soon`]). So whoever does the work can ask for more of it.
+    /// The names of all there are.
+    #[must_use]
+    pub fn rounds(&self) -> Vec<&'static str> {
+        self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner).keys().copied().collect()
+    }
+
+    /// One of the work with this name, without waiting for it ([`Round::soon`]). So whoever does the work can ask for more of it.
     pub fn soon(&self, name: &str) {
         if let Some(round) = self.named(name) {
             round.soon();

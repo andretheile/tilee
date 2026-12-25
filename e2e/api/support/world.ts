@@ -235,8 +235,8 @@ export class World {
 
   // --- time ----------------------------------------------------------------------------------
 
-  /** Makes one round of something the server otherwise does again and again by itself. */
-  async round(name: Round): Promise<void> {
+  /** Makes one round of something the server otherwise does again and again by itself, or of all of that. */
+  async round(name?: Round): Promise<void> {
     await this.#hub.round(name);
     await this.caughtUp();
   }
