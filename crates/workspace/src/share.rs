@@ -84,7 +84,7 @@ impl Shared {
             "other-file-system"
         } else if now.gid() != within.group {
             "other-group"
-        } else if now.is_file() && now.names() != 1 {
+        } else if now.is_file() && now.has_other_names() {
             // `work` could make such a name here for a file of the CLI's that is elsewhere.
             "hard-link"
         } else if now.mode() & more == more {
