@@ -10,6 +10,7 @@ use tilee_rules::text::{code_points, is_control_or_bidi, trim, units};
 
 use crate::conversation::Conversation;
 use crate::files::Preview;
+use crate::given::FileShown;
 use crate::going::ANSWER;
 use crate::run::{RoutineRef, Run};
 use crate::tiles::{Changed, ProposedFor};
@@ -54,6 +55,9 @@ pub(crate) struct Message {
     /// The files that a person sent with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
+    /// Those that its text names, which an agent gave. They are looked up whenever it is shown.
+    #[serde(skip)]
+    pub files: Vec<FileShown>,
     /// The model that answered, where the agent says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
@@ -216,6 +220,7 @@ impl Message {
             channel: None,
             app: None,
             attachments: Vec::new(),
+            files: Vec::new(),
             model: None,
             suggestions: Vec::new(),
             suggestions_said: Vec::new(),

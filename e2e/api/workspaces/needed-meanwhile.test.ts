@@ -63,6 +63,7 @@ test('a routine that comes due takes a stop back too, and else wakes it', async 
   expect((await machine.provisioner.step(second.id, 'accepted')).status).toBe(200);
   await world.pass(10 * MINUTE);
   await world.round('routines');
+  await world.settled();
   expect(triggers(machine.stream('alice'), 'agent-run')).toHaveLength(1);
   machine.runnerDown('alice');
   expect((await machine.provisioner.done(second.id, true)).status).toBe(200);

@@ -202,6 +202,15 @@ impl Store {
         })
     }
 
+    /// Writes an account's file anew, so that nothing is left in it of what was deleted.
+    pub fn scrub(&self, account: &str) -> Pending<Scrubbed> {
+        let (id, now) = (account.to_owned(), self.clock.now());
+        Pending::of(|done| {
+            let reply = Reply::new(done);
+            self.shards.of(account, move |shard| reply.with(shard.passing(&id, now, |account| account.file.scrub()).map(|scrubbed| scrubbed.unwrap_or(Scrubbed::Done))));
+        })
+    }
+
     /// The records of a kind, of all accounts, that are to be looked at by now, the one that waits longest first.
     pub fn due_now<R: Record>(&self) -> Pending<Vec<DueRecord>> {
         self.due_by::<R>(self.clock.now())

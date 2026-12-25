@@ -17,13 +17,19 @@ use rusqlite::types::FromSql;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
+use tilee_channels::Channels;
+use tilee_chat::Chat;
+use tilee_day::Day;
+use tilee_entry::On;
 use tilee_kit::clients::Client;
+use tilee_kit::live::Topic;
 use tilee_kit::secrets::hash;
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Kit, Log, Time, Tuning};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Certificate, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
@@ -46,6 +52,8 @@ pub struct World {
     /// What another process does with the file.
     pub db: Connection,
     env: Env,
+    /// What it wrote to its log at the start.
+    started: Vec<String>,
     log: Lines,
     /// How many mails were looked at.
     seen: Mutex<usize>,
@@ -59,7 +67,7 @@ struct Stays {
     certificate: Certificate,
 }
 
-type Lines = Arc<Mutex<Vec<String>>>;
+pub type Lines = Arc<Mutex<Vec<String>>>;
 
 impl World {
     /// With mail and passkeys, and with the persons Anna (1), whose e-mail address is `Anna@example.org`, and Berta (2),
@@ -116,10 +124,16 @@ impl World {
         let post = Post::open(&kit, &env, &net).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let router = tilee_entry::routes(&kit, &env, &net, &post, &workspaces, &boards).map_err(|wrong| wrong.0)?.and(boards.routes()).serve(&kit);
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
+        let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
+        let on = On { kit: &kit, net: &net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day };
+        let router = tilee_entry::routes(&env, on).map_err(|wrong| wrong.0)?.and(boards.routes()).and(channels.routes()).serve(&kit);
         kit.work.settled().await;
         let file = PathBuf::from(data).join("hub.sqlite");
-        Ok(Self { kit, router, db: Connection::open(file).unwrap(), env, log, seen, stays })
+        let started = as_events(&log);
+        Ok(Self { kit, router, db: Connection::open(file).unwrap(), env, started, log, seen, stays })
     }
 
     /// Somebody's who is not signed in.
@@ -144,6 +158,13 @@ impl World {
         self.db.execute(insert, [account, &address.to_lowercase(), address]).unwrap();
     }
 
+    /// The deletion of an account begins.
+    pub fn is_being_deleted(&self, account: &str) {
+        let begins = "INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at)
+                      SELECT id, handle, kind, workspace_mode, 'person', created_at, 'marked', created_at FROM users WHERE id = ?";
+        self.db.execute(begins, [account]).unwrap();
+    }
+
     /// The first column of the first row.
     pub fn finds<T: FromSql>(&self, sql: &str) -> T {
         self.db.query_one(sql, [], |row| row.get(0)).unwrap()
@@ -158,6 +179,11 @@ impl World {
         let (goes_on, stopped) = channel();
         drop(self.kit.look_at_all(move |_| Ok(stopped.recv().is_err())));
         goes_on
+    }
+
+    /// The way that its mails take.
+    pub fn relay(&self) -> &RelayStandIn {
+        &self.stays.relay
     }
 
     /// The mails that arrived since this was asked last.
@@ -181,21 +207,50 @@ impl World {
         letter.subject.chars().filter(char::is_ascii_digit).collect()
     }
 
-    /// The lines of the log since this was asked last, from the name of the event on, without those about the mail.
+    /// The lines of the log since this was asked last, from the name of the event on, without those about the mail and
+    /// those of the start.
     pub fn log(&self) -> Vec<String> {
-        let lines = std::mem::take(&mut *self.log.lock().unwrap());
-        lines.into_iter().map(|line| line.split_whitespace().skip(2).collect::<Vec<_>>().join(" ")).filter(|line| !line.starts_with("mail.")).collect()
+        as_events(&self.log)
+    }
+
+    /// What the server said at its start that begins so, in no order.
+    pub fn said_at_start(&self, beginning: &str) -> Vec<&str> {
+        let mut said: Vec<_> = self.started.iter().map(String::as_str).filter(|line| line.starts_with(beginning)).collect();
+        said.sort_unstable();
+        said
     }
 
     /// Gives an operator's command on the server itself: how it ends, what it prints and what it says besides.
     pub async fn admin(&self, words: &[&str]) -> (u8, Vec<String>, String) {
+        self.admin_answers(words, "").await
+    }
+
+    /// The same, and answers what it asks.
+    pub async fn admin_answers(&self, words: &[&str], answer: &'static str) -> (u8, Vec<String>, String) {
         let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
-        let (clock, console) = (self.kit.clock.clone(), Arc::new(Terminal::default()));
+        let (clock, console) = (self.kit.clock.clone(), Arc::new(Terminal { answer, ..Terminal::default() }));
         let open = || Kit::open(&self.env, still(), clock, Log::new(Box::new(|line| panic!("{line}"))));
         let shown: Arc<dyn Console> = Arc::<Terminal>::clone(&console);
-        let code = tilee_entry::commands().run(&words, &self.env, shown, open).await;
+        let net = Net::new(Parts { authorities: vec![self.stays.certificate.pem()], ..Parts::default() }).unwrap();
+        let code = tilee_entry::commands(&net).run(&words, &self.env, shown, open).await;
         let [out, err] = [&console.out, &console.err].map(|lines| std::mem::take(&mut *lines.lock().unwrap()));
         (code, out, err.join("\n"))
+    }
+
+    /// Every live event from now on, as who hears it and what it is called: `1 notices` of an account, `page 3 page`.
+    pub fn hears(&self) -> Lines {
+        let heard = Lines::default();
+        let hears = Arc::clone(&heard);
+        self.kit.live.watch(move |topic, event| {
+            let who = match topic {
+                Topic::Account(account) => account.to_string(),
+                Topic::Page(account) => format!("page {account}"),
+                Topic::Link(link) => format!("link {link}"),
+                Topic::Operators => "operators".into(),
+            };
+            hears.lock().unwrap().push(format!("{who} {}", event.name));
+        });
+        heard
     }
 
     /// All that the monitoring was told of new accounts and of signing in: what, of whom, and how.
@@ -215,14 +270,23 @@ impl World {
     }
 }
 
-/// No round comes by itself, and nobody waits long for a provider that is silent.
+fn as_events(log: &Lines) -> Vec<String> {
+    let lines = std::mem::take(&mut *log.lock().unwrap());
+    lines.into_iter().map(|line| line.split_whitespace().skip(2).collect::<Vec<_>>().join(" ")).filter(|line| !line.starts_with("mail.")).collect()
+}
+
+/// No round comes by itself, nobody waits long for a provider that is silent, and a file that somebody reads is tried again
+/// at once.
 fn still() -> Tuning {
-    Tuning::trial(HashMap::new(), HashMap::from([("oidc".to_owned(), Duration::from_secs(1))]), HashMap::new())
+    let waits = [("oidc", Duration::from_secs(1)), ("deletion-checkpoint", Duration::ZERO)];
+    Tuning::trial(HashMap::new(), waits.map(|(name, wait)| (name.to_owned(), wait)).into(), HashMap::new())
 }
 
 /// Where an operator gives a command.
 #[derive(Default)]
 struct Terminal {
+    /// What is typed there.
+    answer: &'static str,
     out: Mutex<Vec<String>>,
     err: Mutex<Vec<String>>,
 }
@@ -237,7 +301,7 @@ impl Console for Terminal {
     }
 
     fn read(&self, _: u64) -> io::Result<Vec<u8>> {
-        unreachable!()
+        Ok(self.answer.as_bytes().to_vec())
     }
 }
 
@@ -297,6 +361,13 @@ impl Browser {
         }
         let body = body.collect().await.unwrap().to_bytes();
         Answered { status: head.status.as_u16(), headers: head.headers, body: serde_json::from_slice(&body).unwrap_or(json!(null)) }
+    }
+
+    /// What there is at a path.
+    pub async fn sees(&self, path: &str) -> Value {
+        let answered = self.asks("GET", path, json!(null)).await;
+        assert_eq!(answered.status, 200, "{path}: {}", answered.body);
+        answered.body
     }
 
     /// The handle of whoever is signed in here.

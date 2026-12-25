@@ -64,7 +64,7 @@ export async function seed(dir, { server, accounts: count, tiles, runners }, log
   const seeded = await seedAccounts({ server, dir, dataDir, count, tiles, runners });
   const { peopleMs, boardsMs } = seeded;
   log(`  ${count} accounts in ${(peopleMs / 1000).toFixed(1)} s, their boards, data and shares in ${(boardsMs / 1000).toFixed(1)} s`);
-  const seeding = { accounts: count, peopleMs: Math.round(peopleMs), boardsMs: Math.round(boardsMs), dataFolderBytes: folderBytes(dataDir), hubSqliteBytes: sqliteBytes(dataDir) };
+  const seeding = { accounts: count, peopleMs: Math.round(peopleMs), boardsMs: Math.round(boardsMs), dataFolderBytes: await folderBytes(dataDir), hubSqliteBytes: sqliteBytes(dataDir) };
   return { dataDir, seeded, seeding };
 }
 
@@ -165,7 +165,7 @@ export async function runLoad(options, log) {
       log(`Stage first: ${FIRST_S} s, nobody connected, what the hub tidies a minute after its start …`);
       const meter = new StageMeter(hub, dataDir, 'first', recorder);
       await sleep(FIRST_S * 1000);
-      result.stages.push(meter.finish());
+      result.stages.push(await meter.finish());
     }
 
     // --- idle ---------------------------------------------------------------------------------
@@ -173,7 +173,7 @@ export async function runLoad(options, log) {
       log(`Stage idle: ${options.seconds} s, nobody connected …`);
       const meter = new StageMeter(hub, dataDir, 'idle', recorder);
       await sleep(options.seconds * 1000);
-      result.stages.push(meter.finish());
+      result.stages.push(await meter.finish());
     }
 
     // --- connected ----------------------------------------------------------------------------
@@ -203,7 +203,7 @@ export async function runLoad(options, log) {
       const connectMs = Math.round(performance.now() - connectStarted);
       log(`  connected in ${(connectMs / 1000).toFixed(1)} s; ${pages.filter((p) => p.board).length} pages loaded, ${[...runners.values()].filter((r) => r.connected).length} runners connected`);
       await sleep(options.seconds * 1000);
-      result.stages.push(meter.finish({ connectMs, runnersConnected: [...runners.values()].filter((r) => r.connected).length, pagesLoaded: pages.filter((p) => p.board).length }));
+      result.stages.push(await meter.finish({ connectMs, runnersConnected: [...runners.values()].filter((r) => r.connected).length, pagesLoaded: pages.filter((p) => p.board).length }));
     }
 
     // --- active -------------------------------------------------------------------------------
@@ -214,7 +214,7 @@ export async function runLoad(options, log) {
       activity.start();
       await sleep(options.seconds * 1000);
       await activity.stop({ wait: true });
-      result.stages.push(meter.finish({ rate: options.rate, actions: activity.started, skipped: activity.skipped }));
+      result.stages.push(await meter.finish({ rate: options.rate, actions: activity.started, skipped: activity.skipped }));
       activity = null;
     }
 
@@ -229,7 +229,7 @@ export async function runLoad(options, log) {
         const before = { started: activity.started, skipped: activity.skipped };
         const meter = new StageMeter(hub, dataDir, `ramp ×${factor}`, recorder);
         await sleep(options.seconds * 1000);
-        const step = meter.finish({ factor, actions: activity.started - before.started, skipped: activity.skipped - before.skipped });
+        const step = await meter.finish({ factor, actions: activity.started - before.started, skipped: activity.skipped - before.skipped });
         result.stages.push(step);
         const { count, failed } = step.totals;
         const failedShare = count ? failed / count : 0;
@@ -258,7 +258,7 @@ export async function runLoad(options, log) {
         const { times, refused } = await most({ port: hub.port, accounts: people, kind, seconds: Math.min(MOST_S, options.seconds) });
         for (const ms of times) recorder.record(`page.${kind}`, ms);
         for (const [why, count] of Object.entries(refused)) for (let n = 0; n < count; n++) recorder.record(`page.${kind}`, 0, why);
-        const step = meter.finish();
+        const step = await meter.finish();
         result.stages.push(step);
         log(`Stage most: ${Math.round(times.length / step.seconds)} ${kind}s a second, half within ${step.requests[`page.${kind}`]?.median} ms, hub ${step.cpu ?? '–'} cores`);
       }
@@ -298,7 +298,7 @@ export async function runLoad(options, log) {
       );
       // The chat of a page that woke its workspace runs.
       await Promise.all(visitors.map((page) => page.chat()));
-      result.stages.push(meter.finish({ asleep, stops: driver.stops, starts: driver.starts, visits: visitors.length }));
+      result.stages.push(await meter.finish({ asleep, stops: driver.stops, starts: driver.starts, visits: visitors.length }));
     } else if (want('sleep')) {
       result.notes.push('sleep: no runners, so nothing could sleep');
     }

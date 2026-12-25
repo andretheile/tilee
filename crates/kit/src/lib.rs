@@ -64,12 +64,13 @@ mod turns;
 mod work;
 
 use std::any::Any;
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 use tilee_events::Events;
-use tilee_storage::{AccountRuns, Directory, Options, Pending, RetiredKey, Store};
+use tilee_storage::{AccountRuns, Directory, Forgotten, Options, Pending, RetiredKey, Scrubbed, Store};
 
 use clients::Client;
 use confirm::Confirming;
@@ -82,7 +83,7 @@ use settings::{Env, Settings, Wrong};
 
 pub use access::{Inside, Routes, Token, Who, bearer};
 pub use caller::{By, Caller, Run, RunKind};
-pub use commands::{Commands, Console, Failed, Order, moment};
+pub use commands::{Commands, Console, Failed, Order, columns, moment};
 pub use confirm::{Asks, Confirmed, Password, Place};
 pub use cookies::{Cookie, SessionCookie};
 pub use news::{Deleted, Deleting, Suspended};
@@ -111,6 +112,7 @@ pub struct Kit {
     store: Store,
     news: News,
     confirming: Confirming,
+    offered: Mutex<BTreeSet<&'static str>>,
     addresses: addresses::Keys,
     events: Option<Events>,
     strangers: Rate<Client>,
@@ -118,6 +120,8 @@ pub struct Kit {
 
 /// How often a client may ask for what strangers find, a minute.
 const STRANGERS: usize = 120;
+/// What happens many times over, such as a wrong password, is told once with its number, after so long.
+const COUNTED: Duration = Duration::from_secs(60);
 
 impl Kit {
     /// Opens what is stored. A data folder that has nothing yet gets what it needs. This is done inside the async runtime,
@@ -134,8 +138,8 @@ impl Kit {
             Directory::open(data, tilee_storage::Settings { pages: settings.pages, retired: RetiredKey::of(secret.bytes()) }, clock.clone())
         };
         let events = env.get("EVENTS_TOKEN_FILE").map(|_| {
-            let now = clock.clone();
-            Events::open(tilee_events::Options { file: &data.join("events.sqlite"), clock: Box::new(move || now.now().0), count_for: 60_000 })
+            let (now, count_for) = (clock.clone(), tuning.wait("events", COUNTED));
+            Events::open(tilee_events::Options { file: &data.join("events.sqlite"), clock: Box::new(move || now.now().0), count_for: count_for.as_millis() as i64 })
         });
         let directory = Arc::new(directory.map_err(|error| cannot(&error))?);
         let log = names::known_to(&directory, &log);
@@ -154,6 +158,7 @@ impl Kit {
             numbers,
             news: News::default(),
             confirming: Confirming::default(),
+            offered: Mutex::default(),
             addresses: addresses::Keys::of(&secret),
             work: Work::new(tuning.clone(), log.clone()),
             strangers: Rate::new(STRANGERS, Duration::from_secs(60)).forgetting(),
@@ -250,6 +255,18 @@ impl Kit {
         self.confirming.with(how);
     }
 
+    /// Says that this server has something that an operator can leave out, by the name that the page knows it by, such as
+    /// `telegram`. An area says it when it is made.
+    pub fn offers(&self, what: &'static str) {
+        self.offered.lock().unwrap_or_else(PoisonError::into_inner).insert(what);
+    }
+
+    /// All that it has of these.
+    #[must_use]
+    pub fn offered(&self) -> BTreeSet<&'static str> {
+        self.offered.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
     /// The records of this kind that are due now, of every account.
     pub fn due_now<R: Record>(&self) -> Pending<Vec<DueRecord>> {
         self.store.due_now::<R>()
@@ -271,6 +288,19 @@ impl Kit {
     /// The runs of agents that wait or go now, of every account that has any.
     pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
         self.store.underway_now()
+    }
+
+    /// Deletes what an account that is deleted has for itself, and takes its name out of what all others have. Files that
+    /// still have something of it in them are to be [written anew](Self::scrub) later.
+    pub async fn forget(&self, account: &str, handle: &str) -> Answer<Forgotten> {
+        self.store.delete(account).await?;
+        let person = tilee_storage::Person { id: account.to_owned(), handle: handle.to_owned() };
+        Ok(Pending::of(|done| self.store.forget_person(person, Vec::new(), true, self.clock.now(), done)).await?)
+    }
+
+    /// Writes what an account has anew, so that nothing is left in its file of what was deleted.
+    pub async fn scrub(&self, account: &str) -> Answer<Scrubbed> {
+        Ok(self.store.scrub(account).await?)
     }
 
     /// Ends the live connections whose session or token holds no longer: of this account or person, or all.
