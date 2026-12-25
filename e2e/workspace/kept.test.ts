@@ -100,9 +100,10 @@ describe('the originals of a tile', () => {
 
     // An agent keeps none for anybody, and sees what there is.
     const asks = async (agent: 'builder' | 'assistant', command: string) => {
-      await workspace.sh(`printf '%s\\n' '#!/bin/sh' '${command} > /tmp/said-${agent} 2>&1' > do.sh; chmod +x do.sh`);
+      const said = `/home/${agent === 'builder' ? 'work' : 'quiet'}/said`;
+      await workspace.sh(`printf '%s\\n' '#!/bin/sh' '${command} > ${said} 2>&1' > do.sh; chmod +x do.sh`);
       await (await chat.says('Do it [fake:run do.sh]', agent)).answer();
-      return workspace.sh(`cat /tmp/said-${agent}`);
+      return workspace.asRoot(`cat ${said}`);
     };
     const refused = (whose: string) => `board: Only a widget's script or job keeps a file in /files/kept/, and this request came from ${whose}.\n`;
     expect(await asks('builder', 'bin/board file keep /files/x')).toBe(refused("a builder's run"));

@@ -6,7 +6,7 @@ use tilee_rules::internet::Level;
 
 use super::activity;
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, SignIn, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, Work, says};
 use super::failures::kind_in;
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -44,6 +44,8 @@ pub const CODEX: Cli = Cli {
         ends_well: false,
         names_have_levels: false,
     },
+    // Seen with 0.172.0: a file for each session, by the day it began. Its databases drop old notes by themselves.
+    records: Records { of_sessions: &[".codex/sessions/*/*/*/*", ".codex/shell_snapshots/*"], removes_old_ones: false, of_starts: &[] },
     check: Checked {
         login: ".codex/auth.json",
         has_stand_in: false,

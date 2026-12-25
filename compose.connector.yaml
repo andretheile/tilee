@@ -51,6 +51,11 @@ services:
     hostname: connector
     working_dir: /
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     stop_grace_period: 10s
     depends_on:
       connector-prep:

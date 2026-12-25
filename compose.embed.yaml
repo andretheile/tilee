@@ -16,6 +16,11 @@ services:
       dockerfile: docker/embed.Dockerfile
     container_name: board-embed
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     init: true
     environment:
       # `model`; `hash` is for the tests.

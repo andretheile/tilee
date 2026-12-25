@@ -17,6 +17,8 @@ use crate::uploads::Upload;
 /// In UTF-16 units.
 const PROMPT_MAX: usize = 32_000;
 const OWN_MCP_MAX: usize = 300;
+/// The assistant's session in a conversation is kept under the conversation's name with this before it.
+const OF_THE_ASSISTANT: &str = "assistant:";
 
 pub struct Asked {
     pub run: Id,
@@ -177,7 +179,7 @@ impl<'de> Deserialize<'de> for Asked {
             // The builder's and the assistant's are of their own in one conversation of the person's.
             conversation: match kind {
                 RunKind::Builder => Some(form.conversation.to_string()),
-                RunKind::Assistant => Some(format!("assistant:{}", form.conversation)),
+                RunKind::Assistant => Some(format!("{OF_THE_ASSISTANT}{}", form.conversation)),
                 RunKind::Routine => None,
             },
             is_new: form.new_conversation,
@@ -192,6 +194,11 @@ impl<'de> Deserialize<'de> for Asked {
             check: None,
         })
     }
+}
+
+/// The hub's name of the conversation that a session is kept under ([`Asked::conversation`]).
+pub fn name_in_the_hub(conversation: &str) -> &str {
+    conversation.strip_prefix(OF_THE_ASSISTANT).unwrap_or(conversation)
 }
 
 #[cfg(test)]

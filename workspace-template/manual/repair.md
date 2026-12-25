@@ -12,7 +12,7 @@ The user asked you to repair one tile. Its last good data is still stored and st
 ## The way
 
 1. `bin/board check` shows the error, `widgets/<name>/refresh.mjs` what was asked and how the answer is read, `git log -- widgets/<name>` what changed last. If the failing began with a change, putting that change back may be the whole repair (AGENTS.md, "Undo a change to a widget").
-2. Keep the good data outside this folder: `bin/board data get <name> > /tmp/<name>-before.json`.
+2. Keep the good data outside this folder: `bin/board data get <name> > /tmp/<name>-before.json`. It is there until you have answered.
 3. Find the cause before you change anything. A key that is refused, a service that is down or asks for fewer requests is nothing to repair here: say so, and leave the script as it is.
 4. Look at the answer as it is now, with the script's own request, when it needs no secret. You never have a secret's value, so for a script with one, let the script say what the answer looks like: the names of its fields and their types on the error output, never a value of the secret.
 5. Change as little as possible. Then run the part that fetches and builds the data once without storing it (print it in place of the last call), and compare it with the data you kept: the same fields, the same types, the same units, about as many entries, and values that are plausible beside the old ones. Celsius that became Fahrenheit fits every type.

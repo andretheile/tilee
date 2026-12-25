@@ -1103,6 +1103,7 @@ Both are the same deletion, and refuse the same, in the same words: an unknown h
 ### Logs
 
 - `docker logs board-hub`: one line per event; `docker logs board-ws-<handle>`: the runner's. Neither holds a password, a token, a code or what people wrote.
+- **Each container keeps at most 30 MB of its log**, as three files of 10 MB; the oldest lines go first. The compose files and the scripts say so for each container of Tilee's, and one that was made before they did gets the limit when it is made again: the hub and its services at the next `scripts/up`, a workspace at the next `scripts/update-workspaces` that brings a new image, or at once with `scripts/add-workspace <handle> --recreate`. A Traefik of your own (`compose.traefik.yaml`) is not among them: limit its log where you start it, or for every new container in `/etc/docker/daemon.json` (`log-opts`).
 - **Never edit a file under `/data/users/*/snapshots/` in place.** Board files with the same content are one file on disk (hard links into `/data/snapshots/blobs/`), so an editor that writes into one changes it for every board that has it. A file found damaged is named in the log (`snapshots.damaged @<handle> <view>`) and written again by that board's next upload.
 
 ## Updating

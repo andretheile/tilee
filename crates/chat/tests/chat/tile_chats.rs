@@ -127,6 +127,33 @@ async fn one_that_is_removed_leaves_nothing() {
 }
 
 #[tokio::test]
+async fn the_workspace_hears_which_conversations_go_on() {
+    let (hub, mut runner) = world().await;
+    let go_on = async || hub.gets("bw_anna", "/api/workspace/conversations").await.1["conversations"].clone();
+    assert_eq!(go_on().await, json!([]));
+    opens(&hub, "todo").await;
+    let mut names = Vec::new();
+    for conversation in ["assistant", "assistant:todo"] {
+        let run = hub.run(conversation, "Yes?").await;
+        let goes = runner.hears().await;
+        names.push(goes["conversation"].clone());
+        if conversation == "assistant" {
+            hub.ends(&run, "Yes.").await;
+        }
+    }
+    let mut both = names.clone();
+    both.sort_by_key(Value::to_string);
+    assert_eq!(go_on().await, json!(both));
+    assert_eq!(hub.asks("DELETE", "/api/chat/tiles/todo", Value::Null).await.0, 200);
+    assert_eq!(go_on().await, json!([names[0]]));
+    // One that begins anew has another name, and nobody asks for the old one again.
+    assert_eq!(hub.asks("POST", "/api/chat/new", json!({ "conversation": "assistant" })).await.0, 200);
+    let anew = go_on().await;
+    assert!(anew.as_array().unwrap().len() == 1 && anew[0] != names[0], "{anew}");
+    assert_eq!(hub.asks("GET", "/api/workspace/conversations", Value::Null).await.0, 403);
+}
+
+#[tokio::test]
 async fn a_message_whose_chat_went_meanwhile_is_not_answered() {
     let (hub, mut runner) = world().await;
     opens(&hub, "todo").await;

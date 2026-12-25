@@ -16,6 +16,7 @@ mod grok;
 mod heard;
 mod looks;
 mod opencode;
+mod records;
 mod run;
 mod screen;
 mod sessions;

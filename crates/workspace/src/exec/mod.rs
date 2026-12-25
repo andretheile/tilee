@@ -27,7 +27,7 @@ use serde_json::value::RawValue;
 
 pub use client::{ask, control};
 pub(crate) use client::{connect, pipe};
-pub(crate) use fresh::remove_own;
+pub(crate) use fresh::{MAX_ENTRIES, empty, is_moved, remove_own};
 pub(crate) use service::{Rules, Serve};
 pub(crate) use shell::{bridge, shell};
 

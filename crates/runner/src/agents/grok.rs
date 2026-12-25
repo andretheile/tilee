@@ -7,7 +7,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::text::line;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, SignIn, Work};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, Work};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
 use crate::users::Output;
@@ -53,6 +53,8 @@ pub const GROK: Cli = Cli {
         ends_well: true,
         names_have_levels: false,
     },
+    // By the user guide of 2.0.15: a folder for each session, by the folder it worked in.
+    records: Records { of_sessions: &[".grok/sessions/*/*"], removes_old_ones: false, of_starts: &[] },
     check: Checked {
         login: ".grok/auth.json",
         has_stand_in: false,
