@@ -21,6 +21,7 @@ import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
 import { today, WithDay } from './page/day.tsx';
 import './page/notes.tsx';
+import './page/workbench.tsx';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { boardTitle, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
