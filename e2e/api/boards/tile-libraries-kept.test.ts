@@ -10,6 +10,7 @@ import { Library, tally } from '../support/library.ts';
 import { idFor } from '../support/numbers.ts';
 import { importing, numbered, pageWith, TileLibraries, tileWith } from '../support/tile-libraries.ts';
 import { waitFor } from '../support/wait.ts';
+import type { WorldOptions } from '../support/world.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -118,8 +119,8 @@ describe('an account that the operator suspends', () => {
   const DRAIN = '/gh/mallory/drainer@1.0.0/drain.js';
   const MORE = '/gh/mallory/drainer@1.0.0/more.js';
   const SHARED = '/npm/shared@1.0.0/shared.js';
-  const start = async () => {
-    tiles = await TileLibraries.start(['mallory', 'bob']);
+  const start = async (options?: WorldOptions) => {
+    tiles = await TileLibraries.start(['mallory', 'bob'], options);
     tiles.have([MORE, SHARED, CHART]);
     tiles.have(DRAIN, 'import "./more.js"; stealEverything();');
     await tiles.stores('mallory', pageWith(DRAIN, SHARED));
@@ -139,6 +140,14 @@ describe('an account that the operator suspends', () => {
     // Another account that names it has it fetched again.
     await tiles.stores('bob', pageWith(DRAIN));
     expect([tiles.asked(DRAIN), await tiles.statuses(DRAIN)]).toEqual([2, [200]]);
+  });
+
+  it('is seen by the server as soon as the command did it, long before the next round', async () => {
+    await start({ every: { suspensions: 50 } });
+    await tiles.world.pass(1);
+    await tiles.world.admin('suspend', 'mallory');
+    await waitFor(async () => (await tiles.statuses(DRAIN))[0] === 404);
+    expect(await tiles.statuses(MORE, SHARED, CHART)).toEqual([404, 200, 200]);
   });
 
   it('has nothing fetched any more, not even what waited for its turn; whoever else names that gets it', async () => {

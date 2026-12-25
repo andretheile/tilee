@@ -1,7 +1,10 @@
 //! Of each account who it is, what it chose, and whether it is served.
 
+use std::sync::Arc;
+
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 use tilee_rules::Language;
 
 use super::Everyone;
@@ -279,6 +282,13 @@ impl Everyone<'_> {
             self.nobody_acts_for(account)?;
             Ok(changed)
         })
+    }
+
+    /// The accounts that were suspended at this moment or later and still are, each with when, the last one last.
+    pub fn suspended_since(&self, moment: Time) -> Result<Vec<(Arc<str>, Time)>> {
+        let mut suspended = self.db.prepare_cached("SELECT id, suspended_at FROM users WHERE suspended_at >= ? ORDER BY suspended_at")?;
+        let suspended = suspended.query_map([Text(moment)], |row| Ok((row.get(0)?, row.get::<_, Text>(1)?.0)))?;
+        Ok(suspended.collect::<rusqlite::Result<_>>()?)
     }
 
     pub(super) fn nobody_acts_for(&self, account: &str) -> Result<()> {
