@@ -206,6 +206,9 @@ impl Call {
         }
         let answer: Value = serde_json::from_slice(&answer).unwrap_or_default();
         let said = |what: &str| answer["error"][what].as_str().map(str::to_owned);
+        if said("code").is_some_and(|code| code == "held_by_run") {
+            return Err(NotDone::new("held_by_run", RUN_GOES));
+        }
         let (code, message) = (said("code").unwrap_or_else(|| "board_error".into()), said("message").unwrap_or_else(|| format!("the board answered {status}")));
         Err(NotDone::Refused { code, message, answer })
     }
