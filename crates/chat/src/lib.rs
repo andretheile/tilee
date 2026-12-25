@@ -539,7 +539,7 @@ impl Chat {
     }
 
     /// Tells the other areas, once it is kept.
-    fn is_news(&self, own: &Own<'_>, news: impl Any + Send + Sync) {
+    fn is_news(&self, own: &Own<'_>, news: impl Any + Clone + Send + Sync) {
         let kit = Arc::clone(&self.kit);
         own.after(move || kit.tell(&news));
     }

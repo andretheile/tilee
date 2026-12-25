@@ -215,9 +215,18 @@ impl Kit {
         self.change_if(&caller.account, move |everyone| asks.still(everyone), |own, ()| work(own)).await
     }
 
+    /// Makes the areas. What they have to do of themselves, such as with what waited since the hub was stopped, begins once
+    /// all are there, and what they tell is heard then. So an area may count on those that are made after it.
+    pub fn makes<T>(&self, areas: impl FnOnce() -> T) -> T {
+        self.work.may_go(false);
+        let made = self.news.makes(areas);
+        self.work.may_go(true);
+        made
+    }
+
     /// Tells the other areas that something happened. `news` is a type of the area that tells it. What belongs to a change
     /// is told once that is kept: `own.after(move || kit.tell(&Arrived { … }))`.
-    pub fn tell<N: Any + Send + Sync>(&self, news: &N) {
+    pub fn tell<N: Any + Clone + Send + Sync>(&self, news: &N) {
         self.news.tell(news);
     }
 
