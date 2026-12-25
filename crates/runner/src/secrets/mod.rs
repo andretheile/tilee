@@ -3,14 +3,14 @@
 //! A value is entered on the page, which seals it for the runner's key; the hub passes on what it cannot read. The
 //! runner keeps the values in its own home, and tells the hub their names alone. No value is ever logged or sent.
 
-mod sealed;
+mod given;
 mod values;
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
-use std::{fmt, io};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
@@ -18,12 +18,14 @@ use tilee_clock::Time;
 use tilee_log::Log;
 use tilee_rules::said::Sentence;
 use tilee_rules::secrets::{MAX, SecretName, VALUE_MAX_BYTES};
+use tokio::sync::mpsc::UnboundedSender;
 
 use crate::own_file::{OwnFile, VersionOne};
 use crate::reports::{Kind, Report, Reports, Whole};
 use crate::said::say;
+use crate::sealed::{Key, Purpose, Sealed};
 use crate::triggers::{Answer, Kinds, aside};
-use sealed::{Key, Purpose, Sealed};
+pub use given::Given;
 pub use values::Values;
 
 /// A copy of it is the same one.
@@ -37,8 +39,18 @@ struct Inner {
     are_safe: bool,
     kept: Mutex<Kept>,
     file: OwnFile<Kept>,
+    news: UnboundedSender<News>,
     reports: Reports,
     log: Log,
+}
+
+/// What the scripts have to know of the secrets.
+#[derive(Debug, PartialEq, Eq)]
+pub enum News {
+    /// The person entered it, be it with the value that it had: whatever wants it runs again.
+    Entered(SecretName),
+    /// It has another value, or none any more: what runs has the one from before.
+    Changed(SecretName),
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -62,10 +74,10 @@ fn with_a_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<Se
 }
 
 impl Secrets {
-    pub fn open(file: PathBuf, are_safe: bool, reports: Reports, log: Log) -> io::Result<Self> {
+    pub fn open(file: PathBuf, are_safe: bool, news: UnboundedSender<News>, reports: Reports, log: Log) -> io::Result<Self> {
         let key = Key::new().map_err(io::Error::other)?;
         let (file, kept) = OwnFile::<Kept>::open(file, &log)?;
-        Ok(Self(Arc::new(Inner { key, are_safe, kept: Mutex::new(kept), file, reports, log })))
+        Ok(Self(Arc::new(Inner { key, are_safe, kept: Mutex::new(kept), file, news, reports, log })))
     }
 
     /// What the hub asks of them.
@@ -94,7 +106,7 @@ impl Secrets {
 
     /// Their values as they are now, to be looked for in what leaves the workspace.
     pub fn values(&self) -> Values {
-        Values::of(self.kept().secrets.iter().map(|(name, secret)| (name, secret.value.as_str())))
+        Values::in_files(self.kept().secrets.iter().map(|(name, secret)| (name, secret.value.as_str())))
     }
 
     /// Which there are, and the key that the page seals a value with.
@@ -118,36 +130,51 @@ impl Secrets {
             Ok(value) => value.to_owned(),
             Err(reason) => return Answer::no(say!("secret.not_stored", name = &*name, reason = reason)),
         };
-        let mut kept = self.kept();
-        if !kept.secrets.contains_key(&name) && kept.secrets.len() >= MAX {
-            return Answer::no(say!("secret.too_many", n = MAX));
+        match self.store(BTreeMap::from([(name.clone(), value)]), "page") {
+            Ok(()) => {
+                let _ = self.0.news.send(News::Entered(name));
+                Answer::yes()
+            }
+            Err(why) => Answer::no(why),
         }
-        self.change(&mut kept, "secrets.set", &name, |secrets| {
-            secrets.insert(name.clone(), Secret { value, updated_at: SystemTime::now().into() });
-        })
+    }
+
+    /// Keeps these values in the place of the ones that there are; all of them, or none and why.
+    fn store(&self, values: BTreeMap<SecretName, String>, by: &str) -> Result<(), Sentence> {
+        let mut kept = self.kept();
+        let mut next = kept.clone();
+        let updated_at = SystemTime::now().into();
+        let new: BTreeMap<_, _> = values.into_iter().filter(|(name, value)| next.secrets.get(name).is_none_or(|secret| secret.value != *value)).collect();
+        let names: Vec<_> = new.keys().cloned().collect();
+        next.secrets.extend(new.into_iter().map(|(name, value)| (name, Secret { value, updated_at })));
+        if next.secrets.len() > MAX && next.secrets.len() > kept.secrets.len() {
+            return Err(say!("secret.too_many", n = MAX));
+        }
+        self.change(&mut kept, next, names, "secrets.set", by)
     }
 
     fn delete(&self, name: &SecretName) -> Answer {
         let mut kept = self.kept();
-        if !kept.secrets.contains_key(name) {
+        let mut next = kept.clone();
+        if next.secrets.remove(name).is_none() {
             return Answer::yes_with(say!("secret.not_set", name = &**name));
         }
-        self.change(&mut kept, "secrets.deleted", name, |secrets| {
-            secrets.remove(name);
-        })
+        self.change(&mut kept, next, vec![name.clone()], "secrets.deleted", "page").map_or_else(Answer::no, |()| Answer::yes())
     }
 
-    /// Changes what is kept, once it is written.
-    fn change(&self, kept: &mut Kept, event: &str, name: &dyn fmt::Display, change: impl FnOnce(&mut BTreeMap<SecretName, Secret>)) -> Answer {
-        let mut next = kept.clone();
-        change(&mut next.secrets);
-        if let Err(error) = self.0.file.write(&next) {
-            return Answer::failed(format!("the secrets could not be written: {error}"));
+    /// Puts something else in the place of what is kept, once that is written; `names` are those that are another now.
+    fn change(&self, kept: &mut Kept, next: Kept, names: Vec<SecretName>, event: &str, by: &str) -> Result<(), Sentence> {
+        if names.is_empty() {
+            return Ok(());
         }
+        self.0.file.write(&next).map_err(|error| Sentence::plain(format!("the secrets could not be written: {error}")))?;
         *kept = next;
-        self.0.log.info(event, &[("name", name)]);
+        self.0.log.info(event, &[("names", &names.iter().map(|name| &**name).collect::<Vec<_>>().join(",")), ("by", &by)]);
+        for name in names {
+            let _ = self.0.news.send(News::Changed(name));
+        }
         self.0.reports.changed(Kind::Secrets);
-        Answer::yes()
+        Ok(())
     }
 
     fn kept(&self) -> MutexGuard<'_, Kept> {
@@ -172,18 +199,25 @@ fn checked(value: &str) -> Result<&str, Sentence> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::path::Path;
 
-    use super::sealed::tests::seal;
-    use super::*;
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-    fn secrets(folder: &Path) -> Secrets {
+    use super::*;
+    use crate::sealed::tests::seal;
+
+    pub fn with_news(folder: &Path) -> (Secrets, UnboundedReceiver<News>) {
         let log = Log::new(Box::new(drop));
-        Secrets::open(folder.join("secrets.json"), true, Reports::new(log.clone()), log).unwrap()
+        let (tell, news) = unbounded_channel();
+        (Secrets::open(folder.join("secrets.json"), true, tell, Reports::new(log.clone()), log).unwrap(), news)
     }
 
-    fn set(secrets: &Secrets, name: &str, value: &str) -> Value {
+    pub fn secrets(folder: &Path) -> Secrets {
+        with_news(folder).0
+    }
+
+    pub fn set(secrets: &Secrets, name: &str, value: &str) -> Value {
         let sealed = Sealed::deserialize(seal(value, secrets.0.key.public(), "board-secret", name)).unwrap();
         serde_json::to_value(secrets.set(name.try_into().unwrap(), &sealed)).unwrap()
     }
@@ -218,6 +252,20 @@ mod tests {
         }
         assert_eq!(set(&secrets, "ONE_MORE", "value")["message"], "This workspace keeps at most 50 secrets; delete one first. Nothing was stored.");
         assert_eq!(set(&secrets, "KEY_1", "another")["ok"], true);
+    }
+
+    #[test]
+    fn who_runs_scripts_hears_of_what_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let (secrets, mut news) = with_news(folder.path());
+        let key = || SecretName::try_from("API_KEY").unwrap();
+        for value in ["one", "one"] {
+            set(&secrets, "API_KEY", value);
+        }
+        secrets.store(BTreeMap::from([(key(), "two".into())]), "a").unwrap();
+        secrets.delete(&key());
+        let heard: Vec<_> = std::iter::from_fn(|| news.try_recv().ok()).collect();
+        assert_eq!(heard, [News::Changed(key()), News::Entered(key()), News::Entered(key()), News::Changed(key()), News::Changed(key())]);
     }
 
     #[test]

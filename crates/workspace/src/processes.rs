@@ -9,6 +9,7 @@ struct Stat {
     state: u8,
     parent: i32,
     group: i32,
+    session: i32,
 }
 
 /// None when it is gone.
@@ -17,7 +18,9 @@ fn stat(pid: i32) -> Option<Stat> {
     // The name of its program may hold anything; what follows the last parenthesis does not.
     let after = text.iter().rposition(|&byte| byte == b')')? + 2;
     let mut parts = std::str::from_utf8(text.get(after..)?).ok()?.split(' ');
-    Some(Stat { state: *parts.next()?.as_bytes().first()?, parent: parts.next()?.parse().ok()?, group: parts.next()?.parse().ok()? })
+    let state = *parts.next()?.as_bytes().first()?;
+    let mut number = || parts.next()?.parse().ok();
+    Some(Stat { state, parent: number()?, group: number()?, session: number()? })
 }
 
 fn all() -> impl Iterator<Item = i32> {
@@ -30,7 +33,7 @@ fn lives(stat: &Stat) -> bool {
 }
 
 /// The process and its parents, nearest first, up to the first of the machine.
-pub fn chain(pid: i32) -> Vec<i32> {
+pub(crate) fn chain(pid: i32) -> Vec<i32> {
     let mut chain = Vec::new();
     let mut next = Some(pid);
     while let Some(pid) = next.filter(|&pid| pid > 1 && !chain.contains(&pid) && chain.len() < 128) {
@@ -40,8 +43,13 @@ pub fn chain(pid: i32) -> Vec<i32> {
     chain
 }
 
+/// Who leads its session and its group; 0 for a leader outside of this container.
+pub fn leaders(pid: i32) -> Option<[i32; 2]> {
+    stat(pid).map(|stat| [stat.session, stat.group])
+}
+
 /// A signal stopped it, and nothing has let it go on.
-pub fn is_stopped(pid: i32) -> bool {
+pub(crate) fn is_stopped(pid: i32) -> bool {
     stat(pid).is_some_and(|stat| stat.state == b'T')
 }
 
@@ -59,7 +67,7 @@ fn below_me() -> Vec<i32> {
 
 /// Sends a signal to every group of processes below this one, but not to its own: to the program it started,
 /// and to what that put into groups of its own.
-pub fn signal_below_me(signal: Signal) {
+pub(crate) fn signal_below_me(signal: Signal) {
     let mut groups: Vec<i32> = below_me().into_iter().filter_map(|pid| stat(pid).map(|stat| stat.group)).collect();
     groups.sort_unstable();
     groups.dedup();
@@ -71,7 +79,7 @@ pub fn signal_below_me(signal: Signal) {
 }
 
 /// Ends every process below this one, which is where also what detached itself has come (this is a subreaper).
-pub fn end_below_me() {
+pub(crate) fn end_below_me() {
     for _ in 0..200 {
         let left = below_me();
         if left.is_empty() {
@@ -86,7 +94,7 @@ pub fn end_below_me() {
 }
 
 /// The living processes that a user's signal reaches, but this one: those whose real or saved id is the user's.
-pub fn of_user(uid: u32) -> Vec<i32> {
+pub(crate) fn of_user(uid: u32) -> Vec<i32> {
     let me = Pid::this().as_raw();
     let is_theirs = |pid: i32| {
         let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
@@ -109,12 +117,14 @@ mod tests {
         let pid = i32::try_from(child.id()).unwrap();
         assert_eq!(chain(pid)[..2], [pid, me]);
         assert!(below_me().contains(&pid));
+        assert_eq!(leaders(pid), Some([nix::unistd::getsid(None).unwrap().as_raw(), nix::unistd::getpgrp().as_raw()]));
         assert!(of_user(nix::unistd::geteuid().as_raw()).contains(&pid));
         assert!(!of_user(4_000_000_000).contains(&pid));
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(chain(pid).len() <= 1);
         assert!(chain(1).is_empty());
+        assert_eq!(leaders(pid), None);
     }
 
     #[test]

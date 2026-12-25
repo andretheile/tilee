@@ -37,6 +37,19 @@ const next = async (world: World, count = 1): Promise<Happened[]> => {
   return events;
 };
 
+/** The accounts of what was refused `count` times, one for each time. What is counted can be told in several parts. */
+const refused = async (world: World, count: number, how: string) => {
+  const accounts: unknown[] = [];
+  await waitFor(async () => {
+    for (const event of await next(world, 0)) {
+      expect(event).toEqual({ kind: 'signin.refused', account: event.account, how, count: expect.any(Number) });
+      accounts.push(...Array<unknown>(Number(event.count)).fill(event.account));
+    }
+    return accounts.length >= count;
+  });
+  return accounts.sort();
+};
+
 describe('accounts and sign-ins', () => {
   it('with a password, a passkey and a link of the operator; a page account; and those that go', async () => {
     const world = await createPasskeyWorld({ ...DELETES_AT_ONCE, env: monitoring.env });
@@ -50,10 +63,7 @@ describe('accounts and sign-ins', () => {
     const { browser: anna, device } = await world.owner('carla');
     expect(await next(world)).toEqual([{ kind: 'signin.done', account: 'carla', how: 'password' }]);
     for (const login of ['anna', 'anna@example.org', WORD]) await world.browser().api('POST', '/api/session', { login, password: WORD });
-    expect((await next(world, 2)).sort((a, b) => Number(a.count) - Number(b.count))).toEqual([
-      { kind: 'signin.refused', account: null, how: 'password', count: 1 },
-      { kind: 'signin.refused', account: 'anna', how: 'password', count: 2 },
-    ]);
+    expect(await refused(world, 3, 'password')).toEqual(['anna', 'anna', null]);
 
     expect((await world.adds(anna, device)).status).toBe(201);
     expect((await world.signsIn(device, { signWith: makePasskeyKey() })).status).toBe(401);

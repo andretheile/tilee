@@ -346,7 +346,7 @@ async fn propose(State(chat): State<Chat>, caller: Caller, Path(run): Path<Strin
     let what = async {
         let Proposes { widget, base, from, data } = sent.json(Data::MOST + 16 * 1024).await?;
         let tile = widget.as_str().try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
-        Ok(Proposal { tile, base, from, data: Data::read(data.get())?, read: None })
+        Ok(Proposal { tile, base, from, data: Data::parse(data.get())?, read: None })
     };
     chat.proposes(&caller, run, what).await
 }

@@ -67,7 +67,7 @@ async fn may_be_nested_deeper_than_anybody_looks() {
     // What changed is not known, and that is no reason to say that nothing did.
     let anna = Writer::of(&session("anna"));
     let new =
-        Proposal { tile: "todo".try_into().unwrap(), base: Some(first.as_str().unwrap().parse().unwrap()), from: "a".into(), data: Data::read(&deep("2")).unwrap(), read: None };
+        Proposal { tile: "todo".try_into().unwrap(), base: Some(first.as_str().unwrap().parse().unwrap()), from: "a".into(), data: Data::parse(&deep("2")).unwrap(), read: None };
     let by = Proposer { run: "r1".into(), routine: None, conversation: "assistant".into() };
     let made = hub.boards.propose(&run("br_chat"), by, new).await.unwrap();
     assert!(made.changes.is_none());

@@ -55,7 +55,8 @@ export class Monitoring {
 
   /**
    * What happened on `world` since the last look, once there are `count` of them: the oldest first,
-   * without number and time, and each account by its handle.
+   * without number and time, and each account by its handle. What is counted is one of them, however
+   * often the server wrote it down meanwhile: here it does that every second.
    */
   async happened(world: World, count: number): Promise<Happened[]> {
     await world.settled();
@@ -64,8 +65,8 @@ export class Monitoring {
       return read.events.length >= count ? read : undefined;
     });
     this.#last = next;
-    return Promise.all(
-      events.map(async ({ id: _id, at: _at, ...event }) => {
+    const named = await Promise.all(
+      events.map(async ({ id: _id, at: _at, ...event }): Promise<Happened> => {
         const { account } = event;
         if (!account) return event;
         if (!this.#handles.has(account)) {
@@ -75,5 +76,14 @@ export class Monitoring {
         return { ...event, account: this.#handles.get(account) ?? account };
       }),
     );
+    const together = new Map<string, Happened>();
+    for (const [i, { count: times, ...event }] of named.entries()) {
+      if (typeof times !== 'number') together.set(String(i), event);
+      else {
+        const what = JSON.stringify(event);
+        together.set(what, { ...event, count: Number(together.get(what)?.count ?? 0) + times });
+      }
+    }
+    return [...together.values()];
   }
 }

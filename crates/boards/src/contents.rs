@@ -34,8 +34,13 @@ impl Data {
     }
 
     /// The same for JSON as somebody wrote it.
-    pub fn read(text: &str) -> Answer<Self> {
+    pub fn parse(text: &str) -> Answer<Self> {
         Self::fits(json::normal(text).map_err(not_json)?)
+    }
+
+    /// What a request sends, whoever sends it.
+    pub async fn read(sent: Sent) -> Answer<Self> {
+        Self::parse(&Self::text(sent, 0).await?)
     }
 
     fn fits(json: String) -> Answer<Self> {
@@ -296,7 +301,7 @@ impl Boards {
     /// Reads what a request wants to write. What a workspace, a connector or an app writes is counted.
     pub async fn sent(&self, caller: &Caller, sent: Sent) -> Answer<Data> {
         self.count(caller)?;
-        Data::read(&Data::text(sent, 0).await?)
+        Data::read(sent).await
     }
 
     /// Counts a write of what is not a person at the board, and refuses one too many.
