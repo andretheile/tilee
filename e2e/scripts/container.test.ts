@@ -76,7 +76,7 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
     must(['volume', 'create', VOLUMES.provision]);
     must(['run', '--rm', '--name', `${P}-prepare`, '--network', 'none', '--user', '0', '--entrypoint', 'sh', '-v', `${VOLUMES.provision}:/v`, PROVISIONER_IMAGE, '-c', 'chown 1000:4410 /v && chmod 2750 /v']);
 
-    // The stand-in hub: the provisioner's paths on the socket, the runner's mock hub on 4400, an admin
+    // The stand-in hub: the provisioner's paths on the socket, the runner's on 4400, an admin
     // CLI that prints a provisioner token, where scripts/start-provisioner asks for it.
     const stub = tmpDir('bp-stub-');
     // Its container reads the folder as uid 1000, whoever runs the test.
@@ -96,7 +96,7 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
     made.containers.add(HUB);
     must([
       'run', '-d', '--name', HUB, '--network', HUB_NET, '--user', '1000:1000', '-p', '127.0.0.1::4499',
-      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`,
+      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`,
       // As the provisioner mounts it: the image's own empty folder must not give the volume its owner.
       '--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision,volume-nocopy`,
       '--entrypoint', 'node', WORKSPACE_IMAGE, '/work/e2e/scripts/support/stand-in-hub-cli.ts',

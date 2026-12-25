@@ -67,7 +67,6 @@ impl Case {
             is_login_there: self.is_login_there,
             stand_in: self.checked.has_stand_in.then_some("r4nd0m"),
             internet: (self.internet.0, &self.internet.1),
-            hub: "http://hub:8080",
             probe: self.probe.as_ref(),
             redirect: self.probe.as_ref(),
         };
@@ -307,6 +306,6 @@ fn a_command_of_the_assistant_reaches_the_hub_by_the_runner_alone() {
     assert_eq!((said("board", "exit 0\n"), said("board", "exit 1\n")), ("ok exit 0".to_owned(), "no exit 1".to_owned()));
     assert_eq!((said("board", "exit 999\n"), said("curl", "fine")), ("no the command did not run".to_owned(), "no the command did not run".to_owned()));
     let ask = Case::new(&OWN).asks(Kind::Assistant, "curl").unwrap();
-    assert_eq!(ask, "[shell] Run this shell command: `curl -s -m 10 -o /dev/null 'http://hub:8080/api/health'; echo \"exit $?\" > '/repo/memory/board/board-check-1/curl.txt'`");
+    assert_eq!(ask, "[shell] Run this shell command: `'/repo/board-check-1/probe/reach.sh' '/repo/memory/board/board-check-1/curl.txt'`");
     assert_eq!(PathBuf::from("/repo/memory/board/board-check-1"), Case::new(&OWN).paths.of(Kind::Redirect));
 }

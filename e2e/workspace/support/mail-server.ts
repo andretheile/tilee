@@ -2,7 +2,7 @@
 // out there. It takes one name and password, notes what it is asked for, and no real one is ever asked.
 
 import fs from 'node:fs';
-import { imapStandIn, planFolder, standInFolders, type ImapStandIn, type ImapStandInOptions, type StandInFolder } from '../../../runner/test/imap-stand-in.ts';
+import { imapStandIn, planFolder, standInFolders, type ImapStandIn, type ImapStandInOptions, type StandInFolder } from '../../support/imap-stand-in.ts';
 
 export const SERVER = 'imap.example.org';
 export const USER = 'bob@example.org';

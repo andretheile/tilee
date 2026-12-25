@@ -4,11 +4,12 @@
 // an old state of the site, a path that climbs out, a site whose tile has left the page.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SITE_TYPES, SITE_FILE_MAX_BYTES, SITE_MAX_FILES, SITES_MAX } from '../../../rules/sites.ts';
 import { boardFiles, publish, siteUploadBody } from '../support/board.ts';
 import { idFor } from '../support/numbers.ts';
 import { createWorld, type World } from '../support/world.ts';
 
+const [JAVASCRIPT, CSS] = ['text/javascript; charset=utf-8', 'text/css; charset=utf-8'];
+const MB = 1024 * 1024;
 const SITE_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox';
 const SITE_PAGE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 
@@ -107,7 +108,7 @@ describe('the upload', () => {
       ['a file that is also a folder', body({ ...siteFiles(), 'data.json/x.json': new Uint8Array([1]) }), 400, 'invalid_path'],
       ['a page in a folder index.html', body({ ...siteFiles(), 'index.html/a/b.html': new Uint8Array([1]) }), 400, 'invalid_path'],
       ['a folder site.json', body({ ...siteFiles(), 'site.json/x.html': new Uint8Array([1]) }), 400, 'invalid_path'],
-      ['a file over 1 MB', body({ ...siteFiles(), 'big.js': new Uint8Array(SITE_FILE_MAX_BYTES + 1) }), 413, 'file_too_large'],
+      ['a file over 1 MB', body({ ...siteFiles(), 'big.js': new Uint8Array(MB + 1) }), 413, 'file_too_large'],
       ['no site.json', body(siteFiles(), null), 400, 'invalid_site'],
       ['site.json without a title', body(siteFiles(), JSON.stringify({ version: 1 })), 400, 'invalid_site'],
       ['an entry that is not there', body(siteFiles(), JSON.stringify({ title: 'X', entry: 'start.html' })), 400, 'invalid_site'],
@@ -124,10 +125,10 @@ describe('the upload', () => {
     expect(manifestFolder.body.error.message).toBe(`"site.json/x.html" lies in a folder site.json, which is the site's manifest beside its files`);
     // More than 500 files, and more than 16 MB in all.
     const many: Record<string, Uint8Array> = { 'index.html': new Uint8Array([60]) };
-    for (let i = 0; i < SITE_MAX_FILES; i++) many[`f${i}.txt`] = new Uint8Array([1]);
+    for (let i = 0; i < 500; i++) many[`f${i}.txt`] = new Uint8Array([1]);
     expect((await putSite('alice', 'draft', 'budget', body(many))).body.error.code).toBe('too_many_files');
     const large: Record<string, Uint8Array> = { 'index.html': new Uint8Array([60]) };
-    for (let i = 0; i < 17; i++) large[`f${i}.js`] = new Uint8Array(SITE_FILE_MAX_BYTES);
+    for (let i = 0; i < 17; i++) large[`f${i}.js`] = new Uint8Array(MB);
     expect((await putSite('alice', 'draft', 'budget', body(large))).status).toBe(413);
     // Sizes that do not add up to the bytes that follow.
     const raw = body(siteFiles());
@@ -136,7 +137,7 @@ describe('the upload', () => {
   });
 
   it('keeps at most five sites a view, and only the workspace token reaches the paths', async () => {
-    for (let i = 0; i < SITES_MAX; i++) expect((await putSite('alice', 'draft', `s${i}`, body(siteFiles()))).status).toBe(200);
+    for (let i = 0; i < 5; i++) expect((await putSite('alice', 'draft', `s${i}`, body(siteFiles()))).status).toBe(200);
     expect((await putSite('alice', 'draft', 'sixth', body(siteFiles()))).body.error.code).toBe('too_many_sites');
     // Replacing one of the five is fine.
     expect((await putSite('alice', 'draft', 's0', body(siteFiles('v2')))).status).toBe(200);
@@ -196,7 +197,7 @@ describe("the owner's address", () => {
     expect(page.headers.get('referrer-policy')).toBe('no-referrer');
     expect(page.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(page.headers.get('cache-control')).toBe('private, max-age=604800, immutable');
-    for (const [rel, type] of [['assets/main.js', SITE_TYPES.js], ['assets/style.css', SITE_TYPES.css], ['assets/font.woff2', 'font/woff2'], ['assets/logo.png', 'image/png'], ['data.json', SITE_TYPES.json]] as const) {
+    for (const [rel, type] of [['assets/main.js', JAVASCRIPT], ['assets/style.css', CSS], ['assets/font.woff2', 'font/woff2'], ['assets/logo.png', 'image/png'], ['data.json', 'application/json; charset=utf-8']] as const) {
       const res = await world.widget(`${url}${rel}`);
       expect(res.status, rel).toBe(200);
       expect(res.headers.get('content-type'), rel).toBe(type);
@@ -285,7 +286,7 @@ describe('the public address', () => {
     // A page of its own may save a file it made; a frame of it cannot, by the frame's own sandbox.
     expect(open.headers.get('content-security-policy')).toMatch(/; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads$/);
     expect((await widget('/sites/alice/budget')).status).toBe(308);
-    expect((await widget(`${PUBLIC}assets/main.js`)).headers.get('content-type')).toBe(SITE_TYPES.js);
+    expect((await widget(`${PUBLIC}assets/main.js`)).headers.get('content-type')).toBe(JAVASCRIPT);
     // The board and the page know the address.
     expect((await world.api('GET', '/api/board', { as: 'alice' })).body.widgets.budget.site.public).toBe(`${world.widgetOrigin}${PUBLIC}`);
     const page = await world.api('GET', '/api/pages/alice');
@@ -338,7 +339,7 @@ describe('a host name of its own', () => {
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('<p id="v">published</p>');
     expect(page.headers.get('content-security-policy')).toBe(siteCsp('http://notes.example.org/', true));
-    expect((await at('/assets/style.css')).headers.get('content-type')).toBe(SITE_TYPES.css);
+    expect((await at('/assets/style.css')).headers.get('content-type')).toBe(CSS);
     // Nothing of the widget origin is there: no widget, no other site, no other path.
     expect((await at(`/w/${idFor('alice')}/todo/`)).status).toBe(404);
     expect((await at('/sites/alice/budget/')).status).toBe(404);

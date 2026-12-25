@@ -1,9 +1,10 @@
 // A person at a browser. Everything here goes through the page, with what a person sees and presses;
 // nothing calls the server's API or looks into its data. The stand-in agent in their workspace
-// (runner/test/fixtures/fake-cli) does what a marker in the message says instead of thinking about it.
+// (e2e/fixtures/fake-cli) does what a marker in the message says instead of thinking about it.
 
 import { expect, type Browser, type BrowserContextOptions, type FrameLocator, type Locator, type Page } from '@playwright/test';
-import { accountMenu, noticeOf, openNotices, tileMenuEntry } from '../../support/menu.ts';
+import type { AgentName } from '../../../shell/src/rules/agent-words.ts';
+import { accountMenu, agentChecks, noticeOf, openAgents, openNotices, tileMenuEntry } from '../../support/menu.ts';
 import { Line } from './internet.ts';
 import type { Tilee } from './tilee.ts';
 
@@ -115,6 +116,27 @@ export class Person extends Visitor {
     await this.page.getByRole('button', { name: 'I don\'t have any of these' }).click();
     await this.page.getByRole('button', { name: 'Go to my board' }).click();
     await expect(this.page).toHaveURL(`${this.tilee.url}/`);
+  }
+
+  /** Has one of the AIs that are signed in answer the chat from now on. */
+  async choosesAgent(agent: AgentName): Promise<void> {
+    const agents = await openAgents(this.page);
+    const answers = agents.locator(`[data-agent="${agent}"]`).getByRole('radio', { name: 'Chat' });
+    await answers.check({ timeout: SLOW });
+    await expect(answers).toBeChecked();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
+  }
+
+  /** Has the page check that an AI cannot get at its own sign-in or the internet: what it says to each of the three. */
+  async checksAgent(agent: AgentName): Promise<(string | null)[]> {
+    const agents = await openAgents(this.page);
+    const checks = await agentChecks(agents, agent);
+    await checks.getByRole('button', { name: 'Check' }).click();
+    await checks.getByRole('button', { name: 'Start the check' }).click();
+    await expect(checks.getByTestId('separation-version')).toBeVisible({ timeout: 5 * 60_000 });
+    const points = await checks.locator('.separation-point').evaluateAll((points) => points.map((point) => point.getAttribute('data-state')));
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
+    return points;
   }
 
   /** The whole way from the invitation to a board of their own, with the First steps put away. */

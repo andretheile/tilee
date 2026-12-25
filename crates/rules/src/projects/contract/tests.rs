@@ -146,7 +146,7 @@ fn no_setting_has_a_name_that_changes_how_programs_run() {
     assert!(SettingName::try_from("COACH_TZ").is_ok());
 }
 
-/// The page checks a value while it is typed; it is held to the same cases in `runner/test/project-settings.test.ts`.
+/// The page checks a value while it is typed; it is held to the same cases in `shell/test/server-cases.test.ts`.
 #[test]
 fn a_value_is_checked_as_the_page_does() {
     #[derive(Deserialize)]

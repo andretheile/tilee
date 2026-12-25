@@ -7,7 +7,7 @@ import { closeWorlds, type World } from '../api/support/world.ts';
 import type { Chat } from './support/chat.ts';
 import { asAlice, atHome } from './support/home.ts';
 import type { Page } from './support/page.ts';
-import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 let world: World;
 let workspace: Workspace;
@@ -44,7 +44,7 @@ async function says(agent: 'builder' | 'assistant', command: string): Promise<st
   return workspace.sh(`cat ${said}`);
 }
 
-describe.skipIf(!APART)('the database of a workspace', () => {
+describe('the database of a workspace', () => {
   beforeEach(async () => {
     ({ world, workspace, page, chat } = await atHome('claude'));
   });
@@ -181,7 +181,7 @@ until [ "$(psql -XAtc "select count(*) from pg_stat_activity where usename = 'sc
   });
 });
 
-describe.skipIf(!APART)('the room of a workspace', () => {
+describe('the room of a workspace', () => {
   beforeEach(async () => {
     ({ world, workspace, page, chat } = await atHome('claude'));
     await workspace.stop();

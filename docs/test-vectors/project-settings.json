@@ -1,5 +1,5 @@
 {
-  "about": "What a person may set for a project's setting: each value as it was given, with what a program gets, or why it is refused. The page (rules/project-settings.ts, held to this by runner/test/project-settings.test.ts) and the server (crates/rules/src/projects/contract) decide it alike. The settings are in the form in which a contract is kept.",
+  "about": "What a person may set for a project's setting: each value as it was given, with what a program gets, or why it is refused. The page (shell/src/rules/project-settings.ts, held to this by shell/test/server-cases.test.ts) and the server (crates/rules/src/projects/contract) decide it alike. The settings are in the form in which a contract is kept.",
   "settings": {
     "name": {"env":"COACH_NAME","type":"text","max_length":10,"default":"Ondrix"},
     "home": {"env":"COACH_HOME","type":"text","label":{"en":"Where you train"},"max_length":120},

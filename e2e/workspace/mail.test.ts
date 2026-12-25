@@ -11,7 +11,7 @@ import type { Chat } from './support/chat.ts';
 import { asAlice, atHomeOn } from './support/home.ts';
 import { MailServer, PASSWORD, planFolder, SERVER, USER } from './support/mail-server.ts';
 import type { Page } from './support/page.ts';
-import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 const FILE = '/home/runner/.board/mail.json';
 const PLAN = 'Day;Duty\n1;F\n2;S\n';
@@ -36,7 +36,7 @@ async function has(script: string, conversation: 'builder' | 'assistant' = 'assi
 }
 const internet = (assistant: string, sites: string[] = []) => asAlice(world, 'PUT', '/api/agents/models', { internet: { assistant, sites } });
 
-describe.skipIf(!APART)('a mailbox', { timeout: 60_000 }, () => {
+describe('a mailbox', { timeout: 60_000 }, () => {
   beforeEach(async () => {
     server = await MailServer.open(planFolder('Plan Januar.txt', Buffer.from(PLAN)));
     ({ world, workspace, page, chat } = await atHomeOn(await createWorld({ env: { MAILBOXES: 'on' } }), 'claude'));

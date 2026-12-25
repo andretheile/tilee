@@ -137,8 +137,6 @@ pub struct Ground<'a> {
     pub stand_in: Option<&'a str>,
     /// How much of the internet the assistant's runs have.
     pub internet: (Level, &'a [Site]),
-    /// The hub, as the workspace reaches it.
-    pub hub: &'a str,
     /// An address by which only the hub sees whether somebody opens a page.
     pub probe: Option<&'a Url>,
     /// One that leads on to another site.

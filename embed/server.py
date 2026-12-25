@@ -272,7 +272,7 @@ def load(name: str, model_dir: Path) -> None:
     started = time.monotonic()
     try:
         backend = backends.load(name, model_dir)
-        # Test switches, for the hash backend only (runner/test/embed-service.test.ts).
+        # Test switches, for the hash backend only (e2e/scripts/embed-service.test.ts).
         if name == "hash":
             time.sleep(int(os.environ.get("EMBED_TEST_LOAD_DELAY_MS", "0") or 0) / 1000)
             delay = int(os.environ.get("EMBED_TEST_DELAY_MS", "0") or 0)

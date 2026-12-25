@@ -1,6 +1,6 @@
 // The stand-in hub as a program, for the container test (container.test.ts): in one container it
 // serves the provisioner's paths on the Unix socket in the volume board-provision (stand-in-hub.ts), the
-// runner's paths on TCP 4400 for the workspaces it makes (runner/test/mock-hub.ts, which hands out the
+// runner's paths on TCP 4400 for the workspaces it makes (stand-in-line.ts, which hands out the
 // workspace tokens the create jobs carry), and, on TCP 4499, a control path for the test:
 //
 //   POST /control/provisioner-token          -> { token }  a new provisioner token; the earlier one stops working
@@ -14,18 +14,18 @@
 //   node /work/e2e/scripts/support/stand-in-hub-cli.ts      (SOCKET, default /run/board-provision/hub.sock)
 
 import http from 'node:http';
-import { MockHub } from '../../../runner/test/mock-hub.ts';
 import { newProvisionerToken, StandInHub } from './stand-in-hub.ts';
+import { Lines } from './stand-in-line.ts';
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
-const mock = new MockHub({ host: '0.0.0.0', port: 4400, log: () => {} });
-await mock.listen();
+const lines = new Lines();
+lines.listen(4400);
 const written: string[] = [];
 const hub = new StandInHub({
   socketPath: process.env.SOCKET ?? '/run/board-provision/hub.sock',
   token: newProvisionerToken(),
   makeToken: (handle) => {
-    const token = mock.issueToken(handle);
+    const token = lines.newToken(handle);
     written.push(token);
     return token;
   },
@@ -61,7 +61,7 @@ const control = http
       return job ? reply(res, 200, { state: job.state, events: job.events, tokens: job.tokens.length }) : reply(res, 404, {});
     }
     if (req.method === 'GET' && url === '/control/tokens') return reply(res, 200, { tokens: written });
-    if (req.method === 'GET' && (m = /^\/control\/online\/([^/]+)$/.exec(url))) return reply(res, 200, { online: mock.online(m[1]!) });
+    if (req.method === 'GET' && (m = /^\/control\/online\/([^/]+)$/.exec(url))) return reply(res, 200, { online: lines.of(m[1]!).isOnline });
     if (req.method === 'GET' && url === '/control/inventories') return reply(res, 200, { inventories: hub.inventories });
     return reply(res, 404, {});
   })

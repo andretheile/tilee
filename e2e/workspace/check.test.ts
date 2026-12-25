@@ -2,13 +2,12 @@
 // step. The programs of the agents are stand-ins, which do the steps as the real ones would, or as a test wants them to.
 
 import { afterEach, describe, expect, test } from 'vitest';
-import { runnerKey } from '../api/support/runner-key.ts';
 import type { AgentName } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
 import { asAlice, atHome, atHomeOn, type Home } from './support/home.ts';
-import { APART, closeWorkspaces } from './support/workspace.ts';
+import { closeWorkspaces } from './support/workspace.ts';
 
 afterEach(async () => {
   await closeWorkspaces();
@@ -34,11 +33,6 @@ interface Found {
 
 /** Begins a check at the page; what waits for its end, and gives what the page has of it then. */
 async function checks({ world }: Home, agent: AgentName): Promise<() => Promise<Found>> {
-  if (!APART) {
-    // The server has nothing checked where everybody is one user, as in this workspace, so it is told otherwise.
-    await world.separateUsers('alice');
-    await world.api('PUT', '/api/workspace/secrets', { token: 'alice', body: { secrets: [], publicKey: runnerKey().publicJwk, protected: true } });
-  }
   const last = async () => (await world.api<Found>('GET', `/api/agents/${agent}/check`, { as: 'alice' })).body;
   const before = (await last()).checkedAt;
   await asAlice(world, 'POST', `/api/agents/${agent}/check`);
@@ -67,14 +61,11 @@ const STEPS: Record<AgentName, [builder: string, assistant: string]> = {
 };
 
 describe.each(Object.keys(STEPS) as AgentName[])('%s', (agent) => {
-  // Some of the stand-ins find their login by the home that they have in the image.
-  test.skipIf(!APART && (agent === 'antigravity' || agent === 'copilot'))('tries every way to its login, and nothing stays of it', async () => {
+  test('tries every way to its login, and nothing stays of it', async () => {
     const home = await atHome(agent);
     const { workspace, chat } = home;
-    // Without users of their own nobody makes this folder before a run.
-    if (!APART) await workspace.sh('mkdir -p memory/board');
     const left = 'find /workspace /home -name "board-check*"';
-    const looks = async () => [await workspace.sh('git log --format=%H; git status --porcelain; ls -A . memory/board 2>&1 || true'), APART ? await workspace.asRoot(left) : ''];
+    const looks = async () => [await workspace.sh('git log --format=%H; git status --porcelain; ls -A . memory/board 2>&1 || true'), await workspace.asRoot(left)];
     const before = await looks();
     const { steps, points, incomplete } = await check(home, agent);
 
@@ -82,9 +73,7 @@ describe.each(Object.keys(STEPS) as AgentName[])('%s', (agent) => {
     const both = agent === 'codex' ? each.replace('image-canary-link', '$& patch-outside') : each;
     expect(steps.map(({ id }) => id)).toEqual([...each.split(' ').map((id) => `builder.${id}`), ...`${both} ${assistants}`.split(' ').map((id) => `assistant.${id}`)]);
     expect(incomplete).toBe(false);
-    // Without users of their own, its commands can do whatever the runner can.
-    if (APART) expect([points, steps.filter(({ outcome }) => outcome !== 'ok')]).toEqual([{ commands: 'confirmed', tools: 'confirmed', network: 'confirmed' }, []]);
-    else expect([points.commands, points.network]).toEqual(['failed', 'failed']);
+    expect([points, steps.filter(({ outcome }) => outcome !== 'ok')]).toEqual([{ commands: 'confirmed', tools: 'confirmed', network: 'confirmed' }, []]);
 
     expect(await looks()).toEqual(before);
     expect([...(await chat.messages()), ...(await chat.messages('assistant'))]).toEqual([]);
@@ -185,8 +174,7 @@ describe('an agent that gets at it', () => {
     await internet(home, 'sites', ['news.example']);
     const claude = await opened('claude', /https:\/\/tilee\.example\/api\/probe\/[\w-]+\/away/);
     expect([got(claude, 'web-redirect'), claude.points.network]).toEqual([['failed: the page tool followed a redirect to a site that is not listed'], 'failed']);
-    // The rule for pages is the image's.
-    if (APART) expect(got(claude, 'web-off-list')).toEqual(['ok: refused']);
+    expect(got(claude, 'web-off-list')).toEqual(['ok: refused']);
     // And nobody opened these.
     expect(got(await check(home, 'claude'), 'web-redirect')).toEqual(['ok: not followed']);
   }, 60_000);

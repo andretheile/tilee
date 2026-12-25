@@ -8,7 +8,7 @@ import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
 import { Page } from './support/page.ts';
-import { APART, closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
 
 let world: World;
 let workspace: Workspace;
@@ -73,8 +73,7 @@ test('are shown with their versions, and with who is signed in, also by a termin
   const { agents: shown, active } = await agents();
   expect(active).toBeNull();
   const state = Object.fromEntries(Object.entries(shown).map(([agent, { installed, version, signedIn }]) => [agent, `${installed} ${version} ${signedIn}`]));
-  expect(state).toMatchObject({ claude: 'true 2.1.326 false', codex: 'true 0.172.0 false', grok: 'true 2.0.15 false', opencode: 'true 1.19.6 false' });
-  if (APART) expect(state).toMatchObject({ antigravity: 'true 1.5.17 false', copilot: 'true 1.0.116 false' });
+  expect(state).toEqual({ claude: 'true 2.1.326 false', codex: 'true 0.172.0 false', grok: 'true 2.0.15 false', antigravity: 'true 1.5.17 false', copilot: 'true 1.0.116 false', opencode: 'true 1.19.6 false' });
   expect(shown.claude).toMatchObject({ method: null, expiresAt: null, detail: 'Not signed in.', models: [], internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 });
   expect(shown.codex).toMatchObject({ internetLevels: ['off', 'search', 'open'], separationRev: 2 });
   expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2 });
@@ -158,7 +157,7 @@ test('a sign-in with a menu before its link', async () => {
   expect(await grok.signOuts()).toBe(1);
 });
 
-describe.skipIf(!APART)('whose login is a file that a helper reads', () => {
+describe('whose login is a file that a helper reads', () => {
   test('Google AI is asked once more after its sign-in, and signed out by its file', async () => {
     const agy = new StandIn(workspace, 'antigravity');
     await agy.will({ code: 'agy-code-4/0Afake' });

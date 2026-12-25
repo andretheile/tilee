@@ -2,7 +2,6 @@
 // authenticated, the limits, expiry, the `now` event, `board.now`, and privacy.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runTokenMay } from '../../../rules/run-paths.ts';
 import { boardFiles, REPORT } from '../support/board.ts';
 import { createLocalWorld } from '../support/local-world.ts';
 import { dueRank, type BoardResponse, type NowItem, type NowLineInput, type NowRead } from '../support/types.ts';
@@ -292,7 +291,6 @@ describe("the assistant's note at the top of Today", () => {
     // The page: the person does not write one, and a tile's page speaks with the person's session.
     expect((await write({ as: 'alice' }, { text: 'From the page', until })).body).toMatchObject({ error: { code: 'assistant_only' } });
     expect((await write({}, { text: 'Signed out', until })).status).toBe(401);
-    for (const kind of ['builder', 'assistant', 'routine'] as const) expect(runTokenMay(kind, 'PUT', '/api/now-note'), kind).toBe(kind !== 'builder');
     expect(await shown()).toBeNull();
 
     const run = await runOf();
@@ -629,10 +627,9 @@ describe("a tile's lines from its script or job (bin/board now say)", () => {
     expect((await scriptSays('Todo', [])).status).toBe(400);
     expect((await scriptSays(encodeURIComponent('@bob/todo'), [])).status).toBe(400);
     expect((await world.api('PUT', '/api/tile-lines/@bob/todo', { token: 'alice', body: { lines: [] } })).status).not.toBe(200);
-    // Not a page (a session), nobody signed out; a run of an agent's token never gets here (runTokenMay).
+    // Not a page (a session), nobody signed out; that a run of an agent never gets here is in crates/rules/src/run_paths.rs.
     expect((await world.api('PUT', '/api/tile-lines/todo', { as: 'alice', body: { lines: [] } })).body).toMatchObject({ error: { code: 'script_only' } });
     expect((await world.api('PUT', '/api/tile-lines/todo', { body: { lines: [] } })).status).toBe(401);
-    for (const kind of ['builder', 'assistant', 'routine'] as const) expect(runTokenMay(kind, 'PUT', '/api/tile-lines/todo')).toBe(false);
     // The workspace token does not say a page's lines, nor dismiss one.
     expect((await pageSays('todo', [{ text: 'As if from the page', until }])).status).toBe(200);
     expect((await world.api('PUT', '/api/now-lines', { token: 'alice', body: { widget: 'todo', lines: [] } })).status).toBe(403);

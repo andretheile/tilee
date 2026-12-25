@@ -11,7 +11,7 @@ import { Box, closeBoxes, device } from './support/box.ts';
 import { asAlice } from './support/home.ts';
 import { OutThere } from './support/out-there.ts';
 import { Page } from './support/page.ts';
-import { APART, closeWorkspaces, newWorkspace } from './support/workspace.ts';
+import { closeWorkspaces, newWorkspace } from './support/workspace.ts';
 
 let world: World;
 let page: Page;
@@ -117,7 +117,7 @@ describe('what a script finds', () => {
     expect(await contents('lamp')).toEqual({ mine: true });
   });
 
-  test.skipIf(!APART)('at home is what its person let it reach, each tile its own', async () => {
+  test('at home is what its person let it reach, each tile its own', async () => {
     const script = `${REACH}says '{"lamp":"%s","meter":"%s","board":"%s","name":"%s","files":"%s","token":"%s","who":"%s","home":"%s"}' \\
       "$(reach http://${LAMP}/)" "$(reach http://192.168.178.60/)" "$(reach "$BOARD_HUB_URL/")" "$(reach http://localhost/)" "$(ls ../$OTHER 2>&1 | tr -d '"\\n')" "$(env | grep -c bc_)" "$(id -un)" "$(ls -A ~ | tr -d '\\n')"; touch ~/left`;
     const tiles = { lamp: { script: `OTHER=meter\n${script}`, reaches: ['lamp'] }, meter: { script: `OTHER=lamp\n${script}`, reaches: ['meter'] } };
@@ -148,9 +148,7 @@ test('another address or other files hold only with another yes', { timeout: 60_
   const runs = async (box: Box, starts: number) => {
     await box.startsAgain(starts);
     await waitFor(async () => (await shown()).online);
-    if (APART) expect(await refresh('lamp')).toMatchObject({ ok: true });
-    // Today's runner says that the tile has no script for as long as it does not know its tiles.
-    else await waitFor(async () => (await refresh('lamp')).ok);
+    expect(await refresh('lamp')).toMatchObject({ ok: true });
   };
   expect(box.ends).toEqual([75]);
 
@@ -203,7 +201,7 @@ describe('the packages that a script wants', () => {
     expect((await status('lamp')).message).toBe('requirements.txt, line 1: at a connector each line names one package at an exact version, such as "requests==2.32.3" (no other option, link or path)');
   });
 
-  test.skipIf(!APART)('are there before it runs', { timeout: 60_000 }, async () => {
+  test('are there before it runs', { timeout: 60_000 }, async () => {
     const outThere = await OutThere.open();
     try {
       const line = outThere.publish({ name: 'lamps', version: '1.2.0', files: { 'lamps/__init__.py': 'WORD = "bright"\n' } });

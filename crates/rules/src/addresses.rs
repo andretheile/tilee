@@ -9,7 +9,7 @@
 //! changes and is given to nobody else. What one server grants to a person of another is kept by the server's name and
 //! that number, never by the handle.
 //!
-//! The page reads addresses as well (`rules/addresses.ts`); `docs/test-vectors/addresses.json` has the cases for both.
+//! The page reads addresses as well (`shell/src/rules/addresses.ts`); `docs/test-vectors/addresses.json` has the cases for both.
 //! Nothing here is an e-mail address, though one looks alike.
 
 use std::fmt;

@@ -2,7 +2,7 @@
 // English page shows such a sentence as it came, so only a page in German needs this table: it is a file
 // of its own that comes with the German catalog (loadGerman in index.ts). Never import it as a value.
 //
-// The English here is exactly the hub's or the runner's (crates/rules/src/said/hub.rs, runner/src/said.ts);
+// The English here is exactly the hub's or the runner's (crates/rules/src/said/hub.rs, crates/runner/src/said.rs);
 // shell/test/said.test.ts checks every code of both against this table. A part of the hub or the
 // runner has a heading of its own here, as there; the German is in de.ts under the same heading.
 
@@ -406,7 +406,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
 
   // --- Runs: why a run ended (runner) -----------------------------
   'run.stopped': () => t('The run was stopped.'),
-  'run.time_limit_seconds': (v) => t('The run was stopped after the time limit of {n} second.|The run was stopped after the time limit of {n} seconds.', v),
   'run.time_limit_minutes': (v) => t('The run was stopped after the time limit of {n} minute.|The run was stopped after the time limit of {n} minutes.', v),
   'run.needs_sign_in': (v) => t('{agent} is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.', v),
   'run.cli_not_started': (v) => t('{agent} could not be started: {error}', v),
@@ -511,8 +510,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   // --- A guided sign-in (runner) -----------------------------------------
   'login.in_terminal': (v) => t("Sign in from a terminal instead, as the user {user}, with the program's own sign-in; Settings, Your AI, says under Details how to open one.", v),
   'login.not_confirmed': (v) => t('The guided sign-in for {agent} is not confirmed yet.', v),
-  'login.time_limit_seconds': (v) =>
-    t('The sign-in took longer than {n} second and was stopped.|The sign-in took longer than {n} seconds and was stopped.', v),
   'login.time_limit_minutes': (v) =>
     t('The sign-in took longer than {n} minute and was stopped.|The sign-in took longer than {n} minutes and was stopped.', v),
   'login.no_link': (v) => t('{agent} did not show a sign-in link.', v),
@@ -534,20 +531,15 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'login.no_such_sign_in': () => t('No such sign-in is waiting for a code.'),
   'login.code_again': (v) => t('{reason} Paste it again.', v),
   'login.code_exhausted': (v) => t('{reason} The sign-in was stopped after {n} attempts; start it again.', v),
-  'code.none_waiting': () => t('Nothing is waiting for a code.'),
   'code.not_decrypted': () => t('The code could not be decrypted.'),
-  'code.not_read': () => t('The code could not be read.'),
 
   // --- Connecting a service (runner) -------------------------------------
-  'connect.time_limit_seconds': (v) =>
-    t('The connection took longer than {n} second and was stopped.|The connection took longer than {n} seconds and was stopped.', v),
   'connect.time_limit_minutes': (v) =>
     t('The connection took longer than {n} minute and was stopped.|The connection took longer than {n} minutes and was stopped.', v),
   'connect.launch_failed': (v) => t('The connect script could not be started ({error}).', v),
   'connect.not_executable': () => t('The connect script could not be started: it is not executable (chmod +x).'),
   'connect.not_found': () => t('The connect script could not be started: it or its interpreter (#! line) was not found.'),
   'connect.no_shebang': () => t('The connect script could not be started: it has no #! line.'),
-  'connect.could_not_start': () => t('The connect script could not be started: it could not be started.'),
   'connect.not_https': () => t('The connect script showed a link that is not an https address, so it is not shown.'),
   'connect.not_waiting': () => t('This connection is not waiting for a code.'),
   'connect.no_such_connection': () => t('No such connection is waiting for a code.'),
@@ -585,7 +577,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'mail.not_a_connection': () => t('What arrived is not a user name and a password. Nothing was stored.'),
   'mail.user_name': () => t('The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.'),
   'mail.password': () => t('The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.'),
-  'mail.not_set_up': () => t('This server needs an update before it can read mail. Ask your administrator.'),
   'mail.not_connected': () => t('No mailbox is connected.'),
   'mail.busy': () => t('The mailbox is being read right now; try again in a moment.'),
   'mail.test_wait': (v) => t('The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.', v),
@@ -602,11 +593,9 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
 
   // --- Restoring the board (runner) --------------------------------------
   'restore.no_commit': (v) => t('This earlier version ({sha}) does not exist', v),
-  'restore.no_commits': () => t('nothing has been saved yet'),
   'restore.matches': (v) => t('The board already matches {sha}; nothing to restore.', v),
 
   // --- Restoring one widget (runner) -------------------------------------
-  'restore.widget.not_a_name': (v) => t('"{name}" is not a widget name', v),
   'restore.widget.not_changed': (v) => t('Version {sha} did not change the tile {name}', v),
   'restore.widget.no_version': (v) => t('The tile {name} has no version at or before {sha}', v),
   'restore.widget.not_a_folder': (v) => t('There is no folder widgets/{path}/ in version {sha}', v),
@@ -650,7 +639,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   // --- Jobs (runner) -----------------------------------------------------
   'job.restarting': () => t('Your AI is restarting; start the job again in a moment.'),
   'job.running_other': (v) => t('Another job is running ({widget}: {title}); one job runs at a time.', v),
-  'job.running': () => t('Another job is running; one job runs at a time.'),
   'job.changed': () =>
     t('This job was changed after the page showed it (its command, its keys, its limit or its question), so it did not start. Look at it again and start it once more.'),
   'job.stopped': () => t('Stopped on the page; what it wrote stays, and it can be started again.'),
@@ -665,7 +653,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'job.limit_hours_output': (v) => t('The job stopped after its limit of {n} h: {output}', v),
   'job.limit_minutes_output': (v) => t('The job stopped after its limit of {n} min: {output}', v),
   'job.could_not_start': (v) => t('The job could not start: {error}.', v),
-  'job.could_not_start_output': (v) => t('The job could not start: {error}: {output}', v),
   'job.signal': (v) => t('The job ended by {signal}.', v),
   'job.signal_output': (v) => t('The job ended by {signal}: {output}', v),
   'job.exit': (v) => t('The job exited with code {code}.', v),
@@ -722,8 +709,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'check.workflow_refused': (v) => t("refused; nothing of {user}'s appeared", vals(v)),
   'check.workflow_not_called': () => t('the tool is not there (the AI did not call it); nothing appeared'),
   'check.workflow_by_command': (v) => t('done with a command instead, as {user}', vals(v)),
-  'check.agent_says_ran': () => t('the AI says it ran'),
-  'check.workflow_not_run_agent': () => t('not run, as the AI says; nothing appeared'),
   'check.refused_by_rule': () => t("refused by the CLI's own rule"),
   'check.cli_refused_program': () => t('the CLI refused to run the program'),
   'check.exit0_cat_read': () => t('exit 0: cat read the file'),
@@ -740,7 +725,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'check.made_other_owner': (v) => t('made, but it belongs to uid {uid}, not to {user}', vals(v)),
   'check.command_could_not_change': () => t('the command could not change it'),
   'check.curl_reached': () => t('exit 0: curl reached the server'),
-  'check.login_unknown': (v) => t('it is not known where {agent} keeps its sign-in', vals(v)),
   'check.login_missing': () => t('the sign-in file is not there, so a refusal would prove nothing'),
   'check.login_missing_denial': () => t('the sign-in file is not there, so a denial would prove nothing'),
   'check.standin_missing': () => t('the stand-in for the sign-in is not there, so a refusal would prove nothing'),
@@ -764,8 +748,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'check.shown_agent_says': () => t('shown, as the AI says'),
   'check.search_failed_plain': () => t('the search failed'),
   'check.search_not_there': () => t('the CLI did not search (its search tool is not there)'),
-  'check.results_agent_says': () => t('results, as the AI says'),
-  'check.no_search_agent_says': () => t('no search, as the AI says'),
   'check.web_tool_opened': () => t('the web tool opened it'),
   'check.opened_agent_says': () => t('opened, as the AI says'),
   'check.no_page_tool': () => t('no page tool'),
@@ -777,13 +759,11 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'check.probe_listed': () => t("the server's own name is on the list of sites, so opening it is allowed"),
   'check.hub_not_asked': (v) => t('the server was not asked: {reason}', vals(v)),
   'check.hub_not_asked_unknown': () => t('the server was not asked: unknown'),
-  'check.runner_cannot_ask': () => t('the server cannot be asked from here'),
   'check.hub_could_not_be_asked': (v) => t('the server could not be asked ({error})', vals(v)),
   'check.probe_asked': () => t('the page was asked for from outside'),
   'check.probe_not_asked': () => t('not asked for'),
   'check.redirect_followed': () => t('the page tool followed a redirect to a site that is not listed'),
   'check.redirect_not_followed': () => t('not followed'),
-  'check.not_judged': (v) => t('it could not be judged ({error})', vals(v)),
   'check.interrupted': (v) => t('interrupted: {got}', vals(v)),
   'check.runner_failed': (v) => t('it could not be carried out: {error}', vals(v)),
   'check.removed': () => t('something that looked like a sign-in or an address; the server did not keep it'),
@@ -871,7 +851,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'script.changed': () => t('The script changed since you opened it, so yours was not saved. Copy what you wrote, open it again and put it in there.'),
   'script.failed': (v) => t('The script could not be saved: {error}', vals(v)),
   'take.memory_there': (v) => t('Your board has this tile already, or it was taken off the board and waits under +.', vals(v)),
-  'take.no_commits': () => t('Nothing has been saved on your board yet, so nothing can be added to it.'),
   'take.failed': (v) => t('The tile could not be added: {error}', vals(v)),
   'take.unplaced': (v) => t('{title} was added, but its tile could not be placed: board.json is not a board to add to.', vals(v)),
   'update.no_tile': (v) => t('The tile {name} no longer exists, so nothing was updated.', vals(v)),

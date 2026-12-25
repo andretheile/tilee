@@ -14,8 +14,6 @@
 
 import type { ProjectSettingsSummary } from './types.ts';
 
-/** The most steps a tile names. */
-export const SETUP_STEPS_MAX = 6;
 /** A step's id: a short lower-case name. */
 export const SETUP_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
 /** The most characters of a step's title. */

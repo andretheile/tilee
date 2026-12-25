@@ -12,7 +12,7 @@
 //   as scripts/up starts it, with names of this test's own through the scripts' BOARD_… variables and
 //   its token from the hub's real admin CLI (provisioner-token).
 // - The workspaces: made by the provisioner with scripts/add-workspace, of the workspace image with
-//   one layer on top that puts the stand-in CLIs (runner/test/fixtures/fake-cli) first on its PATH,
+//   one layer on top that puts the stand-in CLIs (e2e/fixtures/fake-cli) first on its PATH,
 //   as containers.spec.ts does. No real agent CLI is signed in or asked anything.
 //
 // Every Docker object is named board-e2e-prov-<pid>-…, or, where the scripts name it, board-ws-<handle>

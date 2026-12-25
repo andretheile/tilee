@@ -13,7 +13,7 @@
 //! What it prints comes from a stranger's file, so nothing of it is written into the tile: it is proposed, and only
 //! the person takes it over.
 //!
-//! The page decides too which files a reader takes (`rules/intake.ts`); `docs/test-vectors/intake.json` has the cases for
+//! The page decides too which files a reader takes (`shell/src/rules/intake.ts`); `docs/test-vectors/intake.json` has the cases for
 //! both.
 
 use serde::{Deserialize, Serialize};

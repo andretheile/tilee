@@ -443,7 +443,7 @@ test('a stored failed result on a point that is not built shows "Not built yet",
 // an earlier check confirmed keeps it, and says from when. The runner's sentences come with their
 // codes and are shown in the page's language.
 
-/** What the runner sends for a step it did not do (runner/src/said.ts). */
+/** What the runner sends for a step it did not do (crates/runner/src/said.rs). */
 const NOT_DONE = { got: 'not done: the AI stopped before this step', gotSaid: { code: 'check.not_done.stopped' } };
 /** Antigravity's steps at `off` as the runner reports them: those after `n` in each run not done. */
 function stoppedSteps(n: number, changed: Parameters<typeof checkSteps>[0] = {}) {

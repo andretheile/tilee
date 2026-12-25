@@ -3,7 +3,7 @@
 // links lead both ways, to notes and to pages; and the assistants' pages as given stay as they were.
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_OUTLINE, type NoteListed } from '../../rules/note-types.ts';
+import { EMPTY_OUTLINE, type NoteListed } from '../src/rules/note-types.ts';
 import { byWeight, knownPages, newestPage, pageKey } from '../src/memory-map.ts';
 import { noteKey, notesIn, pageAt, readable, withNotebook } from '../src/notebook.ts';
 

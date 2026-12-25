@@ -38,7 +38,7 @@ export interface EncryptedLoginCode {
 const LOGIN_CODE_INFO = 'board-login-code';
 /** A secret's value is encrypted as a sign-in code is, with an info string of its own. */
 const SECRET_INFO = 'board-secret';
-/** So are a mailbox's user name and password, together as JSON (runner/src/mail.ts). */
+/** So are a mailbox's user name and password, together as JSON (crates/runner/src/sealed.rs). */
 const MAIL_INFO = 'board-mail';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';

@@ -15,7 +15,7 @@
 //   BOARD_WORKSPACE_IMAGE point it at this test's hub and image): the preparing container, the three
 //   capabilities, no-new-privileges, the token in the runner's file. The one difference to the server:
 //   the image is the workspace image with one layer on top, which puts the stand-in CLIs
-//   (runner/test/fixtures/fake-cli) first on its PATH and adds the test's files
+//   (e2e/fixtures/fake-cli) first on its PATH and adds the test's files
 //   (e2e/fixtures/containers) at /opt/board-e2e. No real agent CLI is signed in or asked anything.
 //
 // A stand-in agent acts on markers in the prompt, such as `[fake:run /opt/board-e2e/who.sh]`, which
@@ -1278,7 +1278,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       // What the workspace uses, with the database's size as its runner answers it now. The use the
       // runner reported may count the database as 0 bytes: it reports at its start (step 5 restarted
       // it, maybe before its database answered) and then only every 10 minutes unless it goes over
-      // (runner/src/usage.ts); an allowance made from that would be over at once.
+      // (crates/runner/src/allowance.rs); an allowance made from that would be over at once.
       const usage = await until('the database to answer with its size', async () => {
         const db = await dbAnswer<{ available: boolean; bytes: number | null; usage: { files: number; database: number } | null }>(page);
         return db && db.available && db.usage && typeof db.bytes === 'number' && db.bytes > 0 ? { files: db.usage.files, database: Math.max(db.usage.database, db.bytes) } : null;
