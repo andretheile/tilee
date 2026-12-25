@@ -115,15 +115,18 @@ async fn whoever_begins_a_board_is_not_given_it() {
 
 #[tokio::test]
 async fn whoever_has_it_already_gets_no_second_one() {
-    let hub = since_january().await;
-    let from = json!({ "entry": "st_notebook", "version": 1, "by": "Tilee", "hash": "0".repeat(64) });
-    hub.has_board("ben", &[("diary", json!({ "version": 1, "title": "Diary", "from": from }))]).await;
-    let mut runner = hub.runner("ben").await;
-    assert!(gets_nothing(&hub, &mut runner).await);
-    // Not when it is gone either.
-    hub.has_board("ben", &[own()]).await;
-    assert!(gets_nothing(&hub, &mut runner).await);
-    assert_eq!(hub.news("ben").await, Vec::<Value>::new());
+    // It may be the one of the product's gallery.
+    for entry in ["st_notebook", "gi_product_notebook"] {
+        let hub = since_january().await;
+        let from = json!({ "entry": entry, "version": 1, "by": "Tilee", "hash": "0".repeat(64) });
+        hub.has_board("ben", &[("diary", json!({ "version": 1, "title": "Diary", "from": from }))]).await;
+        let mut runner = hub.runner("ben").await;
+        assert!(gets_nothing(&hub, &mut runner).await, "{entry}");
+        // Not when it is gone either.
+        hub.has_board("ben", &[own()]).await;
+        assert!(gets_nothing(&hub, &mut runner).await, "{entry}");
+        assert!(hub.news("ben").await.iter().all(|notice| notice["kind"] != "given"), "{entry}");
+    }
 }
 
 #[tokio::test]

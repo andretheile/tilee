@@ -21,6 +21,8 @@ use crate::ids::Id;
 
 /// Its entry in the library.
 const NOTEBOOK: &str = "st_notebook";
+/// The product's gallery has a notebook too, for the servers that do not come with one. Nobody needs both.
+const OF_GALLERY: &str = "gi_product_notebook";
 /// Whoever is here for less than so many days still begins their board.
 const BEGINS: i64 = 1;
 
@@ -64,7 +66,8 @@ impl Library {
         }
         let id: Id = NOTEBOOK.parse().map_err(|_| super::takes::unknown_entry())?;
         let board = self.boards.board(account, View::Draft).await?;
-        if board.tiles.is_empty() || board.tiles.values().filter_map(source).any(|(from, _)| from == id) {
+        let is_notebook = |from: Id| from == id || from.to_string() == OF_GALLERY;
+        if board.tiles.is_empty() || board.tiles.values().filter_map(source).any(|(from, _)| is_notebook(from)) {
             self.was_given(account, None).await;
             return Ok(());
         }
