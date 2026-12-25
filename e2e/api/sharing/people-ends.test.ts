@@ -18,8 +18,14 @@ beforeEach(async () => {
 });
 afterEach(() => world.close());
 
-/** The person whom the disk still names as the tile's last writer. */
-const kept = () => ['alice', 'bob', 'carol'].find((person) => idFor(person) === world.file('alice').writerOf('chores')) ?? null;
+/**
+ * The person whom the disk still names as the tile's last writer. The server takes a name out before it answers anything
+ * more from the owner's file, so it is asked for something of it first.
+ */
+async function kept(): Promise<string | null> {
+  await world.api('GET', '/api/data/chores', { as: 'alice' });
+  return ['alice', 'bob', 'carol'].find((person) => idFor(person) === world.file('alice').writerOf('chores')) ?? null;
+}
 /** A page of an entry of a gallery that this server never gave to Alice. */
 const FROM_ELSEWHERE = { ...CHORES, from: { entry: 'le_BBBBBBBBBBBB', version: 1, by: 'Mallory' } };
 const people = async (as = 'alice') => (await tile.state(as)).people.map(({ name }) => name);
@@ -31,7 +37,7 @@ describe('who changed the tile', () => {
     expect(await tile.writes('bob', { items: ['made while unnamed'] })).toBeNull();
     await world.caughtUp();
     expect(page().find(({ event }) => event === 'shared-data')!.data).toMatchObject({ by: null });
-    const nobody = async (when: string) => expect([await tile.by('alice'), await tile.by('carol'), kept()], when).toEqual([null, null, null]);
+    const nobody = async (when: string) => expect([await tile.by('alice'), await tile.by('carol'), await kept()], when).toEqual([null, null, null]);
     await nobody('at once');
     await tile.answer('bob', 'yes');
     await nobody('after a yes');
@@ -57,14 +63,14 @@ describe('who changed the tile', () => {
   it('is nobody any more after a no, also after a later yes and once the owner switches it off; the contents stay', async () => {
     await tile.answer('bob', 'yes');
     await tile.writes('bob', { items: ['bins'] });
-    expect(kept()).toBe('bob');
+    expect(await kept()).toBe('bob');
     const contents = async () => {
       const { data, updatedAt } = (await world.api('GET', '/api/data/chores', { as: 'alice' })).body;
       return { data, updatedAt };
     };
     const before = await contents();
     await tile.answer('bob', 'no');
-    expect([kept(), await contents(), await tile.by('carol')]).toEqual([null, before, null]);
+    expect([await kept(), await contents(), await tile.by('carol')]).toEqual([null, before, null]);
     await tile.answer('bob', 'yes');
     expect(await tile.by('carol')).toBeNull();
     await tile.switch(false);
@@ -75,9 +81,9 @@ describe('who changed the tile', () => {
     const writes = async (person: string) => {
       await tile.answer(person, 'yes');
       await tile.writes(person, { by: person });
-      expect(kept()).toBe(person);
+      expect(await kept()).toBe(person);
     };
-    const nobody = async (when: string) => expect([kept(), await tile.by('alice')], when).toEqual([null, null]);
+    const nobody = async (when: string) => expect([await kept(), await tile.by('alice')], when).toEqual([null, null]);
     await writes('bob');
     await tile.switch(false);
     await nobody('switched off');
@@ -97,7 +103,7 @@ describe('who changed the tile', () => {
     for (const person of ['bob', 'carol']) await tile.answer(person, 'yes');
     await tile.writes('carol', { items: ['carol'] });
     await tile.answer('bob', 'no');
-    expect([kept(), await tile.by('alice')]).toEqual(['carol', { id: await tile.idOf('carol'), name: 'Carol Cousin' }]);
+    expect([await kept(), await tile.by('alice')]).toEqual(['carol', { id: await tile.idOf('carol'), name: 'Carol Cousin' }]);
   });
 });
 
