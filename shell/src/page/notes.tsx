@@ -3,12 +3,12 @@
 
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { ownCards } from '../components/OwnCards.tsx';
 import { PlaybookBody, usePlaybooks } from '../components/Playbooks.tsx';
 import { PersonField } from '../components/SharePerson.tsx';
 import { sharedSections } from '../components/Sharing.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { MemoryBody, TileGraph } from '../components/Tile.tsx';
+import { ownCards } from '../gallery/index.ts';
 import { t } from '../i18n/index.ts';
 import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, NotesShared, PersonToShow, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';

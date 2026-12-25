@@ -3,12 +3,14 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { Connection } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
 import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../signin-options.ts';
 import { ReloadIcon, SpinnerIcon } from './icons.tsx';
+
+/** How a page's live stream from the hub stands. */
+export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 /** The connection's name in the header, and what it means. */
 function connectionText(connection: Connection): { label: string; title: string } {

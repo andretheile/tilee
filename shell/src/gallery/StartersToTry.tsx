@@ -1,18 +1,19 @@
-// Three of the product's starters on the front page (FrontPage.tsx), to touch before signing up. They are
-// the cards of the visitor's gallery (VisitorGallery.tsx), "Sign up to take it" included.
+// Three of the product's starters on the front page (FrontPage.tsx), to touch before signing up. They are the cards of the
+// visitor's gallery (VisitorGallery.tsx), "Sign up to take it" included.
 //
-// Many who open the page never scroll. So the visitor's list is asked for once the tiles' place is in
-// sight, and each tile's document once its own card is. When the list fails or takes too long, the whole
-// part is gone: the page's links to the gallery stay the way there.
+// Many who open the page never scroll. So the visitor's list is asked for once the tiles' place is in sight, and each
+// tile's document once its own card is. When the list fails or takes too long, the whole part is gone: the page's links to
+// the gallery stay the way there.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ThemeTokens, VisitorEntry } from '../shared/index.ts';
-import type { BoardClient } from '../client.ts';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useServerOptions } from '../components/Foot.tsx';
+import { LoadingCards } from '../components/Skeleton.tsx';
 import { linkTo } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
-import { useServerOptions } from './Foot.tsx';
-import { useLivePreviews } from './GalleryCards.tsx';
-import { LoadingCards } from './Skeleton.tsx';
+import type { VisitorEntry } from '../server/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
+import { visitorEntries } from './library.ts';
+import { useLivePreviews } from './previews.ts';
 import { VisitorCard } from './VisitorGallery.tsx';
 
 /** The shopping list, shared costs and chores: what people share a home with, and each needs no script. */
@@ -22,14 +23,9 @@ const IN_SIGHT = '0px';
 /** A list that takes longer counts as failed. */
 const LIST_WITHIN_MS = 8000;
 const nothing = () => {};
-/** The part's place in the page, for a link to it. */
-export const STARTERS_TO_TRY_ID = 'starters-to-try';
 
-export function StartersToTry({ client, tokens }: { client: BoardClient; tokens: ThemeTokens }) {
-  const lang = useLanguage();
-  const options = useServerOptions();
-  const headingId = useId();
-  const place = useRef<HTMLDivElement>(null);
+/** Whether `place` was in sight once. */
+function useSeen(place: React.RefObject<HTMLElement | null>): boolean {
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     if (!place.current || typeof IntersectionObserver === 'undefined') return;
@@ -40,42 +36,53 @@ export function StartersToTry({ client, tokens }: { client: BoardClient; tokens:
     });
     watcher.observe(place.current);
     return () => watcher.disconnect();
-  }, []);
+  }, [place]);
+  return seen;
+}
 
+/** The three, once they are `wanted`; null while they load. */
+function useToTry(wanted: boolean): VisitorEntry[] | 'failed' | null {
+  const lang = useLanguage();
   const [entries, setEntries] = useState<VisitorEntry[] | 'failed' | null>(null);
   useEffect(() => {
-    if (!seen) return;
+    if (!wanted) return;
     let current = true;
     // In another language, the cards that are there stay until the new ones come.
     const fail = () => current && setEntries((before) => before ?? 'failed');
     const timer = window.setTimeout(fail, LIST_WITHIN_MS);
-    client
-      .visitorGallery(lang)
+    visitorEntries()
       // A starter an administrator hid is not in the list, and not here.
-      .then((answer) => current && setEntries(TO_TRY.flatMap((id) => answer.entries.find((entry) => entry.id === id) ?? [])), fail)
+      .then((all) => current && setEntries(TO_TRY.flatMap((id) => all.find((entry) => entry.id === id) ?? [])), fail)
       .finally(() => window.clearTimeout(timer));
     return () => {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [client, lang, seen]);
+  }, [lang, wanted]);
+  return entries;
+}
 
+/** `id`: the part's place in the page, for a link to it. */
+export function StartersToTry({ id, tokens }: { id: string; tokens: ThemeTokens }) {
+  const options = useServerOptions();
+  const headingId = useId();
+  const place = useRef<HTMLDivElement>(null);
+  const entries = useToTry(useSeen(place));
   const cards = Array.isArray(entries) ? entries : null;
-  const order = useMemo(() => (cards ?? []).map((entry) => entry.id), [cards]);
-  const { ids, observe } = useLivePreviews(order, IN_SIGHT);
+  const { ids, observe } = useLivePreviews((cards ?? []).map((entry) => entry.id), IN_SIGHT);
   /** Three frames may stay: scrolled away and back, a tile still holds what was tried in it. */
   const [live, setLive] = useState<ReadonlySet<string>>(() => new Set());
-  if ([...ids].some((id) => !live.has(id))) setLive(new Set([...live, ...ids]));
+  if ([...ids].some((one) => !live.has(one))) setLive(new Set([...live, ...ids]));
   if (entries === 'failed' || cards?.length === 0) return null;
   return (
-    <section className="auth-more" id={STARTERS_TO_TRY_ID} aria-labelledby={headingId} data-testid="starters-to-try">
+    <section className="auth-more" id={id} aria-labelledby={headingId} data-testid="starters-to-try">
       <h2 id={headingId} className="auth-more-title">
         {t('Try a few tiles')}
       </h2>
       <div ref={place} className={cards ? 'auth-more-tiles gallery-grid' : 'auth-more-tiles'}>
         {!cards && <LoadingCards n={3} />}
         {cards?.map((entry) => (
-          <VisitorCard key={entry.id} entry={entry} tokens={tokens} live={live} observe={observe} onStale={nothing} appName={options?.appName ?? ''} full={options?.accountsLeft === 0} />
+          <VisitorCard key={entry.id} entry={entry} cards={{ tokens, live: { ids: live, observe }, onStale: nothing, appName: options?.appName ?? '' }} full={options?.accountsLeft === 0} />
         ))}
       </div>
       {/* What a new account holds: open registration never makes a workspace by itself. */}

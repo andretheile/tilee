@@ -1,11 +1,12 @@
 // Arriving: which ready-made tiles the First steps card suggests from a person's two answers
-// (components/SuggestTiles.tsx). Only starters are suggested. The notebook stands first for everybody
+// (SuggestTiles.tsx). Only starters are suggested. The notebook stands first for everybody
 // (FIRST). The others come from a fixed table from the answers to tag words, never to tile names, so that
 // an installation without some starters suggests whatever of its starters carry these words
 // (gallery/README.md, "Tags that arriving reads"). Pure, without a DOM, so that
 // shell/test/arriving.test.ts tests it on its own.
 
-import type { Language, LibraryEntry } from './shared/index.ts';
+import type { LibraryEntry } from '../server/index.ts';
+import type { Language } from '../shared/index.ts';
 
 /** Who uses the board (question 1); null: not answered. */
 export type Who = 'me' | 'family' | 'flatshare';

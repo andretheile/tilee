@@ -3,9 +3,10 @@
 // frame, and finds a card by its words as it finds the entries.
 
 import { useId, type ComponentType } from 'react';
-import type { BoardResponse } from '../shared/index.ts';
 import { offers } from '../parts/offers.ts';
-import { firstSentence } from './GalleryCards.tsx';
+import type { BoardResponse } from '../shared/index.ts';
+import { useSurroundings } from './surroundings.ts';
+import { firstSentence } from './words.ts';
 
 export interface OwnCard {
   key: string;
@@ -22,12 +23,21 @@ export interface OwnCard {
 export const ownCards = offers<OwnCard>();
 
 /** Whether the search's words fit the card. */
-export function fitsOwnCard({ title, text }: OwnCard, query: string): boolean {
+function fits({ title, text }: OwnCard, query: string): boolean {
   const words = `${title()} ${text()}`.toLocaleLowerCase();
   return query.toLocaleLowerCase().split(/\s+/).filter(Boolean).every((word) => words.includes(word));
 }
 
-export function OwnCardView({ card: { key, title, text, Picture, Actions }, board }: { card: OwnCard; board: BoardResponse }) {
+/** Those that this board is offered, and that fit the search where there is one. */
+export function useOwnCards(q: string): React.ReactNode[] {
+  const around = useSurroundings();
+  return ownCards
+    .all()
+    .filter((card) => card.shown(around) && (!q || fits(card, q)))
+    .map((card) => <OwnCardView key={card.key} card={card} board={around.board} />);
+}
+
+function OwnCardView({ card: { key, title, text, Picture, Actions }, board }: { card: OwnCard; board: BoardResponse }) {
   const titleId = useId();
   return (
     <article className="gallery-card" aria-labelledby={titleId} data-testid={`${key}-card`}>

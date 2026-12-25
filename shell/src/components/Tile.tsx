@@ -24,7 +24,7 @@ import {
 } from '../shared/index.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
 import { useAsksForKey } from '../asking.ts';
-import { changeRequest } from '../gallery.ts';
+import { changeRequest } from '../words/taken-tiles.ts';
 import { focusByPage } from '../focus.ts';
 import { fullTime, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
@@ -61,7 +61,6 @@ import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { waitingWord } from './Waking.tsx';
-import { TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
 import { farPerson, UnprovenMark } from './OtherServers.tsx';
@@ -477,8 +476,6 @@ function OwnTile({
   const info = board.widgets[name];
   // The widget's own history, from the tile's menu.
   const [historyOpen, setHistoryOpen] = useState(false);
-  // Updating it to the newest version of what it was taken from, from the tile's menu.
-  const [updateOpen, setUpdateOpen] = useState(false);
   // What its assistant knows, from the tile's menu.
   const [knowsOpen, setKnowsOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
@@ -691,8 +688,6 @@ function OwnTile({
               phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
               news={newsSwitch(board, name, client)}
               commands={added.commands}
-              // Only when what it was taken from has a newer version.
-              onUpdate={info.update ? { label: updateLabel(info.update.to), open: () => setUpdateOpen(true) } : undefined}
               // Only on the owner's draft board, for a tile of their own: a tile in a folder has the folder's assistant.
               onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState().workspaceMode === 'hub') ? { label: t('What “{title}” knows', { title: assistantName(board, name, title) }), open: () => setKnowsOpen(true) } : undefined}
               onHistory={() => setHistoryOpen(true)}
@@ -797,7 +792,6 @@ function OwnTile({
         <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={added.onPush} contents={hasOwnPage(info.manifest)} />
       )}
       {knowsOpen && <KnowsWindow set={notesOfTile(board, name)} onClose={() => setKnowsOpen(false)} />}
-      {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
       {added.windows.map((windows, i) => (
         <Fragment key={i}>{windows}</Fragment>
       ))}

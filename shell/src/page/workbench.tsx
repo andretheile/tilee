@@ -7,10 +7,11 @@ import { changesTiles, tileOffers } from '../components/Tile.tsx';
 import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from '../components/Jobs.tsx';
 import { hasSettings } from '../components/ProjectSettings.tsx';
 import { PushAddressDialog } from '../components/PushAddress.tsx';
-import { ScriptBody, ScriptDialog } from '../components/Script.tsx';
+import { ScriptBody, scriptCard, ScriptCardActions, ScriptDialog } from '../components/Script.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from '../components/TileRun.tsx';
 import { TileSetupCard, useProject, useTileSetup } from '../components/TileSetup.tsx';
 import { JobIcon, PencilIcon, PlugIcon, SettingsIcon, WrenchIcon } from '../components/icons.tsx';
+import { ownCards } from '../gallery/index.ts';
 import { t } from '../i18n/index.ts';
 import { withFocus, type OwnTile, type TileAddition, type TileCommand } from '../parts/tile-additions.ts';
 import { canReach } from '../rules/workspace.ts';
@@ -99,3 +100,4 @@ function useWorkbench({ name, title, board, info, onProjects }: OwnTile): TileAd
 }
 
 tileOffers.add(useWorkbench);
+ownCards.add({ key: 'script', ...scriptCard, Actions: (card) => <ScriptCardActions {...card} client={client} /> });

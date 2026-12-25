@@ -1,0 +1,256 @@
+// The card of an entry or a starter in the gallery, with what a person can do with it: take it, or, for one of their own,
+// withdraw it and share its copy further.
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { useAction } from '../action.ts';
+import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
+import { waitingWord } from '../components/Waking.tsx';
+import { linkTo, navigate } from '../hooks.ts';
+import { t } from '../i18n/index.ts';
+import { HubError } from '../request.ts';
+import type { LibraryEntry, LibraryEntryFull, TakenTile } from '../server/index.ts';
+import { changeRequest, updateLabel } from '../words/taken-tiles.ts';
+import { CardFace, type CardsHere } from './CardFace.tsx';
+import { loadFull, withdrawEntry } from './library.ts';
+import { canShareWithEveryone, needsWorkspace } from './needs.ts';
+import { ProposalStanding, TakeBack } from './ProposalStanding.tsx';
+import { useSurroundings } from './surroundings.ts';
+import { onBoardLine } from './take-words.ts';
+import { TileUpdateDialog } from './TileUpdate.tsx';
+import { Installing, takeLabel, useTake, type Take, type TakeAction } from './use-take.tsx';
+
+interface Props {
+  entry: LibraryEntry;
+  cards: CardsHere;
+  /** The person chose it before they signed up: it is marked once. */
+  chosen: boolean;
+  /** The entry is another one now, or gone: the list loads again. */
+  onGone: () => void;
+}
+
+export function EntryCard({ entry, cards, chosen, onGone }: Props) {
+  const { onHub, noBuilder, askBuilder } = useSurroundings();
+  // Said before the press, so that a take can no longer fail after it for want of a workspace.
+  const needs = needsWorkspace(entry, onHub);
+  const full = useFull(entry, cards.live.ids.has(entry.id), onGone);
+  /** The tile stands open in its card, to be tried. */
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const card = useRef<HTMLElement>(null);
+  const take = useTake({
+    entry,
+    where: 'gallery',
+    full,
+    onGone,
+    onTaken: (action, widget) => {
+      if (action !== 'start') return;
+      // The builder's chat on the board, with the request begun and nothing sent; the copy named by the name the take
+      // gave it, never by a text of the entry.
+      askBuilder(changeRequest(widget));
+      navigate('/');
+    },
+  });
+  return (
+    <article
+      ref={card}
+      className="gallery-card"
+      aria-labelledby={titleId}
+      data-entry={entry.id}
+      data-starter={entry.starter ? '' : undefined}
+      data-mine={entry.mine ? '' : undefined}
+      data-gallery={entry.gallery ? entry.gallery.id : undefined}
+      data-chosen={chosen ? '' : undefined}
+    >
+      <CardFace {...cards} entry={entry} titleId={titleId} example={full && { value: full.example }} needsWorkspace={needs} onHub={onHub} onOpen={setOpen} />
+      {chosen && (
+        <p className="gallery-chosen" role="status">
+          {t('You chose this tile before you signed up. Add it to your board when you like.')}
+        </p>
+      )}
+      {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} titleId={titleId} onUpdated={onGone} />}
+      {entry.mine ? (
+        <OwnEntry entry={entry} titleId={titleId} onGone={onGone} />
+      ) : (
+        <>
+          <div className="gallery-actions">
+            {take.state.phase === 'done' && take.state.action === 'add' ? (
+              <Added widget={take.state.widget} card={card} />
+            ) : needs ? (
+              <ConnectFirst titleId={titleId} />
+            ) : (
+              <>
+                <TakeButton action="add" titleId={titleId} take={take} />
+                {open && !noBuilder && <TakeButton action="start" titleId={titleId} take={take} />}
+              </>
+            )}
+          </div>
+          <TakeStanding take={take} title={entry.title} />
+        </>
+      )}
+      {take.dialog}
+    </article>
+  );
+}
+
+/** The entry with its files and example in the version the card shows, loaded once its preview may be live; null before. */
+function useFull(entry: LibraryEntry, live: boolean, onGone: () => void): LibraryEntryFull | null {
+  const [full, setFull] = useState<LibraryEntryFull | null>(null);
+  const current = full?.version === entry.version ? full : null;
+  useEffect(() => {
+    if (!live || current) return;
+    let there = true;
+    loadFull(entry).then(
+      (loaded) => there && setFull(loaded),
+      (failure: unknown) => {
+        if (there && failure instanceof HubError && failure.code === 'unknown_entry') onGone();
+      },
+    );
+    return () => {
+      there = false;
+    };
+  }, [live, current, entry, onGone]);
+  return current;
+}
+
+/** The tile is on the board now: the way there takes the focus that the card's button had. */
+function Added({ widget, card }: { widget: string; card: React.RefObject<HTMLElement | null> }) {
+  const { showTile } = useSurroundings();
+  const boardLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || card.current?.contains(focused)) boardLink.current?.focus();
+  }, [card]);
+  return (
+    <p className="gallery-added" role="status">
+      <CheckIcon size={13} />
+      <span>{t('Added.')}</span>
+      <a
+        ref={boardLink}
+        className="button button-small"
+        href="/"
+        onClick={(event) => {
+          linkTo('/')(event);
+          // Opened here and not in a tab of its own: the board goes to the tile.
+          if (event.defaultPrevented) showTile(widget);
+        }}
+      >
+        {t('Open my board')}
+      </a>
+    </p>
+  );
+}
+
+function ConnectFirst({ titleId }: { titleId: string }) {
+  const { connectAi } = useSurroundings();
+  return (
+    <button type="button" className="button" aria-describedby={titleId} onClick={connectAi}>
+      {t('Connect your AI first')}
+    </button>
+  );
+}
+
+/** `titleId`: the card's title: a list of buttons that say the same tells them apart by it. */
+function TakeButton({ action, titleId, take }: { action: TakeAction; titleId: string; take: Take }) {
+  const mine = take.busy === action;
+  return (
+    <button type="button" className="button" disabled={take.busy !== null || take.waiting} aria-describedby={titleId} onClick={() => take.start(action)}>
+      {mine && <SpinnerIcon size={13} />}
+      {mine && take.wakes ? waitingWord() : takeLabel(action, 'gallery')}
+    </button>
+  );
+}
+
+/** How the take is going, or why there was none. */
+function TakeStanding({ take, title }: { take: Take; title: string }) {
+  if (take.state.phase === 'failed') {
+    return (
+      <p className="form-error" role="alert">
+        {take.state.error}
+      </p>
+    );
+  }
+  if (take.installing) return <Installing />;
+  return (
+    take.busy && (
+      <span className="sr-only" role="status">
+        {take.busy === 'add' ? t('Adding “{title}” to your board…', { title }) : t('Taking “{title}”…', { title })}
+      </span>
+    )
+  );
+}
+
+/**
+ * What the person can do with their own entry, and where its proposal for everyone stands. Taking back one that waits
+ * is among the tile's copies for others, where the card leads; where it cannot (the tile is not on the board, or the
+ * person has no builder), it is here.
+ */
+function OwnEntry({ entry, titleId, onGone }: { entry: LibraryEntry; titleId: string; onGone: () => void }) {
+  const { board, noBuilder, showCopies } = useSurroundings();
+  const [confirming, setConfirming] = useState(false);
+  const { busy, error, run } = useAction();
+  const leadsToCopies = board.widgets[entry.widget] !== undefined && !entry.widget.startsWith('@') && !noBuilder;
+  const withdraw = async () => {
+    if (await run(() => withdrawEntry(entry.id))) onGone();
+  };
+  return (
+    <>
+      <div className="gallery-actions">
+        {confirming ? (
+          <div className="secret-confirm gallery-confirm" role="group" aria-label={t('Withdraw “{title}”?', { title: entry.title })}>
+            <p>{t('Withdraw “{title}” from the gallery? Copies others took stay with them.', { title: entry.title })}</p>
+            <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={() => void withdraw()}>
+              {busy && <SpinnerIcon size={12} />} {t('Withdraw')}
+            </button>
+            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setConfirming(false)}>
+              {t('Keep it')}
+            </button>
+          </div>
+        ) : (
+          <>
+            <button type="button" className="button" aria-describedby={titleId} onClick={() => setConfirming(true)}>
+              {t('Withdraw')}
+            </button>
+            {canShareWithEveryone(entry) && leadsToCopies && (
+              <button type="button" className="button" aria-describedby={titleId} onClick={() => showCopies(entry.widget)}>
+                {t('Copies for others')}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {entry.proposal && (
+        <ProposalStanding proposal={entry.proposal} className="gallery-proposal">
+          <TakeBack entry={entry.id} waits={!leadsToCopies && entry.proposal.state === 'waiting'} describedBy={titleId} />
+        </ProposalStanding>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * The person's tiles taken from this card's source, by their record: which version each has, and for
+ * one whose source has a newer version the way to update it, which opens the update's window.
+ */
+function OnBoard({ entry, tiles, titleId, onUpdated }: { entry: LibraryEntry; tiles: TakenTile[]; titleId: string; onUpdated: () => void }) {
+  const [open, setOpen] = useState<TakenTile | null>(null);
+  return (
+    <div className="gallery-on-board" data-testid="gallery-on-board">
+      {tiles.map((tile) => (
+        <p key={tile.widget} data-widget={tile.widget}>
+          <CheckIcon size={11} /> <span>{onBoardLine(tile, tiles.length > 1)}</span>
+          {tile.newer && (
+            <button type="button" className="button button-small" aria-describedby={titleId} onClick={() => setOpen(tile)}>
+              {updateLabel(entry.starter ? null : entry.version)}
+            </button>
+          )}
+        </p>
+      ))}
+      {open && <TileUpdateDialog widget={open.widget} title={open.title} onClose={() => setOpen(null)} onUpdated={onUpdated} />}
+    </div>
+  );
+}
