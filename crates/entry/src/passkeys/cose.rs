@@ -1,11 +1,13 @@
 //! The public keys of passkeys, in the form an authenticator gives them (COSE, RFC 9052 and 9053).
 
-use aws_lc_rs::signature::VerificationAlgorithm;
-use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1, ED25519, ML_DSA_44, ML_DSA_65, ML_DSA_87, ParsedPublicKey, RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents};
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1, ML_DSA_44, ML_DSA_65, ML_DSA_87, ParsedPublicKey, RSA_PKCS1_2048_8192_SHA256};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use minicbor::Decoder;
 use minicbor::data::Type;
+
+pub(super) use crate::keys::Unfit;
+use crate::keys::{ed25519, p256, parse, rsa};
 
 /// A kind of signature that a server may accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,17 +54,6 @@ impl Algorithm {
     pub fn of(number: i64) -> Option<Self> {
         Self::ALL.into_iter().find(|algorithm| algorithm.number() == number)
     }
-}
-
-/// Why a key is not taken.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Unfit {
-    /// It is no key, or none that a signature could be checked with.
-    Form,
-    /// It is for a kind of signature that no server accepts.
-    Algorithm,
-    /// An RSA key of fewer than 2048 or more than 4096 bits.
-    Size,
 }
 
 /// A key that signatures can be checked with.
@@ -137,18 +128,12 @@ impl PublicKey {
         let Members { kind, algorithm, curve, first, second, third } = Members::read(cose).map_err(|_| Unfit::Form)?;
         let algorithm = Algorithm::of(algorithm.ok_or(Unfit::Form)?).ok_or(Unfit::Algorithm)?;
         let key = match (algorithm, kind, curve, first, second, third) {
-            (Algorithm::Es256, Some(2), Some(1), None, Some(x), Some(y)) if x.len() == 32 && y.len() == 32 => parse(&ECDSA_P256_SHA256_ASN1, &[&[4], x, y].concat()),
-            (Algorithm::EdDsa, Some(1), Some(6), None, Some(x), None) if x.len() == 32 => parse(&ED25519, x),
-            (Algorithm::Rs256, Some(3), None, Some(modulus), Some(exponent), None) => {
-                let (n, e) = (without_zeros(modulus), without_zeros(exponent));
-                if !BITS.contains(&bits(n)) {
-                    return Err(Unfit::Size);
-                }
-                RsaPublicKeyComponents { n, e }.to_parsed_public_key(&RSA_PKCS1_2048_8192_SHA256).map_err(|_| Unfit::Form)
-            }
-            (Algorithm::MlDsa44, Some(7), None, Some(key), None, None) if key.len() == 1312 => parse(&ML_DSA_44, key),
-            (Algorithm::MlDsa65, Some(7), None, Some(key), None, None) if key.len() == 1952 => parse(&ML_DSA_65, key),
-            (Algorithm::MlDsa87, Some(7), None, Some(key), None, None) if key.len() == 2592 => parse(&ML_DSA_87, key),
+            (Algorithm::Es256, Some(2), Some(1), None, Some(x), Some(y)) => p256(&ECDSA_P256_SHA256_ASN1, x, y),
+            (Algorithm::EdDsa, Some(1), Some(6), None, Some(x), None) => ed25519(x),
+            (Algorithm::Rs256, Some(3), None, Some(modulus), Some(exponent), None) => rsa(&RSA_PKCS1_2048_8192_SHA256, modulus, exponent, BITS),
+            (Algorithm::MlDsa44, Some(7), None, Some(key), None, None) => parse(&ML_DSA_44, key, 1312),
+            (Algorithm::MlDsa65, Some(7), None, Some(key), None, None) => parse(&ML_DSA_65, key, 1952),
+            (Algorithm::MlDsa87, Some(7), None, Some(key), None, None) => parse(&ML_DSA_87, key, 2592),
             _ => Err(Unfit::Form),
         }?;
         Ok(Self { algorithm, key })
@@ -158,20 +143,6 @@ impl PublicKey {
     pub fn signed(&self, text: &[u8], signature: &[u8]) -> bool {
         self.key.verify_sig(text, signature).is_ok()
     }
-}
-
-/// The library takes other forms of a key too, by its look. So whoever calls this has checked how long it is.
-fn parse(algorithm: &'static dyn VerificationAlgorithm, key: &[u8]) -> Result<ParsedPublicKey, Unfit> {
-    ParsedPublicKey::new(algorithm, key).map_err(|_| Unfit::Form)
-}
-
-fn without_zeros(number: &[u8]) -> &[u8] {
-    &number[number.iter().take_while(|byte| **byte == 0).count()..]
-}
-
-/// How many bits a number has that begins with no zero byte.
-fn bits(number: &[u8]) -> usize {
-    number.first().map_or(0, |first| number.len() * 8 - first.leading_zeros() as usize)
 }
 
 #[cfg(test)]

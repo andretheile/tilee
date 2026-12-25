@@ -83,8 +83,9 @@ impl Proxies {
         if !self.trusts(peer) {
             return peer.into();
         }
-        if let Some(said) = self.header.as_ref().and_then(|header| only(headers, header)).and_then(address) {
-            return said.into();
+        // It has the address alone. Anything else is none that this network has set.
+        if let Some(said) = self.header.as_ref().and_then(|header| only(headers, header)).and_then(|said| said.trim().parse::<IpAddr>().ok()) {
+            return said.to_canonical().into();
         }
         // Each proxy adds at the end whom it was asked by. So the first from the right that is none of ours is the one
         // that nobody could make up.
@@ -187,6 +188,7 @@ mod tests {
         assert_eq!(ask(&[("cf-connecting-ip", " 198.51.100.7 ")]), at("198.51.100.7"));
         for said in [
             &[("cf-connecting-ip", "198.51.100.7, 198.51.100.8")][..],
+            &[("cf-connecting-ip", "198.51.100.7:443")],
             &[("cf-connecting-ip", "me")],
             &[("cf-connecting-ip", "198.51.100.7"), ("cf-connecting-ip", "198.51.100.8")],
             &[],
