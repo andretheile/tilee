@@ -152,8 +152,12 @@ describe('merging', () => {
 });
 
 describe('how it stands at the gallery', () => {
-  /** Somebody looks at the list, and what the server asks the host for that has come. */
+  /**
+   * Somebody looks at the list, and what the server asks the host for that has come. It asks nothing while it
+   * still asks for a look before, so that one is over first.
+   */
   const looks = async () => {
+    await here.world.settled();
     await here.list();
     await here.world.settled();
   };
