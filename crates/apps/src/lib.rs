@@ -71,6 +71,11 @@ pub struct On<'a> {
     pub board: &'a Routes,
 }
 
+/// Where an app finds the tools, if any may be let in.
+pub fn tools_at(env: &Env, of_hub: &tilee_kit::settings::Settings) -> Result<Option<String>, Wrong> {
+    Ok(Settings::read(env, of_hub)?.map(|settings| settings.resource))
+}
+
 /// The routes of the apps, if there may be any.
 pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
     let On { kit, net, boards, assistant, is_site, board } = on;

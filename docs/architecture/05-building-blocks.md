@@ -245,7 +245,7 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 
 **Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. Two things are known in memory alone, as they live for minutes: a sign-in, whose code is encrypted for the person's workspace and kept nowhere, and a check of an agent.
 
-An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. All of that is looked up when the run goes, not when it is asked for.
+An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. An assistant hears each time how its person wishes it to be, which the workbench keeps. All of that is looked up when the run goes, not when it is asked for.
 
 A playbook is what the builder wrote for the assistant about a tile. One that is on is only in the workspace. One that its person switched off is kept by the hub as they read it, and the workspace deletes it. Until it did, the assistant begins nothing, so that no run follows what is off.
 
@@ -253,7 +253,7 @@ A check finds out whether an agent can get at the login of its own program. The 
 
 What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, new contents of tiles that wait for their yes, and the playbooks that went off because their idea is gone.
 
-What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere.
+What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere. What a tile's own script read in a file for a run is proposed the same way, but by the workspace and not by the run, so that no agent can say that a script read something.
 
 | Offers | Hides |
 |---|---|
@@ -264,6 +264,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `notice`, `notice_of`, `welcomes`: a line of the hub's own in a conversation | |
 | `offers`: ideas of the gallery under an answer of the builder | |
 | `signs_out`: has an account's workspace sign all agents out, if it is there | Which are signed in, and waiting until it did |
+| `keeps_from`: where apps from outside find the server's tools, which are not for the agents here | How an agent could come by them, and that every run says it to its workspace |
 | `lets_build`: lets a person's agent build for them, or no longer | In which accounts it does, and that what it still builds ends |
 | `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
 | `asks_offered`: where the gallery says whether a tile is in it | Which tiles the builder changed, and how many of them an answer names |
@@ -286,6 +287,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `Refusal`: why something is not done | The form of every error, and that what broke is in the log and not in the answer |
 | `Sent`: the body of a request, up to a size | Bytes counted as they arrive, and slow senders |
 | `live`: telling pages, workspaces and connectors something as it happens, the same to all or to each what is for them alone | Who hears it, slow readers, and that a stream ends with its session or token |
+| `makes`: the areas, one after the other | That what one of them does or tells of itself waits until all are there |
 | `tell` and `on`: news from one area to others | Who listens. The area that tells it does not know |
 | `Work`: tasks beside a request, and rounds that come again | Never two rounds at once, a fault that ends only its round, stopping |
 | `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |

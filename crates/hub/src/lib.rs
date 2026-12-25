@@ -69,7 +69,7 @@ impl Hub {
         let ports = Ports::read(env, &kit.settings)?;
         let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles, is_site, boards, sharing, workspaces } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, is_site, boards, sharing, workspaces } = kit.makes(|| Areas::make(&kit, env, &net, &page))?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
         let serving = listening.serve(&kit, page.around(routes, &boards, &sharing, &kit), tiles, is_site);

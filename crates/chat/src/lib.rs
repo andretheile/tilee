@@ -60,7 +60,7 @@ use serde_json::{Value, json};
 use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time};
+use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -103,6 +103,8 @@ pub struct Chat {
     files: Arc<Files>,
     asks: Arc<Asks>,
     going: Arc<Going>,
+    /// What a workspace says of a run is taken in the order in which it comes.
+    says: Arc<Turns>,
     /// Whether the runs that went when the hub stopped are among those that go.
     taken_up: Arc<OnceCell<()>>,
     signing: Arc<SignIns>,
@@ -117,6 +119,8 @@ struct Asks {
     settled: OnceLock<Box<AsksSettled>>,
     ideas: OnceLock<Box<AsksIdeas>>,
     offered: OnceLock<Box<AsksOffered>>,
+    /// Where the tools for apps from outside are.
+    apps_tools: OnceLock<String>,
     files: OnceLock<Arc<dyn HasFiles>>,
 }
 
@@ -205,6 +209,7 @@ impl Chat {
             files: Files::new(kit, workbench),
             asks: Arc::default(),
             going: Arc::default(),
+            says: Arc::default(),
             taken_up: Arc::default(),
             signing: SignIns::new(kit, workspaces),
             checks: Arc::default(),
@@ -266,6 +271,13 @@ impl Chat {
     /// Says once how the chat learns what came of the questions that an account asked other people, the newest first.
     pub fn asks_settled<F: Future<Output = Answer<Vec<Settled>>> + Send + 'static>(&self, how: impl Fn(Arc<str>, SettledSince) -> F + Send + Sync + 'static) {
         _ = self.asks.settled.set(Box::new(move |account, which| Box::pin(how(account, which))));
+    }
+
+    /// Says once where apps from outside find this server's tools. A person may have added those to the very account that an
+    /// agent is signed in with. It would use the board through them with the rights of an app instead of those of its run, so
+    /// each run says where they are and its agent is kept from them.
+    pub fn keeps_from(&self, apps_tools: String) {
+        _ = self.asks.apps_tools.set(apps_tools);
     }
 
     /// Says once whether a tile of an account is in the gallery, so that a person hears it when their builder changed it.
@@ -450,7 +462,11 @@ impl Chat {
     async fn take_up(&self) -> Answer<()> {
         let takes = async || {
             for found in self.kit.runs_underway().await? {
-                let (going, account) = (Arc::clone(&self.going), Arc::<str>::from(found.account));
+                let (going, account, all) = (Arc::clone(&self.going), Arc::<str>::from(found.account), found.runs.len());
+                let unread = all - Underway::read(found.runs).all().count();
+                if unread > 0 {
+                    self.kit.log.warn("runs-unread", &[("account", &format_args!("@{account}")), ("count", &unread)]);
+                }
                 let look = self.kit.look(&Arc::clone(&account), move |own| {
                     for kept in Underway::of(own)?.going() {
                         let its = Its { account: Arc::clone(&account), run: kept.run.id.as_str().into(), kind: kept.kind() };
@@ -527,7 +543,7 @@ impl Chat {
     }
 
     /// Tells the other areas, once it is kept.
-    fn is_news(&self, own: &Own<'_>, news: impl Any + Send + Sync) {
+    fn is_news(&self, own: &Own<'_>, news: impl Any + Clone + Send + Sync) {
         let kit = Arc::clone(&self.kit);
         own.after(move || kit.tell(&news));
     }
