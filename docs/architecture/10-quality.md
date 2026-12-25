@@ -70,7 +70,20 @@ M1, M2 and M7 to M9: 19 December 2026, [load](../../eval/LOAD.md) and [stress](.
 | C3 | The inside of a crate is written anew | No test from outside changes |
 | C4 | Somebody proposes a change | GitHub says within the hour whether the behaviour held, without a secret and without a person |
 
-What the move to Rust should bring down is counted before and after. The old hub in `dev` on 24 December 2026, counted roughly: 236 files, 2,245 things they offer each other, 1,641 imports of one another, 874 calls to the database, 16 files of more than 1,000 lines.
+What the move to Rust did to this was counted before and after, on 24 and 25 December 2026, by the same rules and without tests. A part was a file in the old hub, as each could use all others, and is a crate in the new one.
+
+| | Old hub | New hub |
+|---|---|---|
+| Parts | 249 files | 34 crates of 639 files |
+| Longest file | 6,276 lines | 864 lines |
+| Files of more than 1,000 lines | 16 | none |
+| Parts that need each other in a ring | 47 in the largest | none: Cargo refuses that |
+| Others that a part uses | 6.5 on average, 126 at most | 4.9 on average, 20 at most |
+| Types, functions and constants that another part uses | 1,822 | 772 |
+| Methods that another part uses | 1,211 | 2,672 |
+| Text without comments | 3.4 million characters | 3.7 million characters |
+
+So there is not less code. What got simpler is finding out what a change can touch: a part has a border that the compiler holds, and uses few others. Less than half as many names are to be known, while more is done by methods of their types. What only its own crate uses is `pub(crate)`, so the compiler also finds what nobody uses any more.
 
 ## Pleasant to use
 
