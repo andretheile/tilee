@@ -2,9 +2,7 @@
 
 mod support;
 
-use serde_json::json;
-use support::{Hub, NOW, tiles};
-use tilee_storage::Time;
+use support::{Hub, NOW, at};
 use tilee_storage::tiles::{Asker, NewAnswer, Query};
 
 const OWNER: Asker = Asker::Owner;
@@ -13,16 +11,16 @@ const VISITOR: Asker = Asker::Visitor;
 impl Hub {
     /// Keeps an answer of this many bytes, that many seconds after the first.
     fn keeps(&self, query: &str, key: &str, asker: Asker, second: i64, bytes: usize) -> bool {
-        let new = NewAnswer { tile: "runs".into(), query: query.into(), asker, key: key.into(), sql_hash: "h".into(), as_of: Time(NOW.0 + second * 1000) };
+        let new = NewAnswer { tile: "runs".into(), query: query.into(), asker, key: key.into(), sql_hash: "h".into(), as_of: at(second * 1000) };
         let answer = format!("{key} {}", "x".repeat(bytes));
-        self.store.change("anna", move |own| own.keep_answer(&new, &answer)).wait().unwrap()
+        self.changes("anna", move |own| own.keep_answer(&new, &answer))
     }
 
     /// Those of these that are kept, by their keys.
     fn kept<'a>(&self, query: &'static str, keys: &[&'a str]) -> Vec<&'a str> {
         let is_kept = |key: &str| {
             let key = key.to_owned();
-            self.store.look("anna", move |own| own.last_answer("runs", query, &key, "h")).wait().unwrap().is_some()
+            self.looks("anna", move |account| account.last_answer("runs", query, &key, "h")).is_some()
         };
         keys.iter().filter(|key| is_kept(key)).copied().collect()
     }
@@ -30,7 +28,7 @@ impl Hub {
 
 #[test]
 fn the_newest_of_a_query_are_kept_for_the_owner_and_as_many_for_visitors() {
-    let hub = Hub::with(json!({ "answersPerQuery": 2 }));
+    let hub = Hub::with(|options| options.budgets.answers_per_query = 2);
     assert!(hub.keeps("one", "own", OWNER, 0, 1));
     for (second, key) in (1..).zip(["a", "b", "a", "c"]) {
         assert!(hub.keeps("one", key, VISITOR, second, 1));
@@ -42,7 +40,7 @@ fn the_newest_of_a_query_are_kept_for_the_owner_and_as_many_for_visitors() {
 #[test]
 fn the_newest_answer_is_given_whoever_asked() {
     let hub = Hub::new();
-    let last = || hub.store.look("anna", |own| own.last_answer("runs", "one", "k", "h")).wait().unwrap().map(|(kept, answer)| (kept.as_of.0 - NOW.0, answer.unwrap()));
+    let last = || hub.looks("anna", |account| account.last_answer("runs", "one", "k", "h")).map(|(kept, answer)| (kept.as_of.0 - NOW.0, answer.unwrap()));
     assert_eq!(last(), None);
     hub.keeps("one", "k", VISITOR, 2, 1);
     hub.keeps("one", "k", OWNER, 1, 2);
@@ -53,7 +51,7 @@ fn the_newest_answer_is_given_whoever_asked() {
 
 #[test]
 fn over_their_budget_the_oldest_go_and_visitors_before_the_owners() {
-    let hub = Hub::with(json!({ "answers": 100_000 }));
+    let hub = Hub::with(|options| options.budgets.answers = 100_000);
     let keeps = |key, asker, second| assert!(hub.keeps("one", key, asker, second, 30_000));
     for (second, (key, asker)) in (0..).zip([("own", OWNER), ("mine", OWNER), ("a", VISITOR), ("b", VISITOR)]) {
         keeps(key, asker, second);
@@ -71,7 +69,7 @@ fn over_their_budget_the_oldest_go_and_visitors_before_the_owners() {
 fn they_take_nothing_of_the_room_for_data() {
     let hub = Hub::new();
     hub.keeps("one", "k", OWNER, 0, 30_000);
-    assert_eq!(hub.ask("anna", tiles(json!("usage"))), 0);
+    assert_eq!(hub.used("anna"), 0);
 }
 
 #[test]
@@ -81,6 +79,6 @@ fn an_answer_goes_with_its_query() {
     hub.keeps("two", "k", OWNER, 0, 1);
     let query = |query: &str, sql_hash: &str| Query { tile: "runs".into(), query: query.into(), sql_hash: sql_hash.into() };
     let there = [query("one", "h"), query("two", "another")];
-    assert_eq!(hub.store.change("anna", move |own| own.keep_answers_only(&there)).wait().unwrap(), 1);
+    assert_eq!(hub.changes("anna", move |own| own.keep_answers_only(&there)), 1);
     assert_eq!((hub.kept("one", &["k"]), hub.kept("two", &["k"])), (vec!["k"], vec![]));
 }

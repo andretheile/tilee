@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
-use serde::Serialize;
 
 use crate::error::{Error, Result};
 
@@ -182,8 +181,8 @@ CREATE TABLE sessions (
 
 const RECORDS: &str = "
 -- The account's other things, each the hub's record of it, in the order they were made. `due`: when it is to
--- be looked at next, NULL where nothing waits for a time. `records_version`: the number the last change of them
--- was given, by which the hub knows whether it has read them as they are.
+-- be looked at next, NULL where nothing waits for a time. Nothing reads
+-- `records_version`, which files of this form have.
 CREATE TABLE records (
   seq    INTEGER PRIMARY KEY AUTOINCREMENT,
   kind   TEXT NOT NULL,
@@ -206,8 +205,7 @@ pub struct Unnamed {
 }
 
 /// What became of a file that was to be written anew.
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub enum Scrubbed {
     Done,
     /// Another process holds it.
@@ -264,10 +262,6 @@ impl File {
 
     pub fn db(&self) -> &Connection {
         &self.db
-    }
-
-    pub fn is_nowhere(&self) -> bool {
-        self.path.is_none()
     }
 
     /// Does `work` in one transaction: all of it, or none when it fails. Within a transaction that is going on it

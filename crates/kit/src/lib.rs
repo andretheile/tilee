@@ -254,14 +254,12 @@ impl Kit {
     /// Goes over the files of all accounts and deletes what was kept there for long enough, such as earlier contents of
     /// tiles. The answer is who has copies of notes there, for others to see.
     pub async fn sweep_files(&self) -> Answer<Vec<String>> {
-        let now = self.clock.now();
-        let swept = Pending::<_, Refusal>::of(|done| self.store.sweep(now, move |swept| done(swept.map_err(Refusal::from))));
-        Ok(swept.await?.showing)
+        Ok(self.store.sweep().await?.showing)
     }
 
     /// The runs of agents that wait or go now, of every account that has any.
     pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
-        self.store.underway_now()
+        self.store.underway()
     }
 
     /// Ends the live connections whose session or token holds no longer: of this account or person, or all.
@@ -294,9 +292,7 @@ impl Kit {
     /// Ends all work and closes what is stored, after what was asked before.
     pub async fn close(&self) {
         self.work.end().await;
-        let (done, closed) = tokio::sync::oneshot::channel();
-        self.store.close(move |end| _ = done.send(end));
-        if let Ok(Err(error)) = closed.await {
+        if let Err(error) = self.store.close().await {
             self.log.warn("store-not-closed", &[("error", &error)]);
         }
         if let Some(Err(error)) = self.events().map(|events| events.keep(true)) {

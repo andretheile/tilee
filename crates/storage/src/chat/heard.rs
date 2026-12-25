@@ -1,22 +1,21 @@
 //! What an agent session was told already and what not, by where its last answer stands among the messages.
 
 use rusqlite::{OptionalExtension, Row, ToSql, params};
-use serde::Serialize;
 use tilee_clock::Time;
 
+use crate::account::Account;
 use crate::error::Result;
 use crate::json::Json;
-use crate::question::Account;
 
 /// A message among those of every conversation, with its run when that is kept.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Placed {
     pub seq: i64,
     pub message: Json,
     pub run: Option<Json>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Unheard {
     /// Where the message that is answered stands, when it is kept.
     pub message: Option<i64>,

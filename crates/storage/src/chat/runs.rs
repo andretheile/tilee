@@ -3,9 +3,9 @@ use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
 
 use super::Session;
+use crate::account::Account;
 use crate::error::Result;
 use crate::json::Json;
-use crate::question::Account;
 
 /// What is looked for in a run.
 #[derive(Debug, Deserialize)]
@@ -24,13 +24,13 @@ struct Routine {
 }
 
 /// A run that waits or goes, with the message it answers.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Underway {
     pub run: Json,
     pub message: Option<Json>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Report {
     pub run: Json,
     pub message: Option<Json>,
@@ -42,14 +42,14 @@ pub struct Report {
 }
 
 /// A run with the id of its answer.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Marked {
     pub run: Json,
     pub answer: Option<String>,
 }
 
 /// A run with its answer.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Answered {
     pub run: Json,
     pub answer: Json,
@@ -81,11 +81,6 @@ impl Account<'_> {
 
     pub fn run(&self, id: &str) -> Result<Option<Json>> {
         Ok(self.db().prepare_cached("SELECT run FROM runs WHERE id = ?")?.query_one([id], |row| row.get(0)).optional()?)
-    }
-
-    pub(super) fn runs(&self, ids: &[String]) -> Result<Vec<Json>> {
-        let mut rows = self.db().prepare_cached("SELECT run FROM runs WHERE id IN (SELECT value FROM json_each(?)) ORDER BY seq")?;
-        Ok(rows.query_map([serde_json::to_string(ids)?], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The runs that wait or go, the first asked for first.

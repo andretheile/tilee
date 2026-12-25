@@ -13,15 +13,14 @@
 //! was. Such a person's writes in a row are told apart in memory alone ([`Unnamed`]).
 
 use rusqlite::{OptionalExtension, Row, params};
-use serde::Serialize;
 use tilee_clock::Time;
 use tilee_rules::data_changes::{Detail, changes};
 
 use super::contents::{Kind, NewContents, Present, Writer, row_bytes};
+use crate::account::{Account, Own};
 use crate::error::Result;
 use crate::file::Unnamed;
 use crate::json::Json;
-use crate::question::Account;
 
 /// A person's writes at most this far apart are one change, which lasts at most this long.
 const PAUSE: i64 = 2 * 60_000;
@@ -34,8 +33,7 @@ const NOTHING: &str = "null";
 const ROW_BYTES: i64 = 200;
 
 /// Earlier contents, without the contents.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Earlier {
     pub id: i64,
     pub stored_at: Time,
@@ -46,8 +44,7 @@ pub struct Earlier {
 }
 
 /// The change that replaced them.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Change {
     pub at: Time,
     pub until: Time,
@@ -83,8 +80,7 @@ impl Earlier {
 }
 
 /// Who wrote what a tile holds, and what it held before, the newest first.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct History {
     pub updated_at: Option<Time>,
     /// `None` when it is not known who wrote what is there.
@@ -92,7 +88,7 @@ pub struct History {
     pub earlier: Vec<Earlier>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct PresentWriter {
     pub writer: Writer,
     pub run: Option<String>,
@@ -100,14 +96,14 @@ pub struct PresentWriter {
     pub replaced: Option<i64>,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default)]
 pub struct ChangesSince {
     pub changes: Vec<ChangeSince>,
     /// A change that counts is no longer kept, or may not be, so that these are not all.
     pub gone: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct ChangeSince {
     pub by: Option<String>,
     pub changes: Option<Json>,
@@ -115,13 +111,13 @@ pub struct ChangeSince {
 
 /// What a run changed in a tile so far; `changes` is `None` when that cannot be told in one, as when
 /// somebody else's change stands between two of its.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug)]
 pub struct RunChanges {
     pub changes: Option<Json>,
 }
 
 /// How a run's change of a tile stands.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct RunChange {
     /// What was there before was put back, and nothing changed since.
     pub back: bool,
@@ -130,7 +126,7 @@ pub struct RunChange {
     pub undo: Option<Undo>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Undo {
     pub id: i64,
     pub base: Time,
@@ -138,6 +134,17 @@ pub struct Undo {
 
 /// A run's kept changes of a tile (?1, ?2), of all or only those recorded as a person's (?3), the first first.
 const OF_RUN: &str = "tile = ?1 AND changed_run = ?2 AND (?3 IS NULL OR changed_by = ?3) AND changed_until > ?4 AND changes IS NOT 'null' ORDER BY id";
+
+impl Own<'_> {
+    /// Deletes a tile's earlier contents, their bytes included, and answers how many there were.
+    pub fn drop_earlier(&self, tile: &str) -> Result<usize> {
+        let gone = self.db().prepare_cached("DELETE FROM earlier WHERE tile = ?")?.execute([tile])?;
+        if gone > 0 {
+            self.file.empty_log()?;
+        }
+        Ok(gone)
+    }
+}
 
 impl Account<'_> {
     fn oldest_kept(&self) -> Time {
@@ -299,15 +306,6 @@ impl Account<'_> {
         let sql = format!("SELECT {}, json FROM earlier WHERE id = ? AND tile = ? AND changed_until > ? AND changes IS NOT 'null'", Earlier::COLUMNS);
         let mut row = self.db().prepare_cached(&sql)?;
         Ok(row.query_one(params![id, tile, self.oldest_kept()], |row| Ok((Earlier::of(row)?, row.get("json")?))).optional()?)
-    }
-
-    /// Deletes a tile's earlier contents, their bytes included, and answers how many there were.
-    pub fn drop_earlier(&self, tile: &str) -> Result<usize> {
-        let gone = self.db().prepare_cached("DELETE FROM earlier WHERE tile = ?")?.execute([tile])?;
-        if gone > 0 {
-            self.file.empty_log()?;
-        }
-        Ok(gone)
     }
 
     /// What was changed in a tile since a moment by others than `reader`, the first first. Of a change that

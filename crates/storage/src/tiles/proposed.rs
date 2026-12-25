@@ -6,19 +6,17 @@
 //! routine, or from the same source, takes the place of the one before it for that tile.
 
 use rusqlite::{OptionalExtension, Row, params};
-use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
 use tilee_rules::data_changes::{Changes, Detail, changes};
 
+use crate::account::{Account, Own};
 use crate::error::Result;
 use crate::json::Json;
-use crate::question::Account;
 
 /// What a row takes besides its contents and what is told of them.
 const ROW_BYTES: usize = 200;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug)]
 pub struct NewProposal {
     pub tile: String,
     /// The version they were made from, and what it holds.
@@ -35,8 +33,7 @@ pub struct NewProposal {
 }
 
 /// A proposal without its contents.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Proposal {
     pub id: i64,
     pub tile: String,
@@ -56,14 +53,13 @@ pub struct Proposal {
 }
 
 /// The version that taking a proposal over stored, and the earlier contents with what was there before.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug)]
 pub struct Taken {
     pub at: Time,
     pub earlier: Option<i64>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub enum ProposalAnswer {
     Taken(Taken),
     No,
@@ -76,7 +72,7 @@ pub enum ProposalAnswer {
 }
 
 /// What was kept of a new proposal.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Proposed {
     pub id: i64,
     /// How many that waited it took the place of.
@@ -110,11 +106,7 @@ impl Proposal {
 /// Closes proposals: what they hold goes, and what they would change is told no longer.
 const CLOSE: &str = "UPDATE proposed SET state = ?1, json = NULL, changes = NULL, reader = NULL, size = 0 WHERE state = 'open' AND";
 
-impl Account<'_> {
-    fn oldest_proposed(&self) -> Time {
-        self.now.days_before(self.options.proposed_days)
-    }
-
+impl Own<'_> {
     /// Keeps contents proposed for a tile; `None` when they are what it holds already.
     pub fn propose(&self, new: &NewProposal, json: &str) -> Result<Option<Proposed>> {
         let changes = match changes(new.before.as_deref().unwrap_or("null"), json, Detail::Full) {
@@ -124,25 +116,49 @@ impl Account<'_> {
         };
         let told = changes.as_ref().map(serde_json::to_string).transpose()?;
         let size = json.len() + told.as_ref().map_or(0, String::len) + new.read.as_ref().map_or(0, |read| read.text().len()) + ROW_BYTES;
-        self.file.change(|| {
-            let db = self.db();
-            self.drop_old_proposed()?;
-            let replaced = db.prepare_cached(&format!("{CLOSE} tile = ?2 AND (run = ?3 OR source = ?4 OR routine = ?5)"))?.execute(params![
-                "replaced",
-                new.tile,
-                new.run,
-                new.from,
-                new.routine
-            ])?;
-            let id = db
-                .prepare_cached(
-                    "INSERT INTO proposed (tile, made_at, base, source, run, routine, conversation, data_version, state, size, changes, reader, json)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
-                )?
-                .insert(params![new.tile, self.now, new.base, new.from, new.run, new.routine, new.conversation, new.data_version, size as i64, told, new.read, json])?;
-            self.keep_proposed_within(&new.tile, id)?;
-            Ok(Some(Proposed { id, replaced, changes }))
-        })
+        let db = self.db();
+        self.drop_old_proposed()?;
+        let replaced = db.prepare_cached(&format!("{CLOSE} tile = ?2 AND (run = ?3 OR source = ?4 OR routine = ?5)"))?.execute(params![
+            "replaced",
+            new.tile,
+            new.run,
+            new.from,
+            new.routine
+        ])?;
+        let id = db
+            .prepare_cached(
+                "INSERT INTO proposed (tile, made_at, base, source, run, routine, conversation, data_version, state, size, changes, reader, json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
+            )?
+            .insert(params![new.tile, self.now, new.base, new.from, new.run, new.routine, new.conversation, new.data_version, size as i64, told, new.read, json])?;
+        self.keep_proposed_within(&new.tile, id)?;
+        Ok(Some(Proposed { id, replaced, changes }))
+    }
+
+    /// Answers whether the proposal still waited for this answer.
+    pub fn answer_proposal(&self, id: i64, answer: &ProposalAnswer) -> Result<bool> {
+        let db = self.db();
+        let close = |state: &str| -> Result<usize> { Ok(db.prepare_cached(&format!("{CLOSE} id = ?2"))?.execute(params![state, id])?) };
+        let answered = match answer {
+            ProposalAnswer::Back => return Ok(db.prepare_cached("UPDATE proposed SET state = 'back' WHERE id = ? AND state = 'taken'")?.execute([id])? > 0),
+            // What it changed stays told.
+            ProposalAnswer::Taken(Taken { at, earlier }) => db
+                .prepare_cached("UPDATE proposed SET state = 'taken', json = NULL, size = 0, taken_at = ?, earlier_id = ? WHERE id = ? AND state = 'open'")?
+                .execute(params![at, earlier, id])?,
+            ProposalAnswer::No => close("no")?,
+            ProposalAnswer::Again => close("again")?,
+            ProposalAnswer::Gone => close("gone")?,
+        };
+        if answered > 0 {
+            self.file.empty_log()?;
+        }
+        Ok(answered > 0)
+    }
+}
+
+impl Account<'_> {
+    fn oldest_proposed(&self) -> Time {
+        self.now.days_before(self.options.proposed_days)
     }
 
     /// The limits: as many as may wait for a tile, as much as an account's may hold, and as many as are
@@ -182,25 +198,5 @@ impl Account<'_> {
     pub fn proposal(&self, id: i64) -> Result<Option<(Proposal, Option<String>)>> {
         let sql = format!("SELECT {}, json FROM proposed WHERE id = ? AND made_at > ?", Proposal::COLUMNS);
         Ok(self.db().prepare_cached(&sql)?.query_one(params![id, self.oldest_proposed()], |row| Ok((Proposal::of(row)?, row.get("json")?))).optional()?)
-    }
-
-    /// Answers whether the proposal still waited for this answer.
-    pub fn answer_proposal(&self, id: i64, answer: &ProposalAnswer) -> Result<bool> {
-        let db = self.db();
-        let close = |state: &str| -> Result<usize> { Ok(db.prepare_cached(&format!("{CLOSE} id = ?2"))?.execute(params![state, id])?) };
-        let answered = match answer {
-            ProposalAnswer::Back => return Ok(db.prepare_cached("UPDATE proposed SET state = 'back' WHERE id = ? AND state = 'taken'")?.execute([id])? > 0),
-            // What it changed stays told.
-            ProposalAnswer::Taken(Taken { at, earlier }) => db
-                .prepare_cached("UPDATE proposed SET state = 'taken', json = NULL, size = 0, taken_at = ?, earlier_id = ? WHERE id = ? AND state = 'open'")?
-                .execute(params![at, earlier, id])?,
-            ProposalAnswer::No => close("no")?,
-            ProposalAnswer::Again => close("again")?,
-            ProposalAnswer::Gone => close("gone")?,
-        };
-        if answered > 0 {
-            self.file.empty_log()?;
-        }
-        Ok(answered > 0)
     }
 }

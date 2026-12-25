@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, Row, ToSql, params};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tilee_clock::Time;
 
 use super::earlier::RunChanges;
+use crate::account::{Account, Own};
 use crate::error::Result;
 use crate::json::Json;
-use crate::question::{Account, Answer, Own, said};
 
 /// What a row counts toward an account's limit besides its contents: its name, its times, itself.
 const ROW_BYTES: i64 = 100;
@@ -26,7 +26,7 @@ pub(super) fn row_bytes(json: &str) -> i64 {
 }
 
 /// What kind of writer changed a tile's contents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Person,
@@ -73,7 +73,7 @@ impl FromSql for Kind {
 
 /// Who wrote: `by` is a person's id, `None` for nobody or for somebody the tile may not name. `other`: a
 /// person other than the owner, or what acts for them.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Writer {
     pub kind: Kind,
     pub by: Option<String>,
@@ -81,8 +81,7 @@ pub struct Writer {
 }
 
 /// Contents to be written.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct NewContents {
     pub tile: String,
     pub kind: Kind,
@@ -96,23 +95,15 @@ pub struct NewContents {
     /// Earlier contents are put back: when those had been stored.
     pub put_back: Option<Time>,
     /// It is a change of its own, never joined with the one before or after it. So is what is put back.
-    #[serde(default)]
     pub alone: bool,
-    /// The version it was made from, null for a tile without contents; left out, it replaces any.
-    #[serde(default, deserialize_with = "given")]
+    /// The version it was made from, `Some(None)` for a tile without contents; without a base it replaces any.
     pub base: Option<Option<String>>,
 }
 
-fn given<'de, D: Deserializer<'de>>(value: D) -> std::result::Result<Option<Option<String>>, D::Error> {
-    Option::deserialize(value).map(Some)
-}
-
 /// What a tile holds.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Contents {
     /// JSON text, as `JSON.stringify` writes it.
-    #[serde(skip)]
     pub json: String,
     /// Its version: no two contents of a tile have the same.
     pub updated_at: Time,
@@ -175,7 +166,53 @@ impl Own<'_> {
     /// names one version and a page can put what it hears in order. What was there before is kept, unless it comes
     /// again by itself or belongs to the same change.
     pub fn write_contents(&self, new: &NewContents, json: &str) -> Result<Written> {
-        self.write(new, json)
+        let before = self.present(&new.tile)?;
+        if let Some(base) = &new.base
+            && *base != before.as_ref().map(|before| before.updated_at.to_string())
+        {
+            return Ok(Written::Changed(self.contents(&new.tile)?));
+        }
+        let (size, was, used) = (row_bytes(json), before.as_ref().map_or(0, |before| before.size), self.file.used()?);
+        if size > was && used - was + size > self.options.data_limit {
+            return Ok(Written::Full { limit: self.options.data_limit });
+        }
+        let at = before.as_ref().map_or(self.now, |before| self.now.max(Time(before.updated_at.0 + 1)));
+        let replaced = self.replace(new, before, json, at)?;
+        self.file.use_more(size - was);
+        let changed = new.run.as_deref().map(|run| self.changes_of_run(&new.tile, run, new.by.as_deref())).transpose()?.flatten();
+        Ok(Written::Done { updated_at: at, replaced, changed })
+    }
+
+    /// The tiles that are there, after an upload: what every other one holds is marked as left behind, or
+    /// deleted once it has been for long enough, with all that belongs to it. Answers which were deleted.
+    pub fn keep_only(&self, tiles: &[String]) -> Result<Vec<String>> {
+        let (db, there) = (self.db(), list(tiles)?);
+        db.prepare_cached("UPDATE tiles SET gone_since = ? WHERE gone_since IS NULL AND tile NOT IN (SELECT value FROM json_each(?))")?.execute(params![self.now, there])?;
+        db.prepare_cached("UPDATE tiles SET gone_since = NULL WHERE gone_since IS NOT NULL AND tile IN (SELECT value FROM json_each(?))")?.execute([&there])?;
+        let mut left = db.prepare_cached("DELETE FROM tiles WHERE gone_since <= ? RETURNING tile")?;
+        let gone: Vec<String> = left.query_map([self.now.days_before(GONE_DAYS)], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+        for table in ["earlier", "proposed"] {
+            db.prepare_cached(&format!("DELETE FROM {table} WHERE tile IN (SELECT value FROM json_each(?))"))?.execute([list(&gone)?])?;
+        }
+        self.drop_old()?;
+        // An own tile's lines in Today go at once: its code says them again. Those of other people's
+        // tiles go when the hub sees that they are no longer on the board.
+        db.prepare_cached("DELETE FROM today WHERE kind IN ('page', 'script') AND tile NOT LIKE '@%' AND tile NOT IN (SELECT value FROM json_each(?))")?.execute([&there])?;
+        if !gone.is_empty() {
+            self.file.recount();
+        }
+        Ok(gone)
+    }
+
+    /// The last writer of a tile's contents becomes nobody where it is one of `persons`, and so do they
+    /// among its earlier contents; the contents and their version stay. Answers whether it was one of them.
+    pub fn forget_writers(&self, tile: &str, persons: &[String]) -> Result<bool> {
+        self.file.unnamed.borrow_mut().remove(tile);
+        let (present, earlier) = self.forget_names(persons, Some(tile))?;
+        if present + earlier > 0 {
+            self.file.empty_log()?;
+        }
+        Ok(present > 0)
     }
 }
 
@@ -197,69 +234,6 @@ impl Account<'_> {
         Ok(rows.query_map([NAMED], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub(super) fn write(&self, new: &NewContents, json: &str) -> Result<Written> {
-        self.file.change(|| {
-            let before = self.present(&new.tile)?;
-            if let Some(base) = &new.base
-                && *base != before.as_ref().map(|before| before.updated_at.to_string())
-            {
-                return Ok(Written::Changed(self.contents(&new.tile)?));
-            }
-            let (size, was, used) = (row_bytes(json), before.as_ref().map_or(0, |before| before.size), self.file.used()?);
-            if size > was && used - was + size > self.options.data_limit {
-                return Ok(Written::Full { limit: self.options.data_limit });
-            }
-            let at = before.as_ref().map_or(self.now, |before| self.now.max(Time(before.updated_at.0 + 1)));
-            let replaced = self.replace(new, before, json, at)?;
-            self.file.use_more(size - was);
-            let changed = new.run.as_deref().map(|run| self.changes_of_run(&new.tile, run, new.by.as_deref())).transpose()?.flatten();
-            Ok(Written::Done { updated_at: at, replaced, changed })
-        })
-    }
-
-    /// The same for a question in JSON.
-    pub(super) fn answer_write(&self, new: &NewContents, json: &str) -> Result<Answer> {
-        #[derive(Serialize)]
-        #[serde(untagged, rename_all_fields = "camelCase")]
-        enum Said {
-            Done { ok: bool, updated_at: Time, replaced: Option<i64>, changed: Option<RunChanges> },
-            Changed { ok: bool, reason: &'static str, current: Option<Contents> },
-            Full { ok: bool, reason: &'static str, used: i64, limit: i64 },
-        }
-        match self.write(new, json)? {
-            Written::Done { updated_at, replaced, changed } => said(Said::Done { ok: true, updated_at, replaced, changed }),
-            Written::Changed(current) => {
-                let contents = current.as_ref().map(|current| current.json.clone());
-                Ok(Answer { contents, ..said(Said::Changed { ok: false, reason: "changed", current })? })
-            }
-            Written::Full { limit } => said(Said::Full { ok: false, reason: "full", used: self.file.used()?, limit }),
-        }
-    }
-
-    /// The tiles that are there, after an upload: what every other one holds is marked as left behind, or
-    /// deleted once it has been for long enough, with all that belongs to it. Answers which were deleted.
-    pub fn keep_only(&self, tiles: &[String]) -> Result<Vec<String>> {
-        let (db, there) = (self.db(), list(tiles)?);
-        let gone = self.file.change(|| {
-            db.prepare_cached("UPDATE tiles SET gone_since = ? WHERE gone_since IS NULL AND tile NOT IN (SELECT value FROM json_each(?))")?.execute(params![self.now, there])?;
-            db.prepare_cached("UPDATE tiles SET gone_since = NULL WHERE gone_since IS NOT NULL AND tile IN (SELECT value FROM json_each(?))")?.execute([&there])?;
-            let mut left = db.prepare_cached("DELETE FROM tiles WHERE gone_since <= ? RETURNING tile")?;
-            let gone: Vec<String> = left.query_map([self.now.days_before(GONE_DAYS)], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
-            for table in ["earlier", "proposed"] {
-                db.prepare_cached(&format!("DELETE FROM {table} WHERE tile IN (SELECT value FROM json_each(?))"))?.execute([list(&gone)?])?;
-            }
-            self.drop_old()?;
-            // An own tile's lines in Today go at once: its code says them again. Those of other people's
-            // tiles go when the hub sees that they are no longer on the board.
-            db.prepare_cached("DELETE FROM today WHERE kind IN ('page', 'script') AND tile NOT LIKE '@%' AND tile NOT IN (SELECT value FROM json_each(?))")?.execute([&there])?;
-            Ok(gone)
-        })?;
-        if !gone.is_empty() {
-            self.file.recount();
-        }
-        Ok(gone)
-    }
-
     /// Of each of these tiles whose contents have an object `setup`, that object.
     pub fn setup_marks(&self, tiles: &[String]) -> Result<BTreeMap<String, Json>> {
         #[derive(Deserialize)]
@@ -279,17 +253,6 @@ impl Account<'_> {
             }
         }
         Ok(marks)
-    }
-
-    /// The last writer of a tile's contents becomes nobody where it is one of `persons`, and so do they
-    /// among its earlier contents; the contents and their version stay. Answers whether it was one of them.
-    pub fn forget_writers(&self, tile: &str, persons: &[String]) -> Result<bool> {
-        self.file.unnamed.borrow_mut().remove(tile);
-        let (present, earlier) = self.file.change(|| self.forget_names(persons, Some(tile)))?;
-        if present + earlier > 0 {
-            self.file.empty_log()?;
-        }
-        Ok(present > 0)
     }
 
     /// `persons` are named nowhere any longer, for one tile or for all, and neither are the runs that wrote

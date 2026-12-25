@@ -1,9 +1,8 @@
-//! The store: every account's file behind questions, and the passes over all of them.
+//! The store: every account's file, and the passes over all of them.
 //!
-//! Everything about one account is a question to its file ([`Question`](crate::question::Question)), answered
-//! on a thread that has the file to itself. What is asked of one account takes effect in the order it was
-//! asked, and a question is answered in one step that no other one sees half of. That is all the order there
-//! is: there is none between two accounts.
+//! Whatever is looked at or changed of one account is done on a thread that has its file to itself, in the order it was
+//! asked for, and in one step that no other one sees half of. That is all the order there is: there is none between two
+//! accounts.
 //!
 //! What may take long on one account's file never holds the hub, only the accounts that share its thread.
 
@@ -13,21 +12,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use serde::{Deserialize, Serialize};
 use tilee_clock::{Clock, Time};
 
+use crate::account::{Account, Own};
 use crate::chat::Underway;
 use crate::error::{Error, Result};
 use crate::file::Scrubbed;
 use crate::pending::Pending;
-use crate::question::{Account, Answer, Own};
 use crate::records::Record;
 use crate::shards::{self, Shards};
 use crate::worker::{Reply, Watch};
 
 /// How much is kept, and for how long.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct Options {
     /// An account's contents take at most this many bytes.
     pub data_limit: i64,
@@ -38,7 +35,6 @@ pub struct Options {
     pub proposed_days: i64,
     /// Messages of one conversation, and as many runs.
     pub messages_per_conversation: i64,
-    #[serde(default)]
     pub budgets: Budgets,
 }
 
@@ -53,8 +49,7 @@ impl Options {
 
 /// The limits nobody is told of, in bytes where nothing else is said. What is over one goes, the oldest
 /// first, and never makes a write fail.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct Budgets {
     /// An account's earlier contents.
     pub earlier: i64,
@@ -81,22 +76,8 @@ impl Default for Budgets {
 /// At most this many threads have files.
 const THREADS: usize = 4;
 
-/// A question to one account.
-#[derive(Debug)]
-pub struct Asked {
-    pub account: String,
-    /// Whether the account is there. One that is deleted gets no file: what is read is empty, and what is
-    /// written goes nowhere.
-    pub stands: bool,
-    pub now: Time,
-    /// The question as JSON.
-    pub question: String,
-    /// The contents it is about, where it has any.
-    pub contents: Option<String>,
-}
-
 /// What a pass over every account's file did.
-#[derive(Debug, Default, PartialEq, Serialize)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Swept {
     /// How many earlier and proposed contents were deleted, as they were kept long enough.
     pub gone: usize,
@@ -105,14 +86,14 @@ pub struct Swept {
 }
 
 /// The runs of an account that wait or go.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct AccountRuns {
     pub account: String,
     pub runs: Vec<Underway>,
 }
 
 /// A record that is to be looked at: whose it is, its id, and since when or from when on.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct DueRecord {
     pub account: String,
     pub id: String,
@@ -128,7 +109,7 @@ pub struct Person {
 }
 
 /// What became of a deleted person's name in other accounts' files.
-#[derive(Debug, Default, PartialEq, Serialize)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Forgotten {
     /// How many rows named them, or were for a tile of theirs.
     pub changed: usize,
@@ -138,7 +119,7 @@ pub struct Forgotten {
     pub large: Vec<LargeFile>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct LargeFile {
     pub account: String,
     pub bytes: u64,
@@ -209,39 +190,17 @@ impl Store {
 
     /// Those that are to be looked at by `until`, which may be later than now.
     pub fn due_by<R: Record>(&self, until: Time) -> Pending<Vec<DueRecord>> {
-        Pending::of(|done| self.due(R::KIND.to_owned(), until, self.clock.now(), done))
+        self.of_all(move |shards| {
+            let mut due: Vec<_> = shards.due(R::KIND, until)?.into_iter().map(|(account, due)| DueRecord { account, id: due.id, at: due.at }).collect();
+            due.sort_by(|a, b| (a.at, &a.account, &a.id).cmp(&(b.at, &b.account, &b.id)));
+            Ok(due)
+        })
     }
 
     /// The runs that wait or go now, of every account that has any.
-    pub fn underway_now(&self) -> Pending<Vec<AccountRuns>> {
-        Pending::of(|done| self.underway(self.clock.now(), done))
-    }
-
-    /// Asks one account; `done` gets the answer, on a thread of the store.
-    pub fn ask(&self, asked: Asked, done: impl FnOnce(Result<Answer>) + Send + 'static) {
-        let reply = Reply::new(done);
-        self.shards.of(&asked.account.clone(), move |shard| reply.with(shard.ask(asked)));
-    }
-
-    /// Goes over the files of all accounts, also of those nobody writes to any more, and deletes what was
-    /// kept for long enough. A file that cannot be read holds up no other.
-    pub fn sweep(&self, now: Time, done: impl FnOnce(Result<Swept>) + Send + 'static) {
-        self.walk(BTreeSet::new(), true, done, move |shards, account, swept: &mut Swept| {
-            match shards.passing(account, now, |account| Ok((account.drop_old()?, account.shows_any()?))) {
-                Err(Error::Closed) => return Err(Error::Closed),
-                Err(_) | Ok(None) => {}
-                Ok(Some((gone, shows))) => {
-                    swept.gone += gone;
-                    swept.showing.extend(shows.then(|| account.to_owned()));
-                }
-            }
-            Ok(())
-        });
-    }
-
-    /// The runs that wait or go, of every account that has any.
-    pub fn underway(&self, now: Time, done: impl FnOnce(Result<Vec<AccountRuns>>) + Send + 'static) {
-        self.of_all(now, done, move |shards| {
+    pub fn underway(&self) -> Pending<Vec<AccountRuns>> {
+        let now = self.clock.now();
+        self.of_all(move |shards| {
             let mut found = Vec::new();
             for account in shards.running()? {
                 match shards.passing(&account, now, |account| account.underway()) {
@@ -252,39 +211,48 @@ impl Store {
             }
             found.sort_by(|a, b| a.account.cmp(&b.account));
             Ok(found)
-        });
+        })
     }
 
-    /// The records of one kind, of all accounts, that are to be looked at by `until`; the one that waits longest is
-    /// the first.
-    pub fn due(&self, kind: String, until: Time, now: Time, done: impl FnOnce(Result<Vec<DueRecord>>) + Send + 'static) {
-        self.of_all(now, done, move |shards| {
-            let mut due: Vec<_> = shards.due(&kind, until)?.into_iter().map(|(account, due)| DueRecord { account, id: due.id, at: due.at }).collect();
-            due.sort_by(|a, b| (a.at, &a.account, &a.id).cmp(&(b.at, &b.account, &b.id)));
-            Ok(due)
-        });
+    /// Goes over the files of all accounts, also of those nobody writes to any more, and deletes what was
+    /// kept for long enough. A file that cannot be read holds up no other.
+    pub fn sweep(&self) -> Pending<Swept> {
+        let now = self.clock.now();
+        self.walk(BTreeSet::new(), true, Ok, move |shards, account, swept: &mut Swept| {
+            match shards.passing(account, now, |account| Ok((account.drop_old()?, account.shows_any()?))) {
+                Err(Error::Closed) => return Err(Error::Closed),
+                Err(_) | Ok(None) => {}
+                Ok(Some((gone, shows))) => {
+                    swept.gone += gone;
+                    swept.showing.extend(shows.then(|| account.to_owned()));
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Has `find` say what the threads know of all accounts. They know it from the files they read, so the first time
     /// this goes over all of them, unless another pass did. A file that cannot be read holds up no other.
-    fn of_all<T: 'static>(&self, now: Time, done: impl FnOnce(Result<T>) + Send + 'static, find: impl FnOnce(&Shards) -> Result<T> + Send + 'static) {
-        let shards = Arc::clone(&self.shards);
+    fn of_all<T: Send + 'static>(&self, find: impl FnOnce(&Shards) -> Result<T> + Send + 'static) -> Pending<T> {
+        let (shards, now) = (Arc::clone(&self.shards), self.clock.now());
+        let every_file = !self.all_read.load(Ordering::Relaxed);
         self.walk(
             BTreeSet::new(),
-            !self.all_read.load(Ordering::Relaxed),
-            move |read: Result<()>| done(read.and_then(|()| find(&shards))),
+            every_file,
+            move |()| find(&shards),
             move |shards, account, ()| match shards.passing(account, now, |_| Ok(())) {
                 Err(Error::Closed) => Err(Error::Closed),
                 _ => Ok(()),
             },
-        );
+        )
     }
 
     /// Takes the name of `person` out of the files of `accounts`, and with
     /// `everywhere` of all others, and scrubs those it stood in. Ends with the first error, so that the
     /// deletion is tried again.
-    pub fn forget_person(&self, person: Person, accounts: Vec<String>, everywhere: bool, now: Time, done: impl FnOnce(Result<Forgotten>) + Send + 'static) {
-        self.walk(accounts.into_iter().collect(), everywhere, done, move |shards, account, forgotten: &mut Forgotten| {
+    pub fn forget_person(&self, person: Person, accounts: impl IntoIterator<Item = String>, everywhere: bool) -> Pending<Forgotten> {
+        let now = self.clock.now();
+        self.walk(accounts.into_iter().collect(), everywhere, Ok, move |shards, account, forgotten: &mut Forgotten| {
             if account == person.id {
                 return Ok(());
             }
@@ -301,41 +269,53 @@ impl Store {
                 Scrubbed::Large(bytes) => forgotten.large.push(LargeFile { account: account.to_owned(), bytes }),
             }
             Ok(())
-        });
+        })
     }
 
-    /// Does `step` with one account after the other, on a thread of its own, so that what others ask is
-    /// answered in between.
-    fn walk<T: Default + Send + 'static>(
+    /// Writes an account's file anew without what was deleted from it, which another process held before
+    /// ([`Forgotten::held`]).
+    pub fn scrub(&self, account: &str) -> Pending<Scrubbed> {
+        self.look(account, |account| account.file.scrub())
+    }
+
+    /// Does `step` with one account after the other, on a thread of its own, so that what others ask is done in between.
+    /// The answer is what `end` makes of what they found.
+    fn walk<T: Default + 'static, U: Send + 'static>(
         &self,
         first: BTreeSet<String>,
         everywhere: bool,
-        done: impl FnOnce(Result<T>) + Send + 'static,
+        end: impl FnOnce(T) -> Result<U> + Send + 'static,
         mut step: impl FnMut(&Shards, &str, &mut T) -> Result<()> + Send + 'static,
-    ) {
-        let (users, shards, all_read, reply) = (self.users.clone(), Arc::clone(&self.shards), Arc::clone(&self.all_read), Reply::new(done));
-        thread::spawn(move || {
-            let walk = || {
-                let mut found = T::default();
-                let accounts = if everywhere { shards::accounts(&users, first)? } else { first };
-                for account in accounts {
-                    step(&shards, &account, &mut found)?;
-                }
-                all_read.fetch_or(everywhere, Ordering::Relaxed);
-                Ok(found)
-            };
-            reply.with(walk());
-        });
+    ) -> Pending<U> {
+        let (users, shards, all_read) = (self.users.clone(), Arc::clone(&self.shards), Arc::clone(&self.all_read));
+        Pending::of(|done| {
+            let reply = Reply::new(done);
+            thread::spawn(move || {
+                let walk = || {
+                    let mut found = T::default();
+                    let accounts = if everywhere { shards::accounts(&users, first)? } else { first };
+                    for account in accounts {
+                        step(&shards, &account, &mut found)?;
+                    }
+                    all_read.fetch_or(everywhere, Ordering::Relaxed);
+                    end(found)
+                };
+                reply.with(walk());
+            });
+        })
     }
 
-    /// Answers what was asked before, then closes every file. What is asked after that has an error for an
-    /// answer, and so has a pass that is on its way.
-    pub fn close(&self, done: impl FnOnce(Result<()>) + Send + 'static) {
-        let (shards, reply) = (Arc::clone(&self.shards), Reply::new(done));
+    /// Does what was asked for before, then closes every file. What is asked for after that has an error for an answer, and
+    /// so has a pass that is on its way.
+    pub fn close(&self) -> Pending<()> {
+        let shards = Arc::clone(&self.shards);
         shards.end();
-        thread::spawn(move || {
-            shards.ended();
-            reply.with(Ok(()));
-        });
+        Pending::of(|done| {
+            let reply = Reply::new(done);
+            thread::spawn(move || {
+                shards.ended();
+                reply.with(Ok(()));
+            });
+        })
     }
 }
