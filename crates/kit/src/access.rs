@@ -146,22 +146,24 @@ impl Routes {
     }
 
     /// As the hub serves them at the page's address. Under `/api/` only somebody who is signed in hears that a path is none,
-    /// and that a path does not take a method only whoever may use it with another one.
+    /// and that a path does not take a method only whoever may use it with another one; but not a source, whose token does
+    /// one thing.
     pub fn serve(self, kit: &Arc<Kit>) -> Router {
         let nothing_at = |path: &str, who| Self::new().at(path, who, any(nothing));
         let nowhere = ["/api", "/api/", "/api/{*rest}"].map(|path| nothing_at(path, Who::PERSON)).into_iter().fold(nothing_at("/api/workspace/{*rest}", Who::WORKSPACE), Self::and);
         let mut whose: HashMap<&str, Who> = HashMap::new();
-        for Route { path, who, .. } in self.routes.iter().filter(|route| route.path.starts_with("/api/")) {
+        for Route { path, who, .. } in self.routes.iter().filter(|route| route.path.starts_with("/api/") && !route.who.has(Who::SOURCE)) {
             whose.entry(path).and_modify(|all| *all = *all | *who).or_insert(*who);
         }
         let no_method = whose.into_iter().fold(nowhere.clone(), |routes, (path, who)| routes.and(nothing_at(path, who)));
-        let mut no_method = Self { tokens: self.tokens.clone(), ..no_method }.guarded(kit).fallback(nothing);
+        let mut no_method = Self { tokens: self.tokens.clone(), ..no_method }.otherwise(Who::ANYBODY, nothing).guarded(kit);
         self.and(nowhere).guarded(kit).method_not_allowed_fallback(move |request: Request| no_method.call(request))
     }
 
     /// The same at another address of the hub, which has no API.
     pub fn serve_elsewhere(self, kit: &Arc<Kit>) -> Router {
-        self.guarded(kit).method_not_allowed_fallback(nothing)
+        let mut no_method = Self::new().otherwise(Who::ANYBODY, nothing).guarded(kit);
+        self.guarded(kit).method_not_allowed_fallback(move |request: Request| no_method.call(request))
     }
 
     fn guarded(self, kit: &Arc<Kit>) -> Router {
