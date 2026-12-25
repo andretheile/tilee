@@ -156,7 +156,8 @@ export const de = {
   'Set password and sign in': 'Passwort festlegen und anmelden',
   // The panel beside the card (AuthLayout), the front page (FrontPage.tsx) and the picture of both (FamilyWeek.tsx).
   'Personal apps you can change until they fit.': 'Persönliche Apps, die du änderst, bis sie passen.',
-  'Share them with your family, team or club, and they just use them.': 'Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
+  'They run on {app}, so there is nothing to host. Share them with your family, team or club, and they just use them.':
+    'Sie laufen auf {app}, du musst also nichts selbst hosten. Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
   'More about {app}': 'Mehr über {app}',
   'Try the tiles': 'Kacheln ausprobieren',
   'An example: from Kim’s shifts and Alex’s calendar, a tile works out who takes Emil to daycare. On Thursday nobody can collect him, so it asks Grandma.':
