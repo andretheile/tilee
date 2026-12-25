@@ -36,6 +36,7 @@ checked_text! {
     ///   says only whether the thing is the same as then: what it held is not kept anywhere.
     ///
     /// The page reads these too (`shell/src/rules/note-tiles.ts`), and makes the stamps.
+    #[schemars(rename = "NoteSource")]
     Source, check_source, Not
 }
 
@@ -45,8 +46,9 @@ checked_text! {
 }
 
 /// Somebody else's page or fact, as a link names it: `@nora/p-7k2m9xq4`. Whether the person sees it is another question.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(rename = "OthersNote")]
 pub struct Far {
     pub owner: Handle,
     pub entry: EntryId,
