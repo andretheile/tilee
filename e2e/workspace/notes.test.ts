@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { BoardResponse } from '../api/support/types.ts';
-import { waitFor } from '../api/support/wait.ts';
+import { waitFor } from './support/wait.ts';
 import { closeWorlds } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
 import { asAlice, atHome, type Home } from './support/home.ts';

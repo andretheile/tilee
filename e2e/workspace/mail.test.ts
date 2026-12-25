@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { encryptMailbox } from '../../shell/src/login-crypto.ts';
 import type { MailboxAnswer, MailboxResponse, SecretsResponse } from '../api/support/types.ts';
-import { waitFor } from '../api/support/wait.ts';
+import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import type { Chat } from './support/chat.ts';
 import { asAlice, atHomeOn } from './support/home.ts';

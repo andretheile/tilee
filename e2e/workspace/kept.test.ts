@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { waitFor } from '../api/support/wait.ts';
+import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';
 import type { Chat } from './support/chat.ts';
 import { asAlice, atHome } from './support/home.ts';

@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { runnerKey } from '../api/support/runner-key.ts';
 import type { AgentName } from '../api/support/types.ts';
-import { waitFor } from '../api/support/wait.ts';
+import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
 import { asAlice, atHome, atHomeOn, type Home } from './support/home.ts';

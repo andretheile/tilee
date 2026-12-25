@@ -9,7 +9,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
-import { waitFor } from '../../api/support/wait.ts';
+import { waitFor } from './wait.ts';
 import { STAND_INS } from './alone.ts';
 import { SERVER } from './mail-server.ts';
 import { HOST } from './out-there.ts';
