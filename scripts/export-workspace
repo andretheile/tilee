@@ -184,12 +184,12 @@ db_bytes=0
 db_mode="$([[ "$live" == 1 ]] && echo running || echo stopped)"
 if volume_exists "$DB_VOLUME"; then
   if [[ "$db_mode" == running ]]; then
-    docker exec --user db "$CONTAINER" /usr/bin/python3 -I /opt/board/runner/exec/board-db cluster >"$stage/db.json" 2>"$stage/err" \
+    docker exec --user db "$CONTAINER" /opt/board/runner/exec/board-db cluster >"$stage/db.json" 2>"$stage/err" \
       || die "the workspace could not say whether it has a database: $(head -c 300 "$stage/err" | terminal_safe)"
   else
     docker run --rm --network none --user db --cap-drop ALL --security-opt no-new-privileges:true \
       --mount "type=volume,source=$DB_VOLUME,target=/var/lib/board/db,readonly" \
-      --entrypoint /usr/bin/python3 "$WORKSPACE_IMAGE" -I /opt/board/runner/exec/board-db cluster >"$stage/db.json" 2>"$stage/err" \
+      --entrypoint /opt/board/runner/exec/board-db "$WORKSPACE_IMAGE" cluster >"$stage/db.json" 2>"$stage/err" \
       || die "the database's volume could not be looked at: $(head -c 300 "$stage/err" | terminal_safe)"
   fi
   db_state="$(json_value "$stage/db.json" state)"
@@ -201,7 +201,7 @@ if [[ "$db_state" == cluster ]]; then
   else
     docker run --rm --network none --user db --memory 2g --memory-swap 2g --pids-limit 256 --cap-drop ALL --security-opt no-new-privileges:true \
       --mount "type=volume,source=$DB_VOLUME,target=/var/lib/board/db" \
-      --entrypoint /usr/bin/timeout "$WORKSPACE_IMAGE" -s KILL "$STEP_SECONDS" /usr/bin/python3 -I /opt/board/runner/exec/board-db dump \
+      --entrypoint /usr/bin/timeout "$WORKSPACE_IMAGE" -s KILL "$STEP_SECONDS" /opt/board/runner/exec/board-db dump \
       >"$stage/database.dump" 2>"$stage/err" || die "the database could not be dumped: $(grep 'board-db:' "$stage/err" | tail -n 3 | terminal_safe)"
     db_bytes="$(sed -n 's/^board-db: database-bytes \([0-9][0-9]*\)$/\1/p' "$stage/err" | tail -n 1)"
   fi

@@ -5,7 +5,7 @@
 #   docker build -f docker/hub.Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t board-hub .
 #
 # It builds with Docker's classic builder too, which the server has (no BuildKit there): nothing in
-# it is BuildKit's alone, which runner/test/dockerfiles.test.ts checks.
+# it is BuildKit's alone, which e2e/scripts/dockerfiles.test.ts checks.
 #
 # compose.yaml runs it in server mode. The admin CLI runs inside the container:
 #   docker exec board-hub tilee-hub admin <command>

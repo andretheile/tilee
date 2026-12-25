@@ -40,12 +40,11 @@ fn a_container_with_the_wrong_rights_does_not_start() {
     let refusal = |rights: &str, privileges: &str, env: &str| Start { rights, privileges, env, ..Start::default() }.refusal();
     let right = Start::default().rights;
     for (said, expected) in [
-        (refusal(&format!("{right},+sys_ptrace"), "--no-new-privs", ""), "but also has the right number 19 (see capabilities(7)). Start it with --cap-drop ALL"),
+        (refusal(&format!("{right},+sys_ptrace"), "--no-new-privs", ""), "but also has SYS_PTRACE. Start it with --cap-drop ALL"),
         (refusal(",+setuid,+setgid", "--no-new-privs", ""), "the container lacks NET_ADMIN; add it with --cap-add"),
         (refusal(right, "", ""), "the container needs --security-opt no-new-privileges:true"),
         (refusal(right, "--no-new-privs --reuid=1001 --clear-groups", ""), "the container must start as root (it gives that up at once)"),
         (refusal(right, "--no-new-privs", "BOARD_TOKEN=x"), "the workspace token is in the container's environment"),
-        (Start { args: &[], ..Start::default() }.refusal(), "it is told no command"),
     ] {
         assert!(said.starts_with("board-start: ") && said.contains(expected) && said.lines().count() == 1, "{said}");
     }

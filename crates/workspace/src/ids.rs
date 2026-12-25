@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use nix::unistd::{Gid, Group, Uid, User, geteuid, getresgid, getresuid, setgroups, setresgid, setresuid};
 use rustix::process::{DumpableBehavior, dumpable_behavior, set_dumpable_behavior};
+use rustix::thread::set_thread_res_uid;
 use serde::{Deserialize, Serialize};
 
 use crate::refusal::{About as _, Refusal, Result};
@@ -79,6 +80,16 @@ impl Ids {
             }
         }
         Ok(())
+    }
+
+    /// Does something with this thread as the user alone, so that a signal to everybody reaches the user's processes and
+    /// not its keeper's.
+    pub fn as_the_user_alone<T>(self, what: impl FnOnce() -> T) -> Result<T> {
+        let (user, keeper) = (rustix::process::Uid::from_raw(self.user), rustix::process::Uid::from_raw(self.keeper.unwrap_or(self.user)));
+        set_thread_res_uid(user, user, keeper)?;
+        let done = what();
+        set_thread_res_uid(keeper, user, keeper)?;
+        Ok(done)
     }
 
     /// Becomes the user alone, as every program is that is started for them: nothing leads back.

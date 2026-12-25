@@ -3,7 +3,7 @@
 # (GitHub's free ubuntu-24.04-arm for arm64, no emulation), and never published: that is
 # release.yml's. It runs only when something that goes into the image changes, on a
 # push to dev, on a pull request and by hand; Docker's layers are kept in GitHub's cache, one scope
-# per architecture, so that a change of the runner rebuilds only the layers from it on. Each build
+# per architecture, so that a change of the programs rebuilds only the layers from them on. Each build
 # prints the image's size and its largest layers.
 #
 # It runs on `pull_request`, never `pull_request_target`, with a token that can only read and no
@@ -15,14 +15,10 @@ on:
     branches: [dev]
     paths:
       - docker/**
-      - runner/**
-      - rules/**
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
       - workspace-template/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - tsconfig.base.json
-      - shell/package.json
       - .dockerignore
       - .github/workflows/workspace-image.yml
   pull_request:
@@ -30,14 +26,10 @@ on:
     # The same as for a push.
     paths:
       - docker/**
-      - runner/**
-      - rules/**
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
       - workspace-template/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - tsconfig.base.json
-      - shell/package.json
       - .dockerignore
       - .github/workflows/workspace-image.yml
   workflow_dispatch:

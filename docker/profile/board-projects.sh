@@ -1,6 +1,6 @@
 # The commands of the workspace's projects on an assistant's search
 # path, also in a login shell, whose /etc/profile sets PATH anew. The runner names their folders in
-# BOARD_PROJECT_PATH (runner/src/chat.ts); only the runner's folders of the projects' own commands
+# BOARD_PROJECT_PATH (crates/runner/src/agents/run.rs); only the runner's folders of the projects' own commands
 # are taken (one small script per command a project declares), never a project's environment.
 if [ -n "${BOARD_PROJECT_PATH:-}" ]; then
   _board_ifs=$IFS

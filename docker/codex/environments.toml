@@ -11,5 +11,5 @@ include_local = false
 id = "board"
 program = "/opt/board/runner/exec/board-codex-env"
 # Codex starts its environment at once, before the runner has named the run's CLI process to the
-# service; the bridge waits for that for up to 15 seconds (board_exec.py, BRIDGE_WAIT_SECONDS).
+# service; the bridge waits for that for up to 15 seconds (crates/workspace/src/exec/shell.rs, NAMED).
 initialize_timeout_sec = 30

@@ -307,7 +307,7 @@ chmod +x widgets/week/import.sh`);
     await asAlice(world, 'POST', `/api/jobs/${running!.run!.id}/stop`);
     await waitFor(async () => (await jobs())?.run?.state !== 'running', 20_000);
     // The runner itself looks after the project once more, as its user. What the job left would stay for a quarter of an hour.
-    await waitFor(async () => (await workspace.asRoot('pgrep -u project1 -a | grep -vE " (serve|keep) project1$" || true')) === '');
+    await waitFor(async () => (await workspace.runningAs('project1')) === '');
     expect(await runs('week')).toMatchObject({ ok: true });
   });
 });

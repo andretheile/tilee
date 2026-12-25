@@ -46,6 +46,16 @@ fn no_command_runs_as_the_user_of_a_cli() {
 
 #[test]
 #[ignore = "needs root"]
+fn what_stands_in_the_place_of_another_program_answers_by_its_name() {
+    let container = Container::workspace();
+    let ran = container.run("claude", &["env", "PATH=/opt/board/shim:/usr/bin:/bin", "git", "status"]);
+    assert!(ran.code == 128 && ran.err.starts_with("fatal: not a git repository"), "{ran:?}");
+    let ran = container.run("work", &["/bin/bash", "-c", "exec -a opencode /opt/board/bin/tilee-workspace auth login"]);
+    assert!(ran.code == 127 && ran.err.contains("this image has no OpenCode"), "{ran:?}");
+}
+
+#[test]
+#[ignore = "needs root"]
 fn a_command_takes_any_bytes_and_a_cli_s_signals() {
     let container = Container::workspace();
     let mut command = container.command("work", &["/opt/board/shim/bash", "-c", "printf %s \"$1\"", "bash"]);

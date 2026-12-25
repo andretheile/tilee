@@ -63,8 +63,10 @@ pub struct Trigger {
 impl Trigger {
     /// The names in it that are ids, for the log. Whatever else it carries may be somebody's words, or a secret.
     pub fn about(&self) -> String {
-        const IDS: [&str; 12] = ["widget", "name", "run", "sha", "agent", "origin", "mode", "model", "effort", "login", "connect", "check"];
-        let ids = IDS.iter().filter_map(|&name| Some((name, Id::try_from(self.carries.get(name)?.as_str()?.to_owned()).ok()?)));
+        const IDS: [&str; 13] = ["widget", "run", "sha", "agent", "origin", "mode", "model", "effort", "login", "connect", "check", "job", "entry"];
+        // A secret's name is one. A file's is the person's own.
+        let name = self.kind.starts_with("secret-").then_some("name");
+        let ids = IDS.into_iter().chain(name).filter_map(|name| Some((name, Id::try_from(self.carries.get(name)?.as_str()?.to_owned()).ok()?)));
         ids.map(|(name, id)| format!("{name}={id}")).collect::<Vec<_>>().join(" ")
     }
 
@@ -276,6 +278,14 @@ mod tests {
         for no in ["", "a/b", "..", ".", "a b", "ä", "a?b", &"a".repeat(129)] {
             assert!(read(no).is_err(), "{no}");
         }
+    }
+
+    #[test]
+    fn the_log_says_what_a_trigger_is_about_and_nothing_that_is_somebodys() {
+        let about = |trigger: Value| serde_json::from_value::<Trigger>(trigger).unwrap().about();
+        assert_eq!(about(json!({ "id": "t1", "type": "secret-set", "name": "MAIL_PASSWORD", "box": "sealed" })), "name=MAIL_PASSWORD");
+        assert_eq!(about(json!({ "id": "t2", "type": "intake", "widget": "roster", "name": "roster-of-robin.xlsx" })), "widget=roster");
+        assert_eq!(about(json!({ "id": "t3", "type": "agent-run", "run": "r1", "mode": "builder", "model": "my own words", "prompt": "words" })), "run=r1 mode=builder");
     }
 
     #[tokio::test(start_paused = true)]

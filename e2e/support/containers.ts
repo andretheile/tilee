@@ -94,7 +94,7 @@ export async function buildTestImage(made: Made, tag: string, base: string, o: {
       'RUN chown -R root:root /opt/fake-cli /opt/board-e2e && chmod -R u=rwX,go=rX /opt/fake-cli /opt/board-e2e \\',
       ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
       'ENV PATH=/opt/fake-cli:/usr/local/bin:/usr/bin:/bin',
-      ...(o.prepHoldS === undefined ? [] : [`RUN sed -i '1a import time; time.sleep(${o.prepHoldS})' /opt/board/runner/exec/board-prep && sed -n 2p /opt/board/runner/exec/board-prep | grep -q time.sleep`]),
+      ...(o.prepHoldS === undefined ? [] : [`RUN cd /opt/board/runner/exec && rm board-prep && printf '#!/bin/sh\\nsleep ${o.prepHoldS}\\nexec /opt/board/bin/tilee-workspace board-prep "$@"\\n' > board-prep && chmod 0755 board-prep`]),
       '',
     ].join('\n'),
   );

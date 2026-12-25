@@ -101,7 +101,7 @@ remove_container() {
   docker rm --force "$CONTAINER" >/dev/null
 }
 
-# Prepares the volumes for the workspace image (runner/exec/board-prep). With a token as $1 it also
+# Prepares the volumes for the workspace image (its board-prep). With a token as $1 it also
 # writes it into the runner's file; the token goes in on standard input. The database's volume and
 # the file space are prepared too, when they exist (scripts/add-workspace makes them). Needs
 # set_names first.
@@ -120,11 +120,11 @@ prepare_volumes() {
     --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add FSETID \
     --security-opt no-new-privileges:true \
     --user 0 \
-    --entrypoint /usr/bin/python3 \
+    --entrypoint /opt/board/runner/exec/board-prep \
     --volume "$REPO_VOLUME:/workspace" \
     --volume "$HOME_VOLUME:/home" \
     ${extra[@]+"${extra[@]}"} \
-    "$WORKSPACE_IMAGE" -I /opt/board/runner/exec/board-prep "${args[@]}"
+    "$WORKSPACE_IMAGE" "${args[@]}"
 }
 
 # A dump of a workspace's database, through its own server, to standard output, in
@@ -136,7 +136,7 @@ prepare_volumes() {
 # container running and set_names first.
 dump_database() {
   local names name schemas=(--schema=public)
-  names="$(docker exec --user db "$CONTAINER" /usr/bin/python3 -I /opt/board/runner/exec/board-db schemas)" || return 1
+  names="$(docker exec --user db "$CONTAINER" /opt/board/runner/exec/board-db schemas)" || return 1
   while IFS= read -r name; do
     if [[ -n "$name" ]]; then schemas+=("--schema=$name"); fi
   done <<<"$names"

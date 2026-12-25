@@ -1,4 +1,4 @@
--- The roles of a workspace's database, run by runner/exec/board-db as
+-- The roles of a workspace's database, run by board-db as
 -- the server's own role (db) in the database "postgres" at every start, and again for a user whose
 -- sessions it ends after a run. Running it again changes nothing that is right and puts right what
 -- is not.

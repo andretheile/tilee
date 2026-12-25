@@ -21,7 +21,6 @@ mod shell;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use nix::unistd::getuid;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
@@ -34,7 +33,6 @@ pub(crate) use hold::{Become, Hold};
 pub(crate) use service::{Rules, Serve};
 pub(crate) use shell::{bridge, shell};
 
-use crate::ids::Ids;
 use crate::refusal::Result;
 pub use crate::wire::Bytes;
 
@@ -143,7 +141,7 @@ pub(crate) fn clear_user(home: &Path, uid: u32) -> Result<()> {
 
 /// Ends every other process of this process's user. Answers how many are still there.
 pub(crate) fn end_user() -> usize {
-    end::every_process(Ids { user: getuid().as_raw(), keeper: None }).map_or(usize::MAX, |ended| ended.left)
+    end::every_other_of_mine().left
 }
 
 #[cfg(test)]

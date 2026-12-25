@@ -325,7 +325,7 @@ impl Store {
         for which in there(&all)?.into_iter().filter(|which| !ledger.contains_key(which)).collect::<Vec<_>>() {
             let of_tile = all.enter(&*which.tile)?;
             let opened = of_tile.open_file(&*which.name)?;
-            if !opened.entry.is_file() || opened.entry.names() != 1 || opened.entry.uid() != rustix::process::geteuid().as_raw() {
+            if !opened.entry.is_file() || opened.entry.has_other_names() || opened.entry.uid() != rustix::process::geteuid().as_raw() {
                 continue;
             }
             opened.file.set_permissions(Permissions::from_mode(0o444))?;
