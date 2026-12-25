@@ -36,7 +36,6 @@ use crate::database::Database;
 use crate::hub::{Hub, HubFailure, Passed};
 use crate::kept::{Kept, NotKept, Span};
 use crate::scripts::Scripts;
-use crate::users::User;
 
 /// How long the hub has for what is asked of it, and how long for a file.
 const WITHIN: Duration = Duration::from_secs(30);
@@ -313,7 +312,7 @@ impl Socket {
             #[serde(flatten)]
             asking: Asking,
         }
-        let Caller::Script(Script { tile, does: by @ Does::Refresh, asked }) = caller else {
+        let Caller::Script(Script { tile, does: by @ (Does::Refresh | Does::Job), asked }) = caller else {
             let said = format!(
                 "Only a widget's refresh script or job asks for a run of that widget's routine, and this request came from {caller}. To try it, run the script with bin/board refresh <widget>."
             );
@@ -381,7 +380,7 @@ impl Socket {
             path: String,
             name: Option<String>,
         }
-        let Caller::Script(Script { tile, .. }) = caller else {
+        let Caller::Script(Script { tile, does, .. }) = caller else {
             let said = format!("Only a widget's script or job keeps a file in /files/kept/, and this request came from {caller}.");
             return Err(forbidden("not_a_script_or_job", format!("file keep: {caller}"), said));
         };
@@ -389,7 +388,7 @@ impl Socket {
         let sent = body(request, ASKING_MAX, || no(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "a path and a name are far smaller than this")).await?;
         let invalid = |_| no(StatusCode::BAD_REQUEST, "invalid_body", "the body is { \"path\": \"<absolute path>\", \"name\"? }");
         let Keep { path, name } = serde_json::from_slice(&sent).map_err(invalid)?;
-        let kept = self.parts.kept.keep(tile, User::Script, &path, name).await;
+        let kept = self.parts.kept.keep(tile, does.user(), &path, name).await;
         Ok(kept.map_or_else(IntoResponse::into_response, |file| Json(json!({ "ok": true, "file": file })).into_response()))
     }
 

@@ -13,12 +13,12 @@ use tilee_net::Url;
 use tilee_rules::manifest::Script;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
-use tilee_rules::text::{first_units, last_units, trim};
-use tokio::io::AsyncReadExt as _;
-use tokio::net::unix::pipe::{Receiver, Sender};
+use tilee_rules::text::{first_units, trim};
+use tokio::net::unix::pipe::Sender;
 use tokio::time::timeout;
 
-use super::runs::{NotStarted, Started, errors_of, rest};
+use super::lines::Lines;
+use super::runs::{NotStarted, Started, errors_of, last_lines, rest};
 use super::{Scripts, declared};
 use crate::callers::Does;
 use crate::guided::{Guide, Moment, Over, Way};
@@ -46,8 +46,6 @@ pub static CONNECTING: Way = Way {
     },
 };
 
-/// A longer line is no step.
-const LINE_MAX: usize = 16 * 1024;
 const ADDRESS_MAX: usize = 4096;
 const NOTE_MAX: usize = 300;
 const LABEL_MAX: usize = 120;
@@ -98,7 +96,7 @@ impl Scripts {
             turn = self.0.turn.lock() => turn,
             Err(over) = guide.hears() => return over,
         };
-        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.0.starter.start(tile, Does::Connect, script).await {
+        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.0.starter.start(tile, Does::Connect, script, []).await {
             Ok(started) => started,
             Err(why) => return Over::no("could-not-start", not_started(why)),
         };
@@ -106,14 +104,14 @@ impl Scripts {
         let (mut talk, mut lines) = (Talk { guide, input: Some(input), done: None }, Lines::of(out));
         let exit = loop {
             let over = tokio::select! {
-                // What it said before its end is heard before it.
+                // The person comes before a script that never stops talking, and what it said before its end is heard first.
                 biased;
-                Some(line) = lines.next() => talk.step(&line, &given),
-                exit = program.end() => break exit,
                 heard = talk.guide.hears() => match heard {
                     Ok(line) => talk.pass_on(&line),
                     Err(over) => Some(over),
                 },
+                Some(line) = lines.next() => talk.step(&line, &given),
+                exit = program.end() => break exit,
             };
             if let Some(over) = over {
                 let _ = program.stop().await;
@@ -150,17 +148,12 @@ impl Scripts {
             (Some(Done { ok: false, .. }), None) => say!("connect.failed_exit", code = code),
             (Some(Done { .. }), Some(signal)) => say!("connect.done_but_signal", signal = signal),
             (Some(Done { .. }), None) => say!("connect.done_but_exit", code = code),
-            (None, by_signal) => {
-                let errors = given.taken_out_of(&String::from_utf8_lossy(errors));
-                let lines: Vec<_> = trim(&errors).split('\n').collect();
-                let output = lines[lines.len().saturating_sub(3)..].join(" ");
-                match (by_signal, last_units(&output, 300)) {
-                    (Some(signal), "") => say!("connect.ended_signal", signal = signal),
-                    (Some(signal), output) => say!("connect.ended_signal_output", signal = signal, output = output),
-                    (None, "") => say!("connect.ended_exit", code = code),
-                    (None, output) => say!("connect.ended_exit_output", code = code, output = output),
-                }
-            }
+            (None, by_signal) => match (by_signal, &*last_lines(&given.taken_out_of(&String::from_utf8_lossy(errors)))) {
+                (Some(signal), "") => say!("connect.ended_signal", signal = signal),
+                (Some(signal), output) => say!("connect.ended_signal_output", signal = signal, output = output),
+                (None, "") => say!("connect.ended_exit", code = code),
+                (None, output) => say!("connect.ended_exit_output", code = code, output = output),
+            },
         };
         Over::no("script-failed", said)
     }
@@ -219,48 +212,6 @@ impl Talk<'_> {
             _ => {}
         }
         None
-    }
-}
-
-/// The lines that a script says.
-struct Lines {
-    says: Receiver,
-    /// What was read and not given yet.
-    read: Vec<u8>,
-    /// It is in the middle of a line that is too long.
-    skips: bool,
-    is_over: bool,
-}
-
-impl Lines {
-    fn of(says: Receiver) -> Self {
-        Self { says, read: Vec::new(), skips: false, is_over: false }
-    }
-
-    /// The next one, or none any more. Nothing is lost of one whose waiting is given up.
-    async fn next(&mut self) -> Option<String> {
-        loop {
-            if let Some(end) = self.read.iter().position(|&byte| byte == b'\n') {
-                let line: Vec<u8> = self.read.drain(..=end).collect();
-                if !std::mem::take(&mut self.skips) {
-                    return Some(String::from_utf8_lossy(&line).into_owned());
-                }
-                continue;
-            }
-            if self.is_over {
-                let last = std::mem::take(&mut self.read);
-                return (!last.is_empty() && !self.skips).then(|| String::from_utf8_lossy(&last).into_owned());
-            }
-            if self.read.len() > LINE_MAX {
-                self.read.clear();
-                self.skips = true;
-            }
-            let mut piece = [0; 4096];
-            match self.says.read(&mut piece).await {
-                Ok(got @ 1..) => self.read.extend_from_slice(&piece[..got]),
-                _ => self.is_over = true,
-            }
-        }
     }
 }
 
@@ -362,6 +313,11 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         assert!(stand.workspace.path("widgets/mail/ended").exists());
         assert_eq!(step(&stand, "done").await["message"], "The connection was cancelled.");
 
+        // Also one that never stops talking.
+        let stand = connecting(r#"echo '{"step":"need-code"}'; exec yes"#).await;
+        step(&stand, "need-code").await;
+        assert_eq!(stand.asks("connect-cancel", json!({ "connect": "cn_1" })).await["ok"], true);
+
         let stand = connecting(script).await;
         let asked = step(&stand, "need-code").await;
         assert_eq!(asked["label"], json!(null));
@@ -369,23 +325,5 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         assert_eq!(step(&stand, "done").await["message"], "The connection was stopped because the workspace is restarting.");
         start(&stand, "cn_2").await;
         assert_eq!(stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await["message"], "The workspace is restarting; try again in a moment.");
-    }
-
-    #[tokio::test]
-    async fn lines_are_whole_and_bounded() {
-        use tokio::io::AsyncWriteExt as _;
-        let (mut to, from) = tokio::net::unix::pipe::pipe().unwrap();
-        let mut lines = Lines::of(from);
-        to.write_all(b"one\ntw").await.unwrap();
-        assert_eq!(lines.next().await.as_deref(), Some("one\n"));
-        assert!(timeout(Duration::from_millis(20), lines.next()).await.is_err());
-        to.write_all(b"o\n").await.unwrap();
-        assert_eq!(lines.next().await.as_deref(), Some("two\n"));
-        let writing = tokio::spawn(async move {
-            to.write_all(&[b'x'; 3 * LINE_MAX]).await.unwrap();
-            to.write_all(b"\nlast").await.unwrap();
-        });
-        assert_eq!((lines.next().await.as_deref(), lines.next().await), (Some("last"), None));
-        writing.await.unwrap();
     }
 }

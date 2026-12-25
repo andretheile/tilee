@@ -9,6 +9,27 @@ pub const RUNNER: Table = tilee_rules::table! {
     // --- The room for the files and the database ----------------------------------------------------
     "allowance.over": "The workspace is over its allowance: files {files} and database {database} are together more than its allowance of {limit}. Delete files in /files or rows in the database (bin/board files shows the use), or raise the allowance: on a server its administrator can, on your own computer BOARD_WS_ALLOWANCE in .env.workspace sets it.",
 
+    // --- The jobs of tiles --------------------------------------------------------------------------
+    "job.restarting": "The workspace is restarting; start the job again in a moment.",
+    "job.running_other": "Another job is running in this workspace ({widget}: {title}); one job runs at a time.",
+    "job.changed": "This job was changed after the page showed it (its command, its secrets, its limit or its question), so it did not start. Look at it again and start it once more.",
+    "job.input_missing": "This job asks “{label}”, and no answer came with the start, so it did not start. Answer it on the tile and start it again.",
+    "job.input_not_asked": "This job asks nothing, but an answer came with the start, so it did not start. Look at it again on the tile and start it once more.",
+    "job.input_wrong": "“{input}” is not an answer to “{label}”, so the job did not start. Pick one on the tile and start it again.",
+    "job.input_too_early": "{input} is before {min}, the first day “{label}” takes, so the job did not start. Pick another day on the tile and start it again.",
+    "job.input_too_late": "{input} is after {max}, the last day “{label}” takes, so the job did not start. Pick another day on the tile and start it again.",
+    "job.stopped": "Stopped on the page; what it wrote stays, and it can be started again.",
+    "job.restarted": "The workspace restarted while this job ran; what it wrote stays, and it can be started again.",
+    "job.limit_hours": "The job stopped after its limit of {n} h.",
+    "job.limit_minutes": "The job stopped after its limit of {n} min.",
+    "job.limit_hours_output": "The job stopped after its limit of {n} h: {output}",
+    "job.limit_minutes_output": "The job stopped after its limit of {n} min: {output}",
+    "job.could_not_start": "The job could not start: {error}.",
+    "job.signal": "The job ended by {signal}.",
+    "job.signal_output": "The job ended by {signal}: {output}",
+    "job.exit": "The job exited with code {code}.",
+    "job.exit_output": "The job exited with code {code}: {output}",
+
     // --- The agents, and how each is signed in -------------------------------------------------------
     "agent.not_installed": "{agent} is not installed in this workspace.",
     "agent.no_answer": "{agent} did not answer in time.",
