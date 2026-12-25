@@ -11,7 +11,7 @@ use tilee_workspaces::{Ended, Paired, RequestEnded};
 use crate::hub::Hub;
 
 /// The code of the last thing in Anna's chat, once this is news.
-async fn after(hub: &Hub, news: &(impl Any + Send + Sync)) -> Value {
+async fn after(hub: &Hub, news: &(impl Any + Clone + Send + Sync)) -> Value {
     hub.kit.tell(news);
     hub.kit.work.settled().await;
     let chat = hub.reads("assistant").await;
