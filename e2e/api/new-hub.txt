@@ -146,10 +146,12 @@ gallery/previews.test.ts
 gallery/projects.test.ts
 gallery/proposals-host.test.ts
 gallery/proposals-projects.test.ts
+gallery/proposals.test.ts
 gallery/starters.test.ts
 gallery/taking.test.ts
 gallery/told.test.ts
 gallery/updates.test.ts
+gallery/visitors.test.ts
 gallery/who-may.test.ts
 operator/agents.test.ts
 operator/archive-contents.test.ts
@@ -162,6 +164,7 @@ operator/monitoring-settings.test.ts
 operator/monitoring.test.ts
 operator/numbers.test.ts
 operator/starts.test.ts
+operator/takedowns.test.ts
 search/index.test.ts
 search/meaning.test.ts
 search/words.test.ts
