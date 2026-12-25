@@ -1,14 +1,12 @@
 //! What an assistant or a routine prepares to ask, and questions in a person's chat in Telegram.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use serde_json::{Value, json};
-use tilee_kit::Time;
-use tilee_sharing::{Message, Pressed};
+
+use tilee_channels::Channel::{Device, Mail, Telegram};
 
 use crate::asks::{DAY, answers, asked, asks, give, question, waits, with_rides};
 use crate::hub::{Hub, page};
+use crate::phones::labels;
 
 const NOTHING: Value = Value::Null;
 const GONE: &str = "This question is no longer there.";
@@ -141,13 +139,13 @@ async fn people_are_meant_by_their_names_or_ids() {
     hub.has_person("erin", "Erin").await;
     let (status, answer) = hub.asks("br_anna_chat", "POST", "/api/workspace/runs/chat/asks", wish(json!({ "to": ["Erin"] }))).await;
     assert_eq!((status, &answer["error"]), (400, &json!({ "code": "unknown_person", "message": "nobody called \"Erin\" can be asked about this tile" })));
-    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": ["ben", "@ben2", " CARL ", "carl"] })).await), ["Ben", "ben", "Carl"]);
+    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": ["ben", "@ben2", " CARL ", "carl"] })).await), ["ben", "Ben", "Carl"]);
     // Whoever wants no more questions cannot be asked, and is left out where everybody is meant.
     let id = asked(&hub, "anna", &["dora"], json!({})).await;
     hub.does("dora", "POST", &format!("/api/asks/{id}/stop"), json!({ "from": "person" })).await;
     let (status, answer) = hub.asks("br_anna_chat", "POST", "/api/workspace/runs/chat/asks", wish(json!({ "to": ["Dora"] }))).await;
     assert_eq!((status, &answer["error"]), (409, &json!({ "code": "cannot_ask", "message": "\"Dora\" cannot be asked" })));
-    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": "everyone" })).await), ["Ben", "ben", "Carl"]);
+    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": "everyone" })).await), ["ben", "Ben", "Carl"]);
 }
 
 #[tokio::test]
@@ -193,8 +191,7 @@ async fn prepared_questions_do_not_pile_up() {
     }
     assert_eq!(refused(&hub, "chat", json!({ "text": "Question 4?" })).await, "429 too_many_prepared");
     let third = prepared(&hub, "chat", json!({ "text": "Question 3?" })).await;
-    let of_run = hub.sharing.prepared_by("anna", "chat").await.unwrap();
-    assert_eq!((of_run.len(), of_run.last().unwrap().as_str()), (3, id(&third)));
+    assert_eq!(all(&hub).await.iter().filter(|one| id(one) == id(&third)).count(), 1);
     hub.sql(
         "WITH RECURSIVE n (i) AS (SELECT 4 UNION ALL SELECT i + 1 FROM n WHERE i < 10)
          INSERT INTO ask_prepared (id, asker_id, owner_id, widget, text, answers, need, run, made_at) SELECT 'pa_' || i, 'anna', 'anna', 'rides', i, '[]', 1, 'r', '2027-01-04T11:00:00.000Z' FROM n",
@@ -263,103 +260,55 @@ async fn whoever_lost_the_tile_meanwhile_is_left_out() {
     assert_eq!((all(&hub).await.len(), hub.count("SELECT COUNT(*) FROM ask_prepared").await), (0, 0));
 }
 
-#[tokio::test]
-async fn an_assistant_is_told_what_came_of_questions() {
-    let hub = shared().await;
-    let started = hub.kit.clock.now();
-    let settle = async |text: &str, tile: &str| {
-        let id = asked(&hub, "anna", &["ben"], json!({ "text": text, "widget": tile })).await;
-        hub.later(DAY / 24);
-        answers(&hub, "ben", &id, 0).await;
-        id
-    };
-    hub.does("anna", "PUT", "/api/shares/plain/people/ben", json!({ "access": "view" })).await;
-    let (first, second) = (settle("First?", "rides").await, settle("Second?", "plain").await);
-    let closed = asked(&hub, "anna", &["ben"], json!({})).await;
-    hub.does("anna", "POST", &format!("/api/asks/{closed}/close"), NOTHING).await;
-    let since = async |since: Time, tiles: Option<&[String]>, most: usize| {
-        let told = hub.sharing.outcomes_since("anna", since, tiles, most).await.unwrap();
-        told.into_iter().map(|one| (one.id, one.tile, one.said)).collect::<Vec<_>>()
-    };
-    let (first, second) = ((first, "Rides".to_owned(), "Ben said yes: First?".to_owned()), (second, "Plain".to_owned(), "Ben said yes: Second?".to_owned()));
-    assert_eq!(since(started, None, 9).await, [second.clone(), first.clone()], "the newest first");
-    assert_eq!(since(started + DAY / 24, None, 9).await, std::slice::from_ref(&second), "and none twice");
-    assert_eq!(since(started, Some(&["rides".to_owned()]), 9).await, [first]);
-    assert_eq!(since(started, None, 1).await, [second]);
-    assert!(hub.sharing.outcomes_since("ben", started, None, 9).await.unwrap().is_empty(), "it is news to who asked");
-}
-
 // --- in Telegram
 
-/// What a person's chat shows of a question.
-async fn message(hub: &Hub, who: &str, question: &str) -> Option<Message> {
-    hub.sharing.in_telegram(who, question).await.unwrap()
-}
-
-async fn text(hub: &Hub, who: &str, question: &str) -> String {
-    message(hub, who, question).await.unwrap().text
-}
-
-fn buttons(message: &Message) -> Vec<Vec<&str>> {
-    message.buttons.iter().map(|row| row.iter().map(|button| button.text.as_str()).collect()).collect()
-}
-
-async fn press(hub: &Hub, who: &str, data: &str) -> Option<Pressed> {
-    hub.sharing.pressed(who, data, |_| Ok(true)).await.unwrap()
+fn one_row(labels: [&str; 2]) -> Vec<Vec<String>> {
+    vec![labels.map(str::to_owned).to_vec()]
 }
 
 #[tokio::test]
 async fn a_question_comes_with_a_button_for_each_answer() {
     let hub = shared().await;
     let id = asked(&hub, "anna", &["ben", "carl"], json!({ "need": 0 })).await;
-    let got = message(&hub, "ben", &id).await.unwrap();
+    assert_eq!(hub.phones(), [format!("ben is asked {id}"), format!("carl is asked {id}")]);
+    let got = hub.message("ben");
     assert_eq!(got.text, "Anna asks: Who can drive on Thursday?\n\nTile “Rides” of Anna. Anna sees your answer.");
-    assert_eq!(json!(got.buttons), json!([[{ "text": "Yes", "callback_data": format!("ask:{id}:0") }, { "text": "No", "callback_data": format!("ask:{id}:1") }]]));
-    // Whoever was not asked, its asker included, gets nothing.
-    assert_eq!((message(&hub, "dora", &id).await, message(&hub, "anna", &id).await), (None, None));
+    assert_eq!(got.buttons, [[("Yes".to_owned(), format!("ask:{id}:0")), ("No".to_owned(), format!("ask:{id}:1"))]]);
 
-    let Pressed { said, message: now } = press(&hub, "ben", &format!("ask:{id}:1")).await.unwrap();
-    let now = now.unwrap();
-    assert_eq!((said.as_str(), buttons(&now)), ("Your answer: No.", vec![vec!["Yes", "✓ No"]]));
-    assert!(now.text.ends_with("Your answer: No. You can change it until this is settled."));
-    assert_eq!(press(&hub, "ben", &format!("ask:{id}:0")).await.unwrap().said, "Your answer: Yes.");
+    let (word, text, buttons) = hub.press("ben", &format!("ask:{id}:1")).await;
+    assert_eq!((word.as_str(), buttons), ("Your answer: No.", one_row(["Yes", "✓ No"])));
+    assert!(text.ends_with("Your answer: No. You can change it until this is settled."), "{text}");
+    assert_eq!(hub.press("ben", &format!("ask:{id}:0")).await.0, "Your answer: Yes.");
     answers(&hub, "carl", &id, 1).await;
-    let Pressed { said, message: now } = press(&hub, "ben", &format!("ask:{id}:1")).await.unwrap();
-    let now = now.unwrap();
-    assert_eq!((said.as_str(), now.buttons.len()), ("This is settled.", 0));
-    assert!(now.text.ends_with("Your answer: Yes. This is settled."));
+    let (word, text, buttons) = hub.press("ben", &format!("ask:{id}:1")).await;
+    assert_eq!((word.as_str(), buttons.len()), ("This is settled.", 0));
+    assert!(text.ends_with("Your answer: Yes. This is settled."), "{text}");
     assert_eq!(asks(&hub, "anna").await[0]["counts"], json!([1, 1]));
-    assert_eq!(message(&hub, "ben", &id).await, None, "nothing goes to a phone any more");
 }
 
 #[tokio::test]
 async fn a_press_counts_for_whose_chat_it_is() {
     let hub = shared().await;
     let id = asked(&hub, "anna", &["ben", "carl"], json!({})).await;
-    let gone = Pressed { said: GONE.to_owned(), message: Some(Message { text: GONE.to_owned(), buttons: Vec::new() }) };
-    let yes = format!("ask:{id}:0");
-    assert_eq!(press(&hub, "dora", &yes).await, Some(gone.clone()), "Dora has the tile and was not asked");
-    assert_eq!(press(&hub, "ben", &format!("ask:{id}:9")).await, Some(Pressed { message: None, ..gone.clone() }));
-    for none in [format!("ask:{id}:00"), format!("ask:{id}:-1"), format!("ask:{id}"), "ask:as_x:0".into(), format!("ask:{id}:0 "), String::new()] {
-        assert_eq!(press(&hub, "ben", &none).await, None, "{none:?}");
+    asked(&hub, "anna", &["dora"], json!({})).await;
+    let (yes, gone) = (format!("ask:{id}:0"), (GONE.to_owned(), GONE.to_owned(), Vec::new()));
+    assert_eq!(hub.press("dora", &yes).await, gone, "Dora has the tile and was not asked");
+    let (word, text, _) = hub.press("ben", &format!("ask:{id}:9")).await;
+    assert_eq!((word.as_str(), text.starts_with("Anna asks: ")), (GONE, true));
+    let answered = hub.answered();
+    for none in [format!("ask:{id}:00"), format!("ask:{id}:-1"), format!("ask:{id}"), "ask:as_x:0".into(), format!("ask:{id}:0 "), "x".into()] {
+        hub.send_press("ben", &none);
     }
-    // The chat is another's by the time the press counts.
-    let holds = Arc::new(AtomicBool::new(false));
-    let asks_it = Arc::clone(&holds);
-    let late = hub.sharing.pressed("ben", &yes, move |_| {
-        asks_it.store(true, Ordering::Relaxed);
-        Ok(false)
-    });
-    assert_eq!((late.await.unwrap(), holds.load(Ordering::Relaxed)), (Some(gone.clone()), true));
-    assert_eq!(asks(&hub, "anna").await[0]["counts"], json!([0, 0]));
+    assert_eq!(asks(&hub, "anna").await.iter().find(|ask| ask["id"] == *id).unwrap()["counts"], json!([0, 0]));
 
     // Settled by somebody else, it says so and no more.
     answers(&hub, "carl", &id, 0).await;
     let settled = "This is settled.".to_owned();
-    assert_eq!(press(&hub, "ben", &yes).await, Some(Pressed { said: settled.clone(), message: Some(Message { text: settled, buttons: Vec::new() }) }));
+    assert_eq!(hub.press("ben", &yes).await, (settled.clone(), settled, Vec::new()));
+    assert_eq!(hub.answered(), answered + 1, "what is no button of a question is answered nothing");
     let other = asked(&hub, "anna", &["ben", "carl"], json!({})).await;
     hub.does("anna", "DELETE", "/api/shares/rides/people/ben", NOTHING).await;
-    assert_eq!(press(&hub, "ben", &format!("ask:{other}:0")).await, Some(gone));
+    assert_eq!(hub.press("ben", &format!("ask:{other}:0")).await, gone);
 }
 
 #[tokio::test]
@@ -368,51 +317,85 @@ async fn it_says_when_it_is_one_more_time() {
     let id = asked(&hub, "anna", &["ben", "carl"], json!({ "need": 0 })).await;
     hub.later(DAY + DAY / 4);
     hub.looks().await;
-    assert!(text(&hub, "ben", &id).await.starts_with("Reminder. Anna asks: Who can drive on Thursday?"));
+    assert!(hub.message("ben").text.starts_with("Reminder. Anna asks: Who can drive on Thursday?"));
     hub.later(DAY);
     hub.does("anna", "POST", &format!("/api/asks/{id}/again"), NOTHING).await;
-    assert!(text(&hub, "ben", &id).await.starts_with("Anna asks again: "));
+    assert!(hub.message("ben").text.starts_with("Anna asks again: "));
     hub.sql("UPDATE users SET language = 'de' WHERE id = 'ben'").await;
-    assert_eq!(text(&hub, "ben", &id).await, "Anna fragt noch einmal: Who can drive on Thursday?\n\nKachel „Fahrten“ von Anna. Anna sieht deine Antwort.");
+    hub.later(DAY);
+    hub.does("anna", "POST", &format!("/api/asks/{id}/again"), NOTHING).await;
+    assert_eq!(hub.message("ben").text, "Anna fragt noch einmal: Who can drive on Thursday?\n\nKachel „Fahrten“ von Anna. Anna sieht deine Antwort.");
+    // What is settled before it goes does not go any more.
+    hub.phones();
+    answers(&hub, "ben", &id, 0).await;
+    answers(&hub, "carl", &id, 0).await;
+    hub.puts("ben", &id).await;
+    assert_eq!(hub.phones(), ["anna: Tile \"Rides\": Everyone has answered: 2 said yes. “Who can drive on Thursday?”"]);
 }
 
 #[tokio::test]
 async fn a_prepared_question_says_all_that_it_would_send() {
     let hub = shared().await;
     let question = prepared(&hub, "chat", json!({ "until": "2027-01-06T18:00", "change": enters() })).await;
-    let got = message(&hub, "anna", id(&question)).await.unwrap();
+    // It is Anna's alone.
+    hub.puts("ben", id(&question)).await;
+    assert!(hub.phones().is_empty());
+    hub.run_ends("chat", &[Telegram]).await;
+    let got = hub.message("anna");
     assert_eq!(
         got.text,
         "Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Ben, Carl.\nAnswers: Yes, No.\nSettled when: One says yes. Ends Wed 6 Jan, 18:00.\n\
          The first yes is entered: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board."
     );
-    assert_eq!(buttons(&got), [["Ask 2 people", "No"]]);
-    let (yes, no) = (got.buttons[0][0].data.clone(), got.buttons[0][1].data.clone());
-    assert_eq!(press(&hub, "ben", &yes).await.unwrap().said, GONE, "whoever knows its id presses for nothing");
+    assert_eq!(labels(&got), one_row(["Ask 2 people", "No"]));
+    let (yes, no) = (got.buttons[0][0].1.clone(), got.buttons[0][1].1.clone());
+    asked(&hub, "anna", &["ben"], json!({ "text": "Another?" })).await;
+    assert_eq!(hub.press("ben", &yes).await.0, GONE, "whoever knows its id presses for nothing");
     // Pressed twice it goes once.
     for _ in 0..2 {
-        let Pressed { said, message } = press(&hub, "anna", &yes).await.unwrap();
-        assert_eq!((said.as_str(), message.unwrap().text.as_str()), ("", "Asked Ben, Carl: “Who can drive on Thursday?”"));
+        assert_eq!(hub.press("anna", &yes).await, (String::new(), "Asked Ben, Carl: “Who can drive on Thursday?”".into(), Vec::new()));
     }
-    assert_eq!((asks(&hub, "ben").await.len(), message(&hub, "anna", id(&question)).await), (1, None));
-    assert_eq!(press(&hub, "anna", &no).await.unwrap().message.unwrap().text, "Asked Ben, Carl: “Who can drive on Thursday?”", "it is too late for a no");
+    assert_eq!(asks(&hub, "carl").await.len(), 1);
+    assert_eq!(hub.press("anna", &no).await.1, "Asked Ben, Carl: “Who can drive on Thursday?”", "it is too late for a no");
 
-    let other = prepared(&hub, "chat", json!({ "text": "Another?" })).await;
+    let other = prepared(&hub, "chat", json!({ "text": "One more?" })).await;
+    hub.run_ends("chat", &[Telegram]).await;
     let button = |value: u8| format!("ask:{}:{value}", id(&other));
-    assert_eq!(press(&hub, "anna", &button(0)).await.unwrap().message.unwrap().text, "Not asked: “Another?”");
-    assert_eq!(press(&hub, "anna", &button(1)).await.unwrap().said, GONE);
+    assert_eq!(hub.press("anna", &button(0)).await.1, "Not asked: “One more?”");
+    assert_eq!(hub.press("anna", &button(1)).await.0, GONE);
+}
+
+#[tokio::test]
+async fn it_goes_where_its_person_hears_of_the_run() {
+    let hub = shared().await;
+    let mut of_chat = Vec::new();
+    for text in ["First?", "Second?", "Sent before?"] {
+        of_chat.push(prepared(&hub, "chat", json!({ "text": text })).await);
+    }
+    let of_routine = prepared(&hub, "routine", json!({ "text": "Every week?" })).await;
+    hub.does("anna", "POST", &format!("/api/asks/prepared/{}/send", id(&of_chat[2])), json!({ "people": ["ben"] })).await;
+    hub.phones();
+    // Of these ends she hears on her board alone, or elsewhere.
+    hub.run_ends("chat", &[]).await;
+    hub.run_ends("routine", &[Mail, Device]).await;
+    assert!(hub.phones().is_empty());
+    hub.run_ends("chat", &[Mail, Telegram]).await;
+    assert_eq!(hub.phones(), [&of_chat[0], &of_chat[1]].map(|one| format!("anna is asked {}", id(one))), "in the order in which they were written");
+    hub.run_ends("routine", &[Telegram]).await;
+    assert_eq!(hub.phones(), [format!("anna is asked {}", id(&of_routine))]);
 }
 
 #[tokio::test]
 async fn one_that_cannot_go_says_why_and_stays() {
     let hub = shared().await;
     let question = prepared(&hub, "chat", json!({ "until": "2027-01-04T18:00" })).await;
-    let send = format!("ask:{}:1", id(&question));
+    hub.run_ends("chat", &[Telegram]).await;
+    let (send, before) = (format!("ask:{}:1", id(&question)), hub.message("anna"));
     for tile in 0..10 {
         asked(&hub, "anna", &[["ben", "carl", "dora"][tile % 3]], json!({})).await;
     }
-    assert_eq!(press(&hub, "anna", &send).await, Some(Pressed { said: "It could not be sent from here. Look at it on your board.".into(), message: None }));
+    assert_eq!(hub.press("anna", &send).await, ("It could not be sent from here. Look at it on your board.".into(), before.text.clone(), labels(&before)));
     hub.later(DAY / 3);
-    assert_eq!(press(&hub, "anna", &send).await, Some(Pressed { said: "Its time is over. Change it on your board.".into(), message: None }));
+    assert_eq!(hub.press("anna", &send).await.0, "Its time is over. Change it on your board.");
     assert_eq!(all(&hub).await.len(), 1);
 }

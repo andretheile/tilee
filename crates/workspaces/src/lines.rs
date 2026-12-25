@@ -241,7 +241,7 @@ impl Lines {
 
     /// Sends the question, and keeps who takes its answer; its id, and whose runner it is.
     fn put<T>(&self, id: &str, trigger: &Trigger, takes: T, among: impl FnOnce(&mut Runner) -> &mut HashMap<String, Waiting<T>>) -> Option<(String, Arc<str>)> {
-        let question = secrets::random_id();
+        let question = trigger.known_as.clone().unwrap_or_else(secrets::random_id);
         let event = trigger.event(Some(&question));
         let again = trigger.only_asks.then(|| event.clone());
         let (line, account) = self.with(id, |runner| {

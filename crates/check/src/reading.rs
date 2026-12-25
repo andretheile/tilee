@@ -1,6 +1,7 @@
 //! A text as somebody reads it who sees the page or runs the script.
 
 const WIDE_AT: char = '＠';
+const FIRM_SPACE: char = '\u{a0}';
 
 /// A text that was made from a file's, and still knows on which line of the file each of its places is.
 pub(super) struct Reading {
@@ -52,11 +53,13 @@ impl Reading {
     }
 }
 
-/// A character as it is compared: in lower case where that is one character too, and the wide `＠` as `@`.
+/// A character as it is compared: in lower case where that is one character too, the wide `＠` as `@`, and the
+/// space at which no line breaks as every other one.
 pub(super) fn folded(c: char) -> char {
     let mut lower = c.to_lowercase();
     match (lower.next(), lower.next()) {
         _ if c == WIDE_AT => '@',
+        _ if c == FIRM_SPACE => ' ',
         (Some(lower), None) => lower,
         _ => c,
     }
@@ -88,7 +91,7 @@ fn named(name: &str) -> Option<char> {
         "gt" => '>',
         "quot" => '"',
         "apos" => '\'',
-        "nbsp" => ' ',
+        "nbsp" => FIRM_SPACE,
         "commat" => '@',
         "period" => '.',
         "hyphen" | "dash" => '-',

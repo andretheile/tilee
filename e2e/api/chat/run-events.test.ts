@@ -41,7 +41,8 @@ async function closeTogether(w: World, run: string, bodies: unknown[]): Promise<
   const answers = [];
   for (const body of bodies) {
     answers.push(post(w, run, body));
-    await new Promise((resolve) => setTimeout(resolve, 15));
+    // Once this has its answer, the one before has left here, however busy the machine is.
+    await w.api('GET', '/api/health');
   }
   return Promise.all(answers);
 }

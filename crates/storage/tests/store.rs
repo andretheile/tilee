@@ -205,6 +205,16 @@ fn a_pass_deletes_what_was_kept_for_long_enough_and_tells_who_shows_something() 
     assert_eq!(hub.contents("anna", "todo"), Some("[2]".into()));
 }
 
+/// What was deleted is in the file's log until that is emptied, which cannot be done while the change goes on.
+#[test]
+fn a_copy_that_nobody_sees_any_more_is_gone_to_the_last_byte() {
+    let hub = Hub::new();
+    hub.show("anna", "a red sledge");
+    assert!(hub.has_bytes("anna", "red sledge"));
+    hub.changes("anna", |own| own.set_shown(&[], &[]));
+    assert!(!hub.has_bytes("anna", "red sledge"));
+}
+
 #[test]
 fn a_deleted_person_is_named_in_no_other_file_any_more() {
     let hub = Hub::new();

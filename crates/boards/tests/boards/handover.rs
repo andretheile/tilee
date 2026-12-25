@@ -193,6 +193,7 @@ async fn a_tile_as_it_was_taken_is_judged_when_it_is_handed_over() {
     let takes = async |name: &str, manifest: &str| {
         let file = |path: &str, content: &str| File { path: path.into(), content: content.into() };
         let take = Take {
+            id: "take-1".into(),
             origin: Origin::Starter { entry: "st_x".into() },
             version: 1,
             title: name.into(),

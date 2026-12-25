@@ -239,6 +239,11 @@ impl<'a> Everyone<'a> {
         self.now
     }
 
+    /// Another number once somebody else wrote into the file, such as an operator's command, which is a process of its own.
+    pub fn others_changed(&self) -> Result<i64> {
+        Ok(self.version()?.0)
+    }
+
     /// Has something happen once what [`Directory::change`] does is kept, such as a mail that is sent or a page that is
     /// told, and not at all when it is not. It is done on the directory's thread, and so has to be quick.
     pub fn after(&self, what: impl FnOnce() + Send + 'static) {

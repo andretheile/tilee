@@ -20,13 +20,14 @@ use std::time::Duration;
 use serde_json::Value;
 use tilee_boards::{Attempt, Boards, Rest, Stored, View};
 use tilee_channels::Channels;
-use tilee_chat::{Chat, Ended, Standing, Status};
+use tilee_chat::{Chat, Ended, RoutineRef, Standing, Status};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Everyone, Kit, Own, Refusal, Routes, Run, RunKind};
 use tilee_rules::names::TileName;
 use tilee_rules::say;
 use tilee_workspaces::Workspaces;
 
+use crate::arranged::Arranged;
 pub(crate) use archived::Routines as Archived;
 use routine::Routine;
 
@@ -108,6 +109,16 @@ impl Routines {
         Ok(own.all::<Routine>()?.into_iter().filter_map(|routine| Some((routine.does.widget.clone()?, routine.on_its_tile()))).collect())
     }
 
+    pub fn title(own: &Account<'_>, id: &str) -> Answer<Option<String>> {
+        Ok(own.get::<Routine>(id)?.map(|routine| routine.does.title))
+    }
+
+    /// The routine, if it puts the board in order now.
+    pub fn arranges(own: &Account<'_>, id: &str) -> Answer<Option<RoutineRef>> {
+        let routine = own.get::<Routine>(id)?.filter(|routine| routine.arranges && routine.runs());
+        Ok(routine.map(|Routine { id, does, .. }| RoutineRef { id, title: does.title }))
+    }
+
     /// Keeps a routine, a new one or one that is another now.
     fn put(&self, own: &Own<'_>, routine: &Routine) -> Answer<()> {
         let others: Vec<_> = own.all::<Routine>()?.into_iter().filter(|other| other.id != routine.id).collect();
@@ -125,8 +136,7 @@ impl Routines {
             own.put(&other)?;
         }
         self.withdraw_runs(own, &routine.id, Some(routine))?;
-        self.tell(own);
-        Ok(())
+        self.changed(own)
     }
 
     fn delete(&self, own: &Own<'_>, id: &str) -> Answer<()> {
@@ -135,8 +145,7 @@ impl Routines {
         }
         asked::forget(own, id)?;
         self.withdraw_runs(own, id, None)?;
-        self.tell(own);
-        Ok(())
+        self.changed(own)
     }
 
     /// Its runs that wait behind others do not begin any more if the person would not have it.
@@ -172,10 +181,7 @@ impl Routines {
                     have_lost = true;
                 }
             }
-            if have_lost {
-                routines.tell(own);
-            }
-            Ok(())
+            if have_lost { routines.changed(own) } else { Ok(()) }
         });
         self.logs(change);
     }
@@ -189,6 +195,13 @@ impl Routines {
                 log.warn("routines.not-kept", &[("error", &refusal)]);
             }
         });
+    }
+
+    /// After a change of what routines do or may. The order that one put the board in goes with its leave to.
+    fn changed(&self, own: &Own<'_>) -> Answer<()> {
+        Arranged::ends_unless(own, |id| Ok(own.get::<Routine>(id)?.is_some_and(|routine| routine.arranges && routine.enabled)))?;
+        self.tell(own);
+        Ok(())
     }
 
     /// Has the pages of an account ask again for all that shows routines, once this change of them is kept: a tile shows its

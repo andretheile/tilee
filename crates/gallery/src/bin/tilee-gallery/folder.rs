@@ -9,13 +9,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use tilee_check::Problem;
-use tilee_check::gallery::{Files, Idea, Index, Listed, Project};
+use tilee_check::gallery::{Files, Idea, Index, LICENCE, Listed, Project};
 use tilee_rules::taken::PLAYBOOK;
 
 use crate::Stopped;
 
-/// The licence of all that is in the product's gallery.
-const LICENCE: &str = "Apache-2.0";
 const TILES: &str = "tiles";
 const PROJECTS: &str = "projects";
 /// What a repository has at its top besides, with whatever begins with a dot.

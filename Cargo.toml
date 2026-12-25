@@ -44,6 +44,7 @@ tilee-disk = { path = "crates/disk" }
 tilee-document = { path = "crates/document" }
 tilee-entry = { path = "crates/entry" }
 tilee-events = { path = "crates/events" }
+tilee-gallery = { path = "crates/gallery" }
 tilee-hub = { path = "crates/hub" }
 tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }

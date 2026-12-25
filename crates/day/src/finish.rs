@@ -18,7 +18,7 @@ use crate::Day;
 use crate::fits::{self, Kept};
 use crate::lines::{Lines, Says, Shown, Tick};
 use crate::said::Line;
-use crate::viewer::{Tile, Viewer};
+use crate::viewer::Viewer;
 
 /// How long a line that was finished can be taken back: longer than the page offers it.
 const KEPT: Duration = Duration::from_secs(10 * 60);
@@ -35,7 +35,9 @@ struct One {
     /// Whoever knows it takes it back, if they are the person.
     id: String,
     person: Arc<str>,
-    tile: Tile,
+    tile: TileId,
+    /// What the person's board calls it.
+    name: TileRef,
     made: MadeChange,
     /// What the tile's page said for them, and its place there. A script says its line again by itself.
     said: Option<(usize, Line)>,
@@ -77,26 +79,27 @@ impl Day {
         let (viewer, lines) = self.before(caller, tile, text).await?;
         // Two may read the same, such as two tasks of one name: the first that is still open.
         let line = lines.iter().find(|shown| shown.tick == Some(Tick::Open)).or_else(|| lines.iter().find(|shown| shown.line.done.is_some()));
-        let (Some(change), Some(tile)) = (line.and_then(|shown| shown.line.done.clone()), viewer.tile(tile).cloned()) else { return Err(no_line()) };
+        let here = viewer.tile(tile).and_then(|tile| Some((tile.name.clone(), tile.id.clone()?)));
+        let (Some(change), Some((name, tile))) = (line.and_then(|shown| shown.line.done.clone()), here) else { return Err(no_line()) };
         let Viewer { person, zone, .. } = viewer;
         let now = self.0.kit.clock.now();
         // As it stands before the change: the tile's page takes the line away as soon as it hears of that.
-        let (name, viewer, text) = (tile.name.clone(), Arc::clone(&person), text.to_owned());
+        let (of, viewer, text) = (name.clone(), Arc::clone(&person), text.to_owned());
         let said = self.0.kit.look(&person, move |own| {
-            let lines = Lines::of(&own.today()?, Says::Page { tile: &name, person: &viewer }, now);
+            let lines = Lines::of(&own.today()?, Says::Page { tile: &of, person: &viewer }, now);
             Ok(lines.find(&text).map(|(at, line)| (at, line.clone())))
         });
         let said = said.await?;
         let today = zone.day(now.0).to_string();
         let makes = move |held: &mut _| change.make(held, Words { today: Some(&today), ..Words::default() }, None);
-        match self.0.boards.change_in(&Writer::of(caller), &tile.id, makes).await {
+        match self.0.boards.change_in(&Writer::of(caller), &tile, makes).await {
             Ok((_, made)) => {
                 let id = secrets::random::<12>();
-                self.0.finished.keep(One { id: id.clone(), person, tile, made, said, until: now + KEPT }, now);
+                self.0.finished.keep(One { id: id.clone(), person, tile, name, made, said, until: now + KEPT }, now);
                 Ok(Some(id))
             }
             Err(NotChanged::Item(NotMade::Made)) => Ok(None),
-            Err(why) => Err(not_finished(why, &person, &tile.id)),
+            Err(why) => Err(not_finished(why, &person, &tile)),
         }
     }
 
@@ -104,13 +107,13 @@ impl Day {
     pub(crate) async fn take_back(&self, caller: &Caller, id: &str) -> Answer<()> {
         let now = self.0.kit.clock.now();
         let one = self.0.finished.get(&caller.account, id, now);
-        let One { person, tile, made, said, .. } = one.ok_or_else(|| Refusal::missing("line_not_kept", "this can no longer be undone from Today"))?;
+        let One { person, tile, name, made, said, .. } = one.ok_or_else(|| Refusal::missing("line_not_kept", "this can no longer be undone from Today"))?;
         let back = move |held: &mut _| made.take_back(held).map_err(|_| NotMade::Gone);
-        self.0.boards.change_in(&Writer::of(caller), &tile.id, back).await.map_err(|why| not_finished(why, &person, &tile.id))?;
+        self.0.boards.change_in(&Writer::of(caller), &tile, back).await.map_err(|why| not_finished(why, &person, &tile))?;
         self.0.finished.forget(id);
         // Its page took the line away, and says it again when it hears of this. Here it is back at once.
         if let Some((at, line)) = said {
-            let put = self.0.kit.change(&caller.account, move |own| Lines::change(own, Says::Page { tile: &tile.name, person: &person }, |lines| lines.put_back(at, line, now)));
+            let put = self.0.kit.change(&caller.account, move |own| Lines::change(own, Says::Page { tile: &name, person: &person }, |lines| lines.put_back(at, line, now)));
             put.await?;
         }
         Ok(())
@@ -135,7 +138,7 @@ impl Day {
     /// Does the same to what a tile's page said for whoever asks, to what its script says, and to the rules of what must
     /// fit that say something there: whoever sees them sees one line where they read alike. Whether any of it did something.
     async fn set_aside(&self, caller: &Caller, viewer: Viewer, name: TileRef, text: &str, aside: Aside) -> Answer<bool> {
-        let (day, person, said, id) = (self.clone(), Arc::clone(&caller.account), text.to_owned(), viewer.tile(&name).map(|tile| tile.id.clone()));
+        let (day, person, said, id) = (self.clone(), Arc::clone(&caller.account), text.to_owned(), viewer.tile(&name).and_then(|tile| tile.id.clone()));
         let own = self.0.kit.change_as(caller, move |own| {
             day.tell(own);
             let by_rules = fits::mark(own, &viewer, &name, &said, |rule| aside.of_rule(rule))?;
