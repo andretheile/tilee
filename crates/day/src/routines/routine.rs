@@ -274,7 +274,7 @@ impl Routine {
 
     /// It with something else that it could do, for its person to say yes to. What the same run said before stays, but for
     /// what it says again. `None` when it does all of that already.
-    pub fn to_change(self, wanted: Wanted, run: Option<String>, now: Time) -> Option<Self> {
+    pub fn with_change(self, wanted: Wanted, run: Option<String>, now: Time) -> Option<Self> {
         let before = self.change.as_ref().filter(|change| run.is_some() && change.run == run);
         let mut other = Self { does: before.map_or_else(|| self.does.clone(), |change| change.does.clone()), ..self.clone() };
         other.takes(wanted);

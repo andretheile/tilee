@@ -105,7 +105,7 @@ async fn propose(State(routines): State<Arc<Routines>>, caller: Caller, Path(id)
         let routine = if now.approved {
             let Wants::Agent { run, .. } = who else { return Err(Refusal::forbidden("token_not_allowed", "an agent proposes a change of a routine")) };
             let same = || Refusal::conflict("same_routine", "the routine does all of that already");
-            now.to_change(wanted, run, own.now()).ok_or_else(same)?
+            now.with_change(wanted, run, own.now()).ok_or_else(same)?
         } else {
             now.clone().with(wanted.allowed(who, Some(&now))?, own.now(), &around.zone)
         };
