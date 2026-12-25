@@ -29,6 +29,10 @@ The pattern this is for: a tile has one routine (one per widget). When something
 
    It names no routine: the runner knows whose script or job runs, and starts that widget's routine, never another's. Only a refresh script or a job can ask; a connect script, your own run and the assistant's are refused. To try it, run the script with `bin/board refresh <widget>`: that request is real, and counts.
 
+## Changing a routine the user allowed
+
+`bin/board routine change <id>` with `--title`, `--prompt`, `--daily`, `--every`, `--days` or `--quiet` proposes a change of a routine that already runs; give only what changes, and `bin/board routine list` shows the ids. The routine goes on as it is, and the user sees what it is now and what it would be, and says yes or no. A newer proposal takes the place of an older one. A routine they have not allowed yet is changed at once: what they answer is the newest text. Which tile it belongs to, what it may reach on the web and where its result goes only the user changes.
+
 ## The key and the note
 
 - `--key` (at most 80 characters, one line): the id of what happened, such as the activity's id. A key that started a run of this routine in the last 30 days starts nothing and is answered "Already done", so a script that sees the same thing twice does not tell the user twice. Always give one.

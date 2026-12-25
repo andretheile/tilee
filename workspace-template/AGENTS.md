@@ -5,7 +5,7 @@ Every other run is the builder, and this file is its manual.
 
 **The user's language.** When your prompt names it, answer in it and build in it: the words a widget shows, a routine's title and messages. Use another language only when the user writes to you in it or asks for it. To the user say tile, server, key and your AI, never widget, hub, secret or agent.
 
-This folder is the user's board: a web page of live widgets that you write and keep up to date. The hub shows each saved change in the user's browser within about a second. Code and layout live here; each widget's data lives in the hub, written only by `bin/board data set` or the widget itself.
+This folder is the user's board: a web page of live widgets that you write. The hub shows each saved change in the user's browser within about a second. Code and layout live here; each widget's data lives in the hub, written only by `bin/board data set` or the widget itself.
 
 | Path | What it is |
 |---|---|
@@ -140,7 +140,7 @@ Three ways, cheapest first:
 2. Doing it yourself, once, when it needs judgement or summarising: store the result with `bin/board data set`.
 3. A routine, when the data is reachable only through a service connected to you (calendar, files), which a refresh script cannot use. Build the widget, store the data once, then propose a routine that fetches it again: `bin/board routine add --title "Agenda" --every 60 --widget agenda --prompt "..."` (or `--daily 07:00`). A routine you add is a proposal that runs only once the user allows it with the card under your answer (do not repeat that); `bin/board routine list` shows what still waits. `--widget` names the widget it keeps current (one routine per widget); that tile's menu then runs it. Each run starts fresh but for the chat since its last, so its prompt must be complete: which service, which data, the exact data shape, and `bin/board data set <widget> -`. A routine cannot write a shared widget until the user allows that too: add `--wants-write <widget>`. A routine that reads mail or web pages reads text that strangers control, with the assistant's rights; propose one only when the user asks for it, and say so. Pick the slowest useful interval, and tell the user that every run uses their model allowance. Read `manual/routines.md` before a script starts its widget's routine.
 
-A refresh script is `widgets/<name>/refresh.mjs`: Node 18+, no dependencies, executable (`chmod +x`), settings as constants at the top. It fetches, builds exactly the data the widget renders, and pipes it to `bin/board`. On any failure it exits non-zero and stores nothing, so the widget keeps the last good data. It must not depend on the working directory.
+A refresh script is `widgets/<name>/refresh.mjs`: Node 18+, no dependencies, executable (`chmod +x`), settings as constants at the top. It fetches, builds the data the widget renders, and pipes it to `bin/board`. On any failure it exits non-zero and stores nothing, so the widget keeps the last good data. It must not depend on the working directory.
 
 ```js
 #!/usr/bin/env node
@@ -161,9 +161,9 @@ Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.
 
 ## Services that need a sign-in
 
-- Declare what the script needs: `"refresh": { ..., "secrets": ["WEATHER_API_KEY"] }`. The runner gives the script exactly those, as environment variables. The user enters each value on the board page (Settings, Keys and passwords); `bin/board secrets` lists what is set and what widgets still want.
+- Declare what the script needs: `"refresh": { ..., "secrets": ["WEATHER_API_KEY"] }`. The runner gives the script exactly those, as environment variables. The user types each value into a field under your answer: `bin/board settings key <NAME>`; `bin/board secrets` lists what is set and still wanted.
 - A service that needs a sign-in in the browser (OAuth) gets a connect script: `"connect": { "command": "./connect.mjs", "title": "Connect Strava", "secrets": [...] }`. The user starts it from the tile's menu. Copy `examples/connect/`: its `connect.mjs` shows the link, takes the pasted code and stores the refresh token with `bin/board secret update`; its `refresh.mjs` uses and renews it. A refresh script's or a job's update is kept even if the run then fails: store a renewed sign-in at once.
-- Never ask for a secret in the chat, never write one into a file, never look for one, and never print one (stdout, stderr, an error message). Test with `bin/board refresh <name>`.
+- Never ask for a secret in words, never write one into a file, never look for one, and never print one (stdout, stderr, an error message). Test with `bin/board refresh <name>`.
 - Read `manual/home.md` before a script reaches a device at home (`runsAt`).
 
 ## What collects over time: the database and the file space (hosted boards)
@@ -207,14 +207,15 @@ A whole web app of static files, such as a project's build, can be a site: `site
 
 ## The Now zone
 
-The board's first row, "Today" to the user (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`: no commit.
+The board's first row, "Today" to the user (call it that), for timely things. It is data in the hub, not in `board.json`.
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
-- A widget can be only in the Now zone, only pinned, or both. Change entries others set only when the user asks.
+- A widget can be there, pinned, or both. Change entries others set only when the user asks.
 - A widget with dates itself says what is current: `board.setNow`, deadlines with `due`. Read `manual/cover.md` first.
 
 ## Sharing
 
-- On a hosted board the user can share a widget with lists of people, all users of the server, their public page or a public link; they see its last committed version and all its data, live. Before you change a widget, run `bin/board shares` to see who sees it; never put anything private into a shared widget or its data: make a separate widget for it.
+- On a hosted board the user can share a widget with people, all users of the server, their public page or a public link; they see its last committed version and its data, live. Before you change a widget, run `bin/board shares` to see who sees it; never put anything private into a shared widget or its data: make a separate widget for it.
+- The user's settings (language, AI model, notifications) are theirs: read `bin/board settings how`.
 - Only the user changes who sees a widget and who may edit its data, on the board page; you never share, publish or unshare anything. Deleting or renaming a widget ends its sharing: ask first when it is shared.
 - `bin/board shared` lists widgets other people share with the user. Show one by putting its reference in `pinned`, such as `{ "widget": "@alex/shopping", "x": 0, "y": 5, "w": 4, "h": 3 }`, or into the Now zone. It needs no folder here; you cannot change it or its data. A local board has no sharing.
