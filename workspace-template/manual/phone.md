@@ -16,6 +16,7 @@ Seen: charts drawn into a fixed `viewBox` of 520x180 and 520x140, which the brow
 
 - Measure the chart's box, draw for its pixels (`viewBox` the same width and height), and draw again when the window changes size and when the chart is shown (a tab). Text is in real pixels then, never scaled with the drawing: at least 10 px.
 - Fewer ticks and labels where it is narrow: a label every so many pixels, not one per bar.
+- Straight lines and square marks: no curve that the data does not hold, no round ends on bars.
 - On the cover the chart may take the tile's room (`flex: 1`). Opened, give it a fixed, sensible height, `:root[data-view='open'] #chart { flex: none; height: clamp(160px, 40vh, 320px); }`, never `flex: 1` over the whole sheet: on a phone that makes a chart twice as tall as wide, with the rest of the tile below the fold.
 
 ```js

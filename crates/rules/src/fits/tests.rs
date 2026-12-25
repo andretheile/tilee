@@ -701,16 +701,16 @@ mod the_line {
         };
         let said = |value: Value, days: &[&str], language: Language| line(value, days, language).unwrap();
         assert_eq!(line(cars(), &[], Language::En), None);
-        assert_eq!(said(cars(), &["09"], Language::En), "Training: too few cars · 9 Jan");
-        assert_eq!(said(cars(), &["09", "16", "16"], Language::De), "3 matches: too few cars · 9. Jan., 16. Jan.");
-        assert_eq!(said(cars(), &["09", "10", "11", "12"], Language::En), "4 matches: too few cars · 9 Jan, 10 Jan, 11 Jan …");
+        assert_eq!(said(cars(), &["09"], Language::En), "Training: too few cars (9 Jan)");
+        assert_eq!(said(cars(), &["09", "16", "16"], Language::De), "3 matches: too few cars (9. Jan., 16. Jan.)");
+        assert_eq!(said(cars(), &["09", "10", "11", "12"], Language::En), "4 matches: too few cars (9 Jan, 10 Jan, 11 Jan …)");
         // Without a line for several: the sentence where the one for an entry has its fields, and else that one.
         let no_line = with(cars(), [("/gaps", json!(null))]);
-        assert_eq!(said(no_line.clone(), &["09", "10"], Language::En), "Every match has four cars: 2 do not fit · 9 Jan, 10 Jan");
-        assert_eq!(said(no_line.clone(), &["09", "09"], Language::De), "Every match has four cars: 2 passen nicht · 9. Jan.");
-        assert_eq!(said(with(no_line, [("/gap", json!("Too few cars"))]), &["09", "10"], Language::En), "Too few cars · 9 Jan, 10 Jan");
+        assert_eq!(said(no_line.clone(), &["09", "10"], Language::En), "Every match has four cars: 2 do not fit (9 Jan, 10 Jan)");
+        assert_eq!(said(no_line.clone(), &["09", "09"], Language::De), "Every match has four cars: 2 passen nicht (9. Jan.)");
+        assert_eq!(said(with(no_line, [("/gap", json!("Too few cars"))]), &["09", "10"], Language::En), "Too few cars (9 Jan, 10 Jan)");
         let long = said(with(cars(), [("/say", json!("x".repeat(120))), ("/gaps", json!(null))]), &["09", "10"], Language::En);
-        assert_eq!((long.chars().count(), long.ends_with("x… · 9 Jan, 10 Jan")), (80, true));
+        assert_eq!((long.chars().count(), long.ends_with("x… (9 Jan, 10 Jan)")), (80, true));
     }
 }
 

@@ -108,7 +108,7 @@ describe('the vocabulary starter on a board', () => {
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => [document.getElementById('due').textContent, document.getElementById('due-label').textContent, document.getElementById('deck').textContent, document.getElementById('boxes').getAttribute('aria-label')]);
-      assert.deepEqual(view, ['8', 'due today', 'German → English · 20 cards', 'Cards per box: 1: 5, 2: 5, 3: 4, 4: 3, 5: 3']);
+      assert.deepEqual(view, ['8', 'due today', 'German → English, 20 cards', 'Cards per box: 1: 5, 2: 5, 3: 4, 4: 3, 5: 3']);
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
@@ -149,7 +149,7 @@ describe('the vocabulary starter on a board', () => {
       assert.equal(await board.frame('w').evaluate(() => document.getElementById('finished-text').textContent), 'You went through 4 cards.');
       await k('Enter');
       assert.equal(await board.frame('w').evaluate(() => document.getElementById('due').textContent), '0');
-      assert.equal(await board.frame('w').evaluate(() => document.getElementById('deck').textContent), 'Next: 1 tomorrow · Deutsch → English · 4 cards');
+      assert.equal(await board.frame('w').evaluate(() => document.getElementById('deck').textContent), 'Next: 1 tomorrow, Deutsch → English, 4 cards');
 
       // Answers given quickly are on their way together; one may be tried again on newer data.
       await until(async () => (await stored('c')).due === '2026-11-29' && (await stored('b')).box === 3, { message: 'every answer stored' });
@@ -186,11 +186,11 @@ describe('the vocabulary starter on a board', () => {
         }
         document.getElementById('done').click();
       });
-      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow · 3 cards']);
+      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow, 3 cards']);
       await until(async () => (await board.writes()).length === 3, { message: 'the answers sent' });
       await board.shell(() => window.fakeShell.release());
       assert.equal((await board.stored()).cards[0].due, '2026-11-29');
-      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow · 3 cards'], 'the first answer does not come back over the second');
+      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow, 3 cards'], 'the first answer does not come back over the second');
     } finally {
       await board.close();
     }

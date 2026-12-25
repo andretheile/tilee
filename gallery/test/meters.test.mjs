@@ -108,11 +108,11 @@ describe('the meters starter on a board', () => {
       before: document.querySelectorAll('#svg .before').length,
     }));
     try {
-      assert.deepEqual(await view(), { amount: '≈ 2.530 kWh', plan: '5 % über Plan≈ 45\u00a0€ Nachzahlung', method: 'Hochgerechnet wie dieselben Wochen ein Jahr davor · 1. Juli – 30. Juni', bars: 12, before: 12 });
+      assert.deepEqual(await view(), { amount: '≈ 2.530 kWh', plan: '5 % über Plan≈ 45\u00a0€ Nachzahlung', method: 'Hochgerechnet wie dieselben Wochen ein Jahr davor, 1. Juli – 30. Juni', bars: 12, before: 12 });
       await board.locator('w').getByRole('tab', { name: 'Wasser' }).click();
       const water = await view();
       assert.equal(water.amount, '≈ 84 m³');
-      assert.match(water.method, /^Gleichmäßig aus den Ablesungen hochgerechnet · 1\. Jan\. – 31\. Dez\.$/);
+      assert.match(water.method, /^Gleichmäßig aus den Ablesungen hochgerechnet, 1\. Jan\. – 31\. Dez\.$/);
       assert.deepEqual(await board.writes(), [], 'switching meters stores nothing');
       assert.deepEqual(await board.problems(), []);
     } finally {

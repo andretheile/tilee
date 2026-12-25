@@ -35,8 +35,8 @@ pub(super) fn line(rule: &Rule, found: &Found, language: Language, max: usize) -
     let named = days.iter().take(DAYS_NAMED).map(|day| short_day(*day, language)).collect::<Vec<_>>().join(", ");
     let when = match days.len() {
         0 => String::new(),
-        1..=DAYS_NAMED => format!(" · {named}"),
-        _ => format!(" · {named} …"),
+        1..=DAYS_NAMED => format!(" ({named})"),
+        _ => format!(" ({named} …)"),
     };
     Some(format!("{}{when}", cut(&what, max.saturating_sub(code_points(&when)))))
 }

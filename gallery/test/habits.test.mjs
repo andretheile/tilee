@@ -65,9 +65,9 @@ describe('the habits starter on a board', () => {
       assert.equal(view.score, '1/4');
       assert.deepEqual(view.rows, [
         ['20 Minuten lesen', '12 Tage', 6],
-        ['Laufen', '6 Wochen · 1/3 diese Woche', 2],
+        ['Laufen', '6 Wochen, 1/3 diese Woche', 2],
         ['Kein Handy nach 22 Uhr', '5 Tage', 5],
-        ['Gitarre üben', '3 Wochen · 0/2 diese Woche', 0],
+        ['Gitarre üben', '3 Wochen, 0/2 diese Woche', 0],
       ]);
       assert.equal(view.today, '20 Minuten lesen, heute');
       assert.deepEqual(await board.problems(), []);

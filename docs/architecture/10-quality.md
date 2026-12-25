@@ -51,10 +51,10 @@ The [five goals](01-introduction-and-goals.md#quality-goals) of chapter 1 as sce
 |---|---|---|---|
 | M1 | 1,000 or 5,000 accounts, 100 pages and 100 workspaces active at once, more and more requests | The slowest of 100 waits less than 100 ms for the hub's attention, and less than 1 % of requests fail | Held at 3,740 requests a second (4 ms), the most that the benchmark could send beside it |
 | M2 | A server has 5,000 accounts and not 10 | It starts about as fast | 0.03 s and 0.03 s |
-| M3 | 5,000 workspaces sleep | Looking after them takes no time anybody notices | Not yet |
-| M4 | A tile shared with everybody changes, and 2,000 people are online | Saving it stays quick | Not yet |
+| M3 | 5,000 workspaces sleep | Looking after them takes no time anybody notices | 0.014 of a processor |
+| M4 | A tile shared with everybody changes, and 2,000 people are online | Saving it stays quick | 3 ms, the slowest of 50 saves 8 ms |
 | M5 | A change is to be heard by 5,000 open boards | All hear it before a person would notice | 82 ms |
-| M6 | A person opens a board, and 1,000 tiles are shared with everybody | It is quick | Not yet |
+| M6 | A person opens a board, and 1,000 tiles are shared with everybody | It is quick | The board after 6 ms, the slowest of 100 after 20 ms; the list of the shared tiles after 37 ms |
 | M7 | One account or one workspace floods the hub | The others notice nothing | The slowest of 100 waited 3 ms instead of 1.1 |
 | M8 | 100 connections stop reading | They are cut, and memory stays | 100 of 100 cut, 30 MB more at most |
 | M9 | 1,000 people sign in at the same moment | All are in within three minutes | All 1,000 were in after 127 s |

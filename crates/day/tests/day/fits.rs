@@ -70,7 +70,7 @@ async fn an_assistant_proposes_a_rule_and_only_the_person_has_it_watched() {
     }
     assert_eq!(hub.does("anna", "PATCH", &path, json!({ "watch": true })).await["watched"], true);
     let line = json!({
-        "widget": "todo", "text": "2 jobs: too few · 28 Dec, 30 Dec", "until": "2026-12-31T00:00:00.000Z", "due": "2026-12-28",
+        "widget": "todo", "text": "2 jobs: too few (28 Dec, 30 Dec)", "until": "2026-12-31T00:00:00.000Z", "due": "2026-12-28",
         "tomorrow": "2026-12-25T00:00:00.000Z", "rule": made["id"]
     });
     assert_eq!(hub.lines("anna").await, [line]);
@@ -84,20 +84,20 @@ async fn it_is_looked_at_after_a_change_and_when_the_day_is_another() {
     hub.holds("anna", "todo", jobs(&[(28, 1), (30, 2)])).await;
     // Not at once: more may change.
     hub.passes_with_a_look(0).await;
-    assert_eq!(hub.reads().await, ["2 jobs: too few · 28 Dec, 30 Dec"]);
+    assert_eq!(hub.reads().await, ["2 jobs: too few (28 Dec, 30 Dec)"]);
     hub.passes_with_a_look(1).await;
-    assert_eq!(hub.reads().await, ["Job 28: too few · 28 Dec"]);
+    assert_eq!(hub.reads().await, ["Job 28: too few (28 Dec)"]);
     // Hidden, it stays away until something else does not fit.
-    hub.does("anna", "POST", "/api/now-lines/dismiss", json!({ "widget": "todo", "text": "Job 28: too few · 28 Dec" })).await;
+    hub.does("anna", "POST", "/api/now-lines/dismiss", json!({ "widget": "todo", "text": "Job 28: too few (28 Dec)" })).await;
     assert_eq!(hub.reads().await, Vec::<String>::new());
     hub.holds("anna", "todo", jobs(&[(28, 1), (30, 1)])).await;
     hub.passes_with_a_look(1).await;
-    assert_eq!(hub.reads().await, ["2 jobs: too few · 28 Dec, 30 Dec"]);
-    let later = hub.does("anna", "POST", "/api/now-lines/later", json!({ "widget": "todo", "text": "2 jobs: too few · 28 Dec, 30 Dec" })).await;
+    assert_eq!(hub.reads().await, ["2 jobs: too few (28 Dec, 30 Dec)"]);
+    let later = hub.does("anna", "POST", "/api/now-lines/later", json!({ "widget": "todo", "text": "2 jobs: too few (28 Dec, 30 Dec)" })).await;
     assert_eq!((later, hub.reads().await), (json!({ "until": "2026-12-25T00:00:00.000Z" }), vec![]));
     // On the 29th what was on the 28th is over.
     hub.passes_with_a_look(4 * 24 * 60 + 12 * 60).await;
-    assert_eq!(hub.reads().await, ["Job 30: too few · 30 Dec"]);
+    assert_eq!(hub.reads().await, ["Job 30: too few (30 Dec)"]);
 
     assert_eq!(hub.does("anna", "PATCH", &path, json!({ "on": false })).await["result"], Value::Null);
     assert_eq!(hub.reads().await, Vec::<String>::new());
@@ -115,10 +115,10 @@ async fn it_reads_what_somebody_shares_for_as_long_as_they_do_and_says_when_it_c
     hub.holds("ben", "away", jobs(&[(28, 1)])).await;
     let mut bens = hub.answers("ben", "GET", "/api/events", Body::empty()).await;
     hub.watches(two_of("@ben/away")).await;
-    assert_eq!(hub.reads().await, ["Job 28: too few · 28 Dec"]);
+    assert_eq!(hub.reads().await, ["Job 28: too few (28 Dec)"]);
     hub.holds("ben", "away", jobs(&[(28, 1), (30, 1)])).await;
     hub.passes_with_a_look(1).await;
-    assert_eq!(hub.reads().await, ["2 jobs: too few · 28 Dec, 30 Dec"]);
+    assert_eq!(hub.reads().await, ["2 jobs: too few (28 Dec, 30 Dec)"]);
     // Its owner hears of nothing.
     assert_eq!((hears(&hub, "ben", &mut bens, "rules").await, hub.lines("ben").await), (0, vec![]));
 

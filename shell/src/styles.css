@@ -1774,14 +1774,109 @@ button.tile-collapse:disabled {
   color: var(--board-muted);
 }
 
-.status-loading {
-  animation: fade-in 0.4s 0.3s both;
-}
 
 @keyframes fade-in {
   from {
     opacity: 0;
   }
+}
+
+/*
+ * What stands in place of what still loads (Skeleton.tsx): still shapes in the size of what follows. It
+ * holds its place from the first moment and shows only after a while, so that what comes at once never
+ * flickers. Nothing in it moves.
+ */
+.skeleton {
+  --skeleton-fill: color-mix(in srgb, var(--board-fg) 9%, transparent);
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  animation: fade-in 0.2s 0.3s both;
+}
+
+.skeleton-bar,
+.skeleton-control {
+  display: block;
+  border-radius: var(--radius-pill);
+  background: var(--skeleton-fill);
+}
+
+/* As high as the letters of a line, in a line's height. */
+.skeleton-bar {
+  width: 40%;
+  height: 0.75em;
+  margin-block: 0.375em;
+}
+
+.skeleton-bar + .skeleton-bar {
+  width: 70%;
+}
+
+/* Where a part's heading stands, in its size. */
+.skeleton-bar.skeleton-heading {
+  width: 90px;
+  font-size: var(--fs-xl);
+}
+
+.skeleton[data-shape='cards'] {
+  gap: 14px;
+}
+
+.skeleton-control {
+  width: 56px;
+  height: 28px;
+}
+
+/* A name over a line, and a control at the end of both. */
+.skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  align-items: center;
+}
+
+.skeleton-row > .skeleton-control {
+  grid-area: 1 / 2 / span 2;
+}
+
+.skeleton-card {
+  display: block;
+  min-width: 0;
+  height: 380px;
+  padding: 18px 16px;
+  border: 1px solid var(--board-border);
+  border-radius: calc(var(--board-radius) + 4px);
+  background: var(--board-surface);
+}
+
+.skeleton[data-shape='page'] {
+  gap: var(--board-gap);
+}
+
+.skeleton-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: calc(var(--pad) * 0.9) 0 calc(var(--pad) * 0.75);
+  font-size: var(--fs-title);
+}
+
+.skeleton-top > .skeleton-bar {
+  width: 180px;
+}
+
+.skeleton-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--board-gap);
+}
+
+.skeleton-tiles > .skeleton-card {
+  height: 220px;
+  border-radius: var(--board-radius);
 }
 
 /* ---------------------------------------------------------------- server mode: header pieces */
@@ -2708,7 +2803,8 @@ button.tile-news-text {
   text-wrap: pretty;
 }
 
-.auth-more > .gallery-grid {
+/* Its size from the start: the visitor's list is asked for once it is in sight (StartersToTry.tsx). */
+.auth-more-tiles {
   min-height: 420px;
   margin: 16px 0;
 }

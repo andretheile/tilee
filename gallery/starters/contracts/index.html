@@ -13,7 +13,7 @@
   /* The monthly total, large, and one line under it. */
   .total { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
   .per { color: var(--board-muted); white-space: nowrap; }
-  .summary { color: var(--board-muted); margin-top: 2px; }
+  .summary { display: flex; flex-wrap: wrap; column-gap: 12px; color: var(--board-muted); margin-top: 2px; }
   .summary b { color: var(--board-fg); font-weight: 600; }
   /* The next deadline on its own, for tiles too small for the list: when, then what. */
   .next { display: none; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-weight: 600; }
@@ -30,7 +30,7 @@
   button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
   div.row { cursor: default; }
   .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .provider { color: var(--board-muted); font-weight: 400; }
+  .provider { margin-left: 6px; color: var(--board-muted); font-weight: 400; }
   .price { text-align: right; white-space: nowrap; }
   .when { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--board-muted); }
   .when .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -283,7 +283,7 @@
     if (c.provider) {
       const provider = document.createElement('span');
       provider.className = 'provider';
-      provider.textContent = ` · ${c.provider}`;
+      provider.textContent = ` ${c.provider}`;
       name.append(provider);
     }
     const price = document.createElement('span');
@@ -347,7 +347,9 @@
     if (rows.length) {
       const due = document.createElement('b');
       due.textContent = soon.length ? plural(T.dueSoon, soon.length) : T.nothingDue;
-      $('summary').append(due, ` · ${fill(T.perYear, { amount: money(yearly, true) })}`);
+      const year = document.createElement('span');
+      year.textContent = fill(T.perYear, { amount: money(yearly, true) });
+      $('summary').append(due, ' ', year);
     }
     const first = rows.find((r) => r.s.state === 'deadline');
     $('next').replaceChildren();

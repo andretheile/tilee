@@ -2996,7 +2996,6 @@ export const de = {
 
   // --- Loading the board (App) ---------------------------------------------------------------------
   'Can\'t reach the server': 'Der Server ist nicht erreichbar',
-  'Loading the board…': 'Board wird geladen …',
 
   // --- Messages of the board client (client.ts, reach.ts) ------------------------------------------
   'Can\'t reach the server.': 'Der Server ist nicht erreichbar.',
@@ -3486,8 +3485,8 @@ export const de = {
   'Not sent to your devices: this server sends no notifications now. It stays here on the board.': 'Nicht an deine Geräte gesendet: dieser Server sendet gerade keine Mitteilungen. Sie bleibt hier auf dem Board.',
   'Not sent to a device of yours: its push service refused it. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst hat sie abgelehnt. Sie bleibt hier auf dem Board.',
   'Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst war zu lange nicht erreichbar. Sie bleibt hier auf dem Board.',
-  'A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.':
-    'Eines deiner Geräte ({label}) nimmt keine Mitteilungen deines Boards mehr an, deshalb wurde es aus der Liste genommen. Erlaube sie dort wieder unter Einstellungen, Mitteilungen, wenn du sie haben willst.',
+  'A device of yours, {label}, takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.':
+    'Eines deiner Geräte, {label}, nimmt keine Mitteilungen deines Boards mehr an, deshalb wurde es aus der Liste genommen. Erlaube sie dort wieder unter Einstellungen, Mitteilungen, wenn du sie haben willst.',
   'The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.':
     'Die Datei {name} wurde nicht an Telegram gesendet: heute gingen schon {n} Nachrichten dorthin, mehr nicht an einem Tag, und jede Datei zählt als eine. Sie ist hier auf dem Board.',
   'The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.':

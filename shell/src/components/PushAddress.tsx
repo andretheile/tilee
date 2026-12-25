@@ -12,6 +12,7 @@ import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hook
 import { t, tx } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { updateLabel } from './TileUpdate.tsx';
 import { WithHint } from './Hint.tsx';
 import { BackIcon, ChatIcon, CheckIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
@@ -438,7 +439,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
         </header>
 
         {!loaded ? (
-          <p className="share-hint">{t('Loading…')}</p>
+          <LoadingRows />
         ) : address ? (
           <section className="share-section" aria-labelledby="push-address">
             <h3 id="push-address" className="share-heading">

@@ -48,7 +48,7 @@ describe('Settings, Notifications', () => {
     expect(before).toMatchObject({ devices: [], assistant: false, sentToday: 0, max: 10 });
     expect(Buffer.from(before.key, 'base64url')).toHaveLength(65);
     const phone = await world.device('alice');
-    expect((await ofDevices()).devices).toEqual([{ id: phone.id, label: 'Safari · iPhone', since: NOON }]);
+    expect((await ofDevices()).devices).toEqual([{ id: phone.id, label: 'Safari (iPhone)', since: NOON }]);
     // The same browser again keeps its entry.
     const again = await phone.allowedBy(world, 'alice');
     expect(again.body.device.id).toBe(phone.id);
@@ -56,9 +56,9 @@ describe('Settings, Notifications', () => {
     for (const secret of [phone.endpoint, phone.keys.p256dh, phone.keys.auth]) expect(told).not.toContain(secret);
 
     const labels = {
-      'Chrome · Android': PIXEL,
-      'Edge · Windows': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0',
-      'Firefox · Mac': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15.2; rv:146.0) Gecko/20100101 Firefox/146.0',
+      'Chrome (Android)': PIXEL,
+      'Edge (Windows)': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0',
+      'Firefox (Mac)': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15.2; rv:146.0) Gecko/20100101 Firefox/146.0',
       '': 'something else',
     };
     for (const userAgent of Object.values(labels)) {
@@ -234,7 +234,7 @@ describe('what the push service says', () => {
     phone.answers(410);
     await routineSays('One.');
     await waitFor(async () => (await ofDevices()).devices.length === 0);
-    expect((await messagesOf(world, 'alice')).find(({ channel }) => channel === 'device')).toMatchObject({ textSaid: { code: 'channel.device.gone', values: { label: 'Safari · iPhone' } } });
+    expect((await messagesOf(world, 'alice')).find(({ channel }) => channel === 'device')).toMatchObject({ textSaid: { code: 'channel.device.gone', values: { label: 'Safari (iPhone)' } } });
   });
 
   it('429: again after the time it says; 500: again and again, each time later; 400: not again, and the board says so', async () => {

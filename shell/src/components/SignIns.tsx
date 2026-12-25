@@ -16,6 +16,7 @@ import { errorSentence, HubError, type BoardClient, type ClientState } from '../
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { CheckIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Goes to the other service's address; the page is left. */
 function leaveFor(url: string): void {
@@ -392,7 +393,7 @@ export function SignInsSettings({ state, client }: { state: ClientState; client:
   useEffect(() => {
     client.loadIdentities().catch((error: unknown) => setFailed(errorSentence(error)));
   }, [client]);
-  if (!list) return <p className="share-hint settings-body">{failed ?? t('Loading…')}</p>;
+  if (!list) return failed ? <p className="share-hint settings-body">{failed}</p> : <LoadingRows />;
   const added = adding ? list.find((identity) => identity.provider === adding) : undefined;
   const missing = providers.filter((provider) => !list.some((identity) => identity.provider === provider.id));
   return (

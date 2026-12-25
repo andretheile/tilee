@@ -18,6 +18,7 @@ import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { scheduleText } from './Routines.tsx';
 import { SettingsFoot, useUnsaved } from './settings-foot.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The time first offered, in the account's time zone. */
 const FIRST_TIME = '07:00';
@@ -76,7 +77,7 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
       </div>
     );
   }
-  if (!data) return <p className="share-hint settings-body">{state.routinesError ?? t('Loading…')}</p>;
+  if (!data) return state.routinesError ? <p className="share-hint settings-body">{state.routinesError}</p> : <LoadingRows n={1} />;
   const marked = data.routines.find((routine) => routine.arranges) ?? null;
   const on = marked !== null;
 
