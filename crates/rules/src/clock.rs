@@ -93,6 +93,13 @@ pub fn moment(text: &str) -> Option<i64> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Zone(TimeZone);
 
+impl Default for Zone {
+    /// UTC, as for an account that never chose one.
+    fn default() -> Self {
+        Self::utc()
+    }
+}
+
 impl Zone {
     /// The zone of this name, however its letters are written (`europe/berlin`); `None` when there is none.
     pub fn named(name: &str) -> Option<Self> {

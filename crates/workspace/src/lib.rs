@@ -21,7 +21,7 @@ mod mail;
 mod memory;
 pub mod open;
 mod prepare;
-mod processes;
+pub mod processes;
 pub mod program;
 mod projects;
 pub mod refusal;

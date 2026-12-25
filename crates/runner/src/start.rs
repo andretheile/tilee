@@ -1,17 +1,15 @@
 //! How the runner starts, and how it ends.
 
+use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
 use tilee_log::Log;
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::settings::{Env, Settings};
+use crate::settings::{Env, Settings, TOGETHER};
 use crate::users::Users;
 use crate::workspace;
 
-/// Set by the tests from outside alone: the runner starts everything as itself. No image, compose file or command that is
-/// published sets it.
-const TOGETHER: &str = "BOARD_UNSEPARATED_FOR_TESTS";
 const REFUSED_ALONE: &str = "the runner starts only inside the workspace image, whose start program keeps the agents, the scripts and the runner apart as users of their own; \
      run on its own, everything it starts would run as you, with your files, keys and logins in reach. Start the workspace with compose.workspace.yaml instead \
      (docker/README.md, \"A workspace on your own computer\")";
@@ -42,20 +40,21 @@ pub fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let ended = tokio::runtime::Runtime::new().map(|runtime| runtime.block_on(until_an_end(&settings, users, &log)));
+    let front = handed.map(|handed| handed.front);
+    let ended = tokio::runtime::Runtime::new().map(|runtime| runtime.block_on(until_an_end(&settings, users, front, &log)));
     ended.unwrap_or_else(|error| {
         log.warn("runner.start-failed", &[("error", &error)]);
         ExitCode::FAILURE
     })
 }
 
-async fn until_an_end(settings: &Settings, users: Users, log: &Log) -> ExitCode {
+async fn until_an_end(settings: &Settings, users: Users, front: Option<UnixListener>, log: &Log) -> ExitCode {
     let stop = async {
         let signal = told_to_stop().await;
         log.info("runner.stopped", &[("signal", &signal)]);
     };
     tokio::select! {
-        ended = workspace::run(settings, users.clone(), log, stop) => match ended {
+        ended = workspace::run(settings, users.clone(), front, log, stop) => match ended {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 log.warn("runner.start-failed", &[("error", &error)]);

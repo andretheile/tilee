@@ -2,8 +2,10 @@
 
 use serde_json::{Value, json};
 use tilee_stand_ins::{Asked, Reply, Web};
+use tokio::sync::mpsc::unbounded_channel;
 
 use super::*;
+use crate::callers::Callers;
 use crate::hub::Hub;
 use crate::repo::tests::{Workspace, held};
 use crate::reports::Report;
@@ -32,8 +34,9 @@ impl Stand {
         workspace.prepare(None).await;
         let log = Log::new(Box::new(drop));
         let reports = Reports::new(log.clone());
-        let secrets = Secrets::open(workspace.path("../secrets.json"), false, reports.clone(), log.clone()).unwrap();
-        let board = Board::new(Arc::clone(&workspace.repository), secrets, reports, hub.clone(), None, None, log);
+        let secrets = Secrets::open(workspace.path("../secrets.json"), false, unbounded_channel().0, reports.clone(), log.clone()).unwrap();
+        let scripts = crate::scripts::tests::scripts(&workspace, Callers::default(), secrets.clone(), &hub, reports.clone());
+        let board = Board::new(Arc::clone(&workspace.repository), secrets, scripts, reports, hub.clone(), Awaited::new(None, None), log);
         Self { workspace, board, hub, web, seen: 0 }
     }
 
