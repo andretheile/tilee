@@ -61,6 +61,13 @@ fn check_host(host: &str) -> Result<(), Not> {
     if has_domain && host.len() <= 253 && name.split('.').all(is_host_label) { Ok(()) } else { Err(Not("a host name")) }
 }
 
+impl Host {
+    /// Whether it stands for a host of this name, in small letters.
+    pub fn is_for(&self, name: &str) -> bool {
+        self.strip_prefix("*.").map_or(**self == *name, |above| name.strip_suffix(above).is_some_and(|below| below.is_empty() || below.ends_with('.')))
+    }
+}
+
 /// The hosts that a project's programs reach, in the order a person is shown them, each once. Two lists of the same
 /// hosts are equal, whatever their order.
 #[derive(Clone, Debug, Default, Eq, serde::Serialize, serde::Deserialize)]
@@ -220,6 +227,13 @@ mod tests {
         for bad in ["", "example", "*.example", "*", "*.", "127.0.0.1", "[::1]", "a.1b", "A.example", "a..b", ".a.b", "a.b.", "-a.b", "a-.b", "a.*.b", "a.b:443", "a.b\n", &long] {
             assert!(Host::try_from(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_host_stands_for_itself_or_for_all_below_it() {
+        let is_for = |host: &str, name| Host::try_from(host).unwrap().is_for(name);
+        assert!(is_for("api.example.com", "api.example.com") && is_for("*.example.com", "a.b.example.com") && is_for("*.example.com", "example.com"));
+        assert!(!is_for("api.example.com", "a.api.example.com") && !is_for("*.example.com", "badexample.com") && !is_for("*.example.com", "example.com.evil.net"));
     }
 
     #[test]

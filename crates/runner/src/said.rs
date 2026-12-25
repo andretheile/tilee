@@ -269,6 +269,8 @@ pub const RUNNER: Table = tilee_rules::table! {
     "refresh.exit": "exited with code {code}",
     "refresh.missing_one": "It ran without {names}, which is not set.",
     "refresh.missing_many": "It ran without {names}, which are not set.",
+    "project.setting_missing_one": "the project {project}'s setting {names} is not set (Settings, Projects)",
+    "project.setting_missing_many": "the project {project}'s settings {names} are not set (Settings, Projects)",
 
     // --- Connecting a service -----------------------------------------------------------------------
     "code.not_decrypted": "The code could not be decrypted.",

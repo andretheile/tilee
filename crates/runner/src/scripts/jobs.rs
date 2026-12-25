@@ -24,10 +24,11 @@ use tokio::time::sleep;
 
 use super::declared;
 use super::lines::Lines;
-use super::runs::{Started, Starter, errors_of, last_lines, rest};
+use super::runs::{NotStarted, Started, Starter, errors_of, last_lines, rest};
 use crate::callers::Does;
 use crate::hub::{Hub, Id, Patience};
 use crate::own_file::OwnFile;
+use crate::projects::NoPlace;
 use crate::said::say;
 use crate::secrets::Given;
 use crate::triggers::{Answer, Kinds};
@@ -295,10 +296,13 @@ impl Jobs {
             return End::no(say!("job.could_not_start", error = why));
         }
         let more = [("BOARD_JOB", id.to_string())].into_iter().chain(input.clone().map(|input| ("BOARD_JOB_INPUT", input)));
-        let Started { running: users::Running { input, out, errors, mut program }, given, known: _known } = match starter.start(tile, Does::Job, &job.script, more).await {
-            Ok(started) => started,
-            Err(why) => return End::no(say!("job.could_not_start", error = why.to_string())),
-        };
+        let Started { running: users::Running { input, out, errors, mut program }, given, known: _known, place: _place } =
+            match starter.start(tile, Does::Job, &job.script, more).await {
+                Ok(started) => started,
+                Err(NotStarted::NoPlace(NoPlace::Waits(why))) => return End::no(say!("refresh.not_started", reason = why)),
+                Err(NotStarted::NoPlace(NoPlace::No(why))) => return End::no(Sentence::plain(why)),
+                Err(why) => return End::no(say!("job.could_not_start", error = why.to_string())),
+            };
         // It is asked nothing.
         drop(input);
         let given = Mutex::new(given);

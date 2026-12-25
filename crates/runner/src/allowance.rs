@@ -26,6 +26,7 @@ use tokio::time::{Instant, sleep_until, timeout};
 use crate::database::Database;
 use crate::reports::{Kind, Report, Reports, Whole};
 use crate::said::say;
+use crate::users::Slot;
 
 /// Where the files are.
 pub const FILES: &str = "/files";
@@ -68,6 +69,8 @@ struct Measured {
     at: Option<Time>,
     /// What the runner wrote since then.
     came: u64,
+    /// What the folders of projects hold, which their own users look through.
+    projects: BTreeMap<Slot, u64>,
     database: u64,
     /// Whether the database said its size when it was last asked.
     is_database_known: bool,
@@ -224,6 +227,12 @@ impl Allowance {
         self.0.came.notify_one();
     }
 
+    /// The project in this slot takes so many bytes now.
+    pub fn is_taken_by_project(&self, slot: Slot, bytes: u64) {
+        self.measured().projects.insert(slot, bytes);
+        self.0.came.notify_one();
+    }
+
     /// Much may have been written, and is looked at now.
     pub fn look(&self) {
         self.0.looks.notify_one();
@@ -237,8 +246,8 @@ impl Allowance {
     /// What is taken now, by the last look and what came in since.
     fn usage(&self) -> Usage {
         let database_present = self.0.database.now().is_there;
-        let Measured { files, came, database, .. } = &*self.measured();
-        let (taken, database) = (files.bytes + came, if database_present { *database } else { 0 });
+        let Measured { files, came, projects, database, .. } = &*self.measured();
+        let (taken, database) = (files.bytes + came + projects.values().sum::<u64>(), if database_present { *database } else { 0 });
         let over = taken + database > self.0.limit || hides(files);
         Usage { files: taken, database, database_present, limit: self.0.limit, over }
     }

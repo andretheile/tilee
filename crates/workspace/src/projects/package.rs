@@ -3,7 +3,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_rules::hash::sha256;
 use tilee_rules::projects::contract::Contract;
@@ -17,8 +17,8 @@ const LARGEST_CONTRACT: u64 = 256 * 1024;
 const MOST_COMMANDS: usize = 20;
 
 /// What the runner keeps of it.
-#[derive(Debug, Serialize)]
-pub(super) struct Installed {
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Installed {
     /// Its programs in the environment's `bin`, by their names.
     pub commands: Vec<String>,
     pub contract: Contract,
@@ -27,11 +27,11 @@ pub(super) struct Installed {
 }
 
 impl Installed {
-    pub fn nothing() -> Self {
+    pub(super) fn nothing() -> Self {
         Self { commands: Vec::new(), contract: Contract::Missing, notes: Vec::new() }
     }
 
-    pub fn read(env: &Folder, main: &Locked) -> Result<Self> {
+    pub(super) fn read(env: &Folder, main: &Locked) -> Result<Self> {
         let Some((packages, info)) = find(env, main)? else { return Ok(Self::nothing()) };
         let bin = env.enter("bin")?;
         let commands = text(&info, "entry_points.txt", MIB).map(|points| console_scripts(&points)).unwrap_or_default();

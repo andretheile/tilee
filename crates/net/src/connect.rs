@@ -102,6 +102,16 @@ pub(crate) enum Unconnected {
     Tls(&'static str),
 }
 
+/// Why [`Net::open`] gave no connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotOpened {
+    /// One address of the host at least is none that may be reached.
+    NotPublic,
+    /// No address was found.
+    Unknown,
+    Unreachable,
+}
+
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
 
@@ -125,6 +135,16 @@ impl Net {
     /// So many seconds, or less for a test that has less patience than a server.
     pub(crate) fn seconds(&self, count: u32) -> Duration {
         self.patience * count / 20
+    }
+
+    /// A connection to a host whose addresses are all public, for a program that speaks with it itself: TLS, and what goes
+    /// there, are that program's.
+    pub async fn open(&self, host: &str, port: u16) -> Result<TcpStream, NotOpened> {
+        self.connect(host, port, true).await.map_err(|why| match why {
+            Unconnected::NotPublic => NotOpened::NotPublic,
+            Unconnected::Lookup => NotOpened::Unknown,
+            Unconnected::Refused(_) | Unconnected::Tls(_) => NotOpened::Unreachable,
+        })
     }
 
     /// Connects to `host`; with `guarded`, only where all of its addresses may be reached.

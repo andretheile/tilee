@@ -4,18 +4,18 @@
 use std::io::{Read as _, Write as _};
 use std::process::ExitCode;
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::refusal::{Refusal, Result};
 
 /// Why nothing came of a request, and what the programs that were to do it have said.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Failure {
     pub code: String,
     #[serde(rename = "error")]
     pub message: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub log: String,
 }
 
@@ -26,7 +26,7 @@ impl From<Refusal> for Failure {
 }
 
 /// Does what is asked, in a request of at most `most` bytes. The answer has the field `ok`.
-pub fn answer<T: DeserializeOwned, A: Serialize, E: Into<Failure>>(most: u64, does: impl FnOnce(T) -> Result<A, E>) -> ExitCode {
+pub(crate) fn answer<T: DeserializeOwned, A: Serialize, E: Into<Failure>>(most: u64, does: impl FnOnce(T) -> Result<A, E>) -> ExitCode {
     #[derive(Serialize)]
     struct Answer<T> {
         ok: bool,

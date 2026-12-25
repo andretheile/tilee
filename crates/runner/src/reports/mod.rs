@@ -45,6 +45,8 @@ pub enum Kind {
     /// How the agents are.
     Agents,
     Secrets,
+    /// How the projects stand.
+    Projects,
     /// What its files and its database take.
     Usage,
     /// What its assistant may write in the database.
@@ -63,6 +65,7 @@ impl Kind {
             Self::History => "history",
             Self::Agents => "agents",
             Self::Secrets => "secrets",
+            Self::Projects => "projects",
             Self::Usage => "usage",
             Self::AssistantTables => "assistant-tables",
         }

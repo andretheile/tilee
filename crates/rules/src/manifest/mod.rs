@@ -27,11 +27,11 @@ use crate::names::{PublishedFrom, TileName};
 use crate::problems::Problems;
 use crate::said::Sentence;
 use crate::text::{code_points, first_units, is_control_or_bidi, trim, units};
-use crate::{Language, json, say};
+use crate::{Language, json, projects, say};
 
 pub use kind::{Kind, Reach};
 pub use queries::{Parameter, Query};
-pub use run::{LongScript, Refreshing, Script, uses_database};
+pub use run::{LongScript, Refreshing, Script, secrets, uses_database};
 pub use scripts::{Connect, Every, Job, Place, Refresh, RunsAt};
 pub use setup::{Does, Step};
 pub use window::{Window, windows_over_limit};
@@ -84,7 +84,7 @@ pub struct Manifest {
     pub takes: Option<String>,
     /// The project it wraps, by its name in the workspace.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub project: Option<String>,
+    pub project: Option<projects::Name>,
     /// It is made to know the people it is shared with. That is its word alone: it switches nothing on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub people: bool,
@@ -280,7 +280,7 @@ struct Head {
     kind: Kind,
     site: Option<TileName>,
     embed: Option<Embed>,
-    project: Option<String>,
+    project: Option<projects::Name>,
 }
 
 impl Reading<'_> {
@@ -573,15 +573,10 @@ fn embed_url(value: Option<&Value>) -> Result<String, String> {
     embed_host(url).map(|_| url.to_owned()).ok_or_else(|| "must be an https address such as \"https://example.org/\"".into())
 }
 
-fn project(value: &Value) -> Result<String, String> {
+fn project(value: &Value) -> Result<projects::Name, String> {
     let name = fields::text(Some(value), "a project name")?;
-    let form =
-        (1..=32).contains(&name.len()) && name.starts_with(|c: char| c.is_ascii_lowercase()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-    // The database has schemas of its own by these names.
-    if form && !["public", "board", "information_schema"].contains(&name) && !name.starts_with("pg_") {
-        return Ok(name.to_owned());
-    }
-    Err("must be the name of a project of the workspace (lower-case letters, digits and _, starting with a letter, at most 32 characters)".into())
+    let form = "must be the name of a project of the workspace (lower-case letters, digits and _, starting with a letter, at most 32 characters)";
+    name.try_into().map_err(|_| form.to_owned())
 }
 
 /// A text with something in it, at most so long, without the space around it.

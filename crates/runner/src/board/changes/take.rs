@@ -12,6 +12,7 @@ use tilee_rules::hash::Sha256;
 use tilee_rules::json;
 use tilee_rules::manifest::Kind;
 use tilee_rules::names::TileName;
+use tilee_rules::projects::Name;
 use tilee_rules::said::Sentence;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
 use tilee_rules::taken::{File, MANIFEST, Tile};
@@ -27,6 +28,14 @@ use crate::triggers::Answer;
 /// The message of the commit with what was changed in the folder before a tile's files are replaced.
 pub const SAVE: &str = "Save changes before update";
 
+/// The project of packages that a tile runs in, as the hub has it on record.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Project {
+    name: Name,
+    lock_sha256: Sha256,
+}
+
 #[derive(Deserialize)]
 pub struct Take {
     title: String,
@@ -35,6 +44,7 @@ pub struct Take {
     #[serde(default)]
     avoid: BTreeSet<String>,
     files: Vec<File>,
+    project: Option<Project>,
     #[serde(default = "yes")]
     place: bool,
     playbook: Option<Instructions>,
@@ -66,6 +76,7 @@ pub struct Update {
     /// The hash of the files that the person saw, which are to be replaced.
     base: Sha256,
     files: Vec<File>,
+    project: Option<Project>,
     /// Its instructions for the assistant from now on, or none; left out, they stay as they are.
     #[serde(default, deserialize_with = "or_none")]
     playbook: Option<Option<Instructions>>,
@@ -79,8 +90,15 @@ fn or_none<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> R
 }
 
 impl Board {
-    pub(super) async fn take(self, Take { title, name, avoid, files, place, playbook }: Take) -> Answer {
-        let tile = match Tile::read(files, |_| false) {
+    /// Somebody else's tile, or why it is none to take. It may run in a project only if this workspace has that project at
+    /// the lock that the hub names.
+    fn read_tile(&self, files: Vec<File>, project: Option<Project>) -> Result<Tile, String> {
+        let project = project.filter(|project| self.projects.packages_at(&project.name).as_ref() == Some(&project.lock_sha256));
+        Tile::read(files, |named| project.as_ref().is_some_and(|project| *project.name == *named))
+    }
+
+    pub(super) async fn take(self, Take { title, name, avoid, files, project, place, playbook }: Take) -> Answer {
+        let tile = match self.read_tile(files, project) {
             Ok(tile) => tile,
             Err(why) => return Answer::failed(why),
         };
@@ -121,8 +139,8 @@ impl Board {
         }
     }
 
-    pub(super) async fn update(self, Update { widget, entry, version, base, files, playbook, playbook_base }: Update) -> Answer {
-        let tile = match Tile::read(files, |_| false) {
+    pub(super) async fn update(self, Update { widget, entry, version, base, files, project, playbook, playbook_base }: Update) -> Answer {
+        let tile = match self.read_tile(files, project) {
             Ok(tile) => tile,
             Err(why) => return Answer::failed(why),
         };

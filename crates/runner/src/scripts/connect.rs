@@ -23,6 +23,7 @@ use super::{Scripts, declared};
 use crate::callers::Does;
 use crate::guided::{Guide, Moment, Over, Way};
 use crate::hub::Id;
+use crate::projects::NoPlace;
 use crate::reports::Kind;
 use crate::said::say;
 use crate::secrets::Given;
@@ -96,10 +97,11 @@ impl Scripts {
             turn = self.0.turn.lock() => turn,
             Err(over) = guide.hears() => return over,
         };
-        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.0.starter.start(tile, Does::Connect, script, []).await {
-            Ok(started) => started,
-            Err(why) => return Over::no("could-not-start", not_started(why)),
-        };
+        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known, place: _place } =
+            match self.0.starter.start(tile, Does::Connect, script, []).await {
+                Ok(started) => started,
+                Err(why) => return not_started(why),
+            };
         let errors = errors_of(errors);
         let (mut talk, mut lines) = (Talk { guide, input: Some(input), done: None }, Lines::of(out));
         let exit = loop {
@@ -159,13 +161,16 @@ impl Scripts {
     }
 }
 
-fn not_started(why: NotStarted) -> Sentence {
-    match why {
-        NotStarted::NotExecutable => say!("connect.not_executable"),
-        NotStarted::NotFound => say!("connect.not_found"),
-        NotStarted::NoFirstLine => say!("connect.no_shebang"),
-        NotStarted::Other(why) => say!("connect.launch_failed", error = why),
-    }
+fn not_started(why: NotStarted) -> Over {
+    let (reason, said) = match why {
+        NotStarted::NotExecutable => ("could-not-start", say!("connect.not_executable")),
+        NotStarted::NotFound => ("could-not-start", say!("connect.not_found")),
+        NotStarted::NoFirstLine => ("could-not-start", say!("connect.no_shebang")),
+        NotStarted::NoPlace(NoPlace::Waits(why)) => ("project-settings", say!("refresh.not_started", reason = why)),
+        NotStarted::NoPlace(NoPlace::No(why)) => ("project", Sentence::plain(why)),
+        NotStarted::Other(why) => ("could-not-start", say!("connect.launch_failed", error = why)),
+    };
+    Over::no(reason, said)
 }
 
 /// What a script said of its end.

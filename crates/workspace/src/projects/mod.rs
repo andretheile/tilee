@@ -38,10 +38,13 @@ use crate::follow::{Followed, follow, limit};
 use crate::refusal::{About as _, Refusal, Result};
 use crate::request::{Failure, answer};
 use crate::size::{self, Size};
-use environment::{Built, Way};
-use git::{Remote, Source};
-use look::Difference;
-use package::Installed;
+/// Where the folder of each project is, by the name of its user.
+pub use crate::volumes::PROJECTS as FOLDERS;
+pub use environment::{Built, Way};
+use git::Remote;
+pub use git::Source;
+pub use look::Difference;
+pub use package::Installed;
 
 const MIB: u64 = 1024 * 1024;
 /// A lock, with room for the rest of a request.
@@ -50,16 +53,18 @@ const REQUEST: u64 = Lock::MAX_BYTES as u64 + 64 * 1024;
 const FETCHING: Duration = Duration::from_secs(8 * 60);
 const BUILDING: Duration = Duration::from_secs(15 * 60);
 
-#[derive(Deserialize)]
+/// What the runner asks for.
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
-enum Ask {
-    /// What the folder holds.
+pub enum Ask {
+    /// What the folder holds: [`Holds`].
     Holds,
+    /// What it takes: [`Size`].
     Size,
     /// The project is given up.
     Clear,
     /// What a person is shown of a repository before they agree to it: at a commit or a tag, and with `current` what
-    /// changes from that commit to it.
+    /// changes from that commit to it. It is a whole [`Repository`].
     Look {
         #[serde(flatten)]
         source: Source,
@@ -67,7 +72,7 @@ enum Ask {
         named: String,
         current: Option<Commit>,
     },
-    /// The change from a commit or a tag to another, for whoever builds with the project to read.
+    /// The change from a commit or a tag to another, for whoever builds with the project to read: [`Difference`].
     Diff {
         #[serde(flatten)]
         source: Source,
@@ -82,25 +87,22 @@ enum Ask {
         source: Source,
         commit: Commit,
     },
-    /// The file that says what is installed for the repository, or why none does.
+    /// The file that says what is installed for the repository, or why none does: [`Locks`].
     LockFile,
-    /// Builds the environment that this file asks for.
+    /// Builds the environment that this file asks for: [`Built`].
     Build {
         #[serde(flatten)]
         way: Way,
     },
-    /// Builds the environment of the packages that the person agreed to.
+    /// Builds the environment of the packages that the person agreed to: [`Built`].
     Install {
         #[serde(flatten)]
         packages: Packages,
         #[serde(flatten)]
         way: Way,
     },
-    /// Reads the main package's contract again, from the environment of this lock.
-    Contract {
-        package: PackageName,
-        lock: Sha256,
-    },
+    /// Reads the main package's contract again, from the environment of this lock: [`Installed`].
+    Contract { package: PackageName, lock: Sha256 },
 }
 
 #[derive(Serialize)]
@@ -111,25 +113,42 @@ enum Answer {
     Done {},
     Look(Box<Repository>),
     Diff(Difference),
-    LockFile { kind: Kind, file: LockFile },
+    Locks(Locks),
     Built(Box<Built>),
     Contract(Box<Installed>),
 }
 
-#[derive(Debug, Serialize)]
-struct Holds {
-    commit: Option<Commit>,
+/// What a project's folder holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Holds {
+    pub commit: Option<Commit>,
     /// The lock whose packages the environment holds.
-    lock: Option<Sha256>,
-    env: Option<Kind>,
+    pub lock: Option<Sha256>,
+    pub env: Option<Kind>,
+}
+
+/// The file that says what is installed for a repository.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Locks {
+    pub kind: Kind,
+    pub file: LockFile,
 }
 
 /// What an environment is for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Kind {
+pub enum Kind {
     Python,
     Node,
+}
+
+impl Kind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Python => "python",
+            Self::Node => "node",
+        }
+    }
 }
 
 pub(crate) fn run() -> ExitCode {
@@ -138,6 +157,16 @@ pub(crate) fn run() -> ExitCode {
 }
 
 impl Ask {
+    /// How long it may take, which is a little longer than it gives itself.
+    pub fn within(&self) -> Duration {
+        const MORE: Duration = Duration::from_secs(60);
+        match self {
+            Self::Look { .. } | Self::Diff { .. } | Self::Fetch { .. } => FETCHING + MORE,
+            Self::Build { .. } | Self::Install { .. } => BUILDING + MORE,
+            Self::Holds | Self::Size | Self::Clear | Self::LockFile | Self::Contract { .. } => 2 * MORE,
+        }
+    }
+
     fn done(self, slot: &Slot) -> Result<Answer, Failure> {
         Ok(match self {
             Self::Holds => Answer::Holds(slot.holds()?),
@@ -157,7 +186,7 @@ impl Ask {
             }
             Self::LockFile => {
                 let file = lock_file::find(&slot.repo()?)?;
-                Answer::LockFile { kind: lock_file::kind(file), file }
+                Answer::Locks(Locks { kind: lock_file::kind(file), file })
             }
             Self::Build { way } => Answer::Built(Box::new(environment::of_repository(slot, &way, programs_of_a_build()?)?)),
             Self::Install { packages, way } => Answer::Built(Box::new(environment::of_packages(slot, &packages, &way, programs_of_a_build()?)?)),

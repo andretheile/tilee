@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::mem::take;
 use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Arc;
@@ -24,6 +25,7 @@ use crate::allowance::Allowance;
 use crate::callers::{self, Callers, Does, Going};
 use crate::database::Database;
 use crate::person::Person;
+use crate::projects::{By, NoPlace, Place, Projects};
 use crate::repo::Repository;
 use crate::said::say;
 use crate::secrets::{Given, Secrets};
@@ -46,6 +48,7 @@ pub struct Starter {
     pub secrets: Secrets,
     pub database: Database,
     pub allowance: Allowance,
+    pub projects: Projects,
     pub person: Person,
     /// What it gets of the environment beside its secrets.
     pub env: BTreeMap<String, String>,
@@ -58,6 +61,8 @@ pub struct Started {
     pub running: Running,
     pub given: Given,
     pub known: Going,
+    /// In the project that its tile names.
+    pub place: Option<Place>,
 }
 
 /// Why a script did not start.
@@ -65,6 +70,7 @@ pub enum NotStarted {
     NotExecutable,
     NotFound,
     NoFirstLine,
+    NoPlace(NoPlace),
     Other(String),
 }
 
@@ -74,7 +80,8 @@ impl fmt::Display for NotStarted {
             Self::NotExecutable => "the script is not executable (chmod +x)",
             Self::NotFound => "the script or its interpreter (#! line) was not found",
             Self::NoFirstLine => "the script has no #! line",
-            Self::Other(why) => why,
+            Self::NoPlace(NoPlace::Waits(why)) => &why.text,
+            Self::NoPlace(NoPlace::No(why)) | Self::Other(why) => why,
         })
     }
 }
@@ -82,21 +89,29 @@ impl fmt::Display for NotStarted {
 impl Starter {
     /// `more` is what this one alone gets in its environment.
     pub async fn start(&self, tile: &TileName, does: Does, script: &Script, more: impl IntoIterator<Item = (&'static str, String)>) -> Result<Started, NotStarted> {
-        let user = does.user();
-        let given = self.secrets.give(&script.secrets, &self.writable.join(format!("{}-out", user.name())));
+        let mut place = match &script.project {
+            Some(project) => Some(self.projects.enter(project, if does == Does::Job { By::Job } else { By::Script }, &script.secrets).await.map_err(NotStarted::NoPlace)?),
+            None => None,
+        };
+        let user = place.as_ref().map_or(does.user(), |place| place.user);
+        let (settings, of_project) = place.as_mut().map(|place| (take(&mut place.settings), take(&mut place.env))).unwrap_or_default();
+        let secrets: Vec<_> = script.secrets.iter().filter(|secret| !self.projects.is_fetch_secret(secret)).cloned().collect();
+        let given = self.secrets.give(&secrets, &self.writable.join(format!("{}-out", user.name())));
         let given = given.map_err(|error| NotStarted::Other(format!("its secrets could not be prepared ({error})")))?;
         let more = more.into_iter().map(|(name, value)| (name.to_owned(), value));
-        let env = self.env.clone().into_iter().chain(self.person.variables()).chain(self.allowance.variables()).chain(given.env.clone()).chain(more).collect();
+        // Of two that have the same name the later one counts.
+        let every = self.env.clone().into_iter().chain(self.person.variables()).chain(self.allowance.variables());
+        let env = settings.into_iter().chain(every).chain(given.env.clone()).chain(more).chain(of_project).collect();
         self.allowance.was_written();
         let command = Command { program: script.program.to_string_lossy().into_owned(), args: script.args.clone(), env, folder: self.repository.tile(tile) };
-        let started = self.callers.start(callers::Script::new(tile.clone(), does), self.users.start(user, command)).await;
+        let started = self.callers.start(callers::Script::new(tile.clone(), does, user), self.users.start(user, command)).await;
         let (running, known) = started.map_err(|refusal| match refusal.code.as_str() {
             "EACCES" => NotStarted::NotExecutable,
             "ENOENT" => NotStarted::NotFound,
             "ENOEXEC" => NotStarted::NoFirstLine,
             _ => NotStarted::Other(refusal.message),
         })?;
-        Ok(Started { running, given, known })
+        Ok(Started { running, given, known, place })
     }
 
     /// Runs the script that fetches a tile's contents to its end, or until its time is over, or `stop`.
@@ -116,10 +131,12 @@ impl Starter {
                 return could_not(why);
             }
         }
-        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.start(tile, Does::Refresh, &script.script, []).await {
-            Ok(started) => started,
-            Err(why) => return could_not(why.to_string()),
-        };
+        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known, place: _place } =
+            match self.start(tile, Does::Refresh, &script.script, []).await {
+                Ok(started) => started,
+                Err(NotStarted::NoPlace(NoPlace::Waits(why))) => return not_started(Came::Waits(say!("refresh.not_started", reason = why))),
+                Err(why) => return could_not(why.to_string()),
+            };
         // It is asked nothing.
         drop(input);
         let printed = tokio::spawn(last_of(out, if script.is_shown { PRINTED } else { 0 }));

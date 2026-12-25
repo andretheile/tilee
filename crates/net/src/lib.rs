@@ -2,9 +2,10 @@
 //!
 //! [`Net::ask`] is for an address that somebody else chose or could have changed: a gallery, an app, a push
 //! service, another server. It speaks HTTPS alone and connects only where every address of the host is
-//! public. [`Net::ask_configured`] is for an address that the operator set, wherever that is.
+//! public. [`Net::ask_configured`] is for an address that the operator set, wherever that is. [`Net::open`] gives only
+//! the connection, as the first does, to a program that speaks on it itself.
 //!
-//! What holds for both:
+//! What holds for the first two:
 //!
 //! - A host is looked up once, and the connection goes to an address that this lookup gave, while the name
 //!   stays the one that the certificate must carry. So nobody can answer a second lookup otherwise.
@@ -26,7 +27,7 @@ mod request;
 mod smtp;
 mod telegram;
 
-pub use connect::{Lookup, Net, NotAnAuthority, Parts};
+pub use connect::{Lookup, Net, NotAnAuthority, NotOpened, Parts};
 pub use file::{File, file_problem};
 pub use github::{AppSettings, AppStanding, Change, Folder, Main, NoKey, Pull, Repository, RepositoryFailure};
 pub use guard::{Reach, is_public};
