@@ -537,7 +537,7 @@
       const f = folderOf(view, n.folder);
       return el('li', {}, el('button', { type: 'button', onclick: () => go({ folder: n.folder, note: n.id }) },
         el('b', { className: 'cut' }, `${n.pinned ? '📌 ' : ''}${n.title}`), el('span', { className: 's t-muted' }, when(n.edited)),
-        el('span', { className: 'ex cut' }, `${withFolder && f ? `${f.icon} ${f.name} · ` : ''}${ex.slice(0, 200) || '…'}`)));
+        el('span', { className: 'ex cut' }, `${withFolder && f ? `${f.icon} ${f.name}: ` : ''}${ex.slice(0, 200) || '…'}`)));
     }));
   }
   const isWanted = (folder, kind) => view.wanted.some((w) => w.folder === folder && w.kind === kind);
