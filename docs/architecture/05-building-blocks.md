@@ -96,10 +96,10 @@ flowchart TB
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
-| **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
+| **day** | Today, routines, and the rules of what must fit. **There** |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, what they changed since somebody looked, pages of accounts, notes shown to others, tiles between this server and other ones, and what stands of all that behind the bell and in Telegram |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words. **There** |
@@ -121,6 +121,24 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `find`: the script at a path | That one which is being fetched is waited for. Nothing is ever fetched because of a request, as anybody can make one |
 | `block`, `unblock`, `report`: for an administrator | That the same bytes are blocked under every path, also one that is fetched later |
 | `Unread`: news that nobody ever said what a board names | The round every hour, in which what nobody names any more goes |
+
+### Gallery
+
+**Begun.** `crates/gallery` has what tiles are made from. One gallery comes with the product, in the folder `gallery/`; an operator may name others by their addresses.
+
+| Offers | Hides |
+|---|---|
+| `routes`: the library for the page, for a builder's run and for a workspace that brings a copy of a tile | What is in the list and what is not at this moment, that the list is made once for everybody and made anew when something changed, that a copy is offered only as its owner was shown it, and how often an account may have one looked through |
+| Nothing for a newer version of something taken: a tile on a board says it itself, and so does the list of notices | What a version changes, and whom a change concerns |
+| Nothing for a take or an update: a person asks for both through the routes | That nothing comes on a board that its person did not see as it is now: the version, a stranger's script, the project, what their assistant is to follow. That an idea is judged once more just before, and that an account takes one thing at a time. That the workspace has the project of packages before the tile that runs it, and that a project does not stay without its tile |
+| Nothing for the chat: the gallery fills in what that asks of it | Which ideas are gone, so that no assistant follows their instructions any more, and which tiles others get too |
+| `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
+| `visited`: the page of a starter or an idea at the address that visitors without an account get | That only a server where anybody may make an account shows them anything, and that nothing of the people here is among it |
+| Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
+| `takes_proposals`: whether a tile can be proposed to the product's gallery, which it can on a server with the gallery's app at GitHub. People do that and administrators send it through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
+| `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
+| `forget`: an account is deleted, in the change that deletes it | What still named it |
+| `commands`: `library`, `mirror` and `galleries` for an operator | That what strangers wrote does nothing to a terminal |
 
 ### Tiles
 
@@ -152,16 +170,18 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 
 ### Day
 
-**Begun.** `crates/day` has what a person's day brings. All of it is on the board that a page gets, or at routes of its own, so that other areas ask it for next to nothing.
+**There.** `crates/day` has what a person's day brings. All of it is on the board that a page gets, or at routes of its own, so that other areas ask it for next to nothing.
 
 | Offers | Hides |
 |---|---|
-| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; routines; and the rules of what must fit | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day. When a routine is due and whose turn it is, why one is skipped, and how often a tile may ask for its own |
+| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; routines; the rules of what must fit; and the order in which a board stands for a day | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day. When a routine is due and whose turn it is, why one is skipped, and how often a tile may ask for its own |
 | `zone_changed`: a person's days begin at another time | What goes by their days |
 
 A rule of what must fit ("Every match has four cars") is data that an assistant writes once and the hub checks alone, with neither an agent nor the person's workspace. It is looked at a few seconds after something that it reads was changed, and when a day begins. Which tiles whose rules read is in memory, by tile, so a write to a tile that no rule reads costs one look into a table. The rules read each tile with the right that their person has at that moment. When one can no longer be checked, the person is told, as its silence would read as if all fitted.
 
 A routine is something that the person has their assistant do by itself, at its times or when its tile asks for it. What one does and may do is the person's to say: what an agent makes or changes of it waits for their yes, and anybody may take something away. One run of a routine goes at a time. One that comes due meanwhile waits for its turn, and the chat then has its run as it has any other. The day says to the workspaces when the next one is due, so that one that sleeps is awake by then.
+
+One routine of a person may put their board in order for the day. Its run reads what the hub knows of each tile, never what a tile holds, and sends the tiles in an order. What waits for the person stands first, whatever the run would have. The order is a text of Today and ends with the day: it changes nothing of the board as its person laid it out.
 
 ### Meaning
 
@@ -182,6 +202,7 @@ What it does by itself: it keeps a vector for every published tile and everythin
 |---|---|
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `Trigger::known_as`, `gives_up`: the page is told of something before the workspace is asked, or though it never is | That the page hears how it went under the same id in any case |
 | `is_there`, `can`, `status`; `takes_what_waits`: whether what waits for a workspace is done some time | What is remembered of a workspace, and since when |
 | `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |
 | `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |
@@ -224,7 +245,7 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 
 **Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. Two things are known in memory alone, as they live for minutes: a sign-in, whose code is encrypted for the person's workspace and kept nowhere, and a check of an agent.
 
-An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. All of that is looked up when the run goes, not when it is asked for.
+An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. An assistant hears each time how its person wishes it to be, which the workbench keeps. All of that is looked up when the run goes, not when it is asked for.
 
 A playbook is what the builder wrote for the assistant about a tile. One that is on is only in the workspace. One that its person switched off is kept by the hub as they read it, and the workspace deletes it. Until it did, the assistant begins nothing, so that no run follows what is off.
 
@@ -232,7 +253,7 @@ A check finds out whether an agent can get at the login of its own program. The 
 
 What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, new contents of tiles that wait for their yes, and the playbooks that went off because their idea is gone.
 
-What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere.
+What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere. What a tile's own script read in a file for a run is proposed the same way, but by the workspace and not by the run, so that no agent can say that a script read something.
 
 | Offers | Hides |
 |---|---|
@@ -243,6 +264,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `notice`, `notice_of`, `welcomes`: a line of the hub's own in a conversation | |
 | `offers`: ideas of the gallery under an answer of the builder | |
 | `signs_out`: has an account's workspace sign all agents out, if it is there | Which are signed in, and waiting until it did |
+| `keeps_from`: where apps from outside find the server's tools, which are not for the agents here | How an agent could come by them, and that every run says it to its workspace |
 | `lets_build`: lets a person's agent build for them, or no longer | In which accounts it does, and that what it still builds ends |
 | `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
 | `asks_offered`: where the gallery says whether a tile is in it | Which tiles the builder changed, and how many of them an answer names |
@@ -264,6 +286,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `Refusal`: why something is not done | The form of every error, and that what broke is in the log and not in the answer |
 | `Sent`: the body of a request, up to a size | Bytes counted as they arrive, and slow senders |
 | `live`: telling pages, workspaces and connectors something as it happens | Who hears it, slow readers, and that a stream ends with its session or token |
+| `makes`: the areas, one after the other | That what one of them does or tells of itself waits until all are there |
 | `tell` and `on`: news from one area to others | Who listens. The area that tells it does not know |
 | `Work`: tasks beside a request, and rounds that come again | Never two rounds at once, a fault that ends only its round, stopping |
 | `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |
@@ -284,6 +307,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `Build`: the files of the page, and its document | Which of them a browser may keep and for how long, the compressed ones beside them, films in pieces |
 | `Compressed`: a tile's document on its way | That a version is compressed once, however many get it, and what of it is kept |
 | `send`, `ForAnybody`: a file from the disk | That one who loads slowly holds up nobody |
+| `unless_held`: something in memory that browsers keep | How a browser says what it holds |
 
 ### Net
 
@@ -294,6 +318,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
+| `Repository`: one at GitHub on which an app of the operator is installed: what is on its main branch, one pull request with whole folders, and how that stands | The app's key and its tokens, and that a change that broke off is gone on with and is never made twice |
 | `Relay`: a mail through the operator's relay; `Bot`: the server's Telegram bot; `Pushes`: a notification on a person's device | How each of the three is spoken to, and what their refusals mean |
 
 ### Mail
@@ -453,7 +478,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | sharing | **Begun** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
 | tiles | **Begun** | `hub/src/` |
-| day | **Begun** | `hub/src/` |
+| day | **There** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
 | provisioner | **There**, and in use | |

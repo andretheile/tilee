@@ -1,10 +1,13 @@
 //! What the tiles say, and to whom.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use axum::body::Body;
 use serde_json::{Value, json};
 use tilee_workbench::RefreshFailed;
 
-use crate::hub::{Hub, hears};
+use crate::hub::{Dora, Hub, hears};
 
 const EVENING: &str = "2026-12-24T18:00:00.000Z";
 const TOMORROW: &str = "2026-12-25T18:00:00.000Z";
@@ -173,4 +176,31 @@ async fn what_a_tile_said_goes_when_it_leaves_the_board() {
     assert_eq!(texts(&hub.lines("ben").await), ["todo: Rent", "@anna/todo: Rent"]);
     hub.has_board("ben", &["todo", "@anna/todo", "@anna/plan"]).await;
     assert_eq!(texts(&hub.lines("ben").await), ["todo: Rent", "@anna/todo: Rent"]);
+}
+
+#[tokio::test]
+async fn a_tile_on_another_server_says_its_lines_through_the_page_alone() {
+    let hub = Hub::new().await;
+    let is_shared = Arc::new(AtomicBool::new(true));
+    hub.boards.brings(Dora(Arc::clone(&is_shared)));
+    let dora = "@dora@far.example/todo";
+    hub.has_board("ben", &["todo", dora]).await;
+    let rent = json!({ "text": "Rent", "until": TOMORROW, "done": { "list": "items", "id": "a", "set": { "done": true } } });
+    assert_eq!(hub.refuses("anna", "PUT", "/api/now-lines", page(dora, &[])).await, "404 unknown_widget");
+    hub.does("ben", "PUT", "/api/now-lines", page(dora, &[rent])).await;
+    // Of what the tile holds nothing is here to say whether the matter is done, so there is nothing to press.
+    let lines = hub.lines("ben").await;
+    assert_eq!((texts(&lines), lines[0].get("tick")), (vec![format!("{dora}: Rent")], None));
+    let rent = json!({ "widget": dora, "text": "Rent" });
+    assert_eq!(hub.refuses("ben", "POST", "/api/now-lines/done", rent.clone()).await, "409 line_changed");
+    hub.does("ben", "POST", "/api/now-lines/later", rent.clone()).await;
+    assert_eq!(hub.lines("ben").await[0]["later"], "2026-12-25T00:00:00.000Z");
+    hub.does("ben", "POST", "/api/now-lines/dismiss", rent).await;
+    assert_eq!(hub.lines("ben").await[0]["dismissed"], true);
+    assert_eq!(hub.does("ben", "GET", "/api/now", Value::Null).await["lines"][0]["owner"], "Dora");
+    // It goes with the tile, as every other's does.
+    is_shared.store(false, Ordering::Relaxed);
+    assert_eq!(hub.lines("ben").await, Vec::<Value>::new());
+    is_shared.store(true, Ordering::Relaxed);
+    assert_eq!(hub.lines("ben").await, Vec::<Value>::new());
 }

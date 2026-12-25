@@ -1,5 +1,7 @@
 //! `/api/lists`: the lists that a person keeps, which are theirs alone to see, and those of others that they are on.
 
+use std::fmt;
+use std::ops::Deref;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -14,6 +16,7 @@ use tilee_storage::sharing::{Changed, LISTS, List, Lists, MEMBERS, OwnedList};
 use tilee_storage::{Known, Named, Visitor};
 
 use super::no_list;
+use crate::tells::Again;
 use crate::{Sharing, address};
 
 const NAME_MAX: usize = 40;
@@ -28,11 +31,25 @@ pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
 }
 
 /// What a list is called.
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(try_from = "String")]
-struct Name(String);
+pub(crate) struct ListName(String);
 
-impl TryFrom<String> for Name {
+impl Deref for ListName {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ListName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl TryFrom<String> for ListName {
     type Error = String;
 
     fn try_from(name: String) -> Result<Self, String> {
@@ -51,7 +68,7 @@ impl TryFrom<String> for Name {
 
 #[derive(Deserialize)]
 struct Called {
-    name: Name,
+    name: ListName,
 }
 
 async fn called(sent: Sent) -> Answer<String> {
@@ -124,7 +141,7 @@ async fn create(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
         match everyone.create_list(&owner, &id, &name)? {
             Changed::Taken => return Err(taken(&name)),
             Changed::TooMany => return Err(Refusal::conflict("too_many_lists", format!("you can have at most {LISTS} lists"))),
-            _ => tells.again("shares", [owner]),
+            _ => tells.again(Again::Shares, [owner]),
         }
         Ok(OwnedList { id, name, members: Vec::new() })
     });
@@ -139,7 +156,7 @@ async fn rename(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Pa
             Changed::NoList => return Err(no_list()),
             Changed::Taken => return Err(taken(&name)),
             // Its members never learn what it is called, or that it was renamed.
-            _ => tells.again("shares", [owner]),
+            _ => tells.again(Again::Shares, [owner]),
         }
         Ok(List { id: list, name })
     });
@@ -150,8 +167,8 @@ async fn remove(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Pa
     let owner = caller.account.to_string();
     let removed = this.change(&caller, &caller.account, move |everyone, _, tells| {
         let deleted = everyone.delete_list(&owner, &list)?.ok_or_else(no_list)?;
-        tells.again("shares", deleted.members.clone());
-        tells.again("shares", [owner]);
+        tells.again(Again::Shares, deleted.members.clone());
+        tells.again(Again::Shares, [owner]);
         tells.shared(deleted.members);
         tells.page();
         Ok(())
@@ -172,7 +189,7 @@ async fn add_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((list
             Changed::Own => return Err(Refusal::invalid("own_list", "you always see your own widgets; add other people to your lists")),
             Changed::Full => return Err(Refusal::conflict("list_full", format!("a list can have at most {MEMBERS} members"))),
             Changed::Done => {
-                tells.again("shares", [&owner, &person.id]);
+                tells.again(Again::Shares, [&owner, &person.id]);
                 tells.shared([person.id]);
                 tells.page();
             }
@@ -197,7 +214,7 @@ async fn remove_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((l
                 // Whoever left by themself is not told that the owner stopped.
                 everyone.forget_titles(&account, &left.owner)?;
             }
-            tells.again("shares", [&left.owner, &person]);
+            tells.again(Again::Shares, [&left.owner, &person]);
             tells.shared([person]);
             tells.page();
         }

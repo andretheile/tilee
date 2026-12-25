@@ -8,6 +8,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_boards::TileId;
+use tilee_channels::{Answered, AskedBy};
 use tilee_kit::{Answer, By, Caller, Everyone, Refusal, RunKind, Time, secrets};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
@@ -16,19 +17,19 @@ use super::about::{About, Askable, WhyNot, zone_of};
 use super::asking::{Draft, is_enough};
 use super::kept::{self, Written};
 use super::shown::Carried;
-use super::telegram::{self, Pressed};
+use super::telegram;
 use super::text::line;
 use super::times::meant;
 use super::{A_RUN, Done, Not, Presser, WAITING};
 use crate::Sharing;
-use crate::tells::Tells;
+use crate::tells::{Again, Tells};
 
 /// The most that are listed.
 const LISTED: u32 = 300;
 
 /// A question that was prepared, as its person sees it.
 #[derive(Clone, Debug, Serialize)]
-pub struct Prepared {
+pub(super) struct Prepared {
     pub(super) id: String,
     /// The tile as the person's board names it, and its title.
     #[serde(rename = "ref")]
@@ -124,10 +125,10 @@ pub(super) fn drop_written(everyone: &Everyone<'_>, written: &Written, tells: &m
 }
 
 fn tell(written: &Written, tells: &mut Tells) {
-    tells.again("asks", [&written.asker]);
+    tells.again(Again::Asks, [&written.asker]);
     // What an assistant prepares in a chat stands there, and what a routine does waits with what waits for the person.
     if written.routine.is_some() {
-        tells.again("notices", [&written.asker]);
+        tells.again(Again::Notices, [&written.asker]);
     }
 }
 
@@ -250,11 +251,17 @@ impl Sharing {
         Ok(prepared)
     }
 
-    /// The ids of what a run prepared and what still waits, in the order in which it was written, for whoever tells its
-    /// person of the run's end.
-    pub async fn prepared_by(&self, person: &str, run: &str) -> Answer<Vec<String>> {
-        let (person, run) = (person.to_owned(), run.to_owned());
-        self.kit.look_at_all(move |everyone| kept::unsent_of_run(everyone, &person, &run)).await
+    /// Puts what a run prepared and what still waits into its person's chat in Telegram, to be sent off from there. For a
+    /// run of whose end they hear there: it then stands after what the run said.
+    pub(super) async fn puts_in_telegram(&self, person: Arc<str>, run: String) -> Answer<()> {
+        let channels = self.channels.clone();
+        let put = self.kit.change_all(move |everyone| {
+            for question in kept::unsent_of_run(everyone, &person, &run)? {
+                channels.ask(everyone, &person, &question, AskedBy::TheirAssistant)?;
+            }
+            Ok(())
+        });
+        put.await
     }
 
     /// Sends a prepared question because its person pressed for it, to those whom they saw it would go to, by the ids that the
@@ -297,11 +304,11 @@ impl Sharing {
     }
 
     /// A press on a prepared question in its person's chat, and what the message says after it.
-    pub(super) async fn pressed_prepared(self: &Arc<Self>, by: &Presser, id: &str, send: bool, language: Language) -> Answer<Pressed> {
+    pub(super) async fn pressed_prepared(self: &Arc<Self>, by: &Presser, id: &str, send: bool, language: Language) -> Answer<Answered> {
         let (person, id_there) = (by.person.to_string(), id.to_owned());
         let written = self.kit.look_at_all(move |everyone| Ok(kept::written(everyone, &id_there)?.filter(|one| one.asker == person)));
         let Some(Written { words, sent, .. }) = written.await? else { return Ok(telegram::gone(language)) };
-        let shows = |message| Ok(Pressed { said: String::new(), message: Some(message) });
+        let shows = |message| Ok(Answered { said: String::new(), now: Some(message) });
         if !send && sent.is_none() {
             return match self.drop_prepared(by, id).await? {
                 Ok(()) => shows(telegram::dropped(&words.text, language)),
@@ -311,7 +318,7 @@ impl Sharing {
         let question = match self.send_prepared(by, id, None).await? {
             Ok(question) => question,
             Err(Not::Found) => return Ok(telegram::gone(language)),
-            Err(not) => return Ok(Pressed { said: telegram::not_sent(not == Not::Until, language).to_owned(), message: None }),
+            Err(not) => return Ok(Answered { said: telegram::not_sent(not == Not::Until, language).to_owned(), now: None }),
         };
         let asked = self.question(&by.person, &question).await?.and_then(|ask| ask.people).unwrap_or_default();
         shows(telegram::sent(&words.text, &asked.into_iter().map(|one| one.name).collect::<Vec<_>>(), language))

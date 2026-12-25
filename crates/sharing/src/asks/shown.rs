@@ -4,30 +4,30 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tilee_boards::TileId;
+use tilee_channels::{self as channels, Notice, Pressed};
+use tilee_chat::{Settled, SettledSince};
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_rules::Language;
 use tilee_rules::item_change::ItemChange;
 
 use super::about::{About, zone_of};
-use super::asking::{DAY, again_from};
+use super::asking::again_from;
 use super::kept::{self, Asked, Question, Stop, Which};
-use super::telegram::{self, How, Message, Press, Pressed};
+use super::telegram::{self, How, Press};
 use super::text::item_name;
 use super::words::outcome;
-use super::{Ending, Entered, Not, Prepared, Presser};
+use super::{Ending, Entered, Not, Presser};
 use crate::{Actor, Sharing};
 
 /// At most this many questions in one answer.
 const LISTED: u32 = 300;
-/// How long a question that ended is news for its asker, in days.
-const NEW_DAYS: u32 = 30;
 
 /// A question as one of the people it concerns sees it.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Ask {
+pub(super) struct Ask {
     pub(super) id: String,
     /// The tile as this person's board names it.
     #[serde(rename = "ref")]
@@ -192,39 +192,15 @@ impl Ask {
         }))
     }
 
+    /// What a list says of it.
+    fn facts(&self, kind: &str) -> Value {
+        json!({ "kind": kind, "ask": self, "tile": { "widget": self.address, "title": self.title } })
+    }
+
     /// Whether the tile is that of the person who sees this.
     pub(super) fn is_own(&self) -> bool {
         !self.address.starts_with('@')
     }
-}
-
-/// Something about questions that waits for a person, or is new to them.
-#[derive(Clone, Debug)]
-pub struct Waits {
-    /// It is another one each time that they are asked again.
-    pub key: String,
-    pub at: Time,
-    pub what: Came,
-}
-
-#[derive(Clone, Debug)]
-pub enum Came {
-    /// They are asked.
-    Asked(Ask),
-    /// A routine prepared a question for them to send.
-    Prepared(Prepared),
-    /// A question of their own ended by itself.
-    Ended(Ask),
-}
-
-/// What came of a question, for an assistant.
-#[derive(Clone, Debug)]
-pub struct Outcome {
-    pub id: String,
-    pub at: Time,
-    /// The title of the tile.
-    pub tile: String,
-    pub said: String,
 }
 
 /// What a person wants no more questions from.
@@ -316,8 +292,9 @@ impl Sharing {
         named.await
     }
 
-    /// What about questions waits for a person or is new to them.
-    pub async fn question_waits(self: &Arc<Self>, person: &str) -> Answer<Vec<Waits>> {
+    /// The questions that wait for a person, and with `also_new` what came of their own. One that they are asked again is
+    /// another one.
+    pub(crate) async fn question_notices(self: &Arc<Self>, person: &str, also_new: bool) -> Answer<Vec<Notice>> {
         let whose = person.to_owned();
         let keys = self.kit.look_at_all(move |everyone| {
             let mut keys = BTreeMap::new();
@@ -331,29 +308,35 @@ impl Sharing {
             Ok(keys)
         });
         let keys = keys.await?;
-        let asked = self.find_questions(person, Which::Unanswered).await?.into_iter().filter(|ask| ask.mine.is_some());
-        let asked = asked.filter_map(|ask| keys.get(&ask.id).cloned().map(|(key, at)| Waits { key, at, what: Came::Asked(ask) }));
-        let mut waits: Vec<_> = asked.collect();
-        let prepared = self.prepared_by_routines(person).await?.into_iter();
-        waits.extend(prepared.map(|one| Waits { key: format!("ask-prepared:{}", one.id), at: one.at, what: Came::Prepared(one) }));
-        let since = self.kit.clock.now() - DAY * NEW_DAYS;
-        let ended = self.find_questions(person, Which::EndedSince(since)).await?.into_iter();
-        waits.extend(ended.filter_map(|ask| Some(Waits { key: format!("ask-ended:{}", ask.id), at: ask.ended_at?, what: Came::Ended(ask) })));
-        Ok(waits)
+        let mut notices = Vec::new();
+        for ask in self.find_questions(person, Which::Unanswered).await?.into_iter().filter(|ask| ask.mine.is_some()) {
+            if let Some((key, at)) = keys.get(&ask.id) {
+                notices.push(Notice::waiting(key, &ask.facts("ask")).at(*at));
+            }
+        }
+        for prepared in self.prepared_by_routines(person).await? {
+            let facts = json!({ "kind": "ask-prepared", "prepared": prepared, "tile": { "widget": prepared.address, "title": prepared.title } });
+            notices.push(Notice::waiting(format!("ask-prepared:{}", prepared.id), &facts).at(prepared.at));
+        }
+        if also_new {
+            let ended = self.find_questions(person, Which::EndedSince(Notice::new_since(self.kit.clock.now()))).await?;
+            notices.extend(ended.iter().filter_map(|ask| Some(Notice::news(format!("ask-ended:{}", ask.id), &ask.facts("ask-ended")).at(ask.ended_at?))));
+        }
+        Ok(notices)
     }
 
-    /// What came of the person's questions since then, for an assistant of theirs, the newest first and at most so many.
-    /// With `tiles`, only of those about these tiles of their own.
-    pub async fn outcomes_since(self: &Arc<Self>, person: &str, since: Time, tiles: Option<&[String]>, most: usize) -> Answer<Vec<Outcome>> {
+    /// What came of the person's questions, for an assistant of theirs, the newest first. With `tiles`, only of those about
+    /// these tiles of their own.
+    pub(super) async fn settled(self: &Arc<Self>, person: &str, SettledSince { since, tiles, most }: SettledSince) -> Answer<Vec<Settled>> {
         let ended = self.find_questions(person, Which::EndedSince(since)).await?.into_iter();
-        let is_meant = |ask: &Ask| ask.ended_at > Some(since) && tiles.is_none_or(|tiles| ask.is_own() && tiles.contains(&ask.address));
-        let told = ended.filter(is_meant).take(most).filter_map(|ask| Some(Outcome { at: ask.ended_at?, said: outcome(&ask, Language::En), id: ask.id, tile: ask.title }));
-        Ok(told.collect())
+        let is_meant = |ask: &Ask| ask.ended_at > Some(since) && tiles.as_ref().is_none_or(|tiles| ask.is_own() && tiles.iter().any(|tile| **tile == *ask.address));
+        let settled = ended.filter(is_meant).take(most).filter_map(|ask| Some(Settled { at: ask.ended_at?, outcome: outcome(&ask, Language::En), id: ask.id, tile: ask.title }));
+        Ok(settled.collect())
     }
 
     /// What a question says in the chat of this person when it is sent there: one that they are asked, or one that was
     /// prepared for them. `None` when it is no longer theirs, or settled.
-    pub async fn in_telegram(self: &Arc<Self>, person: &str, question: &str) -> Answer<Option<Message>> {
+    pub(super) async fn in_telegram(self: &Arc<Self>, person: &str, question: &str) -> Answer<Option<channels::Question>> {
         let (whose, id) = (person.to_owned(), question.to_owned());
         let how = self.kit.look_at_all(move |everyone| {
             let mine = kept::asked(everyone, &id)?.into_iter().find(|one| one.person == whose);
@@ -374,37 +357,37 @@ impl Sharing {
     }
 
     /// Does what somebody pressed for in their chat; `None` for what is no button of a question. It counts for the person
-    /// whose chat it is and for nobody else, whatever the button says. `holds`: whether the chat is still theirs, asked in the
-    /// step that does it.
-    pub async fn pressed(self: &Arc<Self>, person: &str, data: &str, holds: impl Fn(&Everyone<'_>) -> Answer<bool> + Send + Sync + 'static) -> Answer<Option<Pressed>> {
-        let Some(press) = Press::read(data) else { return Ok(None) };
-        let still = move |everyone: &Everyone<'_>| if holds(everyone)? { Ok(()) } else { Err(Not::Found.into()) };
-        let by = Presser { person: person.into(), by: Actor::Chat(Arc::new(still)) };
-        let whose = person.to_owned();
-        let language = self.kit.look_at_all(move |everyone| Ok(everyone.language(&whose)?)).await?;
-        let pressed = match press {
+    /// whose chat it is and for nobody else, whatever the button says.
+    pub(super) async fn pressed(self: &Arc<Self>, pressed: Pressed) -> Answer<Option<channels::Answered>> {
+        let Some(press) = Press::read(&pressed.data) else { return Ok(None) };
+        let person = Arc::clone(&pressed.account);
+        // Asked in the step that does it: the chat may be another's by then.
+        let still = move |everyone: &Everyone<'_>| if pressed.is_theirs(everyone)? { Ok(()) } else { Err(Not::Found.into()) };
+        let by = Presser { person: Arc::clone(&person), by: Actor::Chat(Arc::new(still)) };
+        let language = self.kit.look_at_all(move |everyone| Ok(everyone.language(&person)?)).await?;
+        let answered = match press {
             Press::Prepared { id, send } => self.pressed_prepared(&by, &id, send, language).await,
             Press::Answer { question, answer } => self.pressed_answer(&by, &question, answer, language).await,
         };
-        match pressed {
+        match answered {
             Err(why) if why.code() == "not_found" => Ok(Some(telegram::gone(language))),
-            pressed => pressed.map(Some),
+            answered => answered.map(Some),
         }
     }
 
-    async fn pressed_answer(self: &Arc<Self>, by: &Presser, question: &str, answer: usize, language: Language) -> Answer<Pressed> {
+    async fn pressed_answer(self: &Arc<Self>, by: &Presser, question: &str, answer: usize, language: Language) -> Answer<channels::Answered> {
         let is_over = match self.answer(by, question, answer as i64).await? {
             Ok(()) => false,
             Err(Not::Open) => true,
             // No button of the hub's has an answer that the question does not have.
-            Err(Not::Answers) => return Ok(Pressed { message: None, ..telegram::gone(language) }),
+            Err(Not::Answers) => return Ok(channels::Answered { now: None, ..telegram::gone(language) }),
             Err(not) => return Err(not.into()),
         };
         // Settled without their answer, it is not shown to them any more.
         let Some(ask) = self.question(&by.person, question).await? else { return Ok(telegram::over(language)) };
         let Some(given) = ask.mine.as_ref().and_then(|mine| mine.answer) else { return Ok(telegram::over(language)) };
         let said = if is_over { telegram::settled(language).to_owned() } else { telegram::yours(&ask.answers[given], language) };
-        Ok(Pressed { said, message: telegram::question(&ask, How::First, language) })
+        Ok(channels::Answered { said, now: telegram::question(&ask, How::First, language) })
     }
 }
 

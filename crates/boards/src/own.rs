@@ -11,7 +11,7 @@ use axum::response::{IntoResponse as _, Response};
 use serde_json::json;
 use tilee_history::Head;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::secrets::{hash, random_id, random_secret};
+use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Time};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
@@ -20,7 +20,7 @@ use tilee_rules::say;
 use tilee_storage::{Back, WorkspaceMode};
 use tokio::task::JoinHandle;
 
-use crate::edit::{Brings, Edit, NotMade, Outcome, Plan};
+use crate::edit::{Brings, Edit, NotMade, Outcome, Plan, Take};
 use crate::shelf::Turn;
 use crate::space::megabytes;
 use crate::texts::Texts;
@@ -44,15 +44,15 @@ enum Made {
 }
 
 impl Changed {
-    /// What the page is answered, 202. The outcome is there already for a board on the hub; of a workspace the page hears it
-    /// later.
+    /// What the page is answered, 202. The outcome is there already for a board on the hub, with the name of a tile that came
+    /// onto it; of a workspace the page hears it later.
     #[must_use]
     pub fn answer(&self) -> Response {
         let said = match &self.0 {
             Made::Here { outcome, revision, tile } => {
                 let mut said = json!({ "trigger": outcome.id, "outcome": outcome, "applied": "hub", "revision": revision });
-                if let Some(taken) = tile {
-                    said["widget"] = json!(taken);
+                if let Some(tile) = tile {
+                    said["widget"] = json!(tile);
                 }
                 said
             }
@@ -132,6 +132,11 @@ impl Boards {
             }
         }
         self.ask(&caller.account, edit).await
+    }
+
+    /// A copy that the account's pages wait for does not come after all: what comes before it did not go well. They hear why.
+    pub fn gives_up(&self, account: &Arc<str>, take: &Take, why: Sentence) {
+        self.0.workspaces.gives_up(account, take.known(), why);
     }
 
     /// Makes the first board of a new account, with nothing on it yet. Whoever made the account goes on in any case: without
@@ -233,7 +238,7 @@ impl Boards {
     fn went(&self, account: &Arc<str>, plan: &Plan, went: Result<(Sentence, Option<String>), Sentence>) -> Changed {
         let ok = went.is_ok();
         let (said, revision) = went.unwrap_or_else(|why| (why, None));
-        let outcome = Outcome { id: random_id(), kind: plan.kind, ok, message: said.text, message_said: said.said, names: plan.names.clone() };
+        let outcome = Outcome { id: plan.id.clone(), kind: plan.kind, ok, message: said.text, message_said: said.said, names: plan.names.clone() };
         self.0.kit.live.tell(&Topic::Account(Arc::clone(account)), &Event::new("trigger", &outcome));
         let tile = plan.brings.as_ref().filter(|_| ok).map(|brings| brings.tile.clone());
         Changed(Made::Here { outcome: Box::new(outcome), revision, tile })

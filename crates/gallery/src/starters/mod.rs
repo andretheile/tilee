@@ -17,6 +17,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use tilee_rules::clock::Zone;
+use tilee_rules::names::TileName;
 use tilee_rules::taken::File;
 use tilee_rules::{Language, json};
 
@@ -29,13 +30,13 @@ const ID_PREFIX: &str = "st_";
 /// The starters and the ideas, read once.
 #[derive(Default)]
 pub struct Starters {
-    starters: BTreeMap<String, Starter>,
+    starters: BTreeMap<TileName, Starter>,
     ideas: Vec<Idea>,
     faults: Vec<String>,
 }
 
 pub struct Starter {
-    name: String,
+    name: TileName,
     manifest: Manifest,
     files: Vec<File>,
     examples: [Value; 2],
@@ -50,7 +51,7 @@ impl Starters {
         for folder in folders {
             let name = folder.file_name().to_string_lossy().into_owned();
             match Starter::read(&folder.path(), &name, product) {
-                Ok(starter) => _ = read.starters.insert(name, starter),
+                Ok(starter) => _ = read.starters.insert(starter.name.clone(), starter),
                 Err(fault) => read.faults.push(format!("{name}: {fault}")),
             }
         }
@@ -71,9 +72,8 @@ impl Starters {
         self.starters.values()
     }
 
-    /// A starter by its id or its name.
-    pub fn get(&self, id: &str) -> Option<&Starter> {
-        self.starters.get(id.strip_prefix(ID_PREFIX).unwrap_or(id))
+    pub fn get(&self, name: &str) -> Option<&Starter> {
+        self.starters.get(name)
     }
 
     pub fn ideas(&self) -> &[Idea] {
@@ -83,9 +83,7 @@ impl Starters {
 
 impl Starter {
     fn read(folder: &Path, name: &str, product: &str) -> Result<Self, String> {
-        if !is_name(name) {
-            return Err("the folder's name is not a starter's: lowercase letters, digits and hyphens, at most 40".into());
-        }
+        let name = TileName::try_from(name).map_err(|_| "the folder's name is not a starter's: lowercase letters, digits and hyphens, at most 40")?;
         let text = |file: &str| text(&folder.join(file), file);
         let manifest = Manifest::read(&text("starter.json")?)?;
         let page = tilee_document::with_strings(&text("index.html")?, &text("strings.json")?)?;
@@ -100,10 +98,10 @@ impl Starter {
         for script in manifest.scripts() {
             files.push(File { path: script.into(), content: text(script)? });
         }
-        Ok(Self { name: name.to_owned(), manifest, files, examples })
+        Ok(Self { name, manifest, files, examples })
     }
 
-    pub fn name(&self) -> &str {
+    pub fn name(&self) -> &TileName {
         &self.name
     }
 
