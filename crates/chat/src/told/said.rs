@@ -16,7 +16,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use serde::Deserialize;
-use tilee_channels::TileChat;
+use tilee_channels::{Channel, Channels, TileChat};
 use tilee_kit::{Account, Answer, Time};
 use tilee_storage::Placed;
 
@@ -90,11 +90,11 @@ pub(crate) fn since(own: &Account<'_>, kept: &Kept) -> Answer<Time> {
 }
 
 /// What routines wrote that the chat was not told, before the message that a run answers.
-pub(super) fn by_routines(own: &Account<'_>, kept: &Kept, message: &Message) -> Answer<Option<String>> {
+pub(super) fn by_routines(own: &Account<'_>, channels: &Channels, kept: &Kept, message: &Message) -> Answer<Option<String>> {
     // Without a topic of its own, what is said in a chat about a tile arrives where the board's assistant answers.
-    let is_from_phone = kept.run.conversation == Conversation::Assistant && message.channel.as_deref() == Some("telegram");
+    let is_from_phone = kept.run.conversation == Conversation::Assistant && message.channel == Some(Channel::Telegram);
     let phone = if is_from_phone { own.all::<TileChat>()? } else { Vec::new() };
-    let phone: Vec<_> = phone.into_iter().filter(|chat| !chat.has_topic()).collect();
+    let phone: Vec<_> = phone.into_iter().filter(|chat| channels.address_of_topic(chat).is_none()).collect();
     let conversations: Vec<_> = phone.iter().map(|chat| Conversation::Tile(chat.tile.clone()).to_string()).collect();
     let unheard = own.unheard(&kept.run.conversation.to_string(), &kept.run.agent, &message.id, &conversations, own.now() - PHONE, READ)?;
 

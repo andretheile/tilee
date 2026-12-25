@@ -189,54 +189,47 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(text).toMatch(/\n {2}hub:\n {4}environment:\n {6}EMBED_URL: http:\/\/board-embed:8080\n {4}networks:\n {6}- embed\n/);
   });
 
-  it('compose.gallery.yaml mounts the gallery App’s key read-only where GALLERY_APP_KEY_FILE names it, and never makes the file', () => {
-    const text = read('compose.gallery.yaml');
-    expect(text).toMatch(/\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/gallery-app-key\.pem\n {8}target: \/run\/secrets\/gallery-app-key\.pem\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
-    expect(read('.gitignore')).toMatch(/^\/gallery-app-key\.pem$/m);
-    expect(read('.dockerignore')).toMatch(/^gallery-app-key\.pem$/m);
+  // What the operator writes themselves: secrets, and the server's texts.
+  const mounted = Object.entries(SET_BY_FILE).filter(([, { value }]) => value.startsWith('/run/'));
+  it.each(mounted)('the file of %s is mounted read-only where the setting names it, never made by Docker, and in neither git nor an image', (name, { file, value }) => {
+    const own = path.basename(value);
+    expect(read(file)).toContain(`
+      - type: bind
+        source: ./${own}
+        target: ${value}
+        read_only: true
+        bind:
+          create_host_path: false
+`);
+    expect(composeEnvironment(file).get(name)).toBe(value);
+    expect(read('.gitignore').split('\n')).toContain(`/${own}`);
+    expect(read('.dockerignore').split('\n')).toContain(own);
   });
 
-  it('compose.oidc.yaml mounts the providers’ file read-only where OIDC_FILE names it, never makes the file, and the file is in neither git nor an image', () => {
-    const text = read('compose.oidc.yaml');
-    expect(text).toMatch(/\n {4}environment:\n(?: {6}#.*\n)? {6}OIDC_FILE: \/run\/secrets\/oidc\.json\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/oidc\.json\n {8}target: \/run\/secrets\/oidc\.json\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
-    expect(read('.gitignore')).toMatch(/^\/oidc\.json$/m);
-    expect(read('.dockerignore')).toMatch(/^oidc\.json$/m);
-    // The guide names the redirect address and what mailProven means, with made-up values only.
+  it('the relay’s password is in a file of its own, never in a setting', () => {
+    for (const file of [...COMPOSE_FILES, '.env.example']) expect(read(file), file).not.toMatch(/SMTP_PASSWORD\b(?!_FILE)/);
+  });
+
+  it('the server’s numbers and events are on an internal network of their own, at one fixed address, and on no port of the machine', () => {
+    const text = read('compose.metrics.yaml');
+    expect(text).toMatch(/\nx-metrics-address: &metrics-address \$\{METRICS_ADDRESS:-192\.168\.241\.14\}\n/);
+    expect(composeEnvironment('compose.metrics.yaml').get('METRICS_HOST')).toBe('*metrics-address');
+    expect(composeEnvironment('compose.metrics.yaml').get('METRICS_PORT')).toBe('${METRICS_PORT:-9464}');
+    expect(text).toMatch(/\n {4}networks:\n {6}metrics:\n {8}ipv4_address: \*metrics-address\n/);
+    expect(text).toMatch(/\nnetworks:\n(?: {2}#.*\n)* {2}metrics:\n {4}name: board-metrics\n {4}internal: true\n/);
+    for (const file of ['compose.metrics.yaml', 'compose.events.yaml']) expect(read(file), file).not.toMatch(/^\s*ports:/m);
+    // The plain file opens the page and the tiles, on this machine alone unless told otherwise.
+    const ports = /\n {4}ports:\n((?: {6}- .*\n)+)/.exec(read('compose.yaml'))?.[1];
+    expect(ports).toBe('      - "${BIND_ADDRESS:-127.0.0.1}:4400:4400"\n      - "${BIND_ADDRESS:-127.0.0.1}:4401:4401"\n');
+  });
+
+  it('docker/README.md says how sign-in with an identity provider, the imprint and the terms are set up, with made-up values only', () => {
     const readme = read('docker/README.md');
     expect(readme).toContain('### Sign-in with an identity provider');
     expect(readme).toContain('https://BOARD_HOST/api/signin/oidc/<id>/callback');
     expect(readme).toContain('`mailProven`');
     expect(readme).toContain('"issuer": "https://id.example.org"');
-  });
-
-  it('compose.mail.yaml mounts the relay’s password read-only where SMTP_PASSWORD_FILE names it, and never makes the file', () => {
-    const text = read('compose.mail.yaml');
-    expect(text).toMatch(/\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/smtp-password\n {8}target: \/run\/secrets\/smtp-password\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
-    const privacy = read('compose.privacy.yaml');
-    expect(privacy).toMatch(/\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/privacy\.md\n {8}target: \/run\/board\/privacy\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
-    // Neither file is ever in git or in an image.
-    expect(read('.gitignore')).toMatch(/^\/smtp-password$/m);
-    expect(read('.dockerignore')).toMatch(/^smtp-password$/m);
-    expect(read('.dockerignore')).toMatch(/^privacy\.md$/m);
-    // No password in any file of the repository's settings.
-    for (const file of [...COMPOSE_FILES, '.env.example']) expect(read(file), file).not.toMatch(/SMTP_PASSWORD\b(?!_FILE)/);
-  });
-
-  it('compose.imprint.yaml mounts the imprint read-only where IMPRINT_FILE names it, never makes the file, and neither text is in git or an image', () => {
-    const text = read('compose.imprint.yaml');
-    expect(text).toMatch(/\n {4}environment:\n {6}IMPRINT_FILE: \/run\/board\/imprint\.md\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/imprint\.md\n {8}target: \/run\/board\/imprint\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
-    expect(read('.gitignore')).toMatch(/^\/privacy\.md$/m);
-    expect(read('.gitignore')).toMatch(/^\/imprint\.md$/m);
-    expect(read('.dockerignore')).toMatch(/^imprint\.md$/m);
-    // The operator's guide gives an example with placeholders only.
-    expect(read('docker/README.md')).toContain('Your name\nStreet and number\nPostcode and town\nCountry\n\nE-mail: you@example.org\n');
-  });
-
-  it('compose.terms.yaml mounts the terms of use read-only where TERMS_FILE names them, never makes the file, and the text is in neither git nor an image', () => {
-    const text = read('compose.terms.yaml');
-    expect(text).toMatch(/\n {4}environment:\n {6}TERMS_FILE: \/run\/board\/terms\.md\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/terms\.md\n {8}target: \/run\/board\/terms\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
-    expect(read('.gitignore')).toMatch(/^\/terms\.md$/m);
-    expect(read('.dockerignore')).toMatch(/^terms\.md$/m);
-    expect(read('docker/README.md')).toContain('### The terms of use');
+    expect(readme).toContain('Your name\nStreet and number\nPostcode and town\nCountry\n\nE-mail: you@example.org\n');
+    expect(readme).toContain('### The terms of use');
   });
 });

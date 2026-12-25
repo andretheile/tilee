@@ -22,7 +22,7 @@ struct Trial {
 }
 
 impl Tuning {
-    /// A trial's, in which no round comes by itself but those in `every`.
+    /// A trial's, in which no round comes by itself but those in `every`, and of these none with nothing between.
     #[must_use]
     pub fn trial(every: HashMap<String, Duration>, waits: HashMap<String, Duration>, most: HashMap<String, u64>) -> Self {
         Self(Some(Arc::new(Trial { every, waits, most })))
@@ -56,7 +56,7 @@ impl Tuning {
     /// How often a round comes by itself.
     pub(crate) fn every(&self, name: &str, real: Duration) -> Option<Duration> {
         match &self.0 {
-            Some(trial) => trial.every.get(name).copied(),
+            Some(trial) => trial.every.get(name).copied().filter(|often| !often.is_zero()),
             None => Some(real),
         }
     }

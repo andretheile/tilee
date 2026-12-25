@@ -25,7 +25,7 @@ async function gaveUp(handle: string, code: string, token: string | undefined): 
   expect((await making.setup(handle)).state).toBe('failed');
   expect(await making.counts(token)).toBe(false);
   await making.world.settled();
-  expect(making.world.logged('mail.not-set-up').filter((line) => line.includes(`workspace-failed @${handle}`))).toHaveLength(1);
+  expect(making.world.logged('mail.not-set-up').filter((line) => new RegExp(`workspace-failed .*@${handle}\\b`).test(line))).toHaveLength(1);
 }
 
 test('one not taken on within two minutes is given again when the machine connects again', async () => {
@@ -94,7 +94,7 @@ test('why it failed says whether it is worth another try', async () => {
 });
 
 test('the server looks at the times by itself', async () => {
-  await start({ waits: { 'job-sent': 500, 'job-accepted': 1500, 'job-connect': 300, 'job-retry': 300 } });
+  await start({ every: { provisioning: 100 }, waits: { 'job-sent': 500, 'job-accepted': 1500, 'job-connect': 300, 'job-retry': 300 } });
   const job = await making.given('pia', machine);
   await expect.poll(() => making.job('pia').state).toBe('queued');
   machine = await making.again(machine);

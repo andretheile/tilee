@@ -54,8 +54,9 @@ impl IntoResponse for Refused {
 /// The rounds that only a server with machines for workspaces makes. On any other there is nothing to do in them.
 const OF_MACHINES: [&str; 2] = ["provisioning", "sleep"];
 
-/// The rounds that go by themselves in a trial too, as no test can ask for them: Telegram's, which answers when it likes.
-const BY_THEMSELVES: [&str; 4] = ["telegram", "telegram-files", "telegram-inbox", "telegram-topics"];
+/// The rounds that go by themselves in a trial too, as no test can ask for them: Telegram's, which answers when it likes. A
+/// test says for all of them how often, as for one that is called `telegram`.
+const TELEGRAMS: [&str; 4] = ["telegram", "telegram-files", "telegram-inbox", "telegram-topics"];
 
 type Told = Result<Json<Value>, Refused>;
 
@@ -138,14 +139,15 @@ impl Settings {
         let authorities = if authority.is_empty() { Vec::new() } else { vec![authority.into_bytes()] };
         let log = log.clone();
         let mut every: HashMap<String, Duration> = times(self.every);
-        for round in BY_THEMSELVES {
-            every.entry(round.to_owned()).or_insert(Duration::from_secs(5));
-        }
+        let telegram = every.get(TELEGRAMS[0]).copied().unwrap_or(Duration::from_secs(5));
+        every.extend(TELEGRAMS.map(|round| (round.to_owned(), telegram)));
+        let (waits, others) = (times(self.waits), tilee_net::Parts::default());
+        let patience = waits.get("patience").copied().unwrap_or(others.patience);
         Parts {
-            tuning: Tuning::trial(every, times(self.waits), self.most),
+            tuning: Tuning::trial(every, waits, self.most),
             clock,
             log: Log::new(Box::new(move |line| log.add(line))),
-            net: tilee_net::Parts { lookup, stands, authorities, ..tilee_net::Parts::default() },
+            net: tilee_net::Parts { lookup, stands, authorities, patience, ..others },
         }
     }
 }
@@ -180,6 +182,8 @@ struct Given {
     args: Vec<String>,
     /// What is on standard input.
     input: String,
+    /// Those of the hub that it is a command for: it finds the same network.
+    settings: Settings,
 }
 
 #[derive(Default)]
@@ -205,12 +209,13 @@ impl Console for Said {
     }
 }
 
-async fn command(State(trial): State<Arc<Trial>>, Json(Given { env, args, input }): Json<Given>) -> Json<Value> {
+async fn command(State(trial): State<Arc<Trial>>, Json(Given { env, args, input, settings }): Json<Given>) -> Told {
     let env: Env = env.into_iter().collect();
     let said = Arc::new(Said { input: input.into_bytes(), ..Said::default() });
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
-    let code = admin(&env, &args, trial.clock.clone(), console).await;
-    Json(json!({ "code": code, "out": said.out.take(), "err": said.err.take() }))
+    let net = settings.into_parts(trial.clock.clone(), &Lines::default()).net;
+    let code = admin(&env, &args, trial.clock.clone(), net, console).await;
+    Ok(Json(json!({ "code": code, "out": said.out.take(), "err": said.err.take() })))
 }
 
 #[derive(Deserialize)]

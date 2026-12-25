@@ -36,7 +36,7 @@ export const LOGIN_ID_PATTERN = /^lg_[A-Za-z0-9_-]{8,64}$/;
 /**
  * The hosts each vendor signs in on: the hub's copy of the `signIn.hosts` lists in the runner's
  * adapters (runner/src/agents/claude.ts, codex.ts, grok.ts, antigravity.ts, copilot.ts; OpenCode has no
- * guided sign-in, so no host). hub/test/security.test.ts checks that the two agree. A link must be https,
+ * guided sign-in, so no host). e2e/api/chat/sign-in-links.test.ts asks with links of each. A link must be https,
  * on exactly one of these hosts, without a port, a user name or a password.
  */
 export const SIGN_IN_HOSTS: Readonly<Record<AgentName, readonly string[]>> = {

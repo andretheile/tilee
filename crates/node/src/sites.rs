@@ -44,7 +44,7 @@ impl Sites {
     #[napi]
     pub fn index(&self, account: String, view: String, name: String) -> AsyncTask<Work<Option<String>>> {
         let sites = self.0.clone();
-        off_the_loop(move || sites.index(&Site { account: &account, view: &view, name: &name }))
+        off_the_loop(move || Ok(sites.index(&Site { account: &account, view: &view, name: &name })?.map(|index| serde_json::to_string(&index)).transpose()?))
     }
 
     #[napi]
@@ -81,8 +81,8 @@ pub struct NewSite(Option<tilee_sites::NewSite>);
 #[napi]
 impl NewSite {
     #[napi]
-    pub fn index(&self) -> Option<String> {
-        self.0.as_ref().map(|site| site.index().to_owned())
+    pub fn index(&self) -> Result<Option<String>> {
+        self.0.as_ref().map(|site| serde_json::to_string(site.index())).transpose().map_err(failed)
     }
 
     /// The swap itself is done when this returns; the promise ends once the replaced site is removed.

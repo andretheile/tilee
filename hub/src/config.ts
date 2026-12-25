@@ -535,7 +535,7 @@ const MAIL_REQUIRED = ['MAIL_FROM', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD_FIL
  * only some of them, or a password file the hub's user cannot read, the hub does not start.
  */
 function parseMail(env: NodeJS.ProcessEnv): MailSettings | null {
-  // Each read by its name, so that hub/test/environment.test.ts finds every setting the hub reads.
+  // Each read by its name, so that e2e/scripts/settings.test.ts finds every setting the hub reads.
   const given: Record<(typeof MAIL_REQUIRED)[number], string> = {
     MAIL_FROM: (env.MAIL_FROM ?? '').trim(),
     SMTP_HOST: (env.SMTP_HOST ?? '').trim(),

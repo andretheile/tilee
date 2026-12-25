@@ -77,10 +77,9 @@ async fn words_whose_form_is_refused_arrive_without_it() {
     let words = Words::Markdown { heading: None, text: "It is **ready**" };
     let refusal = Trouble::Refuse { status: 400, words: "Bad Request: can't parse entities", retry_after: None };
     telegram.fail("sendMessage", refusal.clone());
-    bot.say(CHAT, words).await.unwrap();
+    assert_eq!(bot.say(CHAT, words).await.unwrap().unwrap().reason(), "400, Bad Request: can't parse entities");
     let said = telegram.said_to(ANN);
     assert_eq!((said.len(), &said[0].text[..], &said[0].request["entities"]), (1, "It is ready", &json!(null)));
-    assert_eq!(world.logged("telegram.entities-refused"), 1);
     // What had none is not said again, and no other refusal is about them.
     telegram.fail("sendMessage", refusal);
     assert_eq!(bot.say(CHAT, Words::Plain("x")).await.unwrap_err().undone, Undone::Refused);

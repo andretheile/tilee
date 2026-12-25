@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use tilee_disk::{below, names, remove};
 use tilee_kit::{Account, Answer, Deleted, Kit, Own, Record, Refusal, Time, secrets};
@@ -133,6 +134,21 @@ impl Files {
         DirBuilder::new().recursive(true).mode(0o700).create(place.parent().unwrap_or(&self.folder)).await?;
         let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&place).await?;
         Ok(Arriving { file, arrived })
+    }
+
+    /// Takes one that is here already.
+    pub async fn take(self: &Arc<Self>, account: &Arc<str>, bytes: &[u8]) -> Answer<Arrived> {
+        let size = bytes.len() as u64;
+        if size > self.most {
+            return Err(self.too_large());
+        }
+        let mut arriving = self.expect(account, size).await?;
+        arriving.write(bytes).await?;
+        arriving.whole().await
+    }
+
+    fn too_large(&self) -> Refusal {
+        Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", format!("a file may have at most {} MB", self.most >> 20))
     }
 
     /// How much waits for the account's workspace, with what is on its way.

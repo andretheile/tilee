@@ -2,7 +2,7 @@
 // matter and what helps first, and "Have it repaired", which opens the builder's chat with the request
 // in its input and sends nothing. When it is offered, what the request leaves out, the history first
 // after a change, no repair without a builder, and German. How a cause is guessed is
-// shell/test/refresh-trouble.test.ts, whether a change came before it hub/test/notices.test.ts.
+// shell/test/refresh-trouble.test.ts, whether a change came before it e2e/api/channels/bell-entries.test.ts.
 
 import type { Page } from '@playwright/test';
 import type { Files } from '../support/fake-runner.ts';
@@ -93,7 +93,7 @@ test('failing that began shortly after a change of the tile offers its history f
   const { page, runner } = await claudeReady(world, 'rph', { files });
   await runner.commit('Show the wind too', { ...files(), 'widgets/version/index.html': '<p>wind</p>' }, iso(-49 * HOUR));
   await runner.uploadRefreshStatus({ version: failed(9, NODE('Error: API answered 503')), weather: failed(null, 'The service answered 503.'), echo: failed(9, NODE('Error: API answered 404')) });
-  // The hub says of a taken tile that its source has a newer version (hub/test/tile-updates.test.ts).
+  // The hub says of a taken tile that its source has a newer version (e2e/api/gallery/updates.test.ts).
   await page.route('**/api/board*', async (route) => {
     const answer = await route.fetch();
     const board = (await answer.json()) as { widgets?: Record<string, { update?: { to: number } }> };

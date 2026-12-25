@@ -156,8 +156,9 @@ impl Joining {
     }
 
     /// Makes the account of somebody who showed who they are, uses up their invitation, and signs them in. Whoever calls it
-    /// has made sure of the address and the identity of `person`, whose `id` is given here.
-    pub fn join(&self, everyone: &Everyone<'_>, mut person: NewPerson, code: Option<&str>) -> Answer<SignedIn> {
+    /// has made sure of the address and the identity of `person`, whose `id` is given here. `provider` is the name of the one
+    /// that says who they are.
+    pub fn join(&self, everyone: &Everyone<'_>, mut person: NewPerson, code: Option<&str>, provider: Option<&str>) -> Answer<SignedIn> {
         let invite = self.may_join(everyone, &person.handle, code)?;
         let workspace = (invite.is_some() && self.gives_workspaces()).then_some(NewWorkspace { places: None, onboarding: true, job: None });
         let mut drawn = 0;
@@ -170,7 +171,15 @@ impl Joining {
             match made {
                 Ok(account) => break account,
                 Err(Refused::IdTaken) => drawn += 1,
-                Err(Refused::AddressTaken) => return Err(Refusal::conflict("address_taken", "this address belongs to another account already: sign in with it instead")),
+                Err(Refused::IdentityTaken) => {
+                    let with = provider.unwrap_or("another service");
+                    return Err(Refusal::conflict("identity_taken", format!("this sign-in with {with} belongs to another account already: sign in with it")));
+                }
+                Err(Refused::AddressTaken) => {
+                    let instead = provider.map(|name| format!("to it with its password, and add sign-in with {name} in Settings"));
+                    let instead = instead.as_deref().unwrap_or("with it instead");
+                    return Err(Refusal::conflict("address_taken", format!("this address belongs to another account already: sign in {instead}")));
+                }
                 Err(_) => return Err(Refusal::impossible("an account that could be made was refused")),
             }
         };
@@ -256,10 +265,13 @@ fn check_open(env: &Env, has_mail: bool, making: Making) -> Result<(), Wrong> {
         return wrong("REGISTRATION=open needs a privacy notice: set PRIVACY_FILE to the file that holds it, or set REGISTRATION=invite");
     }
     if making.mode == Mode::Provisioned {
-        return wrong(
-            "REGISTRATION=open never gives a stranger a workspace that the server makes: set WORKSPACE_MODE=hybrid (a new account starts with a board on the hub and may \
-             ask for a managed workspace while places are left) or WORKSPACE_MODE=byo",
-        );
+        // Only a server that makes workspaces can do so for whoever asks later.
+        return wrong(if env.get("PROVISIONER_SOCKET").is_some() {
+            "REGISTRATION=open never gives a stranger a container by itself: with PROVISIONER_SOCKET set, set WORKSPACE_MODE=hybrid (a new account starts with a board on the \
+             hub and may ask for a managed workspace while places are left) or WORKSPACE_MODE=byo"
+        } else {
+            "REGISTRATION=open never gives a new account a workspace made by the server: set WORKSPACE_MODE=byo or WORKSPACE_MODE=hybrid"
+        });
     }
     Ok(())
 }

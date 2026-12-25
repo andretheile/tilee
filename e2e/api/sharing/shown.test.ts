@@ -55,22 +55,31 @@ describe('what others share', () => {
     expect((await world.api('GET', '/api/workspace/shared-with-me', { as: 'bob' })).status).toBe(403);
   });
 
-  it('comes without how it is refreshed, which may name accounts and keys', async () => {
-    await publish(world, 'alice', boardFiles({ 'widgets/todo/widget.json': JSON.stringify({ title: 'Todo', description: 'Things', refresh: { command: './refresh.mjs --api-key sk-SECRET', every: '15m' } }) }));
-    await familyWithBob();
+  it('comes without what only its owner does with it, which may name accounts and keys', async () => {
+    const OWNERS = {
+      refresh: { command: './refresh.mjs --api-key sk-SECRET', every: '15m', secrets: ['EXAMPLE_EMAIL'] },
+      connect: { command: './connect.py', title: 'Sign in to Example' },
+      jobs: { import: { command: './import.mjs', title: 'Import your history' } },
+      setup: [{ id: 'signin', title: 'Sign in to Example', does: 'connect' }, { id: 'history', title: 'Your history', does: 'job:import' }],
+    };
+    await publish(world, 'alice', boardFiles({ 'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'Todo', description: 'Things', ...OWNERS }) }));
+    await sharing.share('alice', { lists: [await sharing.list('alice', 'Family', 'bob')], page: true });
+    expect((await world.api('PUT', '/api/me/page', { as: 'alice', body: { enabled: true } })).status).toBe(200);
     const link = await sharing.link('alice');
     await boardOf(world, 'bob', { 'board.json': boardWith('@alice/todo') });
     for (const [path, init] of [
       ['/api/shared', { as: 'bob' }],
       ['/api/workspace/shared-with-me', { token: 'bob' }],
       ['/api/board', { as: 'bob' }],
+      ['/api/pages/alice', {}],
       [`/api/public/${link}`, {}],
     ] as const) {
       const { text } = await world.api('GET', path, init);
       expect(text, path).toContain('"description":"Things"');
-      expect(text, path).not.toMatch(/sk-SECRET|refresh/);
+      expect(text, path).not.toMatch(/sk-SECRET|EXAMPLE_EMAIL|"(refresh|connect|jobs|setup)":|Sign in to Example/);
     }
-    expect((await world.api('GET', '/api/board?view=published', { as: 'alice' })).text).toContain('sk-SECRET');
+    const own = (await world.api<BoardResponse>('GET', '/api/board?view=published', { as: 'alice' })).body;
+    expect([own.problems, own.widgets.todo!.manifest]).toEqual([[], expect.objectContaining({ connect: OWNERS.connect, setup: OWNERS.setup })]);
   });
 });
 
