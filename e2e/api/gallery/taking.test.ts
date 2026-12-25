@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { starters } from '../../../gallery/starters.mjs';
-import { takenHash } from '../../../rules/taken.ts';
+import { takenHash } from '../support/files.ts';
 import { codeOf } from '../support/asks-world.ts';
 import { publish } from '../support/board.ts';
 import { Receiving, type Trigger } from '../support/from-others.ts';

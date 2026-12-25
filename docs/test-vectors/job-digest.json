@@ -1,5 +1,5 @@
 {
-  "about": "What a person was shown of a job before they started it, as one text whose SHA-256 the hub and the runner compare (rules/job-digest.ts, crates/rules/src/jobs.rs). `widget` is a widget.json with the job `run`, and `text` what each side makes of it. A hub and a runner of other versions write the same, so a case is added here and none is changed.",
+  "about": "What a person was shown of a job before they started it, as one text whose SHA-256 the hub and the runner compare (crates/rules/src/jobs.rs). `widget` is a widget.json with the job `run`, and `text` what each side makes of it. A hub and a runner of other versions write the same, so a case is added here and none is changed.",
   "jobs": [
     {"widget":{"version":1,"title":"Importer","jobs":{"run":{"command":" ./job.mjs ","title":"Plain"}}},"text":"{\"command\":\"./job.mjs\",\"limit\":60,\"secrets\":[]}"},
     {"widget":{"version":1,"title":"Importer","jobs":{"run":{"command":"./job.mjs","title":"Keys","limit":"90m","secrets":["ZETA","ALPHA","ZETA"]}}},"text":"{\"command\":\"./job.mjs\",\"limit\":90,\"secrets\":[\"ALPHA\",\"ZETA\"]}"},

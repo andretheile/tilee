@@ -8,12 +8,13 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { scriptFiles, type TileScript } from '../../rules/tile-script.ts';
+import type { TileScript } from '../../shell/src/rules/tile-script.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { tileMenu, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
 import { breakableStreams } from '../support/stream.ts';
+import { scriptFiles } from '../support/tiles.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => void (SHOTS && (await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' })));

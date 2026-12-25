@@ -155,8 +155,9 @@ fn has_worked(item: &Value) -> bool {
 
 fn login(said: &Output) -> Option<Login> {
     let text = format!("{}\n{}", String::from_utf8_lossy(&said.out), said.errors);
-    if said.exit == 0 && says(&text, "logged in using") {
-        let method = if says(&text, "logged in using chatgpt") { Some(Method::Subscription) } else { says(&text, "logged in using an api key").then_some(Method::ApiKey) };
+    let is_by_key = says(&text, "api key configured");
+    if said.exit == 0 && (is_by_key || says(&text, "logged in using")) {
+        let method = if is_by_key { Some(Method::ApiKey) } else { says(&text, "logged in using chatgpt").then_some(Method::Subscription) };
         return Some(Login::there(method));
     }
     says(&text, "not logged in").then(|| Login::none(say!("agent.not_signed_in")))
@@ -181,7 +182,7 @@ mod tests {
     fn its_status_is_a_sentence() {
         let read = |exit, out: &str| login(&said(exit, out)).map(|login| (login.signed_in, login.method));
         assert_eq!(read(0, "Logged in using ChatGPT\n"), Some((Some(true), Some(Method::Subscription))));
-        assert_eq!(read(0, "Logged in using an API key - sk-***\n"), Some((Some(true), Some(Method::ApiKey))));
+        assert_eq!(read(0, "API key configured - sk-***\nAuthentication is checked when you send a request.\n"), Some((Some(true), Some(Method::ApiKey))));
         assert_eq!(login(&Output { exit: 1, out: Vec::new(), errors: "Not logged in\n".into() }).unwrap().signed_in, Some(false));
         assert_eq!(read(1, "Logged in using ChatGPT\n"), None);
     }

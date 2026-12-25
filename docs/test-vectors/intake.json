@@ -1,5 +1,5 @@
 {
-  "about": "Which files a tile's own reader takes, by the end of their names, as the hub decides it (crates/rules/src/intake.rs) and as the page does before it sends one (intakeTakes in rules/intake.ts). `files`: the ends that the tile's widget.json names. `names`: a file's name, and whether the reader takes it.",
+  "about": "Which files a tile's own reader takes, by the end of their names, as the hub decides it (crates/rules/src/intake.rs) and as the page does before it sends one (intakeTakes in shell/src/rules/intake.ts). `files`: the ends that the tile's widget.json names. `names`: a file's name, and whether the reader takes it.",
   "files": ["xls", "xlsx"],
   "names": [
     ["March.XLSX", true],

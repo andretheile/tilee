@@ -6,7 +6,6 @@
 // being shared. Then how the tile gets onto the board, and what a broken one looks like.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { memoryManifest } from '../../../rules/tile-kinds.ts';
 import { boardFiles, publish, REPORT } from '../support/board.ts';
 import { hubPerson } from '../support/hub-board.ts';
 import { PASSWORD } from '../support/mail-world.ts';
@@ -14,6 +13,7 @@ import { accessFor, callTool, createMcpWorld } from '../support/mcp-world.ts';
 import { idFor } from '../support/numbers.ts';
 import type { BoardResponse, MemoryTileResponse, Problem } from '../support/types.ts';
 import type { World } from '../support/world.ts';
+import { memoryManifest } from '../../support/tiles.ts';
 
 const TILE = memoryManifest();
 const NOTE = 'Blue-heron-7731';

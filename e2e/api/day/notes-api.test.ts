@@ -6,7 +6,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NOTE_LIMITS, noteLine } from '../../../rules/note-pages.ts';
 import { aRun } from '../support/account-file.ts';
 import { boardFiles, REPORT } from '../support/board.ts';
 import type { AssistantWishesResponse, ChatRun, NotePageResponse, NotesListResponse, PostMessageResponse } from '../support/types.ts';
@@ -118,8 +117,8 @@ describe('who sees an assistant\'s notes', () => {
 
   it('its words are counted as the notes\' rules cut them, each emoji as one, and its files may have the longest names there are', async () => {
     const tea = '\u{1fad6}';
-    const long = [NOTE_LIMITS.says, NOTE_LIMITS.about, NOTE_LIMITS.why].map((max) => noteLine(`Das passt nicht zusammen ${tea.repeat(400)}`, max)) as [string, string, string];
-    expect(long.map((text) => [...text].length)).toEqual([NOTE_LIMITS.says, NOTE_LIMITS.about, NOTE_LIMITS.why]);
+    // The words of a suggestion, those above a page's facts, and those of a link.
+    const long = [200, 300, 80].map((most) => `Das passt nicht zusammen ${tea.repeat(most - 25)}`) as [string, string, string];
     const path = `${'a'.repeat(255)}/${'b'.repeat(255)}/${'c'.repeat(252)}.md`;
     const with_ = ([says, about, why]: [string, string, string], path: string) => ({
       ...outline,

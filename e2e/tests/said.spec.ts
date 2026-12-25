@@ -302,7 +302,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
 test('a widget’s restore in German: why it was refused, and a widget brought back without its tile', async ({ world }) => {
   const answer: { tile?: { title: string; when: string; sha: string } } = {};
   const { runner, page } = await world.user('widgetzeit', {
-    // The codes the real runner sends (runner/src/restore.ts): the version refused, then a widget
+    // The codes the real runner sends (crates/runner/src/board/changes/restore.rs): the version refused, then a widget
     // brought back whose tile could not be placed.
     async onWidgetRestore(trigger, r) {
       const short = trigger.sha!.slice(0, 7);

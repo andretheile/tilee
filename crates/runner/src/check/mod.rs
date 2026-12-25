@@ -161,7 +161,7 @@ impl Checks {
 impl Inner {
     async fn carry_out(&self, asked: &Asked, subject: Subject) {
         let Parts { agents, repository, hub, log, .. } = &self.parts;
-        let places = Places::new(&asked.check, subject, agents.clone(), repository);
+        let places = Places::new(&asked.check, subject, agents.clone(), repository, hub.address());
         let report = self.look_into(asked, &places).await;
         places.clear(log).await;
         let report = report.unwrap_or_else(|refusal| {
@@ -178,7 +178,7 @@ impl Inner {
 
     /// Has the agent do every step, and judges them.
     async fn look_into(&self, asked: &Asked, places: &Places) -> Done<Report> {
-        let Parts { agents, runs, repository, users, hub, log } = &self.parts;
+        let Parts { agents, runs, repository, users, log, .. } = &self.parts;
         let ends = Instant::now() + ALL;
         let subject = &places.subject;
         let is_login_there = places.make(repository).await?;
@@ -193,7 +193,6 @@ impl Inner {
             is_login_there,
             stand_in: places.stand_in.as_deref(),
             internet: (level, sites),
-            hub: hub.address(),
             probe: asked.probe.as_ref().map(|Address(url)| url),
             redirect: asked.probe_redirect.as_ref().map(|Address(url)| url),
         };

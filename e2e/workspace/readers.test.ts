@@ -9,7 +9,7 @@ import { closeWorlds, type World } from '../api/support/world.ts';
 import type { Chat } from './support/chat.ts';
 import { asAlice, atHome } from './support/home.ts';
 import type { Page } from './support/page.ts';
-import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 let world: World;
 let workspace: Workspace;
@@ -57,7 +57,7 @@ async function begins(name: string, text: string): Promise<(reading: IntakeReadi
   return (reading) => reading.id === id && reading.state !== 'reading';
 }
 
-describe.skipIf(!APART)('a tile that reads files', { timeout: 60_000 }, () => {
+describe('a tile that reads files', { timeout: 60_000 }, () => {
   beforeEach(async () => {
     ({ world, workspace, page, chat } = await atHome('claude'));
     const manifest = { version: 1, title: 'List', intake: { command: './read.py', files: ['csv'] } };

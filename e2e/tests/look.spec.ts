@@ -3,7 +3,7 @@
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { MODEL_NAME_MAX } from '../../rules/model-names.ts';
+import { MODEL_NAME_MAX } from '../../shell/src/rules/model-names.ts';
 import { DEFAULT_THEME, hexToRgb, resolveTheme, themeBase, worstTileColour } from '../../shell/src/shared/theme.ts';
 import { THEME_STYLES } from '../../shell/src/shared/types.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';

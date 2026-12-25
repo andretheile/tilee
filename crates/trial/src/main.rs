@@ -4,7 +4,7 @@
 //! that are made when they are asked for, shorter waits and smaller limits, and addresses in the network that stand for
 //! others. `e2e/api/support/trial.ts` declares what it answers on its socket. No image has it.
 //!
-//! It ends when its standard input does. Without a socket it answers one question from there (`question.rs`).
+//! It ends when its standard input does. Without a socket it answers the questions there, one in each line (`question.rs`).
 
 mod people;
 mod question;
@@ -287,8 +287,10 @@ async fn close(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
 #[tokio::main]
 async fn main() -> io::Result<()> {
     let Some(socket) = std::env::args().nth(1) else {
-        let question: question::Question = serde_json::from_reader(io::stdin())?;
-        println!("{}", question.answer());
+        let mut answers = question::Answers::default();
+        for question in io::stdin().lines() {
+            println!("{}", answers.answer(serde_json::from_str(&question?)?)?);
+        }
         return Ok(());
     };
     let router = Router::new()

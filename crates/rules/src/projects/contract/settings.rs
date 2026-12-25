@@ -285,7 +285,7 @@ impl Setting {
     }
 
     /// The value that somebody sets, as a program gets it; or why it is none, in words that follow the setting's name.
-    /// An empty one is "not set". The page says the same while it is typed (`rules/project-settings.ts`);
+    /// An empty one is "not set". The page says the same while it is typed (`shell/src/rules/project-settings.ts`);
     /// `docs/test-vectors/project-settings.json` has the cases for both.
     pub fn check(&self, value: &Value) -> Result<String, String> {
         let needed = |why: &str| if self.is_required() { Err(why.to_owned()) } else { Ok(String::new()) };

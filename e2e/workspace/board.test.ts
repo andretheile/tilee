@@ -124,6 +124,19 @@ describe('what the owner changes on the page', () => {
     expect(await page.asks('PUT', '/api/layout', { pinned: [] })).toMatchObject({ ok: false, message: expect.stringContaining('board.json') });
     expect(await workspace.sh('cat board.json')).toBe('{ not yet\n');
   });
+
+  test('takes a look of their own away, and off the board that wears it', async () => {
+    const light = { bg: '#f3e9d7', surface: '#fffaf0', fg: '#2b1a10', muted: '#5a4332', border: '#dccdb3' };
+    const dark = { bg: '#1c130d', surface: '#271b13', fg: '#f6ead8', muted: '#cbb69c', border: '#46342a' };
+    const look = { title: 'Dusk', base: 'day', light, dark };
+    await workspace.sh(`mkdir -p looks; printf '%s' '${JSON.stringify(look)}' > looks/dusk.json; printf '%s' '{"version":1,"style":"day","look":"dusk"}' > theme.json; ${commit('A look')}`);
+    await shows(({ looks }) => looks?.some(({ name }) => name === 'dusk') === true);
+    expect(await page.asks('DELETE', '/api/looks/dusk')).toMatchObject({ type: 'board-edit', ok: true });
+    await shows(({ looks }) => !looks?.length);
+    expect((await commits())[0]).toBe('Remove looks/dusk.json');
+    expect(await workspace.sh('ls looks 2> /dev/null; git status --porcelain')).toBe('');
+    expect(JSON.parse(await workspace.sh('cat theme.json'))).toEqual({ version: 1, style: 'day' });
+  });
 });
 
 describe('the history', () => {

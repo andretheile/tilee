@@ -4,8 +4,7 @@
 // any. When the gallery has the tile no more, or an administrator hides it, they are switched off everywhere.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PLAYBOOK_LIMITS } from '../../../rules/playbook.ts';
-import { tileFacts } from '../../../rules/taken.ts';
+import { tileFacts } from '../support/files.ts';
 import { Agents } from '../support/agents.ts';
 import { codeOf } from '../support/asks-world.ts';
 import { placed, Receiving, type Trigger } from '../support/from-others.ts';
@@ -259,7 +258,7 @@ describe('the form of instructions', () => {
   it('is plain Markdown in any language, with commands in it', async () => {
     const good = [
       '# Steps', '', '- Ask with `bin/board db query "select day, steps from steps_daily order by day desc limit 7"`.', '- The command `stepper-summary --days 7 <date>` prints a summary; see `[x](y)` and `a && b`.',
-      '1. Its data: `{ "today": number, "goal": number }`. The file: steps.csv. Uses `chart.js@4.4.1`.', '', 'Ein Schritt zählt erst ab 0,5 Sekunden, 5 < 7 & 3 > 2, 5<6.', 'Шаги, 歩数, خطوات, \u{1F3C3} Café', 'ä'.repeat(PLAYBOOK_LIMITS.lineChars),
+      '1. Its data: `{ "today": number, "goal": number }`. The file: steps.csv. Uses `chart.js@4.4.1`.', '', 'Ein Schritt zählt erst ab 0,5 Sekunden, 5 < 7 & 3 > 2, 5<6.', 'Шаги, 歩数, خطوات, \u{1F3C3} Café', 'ä'.repeat(400),
       '', '```', '<b>x</b> &amp; ![a](b)', '[x]: y', '```', '',
     ].join('\n');
     expect(await faults(good)).toEqual([]);
@@ -272,7 +271,7 @@ describe('the form of instructions', () => {
       ['a\u00a0b', /write an ordinary space/],
       ['a\u3000b', /write an ordinary space/],
       ['Cafe\u0301', /one character/],
-      ['x'.repeat(PLAYBOOK_LIMITS.lineChars + 1), /break it into shorter lines/],
+      ['x'.repeat(401), /break it into shorter lines/],
       ['Run `stepper-\u0455ummary`.', /ASCII/],
       ['Run `stepper', /close it/],
       ['Say <b>hello</b>.', /write plain text/],
@@ -294,8 +293,8 @@ describe('the form of instructions', () => {
   it('is one text of no more than 12,000 bytes and 300 lines, which ends with its last line', async () => {
     for (const [text, line, message] of [
       ['', null, /empty/],
-      [`${'a'.repeat(PLAYBOOK_LIMITS.bytes)}\n`, null, /shorten it to your own summary/],
-      ['-\n'.repeat(PLAYBOOK_LIMITS.lines + 1), null, /shorten it/],
+      [`${'a'.repeat(12_000)}\n`, null, /shorten it to your own summary/],
+      ['-\n'.repeat(301), null, /shorten it/],
       ['# Steps', null, /line/],
       ['# Steps\r\nMore\n', 1, /line/],
       ['```\nx\n', 1, /end it with a line of ```/],

@@ -1,5 +1,5 @@
 // What changed in a tile's contents, in the page's language: the facts the hub keeps
-// (rules/data-changes.ts) as a few words, "added Milk and Eggs, removed Flour", under an answer that
+// (DataChanges) as a few words, "added Milk and Eggs, removed Flour", under an answer that
 // changed them and in the tile's history; and who changed them. The names are text somebody typed:
 // they go into the page as text only.
 //

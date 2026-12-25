@@ -1,41 +1,31 @@
-// Types shared by the hub and the shell.
+// What the page and the server say to each other: the answers of the server's addresses, and what is sent to them.
 
 import type { ThemeTokens } from './theme.ts';
-import type { TriggerType } from './triggers.ts';
 import type { WidgetSetupStep } from './setup.ts';
-import type { DataChanges } from '@tilee/rules/data-changes';
-import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
-import { intakeTakes, type Intake, type IntakeFailure, type Unsure } from '@tilee/rules/intake';
-import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
-import type { JobAsk } from '@tilee/rules/job-ask';
-import type { RefreshWindow } from '@tilee/rules/refresh-window';
-import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
-import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
-import type { NOTE_LIMITS, NotePageShown, NotesOutline, PageKind, ShownFact, ShownHead } from '@tilee/rules/note-types';
+import type { FitCannot, FitDays, FitGap, FitRule } from '../rules/fits.ts';
+import { intakeTakes, type Intake, type IntakeFailure, type Unsure } from '../rules/intake.ts';
+import { canBeSeen, itemChangeOf, type ItemChange } from '../rules/item-change.ts';
+import type { JobAsk } from '../rules/job-ask.ts';
+import type { DeclaredSetting, SettingWords } from '../rules/project-settings.ts';
+import type { NOTE_LIMITS, NotePageShown, NotesOutline, PageKind, ShownFact, ShownHead } from '../rules/note-types.ts';
 
-export type { RefreshWindow } from '@tilee/rules/refresh-window';
-export type { ChangedThings, DataChanges } from '@tilee/rules/data-changes';
-export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
+export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '../rules/fits.ts';
 
-// What the hub and the runner say to each other about agents and files, for the page too.
-import { AGENT_NAMES, INTERNET_LEVELS, type AgentName, type AssistantDbPrivilege, type InternetLevel, type SeparationPoint, type StaySignedIn } from '@tilee/rules/agent-words';
-export { AGENT_NAMES, INTERNET_LEVELS, SEPARATION_POINTS, STAY_SIGNED_IN } from '@tilee/rules/agent-words';
+import { AGENT_NAMES, INTERNET_LEVELS, type AgentName, type AssistantDbPrivilege, type InternetLevel, type SeparationPoint, type StaySignedIn } from '../rules/agent-words.ts';
+export { AGENT_NAMES, INTERNET_LEVELS, SEPARATION_POINTS, STAY_SIGNED_IN } from '../rules/agent-words.ts';
 export type { AgentName, InternetLevel, SeparationPoint, StaySignedIn };
-export { UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE } from '@tilee/rules/passed-files';
-import { secretNameFault } from '@tilee/rules/secret-names';
+import { secretNameFault } from '../rules/secret-names.ts';
 
-import type { TileKind } from '@tilee/rules/tile-kinds';
-export { hasOwnPage, refreshes, tileReach } from '@tilee/rules/tile-kinds';
-export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '@tilee/rules/tile-script';
+import type { TileKind } from '../rules/tile-kinds.ts';
+export { hasOwnPage, refreshes, tileReach } from '../rules/tile-kinds.ts';
+export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '../rules/tile-script.ts';
 
-export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
-export { EMPTY_OUTLINE, farIn } from '@tilee/rules/note-types';
-export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
+export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NotesOutline, PageKind, ShownHead } from '../rules/note-types.ts';
+export { EMPTY_OUTLINE, farIn } from '../rules/note-types.ts';
+export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '../rules/note-tiles.ts';
 
-// The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
   allPinnedWidgets,
-  BOARD_MAX_WIDGETS,
   GRID_COLUMNS,
   GROUP_TITLE_MAX,
   isFolder,
@@ -46,8 +36,8 @@ import {
   type PinnedEntry,
   type PinnedFolder,
   type PinnedTile,
-} from '@tilee/rules/board-rules';
-export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, OWNER_PATTERN, WIDGET_NAME_PATTERN };
+} from '../rules/board-rules.ts';
+export { allPinnedWidgets, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, OWNER_PATTERN, WIDGET_NAME_PATTERN };
 export type { PinnedEntry, PinnedFolder, PinnedTile };
 
 /**
@@ -350,11 +340,10 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
 
 /**
  * The assistant's own note at the top of Today: one line of plain text that belongs to no tile, at
- * most NOW_NOTE_MAX characters (a sentence across a few tiles, in German too, in two lines of a
+ * most 120 characters (a sentence across a few tiles, in German too, in two lines of a
  * phone), with an end at most NOW_LINE_AHEAD_DAYS days ahead. One at a time: a new one replaces it.
  * Only a run of the assistant (a chat's or a routine's) writes it; the person removes it.
  */
-export const NOW_NOTE_MAX = 120;
 export const NOW_NOTE_BY = ['assistant', 'routine'] as const;
 
 export interface NowNote {
@@ -363,21 +352,6 @@ export interface NowNote {
   by: (typeof NOW_NOTE_BY)[number];
   /** When it was written. */
   at: string;
-}
-
-/** A note as the assistant writes it, checked and in one form; or why it is refused, in English. */
-export function nowNoteOf(value: unknown, now: number): { text: string; until: string } | { error: string } {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { error: 'the note is { text, until }' };
-  const { text, until } = value as Record<string, unknown>;
-  if (typeof text !== 'string' || text.trim() === '') return { error: 'text is required' };
-  const trimmed = text.trim();
-  if (Array.from(trimmed).length > NOW_NOTE_MAX) return { error: `text may have at most ${NOW_NOTE_MAX} characters` };
-  if (NOW_LINE_FORBIDDEN.test(trimmed)) return { error: 'text is one line of plain text, without control characters or direction marks' };
-  const end = momentOf(until);
-  if (end === null) return { error: 'until is required, a date and time such as 2026-12-24T18:00:00Z' };
-  if (end <= now) return { error: 'until has passed already' };
-  if (end > now + NOW_LINE_AHEAD_MS) return { error: `until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead` };
-  return { text: trimmed, until: new Date(end).toISOString() };
 }
 
 /**
@@ -808,13 +782,21 @@ export interface ThemeFile {
   tileOpacity: number;
 }
 
+/**
+ * Hours of the day in which a tile's refresh script runs every few minutes, for something that arrives
+ * once a day at a minute nobody knows: `from` and `until` are times of the day (HH:MM) in the account's
+ * time zone, `every` is the interval between them.
+ */
+export interface RefreshWindow {
+  from: string;
+  until: string;
+  every: string;
+}
+
 interface WidgetSize {
   w: number;
   h: number;
 }
-
-/** A tile's `takes` has at most this many characters. */
-export const TAKES_MAX = 160;
 
 export interface WidgetManifest {
   version: 1;
@@ -837,7 +819,7 @@ export interface WidgetManifest {
   /**
    * `whileAsleep`: outside its window the script also runs while nobody looks, waking a sleeping
    * workspace for it; left out when false. `window`: hours of the day in which it runs at the window's
-   * own interval, also while the workspace would sleep (rules/refresh-window.ts).
+   * own interval, also while the workspace would sleep.
    */
   refresh?: { command: string; every: string; secrets?: string[]; whileAsleep?: true; window?: RefreshWindow };
   /** A script that connects a service, started only from the page. */
@@ -932,15 +914,6 @@ export interface WidgetReach {
 
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
-
-/** Why `name` cannot be a project's name; null when it can. */
-export function projectNameProblem(name: unknown): string | null {
-  if (typeof name !== 'string' || !PROJECT_NAME_PATTERN.test(name)) {
-    return 'a project name is lower-case letters, digits and _, starting with a letter, at most 32 characters';
-  }
-  if (projectNameReserved(name)) return `"${name}" is reserved and cannot be a project's name`;
-  return null;
-}
 
 interface RepositoryRecordForRunner {
   source: 'repository';
@@ -1181,7 +1154,7 @@ export interface WidgetFrom {
   project?: number;
   /** A starter taken while starters were taken in one language: that language. No take writes it now, and nothing reads it; it is accepted because people's files hold it. */
   lang?: Language;
-  /** The hash of the files as they were taken (rules/taken.ts, takenHash). */
+  /** The hash of the files as they were taken (crates/rules/src/taken.rs). */
   hash?: string;
 }
 
@@ -1194,7 +1167,7 @@ export interface WidgetConnect {
 
 // --- secrets (server mode) --------------------------------------------------------------------
 
-export { MAX_SECRETS, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES, SECRET_VALUE_MAX_BYTES } from '@tilee/rules/secret-names';
+export { MAX_SECRETS, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES, SECRET_VALUE_MAX_BYTES } from '../rules/secret-names.ts';
 
 /** Why `name` cannot be a secret's name (rules/secret-names.ts), as one sentence; null when it can. */
 export function secretNameProblem(name: unknown): string | null {
@@ -1203,10 +1176,6 @@ export function secretNameProblem(name: unknown): string | null {
   if (fault.why === 'form') return 'The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
   if (fault.why === 'prefix') return `The name of a key may not start with ${fault.prefix}: such a name could change how the server's tools run.`;
   return `${String(name)} cannot be the name of a key: it would change how the server's tools run.`;
-}
-
-export function isSecretName(name: unknown): name is string {
-  return secretNameProblem(name) === null;
 }
 
 /** One secret that is set, as the page sees it: never its value. */
@@ -1244,8 +1213,11 @@ export interface SecretsResponse {
 
 // --- the mailbox (server mode, MAILBOXES) ----------------------------------------------------
 
-/** A server's name as a mailbox takes it (the page checks it before it sends). */
-export { MAIL_SERVER_PATTERN } from '@tilee/rules/mail';
+/**
+ * A server's name as a mailbox takes it, checked before it is sent: a host name with a letter in its last
+ * part, in lower case (no address, no wildcard, no port: the port is 993 with TLS).
+ */
+export const MAIL_SERVER_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** The mailbox as the hub keeps it: never the user name or the password. */
 export interface MailboxInfo {
@@ -1611,7 +1583,7 @@ export interface PlaybookInfo {
    * While a switch off is under way, the assistant starts no run.
    */
   pending: boolean;
-  /** The text exactly as the assistant reads it; null when it breaks the form a playbook must have (rules/playbook.ts). */
+  /** The text exactly as the assistant reads it; null when it breaks the form a playbook must have (crates/rules/src/playbook.rs). */
   text: string | null;
   /** Its SHA-256: switching it on names it (PUT /api/playbooks/:widget). */
   sha256: string;
@@ -1654,9 +1626,6 @@ export interface PlaybooksResponse {
  * policy both apply, so a download is refused in every frame whatever the policy says.
  */
 export const SITE_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox';
-
-/** The sandbox in the policy where a site is a page of its own: it may also save a file it made itself. */
-export const SITE_PAGE_SANDBOX = `${SITE_FRAME_SANDBOX} allow-downloads`;
 
 /** What the page needs to show a site's tile. */
 export interface SiteInfo {
@@ -1830,10 +1799,6 @@ type AccountKind = 'person' | 'page';
 /** The languages of the page. */
 const LANGUAGES = ['en', 'de'] as const;
 export type Language = (typeof LANGUAGES)[number];
-
-export function isLanguage(value: unknown): value is Language {
-  return value === 'en' || value === 'de';
-}
 
 /** The page's locale in a tile frame's address (`locale=`): one of the page's languages, perhaps with its region. */
 export const FRAME_LOCALE_PATTERN = /^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/;
@@ -2833,6 +2798,14 @@ export interface WidgetHistoryResponse {
   commits: WidgetHistoryCommit[];
 }
 
+/** What a workspace can be asked for; crates/runner/src/triggers.rs says what goes along with each. */
+export type TriggerType =
+  | 'restore' | 'refresh' | 'sync' | 'sleep' | 'logout' | 'login-start' | 'login-code' | 'login-cancel' | 'agent-run'
+  | 'run-cancel' | 'board-edit' | 'access-set' | 'pause' | 'resume' | 'agent-check' | 'secret-set' | 'secret-delete'
+  | 'mail-set' | 'mail-test' | 'mail-delete' | 'connect-start' | 'connect-code' | 'connect-cancel' | 'library-take'
+  | 'memory-tile' | 'script-write' | 'script-read' | 'library-update-check' | 'library-update' | 'playbook-set'
+  | 'kept-verify' | 'tiles';
+
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
  * names what the trigger was about by id only; nothing a trigger carried (a code, a prompt) is
@@ -2892,6 +2865,29 @@ export interface PutDataResponse {
  */
 export interface ChangedResponse extends DataResponse {
   error: { code: 'changed'; message: string };
+}
+
+/** Things of one list that had the same done to them: how many, and the names of the first that have one. */
+export interface ChangedThings {
+  count: number;
+  names: string[];
+}
+
+interface ListChanges {
+  /** The list's key in the contents; '' when the contents are the list. */
+  list: string;
+  added?: ChangedThings;
+  removed?: ChangedThings;
+  ticked?: ChangedThings;
+  unticked?: ChangedThings;
+  changed?: ChangedThings;
+}
+
+/** What changed between two contents of a tile, as facts: the page makes the sentence, in the language of whoever reads it. */
+export interface DataChanges {
+  lists: ListChanges[];
+  /** Something changed that `lists` does not say. */
+  other: boolean;
 }
 
 /** A tile's earlier contents are kept this long after they were replaced, and at most so many per tile. */
@@ -3067,7 +3063,7 @@ export interface CheckResponse {
  * its own sentence for the code in its language (shell/src/i18n/said.ts), and the English text for
  * a code it does not know. A value is a name, a number, free text that no code covers (a vendor's
  * error, a script's output), or a sentence of this kind itself; never a piece of an English
- * sentence. The English templates are crates/rules/src/said/hub.rs's and runner/src/said.ts's.
+ * sentence. The English templates are crates/rules/src/said/hub.rs's and crates/runner/src/said.rs's.
  */
 export interface Said {
   code: string;
@@ -3365,8 +3361,8 @@ export const MARK_FRAME_WINDOW_MS = 5000;
 // --- Asking the people who have a tile ------------------------------------------------------
 
 /** What the window shows of a question is read as the hub reads it (rules/ask.ts, rules/item-change.ts). */
-export { askText, changedItemName, changedValues, isPlainNo, isPlainYes } from '@tilee/rules/ask';
-export { itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
+export { askText, changedItemName, changedValues, isPlainNo, isPlainYes } from '../rules/ask.ts';
+export { itemChangeOf, type ItemChange } from '../rules/item-change.ts';
 /** Whether a file is one the tile's own reader knows, by its name, as the runner decides it. */
 export { intakeTakes, type IntakeFailure, type Unsure };
 
@@ -3707,17 +3703,6 @@ export interface AgentAccess {
   signedInUntil: string | null;
   paused: boolean;
   pausedUntil: string | null;
-}
-
-/**
- * What the runner keeps and acts on for one agent, in `access-set` and in
- * `GET /api/workspace/agent-access`. The two fields together: `always` with null is no limit; a
- * number of hours with a time is a sign-in that ends then; a number of hours with null means that
- * nothing is being counted (signed out, or the hub has not learned of a sign-in yet).
- */
-export interface RunnerAccess {
-  staySignedIn: StaySignedIn;
-  signedInUntil: string | null;
 }
 
 /**
@@ -4162,6 +4147,12 @@ export interface AskedSettings {
 export interface AskedSettingsResponse {
   proposals: AskedSettings[];
 }
+
+/** At most this much per file, and this many files per message. */
+export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+export const UPLOADS_PER_MESSAGE = 5;
+/** A picture's preview that the page made, at most this many characters as a data URL (64 KB). */
+export const UPLOAD_PREVIEW_MAX_CHARS = 64 * 1024;
 
 /** A file a message carried. */
 export interface ChatAttachment {
@@ -4752,96 +4743,6 @@ export interface NoticesResponse {
 }
 
 /**
- * Server-sent events on `GET /api/events`. `view` is set in server mode only. `history`,
- * `workspace`, `refresh`, `trigger`, the four sharing events, `agents`, `login`, `chat` and
- * `routines` exist in server mode only; `now` in both modes.
- */
-export type HubEvent =
-  | { event: 'board'; data: { view?: BoardView } }
-  | { event: 'widget'; data: { name: string; revision: string; view?: BoardView } }
-  | { event: 'data'; data: { name: string; data: unknown; updatedAt: string; by: DataBy } }
-  | { event: 'history'; data: Record<string, never> }
-  | { event: 'workspace'; data: WorkspaceStatus }
-  | { event: 'refresh'; data: { widgets: Record<string, RefreshStatus> } }
-  | { event: 'trigger'; data: TriggerOutcome }
-  | { event: 'shares'; data: Record<string, never> }
-  | { event: 'shared'; data: Record<string, never> }
-  /** What others show the person of their notes changed, or whom the person shows theirs. */
-  | { event: 'shown-notes'; data: Record<string, never> }
-  | { event: 'shared-widget'; data: { ref: string; revision: string } }
-  | { event: 'shared-data'; data: { ref: string; data: unknown; updatedAt: string; by: DataBy } }
-  | { event: 'agents'; data: Record<string, never> }
-  | { event: 'login'; data: LoginEvent }
-  | { event: 'chat'; data: ChatEvent }
-  /** The account's tile chats changed: one was opened or removed, or its Telegram topic came. */
-  | { event: 'tile-chats'; data: Record<string, never> }
-  /** The tiles' instructions for the assistant changed: switched, under way, written or gone (GET /api/playbooks, and the board's tiles). */
-  | { event: 'playbooks'; data: Record<string, never> }
-  | { event: 'now'; data: Record<string, never> }
-  | { event: 'routines'; data: Record<string, never> }
-  /** A rule of the account's was proposed, watched, switched or deleted, or what its check found changed (GET /api/rules). */
-  | { event: 'rules'; data: Record<string, never> }
-  | { event: 'assets'; data: Record<string, never> }
-  | { event: 'models'; data: Record<string, never> }
-  /** The user's page settings changed, in this or another tab. */
-  | { event: 'page'; data: Record<string, never> }
-  /** The runner's report of its secrets changed: names, times, or its key. */
-  | { event: 'secrets'; data: Record<string, never> }
-  /** The mailbox the hub keeps changed (connected, tried, refused, forgotten): GET /api/mailbox again. */
-  | { event: 'mailbox'; data: Record<string, never> }
-  /** A file a tile's own reader reads for the page went on. */
-  | { event: 'intake'; data: IntakeReading }
-  /** A connector was made, removed, connected or went away; its tiles, their yes or its secrets changed. */
-  | { event: 'connectors'; data: Record<string, never> }
-  /** A step of the user's connection. */
-  | { event: 'connect'; data: ConnectEvent }
-  /** A push address was made, replaced, revoked or deleted. */
-  | { event: 'push-addresses'; data: Record<string, never> }
-  /** The account's channels changed (paired, unpaired, switched); the page loads GET /api/channels again. */
-  | { event: 'channels'; data: Record<string, never> }
-  /** A source was made or ended, or published something. */
-  | { event: 'sources'; data: Record<string, never> }
-  /** A job started, moved on, ended, or a builder asked for one. */
-  | { event: 'jobs'; data: Record<string, never> }
-  /** The runner reported the workspace's file space and database. */
-  | { event: 'storage'; data: Record<string, never> }
-  /** The tables the assistant may write changed, were asked for, or the workspace reported what holds. */
-  | { event: 'assistant-grants'; data: Record<string, never> }
-  /** Kept originals were removed, or a check of their checksums ended. */
-  | { event: 'kept'; data: Record<string, never> }
-  /** Administrators only: an invitation was made, withdrawn, used or ran out, or its account's workspace changed. */
-  | { event: 'invitations'; data: Record<string, never> }
-  /** An administrator switched the builder of the person signed in off or on: the page loads GET /api/me again. */
-  | { event: 'builder'; data: Record<string, never> }
-  /** Any part of the account's first visit changed. */
-  | { event: 'onboarding'; data: OnboardingResponse }
-  /**
-   * The library changed (an entry was offered, withdrawn or taken); every
-   * signed-in account's streams hear it, and a gallery that is open loads again.
-   */
-  | { event: 'library'; data: Record<string, never> }
-  /** One of the account's prepared offers changed or went away. */
-  | { event: 'offers'; data: { widget: string } }
-  /** Workspace projects or pending project updates changed. */
-  | { event: 'projects'; data: Record<string, never> }
-  /** A file was given to the person, or removed; the list under Settings, Database loads again. */
-  | { event: 'given-files'; data: Record<string, never> }
-  /** A change of a tile's contents was proposed or answered: GET /api/proposed again. */
-  | { event: 'proposed'; data: Record<string, never> }
-  /** A change of the person's settings was proposed or answered: GET /api/chat/settings again. */
-  | { event: 'asked-settings'; data: Record<string, never> }
-  /** The account's notices may have changed: the page asks GET /api/notices again. */
-  | { event: 'notices'; data: Record<string, never> }
-  /**
-   * Something of a tile that knows its people changed, for one of them. `ref` is
-   * the tile as this user sees it (its name for the owner, `@owner/name` for anyone else). With `key`,
-   * only that key's marks changed, and `marks` are what they are now; without it, the page asks again.
-   */
-  | { event: 'people'; data: { ref: string; key?: string; marks?: TileMark[] } }
-  /** A question that concerns the account came, was answered, ended or went: GET /api/asks again. */
-  | { event: 'asks'; data: Record<string, never> };
-
-/**
  * Messages from a widget frame to the shell. `base` is the
  * `updatedAt` a write of `board.update` was based on, null for "nothing stored"; `board.setData`
  * sends none and replaces whatever is there. `after` names the write (its `id`) whose data this one
@@ -5163,7 +5064,7 @@ const LIBRARY_FAULTS = [
   'version',
   // A project of a gallery: its project.json, its lock.
   'project_json', 'lock',
-  // Instructions for the assistant that break the form of a playbook (rules/playbook.ts).
+  // Instructions for the assistant that break the form of a playbook (crates/rules/src/playbook.rs).
   'playbook',
 ] as const;
 export type LibraryFault = (typeof LIBRARY_FAULTS)[number];

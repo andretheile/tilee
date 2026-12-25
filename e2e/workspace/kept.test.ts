@@ -8,7 +8,7 @@ import { closeWorlds, type World } from '../api/support/world.ts';
 import type { Chat } from './support/chat.ts';
 import { asAlice, atHome } from './support/home.ts';
 import type { Page } from './support/page.ts';
-import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 let world: World;
 let workspace: Workspace;
@@ -37,7 +37,7 @@ chmod +x run.sh; echo '${JSON.stringify(manifest)}' > widget.json`);
   return (await page.get(`/api/data/${tile}`)).data;
 }
 
-describe.skipIf(!APART)('the originals of a tile', () => {
+describe('the originals of a tile', () => {
   beforeEach(async () => {
     ({ world, workspace, page, chat } = await atHome('claude'));
   });

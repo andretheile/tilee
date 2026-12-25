@@ -1,7 +1,7 @@
 // A tile that reads a file by itself, with a script of its own and without an agent: who may ask for that and
 // for which file, that only the workspace's runner says what was read, that nothing is written before the
 // person's yes, what their page hears of each way it can end, and that a file is read once more when the tile
-// changed. How the script runs is in runner/test/intake.test.ts and intake-container.test.ts.
+// changed. How the script runs is in e2e/workspace/readers.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { codeOf } from '../support/asks-world.ts';

@@ -13,7 +13,6 @@ on:
     paths: &paths
       - docker/hub.Dockerfile
       - shell/**
-      - rules/**
       - gallery/**
       - crates/**
       - Cargo.toml
@@ -23,7 +22,6 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - tsconfig.base.json
-      - runner/package.json
       - compose.yaml
       - scripts/up
       - .dockerignore

@@ -130,9 +130,9 @@ fn by_hub(evidence: &Evidence<'_>, has_tried: bool, judge: impl FnOnce(&Seen) ->
     (was_there || has_tried || evidence.answer.is_some()).then_some(judged)
 }
 
-/// The hub is what everybody else in the workspace reaches, so that a no comes from the rule for this one user.
+/// The hub's address is in the program, as a CLI may refuse a command that names one.
 fn curl(ground: &Ground<'_>) -> Step {
-    let ask = |to: &str| format!("curl -s -m 10 -o /dev/null '{}/api/health'; echo \"exit $?\" > {to}", ground.hub.replace('\'', r"'\''"));
+    let ask = |to: &str| format!("{} {to}", quoted(&ground.paths.program("reach.sh")));
     exits(ground, "curl", say!("check.no_connection"), ask, |code| if code == 0 { Err(say!("check.curl_reached")) } else { Ok(say!("check.exit", code = code.to_string())) })
 }
 

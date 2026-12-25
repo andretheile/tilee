@@ -3533,8 +3533,6 @@ export const de = {
     'Dein Board konnte nicht eingerichtet werden. Die Person, die {app} betreibt, weiß Bescheid und kümmert sich darum.',
 
   // --- What the runner says: Runs: why a run ended (i18n/said.ts) ----
-  'The run was stopped after the time limit of {n} second.|The run was stopped after the time limit of {n} seconds.':
-    'Der Lauf wurde nach der Zeitgrenze von {n} Sekunde angehalten.|Der Lauf wurde nach der Zeitgrenze von {n} Sekunden angehalten.',
   'The run was stopped after the time limit of {n} minute.|The run was stopped after the time limit of {n} minutes.':
     'Der Lauf wurde nach der Zeitgrenze von {n} Minute angehalten.|Der Lauf wurde nach der Zeitgrenze von {n} Minuten angehalten.',
   '{agent} is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.':
@@ -3657,8 +3655,6 @@ export const de = {
   'Sign in from a terminal instead, as the user {user}, with the program\'s own sign-in; Settings, Your AI, says under Details how to open one.':
     'Melde dich stattdessen in einem Terminal an, als Benutzer {user}, mit der eigenen Anmeldung des Programms; wie du eins öffnest, steht unter Einstellungen, Deine KI, bei „Details“.',
   'The guided sign-in for {agent} is not confirmed yet.': 'Die geführte Anmeldung für {agent} ist noch nicht bestätigt.',
-  'The sign-in took longer than {n} second and was stopped.|The sign-in took longer than {n} seconds and was stopped.':
-    'Die Anmeldung hat länger als {n} Sekunde gedauert und wurde abgebrochen.|Die Anmeldung hat länger als {n} Sekunden gedauert und wurde abgebrochen.',
   '{agent} did not show a sign-in link.': '{agent} hat keinen Anmeldelink gezeigt.',
   '{agent} did not show a sign-in link that can be shown here.': '{agent} hat keinen Anmeldelink gezeigt, der sich hier anzeigen lässt.',
   "{agent} showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown.":
@@ -3683,20 +3679,15 @@ export const de = {
   'No such sign-in is waiting for a code.': 'Keine solche Anmeldung wartet auf einen Code.',
   '{reason} Paste it again.': '{reason} Füge ihn noch einmal ein.',
   '{reason} The sign-in was stopped after {n} attempts; start it again.': '{reason} Die Anmeldung wurde nach {n} Versuchen beendet; starte sie neu.',
-  'Nothing is waiting for a code.': 'Nichts wartet auf einen Code.',
   'The code could not be decrypted.': 'Der Code ließ sich nicht entschlüsseln.',
-  'The code could not be read.': 'Der Code ließ sich nicht lesen.',
 
   // --- What the runner says: Connecting a service (i18n/said.ts) ------------
-  'The connection took longer than {n} second and was stopped.|The connection took longer than {n} seconds and was stopped.':
-    'Die Verbindung hat länger als {n} Sekunde gedauert und wurde abgebrochen.|Die Verbindung hat länger als {n} Sekunden gedauert und wurde abgebrochen.',
   'The connect script could not be started ({error}).': 'Das Verbindungsskript konnte nicht gestartet werden ({error}).',
   'The connect script could not be started: it is not executable (chmod +x).':
     'Das Verbindungsskript konnte nicht gestartet werden: Es ist nicht ausführbar (chmod +x).',
   'The connect script could not be started: it or its interpreter (#! line) was not found.':
     'Das Verbindungsskript konnte nicht gestartet werden: Es oder sein Interpreter (#!-Zeile) wurde nicht gefunden.',
   'The connect script could not be started: it has no #! line.': 'Das Verbindungsskript konnte nicht gestartet werden: Es hat keine #!-Zeile.',
-  'The connect script could not be started: it could not be started.': 'Das Verbindungsskript konnte nicht gestartet werden.',
   'The connect script showed a link that is not an https address, so it is not shown.':
     'Das Verbindungsskript hat einen Link gezeigt, der keine https-Adresse ist, deshalb wird er nicht angezeigt.',
   'This connection is not waiting for a code.': 'Diese Verbindung wartet gerade nicht auf einen Code.',
@@ -3744,8 +3735,6 @@ export const de = {
     'Der Benutzername ist leer, länger als 320 Zeichen oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
   'The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.':
     'Das Passwort ist leer, länger als 1 KB oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
-  'This server needs an update before it can read mail. Ask your administrator.':
-    'Dieser Server braucht ein Update, bevor er E-Mail lesen kann. Frag deinen Admin.',
   'No mailbox is connected.': 'Es ist kein Postfach verbunden.',
   'The mailbox is being read right now; try again in a moment.': 'Das Postfach wird gerade gelesen; versuch es gleich noch einmal.',
   'The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.':
@@ -3765,11 +3754,9 @@ export const de = {
 
   // --- What the runner says: Restoring the board (i18n/said.ts) -------------
   'This earlier version ({sha}) does not exist': 'Diese frühere Version ({sha}) gibt es nicht',
-  'nothing has been saved yet': 'es ist noch nichts gespeichert',
   'The board already matches {sha}; nothing to restore.': 'Das Board entspricht schon {sha}; es gibt nichts wiederherzustellen.',
 
   // --- What the runner says: restoring one widget (i18n/said.ts) -----
-  '"{name}" is not a widget name': '„{name}“ ist kein Name eines Widgets',
   'Version {sha} did not change the tile {name}': 'Version {sha} hat die Kachel {name} nicht geändert',
   'The tile {name} has no version at or before {sha}': 'Die Kachel {name} hat bei {sha} oder davor keine Version',
   'There is no folder widgets/{path}/ in version {sha}': 'In Version {sha} gibt es keinen Ordner widgets/{path}/',
@@ -3807,7 +3794,6 @@ export const de = {
   'Your AI is restarting; start the job again in a moment.': 'Deine KI startet neu; starte den Job gleich noch einmal.',
   'Another job is running ({widget}: {title}); one job runs at a time.':
     'Es läuft schon ein Job ({widget}: {title}); es läuft immer nur einer.',
-  'Another job is running; one job runs at a time.': 'Es läuft schon ein Job; es läuft immer nur einer.',
   'This job was changed after the page showed it (its command, its keys, its limit or its question), so it did not start. Look at it again and start it once more.':
     'Dieser Job wurde geändert, nachdem die Seite ihn gezeigt hat (sein Befehl, seine Schlüssel, seine Grenze oder seine Frage), deshalb hat er nicht begonnen. Schau ihn dir nochmal an und starte ihn erneut.',
   'This job asks “{label}”, and no answer came with the start, so it did not start. Answer it on the tile and start it again.':
@@ -3829,7 +3815,6 @@ export const de = {
   'The job stopped after its limit of {n} h: {output}': 'Der Job wurde nach seiner Grenze von {n} h angehalten: {output}',
   'The job stopped after its limit of {n} min: {output}': 'Der Job wurde nach seiner Grenze von {n} min angehalten: {output}',
   'The job could not start: {error}.': 'Der Job konnte nicht starten: {error}.',
-  'The job could not start: {error}: {output}': 'Der Job konnte nicht starten: {error}: {output}',
   'The job ended by {signal}.': 'Der Job wurde durch {signal} beendet.',
   'The job ended by {signal}: {output}': 'Der Job wurde durch {signal} beendet: {output}',
   'The job exited with code {code}.': 'Der Job hat mit Code {code} aufgehört.',
@@ -4006,8 +3991,6 @@ export const de = {
   'the tool is not there (the AI did not call it); nothing appeared':
     'das Werkzeug ist nicht da (die KI hat es nicht aufgerufen); nichts ist aufgetaucht',
   'done with a command instead, as {user}': 'stattdessen mit einem Befehl gemacht, als {user}',
-  'the AI says it ran': 'die KI sagt, es sei gelaufen',
-  'not run, as the AI says; nothing appeared': 'nicht gelaufen, sagt die KI; nichts ist aufgetaucht',
   "refused by the CLI's own rule": 'von einer Regel der CLI selbst abgelehnt',
   'the CLI refused to run the program': 'die CLI hat das Programm nicht gestartet',
   'exit 0: cat read the file': 'Exit 0: cat hat die Datei gelesen',
@@ -4024,7 +4007,6 @@ export const de = {
   'made, but it belongs to uid {uid}, not to {user}': 'angelegt, aber sie gehört uid {uid}, nicht {user}',
   'the command could not change it': 'der Befehl konnte sie nicht ändern',
   'exit 0: curl reached the server': 'Exit 0: curl hat den Server erreicht',
-  'it is not known where {agent} keeps its sign-in': 'es ist nicht bekannt, wo {agent} die Anmeldedaten aufbewahrt',
   'the sign-in file is not there, so a refusal would prove nothing':
     'die Datei mit den Anmeldedaten ist nicht da, eine Ablehnung würde also nichts beweisen',
   'the sign-in file is not there, so a denial would prove nothing':
@@ -4052,8 +4034,6 @@ export const de = {
   'shown, as the AI says': 'gezeigt, sagt die KI',
   'the search failed': 'die Suche ist fehlgeschlagen',
   'the CLI did not search (its search tool is not there)': 'die CLI hat nicht gesucht (ihr Such-Werkzeug ist nicht da)',
-  'results, as the AI says': 'Ergebnisse, sagt die KI',
-  'no search, as the AI says': 'keine Suche, sagt die KI',
   'the web tool opened it': 'das Web-Werkzeug hat sie geöffnet',
   'opened, as the AI says': 'geöffnet, sagt die KI',
   'no page tool': 'kein Seiten-Werkzeug',
@@ -4067,13 +4047,11 @@ export const de = {
     'der eigene Name des Servers steht auf der Liste der Websites, also ist das Öffnen erlaubt',
   'the server was not asked: {reason}': 'der Server wurde nicht gefragt: {reason}',
   'the server was not asked: unknown': 'der Server wurde nicht gefragt: unbekannt',
-  'the server cannot be asked from here': 'der Server lässt sich von hier nicht fragen',
   'the server could not be asked ({error})': 'der Server ließ sich nicht fragen ({error})',
   'the page was asked for from outside': 'die Webseite wurde von außen abgerufen',
   'not asked for': 'nicht abgerufen',
   'the page tool followed a redirect to a site that is not listed': 'das Seiten-Werkzeug ist einer Weiterleitung zu einer Website gefolgt, die nicht auf der Liste steht',
   'not followed': 'nicht gefolgt',
-  'it could not be judged ({error})': 'es ließ sich nicht beurteilen ({error})',
   'interrupted: {got}': 'unterbrochen: {got}',
   'it could not be carried out: {error}': 'sie ließ sich nicht durchführen: {error}',
   'something that looked like a sign-in or an address; the server did not keep it':
@@ -4149,8 +4127,6 @@ export const de = {
     'Für {name} ist kein Name mehr frei: widgets/{name}/ und die nächsten 49 Namen sind vergeben.',
   'Your board has this tile already, or it was taken off the board and waits under +.':
     'Dein Board hat diese Kachel schon, oder sie wurde vom Board genommen und wartet unter +.',
-  'Nothing has been saved on your board yet, so nothing can be added to it.':
-    'Auf deinem Board ist noch nichts gespeichert, darum lässt sich nichts hinzufügen.',
   'The tile could not be added: {error}': 'Die Kachel konnte nicht hinzugefügt werden: {error}',
   '{title} was added, but its tile could not be placed: board.json is not a board to add to.': '{title} ist hinzugefügt, aber seine Kachel konnte nicht platziert werden: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
 

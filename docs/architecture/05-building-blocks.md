@@ -418,7 +418,7 @@ An agent can propose a change of its person's settings, ask for a key by its nam
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows |
 | **log** | One line for each event. What anybody on the internet can cause is written once a minute with a count |
 
-What the page decides too stays in TypeScript in `rules/` as well, and both are held to the cases in `docs/test-vectors/`.
+What the page decides too stands in TypeScript in `shell/src/rules/` as well, and both are held to the cases in `docs/test-vectors/`.
 
 ## Inside a workspace
 
@@ -521,4 +521,4 @@ What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).
 
 ## What is built
 
-Everything on this page. No image has anything of `runner/` any more; the folder goes next.
+Everything on this page.

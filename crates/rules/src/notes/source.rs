@@ -35,7 +35,7 @@ checked_text! {
     /// - `tile:shifts#w51~0f3a9c1e`, the same, and as its stamp what it held when the note was written. The stamp
     ///   says only whether the thing is the same as then: what it held is not kept anywhere.
     ///
-    /// The page reads these too (`rules/note-tiles.ts`), and makes the stamps.
+    /// The page reads these too (`shell/src/rules/note-tiles.ts`), and makes the stamps.
     Source, check_source, Not
 }
 

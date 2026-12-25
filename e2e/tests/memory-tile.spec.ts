@@ -9,12 +9,12 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { memoryManifest } from '../../rules/tile-kinds.ts';
 import { G } from '../support/german.ts';
 import { family, many, notedPage, training } from '../support/known-pages.ts';
 import { takeOff, tileMenu, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
+import { memoryManifest } from '../support/tiles.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
