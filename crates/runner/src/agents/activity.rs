@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use serde_json::Value;
+use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::text::line;
 
@@ -71,6 +72,7 @@ pub fn of(tool: &str, input: &Value, folder: &Path) -> Sentence {
             Some(file) => say!("activity.reading", what = file),
             None => say!("activity.reading_files"),
         },
+        Does::Command if let Some(tile) = command(input).and_then(looks_at) => say!("activity.looking", tile = &*tile),
         Does::Command => match given(&COMMAND) {
             Some(command) => say!("activity.running", command = command),
             None => say!("activity.running_command"),
@@ -94,6 +96,15 @@ pub fn of(tool: &str, input: &Value, folder: &Path) -> Sentence {
         Does::Plan => say!("activity.plan"),
         Does::Other => say!("activity.using", tool = line(if tool.is_empty() { "a tool" } else { tool }, NAMED)),
     }
+}
+
+/// The tile that a command has drawn for the agent, wherever in it `bin/board see` stands.
+fn looks_at(command: &str) -> Option<TileName> {
+    let words: Vec<_> = command.split_whitespace().collect();
+    words.windows(3).find_map(|words| match words {
+        [board, "see", name] if board.ends_with("bin/board") => TileName::try_from(name.trim_end_matches([';', ')'])).ok(),
+        _ => None,
+    })
 }
 
 /// The file that a tool is used on.
@@ -152,6 +163,11 @@ mod tests {
             ("Bash", json!({ "command": "git   status\n" }), "Running git status"),
             ("run_terminal_command", json!({ "command": "ls" }), "Running ls"),
             ("run_command", json!({ "CommandLine": "ls" }), "Running ls"),
+            ("Bash", json!({ "command": "bin/board see weather" }), "Looking at the tile weather"),
+            ("shell", json!({ "command": "cd /repo && bin/board check 2>&1 | tail -20; ./bin/board see weather --empty" }), "Looking at the tile weather"),
+            ("Bash", json!({ "command": "(bin/board see weather); ls" }), "Looking at the tile weather"),
+            ("Bash", json!({ "command": "grep 'bin/board see' AGENTS.md" }), "Running grep 'bin/board see' AGENTS.md"),
+            ("Bash", json!({ "command": "bin/board see --help" }), "Running bin/board see --help"),
             ("Grep", json!({ "path": "widgets", "pattern": "TODO" }), "Searching for TODO"),
             ("list_dir", json!({ "target_file": "/repo/widgets" }), "Searching for widgets"),
             ("Glob", json!(null), "Searching your files"),

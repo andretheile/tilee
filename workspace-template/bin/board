@@ -1843,6 +1843,7 @@ const FAULTS = {
   sideways: ({ size }) => `the page is ${size} px wider than its frame, so part of it is out of sight`,
   cut: ({ words, size }) => `${words} is cut off at its side by ${size} px`,
   half_line: ({ words, size }) => `${words} is cut in the middle of its line: ${size} px of it are out of sight`,
+  broken_word: ({ words }) => `the word ${words} is broken in its middle, where the line ends`,
   small_text: ({ words, size }) => `${words} is written in ${size} px; nothing is readable below 10`,
   contrast: ({ words, size, needs }) => `${words} has a contrast of ${size}:1 and needs ${needs}:1`,
   overlap: ({ words, other }) => `${other} stands on ${words}`,

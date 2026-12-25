@@ -92,14 +92,15 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
   test('names what a person could not read, also in the dark and in the other language', async () => {
     await workspace.sh(`echo '{ "version": 1, "mode": "auto" }' > theme.json`);
     await writes('widget.json', manifest({ en: { title: 'Paint' }, de: { title: 'Farbe' } }));
-    await writes('index.html', `<!doctype html><style>.pale { color: #bbb; } .dark { color: #111; } .short { width: 90px; overflow: hidden; white-space: nowrap; }</style>
-<p class="pale">4 open</p><p class="dark">Bins out</p><p class="short"></p>
+    await writes('index.html', `<!doctype html><style>.pale { color: #bbb; } .dark { color: #111; } .short { width: 90px; overflow: hidden; white-space: nowrap; } .day { width: 60px; overflow-wrap: anywhere; }</style>
+<p class="pale">4 open</p><p class="dark">Bins out</p><p class="short"></p><p class="day">Tue Physiotherapy</p>
 <script>board.onData((data) => { document.querySelector('.short').textContent = data?.name ?? (board.lang === 'de' ? 'Donnerstag, Restmüll' : 'Thursday'); });</script>`);
     const said = await hears('bin/board see paint');
     expect(said).toMatch(/could not read or reach, also in the dark and in German/);
     expect(said).toMatch(/ {2}Phone, on the board; Phone, opened; .*: "4 open" has a contrast of 1\.9:1 and needs 4\.5:1 \("p\.pale"\)\n/);
     expect(said).toMatch(/ {2}Phone, on the board, in the dark; .*: "Bins out" has a contrast of [\d.]+:1/);
     expect(said).toMatch(/ {2}Phone, on the board, in German; .*: "Donnerstag, Restmüll" is cut off at its side by \d/);
+    expect(said).toMatch(/ {2}Phone, opened; Computer, opened: the word "Physiotherapy" is broken in its middle, where the line ends \("p\.day"\)\n/);
     expect(said).not.toContain('"Thursday"');
     expect(said).toContain('exit 1');
 

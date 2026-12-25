@@ -29,7 +29,7 @@ function fakeHub(answers, { status = () => 'done' } = {}) {
       const { text, offers } = answers[sent.length - 1];
       const tell = (data) => hub.listeners.forEach((listener) => listener('chat', { conversation: body.conversation, ...data }));
       tell({ run: id, event: { type: 'activity', label: 'Editing widgets/countdown/index.html' } });
-      tell({ run: id, event: { type: 'activity', label: 'Running bin/board see countdown' } });
+      tell({ run: id, event: { type: 'activity', label: 'Looking at the tile countdown', labelSaid: { code: 'activity.looking', values: { tile: 'countdown' } } } });
       tell({ run: id, event: { type: 'text', text } });
       tell({ run: { id, status: status(sent.length), agent: 'codex' } });
       tell({ message: { role: 'agent', run: id, text, ...(offers ? { offers } : {}) } });

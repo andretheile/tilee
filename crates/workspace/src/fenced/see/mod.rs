@@ -193,6 +193,8 @@ pub enum FaultKind {
     Cut,
     /// The upper part of a line of text is there, and so many pixels of it are not.
     HalfLine,
+    /// A word goes on in the next line without a hyphen.
+    BrokenWord,
     /// Letters are only so many pixels high.
     SmallText,
     /// Text has only so much contrast to what is behind it, to one.
