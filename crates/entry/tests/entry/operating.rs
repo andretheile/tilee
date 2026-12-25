@@ -1,8 +1,10 @@
 //! What an operator does about accounts with a command on the server itself.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::json;
+use tilee_kit::Suspended;
 use tilee_stand_ins::Fault;
 
 use crate::device::ORIGIN;
@@ -238,4 +240,33 @@ async fn an_account_is_deleted_once_its_handle_is_typed_again() {
     let [mail] = &world.letters().await[..] else { panic!("one mail") };
     assert!(mail.text.contains("was deleted by the person who runs Tilee."), "{}", mail.text);
     assert_eq!(world.finds::<String>("SELECT group_concat(handle, ' ') FROM users"), "berta carl");
+}
+
+#[tokio::test]
+async fn the_hub_tells_its_areas_once_of_whom_a_command_suspended() {
+    let world = World::new().await;
+    world.does_admin(&["suspend", "carl"]).await;
+    // It starts after that, and nothing in it knows of carl yet.
+    world.kit.clock.move_by(1);
+    let world = world.again(&[]).await;
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let tells = Arc::clone(&told);
+    world.kit.on(move |Suspended { account }: &Suspended| tells.lock().unwrap().push(account.to_string()));
+    let sees = async || {
+        world.kit.work.round("suspensions").await;
+        std::mem::take(&mut *told.lock().unwrap())
+    };
+    assert_eq!(sees().await, [""; 0]);
+
+    // Two in one moment, between which it looks.
+    world.does_admin(&["suspend", "berta"]).await;
+    assert_eq!((sees().await, sees().await), (vec!["2".to_owned()], vec![]));
+    world.does_admin(&["suspend", "anna"]).await;
+    assert_eq!((sees().await, sees().await), (vec!["1".to_owned()], vec![]));
+
+    world.kit.clock.move_by(1);
+    world.does_admin(&["unsuspend", "anna"]).await;
+    assert_eq!(sees().await, [""; 0]);
+    world.does_admin(&["suspend", "anna"]).await;
+    assert_eq!((sees().await, sees().await), (vec!["1".to_owned()], vec![]));
 }

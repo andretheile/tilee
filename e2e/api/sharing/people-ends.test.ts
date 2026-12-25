@@ -18,14 +18,12 @@ beforeEach(async () => {
 });
 afterEach(() => world.close());
 
-/**
- * The person whom the disk still names as the tile's last writer. The server takes a name out before it answers anything
- * more from the owner's file, so it is asked for something of it first.
- */
-async function kept(): Promise<string | null> {
-  await world.api('GET', '/api/data/chores', { as: 'alice' });
-  return ['alice', 'bob', 'carol'].find((person) => idFor(person) === world.file('alice').writerOf('chores')) ?? null;
-}
+/** The person whom the disk still names as the tile's last writer. */
+const kept = async () => {
+  await world.settled();
+  const writer = world.file('alice').writerOf('chores');
+  return ['alice', 'bob', 'carol'].find((person) => idFor(person) === writer) ?? null;
+};
 /** A page of an entry of a gallery that this server never gave to Alice. */
 const FROM_ELSEWHERE = { ...CHORES, from: { entry: 'le_BBBBBBBBBBBB', version: 1, by: 'Mallory' } };
 const people = async (as = 'alice') => (await tile.state(as)).people.map(({ name }) => name);

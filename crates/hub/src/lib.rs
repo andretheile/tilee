@@ -66,7 +66,7 @@ impl Hub {
         let kit = Kit::open(env, parts.tuning, parts.clock, parts.log)?;
         let net = way_out(env, parts.net)?;
         let ports = Ports::read(env, &kit.settings)?;
-        let monitoring = Monitoring::read(env)?;
+        let monitoring = Monitoring::read(env, ports.numbers())?;
         let page = Page::read(env, &kit.settings)?;
         let Areas { routes, tiles, is_site, boards, sharing, workspaces } = kit.makes(|| Areas::make(&kit, env, &net, &page))?;
         let of_ports = ports.settings();

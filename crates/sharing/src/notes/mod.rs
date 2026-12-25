@@ -104,6 +104,7 @@ impl Asked {
 }
 
 /// The copies are on their way to where the rights are.
+#[must_use]
 struct Tidied(oneshot::Receiver<Pending<(), Refusal>>);
 
 impl Tidied {
@@ -254,35 +255,46 @@ impl Sharing {
     async fn leaves_notes(self: &Arc<Self>, account: &Arc<str>) -> Answer<()> {
         let (this, account) = (Arc::clone(self), Arc::clone(account));
         let change = self.kit.change_all(move |everyone| {
+            let mut tidied = Vec::new();
             for owner in kept::end_all_for(everyone, &account)? {
                 kept::unask(everyone, &owner)?;
                 if is_there(everyone, &owner)? {
                     let (kit, owner): (_, Arc<str>) = (Arc::clone(&this.kit), owner.into());
                     let of = Arc::clone(&owner);
-                    this.tidy_notes(everyone, &owner, Vec::new(), move || tell(&kit, Some(&of), &BTreeSet::new()))?;
+                    tidied.push(this.tidy_notes(everyone, &owner, Vec::new(), move || tell(&kit, Some(&of), &BTreeSet::new()))?);
                 }
             }
             let (kit, readers) = (Arc::clone(&this.kit), kept::people(everyone, &account)?.into_iter().map(|reader| reader.id).collect());
             everyone.after(move || tell(&kit, None, &readers));
-            Ok(())
+            Ok(tidied)
         });
-        change.await
+        for tidied in change.await? {
+            tidied.done().await?;
+        }
+        Ok(())
     }
 
     /// Goes through the files of all accounts, and deletes what was kept there for long enough: earlier and proposed
-    /// contents of tiles, and copies of notes that nobody sees, which a hub that stopped in between left behind.
+    /// contents of tiles, and copies of notes that nobody sees, which a hub that stopped in between left behind. They are gone
+    /// when this returns. A file in which that fails does not keep the others waiting.
     async fn sweep_notes(self: &Arc<Self>) -> Answer<()> {
+        let mut swept = Ok(());
         for owner in self.kit.sweep_files().await? {
-            let this = Arc::clone(self);
-            let change = self.kit.change_all(move |everyone| {
-                if is_there(everyone, &owner)? {
-                    this.tidy_notes(everyone, &owner.into(), Vec::new(), || ())?;
-                }
-                Ok(())
-            });
-            change.await?;
+            swept = self.sweep_notes_of(owner.into()).await.and(swept);
         }
-        Ok(())
+        swept
+    }
+
+    async fn sweep_notes_of(self: &Arc<Self>, owner: Arc<str>) -> Answer<()> {
+        let this = Arc::clone(self);
+        let change = self.kit.change_all(move |everyone| match is_there(everyone, &owner)? {
+            true => this.tidy_notes(everyone, &owner, Vec::new(), || ()).map(Some),
+            false => Ok(None),
+        });
+        match change.await? {
+            Some(tidied) => tidied.done().await,
+            None => Ok(()),
+        }
     }
 }
 

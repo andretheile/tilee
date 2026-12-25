@@ -1,6 +1,7 @@
 //! The two ports, as whoever connects to them meets them.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::Duration;
 
 use axum::extract::Path;
@@ -24,8 +25,15 @@ struct Hub {
     _data: TempDir,
 }
 
+/// One that no connection of another test gets meanwhile, as the system gives those numbers from 32,768 on.
 async fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port()
+    static NEXT: AtomicU16 = AtomicU16::new(21_000);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::Relaxed);
+        if TcpListener::bind(("127.0.0.1", port)).await.is_ok() {
+            return port;
+        }
+    }
 }
 
 async fn read(page: u16, tiles: u16, proxy: &str, data: &TempDir) -> (Arc<Kit>, Ports) {

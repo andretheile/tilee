@@ -138,7 +138,7 @@ impl Hub {
         files.sort_by(|a, b| a.path.cmp(&b.path));
         let head = Head { commit: None, uploaded_at: "2026-01-01T00:00:00.000Z".into(), problems: "[]".into() };
         std::fs::create_dir_all(self.data().join("users")).unwrap();
-        Views::new(self.data()).write(account, view, &head, &files).unwrap().put_in_place().unwrap().remove().unwrap();
+        Views::new(self.data()).write(account, view, &head, &files, None).unwrap().put_in_place().unwrap().remove().unwrap();
     }
 
     pub fn data(&self) -> &Path {

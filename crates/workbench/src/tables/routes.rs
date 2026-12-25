@@ -123,6 +123,7 @@ async fn take_back(State(this): This, caller: Caller, Path(table): Path<String>)
 }
 
 async fn hear(State(this): This, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
-    let report: Report = sent.json(REPORT).await?;
+    let too_large = |refusal: Refusal| Refusal::new(refusal.status(), "too_large", format!("a report has at most {REPORT} bytes"));
+    let report: Report = sent.json(REPORT).await.map_err(|refusal| if refusal.status() == StatusCode::PAYLOAD_TOO_LARGE { too_large(refusal) } else { refusal })?;
     Ok(Json(json!({ "ok": true, "taken": this.hear(&caller, report).await? })))
 }

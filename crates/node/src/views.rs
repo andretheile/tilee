@@ -76,7 +76,7 @@ impl Views {
         let views = self.0.clone();
         off_the_loop(move || {
             let files: Vec<File> = files.into_iter().map(|ViewFile { path, text }| File { path, text }).collect();
-            Ok(NewView(Some(views.write(&account, named(&view)?, &head.into(), &files)?)))
+            Ok(NewView(Some(views.write(&account, named(&view)?, &head.into(), &files, None)?)))
         })
     }
 

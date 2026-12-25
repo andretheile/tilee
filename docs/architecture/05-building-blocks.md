@@ -179,7 +179,7 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 | `routes`: every way in, one's own account, page accounts, and what administrators do about all of them | Which ways in there are. Each ends in the same function, which begins the session, so what holds for a sign-in holds for all of them. How a password, a passkey, a provider's word or a code is checked; that a wrong one costs the same time and gets the same answer whether there is such an account or not; and how often one may try |
 | `commands`: the same for an operator on the server itself, who may do more | That the page and the command refuse the same in the same words, as both ask one place |
 
-Everything else it tells as news of the kit, or as a change of what the kit has: that an account is suspended, that it is being deleted, that it is gone.
+Everything else it tells as news of the kit, or as a change of what the kit has: that an account is suspended, that it is being deleted, that it is gone. An operator's command is a process of its own, so the hub looks every few seconds whom one suspended or marked, and tells it then.
 
 What is decided between accounts is decided in one change of what is between them: that an invitation is used once, that a handle is one account's alone, who manages a page account, how many more people a server takes.
 

@@ -85,6 +85,13 @@ describe('the switch', () => {
     expect((await board()).phone?.on).toEqual([]);
   });
 
+  it('is offered on an open page once Telegram is paired', async () => {
+    const page = await world.events('/api/events', { as: 'alice' });
+    await pairTelegram(world, telegram, 'alice', 81003);
+    await waitFor(() => page.events.some(({ event }) => event === 'board'));
+    expect((await board()).phone).toEqual({ on: [], held: [] });
+  });
+
   it('goes when the tile leaves the board, and when the pairing ends; the pages hear of both', async () => {
     await pairTelegram(world, telegram, 'alice', 81002);
     const page = await world.events('/api/events', { as: 'alice' });

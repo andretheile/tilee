@@ -537,10 +537,11 @@ impl Channels {
 }
 
 impl Shared {
-    /// Tells the account's pages that its channels changed.
+    /// Tells the account's pages that its channels changed, and with them the board: the menu of a tile offers its lines for
+    /// the phone while something reaches that.
     fn changed(&self, everyone: &Everyone<'_>, account: &str) {
         let (live, pages) = (self.kit.live.clone(), Topic::Account(account.into()));
-        everyone.after(move || live.tell(&pages, &Event::changed("channels")));
+        everyone.after(move || ["channels", "board"].into_iter().for_each(|what| live.tell(&pages, &Event::changed(what))));
     }
 
     fn remark(&self, everyone: &Everyone<'_>, remark: Remark) {
