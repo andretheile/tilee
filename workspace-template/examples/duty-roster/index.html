@@ -91,7 +91,7 @@
     const li = make('li', 't-row');
     const { text, time } = duty(day.code, codes);
     const what = make('span', 'what', text);
-    const small = [time, full ? '' : day.note].filter(Boolean).join(' · ');
+    const small = [time, full ? '' : day.note].filter(Boolean).join(', ');
     if (small) what.append(make('small', '', small));
     li.append(make('span', 'day', dayWords(day.id)), what);
     if (full) li.append(field('note', day.note ?? '', `Note for ${dayWords(day.id)}`, (note) => change(withNote(day.id, note)), 'Note'));
@@ -122,7 +122,7 @@
     $('lead').replaceChildren();
     if (first) {
       const { text, time } = duty(first.code, codes);
-      $('lead').append(text, make('span', 't-muted', [first.id === today() ? 'Today' : dayWords(first.id), time, first.note].filter(Boolean).join(' · ')));
+      $('lead').append(text, make('span', 't-muted', [first.id === today() ? 'Today' : dayWords(first.id), time, first.note].filter(Boolean).join(', ')));
     } else $('lead').textContent = 'No duty ahead';
     board.fitRows($('next'), rest, (d) => row(d, codes, false), (n) => {
       $('more').hidden = n === 0;

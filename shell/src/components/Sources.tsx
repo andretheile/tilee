@@ -11,6 +11,7 @@ import { errorSentence, type BoardClient, type ClientState } from '../client.ts'
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { WithHint } from './Hint.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { SwitchRow } from './SwitchRow.tsx';
 import { CheckIcon, CopyIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useUnsaved } from './settings-foot.tsx';
@@ -56,7 +57,7 @@ export function SourcesSettings({ state, client }: { state: ClientState; client:
   useEffect(() => {
     void client.loadSources();
   }, [client]);
-  if (!sources) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!sources) return <LoadingRows />;
   return (
     <div className="settings-body sources-settings">
       {made && <TokenOnce made={made} onDone={() => setMade(null)} />}

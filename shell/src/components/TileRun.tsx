@@ -23,6 +23,7 @@ import { sizeText } from '../attachments.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { ShownText } from './Take.tsx';
 import { bodyRoom } from '../fit.ts';
 
@@ -208,7 +209,7 @@ function TileRunBody({ client, connectorId, connector, widget, onWithdrawn }: Bo
       </p>
     );
   }
-  if (!run) return <p className="share-hint">{t('Loading…')}</p>;
+  if (!run) return <LoadingRows />;
 
   const approved = run.state === 'approved';
   const sameFiles = run.approved !== null && run.approved.digest === run.digest;

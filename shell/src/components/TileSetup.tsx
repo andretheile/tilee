@@ -33,6 +33,7 @@ import { PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { JobAskField, JobDefinitionView, jobErrorText, jobsBlocked, JobStrip, useJobAnswer, useJobs } from './Jobs.tsx';
 import { ProjectSettingsForm } from './ProjectSettings.tsx';
 import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { bodyRoom } from '../fit.ts';
@@ -402,7 +403,7 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
   const waking = useWaking(client);
   const entry = jobs?.jobs.find((j) => j.widget === name && j.job === job);
   const answer = useJobAnswer(entry?.ask, entry?.run?.input ?? null);
-  if (!jobs || !entry) return <p className="share-hint">{t('Loading…')}</p>;
+  if (!jobs || !entry) return <LoadingRows n={1} />;
   const running = entry.run?.state === 'running';
   if (running) return <p>{t('It is running. Its progress shows at the top of the tile.')}</p>;
   const why = jobsBlocked(jobs, online);
@@ -438,7 +439,7 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
 /** The project's settings, the form of its card under Settings, Projects: the required ones first. */
 function SettingsAction({ project, client, handle }: { project: string; client: BoardClient; handle: string }) {
   const view = useProject(client, project);
-  if (view === undefined) return <p className="share-hint">{t('Loading…')}</p>;
+  if (view === undefined) return <LoadingRows n={1} />;
   if (view === null) return <p className="first-step-reason">{t('The program for this tile is not here yet.')}</p>;
   return <ProjectSettingsForm project={project} client={client} summary={view.settings} place="setup" handle={handle} />;
 }
@@ -448,7 +449,7 @@ function SecretAction({ secret, client, online }: { secret: string; client: Boar
   const noteId = useId();
   const secrets = useSyncExternalStore(client.subscribe, () => client.getState().secrets);
   const noWorkspace = useSyncExternalStore(client.subscribe, () => client.getState().workspaceMode === 'hub');
-  if (!secrets) return <p className="share-hint">{t('Loading…')}</p>;
+  if (!secrets) return <LoadingRows n={1} />;
   const wakes = secrets.available && !secrets.workspace.online && online;
   const notice = secretsNotice(secrets, wakes, noWorkspace);
   if (notice !== null && !wakes) return <p className="first-step-reason">{notice}</p>;
@@ -469,7 +470,7 @@ function SecretAction({ secret, client, online }: { secret: string; client: Boar
 function ConnectorSecretAction({ secret, client, runsAt }: { secret: string; client: BoardClient; runsAt: TileRunInfo }) {
   const noteId = useId();
   const connectors = useSyncExternalStore(client.subscribe, () => client.getState().connectors);
-  if (!connectors) return <p className="share-hint">{t('Loading…')}</p>;
+  if (!connectors) return <LoadingRows n={1} />;
   const connector = connectors.connectors.find((c) => c.name === runsAt.connector) ?? null;
   const notice = connectorSecretsNotice(connector, runsAt.connector);
   if (!connector || notice !== null) return <p className="first-step-reason">{notice}</p>;

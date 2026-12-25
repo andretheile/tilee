@@ -15,6 +15,7 @@ import { t } from '../i18n/index.ts';
 import { littleLeft } from './Hint.tsx';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { reasonText, TileRunDialog } from './TileRun.tsx';
 import { useUnsaved } from './settings-foot.tsx';
 
@@ -47,7 +48,7 @@ export function ConnectorSettings({ state, client }: { state: ClientState; clien
     return () => client.dropConnectors();
   }, [client]);
 
-  if (!loaded) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!loaded) return <LoadingRows />;
   return (
     <div className="settings-body connector-settings" data-testid="connector-settings">
       {loaded.unavailable === 'hub_board' ? (

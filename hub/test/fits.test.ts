@@ -118,10 +118,10 @@ describe('who makes a rule', () => {
     expect((await propose(builder.token, CARS)).status).toBe(403);
 
     expect((await press(made.body.id, { watch: true })).body).toMatchObject({ watched: true, on: true });
-    expect(await lines()).toEqual([{ widget: 'football', text: '2 matches: too few cars · 9 Jan, 16 Jan', until: '2027-01-16T23:00:00.000Z', due: '2027-01-09', tomorrow: '2027-01-04T23:00:00.000Z', rule: made.body.id }]);
+    expect(await lines()).toEqual([{ widget: 'football', text: '2 matches: too few cars (9 Jan, 16 Jan)', until: '2027-01-16T23:00:00.000Z', due: '2027-01-09', tomorrow: '2027-01-04T23:00:00.000Z', rule: made.body.id }]);
     // The run reads it, and what does not fit; Today has the line for it, without what only the page needs.
     expect((await world.api<FitRulesResponse>('GET', '/api/rules', bearer(token))).body.rules).toHaveLength(1);
-    expect((await world.api<NowRead>('GET', '/api/now', bearer(token))).body.lines).toMatchObject([{ widget: 'football', text: '2 matches: too few cars · 9 Jan, 16 Jan' }]);
+    expect((await world.api<NowRead>('GET', '/api/now', bearer(token))).body.lines).toMatchObject([{ widget: 'football', text: '2 matches: too few cars (9 Jan, 16 Jan)' }]);
   });
 
   it('one that cannot be checked is refused, with what the tile has instead', async () => {
@@ -189,9 +189,9 @@ describe('when it is checked', () => {
     await store('football', { matches: MATCHES.slice(0, 2) });
     clock += GATHER - 1;
     await fits().tick();
-    expect(await shown()).toEqual(['2 matches: too few cars · 9 Jan, 16 Jan']);
+    expect(await shown()).toEqual(['2 matches: too few cars (9 Jan, 16 Jan)']);
     await settle(1);
-    expect(await shown()).toEqual(['Home match: too few cars · 9 Jan']);
+    expect(await shown()).toEqual(['Home match: too few cars (9 Jan)']);
     expect(fits().checks).toBe(before + 1);
     // A script that writes every four seconds.
     const began = clock;
@@ -219,7 +219,7 @@ describe('when it is checked', () => {
     await fits().tick();
     expect(await shown()).toEqual([]);
     await settle(2_000);
-    expect(await shown()).toEqual(['Home match: too few cars · 9 Jan']);
+    expect(await shown()).toEqual(['Home match: too few cars (9 Jan)']);
     // It is over with its day.
     clock = Date.parse('2027-01-09T23:00:00Z');
     await fits().tick();
@@ -227,7 +227,7 @@ describe('when it is checked', () => {
     // Moved to New York it is the 9th again.
     await world.api('PUT', '/api/me', { as: 'alice', body: { timezone: 'America/New_York' } });
     await settle();
-    expect(await shown()).toEqual(['Home match: too few cars · 9 Jan']);
+    expect(await shown()).toEqual(['Home match: too few cars (9 Jan)']);
   });
 
   it('after a start, for what changed while the hub was down', async () => {
@@ -240,7 +240,7 @@ describe('when it is checked', () => {
     world.session('alice');
     expect(await shown()).toEqual([]);
     await settle();
-    expect(await shown()).toEqual(['2 matches: too few cars · 9 Jan, 16 Jan']);
+    expect(await shown()).toEqual(['2 matches: too few cars (9 Jan, 16 Jan)']);
   });
 
   it('for rules another process brought back (hub admin import-account), without a start', async () => {
@@ -268,7 +268,7 @@ describe('when it is checked', () => {
     // A tile only the new rule reads is heard, and the old rule's is not looked at any more.
     await store('away', { times: [{ who: 'kim', from: '2027-01-06' }, { who: '', from: '2027-01-07' }] });
     await settle();
-    expect(await shown()).toEqual(['has nobody · 7 Jan']);
+    expect(await shown()).toEqual(['has nobody (7 Jan)']);
     const before = fits().checks;
     await store('football', { matches: [] });
     await settle();
@@ -325,7 +325,7 @@ describe('when it is checked', () => {
     await waitFor(() => (fits().checks >= 2 ? true : undefined));
     await store('football', { matches: MATCHES.slice(0, 2) });
     await store('football', { matches: MATCHES.slice(0, 1) }, 'bob');
-    await waitFor(async () => ((await shown())[0] === 'Home match: too few cars · 9 Jan' && (await shown('bob')).length === 0 ? true : undefined));
+    await waitFor(async () => ((await shown())[0] === 'Home match: too few cars (9 Jan)' && (await shown('bob')).length === 0 ? true : undefined));
     await store('football', { matches: MATCHES }, 'bob');
     await waitFor(async () => ((await shown('bob')).length === 1 ? true : undefined));
   });
@@ -338,7 +338,7 @@ describe('when it is checked', () => {
     expect(world.log).toContain('rules.round-failed: ERR_SQLITE_ERROR');
     spy.mockRestore();
     await settle(0);
-    expect(await shown()).toEqual(['Home match: too few cars · 9 Jan']);
+    expect(await shown()).toEqual(['Home match: too few cars (9 Jan)']);
   });
 
   it('when somebody asks for the rules', async () => {
@@ -361,7 +361,7 @@ describe('the line in Today', () => {
     expect([await shown(), (await lines()).map((line) => line.dismissed)]).toEqual([[], [true]]);
     await store('football', { matches: [...MATCHES.slice(0, 2), { id: 9, title: 'Cup', date: '2027-01-12', drivers: [] }] });
     await settle();
-    expect(await shown()).toEqual(['2 matches: too few cars · 9 Jan, 12 Jan']);
+    expect(await shown()).toEqual(['2 matches: too few cars (9 Jan, 12 Jan)']);
     // The new one is solved again: what is left was hidden.
     await store('football', { matches: MATCHES.slice(0, 2) });
     await settle();
@@ -372,14 +372,14 @@ describe('the line in Today', () => {
     // Hidden once, solved, and wrong again is news.
     await store('football', { matches: MATCHES.slice(0, 2) });
     await settle();
-    expect(await shown()).toEqual(['Home match: too few cars · 9 Jan']);
-    expect((await world.api('POST', '/api/now-lines/dismiss', { as: 'alice', body: { widget: 'away', text: 'Home match: too few cars · 9 Jan' } })).status).toBe(404);
+    expect(await shown()).toEqual(['Home match: too few cars (9 Jan)']);
+    expect((await world.api('POST', '/api/now-lines/dismiss', { as: 'alice', body: { widget: 'away', text: 'Home match: too few cars (9 Jan)' } })).status).toBe(404);
   });
 
   it('put off until tomorrow, unless something new comes; not on the day itself', async () => {
     await watched();
     const later = (text: string) => world.api('POST', '/api/now-lines/later', { as: 'alice', body: { widget: 'football', text } });
-    expect((await later('2 matches: too few cars · 9 Jan, 16 Jan')).body).toEqual({ until: '2027-01-04T23:00:00.000Z' });
+    expect((await later('2 matches: too few cars (9 Jan, 16 Jan)')).body).toEqual({ until: '2027-01-04T23:00:00.000Z' });
     expect(await shown()).toEqual([]);
     clock = Date.parse('2027-01-04T23:00:00Z');
     expect(await shown()).toHaveLength(1);
@@ -388,7 +388,7 @@ describe('the line in Today', () => {
     expect(await shown()).toEqual([]);
     await store('football', { matches: [...MATCHES, { id: 9, title: 'Cup', date: '2027-01-12', drivers: [] }] });
     await settle();
-    expect(await shown()).toEqual(['3 matches: too few cars · 9 Jan, 12 Jan, 16 Jan']);
+    expect(await shown()).toEqual(['3 matches: too few cars (9 Jan, 12 Jan, 16 Jan)']);
     clock = Date.parse('2027-01-09T10:00:00Z');
     await fits().tick();
     expect((await lines())[0]).toMatchObject({ due: '2027-01-09' });
@@ -402,12 +402,12 @@ describe('the line in Today', () => {
     void gaps;
     await store('football', { matches: [...MATCHES.slice(1), ...[20, 11, 12, 13].map((day) => ({ id: day, title: 'x', date: `2027-01-${day}`, drivers: [] }))] });
     await watched({ ...cars, each: { ...CARS.each, within: 20 }, say: 'Jedes Spiel hat vier Autos' });
-    expect(await shown()).toEqual(['Jedes Spiel hat vier Autos: 6 passen nicht · 9. Jan., 11. Jan., 12. Jan. …']);
+    expect(await shown()).toEqual(['Jedes Spiel hat vier Autos: 6 passen nicht (9. Jan., 11. Jan., 12. Jan. …)']);
     await store('football', { matches: [{ id: 1, title: `\u202egnp.exe\n<b>$&${'x'.repeat(500)}`, date: '2027-01-09', drivers: [] }] });
     await settle();
     const [text] = await shown();
     expect([...text!].length).toBeLessThanOrEqual(80);
-    expect(text).toMatch(/^gnp\.exe <b>\$&x+….*· 9\. Jan\.$/);
+    expect(text).toMatch(/^gnp\.exe <b>\$&x+….*\(9\. Jan\.\)$/);
   });
 
   it('switched off it is gone and nothing is checked; on again it is there at once; deleted, for good', async () => {
@@ -443,11 +443,11 @@ describe('a rule that asks for an entry on each day', () => {
       result: { can: true, looked: 3, count: 1, unread: 0, days: { asked: 3, missing: 1, left: 1 }, gaps: [{ name: '', day: '2027-01-05', text: 'Nobody collects', missing: true }] },
     });
     await press(made.body.id, { watch: true });
-    expect(await shown()).toEqual(['Nobody collects · 5 Jan']);
+    expect(await shown()).toEqual(['Nobody collects (5 Jan)']);
     // The other tile alone changes: it is no longer closed on the 7th.
     await store('away', { closed: [] });
     await settle();
-    expect(await shown()).toEqual(['Nobody collects · 5 Jan, 7 Jan']);
+    expect(await shown()).toEqual(['Nobody collects (5 Jan, 7 Jan)']);
     await store('football', on(4, 5, 6, 7));
     await settle();
     expect(await lines()).toEqual([]);
@@ -481,10 +481,10 @@ describe('a rule that asks for an entry on each day', () => {
     };
     // On the 5th the 8th comes into view: told at eight.
     await midnight(5);
-    expect([await shown(), await news()]).toEqual([['Nobody collects · 8 Jan'], '2027-01-05T07:00:00.000Z']);
+    expect([await shown(), await news()]).toEqual([['Nobody collects (8 Jan)'], '2027-01-05T07:00:00.000Z']);
     // On the 8th the 11th does as well: Today names both, the phone has nothing new.
     await midnight(8);
-    expect([await shown(), await news()]).toEqual([['Nobody collects · 8 Jan, 11 Jan'], '2027-01-05T07:00:00.000Z']);
+    expect([await shown(), await news()]).toEqual([['Nobody collects (8 Jan, 11 Jan)'], '2027-01-05T07:00:00.000Z']);
     // An entry without somebody is the same day still open.
     await store('football', { days: [...on(4, 5, 6, 7).days, { date: '2027-01-08', collect: '' }] });
     await settle();
@@ -499,7 +499,7 @@ describe('a rule that asks for an entry on each day', () => {
     clock += 12 * 3_600_000;
     await store('football', on(8));
     await settle();
-    expect([await shown(), await news()]).toEqual([['Nobody collects · 11 Jan, 12 Jan'], new Date(clock).toISOString()]);
+    expect([await shown(), await news()]).toEqual([['Nobody collects (11 Jan, 12 Jan)'], new Date(clock).toISOString()]);
   });
 });
 
@@ -576,10 +576,10 @@ describe('with a tile somebody shares', () => {
   it('it is read with the right the person has at that moment, changes there count, and its owner learns nothing', async () => {
     const id = await watched(AWAY);
     expect((await rules())[0]).toMatchObject({ tiles: [{ tile: 'football' }, { tile: '@bob/away', title: 'Who is away', owner: 'Bob Example' }] });
-    expect(await shown()).toEqual(['Home match: a driver is away · 9 Jan']);
+    expect(await shown()).toEqual(['Home match: a driver is away (9 Jan)']);
     await store('away', { times: [{ who: 'KIM', from: '2027-01-06', to: '2027-01-10' }] }, 'bob');
     await settle();
-    expect(await shown()).toEqual(['Nobody drives while away: 2 do not fit · 6 Jan, 9 Jan']);
+    expect(await shown()).toEqual(['Nobody drives while away: 2 do not fit (6 Jan, 9 Jan)']);
     expect([await lines('bob'), await rules('bob'), await problems('bob')]).toEqual([[], [], []]);
 
     // The share ends: the line is gone with the very next look at the board, and the rule says why.
@@ -595,7 +595,7 @@ describe('with a tile somebody shares', () => {
     expect(fits().checks).toBeGreaterThan(checks);
     await share('view');
     await settle();
-    expect([await problems(), await shown()]).toEqual([[], ['Training: a driver is away · 6 Jan']]);
+    expect([await problems(), await shown()]).toEqual([[], ['Training: a driver is away (6 Jan)']]);
   });
 
   it('what others see of the person’s own shared tile has no line of a rule', async () => {

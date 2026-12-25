@@ -156,12 +156,12 @@ describe('the countdown starter on a board', () => {
       const v = await view(board);
       assert.equal(v.event, 'Umzug nach Leipzig');
       assert.equal(v.count, '113');
-      assert.equal(v.unit, 'Tage · 16 Wochen und 1 Tag');
+      assert.equal(v.unit, 'Tage (16 Wochen und 1 Tag)');
       assert.equal(v.when, 'bis Sa., 20. März 2027, 08:00 Uhr');
       assert.equal(v.bar, '35'); // 62 of 175 days
       assert.deepEqual(v.rows.slice(1, 4), [
         ['done', 'Alte Wohnung kündigen (3 Monate Frist)', '17. Okt.'],
-        ['next late', 'Umzugswagen reservieren', 'überfällig · 24. Nov.'],
+        ['next late', 'Umzugswagen reservieren', 'überfällig seit 24. Nov.'],
         ['done', 'Urlaub für den Umzugstag beantragen', '6. Dez.'],
       ]);
       assert.deepEqual(v.rows.at(-1), ['', 'Freunde zum Einweihen einladen', '']);

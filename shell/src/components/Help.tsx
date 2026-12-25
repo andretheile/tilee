@@ -28,6 +28,7 @@ import { HelpClip } from './HelpClip.tsx';
 import { HelpSearch } from './HelpSearch.tsx';
 import { BackIcon, BoardMark } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Each language's text, loaded on the first use and kept; a load that failed is asked for again (chunks.ts). */
 const loadWriter: Record<Language, Chunk<HelpWriter>> = {
@@ -102,19 +103,18 @@ export function HelpPage({ base, part }: { base: string; part: HelpPartId | null
   const besideHeadings = useMedia(ROOM_FOR_HEADINGS);
   const headed = parts.filter((section) => section.id !== null);
   const search = text && <HelpSearch text={text} base={base} part={part} onTop={toTop} />;
-  const waiting = !loaded && (
-    <p className="help-loading" role={failed ? 'alert' : 'status'}>
-      {failed ? t('The help could not be loaded. Check your connection, or reload the page.') : t('Loading…')}
-      {failed && (
-        <>
-          {' '}
-          <button type="button" className="link-button" onClick={retry} data-testid="help-retry">
-            {t('Try again')}
-          </button>
-        </>
-      )}
-    </p>
-  );
+  const waiting =
+    !loaded &&
+    (failed ? (
+      <p className="help-loading" role="alert">
+        {t('The help could not be loaded. Check your connection, or reload the page.')}{' '}
+        <button type="button" className="link-button" onClick={retry} data-testid="help-retry">
+          {t('Try again')}
+        </button>
+      </p>
+    ) : (
+      <LoadingRows />
+    ));
   const foot = <PageFoot language options={options ?? null} />;
 
   if (part) {

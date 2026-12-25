@@ -15,6 +15,7 @@ import { secretNameText } from '../i18n/errors.ts';
 import { fullTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, KeyIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { useUnsaved } from './settings-foot.tsx';
 import { littleLeft, WithHint } from './Hint.tsx';
@@ -86,7 +87,7 @@ export function SecretsSettings({ state, client }: { state: ClientState; client:
     void client.openConnectors();
     return () => client.dropConnectors();
   }, [client, own]);
-  if (!secrets) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!secrets) return <LoadingRows />;
 
   const titleOf = (name: string) => shownTitle(state.board?.widgets[name]?.manifest) ?? name;
   // A sleeping workspace is woken for a secret, which waits for it meanwhile.

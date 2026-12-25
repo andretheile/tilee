@@ -13,6 +13,7 @@ import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { WithHint } from './Hint.tsx';
 import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { useUnsaved } from './settings-foot.tsx';
 
@@ -101,7 +102,7 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
   const [unfolded, setUnfolded] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
-  if (!view) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!view) return <LoadingRows />;
 
   const signedIn = (Object.keys(state.agents?.agents ?? {}) as AgentName[]).filter((name) => state.agents?.agents[name]?.signedIn === true);
   // With only agents whose vendor brings mail, the form waits behind "Connect here anyway".

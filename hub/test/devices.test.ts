@@ -126,7 +126,7 @@ describe('Settings, Notifications', () => {
     expect(phone.text).not.toContain(phone.p256dh);
     expect(phone.text).not.toContain(phone.auth);
     const list = (await channels()).device!.devices;
-    expect(list).toEqual([{ id: phone.id, label: 'Safari · iPhone', since: expect.any(String) }]);
+    expect(list).toEqual([{ id: phone.id, label: 'Safari (iPhone)', since: expect.any(String) }]);
     expect(JSON.stringify(await channels())).not.toContain('push.test');
     // The same browser again keeps its entry.
     const again = await world.api<DeviceAllowedResponse>('POST', '/api/channels/device', { as: 'alice', body: { endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } } });
@@ -145,7 +145,7 @@ describe('Settings, Notifications', () => {
     const eleventh = await world.api('POST', '/api/channels/device', { as: 'alice', body: { endpoint: push.endpoint('a11'), keys } });
     expect(eleventh.status).toBe(409);
     expect(eleventh.body.error.code).toBe('too_many_devices');
-    expect((await channels()).device!.devices[1]!.label).toBe('Chrome · Android');
+    expect((await channels()).device!.devices[1]!.label).toBe('Chrome (Android)');
     // Removing: one's own only.
     world.addUser('bob');
     expect((await world.api('DELETE', `/api/channels/device/${phone.id}`, { as: 'bob' })).status).toBe(404);
@@ -164,10 +164,10 @@ describe('Settings, Notifications', () => {
   });
 
   it('labels a device by its browser and system alone', () => {
-    expect(deviceLabel(IPHONE)).toBe('Safari · iPhone');
-    expect(deviceLabel(PIXEL)).toBe('Chrome · Android');
-    expect(deviceLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0')).toBe('Edge · Windows');
-    expect(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 15.2; rv:146.0) Gecko/20100101 Firefox/146.0')).toBe('Firefox · Mac');
+    expect(deviceLabel(IPHONE)).toBe('Safari (iPhone)');
+    expect(deviceLabel(PIXEL)).toBe('Chrome (Android)');
+    expect(deviceLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0')).toBe('Edge (Windows)');
+    expect(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 15.2; rv:146.0) Gecko/20100101 Firefox/146.0')).toBe('Firefox (Mac)');
     expect(deviceLabel(undefined)).toBe('');
     expect(firstLine('\n\n  Rain at noon.  \nMore after.')).toBe('Rain at noon.');
   });
@@ -325,7 +325,7 @@ describe('what the push service answers', () => {
     push.status.set(gone.path, 410);
     await routineSays('One.');
     await vi.waitFor(async () => expect((await channels()).device!.devices).toEqual([]));
-    expect((await board()).find((m) => m.channel === 'device')).toMatchObject({ textSaid: { code: 'channel.device.gone', values: { label: 'Safari · iPhone' } } });
+    expect((await board()).find((m) => m.channel === 'device')).toMatchObject({ textSaid: { code: 'channel.device.gone', values: { label: 'Safari (iPhone)' } } });
 
     const busy = await allow('alice', 'busy');
     push.status.set(busy.path, { status: 429, retryAfter: 30 });

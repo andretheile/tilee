@@ -12,6 +12,7 @@ import { errorSentence, HubError, type BoardClient, type ClientState } from '../
 import { fullTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { littleLeft, WithHint } from './Hint.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { SwitchRow } from './SwitchRow.tsx';
 import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
@@ -82,7 +83,7 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
   }, [client]);
 
   if (!data) {
-    return <p className="share-hint settings-body">{error ?? t('Loading…')}</p>;
+    return error ? <p className="share-hint settings-body">{error}</p> : <LoadingRows />;
   }
   const { places, registration, invitations } = data;
   const how = registrationText(registration);

@@ -48,6 +48,7 @@ import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
+import { LoadingRows } from './Skeleton.tsx';
 import { screenHint } from './Wall.tsx';
 import { cannotText, levelName } from '../internet.ts';
 import { boardTitle } from '../tile-names.ts';
@@ -715,7 +716,7 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
     void client.loadPageSettings();
   }, [client]);
   useUnsaved(busy !== 'about' && about !== null && about !== settings?.about);
-  if (!settings) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!settings) return <LoadingRows />;
   const shown = about ?? settings.about;
   const left = ABOUT_MAX - [...shown].length;
   const picture = state.board?.theme.background.kind === 'image';
@@ -854,7 +855,7 @@ export function AgentSettings({ state, client, focus = null }: { state: ClientSt
     void client.loadModels();
   }, [client]);
 
-  if (!models) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!models) return <LoadingRows />;
   const choices = models.choices[agent];
   const listId = `models-${agent}`;
   return (

@@ -78,7 +78,7 @@ interface OutRow {
   sending: number;
 }
 
-/** A device's browser and system from its User-Agent, as a label ("Safari · iPhone"); never the header itself. */
+/** A device's browser and system from its User-Agent, as a label ("Safari (iPhone)"); never the header itself. */
 export function deviceLabel(userAgent: string | undefined): string {
   const ua = userAgent ?? '';
   const system = /iPhone/.test(ua)
@@ -109,7 +109,7 @@ export function deviceLabel(userAgent: string | undefined): string {
             : /Safari\//.test(ua)
               ? 'Safari'
               : null;
-  return [browser, system].filter((part): part is string => part !== null).join(' · ');
+  return browser !== null && system !== null ? `${browser} (${system})` : (browser ?? system ?? '');
 }
 
 /** The first line of a text that is told, as the body of a notification. */

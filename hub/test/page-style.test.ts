@@ -59,5 +59,9 @@ describe('the page', () => {
           .includes('·'),
       );
     expect(joined).toEqual([]);
+    const starters = path.resolve(SHELL, '../../gallery/starters');
+    const tiles = (fs.readdirSync(starters, { recursive: true }) as string[]).filter((f) => /(?:index\.html|strings\.json)$/.test(f));
+    expect(tiles.length).toBeGreaterThan(30);
+    expect(tiles.filter((f) => fs.readFileSync(path.join(starters, f), 'utf8').includes('·'))).toEqual([]);
   });
 });

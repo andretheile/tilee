@@ -8,7 +8,7 @@ import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
-import { SpinnerIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
 export type SetKey = string | null;
@@ -128,9 +128,7 @@ export interface Done {
 
 export function Loading() {
   return (
-    <p className="field-hint" role="status">
-      <SpinnerIcon size={13} /> {t('Loading…')}
-    </p>
+    <LoadingRows />
   );
 }
 

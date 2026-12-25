@@ -439,12 +439,12 @@ describe('the calendar tile', () => {
     try {
       const days = await agendaOf(board);
       assert.deepEqual(days[0], [
-        'Today · Fri 27 Nov',
+        'Today, Fri 27 Nov',
         'All day Lena\'s school trip Family',
         '16:00 17:00 Party, at last [31m<script>parent.postMessage("x","*")</script>end Line one Line two; with a very long folded line Invitations',
       ]);
       assert.deepEqual(days[1], [
-        'Tomorrow · Sat 28 Nov',
+        'Tomorrow, Sat 28 Nov',
         '10:00 11:00 Breakfast wherever we are Family',
         '22:00 → Night train Family',
       ]);

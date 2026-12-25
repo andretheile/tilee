@@ -15,6 +15,7 @@ import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { Head, NameField, useModal } from './FolderDialogs.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
 import { joinAnd, shownTitle } from '../tile-names.ts';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** A size for a tile whose manifest names none. */
 const DEFAULT_SIZE = { w: 4, h: 3 };
@@ -160,7 +161,7 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
           )}
         </section>
         {published === null ? (
-          <p className="share-hint">{t('Loading…')}</p>
+          <LoadingRows />
         ) : (
           <section className="share-section folder-share-tiles" aria-label={t('Tiles')}>
             <p className="copy-subhead">{own.length > 0 ? t('It shares:') : t('None of the tiles in it can be shared this way.')}</p>

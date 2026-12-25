@@ -22,6 +22,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { Confirm, type DeletionKept } from './DeleteAccount.tsx';
 import { confirmationFor } from './SignIns.tsx';
 import { littleLeft } from './Hint.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { SwitchRow } from './SwitchRow.tsx';
 import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { initials } from './people.ts';
@@ -175,7 +176,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
     void client.loadAdminAccounts().catch((failure: unknown) => setError(errorSentence(failure)));
   }, [client]);
 
-  if (!data) return <p className="share-hint settings-body">{error ?? t('Loading…')}</p>;
+  if (!data) return error ? <p className="share-hint settings-body">{error}</p> : <LoadingRows />;
 
   const words = plain(query).split(/\s+/).filter(Boolean);
   const found = data.accounts.filter((account) => matches(account, words));
@@ -526,7 +527,7 @@ function DeletePanel({ account, client, onCancel, onDeleted }: { account: AdminA
             </button>
           </>
         ) : (
-          <span className="field-hint">{t('Loading…')}</span>
+          <LoadingRows n={1} />
         )}
       </div>
     );

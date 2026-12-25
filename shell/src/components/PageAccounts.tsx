@@ -14,6 +14,7 @@ import { FlagIcon, PlusIcon, SpinnerIcon, SwitchIcon, TrashIcon } from './icons.
 import { DeletePageAccount } from './DeleteAccount.tsx';
 import { initials } from './people.ts';
 import { useUnsaved } from './settings-foot.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 const HANDLE = /^[a-z0-9][a-z0-9_-]{2,39}$/;
 
@@ -66,7 +67,7 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
   return (
       <div className="settings-body page-accounts-panel">
         {data === null ? (
-          <p className="share-hint">{t('Loading…')}</p>
+          <LoadingRows />
         ) : data.accounts.length === 0 ? null : (
           <ul className="page-account-list">
             {data.accounts.map((account) => (

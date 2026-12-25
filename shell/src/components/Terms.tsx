@@ -13,6 +13,7 @@ import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The words "terms of use" as the link to them, opening apart from the page, so that nothing typed in it is lost. */
 function TermsLink({ testId }: { testId: string }) {
@@ -155,9 +156,7 @@ export function TermsDialog({ client, onClose }: { client: BoardClient; onClose:
           </div>
         ) : (
           !error && (
-            <p className="field-hint" role="status">
-              <SpinnerIcon size={13} /> {t('Loading…')}
-            </p>
+            <LoadingRows />
           )
         )}
         {error && (

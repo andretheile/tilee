@@ -50,6 +50,7 @@ import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { cannotText, inlineLevelName, levelName, levelText, ROUTINE_WANTS } from '../internet.ts';
 import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, LockIcon, PencilIcon, PlayIcon, PlusIcon, RefreshIcon, SendIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { givenOf } from './OtherServers.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { audienceSentence } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
@@ -535,7 +536,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
             )}
 
             {!data ? (
-              <p className="share-hint">{state.routinesError ?? t('Loading…')}</p>
+              state.routinesError ? <p className="share-hint">{state.routinesError}</p> : <LoadingRows />
             ) : data.routines.length === 0 ? (
               <div className="routines-empty">
                 <p className="chat-empty-title">{t('No routines yet')}</p>

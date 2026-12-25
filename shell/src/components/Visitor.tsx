@@ -12,6 +12,7 @@ import { hubGet, reconnectPause } from '../reach.ts';
 import { StandardBackdrop } from './Backdrop.tsx';
 import { HelpMark } from './Foot.tsx';
 import { AlertIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The hub answered with an error status that is not one of the page's own states. */
 export class AnsweredError extends Error {
@@ -99,7 +100,7 @@ export function VisitorStatus({ loading, refused, retry, foot, children }: { loa
       <StandardBackdrop tokens={tokens} />
       <HelpMark corner />
       <main className="public-status">
-        {loading && <p className="status-text status-loading">{t('Loading…')}</p>}
+        {loading && <LoadingRows />}
         {children}
         {refused && (
           <>

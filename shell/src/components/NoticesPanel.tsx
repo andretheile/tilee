@@ -33,6 +33,7 @@ import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
 import { NoNotesDialog, NotesOfDialog } from './OthersNotes.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
@@ -984,9 +985,7 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
         </p>
       )}
       {!loaded && entries.length === 0 ? (
-        <p className="notices-empty" role="status">
-          <SpinnerIcon size={13} /> {t('Loading…')}
-        </p>
+        <LoadingRows />
       ) : groups.length === 0 ? (
         <p className="notices-empty" data-testid="notices-empty">
           {t('Nothing new. Nothing waits for you.')}

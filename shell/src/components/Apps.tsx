@@ -13,6 +13,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { WithHint } from './Hint.tsx';
 import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Each right in a word or two, for the list. */
 const SCOPE_WORDS: Record<AppScope, () => string> = {
@@ -35,7 +36,7 @@ export function AppsSettings({ state, client }: { state: ClientState; client: Bo
         {error}
       </p>
     ) : (
-      <p className="share-hint settings-body">{t('Loading…')}</p>
+      <LoadingRows />
     );
   }
   return (

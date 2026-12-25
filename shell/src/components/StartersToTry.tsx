@@ -15,6 +15,7 @@ import { linkTo } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { useServerOptions } from './Foot.tsx';
 import { useLivePreviews } from './GalleryCards.tsx';
+import { LoadingCards } from './Skeleton.tsx';
 import { VisitorCard } from './VisitorGallery.tsx';
 
 /** The shopping list, shared costs and chores: what people share a home with, and each needs no script. */
@@ -73,8 +74,8 @@ export function StartersToTry({ client, tokens }: { client: BoardClient; tokens:
         {t('Try a few tiles')}
       </h2>
       <p className="auth-more-text">{t('They show example data, and nothing is saved.')}</p>
-      <div ref={place} className="gallery-grid">
-        {!cards && <p className="auth-more-text">{t('Loading…')}</p>}
+      <div ref={place} className={cards ? 'auth-more-tiles gallery-grid' : 'auth-more-tiles'}>
+        {!cards && <LoadingCards n={3} />}
         {cards?.map((entry) => (
           <VisitorCard key={entry.id} entry={entry} tokens={tokens} live={live} observe={observe} onStale={nothing} appName={options?.appName ?? ''} full={options?.accountsLeft === 0} />
         ))}

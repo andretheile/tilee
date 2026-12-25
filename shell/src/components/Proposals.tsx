@@ -14,6 +14,7 @@ import { t } from '../i18n/index.ts';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
 import { OfferFile } from './ShareCopies.tsx';
 import { PreviewFrame } from './Preview.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The bound of the administrator's sentence when declining (PROPOSAL_LIMITS.reason). */
 const REASON_MAX = 300;
@@ -105,7 +106,7 @@ export function ProposalsSettings({ state, client }: { state: ClientState; clien
     void load();
   }, [load, state.libraryStamp]);
 
-  if (!data) return <p className="share-hint settings-body">{error ?? t('Loading…')}</p>;
+  if (!data) return error ? <p className="share-hint settings-body">{error}</p> : <LoadingRows />;
   if (open) return <ProposalOpened id={open} state={state} client={client} onBack={() => setOpen(null)} onChanged={load} />;
   const { account, proposals } = data;
   return (
@@ -189,7 +190,7 @@ function ProposalOpened({ id, state, client, onBack, onChanged }: { id: string; 
         <BackIcon size={12} /> {t('All proposals')}
       </button>
       {!full ? (
-        <p className="share-hint">{error ?? t('Loading…')}</p>
+        error ? <p className="share-hint">{error}</p> : <LoadingRows />
       ) : (
         <>
           <section className="settings-section">

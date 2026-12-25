@@ -28,6 +28,7 @@ import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '..
 import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { useUnsaved } from './settings-foot.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The package's words in the page's language, else in English. */
 function words(text: SettingWords | undefined): string | null {
@@ -434,7 +435,7 @@ export function ProjectSettingsForm({ project, client, summary, place, handle }:
         {loadError}
       </p>
     ) : (
-      <p className="share-hint">{t('Loading…')}</p>
+      <LoadingRows />
     );
   }
   const empty = stateSentence(view);

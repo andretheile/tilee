@@ -20,6 +20,7 @@ import { FarRecord, GiveBack, Offers } from './OtherServers.tsx';
 import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
+import { LoadingCards, LoadingRows } from './Skeleton.tsx';
 import { SharedTile } from './Tile.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
@@ -179,10 +180,16 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
               />
             ) : (
               <div className="tile-sheet-missing">
-                <h2 id={sheetTitleId} className="tile-title">
-                  {ended ? endedSentence(ended) : t('Not shared with you')}
-                </h2>
-                <p>{state.shared ? (ended ? endedText(ended) : t('This tile is not shared with you, or there is none at this address.')) : (state.sharedError ?? t('Loading…'))}</p>
+                {state.shared || state.sharedError ? (
+                  <>
+                    <h2 id={sheetTitleId} className="tile-title">
+                      {ended ? endedSentence(ended) : t('Not shared with you')}
+                    </h2>
+                    <p>{!state.shared ? state.sharedError : ended ? endedText(ended) : t('This tile is not shared with you, or there is none at this address.')}</p>
+                  </>
+                ) : (
+                  <LoadingRows n={2} />
+                )}
                 <button type="button" className="button" onClick={closeTile}>
                   {t('Close')}
                 </button>
@@ -197,7 +204,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
       <h1 className="sr-only">{t('Shared with me')}</h1>
       <Offers state={state} client={client} />
       {widgets === null ? (
-        <p className="sub-empty">{state.sharedError ?? t('Loading…')}</p>
+        state.sharedError ? <p className="sub-empty">{state.sharedError}</p> : <LoadingCards />
       ) : groups.length === 0 ? (
         <div className="empty">
           <p className="empty-title">{t('Nothing is shared with you yet')}</p>
@@ -280,7 +287,7 @@ export function ListsView({ board, tokens, state, client }: ListsProps) {
       <h1 className="sr-only">{t('Your lists')}</h1>
       <CreateList client={client} full={(lists?.owned.length ?? 0) >= LISTS_PER_USER} />
       {lists === null ? (
-        <p className="sub-empty">{t('Loading…')}</p>
+        <LoadingRows />
       ) : (
         lists.owned.length > 0 && (
           <ul className="list-cards">

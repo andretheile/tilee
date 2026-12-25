@@ -142,7 +142,7 @@ function daysText(days: readonly string[], language: Language): string {
   return `${named.join(', ')}${days.length > DAYS_NAMED ? ' …' : ''}`;
 }
 
-/** The line in Today for what does not fit: "2 matches: too few cars · 9 Jan, 16 Jan". */
+/** The line in Today for what does not fit: "2 matches: too few cars (9 Jan, 16 Jan)". */
 function fitLine(rule: FitRule, result: FitResult & { can: true }, language: Language): string {
   const { gaps, count } = result;
   const hasPlace = /\{[^{}]*\}/.test(rule.gap);
@@ -151,7 +151,7 @@ function fitLine(rule: FitRule, result: FitResult & { can: true }, language: Lan
   else if (rule.gaps !== undefined) what = rule.gaps.replaceAll('{n}', () => String(count));
   else what = hasPlace ? WORDS[language].several.replace('{n}', String(count)).replace('{say}', () => rule.say) : rule.gap;
   const days = [...new Set(gaps.flatMap((gap) => (gap.day === null ? [] : [gap.day])))];
-  const when = days.length > 0 ? ` · ${daysText(days, language)}` : '';
+  const when = days.length > 0 ? ` (${daysText(days, language)})` : '';
   return `${cut(what, NOW_LINE_TEXT_MAX - [...when].length)}${when}`;
 }
 

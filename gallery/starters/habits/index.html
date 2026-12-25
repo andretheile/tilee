@@ -42,7 +42,7 @@
   /* Weeks, a column per week from Monday to Sunday, only in wide tiles: a day not done is a faint
      cell, a day done a strong one, so that the two differ at a glance. */
   .heat { display: none; grid-template-rows: repeat(7, 8px); grid-auto-flow: column; grid-auto-columns: 8px; gap: 2px; }
-  .heat i { border-radius: 2px; background: color-mix(in srgb, var(--board-fg) 12%, var(--board-surface)); }
+  .heat i { background: color-mix(in srgb, var(--board-fg) 12%, var(--board-surface)); }
   .heat i.on { background: var(--board-accent); }
   .heat i.later { background: none; }
 
@@ -247,7 +247,7 @@
     const long = s.n === 0 ? T.noStreak : plural(s.unit === 'day' ? T.streakDaysLong : T.streakWeeksLong, s.n);
     if (s.unit === 'day') return { text, long, hot: s.n > 0 };
     const week = fill(T.thisWeek, { n: weekCount(new Set(h.done), weekStart(day)), of: perWeekOf(h) });
-    return { text: `${text} · ${week}`, long: `${long} · ${week}`, hot: s.n > 0 };
+    return { text: `${text}, ${week}`, long: `${long}, ${week}`, hot: s.n > 0 };
   }
 
   /** One habit; on the cover (`cover`) its name is only to read and today is its one day. */

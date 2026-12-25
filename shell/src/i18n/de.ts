@@ -2984,7 +2984,6 @@ export const de = {
 
   // --- Loading the board (App) ---------------------------------------------------------------------
   'Can\'t reach the server': 'Der Server ist nicht erreichbar',
-  'Loading the board…': 'Board wird geladen …',
 
   // --- Messages of the board client (client.ts, reach.ts) ------------------------------------------
   'Can\'t reach the server.': 'Der Server ist nicht erreichbar.',

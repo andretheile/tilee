@@ -10,6 +10,7 @@ import { AlertIcon, FlagIcon, LockIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { initials } from './people.ts';
+import { LoadingRows } from './Skeleton.tsx';
 import { useVisitorSession } from './Visitor.tsx';
 
 type State = { kind: 'loading' } | { kind: 'ready'; pages: ExploreResponse['pages'] } | { kind: 'off' } | { kind: 'error' };
@@ -42,7 +43,7 @@ export function ExploreView() {
         <StandardBackdrop tokens={tokens} />
         <HelpMark corner />
         <main className="public-status">
-          {state.kind === 'loading' && <p className="status-text status-loading">{t('Loading…')}</p>}
+          {state.kind === 'loading' && <LoadingRows />}
           {state.kind !== 'loading' && (
             <>
               <span className="public-status-icon" aria-hidden="true">

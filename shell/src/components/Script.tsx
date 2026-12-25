@@ -25,6 +25,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { firstSentence } from './GalleryCards.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 
 /** What the last run printed, and under it why it failed. It is text, whatever is in it. */
@@ -133,7 +134,7 @@ export function ScriptDialog({ client, widget, title, onClose, onAdded }: { clie
             {errorSentence(unread)}
           </p>
         ) : widget !== undefined && !shown ? (
-          <p className="share-hint">{t('Loading…')}</p>
+          <LoadingRows />
         ) : (
           <ScriptForm client={client} script={shown?.script ?? NEW} adds={widget === undefined} onWritten={() => setWritten(true)} onSave={save} />
         )}

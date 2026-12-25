@@ -755,7 +755,7 @@
     const names = (word) => places.length < 3 * best.blocks.length || shared.get(word) <= places.length / 2;
     const used = new Map();
     for (const { block, row, entries, words } of places) {
-      const label = (words.filter(names).join(' · ') || words.at(-1) || `${row + 1}`).slice(0, 60);
+      const label = (words.filter(names).join(', ') || words.at(-1) || `${row + 1}`).slice(0, 60);
       const key = `${best.blocks.indexOf(block)} ${label}`;
       const n = (used.get(key) ?? 0) + 1;
       used.set(key, n);
@@ -1338,7 +1338,7 @@
     if (activityOf(day.entry?.activity)) line(activityOf(day.entry.activity).name, 'plan');
     if (day.entry?.note) line(day.entry.note, 'plan');
     const hours = view.people.filter((x) => x.plan !== 'ask').map((x) => [x, workOn(view, x, day.date)]).filter(([, work]) => work);
-    if (hours.some(([, work]) => !work.off)) line(hours.map(([x, work]) => `${x.name}: ${hoursText(work)}`).join(' · '));
+    if (hours.some(([, work]) => !work.off)) line(hours.map(([x, work]) => `${x.name}: ${hoursText(work)}`).join(', '));
     if (about.childNodes.length) row.append(about);
     row.setAttribute('aria-label', words.filter(Boolean).join('. '));
     row.addEventListener('click', () => openDay(day.date));
@@ -1383,11 +1383,11 @@
     return row.childNodes.length ? row : null;
   }
 
-  /** What is left to do in the days still to come: "2 days open · 16 to agree on". */
+  /** What is left to do in the days still to come: "2 days open, 16 to agree on". */
   function sumOf(days) {
     const ahead = days.filter((d) => d.date >= today() && d.goes);
     const [open, agree, waits] = [isOpen, isSuggested, isWaiting].map((test) => ahead.filter(test).length);
-    return [open ? plural(T.openDays, open) : '', agree ? plural(T.toAgree, agree) : '', waits ? plural(T.waitDays, waits) : ''].filter(Boolean).join(' · ') || (ahead.length ? T.allAgreed : '');
+    return [open ? plural(T.openDays, open) : '', agree ? plural(T.toAgree, agree) : '', waits ? plural(T.waitDays, waits) : ''].filter(Boolean).join(', ') || (ahead.length ? T.allAgreed : '');
   }
 
   /** Days on which something would go well, each a button that puts it there; null where there are none. */
@@ -1472,7 +1472,7 @@
 
   function renderCover() {
     const [first, ...rest] = coming(4);
-    $('when').textContent = !first ? T.nothingAhead : first.date === today() ? `${T.today} · ${shortDay(first.date)}` : first.date === plus(today(), 1) ? `${T.tomorrow} · ${shortDay(first.date)}` : shortDay(first.date);
+    $('when').textContent = !first ? T.nothingAhead : first.date === today() ? `${T.today}, ${shortDay(first.date)}` : first.date === plus(today(), 1) ? `${T.tomorrow}, ${shortDay(first.date)}` : shortDay(first.date);
     const half = (way, kind) => {
       const node = el('div', 'half');
       const against = way.open || way.against;
@@ -1533,7 +1533,7 @@
       // What else that day brings, where it fits: the viewer's sport (anyone's where the tile does not know them), an activity.
       const sport = (day.entry?.sport ?? []).filter((s) => !knows() || isMe(view.people.find((x) => x.id === s.who))).map((s) => s.text);
       for (const extra of [...sport, activityOf(day.entry?.activity)?.name]) {
-        if (extra && Array.from(`${text} · ${extra}`).length <= LINE_MAX) text = `${text} · ${extra}`;
+        if (extra && Array.from(`${text}, ${extra}`).length <= LINE_MAX) text = `${text}, ${extra}`;
       }
       return { text: plainLine(text), from: localTime(plus(day.date, -1), minutes(view.remind)), until: localTime(day.date, (day.collect.at ?? minutes(view.place.close)) + 15) };
     };

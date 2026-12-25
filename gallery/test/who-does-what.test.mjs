@@ -47,7 +47,7 @@ describe('the "Shared to-dos" starter', () => {
       assert.deepEqual(await meta(board, 'bob'), ['Take the bins out|for you', 'Water the plants|', 'Clean the bathroom|for someone not named here']);
       assert.deepEqual(await meta(board, 'ann'), ['Take the bins out|for Bob', 'Water the plants|', 'Clean the bathroom|for someone not named here']);
       await board.locator('bob').getByRole('checkbox', { name: 'Take the bins out: I did it' }).click();
-      await until(async () => (await meta(board, 'ann'))[0] === 'Take the bins out|for Bob · done by Bob', { message: 'Ann sees Bob’s tick' });
+      await until(async () => (await meta(board, 'ann'))[0] === 'Take the bins out|for Bob, done by Bob', { message: 'Ann sees Bob’s tick' });
       // The mark holds what Bob saw; the data says nothing of who did it.
       assert.deepEqual((await marks(board)).w1.map((m) => [m.by.name, m.value]), [['Bob', { text: 'Take the bins out' }]]);
       assert.deepEqual(await board.stored(), DATA);
@@ -55,7 +55,7 @@ describe('the "Shared to-dos" starter', () => {
       assert.match(await board.frame('carol').evaluate(() => document.getElementById('hint').textContent), /does not show your name/);
       // Someone rewrites what w1 is: Bob's tick no longer counts for it, and says so.
       await board.shell(() => window.fakeShell.change('starter', { items: [{ id: 'w1', text: 'Pay the rent for everyone', for: 'pp_bobBBBBBBBBBBBBBB', done: false }] }, null));
-      await until(async () => (await meta(board, 'carol'))[0] === 'Pay the rent for everyone|for Bob · Bob ticked an earlier wording', { message: 'an earlier wording' });
+      await until(async () => (await meta(board, 'carol'))[0] === 'Pay the rent for everyone|for Bob, Bob ticked an earlier wording', { message: 'an earlier wording' });
       assert.equal(await board.locator('bob').getByRole('checkbox', { name: 'Pay the rent for everyone: I did it' }).getAttribute('aria-checked'), 'false');
       assert.deepEqual(await board.problems(), []);
     } finally {
@@ -74,7 +74,7 @@ describe('the "Shared to-dos" starter', () => {
     if (!board) return t.skip('no Chromium');
     try {
       await board.locator('bob').getByRole('checkbox', { name: 'Take the bins out: I did it' }).click();
-      await until(async () => (await meta(board, 'ann'))[0] === 'Take the bins out|for Bob · done by Bob', { message: 'ticked' });
+      await until(async () => (await meta(board, 'ann'))[0] === 'Take the bins out|for Bob, done by Bob', { message: 'ticked' });
       // Bob, a named non-owner, deletes "Water the plants" after ticking it: its mark stays, unseen.
       await board.page.waitForTimeout(1100);
       await board.locator('bob').getByRole('checkbox', { name: 'Water the plants: I did it' }).click();

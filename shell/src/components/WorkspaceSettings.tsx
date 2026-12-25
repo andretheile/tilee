@@ -17,6 +17,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { WithHint } from './Hint.tsx';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { Step } from './Steps.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
@@ -101,7 +102,7 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
   }, [client, offered]);
 
   if (!offered) return <p className="share-hint settings-body">{t('This server sets this up itself: there is nothing to do here.')}</p>;
-  if (!pairing) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!pairing) return <LoadingRows />;
 
   const runs = pairing.mode === 'byo' ? t('Your AI runs on your own computer.') : t('Your AI runs on this server.');
   const status =

@@ -662,7 +662,7 @@ describe('the photos tile', () => {
       await showing(board, 'p02');
       const second = await seen(board);
       assert.deepEqual([second.caption, second.alt, second.position], ['2 July 2026', 'Photo of 2 July 2026', '2 of 3']);
-      assert.equal(second.about, 'Summer: all 3 photos · as of 09:00');
+      assert.equal(second.about, 'Summer: all 3 photos, as of 09:00');
       const frame = board.frame('w');
       await frame.locator('#next').click();
       await showing(board, 'p03');
@@ -670,7 +670,7 @@ describe('the photos tile', () => {
       await frame.locator('#next').press('ArrowRight');
       await showing(board, 'p01');
       // A caption is someone's text: shown as text only.
-      assert.equal((await seen(board)).caption, '<b>First</b> swim · 1 July 2026');
+      assert.equal((await seen(board)).caption, '<b>First</b> swim, 1 July 2026');
       assert.equal(await frame.evaluate(() => document.querySelectorAll('#caption *').length), 0);
       await shot(board, 'photos-opened');
       await frame.locator('#previous').click();
@@ -708,7 +708,7 @@ describe('the photos tile', () => {
     try {
       await until(async () => (await seen(board)).picture, { message: 'a photo' });
       const { about, problem } = await seen(board);
-      assert.equal(about, 'Sommer: heute 3 von 48 Fotos, morgen andere · Stand 26. Nov., 09:00');
+      assert.equal(about, 'Sommer: heute 3 von 48 Fotos, morgen andere, Stand 26. Nov., 09:00');
       assert.equal(problem, 'Das Album ließ sich nicht lesen: Apples Server hat mit einem Fehler geantwortet (503). Gezeigt wird der Stand 26. Nov., 09:00.');
       await shot(board, 'photos-phone');
     } finally {

@@ -22,6 +22,7 @@ import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** A tile's title as the page knows it, for one of the person's or one that is shared with them. */
 export function contentsTitle(state: ClientState, tile: string): string {
@@ -271,9 +272,7 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
             {error}
           </p>
         ) : !shown || url === '' ? (
-          <p className="field-hint" role="status">
-            <SpinnerIcon size={13} /> {t('Loading…')}
-          </p>
+          <LoadingRows />
         ) : (
           <>
             <p className="field-hint">{t('This is how the tile would look. Nothing you press in it here is kept.')}</p>

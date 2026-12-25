@@ -149,11 +149,11 @@ describe('the chores starter on a board', () => {
       assert.equal(view.big, '3 offen');
       assert.equal(view.sub, '2 von 5 in dieser Runde erledigt');
       assert.deepEqual(view.cards, [
-        ['Bad putzen', 'Lena · bis So., 29. Nov.', 'Letztes Mal erledigt von Mia', 'false'],
-        ['Küche wischen', 'Mia · bis So., 29. Nov.', 'Letztes Mal erledigt von Jonas', 'true'],
-        ['Müll und Altglas', 'Mia · bis So., 29. Nov.', 'Letztes Mal: Jonas hat nicht abgehakt', 'false'],
-        ['Pflanzen gießen', 'Lena · bis Sa., 28. Nov.', 'Letztes Mal erledigt von Jonas', 'true'],
-        ['Kühlschrank ausmisten', 'Lena · bis Mo., 30. Nov.', 'Letztes Mal erledigt von Mia', 'false'],
+        ['Bad putzen', 'Lena bis So., 29. Nov.', 'Letztes Mal erledigt von Mia', 'false'],
+        ['Küche wischen', 'Mia bis So., 29. Nov.', 'Letztes Mal erledigt von Jonas', 'true'],
+        ['Müll und Altglas', 'Mia bis So., 29. Nov.', 'Letztes Mal: Jonas hat nicht abgehakt', 'false'],
+        ['Pflanzen gießen', 'Lena bis Sa., 28. Nov.', 'Letztes Mal erledigt von Jonas', 'true'],
+        ['Kühlschrank ausmisten', 'Lena bis Mo., 30. Nov.', 'Letztes Mal erledigt von Mia', 'false'],
       ]);
       assert.deepEqual(await board.problems(), []);
     } finally {
@@ -383,7 +383,7 @@ describe('the chores starter with its people', () => {
       // Sophie said yes: the hub entered the board's id for her, and she is tied to no name of the rota.
       await board.shell(([d, by]) => { window.fakeShell.change('starter', { ...d, chores: d.chores.map((c) => (c.id === 'c1' ? { ...c, swaps: [{ period: '2026-11-23', by }] } : c)) }, null); window.fakeShell.asks('alex', []); }, [data, SOPHIE.id]);
       await until(async () => (await turn('alex')).startsWith('Sophie for Alex'), { message: 'Sophie does it' });
-      assert.equal(await turn('page'), '? for Alex · until Sun 29 Nov', 'a page names nobody the tile knows only from the board');
+      assert.equal(await turn('page'), '? for Alex until Sun 29 Nov', 'a page names nobody the tile knows only from the board');
       assert.deepEqual(await buttons('alex'), ['Bins and recycling: ask whether someone swaps with Sophie', 'Clear out the fridge: ask whether someone swaps with Alex']);
       await until(async () => (await said(board, 'sophie'))[0] === 'Your turn: Bathroom', { message: 'Today says it to Sophie' });
       assert.ok(!(await said(board, 'alex')).includes('Your turn: Bathroom'));
