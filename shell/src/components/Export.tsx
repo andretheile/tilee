@@ -16,9 +16,9 @@ type Reason = 'offline' | 'timeout' | 'failed';
 
 /** Why the workspace's files cannot be had (the hub's 409 `workspace_unreachable` and its `reason`). */
 const REASONS: Record<Reason, () => string> = {
-  offline: () => t('Your workspace is not connected, so it cannot gather its files now.'),
-  timeout: () => t('Your workspace did not send its files in time.'),
-  failed: () => t('Your workspace could not give its files.'),
+  offline: () => t('Your AI is offline, so not all files can be gathered now.'),
+  timeout: () => t('The files did not come in time.'),
+  failed: () => t('The files could not be read.'),
 };
 
 interface Failure {
@@ -68,7 +68,7 @@ export function ExportSettings({ state, client }: { state: ClientState; client: 
       <section className="settings-section" aria-labelledby={headingId}>
         <WithHint
           about={t('Download your tiles')}
-          hint={t('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no secret, no sign-in, no history, and nothing that others share with you.')}
+          hint={t('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.')}
         >
           <h3 className="settings-heading" id={headingId}>
             {t('Download your tiles')}
@@ -82,12 +82,12 @@ export function ExportSettings({ state, client }: { state: ClientState; client: 
         </div>
         {busy !== null && (
           <p className="field-hint" role="status">
-            {busy === 'own' && fromWorkspace ? t('Your workspace gathers the files. This can take up to a minute.') : t('The file is being made.')}
+            {busy === 'own' && fromWorkspace ? t('The files are being gathered. This can take up to a minute.') : t('The file is being made.')}
           </p>
         )}
         {done && (
           <p className="export-done" role="status">
-            {done.instead ? t('Downloaded what the server holds, without the scripts and other files that only your workspace has.') : t('Downloaded.')}
+            {done.instead ? t('Downloaded what the server holds, without the scripts and other files that are only where your AI runs.') : t('Downloaded.')}
             {done.left > 0 && ` ${t('{n} file was left out; README.txt in the file says which and why.|{n} files were left out; README.txt in the file says which and why.', { n: done.left })}`}
           </p>
         )}
@@ -101,7 +101,7 @@ export function ExportSettings({ state, client }: { state: ClientState; client: 
                   {t('Download what the server holds')}
                 </button>
                 <p className="field-hint">
-                  {t('That has each tile’s page and widget.json, your layout and look, and the data, but not the scripts and other files that only your workspace has.')}
+                  {t('That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.')}
                 </p>
               </div>
             )}

@@ -173,9 +173,9 @@ describe('the end of an agent\'s time, on the runner\'s clock', () => {
       {
         agent: 'claude',
         kind: 'unavailable',
-        message: 'Stopped because the time Claude Code stays signed in has ended; it is being signed out.',
+        message: 'Stopped because the time Claude stays signed in has ended; it is being signed out.',
         // With the code and values the page says it with.
-        messageSaid: { code: 'access.stopped_time', values: { agent: 'Claude Code' } },
+        messageSaid: { code: 'access.stopped_time', values: { agent: 'Claude' } },
         dropSession: true,
       },
     ]);
@@ -184,7 +184,7 @@ describe('the end of an agent\'s time, on the runner\'s clock', () => {
     expect(h.forgotten).toContain('claude');
     expect(h.reports).toEqual(['sign-out']);
     expect(h.access.view('claude')).toMatchObject({ signedOutFor: new Date(end).toISOString(), problem: null });
-    expect(h.access.refusal('claude')).toBe(`The time Claude Code stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Your AI.`);
+    expect(h.access.refusal('claude')).toBe(`The time Claude stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Your AI.`);
     // The others are untouched, and nothing is done twice.
     expect(h.logins.codex).toBe(true);
     h.clock.advance(10 * MINUTE);
@@ -288,8 +288,8 @@ describe('the end of an agent\'s time, on the runner\'s clock', () => {
     const h = harness({ record: allAlways() }).begin();
     const end = h.clock.now() + 8 * HOUR;
     expect(await h.access.handleTrigger({ type: 'pause', agent: 'claude', until: new Date(end).toISOString() })).toEqual({ ok: true, message: '' });
-    expect(h.stopped).toEqual([{ agent: 'claude', kind: 'unavailable', message: 'Stopped because Claude Code was paused.', messageSaid: { code: 'access.stopped_paused', values: { agent: 'Claude Code' } }, dropSession: false }]);
-    expect(h.access.refusal('claude')).toBe(`Claude Code is paused until ${new Date(end).toISOString()}, so the run was not started.`);
+    expect(h.stopped).toEqual([{ agent: 'claude', kind: 'unavailable', message: 'Stopped because Claude was paused.', messageSaid: { code: 'access.stopped_paused', values: { agent: 'Claude' } }, dropSession: false }]);
+    expect(h.access.refusal('claude')).toBe(`Claude is paused until ${new Date(end).toISOString()}, so the run was not started.`);
     expect(h.access.refusal('codex')).toBeNull();
     h.clock.advance(8 * HOUR - 1);
     expect(h.access.refusal('claude')).not.toBeNull();
@@ -302,7 +302,7 @@ describe('the end of an agent\'s time, on the runner\'s clock', () => {
     // Until resumed.
     await h.access.handleTrigger({ type: 'pause', agent: 'claude', until: null });
     h.clock.advance(1000 * HOUR);
-    expect(h.access.refusal('claude')).toBe('Claude Code is paused until you resume it, so the run was not started.');
+    expect(h.access.refusal('claude')).toBe('Claude is paused until you resume it, so the run was not started.');
     await h.access.handleTrigger({ type: 'resume', agent: 'claude' });
     expect(h.access.refusal('claude')).toBeNull();
     expect(h.calls.filter((c) => c.includes('logout'))).toEqual([]);
@@ -364,7 +364,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     expect(h.log.events.filter((e) => e.event === 'access.no-record')).toHaveLength(1);
     for (const agent of AGENT_NAMES) {
       expect(h.access.view(agent)).toMatchObject({ known: false, unknownWhy: 'no-record' });
-      expect(h.access.refusal(agent)).toBe(`The runner does not know yet how long ${ADAPTERS[agent].label} may stay signed in: it has no record of it, and the hub has not answered. The run was not started.`);
+      expect(h.access.refusal(agent)).toBe(`It is not known yet how long ${ADAPTERS[agent].label} may stay signed in: there is no record of it here, and the server has not answered. The run was not started.`);
     }
     // However long the hub takes: no timer, no sign-out, nothing written.
     expect(h.clock.pending).toBe(0);
@@ -374,7 +374,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     expect(h.log.has('access.unknown-time-up')).toBe(false);
     expect(h.logins).toMatchObject({ claude: true, codex: true });
     expect(fs.existsSync(h.file)).toBe(false);
-    expect(h.access.refusal('claude')).toContain('has no record');
+    expect(h.access.refusal('claude')).toContain('there is no record of it here');
   });
 
   it('agents still unknown for want of a record are written as such, and stay without a sign-out after a restart', async () => {
@@ -399,7 +399,7 @@ describe('the record in ~/.board/agent-access.json', () => {
   it('a record that exists but is not JSON is moved aside; without the hub, every agent is signed out after 2 minutes', async () => {
     const h = harness({ rawRecord: 'this is not a record', signedIn: ['claude', 'codex'] }).begin();
     expect(h.log.has('access.unreadable')).toBe(true);
-    for (const agent of AGENT_NAMES) expect(h.access.refusal(agent)).toContain('its record could not be read');
+    for (const agent of AGENT_NAMES) expect(h.access.refusal(agent)).toContain('the record could not be read');
     h.clock.advance(DEFAULT_ACCESS_TIMINGS.unknownGraceMs - 1);
     await flush();
     expect(h.calls).toEqual([]);
@@ -446,7 +446,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     expect(fs.existsSync(h.file)).toBe(false);
     expect(fs.readdirSync(path.dirname(h.file)).some((f) => f.startsWith('agent-access.json.unreadable-'))).toBe(true);
     expect(h.access.view('claude')).toMatchObject({ known: false, unknownWhy: 'unreadable' });
-    expect(h.access.refusal('claude')).toContain('its record could not be read');
+    expect(h.access.refusal('claude')).toContain('the record could not be read');
     h.clock.advance(DEFAULT_ACCESS_TIMINGS.unknownGraceMs);
     await h.signedOut('claude');
   });
@@ -478,7 +478,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     fs.mkdirSync(path.join(home, '.board', 'agent-access.json'), { recursive: true });
     const h = harness({ home }).begin();
     expect(h.log.events.find((e) => e.event === 'access.unreadable')?.fields.error).toBe('NOTFILE');
-    expect(h.access.refusal('claude')).toContain('its record could not be read');
+    expect(h.access.refusal('claude')).toContain('the record could not be read');
     // Something is there that is not readable: the same deadline as a broken record.
     h.clock.advance(DEFAULT_ACCESS_TIMINGS.unknownGraceMs);
     await h.signedOut('claude');
@@ -610,7 +610,7 @@ describe('a sign-out that fails', () => {
     const h = harness({ record: allAlways(), scenario: { grok: 'missing' } }).begin();
     await h.set('grok', h.clock.now() - 1);
     await until(() => h.access.view('grok').problem, 5000, 'the problem');
-    expect(h.access.view('grok').problem).toBe('Its time to stay signed in has ended, but Grok Build is not installed, so it could not be signed out. A login it left in /home/grok stays until removed in a terminal, as the user grok.');
+    expect(h.access.view('grok').problem).toBe('Its time to stay signed in has ended, but Grok is not installed, so it could not be signed out. A sign-in it left in /home/grok stays until removed in a terminal, as the user grok.');
     h.clock.advance(10 * DEFAULT_ACCESS_TIMINGS.signOutRetryMs);
     await flush();
     expect(h.logouts('grok')).toBe(1);
@@ -634,11 +634,11 @@ describe('a sign-out that fails', () => {
     const h = harness({ record: allAlways(), scenario: { claude: 'fail' } }).begin();
     await h.set('claude', h.clock.now() - 1);
     await until(() => h.access.view('claude').problem, 5000, 'the problem');
-    expect(await h.access.signOutRequested('claude')).toEqual({ ok: false, message: "Claude Code's sign-out exited with code 1, and it is still signed in. Sign out in a terminal, as the user claude." });
+    expect(await h.access.signOutRequested('claude')).toEqual({ ok: false, message: "Claude's sign-out exited with code 1, and it is still signed in. Sign out in a terminal, as the user claude." });
     delete h.scenario.claude;
     expect(await h.access.signOutRequested('claude')).toEqual({ ok: true, message: '' });
     expect(h.access.view('claude').problem).toBeNull();
-    expect(h.stopped.at(-1)).toEqual({ agent: 'claude', kind: 'unavailable', message: 'Stopped because Claude Code was signed out.', messageSaid: { code: 'access.stopped_signed_out', values: { agent: 'Claude Code' } }, dropSession: true });
+    expect(h.stopped.at(-1)).toEqual({ agent: 'claude', kind: 'unavailable', message: 'Stopped because Claude was signed out.', messageSaid: { code: 'access.stopped_signed_out', values: { agent: 'Claude' } }, dropSession: true });
     expect(await h.access.signOutRequested('antigravity')).toEqual({ ok: true, message: '' });
     // Its program refused while a login is there: it is still signed in, and the page is told.
     h.logins.agy = true;
@@ -676,7 +676,7 @@ describe('the choice on the wire', () => {
     await h.signedOut('claude');
     expect(h.access.view('claude')).toMatchObject({ staySignedIn: 4, signedInUntil: null, signedOutFor: new Date(end).toISOString() });
     expect(JSON.parse(fs.readFileSync(h.file, 'utf8')).agents.claude).toMatchObject({ staySignedIn: 4, signedInUntil: null, signedOutFor: new Date(end).toISOString() });
-    const refused = `The time Claude Code stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Your AI.`;
+    const refused = `The time Claude stays signed in ended at ${new Date(end).toISOString()}, so the run was not started. Sign in again in Settings, Your AI.`;
     expect(h.access.refusal('claude')).toBe(refused);
     // The hub learns of the sign-out and says that nothing is counted: still the time that was up.
     await h.setStay('claude', 4, null);

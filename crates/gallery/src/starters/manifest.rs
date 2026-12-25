@@ -293,7 +293,7 @@ mod tests {
             (|starter| starter["colour"] = "red".into(), "unknown field `colour`"),
             (|starter| starter["refresh"] = json!({ "command": "refresh.mjs", "every": "1h" }), "\"./refresh.<ext>\""),
             (|starter| starter["refresh"] = json!({ "command": "./calendar.mjs", "every": "1h" }), "\"./refresh.<ext>\""),
-            (|starter| starter["refresh"] = json!({ "command": "./refresh.mjs", "every": "1h", "secrets": ["lower"] }), "secret name"),
+            (|starter| starter["refresh"] = json!({ "command": "./refresh.mjs", "every": "1h", "secrets": ["lower"] }), "name of a key"),
             (|starter| starter["connect"] = json!({ "command": "./refresh.mjs" }), "\"./connect.<ext>\""),
             (|starter| starter["connect"] = json!({ "command": "./connect.mjs" }), "\"en\".connect"),
             (|starter| starter["de"]["connect"] = "Verbinden".into(), "\"de\".connect"),

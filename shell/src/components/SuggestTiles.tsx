@@ -139,7 +139,7 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
     return beside(
       <>
         <p>{t('Answer two questions and {app} suggests a few ready-made tiles. They work without any AI.', { app })}</p>
-        {making && <p>{t('Your workspace is being set up, which takes about a minute. You can choose already.')}</p>}
+        {making && <p>{t('Your board is being set up, which takes about a minute. You can choose already.')}</p>}
         <div className="arrive-question">
           <p className="arrive-ask" id={whoLabel}>
             {t('Who uses your board?')}
@@ -253,7 +253,7 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
       </div>
       {held && (
         <p className="share-hint" role="status">
-          {t('Your workspace is still being set up. Your tiles come onto the board by themselves as soon as it is ready.')}
+          {t('Your board is still being set up. Your tiles come onto it by themselves as soon as it is ready.')}
         </p>
       )}
       {adding && (

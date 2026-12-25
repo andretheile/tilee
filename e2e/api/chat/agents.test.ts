@@ -249,9 +249,9 @@ describe('the steps of a sign-in', () => {
     expect((await step(login, { step: 'done', ok: true }, 'bob')).status).toBe(404);
     expect((await agents('alice')).login).not.toBeNull();
 
-    expect((await step(login, { step: 'done', ok: true, message: 'Signed in to Codex.' })).status).toBe(200);
+    expect((await step(login, { step: 'done', ok: true, message: 'Signed in to ChatGPT.' })).status).toBe(200);
     await waitFor(() => (loginEvents(events).length === 2 ? true : undefined));
-    expect(loginEvents(events)[1]).toEqual({ step: 'done', ok: true, message: 'Signed in to Codex.', login, agent: 'codex' });
+    expect(loginEvents(events)[1]).toEqual({ step: 'done', ok: true, message: 'Signed in to ChatGPT.', login, agent: 'codex' });
     // A page that did not hear it learns it with the agents; nobody else does.
     expect((await agents('alice')).loginEnded).toEqual(loginEvents(events)[1]);
     expect((await agents('bob')).loginEnded).toBeUndefined();
@@ -341,7 +341,7 @@ describe('the code of a sign-in', () => {
       message: 'The code could not be decrypted. Paste it again.',
       login,
     });
-    await step(login, { step: 'done', ok: true, message: 'Signed in to Claude Code.' });
+    await step(login, { step: 'done', ok: true, message: 'Signed in to Claude.' });
     await events.waitFor((e) => e.event === 'login' && (e.data as LoginEvent).step === 'done');
 
     // Nowhere else: not in an event, a log line, the database or any file the hub wrote.

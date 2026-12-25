@@ -341,7 +341,7 @@ for (const lang of ['en', 'de'] as const) {
     // One step says both: whose page it is and what a page can pass on, then the script.
     await expect(page.locator('dialog[open]')).toHaveCount(1);
     await expect(dialog.getByTestId('take-sentence')).toHaveText(say(lang, PAGE_SENTENCE, { name: 'Ottilie Owner' }));
-    await expect(dialog.getByTestId('script-sentence')).toHaveText(say(lang, 'This tile brings a script by {name}. It runs in your workspace and contacts {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
+    await expect(dialog.getByTestId('script-sentence')).toHaveText(say(lang, 'This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
     await expect(dialog.getByTestId('script-secrets')).toHaveText(say(lang, 'It will get your {names} from its first run.', { names: 'TALLY_TOKEN' }));
     await expect(dialog.locator('pre.code-file-text')).toHaveText(TALLY_SCRIPT);
     await expect(dialog.locator('p.code-file-name')).toHaveText('refresh.mjs');
@@ -557,7 +557,7 @@ for (const lang of ['en', 'de'] as const) {
     const run = (await asked) as Trigger & { run: string };
     expect(run.prompt).toContain(say(lang, 'Prepare my tile widgets/{name}/ for the gallery.', { name: 'echo' }));
     await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'waits');
-    await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.'));
+    await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this: you get a notification when the copy is ready.'));
     await dialog.getByRole('button', { name: say(lang, 'Close'), exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
@@ -611,7 +611,7 @@ for (const lang of ['en', 'de'] as const) {
     await expect(dialog.frameLocator('.offer-preview iframe').locator('#v')).toHaveText('{"hello":"made up"}');
     // The consent, in the page's language, with its version.
     await expect(dialog.getByTestId('server-consent')).toHaveText(
-      say(lang, "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them."),
+      say(lang, "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them."),
     );
     await expect(stage(dialog, 'server')).toContainText(say(lang, 'Consent text, version {version}. It is kept with your offer.', { version: '1' }));
     await expect(offerButton).toBeDisabled();
@@ -635,7 +635,7 @@ for (const lang of ['en', 'de'] as const) {
     await moreWays(dialog);
     const update = dialog.getByTestId('copy-update');
     await expect(stage(update, 'copy')).toContainText(say(lang, 'A new copy, version {version}', { version: 2 }));
-    await expect(update.getByTestId('copy-changes').locator('li')).toHaveText([say(lang, 'Its page changes.'), say(lang, 'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.')]);
+    await expect(update.getByTestId('copy-changes').locator('li')).toHaveText([say(lang, 'Its page changes.'), say(lang, 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.')]);
     await expect(stage(update, 'server')).toContainText(say(lang, 'Copies people took keep their version until they say yes to this one.'));
     // A server without the gallery's App: no third stage, and the button offers only.
     await expect(stage(update, 'everyone')).toHaveCount(0);
@@ -1070,7 +1070,7 @@ test('every field of an entry is shown as text, never as a link or markup, and a
   await expect(dialog.locator('a, b')).toHaveCount(0);
   await expect(dialog.locator('pre .code-invisible')).toHaveText(['U+202E', 'U+200B']);
   await expect(dialog.locator('pre')).toHaveText("#!/usr/bin/env node\n// harmlessU+202E ;)\nconsole.log('xU+200By');\n");
-  await expect(dialog.getByTestId('script-notes')).toContainText('Like every script of your tiles, it can also read and change your workspace’s database and its file space, and read your repository.');
+  await expect(dialog.getByTestId('script-notes')).toContainText('Like every script of your tiles, it can also read and change your database and your files, and read the code of your tiles.');
   await expect(dialog.getByTestId('script-notes')).toContainText('While it runs, it can put addresses together and contact them.');
 });
 

@@ -196,7 +196,7 @@ describe('board-edit meets a builder run', () => {
     const build = await send(s, 'Add a clock\n[fake:edit widgets/clock/index.html] [fake:mark b-running] [fake:wait-for b-go]', 'builder');
     await marked(s, 'b-running');
     const answer = await layout(s, [tile('notes', 0, 0), tile('todo', 0, 3)]);
-    expect(answer).toMatchObject({ ok: true, message: 'The builder run that is going commits it when it ends.' });
+    expect(answer).toMatchObject({ ok: true, message: 'The builder is working and finishes it when its run ends.' });
     expect(draftPinned(s)).toEqual([tile('notes', 0, 0), tile('todo', 0, 3)]);
     await sleep(900); // longer than the join window
     expect(subjects(s)).toEqual([]);
@@ -247,7 +247,7 @@ describe('board-edit meets a builder run', () => {
     const s = await setup();
     fs.rmSync(path.join(s.ws.dir, 'widgets/clock'), { recursive: true }); // the hub's draft still has it for a moment
     const answer = await layout(s, [tile('notes', 0, 0), tile('clock', 4, 0)]);
-    expect(answer).toMatchObject({ ok: true, message: 'Left out "clock": no longer in the workspace.' });
+    expect(answer).toMatchObject({ ok: true, message: 'Left out "clock", which are deleted.' });
     expect(board(s).pinned).toEqual([tile('notes', 0, 0)]);
   });
 });

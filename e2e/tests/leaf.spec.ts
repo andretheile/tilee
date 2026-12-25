@@ -117,7 +117,7 @@ test('an accent is the second colour of the print, on the page and in the tiles,
   await expect.poll(inTile).toBe(accent);
   await dialog.getByRole('radio', { name: /^Calm:/ }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
-  await expect(dialog.getByRole('radio', { name: "The style's own accent" })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: "The look's own accent" })).toBeChecked();
   await expect(page.locator('.day-leaf')).toHaveCount(0);
   expect(await apiCall(page, server, 'GET', '/api/me')).toBe(200);
 });

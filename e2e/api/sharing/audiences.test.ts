@@ -197,7 +197,7 @@ describe('an audience ends by itself', () => {
     expect((await sharing.log('alice'))[0]).toEqual({
       at: expect.any(String),
       widget: 'todo',
-      change: 'Stopped sharing: the tile is no longer in the published board, or cannot be shown there',
+      change: 'Stopped sharing: the tile is no longer on the board, or cannot be shown there',
       changeSaid: { code: 'share.unpublished' },
     });
     expect(await linkWorks(link)).toBe(false);

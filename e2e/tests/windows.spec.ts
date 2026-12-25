@@ -21,7 +21,7 @@ test('a window opened from the settings takes their place; its arrow and Escape 
   const settings = await openSetting(page, 'Your AI');
   await expect(inSight(page)).toHaveCount(1);
   await settings.locator('[data-agent="codex"]').getByRole('button', { name: 'Connect' }).click();
-  const signIn = page.getByRole('dialog', { name: 'Sign in to Codex' });
+  const signIn = page.getByRole('dialog', { name: 'Connect ChatGPT' });
   await expect(signIn).toBeVisible();
   // One window in sight; the settings are behind it, not drawn and out of reach.
   await expect(inSight(page)).toHaveCount(1);
@@ -64,7 +64,7 @@ for (const [size, viewport] of [['a desk', { width: 1280, height: 720 }], ['a ph
     await page.goto('/');
     await openSetting(page, 'Routines');
     const settings = settingsWindow(page);
-    await settings.getByRole('button', { name: 'Add a routine' }).click();
+    await settings.getByRole('button', { name: 'New routine' }).click();
     // At the window's foot: in view without scrolling, whatever the form's length.
     const create = settings.getByRole('button', { name: 'Create routine' });
     await expect(create).toBeInViewport({ ratio: 1 });
@@ -98,7 +98,7 @@ for (const [size, viewport] of [['a desk', { width: 1280, height: 720 }], ['a ph
     if (viewport === PHONE) await expect(settings).toHaveAttribute('data-view', 'list');
     else await expect(settings).toHaveCount(0);
     await openSetting(page, 'Routines');
-    await expect(settings.getByRole('button', { name: 'Add a routine' })).toBeVisible();
+    await expect(settings.getByRole('button', { name: 'New routine' })).toBeVisible();
     await expect(settings.locator('.routine-row')).toHaveCount(0);
   });
 }
@@ -109,11 +109,11 @@ test('another entry of the settings asks before it takes the place of something 
   await page.goto('/');
   await openSetting(page, 'Routines');
   const settings = settingsWindow(page);
-  await settings.getByRole('button', { name: 'Add a routine' }).click();
+  await settings.getByRole('button', { name: 'New routine' }).click();
   await (await settingsEntry(page, 'Look')).click();
   await expect(page).toHaveURL(/\/settings\/look$/);
   await openSetting(page, 'Routines');
-  await settings.getByRole('button', { name: 'Add a routine' }).click();
+  await settings.getByRole('button', { name: 'New routine' }).click();
   await settings.getByLabel('What the assistant does').fill('Look at my calendar.');
   await (await settingsEntry(page, 'Look')).click();
   await expect(settings.getByTestId('settings-unsaved')).toBeVisible();

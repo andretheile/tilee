@@ -373,13 +373,13 @@ function ResetNotice({ settings, project, handle }: { settings: readonly Project
 function stateSentence(view: ProjectSettingsResponse): string | null {
   switch (view.state) {
     case 'not_read':
-      return t('The workspace reads this project’s settings after it is installed.');
+      return t('This project’s settings show once it is installed.');
     case 'none':
       return t('This project has no settings.');
     case 'repository':
       return t('Settings are read only for a project of packages, not for a repository.');
     case 'refused':
-      return view.problem ? t('The package declares its settings in a way the workspace does not take, so none of them count: {why}', { why: view.problem }) : t('The package declares its settings in a way the workspace does not take, so none of them count.');
+      return view.problem ? t('The package declares its settings in a way that is not accepted here, so none of them count: {why}', { why: view.problem }) : t('The package declares its settings in a way that is not accepted here, so none of them count.');
     case 'declared':
       return view.settings.length === 0 ? t('This project has no settings.') : null;
   }

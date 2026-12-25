@@ -24,12 +24,12 @@ function stateWord(playbook: PlaybookInfo): string {
 /** What is the case, in a sentence, and what follows from it. */
 function stateSentence(playbook: PlaybookInfo, reachable: boolean): string {
   if (playbook.state === 'on') {
-    return playbook.pending ? t('Your workspace is switching them on.') : t('Your assistant follows these instructions when it works with this tile.');
+    return playbook.pending ? t('They are being switched on.') : t('Your assistant follows these instructions when it works with this tile.');
   }
   if (playbook.pending) {
     return reachable
-      ? t('Off. Your workspace is putting them aside; your assistant waits for that before it starts.')
-      : t('Off. Your workspace puts them aside as soon as it is online; your assistant waits for that before it starts.');
+      ? t('Off. They are being put aside; your assistant waits for that before it starts.')
+      : t('Off. They are put aside as soon as your AI is back; your assistant waits for that before it starts.');
   }
   return t('Off since {time}. Your assistant does not read them; the text stays here, so you can switch them on again.', { time: playbook.offSince ? fullTime(playbook.offSince) : '' });
 }
@@ -50,7 +50,7 @@ function takenSentence(playbook: PlaybookInfo): string | null {
 function cannotSwitchOn(playbook: PlaybookInfo, reachable: boolean): string | null {
   if (playbook.taken?.hidden) return t('An administrator of this server hides the tile they came with, so they cannot be switched on.');
   if (playbook.text === null) return t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.');
-  if (!reachable) return t('Your workspace is offline. Start it to switch them on again.');
+  if (!reachable) return t('Your AI is offline. You can switch them on again once it is back.');
   return null;
 }
 

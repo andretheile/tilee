@@ -165,7 +165,7 @@ export function CopyPath({ name, title, client, state, tokens, proposals, place 
   const copyState: StageState = prepared ? 'done' : working ? 'waits' : 'open';
   const serverState: StageState = offered ? 'done' : prepared ? 'open' : 'later';
   const tileChangedAt = prepared ? prepared.tileChangedAt : copy.kind === 'none' ? copy.tileChangedAt : null;
-  const makingText = place === 'chat' ? t('The builder is making the copy.') : t('The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.');
+  const makingText = place === 'chat' ? t('The builder is making the copy.') : t('The builder is making the copy. You can close this: you get a notification when the copy is ready.');
   const outdated = copyOutdated(tileChangedAt, prepared?.preparedAt ?? null, live?.offeredAt ?? null);
 
   // The entry with its latest proposal and what a new one starts from, again with every `library` event.
@@ -252,13 +252,13 @@ export function CopyPath({ name, title, client, state, tokens, proposals, place 
                 </p>
               ) : (
                 <>
-                  <p>{t('The builder makes it from your tile, without your data, names or secrets. You look at it here before anyone else sees it.')}</p>
+                  <p>{t('The builder makes it from your tile, without your data, names or keys. You look at it here before anyone else sees it.')}</p>
                   {ask?.ended && <p className="share-hint">{t('The builder ended without a copy. Its answer is in the chat.')}</p>}
                   <button type="button" className="button button-primary" disabled={asking} onClick={() => void request(prepareRequest(name))}>
                     <WrenchIcon size={13} />
                     {t('Ask the builder to make it')}
                   </button>
-                  <p className="share-hint">{t('This sends the builder a message of yours, which runs on your agent as any message does. You can close this meanwhile.')}</p>
+                  <p className="share-hint">{t('This sends the builder a message of yours, which uses your AI as any message does. You can close this meanwhile.')}</p>
                 </>
               )
             ) : serverState === 'open' ? (
@@ -407,7 +407,7 @@ function CopyView({
       {offer.project && (
         <div className="offer-project" data-testid="offer-project">
           <p className="field-hint">
-            {t('It goes with your project {name}, as your workspace has it now: whoever takes the tile is shown this, and on their yes it is set up in their workspace.', { name: offer.project.name })}
+            {t('It goes with your project {name}, as you have it now: whoever takes the tile is shown this, and on their yes it is set up for them.', { name: offer.project.name })}
           </p>
           <MainPackage p={offer.project} />
           <p className="field-hint">{t('Packages from PyPI, each checked against its hash: {n} in all', { n: String(offer.project.packages.length) })}</p>
@@ -468,7 +468,7 @@ function changeLines(changes: CopyChanges): string[] {
   if (changes.hostsAdded.length > 0) lines.push(t('Its scripts newly contact {hosts}.', { hosts: joinAnd(changes.hostsAdded) }));
   if (changes.dataVersion) lines.push(t('It keeps its data in a newer form (version {version}, before {before}).', { version: changes.dataVersion.to, before: changes.dataVersion.from }));
   if (changes.scripts.length === 0 && changes.secretsAdded.length === 0 && changes.secretsRemoved.length === 0 && changes.hostsAdded.length === 0) {
-    lines.push(t('Its scripts, the secrets it asks for and the addresses it contacts stay as they are.'));
+    lines.push(t('Its scripts, the keys it asks for and the addresses it contacts stay as they are.'));
   }
   if (lines.length === 1 && !changes.page && !changes.card && !changes.example && !changes.dataVersion && !changes.playbook) lines.unshift(t('Only its settings change.'));
   return lines;
@@ -1187,7 +1187,7 @@ function EveryoneForm({
           <label className="field">
             <span className="field-label">{t('What the project {name} is for, in English', { name: entry.project.name })}</span>
             <textarea className="input" aria-label={t('What the project {name} is for, in English', { name: entry.project.name })} value={purposeEn} maxLength={GALLERY_PROJECT_PURPOSE_MAX} rows={2} aria-invalid={purposeEn.trim() === '' || purposeFault?.field === 'en'} onChange={(event) => setPurposeEn(event.target.value)} />
-            <small className="field-hint">{t('In English: everyone who takes this tile reads it before they say yes to the project. Your workspace’s sentence may be in another language.')}</small>
+            <small className="field-hint">{t('In English: everyone who takes this tile reads it before they say yes to the project. The project’s own sentence may be in another language.')}</small>
             {purposeFault?.field === 'en' && (
               <small className="form-error" role="alert">
                 {purposeFault.text}

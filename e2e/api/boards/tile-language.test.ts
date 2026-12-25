@@ -27,7 +27,7 @@ describe('en and de in widget.json', () => {
   };
 
   it('are read without a word: the title, description, connect title and steps in each language', async () => {
-    const en = { title: 'Shopping', description: 'What to buy.', connect: 'Connect the shop', steps: { shop: 'Sign in to the shop' } };
+    const en = { title: 'Shopping', description: 'What to buy.', connect: 'Connect the shop', steps: { shop: 'Connect the shop' } };
     const de = { title: 'Einkaufen', description: 'Was zu kaufen ist.' };
     const { manifest, messages } = await read({ en, de });
     expect(messages).toEqual([]);
@@ -39,7 +39,7 @@ describe('en and de in widget.json', () => {
   it("give the connect button's and the set-up steps' titles in each language, else the tile's own", async () => {
     const raw = {
       connect: { command: './connect.mjs', title: 'Connect the shop' },
-      setup: [{ id: 'shop', title: 'Sign in to the shop', does: 'connect' }, { id: 'list', title: 'Choose a list', does: 'connect' }],
+      setup: [{ id: 'shop', title: 'Connect the shop', does: 'connect' }, { id: 'list', title: 'Choose a list', does: 'connect' }],
       de: { connect: 'Laden verbinden', steps: { shop: 'Beim Laden anmelden' } },
     };
     const { manifest, messages } = await read(raw);
@@ -47,7 +47,7 @@ describe('en and de in widget.json', () => {
     expect(manifestConnect(manifest!, 'de')).toBe('Laden verbinden');
     expect(manifestConnect(manifest!, 'en')).toBe('Connect the shop');
     expect(manifest!.setup!.map((step) => manifestStep(manifest!, step, 'de'))).toEqual(['Beim Laden anmelden', 'Choose a list']);
-    expect(manifest!.setup!.map((step) => manifestStep(manifest!, step, 'en'))).toEqual(['Sign in to the shop', 'Choose a list']);
+    expect(manifest!.setup!.map((step) => manifestStep(manifest!, step, 'en'))).toEqual(['Connect the shop', 'Choose a list']);
     // Without a connect script there is no button, whatever `de` says.
     expect(manifestConnect((await read({ de: { connect: 'Verbinden' } })).manifest!, 'de')).toBeUndefined();
   });

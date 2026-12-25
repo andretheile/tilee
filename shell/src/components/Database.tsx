@@ -15,10 +15,10 @@ import { AssistantTables, KeptOriginals } from './TablesAndKept.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
 const REASONS: Record<NonNullable<DbResponse['reason']>, () => string> = {
-  no_workspace: () => t('No database yet: your board is kept on this server and has no workspace, which is where a database is made.'),
-  not_protected: () => t('Your workspace does not run with separate users yet, so it has no database for tiles. It needs an update first.'),
-  no_database: () => t('Your workspace has no database yet: its runner needs an update.'),
-  workspace_offline: () => t('Your workspace is offline. Start it to see what is in its database.'),
+  no_workspace: () => t('No database yet: it comes with your own AI.'),
+  not_protected: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
+  no_database: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
+  workspace_offline: () => t('Your AI is offline. You see what is in the database once it is back.'),
   unavailable: () => t('The database did not answer just now. Try again in a moment.'),
 };
 
@@ -54,8 +54,8 @@ function Allowance({ usage, noBuilder }: { usage: WorkspaceUsage; noBuilder: boo
           <WarningIcon size={13} />
           <span>
             {noBuilder
-              ? t('Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again.')
-              : t('Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again; ask the builder what can go.')}
+              ? t('Your space for files and the database is full. Scripts that write files and jobs wait until there is room again.')
+              : t('Your space for files and the database is full. Scripts that write files and jobs wait until there is room again; ask the builder what can go.')}
           </span>
         </p>
       )}
@@ -80,7 +80,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
     try {
       setInfo(await client.loadDatabase());
     } catch (failure) {
-      setError(failure instanceof HubError && failure.code === 'too_many_requests' ? t('Asked often just now. Try again in a minute.') : t("Can't reach the hub. Check your connection and try again."));
+      setError(failure instanceof HubError && failure.code === 'too_many_requests' ? t('Asked often just now. Try again in a minute.') : t("Can't reach the server. Check your connection."));
     } finally {
       setBusy(false);
     }
@@ -94,7 +94,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
   return (
     <div className="settings-body database-settings" data-testid="database">
       {usage && <Allowance usage={usage} noBuilder={state.noBuilder} />}
-      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : <p className="share-hint">{busy ? t('Asking the workspace…') : t('Loading…')}</p>)}
+      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : <p className="share-hint">{busy ? t('Looking at the database…') : t('Loading…')}</p>)}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -104,7 +104,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
         <div className="dialog-notice database-reason" role="status" data-reason={info.reason}>
           <span>
             {info.reason === 'workspace_offline' && noWorkspace
-              ? t("You don't have a workspace yet. The database is part of it.")
+              ? t("No database yet: it comes with your own AI.")
               : info.reason === 'workspace_offline' && failed
                 ? notWokenSentence()
                 : REASONS[info.reason]()}
@@ -188,7 +188,7 @@ function GivenFiles({ state, client }: { state: ClientState; client: BoardClient
     try {
       await client.deleteGivenFile(file.id);
     } catch {
-      setError(t("Can't reach the hub. Check your connection and try again."));
+      setError(t("Can't reach the server. Check your connection."));
     } finally {
       setDeleting(null);
     }

@@ -39,7 +39,7 @@ async fn a_board_is_what_its_files_say() {
 
     let never_sent = hub.boards.board("ben", View::Draft).await.unwrap();
     assert!(never_sent.tiles.is_empty());
-    assert_eq!(never_sent.problems[0].message, "nothing has been uploaded yet: the board appears once the workspace has started");
+    assert_eq!(never_sent.problems[0].message, "nothing has been uploaded yet: the board appears once your AI has started");
 }
 
 #[tokio::test]

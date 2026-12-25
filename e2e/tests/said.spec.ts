@@ -37,9 +37,9 @@ async function speak(page: Page, language: 'de' | 'en'): Promise<void> {
   await expect(page.locator('html')).toHaveAttribute('lang', language);
 }
 
-const exit3: Said = { code: 'run.cli_exit_output', values: { agent: 'Claude Code', code: '3', output: 'fatal: no network' } };
-const reduced: Said = { code: 'internet.reduced.search.off', values: { agent: 'Claude Code' } };
-const REDUCED = 'Claude Code cannot search without also opening pages; this run has no web access.';
+const exit3: Said = { code: 'run.cli_exit_output', values: { agent: 'Claude', code: '3', output: 'fatal: no network' } };
+const reduced: Said = { code: 'internet.reduced.search.off', values: { agent: 'Claude' } };
+const REDUCED = 'Claude cannot search without also opening pages; this run has no web access.';
 
 test('the chat in German: notices of the hub and the runner, what a run is doing, a run that fails; the switch changes them at once', async ({ world }) => {
   const hold: { go?: () => void } = {};
@@ -50,7 +50,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
       if (run.prompt?.includes('Fail')) {
         await r.runEvents(run.run, [{ type: 'activity', label: 'Reading widgets/todo/widget.json', labelSaid: { code: 'activity.reading', values: { what: 'widgets/todo/widget.json' } } }]);
         await new Promise<void>((resolve) => (hold.go = resolve));
-        await r.runEvents(run.run, [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'Claude Code exited with code 3: fatal: no network', messageSaid: exit3 }, commit: null }]);
+        await r.runEvents(run.run, [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'Claude exited with code 3: fatal: no network', messageSaid: exit3 }, commit: null }]);
       } else if (run.prompt?.includes('Expire')) {
         await r.runEvents(run.run, [{ type: 'end', ok: false, text: '', error: { kind: 'auth', message: 'Not logged in' }, commit: null }]);
       } else {
@@ -72,11 +72,11 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await expect(chat.locator('.chat-activity')).toContainText(G('Reading {what}', { what: 'widgets/todo/widget.json' }));
   hold.go?.();
   const failed = chat.locator('[data-notice="failed"]');
-  await expect(failed.locator('.chat-notice-text')).toHaveText(G('{agent} exited with code {code}: {output}', { agent: 'Claude Code', code: '3', output: 'fatal: no network' }));
+  await expect(failed.locator('.chat-notice-text')).toHaveText(G('{agent} exited with code {code}: {output}', { agent: 'Claude', code: '3', output: 'fatal: no network' }));
   // Less internet than asked: the runner's reason in German, inside the hub's sentence.
   const lead = (text: string) => text.replace(/[.;\s]+$/, '').replace(/^./, (c) => c.toUpperCase());
   const internet = chat.locator('[data-notice="internet"]');
-  await expect(internet).toHaveText(G('{reason}; this run had no internet.', { reason: lead(G('{agent} cannot search without also opening pages; this run has no web access.', { agent: 'Claude Code' })) }));
+  await expect(internet).toHaveText(G('{reason}; this run had no internet.', { reason: lead(G('{agent} cannot search without also opening pages; this run has no web access.', { agent: 'Claude' })) }));
   await expect(internet).toHaveAttribute('data-tone', 'muted');
 
   // The hub's answers to its own commands.
@@ -97,7 +97,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await builderInput.fill('Expire');
   await builderInput.press('Enter');
   const auth = chat.locator('[data-notice="auth"]');
-  await expect(auth).toContainText(G('Your sign-in to {agent} has ended. Sign in again, then send your message again.', { agent: 'Claude Code' }));
+  await expect(auth).toContainText(G('Your sign-in to {agent} has ended. Sign in again, then send your message again.', { agent: 'Claude' }));
 
   // The switch in the settings: everything on the screen in English at once, the stored notices too.
   await markPage(page);
@@ -106,9 +106,9 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await settings.getByRole('radiogroup', { name: G('Language') }).getByText('English').click();
   await expect(page.getByRole('dialog', { name: 'Language' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(auth).toContainText('Your sign-in to Claude Code has ended. Sign in again, then send your message again.');
+  await expect(auth).toContainText('Your sign-in to Claude has ended. Sign in again, then send your message again.');
   await chat.getByRole('tab', { name: 'Assistant' }).click();
-  await expect(failed.locator('.chat-notice-text')).toHaveText('Claude Code exited with code 3: fatal: no network');
+  await expect(failed.locator('.chat-notice-text')).toHaveText('Claude exited with code 3: fatal: no network');
   await expect(internet).toHaveText(`${lead(REDUCED)}; this run had no internet.`);
   expect(await isSamePage(page), 'the page was not loaded again').toBe(true);
 });
@@ -129,21 +129,21 @@ test('the first visit in German: the greeting and its three suggestions, which g
     const runner = world.runner(handle, {
       async onLogin(login, r) {
         await r.loginStep(login.id, { step: 'link', url: 'https://auth.openai.com/codex/device', userCode: 'WXYZ-1234' });
-        await r.loginStep(login.id, { step: 'done', ok: true, message: 'Signed in to Codex.', messageSaid: { code: 'login.signed_in', values: { agent: 'Codex' } } });
+        await r.loginStep(login.id, { step: 'done', ok: true, message: 'Signed in to ChatGPT.', messageSaid: { code: 'login.signed_in', values: { agent: 'ChatGPT' } } });
       },
     });
     await runner.connect();
-    await page.getByText('Codex').first().click();
+    await page.getByText('ChatGPT').first().click();
     await page.getByRole('button', { name: G('Continue with {agent}', { agent: 'ChatGPT' }) }).click();
     await page.getByRole('button', { name: G('Start sign-in') }).click();
-    await expect(page.getByRole('heading', { name: G('{agent} is connected', { agent: 'Codex' }) })).toBeVisible();
+    await expect(page.getByRole('heading', { name: G('{agent} is connected', { agent: 'ChatGPT' }) })).toBeVisible();
     await page.getByRole('button', { name: G('Go to my board') }).click();
 
     // The First steps come first; the chat, opened, has the greeting.
     await expect(page.getByRole('region', { name: G('First steps') })).toBeVisible();
     await page.getByRole('button', { name: G('Chat'), exact: true }).click();
     const chat = page.getByRole('complementary', { name: G('Chat') });
-    await expect(chat.locator('[data-notice="welcome"]')).toContainText(G("{agent} is connected and builds your board here. Tell it what you'd like to see, in your own words.", { agent: 'Codex' }));
+    await expect(chat.locator('[data-notice="welcome"]')).toContainText(G("{agent} is connected and builds your board here. Tell it what you'd like to see, in your own words.", { agent: 'ChatGPT' }));
     const suggestions = chat.getByRole('group', { name: G('Suggestions: put one into your message') }).getByRole('button');
     await expect(suggestions).toHaveText([G('Show the weather where I live'), G('A list of things to do this week'), G('Make the colours warmer')]);
     await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
@@ -159,18 +159,18 @@ test('the first visit in German: the greeting and its three suggestions, which g
 test('the agents panel in German: an agent’s state, a sign-in that fails, a check that did not start', async ({ world }) => {
   const { runner, page } = await world.user('agenten', {
     name: 'Ada Beispiel',
-    refuseCheck: 'Claude Code is paused until you resume it, so the run was not started.',
-    refuseCheckSaid: { code: 'access.paused_resume', values: { agent: 'Claude Code' } },
+    refuseCheck: 'Claude is paused until you resume it, so the run was not started.',
+    refuseCheckSaid: { code: 'access.paused_resume', values: { agent: 'Claude' } },
     async onLogin(login, r) {
       await r.loginStep(login.id, { step: 'link', url: 'https://auth.openai.com/codex/device', userCode: 'ABCD-1234' });
       const said: Said = {
         code: 'sentences',
-        values: { a: { code: 'login.cli_exit', values: { agent: 'Codex', code: '1' } }, b: { code: 'login.hint.codex' } },
+        values: { a: { code: 'login.cli_exit', values: { agent: 'ChatGPT', code: '1' } }, b: { code: 'login.hint.codex' } },
       };
       await r.loginStep(login.id, {
         step: 'done',
         ok: false,
-        message: 'The sign-in did not finish: Codex exited with code 1. Device code sign-in has to be turned on in your ChatGPT security settings first.',
+        message: 'The sign-in did not finish: ChatGPT exited with code 1. Device code sign-in has to be turned on in your ChatGPT security settings first.',
         messageSaid: said,
       });
     },
@@ -178,7 +178,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await runner.connect();
   await runner.reportSecrets(true);
   await runner.reportAgents({
-    claude: agent({ detail: 'The login may have ended; sign in again.', detailSaid: { code: 'agent.login_may_have_ended' } }),
+    claude: agent({ detail: 'The sign-in may have ended; sign in again.', detailSaid: { code: 'agent.login_may_have_ended' } }),
     codex: agent({ version: '0.172.0', signedIn: false, method: null, detail: 'Not signed in.', detailSaid: { code: 'agent.not_signed_in' } }),
   });
   await speak(page, 'de');
@@ -188,24 +188,24 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await openSetting(page, G('Your AI'));
   const agents = page.getByRole('dialog', { name: G('Your AI') });
   const claude = agents.locator('[data-agent="claude"]');
-  await expect(claude.getByTestId('agent-detail')).toHaveText(G('The login may have ended; sign in again.'));
+  await expect(claude.getByTestId('agent-detail')).toHaveText(G('The sign-in may have ended; sign in again.'));
 
   // "Check", refused by the workspace with its reason: the hub's sentence around the runner's, in German.
   const section = await agentChecks(agents, 'claude');
   await section.getByRole('button', { name: G('Check') }).click();
   await section.getByRole('button', { name: G('Start the check') }).click();
   await expect(section.getByTestId('separation-problem')).toHaveText(
-    G('The check did not start: {reason}', { reason: G('{agent} is paused until you resume it, so the run was not started.', { agent: 'Claude Code' }) }),
+    G('The check did not start: {reason}', { reason: G('{agent} is paused until you resume it, so the run was not started.', { agent: 'Claude' }) }),
   );
 
   // A sign-in of Codex that does not finish: the runner's sentence and its hint, in German.
   const codex = agents.locator('[data-agent="codex"]');
   await codex.getByRole('button', { name: G('Connect') }).click();
-  const dialog = page.getByRole('dialog', { name: G('Sign in to {agent}', { agent: 'Codex' }) });
+  const dialog = page.getByRole('dialog', { name: G('Connect {agent}', { agent: 'ChatGPT' }) });
   await dialog.getByRole('button', { name: G('Start sign-in') }).click();
   await expect(dialog.getByText(G('The sign-in did not finish'))).toBeVisible();
   await expect(dialog.locator('.signin-outcome-text').first()).toHaveText(
-    `${G('The sign-in did not finish: {agent} exited with code {code}.', { agent: 'Codex', code: '1' })} ${G('Device code sign-in has to be turned on in your ChatGPT security settings first.')}`,
+    `${G('The sign-in did not finish: {agent} exited with code {code}.', { agent: 'ChatGPT', code: '1' })} ${G('Device code sign-in has to be turned on in your ChatGPT security settings first.')}`,
   );
 });
 
@@ -218,10 +218,10 @@ test('the board in German: a refresh that did not run, the problems in the notic
     name: 'Bert Beispiel',
     files: () => ({ ...files, 'board.json': JSON.stringify(board), 'widgets/broken/widget.json': JSON.stringify({ version: 1, title: 'Broken', size: { w: 2, h: 2 } }) }),
     async onRefresh() {
-      return { ok: false, message: 'Not started: The workspace is restarting; the run did not start.', messageSaid: { code: 'refresh.not_started', values: { reason: { code: 'run.restarting' } } } };
+      return { ok: false, message: 'Not started: Your AI is restarting; the run did not start.', messageSaid: { code: 'refresh.not_started', values: { reason: { code: 'run.restarting' } } } };
     },
     async onRestore(sha) {
-      return { ok: false, message: `commit ${sha} does not exist in the workspace repository`, messageSaid: { code: 'restore.no_commit', values: { sha } } };
+      return { ok: false, message: `This earlier version (${sha}) does not exist`, messageSaid: { code: 'restore.no_commit', values: { sha } } };
     },
   });
   await runner.connect();
@@ -234,15 +234,15 @@ test('the board in German: a refresh that did not run, the problems in the notic
   await expect(tile.locator('.tile-refresh-error')).toHaveText(`${G('The refresh did not run.')}${G('Details')}`);
   await tile.getByRole('button', { name: G('Details') }).click();
   const why = noticeOf(page.getByTestId('notices-panel'), 'refresh');
-  await expect(why.locator('.notice-sentence')).toHaveText(G('Not started: {reason}', { reason: G('The workspace is restarting; the run did not start.') }));
+  await expect(why.locator('.notice-sentence')).toHaveText(G('Not started: {reason}', { reason: G('Your AI is restarting; the run did not start.') }));
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('notices-panel')).toBeHidden();
 
   // The tile of a widget without its document, and the problems in the notices.
   await expect(page.locator(pinned('broken'))).toContainText(G('file not found'));
   const problems = await openNotices(page);
-  await expect(problems.getByRole('heading', { name: G('Notices') })).toBeVisible();
-  await expect(noticeOf(problems, 'problem').locator('.notice-sentence')).toContainText([G('{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)', { where: 'pinned[4]', name: 'ghost' })]);
+  await expect(problems.getByRole('heading', { name: G('Notifications') })).toBeVisible();
+  await expect(noticeOf(problems, 'problem').locator('.notice-sentence')).toContainText([G('{where}.widget: unknown tile "{name}" (no folder widgets/{name}/)', { where: 'pinned[4]', name: 'ghost' })]);
   await page.keyboard.press('Escape');
 
   // A routine whose last run was skipped: the hub's reason, kept with its code. Every field the hub
@@ -260,7 +260,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
         enabled: true,
         quiet: false,
         nextRun: new Date(Date.now() + 3_600_000).toISOString(),
-        lastRun: { at, ok: false, run: null, skipped: 'offline', message: 'Skipped: the workspace was offline.', messageSaid: { code: 'routine.skipped.offline' } },
+        lastRun: { at, ok: false, run: null, skipped: 'offline', message: 'Skipped: your AI was offline.', messageSaid: { code: 'routine.skipped.offline' } },
         widget: null,
         writes: [],
         wantsWrites: [],
@@ -284,7 +284,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
   });
   await openSetting(page, G('Routines'));
   const routines = page.getByRole('dialog', { name: G('Routines') });
-  await expect(routines).toContainText(G('Skipped: the workspace was offline.'));
+  await expect(routines).toContainText(G('Skipped: your AI was offline.'));
   await page.keyboard.press('Escape');
   await page.unroute('**/api/routines');
 
@@ -296,7 +296,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
   await row.hover();
   await row.getByRole('button', { name: G('Restore') }).click();
   await row.getByRole('button', { name: G('Restore this version') }).click();
-  await expect(history).toContainText(G('commit {sha} does not exist in the workspace repository', { sha: first.sha }));
+  await expect(history).toContainText(G('This earlier version ({sha}) does not exist', { sha: first.sha }));
 });
 
 test('a widget’s restore in German: why it was refused, and a widget brought back without its tile', async ({ world }) => {
@@ -307,7 +307,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
     async onWidgetRestore(trigger, r) {
       const short = trigger.sha!.slice(0, 7);
       if (trigger.widget === 'version') {
-        return { ok: false, message: `commit ${short} did not change widgets/version/`, messageSaid: { code: 'restore.widget.not_changed', values: { sha: short, name: 'version' } } };
+        return { ok: false, message: `Version ${short} did not change the tile version`, messageSaid: { code: 'restore.widget.not_changed', values: { sha: short, name: 'version' } } };
       }
       const result = await r.restoreWidget(trigger.widget!, trigger.sha!);
       const [, title = '', when = '', sha = ''] = /^Restore (.+) from (.+) \(([0-9a-f]{7})\)$/.exec(result.message ?? '') ?? [];
@@ -335,7 +335,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await oldest.getByRole('button', { name: /^Die Version vom .+ wiederherstellen$/ }).click();
   await oldest.getByRole('button', { name: G('Restore this version') }).click();
   const refused = dialog.getByRole('alert');
-  const reason = G('commit {sha} did not change widgets/{name}/', { sha: first.sha.slice(0, 7), name: 'version' });
+  const reason = G('Version {sha} did not change the tile {name}', { sha: first.sha.slice(0, 7), name: 'version' });
   await expect(refused).toContainText(reason);
   const [prefix] = catalog['Could not restore the version from {time}: {reason}']!.split('{time}');
   await expect(refused).toHaveText(new RegExp(`^${prefix!.replace(/[.*+?^$()[\]\\|]/g, '\\$&')}`));

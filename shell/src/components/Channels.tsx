@@ -214,7 +214,7 @@ function DevicePart({ device, perDay, account, client }: { device: NonNullable<C
       <WayHead
         id={id}
         name={t('Notifications on this device')}
-        hint={t('A notification shows the tile’s name and the first line of what is told, and passes the push service of your phone’s or browser’s maker in encrypted form. The board sends there only the results of routines you choose, the lines of tiles you send to your phone, what waits for you and questions from people you share tiles with, unless you switch that off, and what the assistant tells you if you allow it; at most {max} a day. Remove a device here to switch it off.', { max: perDay })}
+        hint={t('A notification shows the tile’s name and the first line of what is told, and passes the push service of your phone’s or browser’s maker in encrypted form. The server sends there only the results of routines you choose, the lines of tiles you send to your phone, what waits for you and questions from people you share tiles with, unless you switch that off, and what the assistant tells you if you allow it; at most {max} a day. Remove a device here to switch it off.', { max: perDay })}
         sent={device.devices.length > 0 ? device.sentToday : null}
         perDay={perDay}
       />
@@ -238,16 +238,16 @@ function DevicePart({ device, perDay, account, client }: { device: NonNullable<C
           pushBlocked() ? (
             <p className="secret-meta">{t('Notifications are blocked for this page in the browser’s settings. Allow them there, then try again.')}</p>
           ) : device.devices.length >= device.max ? (
-            <p className="secret-meta">{t('{max} devices have notifications already, the most. Remove one to allow this one.', { max: device.max })}</p>
+            <p className="secret-meta">{t('{max} devices have notifications already, the most. Remove one to add this one.', { max: device.max })}</p>
           ) : (
             <button type="button" className="button" disabled={busy !== null} onClick={() => void allow()}>
-              {busy ? <SpinnerIcon size={14} /> : null} {t('Allow on this device')}
+              {busy ? <SpinnerIcon size={14} /> : null} {t('Turn on')}
             </button>
           )
         ) : support === 'home-screen' ? (
-          <p className="secret-meta">{t('On an iPhone or iPad, add this page to your home screen first (Share, Add to Home Screen) and open it from there; then notifications can be allowed.')}</p>
+          <p className="secret-meta">{t('On an iPhone or iPad, add this page to your home screen first (Share, Add to Home Screen) and open it from there; then you can turn notifications on.')}</p>
         ) : (
-          <p className="secret-meta">{t('This browser cannot show notifications from the board.')}</p>
+          <p className="secret-meta">{t('This browser cannot show notifications.')}</p>
         ))}
       {device.devices.length > 0 && (
         <SwitchRow

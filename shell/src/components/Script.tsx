@@ -113,7 +113,7 @@ export function ScriptDialog({ client, widget, title, onClose, onAdded }: { clie
         <Head
           id={titleId}
           title={widget === undefined ? t('A script of your own') : t('Script of “{title}”', { title: title ?? widget })}
-          lead={t('It runs in your workspace, and its tile shows what it prints.')}
+          lead={t('Its tile shows what it prints.')}
           onClose={leave}
         />
         {leaving && (
@@ -216,11 +216,11 @@ function ScriptForm({ client, script, adds, onWritten, onSave }: { client: Board
         <input type="checkbox" name="whileAsleep" checked={draft.whileAsleep} onChange={(event) => set({ whileAsleep: event.target.checked })} />
         <span className="share-option-text">
           <span className="share-option-name">{t('Also while nobody looks at the board')}</span>
-          <span className="share-option-meta">{t('Otherwise it rests while your workspace sleeps, and runs when you open the board. A sleeping workspace wakes for it only as often as this server allows.')}</span>
+          <span className="share-option-meta">{t('Otherwise it rests while your AI sleeps, and runs when you open the board. A sleeping AI wakes for it only as often as this server allows.')}</span>
         </span>
       </label>
       <label className="field">
-        <span className="field-label">{t('Secrets it gets')}</span>
+        <span className="field-label">{t('Keys it gets')}</span>
         <input
           className="input script-secrets"
           name="secrets"
@@ -287,7 +287,7 @@ export function ScriptCard({ board, client }: { board: BoardResponse; client: Bo
         </div>
       </div>
       <div className="gallery-actions">
-        <button type="button" className="button button-primary" aria-describedby={titleId} disabled={!reachable} title={reachable ? undefined : t('Your workspace is offline')} onClick={() => setOpen(true)}>
+        <button type="button" className="button button-primary" aria-describedby={titleId} disabled={!reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => setOpen(true)}>
           {t('Write a script')}
         </button>
         {added !== null && (

@@ -128,12 +128,12 @@ describe('the greeting', () => {
         conversation: 'builder',
         role: 'notice',
         notice: 'welcome',
-        text: "Claude Code is connected and builds your board here. Tell it what you'd like to see, in your own words.",
+        text: "Claude is connected and builds your board here. Tell it what you'd like to see, in your own words.",
         at: expect.any(String),
         run: null,
         suggestions: ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'],
         // By these the page says it in its own language.
-        textSaid: { code: 'welcome.greeting', values: { agent: 'Claude Code' } },
+        textSaid: { code: 'welcome.greeting', values: { agent: 'Claude' } },
         suggestionsSaid: [{ code: 'welcome.weather' }, { code: 'welcome.todo' }, { code: 'welcome.colours' }],
       },
     ]);

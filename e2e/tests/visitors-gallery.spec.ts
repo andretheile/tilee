@@ -203,7 +203,7 @@ test('the sign-in page of an open hub has three starters to try under its form, 
     const part = page.getByRole('region', { name: 'Try a few tiles' });
     await expect(part.locator('.gallery-card-title')).toHaveText(['Shopping list', 'Shared costs', 'Chores']);
     await expect(part.getByText('This is only for trying out: the data is made up, and nothing is saved.')).toBeVisible();
-    await expect(part.getByText('Using tiles needs no AI. To build your own, you need your own AI and a workspace for it to work in; a new board here starts without one.')).toBeVisible();
+    await expect(part.getByText('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')).toBeVisible();
     await expect(part.getByRole('link', { name: 'See the whole gallery' })).toHaveAttribute('href', '/gallery');
     expect(asked.filter((path) => path === '/api/visitors/gallery')).toHaveLength(1);
     expect(asked.some((path) => path.startsWith('/gallery/s/chores/'))).toBe(false);

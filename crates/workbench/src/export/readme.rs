@@ -65,10 +65,10 @@ impl From<Clash> for Why {
 impl Why {
     fn in_english(self) -> &'static str {
         match self {
-            Self::Secret => "it holds the value of a secret",
+            Self::Secret => "it holds the value of a key",
             Self::TooLarge => "it is larger than 5 MB",
-            Self::TooMany => "the archive takes at most 2,000 files of a workspace",
-            Self::Total => "the archive takes at most 32 MB of a workspace’s files",
+            Self::TooMany => "the archive takes at most 2,000 files",
+            Self::Total => "the archive takes at most 32 MB of files",
             Self::Name => "its name is not one the archive takes",
             Self::Link => "it is a link or another repository, not a file",
             Self::SameName => "another file or folder has the same name in another case or form",
@@ -79,10 +79,10 @@ impl Why {
 
     fn in_german(self) -> &'static str {
         match self {
-            Self::Secret => "sie enthält den Wert eines Secrets",
+            Self::Secret => "sie enthält den Wert eines Schlüssels",
             Self::TooLarge => "sie ist größer als 5 MB",
-            Self::TooMany => "das Archiv nimmt höchstens 2.000 Dateien eines Arbeitsbereichs auf",
-            Self::Total => "das Archiv nimmt höchstens 32 MB an Dateien eines Arbeitsbereichs auf",
+            Self::TooMany => "das Archiv nimmt höchstens 2.000 Dateien auf",
+            Self::Total => "das Archiv nimmt höchstens 32 MB an Dateien auf",
             Self::Name => "ihr Name ist keiner, den das Archiv aufnimmt",
             Self::Link => "sie ist ein Link oder ein anderes Repository, keine Datei",
             Self::SameName => "eine andere Datei oder ein anderer Ordner hat denselben Namen in anderer Schreibung",
@@ -143,7 +143,7 @@ impl Readme<'_> {
     fn in_english(&self) -> String {
         let Self { server, host, handle, day, .. } = self;
         let instead = self.told_of_source(
-            "Made from what the server holds, because your workspace could not be reached: each tile’s page (index.html) and its widget.json are in it. Missing are the other files of the tiles’ folders, such as scripts.",
+            "Made from what the server holds, because your AI was offline: each tile’s page (index.html) and its widget.json are in it. Missing are the other files of the tiles’ folders, such as scripts.",
             "Tiles whose widget.json names a script",
         );
         let left = self.left.told("Left out:", Why::in_english, &format!("and {} more", self.left.more));
@@ -152,7 +152,7 @@ impl Readme<'_> {
 The tiles of @{handle} on {server} ({host}), {day}
 (Deutsch weiter unten.)
 
-This folder holds the code of your tiles as your board was on {day}. It is laid out as a workspace’s board is:
+This folder holds the code of your tiles as your board was on {day}. It is laid out like this:
 
   board.json         where the tiles are on the board
   theme.json         the board’s look
@@ -161,11 +161,11 @@ This folder holds the code of your tiles as your board was on {day}. It is laid 
 
 The data of a tile you share with others holds what they wrote into it too.
 
-To put a tile into another board, here or on another server, copy its folder into that board’s widgets/ folder and add the tile to its board.json, or ask the builder there to place it. To bring its data along, run this in that workspace:
+To put a tile into another board, here or on another server, copy its folder into that board’s widgets/ folder and add the tile to its board.json, or ask the builder there to place it. To bring its data along, ask the builder there to run this:
 
   bin/board data set <name> data/<name>.json
 
-Not in it: keys and other secrets, the sign-ins of agents, tokens, the board’s history, the workspace’s database and file space, and tiles other people share with you.
+Not in it: your keys and passwords, the sign-ins of your AI, the board’s history, your database and your files, and tiles other people share with you.
 {instead}{left}"
         )
     }
@@ -173,7 +173,7 @@ Not in it: keys and other secrets, the sign-ins of agents, tokens, the board’s
     fn in_german(&self) -> String {
         let Self { server, host, handle, day, .. } = self;
         let instead = self.told_of_source(
-            "Aus dem gemacht, was der Server hat, weil dein Arbeitsbereich nicht erreichbar war: Die Seite jeder Kachel (index.html) und ihre widget.json sind darin. Es fehlen die anderen Dateien der Kachel-Ordner, etwa Skripte.",
+            "Aus dem gemacht, was der Server hat, weil deine KI offline war: Die Seite jeder Kachel (index.html) und ihre widget.json sind darin. Es fehlen die anderen Dateien der Kachel-Ordner, etwa Skripte.",
             "Kacheln, deren widget.json ein Skript nennt",
         );
         let left = self.left.told("Weggelassen:", Why::in_german, &format!("und {} weitere", self.left.more));
@@ -181,7 +181,7 @@ Not in it: keys and other secrets, the sign-ins of agents, tokens, the board’s
             "\
 Die Kacheln von @{handle} auf {server} ({host}), {day}
 
-Dieser Ordner enthält den Code deiner Kacheln, so wie dein Board am {day} war. Er ist aufgebaut wie das Board eines Arbeitsbereichs:
+Dieser Ordner enthält den Code deiner Kacheln, so wie dein Board am {day} war. Er ist so aufgebaut:
 
   board.json         wo die Kacheln auf dem Board liegen
   theme.json         das Aussehen des Boards
@@ -190,11 +190,11 @@ Dieser Ordner enthält den Code deiner Kacheln, so wie dein Board am {day} war. 
 
 Die Daten einer Kachel, die du mit anderen teilst, enthalten auch, was diese hineingeschrieben haben.
 
-Um eine Kachel in ein anderes Board zu bringen, hier oder auf einem anderen Server, kopiere ihren Ordner in den Ordner widgets/ jenes Boards und trage die Kachel in dessen board.json ein, oder bitte den Builder dort, sie zu platzieren. Ihre Daten bringst du mit, wenn du in jenem Arbeitsbereich dies ausführst:
+Um eine Kachel in ein anderes Board zu bringen, hier oder auf einem anderen Server, kopiere ihren Ordner in den Ordner widgets/ jenes Boards und trage die Kachel in dessen board.json ein, oder bitte den Builder dort, sie zu platzieren. Um ihre Daten mitzubringen, bitte den Builder dort, dies auszuführen:
 
   bin/board data set <name> data/<name>.json
 
-Nicht darin: Schlüssel und andere Secrets, die Anmeldungen der Agenten, Tokens, der Verlauf des Boards, die Datenbank und der Dateispeicher des Arbeitsbereichs, und Kacheln, die andere mit dir teilen.
+Nicht darin: deine Schlüssel und Passwörter, die Anmeldungen deiner KI, der Verlauf des Boards, deine Datenbank und deine Dateien und Kacheln, die andere mit dir teilen.
 {instead}{left}"
         )
     }

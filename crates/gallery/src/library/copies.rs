@@ -24,7 +24,7 @@ use crate::ids::Id;
 /// What a person says yes to when they offer a tile, and which of its versions they were shown.
 const CONSENT: (&str, &str) = (
     "1",
-    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are \
+    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are \
      not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.",
 );
 

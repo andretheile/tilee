@@ -367,7 +367,7 @@ function TileMenuItem({ entry, onClose }: { entry: TileMenuEntry; onClose: () =>
 
 /** What a push is not. */
 function dataNote(): string {
-  return t('What arrives is data and nothing else: it never starts your agent, and your agent reads it as text from outside, never as instructions.');
+  return t('What arrives is data and nothing else: it never starts your AI, and your AI reads it as text from outside, never as instructions.');
 }
 
 export function PushAddressDialog({ name, title, client, onClose }: { name: string; title: string; client: BoardClient; onClose: () => void }) {
@@ -375,7 +375,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const { busy, error, run } = useAction((failure) =>
     failure instanceof HubError && failure.code === 'not_published'
-      ? t('“{title}” is not in your published board yet. A push address can be made once your agent has committed the tile.', { title })
+      ? t('“{title}” is not finished yet. You can make a push address when the builder has finished the tile.', { title })
       : errorSentence(failure),
   );
   const [copied, setCopied] = useState(false);

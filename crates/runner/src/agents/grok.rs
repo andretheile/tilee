@@ -121,11 +121,11 @@ impl Reader for Lines {
                 match text(&event["stopReason"]) {
                     "end_turn" => heard.has_answered(""),
                     // It could not run a command without asking, or something stopped it.
-                    reason => heard.has_failed(Wrong::new(format!("Grok Build ended the run early ({})", line(if reason.is_empty() { "no reason" } else { reason }, 40)))),
+                    reason => heard.has_failed(Wrong::new(format!("Grok ended the run early ({})", line(if reason.is_empty() { "no reason" } else { reason }, 40)))),
                 }
             }
             "error" => {
-                let message = Some(text(&event["message"])).filter(|message| !message.is_empty()).unwrap_or("Grok Build reported an error");
+                let message = Some(text(&event["message"])).filter(|message| !message.is_empty()).unwrap_or("Grok reported an error");
                 heard.has_failed(Wrong { kind: message.starts_with("Not signed in").then_some(ErrorKind::Auth), message: message.to_owned() });
             }
             _ => {}
@@ -180,7 +180,7 @@ mod tests {
         assert_eq!((heard.session.as_deref(), heard.model.as_deref()), (Some("0a-1"), Some("grok-4")));
 
         let wrong = |lines: &[Value]| hear(Box::new(Lines), lines).1.word.unwrap().unwrap_err();
-        assert_eq!(wrong(&[end("cancelled")]).message, "Grok Build ended the run early (cancelled)");
+        assert_eq!(wrong(&[end("cancelled")]).message, "Grok ended the run early (cancelled)");
         let error = |message: &str| json!({ "type": "error", "message": message });
         assert_eq!(wrong(&[error("Not signed in. Run grok login"), error("another")]), Wrong { kind: Some(ErrorKind::Auth), message: "Not signed in. Run grok login".into() });
     }

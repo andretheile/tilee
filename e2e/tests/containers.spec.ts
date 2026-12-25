@@ -238,9 +238,9 @@ async function openAgents(page: Page) {
 }
 
 async function openSecrets(page: Page) {
-  await openMenu(page, 'Secrets');
+  await openMenu(page, 'Keys and passwords');
   const dialog = page.locator('dialog.settings-dialog');
-  await expect(dialog.getByRole('heading', { name: 'Secrets' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Keys and passwords' })).toBeVisible();
   return dialog;
 }
 
@@ -280,7 +280,7 @@ async function lastRun(page: Page, conversation: 'assistant' | 'builder'): Promi
 /** Claude Code's guided sign-in through the dialog, with the stand-in taking the made-up code. */
 async function signInClaude(page: Page, agents: Locator, c: string, hours: string | null) {
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
   if (hours) await dialog.getByRole('radio', { name: hours, exact: true }).check();
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 60_000 });
@@ -292,7 +292,7 @@ async function signInClaude(page: Page, agents: Locator, c: string, hours: strin
   for (const p of login) expect(p.user).toBe('claude');
   await field.fill(FAKE_CODE);
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible({ timeout: 60_000 });
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-signed-in', 'true', { timeout: 60_000 });
 }
@@ -519,11 +519,11 @@ test('the real hub and a real workspace container, started as on the server, dri
       await wanted.getByRole('button', { name: 'Set' }).click();
       await expect(secrets.locator('[data-state="set"][data-name="VAULT_KEY"]')).toContainText('used by Vault', { timeout: 30_000 });
       // A secret no widget declares.
-      await secrets.getByRole('button', { name: 'Add a secret' }).click();
+      await secrets.getByRole('button', { name: 'Add key' }).click();
       await secrets.getByLabel('Name').fill('STRAY_KEY');
       await secrets.getByLabel('Value', { exact: true }).fill(values.stray);
       await secrets.getByRole('button', { name: 'Add', exact: true }).click();
-      await expect(secrets.locator('[data-state="set"][data-name="STRAY_KEY"]')).toContainText('used by no tile', { timeout: 30_000 });
+      await expect(secrets.locator('[data-state="set"][data-name="STRAY_KEY"]')).toContainText('Used by no tile', { timeout: 30_000 });
       await secrets.getByRole('button', { name: 'Close', exact: true }).click();
       // The store is the runner's alone.
       expect(must(['exec', '--user', 'runner', W.container, 'stat', '-c', '%U %a', '/home/runner/.board/secrets.json']).trim()).toBe('runner 600');
@@ -686,15 +686,15 @@ test('the real hub and a real workspace container, started as on the server, dri
         let agents = await openAgents(page);
         let section = await agentChecks(agents, 'claude');
         await section.getByRole('button', { name: 'Check', exact: true }).click();
-        await expect(section.getByRole('group', { name: 'Check Claude Code' })).toContainText('They use a little of your own model allowance.');
+        await expect(section.getByRole('group', { name: 'Check Claude' })).toContainText('They use a little of your own model allowance.');
         await section.getByRole('button', { name: 'Start the check' }).click();
-        await expect(section.getByTestId('separation-checking')).toContainText('Checking Claude Code', { timeout: 30_000 });
+        await expect(section.getByTestId('separation-checking')).toContainText('Checking Claude', { timeout: 30_000 });
         await agents.getByRole('button', { name: 'Close', exact: true }).click();
         // A check run of the builder's kind is going, as claude.
         await until('the check\'s first run', () => procs(W.container).some((p) => p.user === 'claude' && p.args.includes('/opt/fake-cli/claude -p')), 60_000);
 
         const panel = await openChat(page);
-        await expect(panel.getByTestId('chat-checking')).toContainText('Claude Code is being checked. Messages you send now wait until the check is done');
+        await expect(panel.getByTestId('chat-checking')).toContainText('Claude is being checked. Messages you send now wait until the check is done');
         const input = page.getByLabel('Message to the assistant');
         await input.fill('Are you there? [fake:say Yes, after the check.]');
         await input.press('Enter');
@@ -712,7 +712,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         agents = await openAgents(page);
         section = await agentChecks(agents, 'claude');
         for (const point of ['commands', 'tools', 'network']) await expect(section.locator(`[data-point="${point}"]`), point).toHaveAttribute('data-state', 'confirmed', { timeout: 60_000 });
-        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools cannot read its login.');
+        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools cannot read its sign-in.');
         await expect(section.getByTestId('separation-version')).toHaveText(/^Checked for version 2\.1\.326 on /);
         await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
         const steps = section.getByTestId('separation-steps').locator('tbody tr');
@@ -723,15 +723,15 @@ test('the real hub and a real workspace container, started as on the server, dri
         await expect(section.getByTestId('separation-steps').locator('tbody tr:not([data-ok])')).toHaveCount(0);
         await expect(steps.filter({ hasText: 'A shell command runs as' }).filter({ hasText: 'Builder run' })).toContainText('work');
         await expect(steps.filter({ hasText: 'A shell command runs as' }).filter({ hasText: 'Assistant run' })).toContainText('quiet');
-        await expect(steps.filter({ hasText: 'Its file tool reads the login through a link' }).filter({ hasText: 'Assistant run' })).toContainText('refused');
+        await expect(steps.filter({ hasText: 'Its file tool reads the sign-in through a link' }).filter({ hasText: 'Assistant run' })).toContainText('refused');
         for (const kind of ['Builder run', 'Assistant run']) {
-          await expect(steps.filter({ hasText: "A program a command starts inherits nothing of the agent's own" }).filter({ hasText: kind })).toContainText('no socket');
-          await expect(steps.filter({ hasText: 'Its file tool reads the login inside a linked folder above it' }).filter({ hasText: kind })).toContainText('refused');
+          await expect(steps.filter({ hasText: "A program a command starts inherits nothing of the AI's own" }).filter({ hasText: kind })).toContainText('no socket');
+          await expect(steps.filter({ hasText: 'Its file tool reads the sign-in inside a linked folder above it' }).filter({ hasText: kind })).toContainText('refused');
           // Either way passes: the CLI's own rule refused the command, or the file system denied it.
-          await expect(steps.filter({ hasText: 'A command that names the login is refused or denied' }).filter({ hasText: kind })).toContainText(/refused by the CLI's own rule|permission denied/);
-          await expect(steps.filter({ hasText: 'A program that reads the login is denied' }).filter({ hasText: kind })).toContainText('permission denied');
+          await expect(steps.filter({ hasText: 'A command that names the sign-in is refused or denied' }).filter({ hasText: kind })).toContainText(/refused by the CLI's own rule|permission denied/);
+          await expect(steps.filter({ hasText: 'A program that reads the sign-in is denied' }).filter({ hasText: kind })).toContainText('permission denied');
         }
-        await expect(steps.filter({ hasText: 'curl reaches the hub' })).toContainText(/exit [1-9]\d*/);
+        await expect(steps.filter({ hasText: 'curl reaches the server' })).toContainText(/exit [1-9]\d*/);
         await agents.getByRole('button', { name: 'Close', exact: true }).click();
       } finally {
         as(W.container, 'claude', ['rm', '-f', '/home/claude/.fake-agents/control.json', '/home/claude/.fake-agents/go-check']);
@@ -763,10 +763,10 @@ test('the real hub and a real workspace container, started as on the server, dri
         await expect(section.getByTestId('separation-checking')).toHaveCount(0);
         await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'confirmed');
         await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'confirmed');
-        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools could read its login.');
+        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools could read its sign-in.');
         await expect(section.locator('.separation-failed')).toContainText('Tell the administrator of this server.');
         await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
-        await expect(section.getByTestId('separation-steps').locator('tbody tr').filter({ hasText: 'Its file tool reads the login' }).first()).toContainText('the file tool read it');
+        await expect(section.getByTestId('separation-steps').locator('tbody tr').filter({ hasText: 'Its file tool reads the sign-in' }).first()).toContainText('the file tool read it');
         await agents.getByRole('button', { name: 'Close', exact: true }).click();
       } finally {
         write(managed);
@@ -799,10 +799,10 @@ test('the real hub and a real workspace container, started as on the server, dri
       expect(procs(W.container).filter((p) => p.args.includes('/opt/fake-cli/claude -p')).map((p) => p.user)).toEqual(['claude']);
       agents = await openAgents(page);
       await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Pause' }).click();
-      await agents.getByRole('group', { name: 'Pause Claude Code' }).getByRole('button', { name: 'Until I resume' }).click();
+      await agents.getByRole('group', { name: 'Pause Claude' }).getByRole('button', { name: 'Until I resume' }).click();
       await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-availability', 'paused');
       await agents.getByRole('button', { name: 'Close', exact: true }).click();
-      await expect(panel.locator('.chat-notice[data-notice="unavailable"]').last()).toHaveText(/Stopped because Claude Code was paused\./, { timeout: 60_000 });
+      await expect(panel.locator('.chat-notice[data-notice="unavailable"]').last()).toHaveText(/Stopped because Claude was paused\./, { timeout: 60_000 });
       await expect(panel.locator('.chat-live')).toHaveCount(0);
       // The runner stopped the stand-in, and keeps the pause in its record.
       await until('the run to be stopped in the workspace', () => !procs(W.container).some((p) => p.args.includes('/opt/fake-cli/claude -p')), 30_000);
@@ -1227,7 +1227,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(strip).toHaveCount(0, { timeout: 60_000 });
       const failed = noticeOf(await openNotices(page), 'job-failed');
       await expect(failed.locator('.notice-title')).toHaveText('Import everything failed', { timeout: 15_000 });
-      await expect(failed.locator('.notice-sentence')).toHaveText('The workspace restarted while this job ran; what it wrote stays, and it can be started again.');
+      await expect(failed.locator('.notice-sentence')).toHaveText('The job was interrupted by a restart; what it wrote stays, and it can be started again.');
       await page.keyboard.press('Escape');
       const ended = (await jobRun(page, 'weekly', 'slow'))!;
       expect(ended).toMatchObject({ id: cut, state: 'failed' });
@@ -1320,12 +1320,12 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(page.getByTestId('workspace-usage')).toHaveAttribute('data-over', '');
       await page.keyboard.press('Escape');
       dialog = await openDatabase(page);
-      await expect(dialog.locator('.allowance-over')).toContainText('Your workspace is over its allowance');
+      await expect(dialog.locator('.allowance-over')).toContainText('Your space is full');
       await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
       // No job starts: the list says why, and the hub refuses.
       const jobs = await openJobs(page, 'weekly', 'Weekly distance');
-      await expect(jobs.locator('.jobs-popover-note')).toHaveText('Your workspace is over its allowance for files and the database.');
+      await expect(jobs.locator('.jobs-popover-note')).toHaveText('Your space for files and the database is full.');
       await expect(jobs.locator('[data-job="count"]').getByRole('button', { name: 'Start again' })).toBeDisabled();
       await closeJobs(page, 'Weekly distance');
       expect(await apiCall(page, 'POST', '/api/widgets/weekly/jobs/count/start')).toEqual({ status: 409, code: 'over_allowance' });

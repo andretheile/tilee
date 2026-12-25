@@ -257,7 +257,7 @@ async fn a_page_is_told_what_could_not_be_had_and_it_is_tried_again_after_a_whil
     let told = [
         "! ".to_owned() + &missing(moved, "the code host sent it elsewhere"),
         "! ".to_owned() + &missing(gone, "the code host has no such file"),
-        missing(away, "the code host could not be reached; the hub tries again later"),
+        missing(away, "the code host could not be reached; the server tries again later"),
         "! ".to_owned() + &missing(large, "it is larger than 0 MB"),
     ];
     // What is named within the module `/npm/d3@7.9.0/+esm` is `/npm/d3@7.9.0/other.js`.
@@ -415,7 +415,7 @@ async fn an_account_has_so_much_and_so_much_in_a_day() {
     let names = page(&[CHART, D3_ARRAY, THREE]);
 
     let hub = hub_within(few(two, much)).await;
-    assert_eq!(hub.stores("anna", &names).await, [held(D3_ARRAY, "this account's tiles already name as much as the hub keeps for one account (0 MB)")]);
+    assert_eq!(hub.stores("anna", &names).await, [held(D3_ARRAY, "this account's tiles already name as much as the server keeps for one account (0 MB)")]);
     assert_eq!(hub.asked().len(), 2);
     // Another account has room of its own.
     assert_eq!(hub.stores("ben", &page(&[D3_ARRAY])).await, [] as [&str; 0]);
@@ -427,7 +427,7 @@ async fn an_account_has_so_much_and_so_much_in_a_day() {
     assert_eq!(hub.asked(), [CHART]);
 
     let hub = hub_within(few(much, two)).await;
-    let why = "this account's tiles had as much fetched today as a day allows; the hub goes on tomorrow";
+    let why = "this account's tiles had as much fetched today as a day allows; the server goes on tomorrow";
     assert_eq!(hub.stores("anna", &names).await, [held(D3_ARRAY, why)]);
     hub.round().await;
     assert_eq!(hub.asked().len(), 2);
@@ -441,7 +441,7 @@ async fn the_hub_has_so_much_and_so_much_in_a_day() {
     let much = Amount { scripts: 100, bytes: 100_000 };
     let one = Amount { scripts: 1, bytes: 100_000 };
     for (kept, today, why) in
-        [(one, much, "the hub keeps as much of tiles' libraries as it may"), (much, one, "the hub fetched as much today as it does in a day; it goes on tomorrow")]
+        [(one, much, "the server keeps as much of tiles' libraries as it may"), (much, one, "the server fetched as much today as it does in a day; it goes on tomorrow")]
     {
         let hub = hub_within(Bounds { hub: Stock { kept, today }, ..Bounds::default() }).await;
         hub.stores("anna", &page(&[CHART])).await;
@@ -485,7 +485,7 @@ async fn one_script_loads_fifty_others_at_most() {
         hub.say(&format!("/npm/p{at}@1.0.0/x.js"), Says::Script(at.to_string()));
     }
     let told = hub.stores("anna", &page(&[D3])).await;
-    assert_eq!(told, [format!("https://cdn.jsdelivr.net{D3} loads more scripts in turn than the hub follows for one script (50 at most), so the tile goes without the rest")]);
+    assert_eq!(told, [format!("https://cdn.jsdelivr.net{D3} loads more scripts in turn than the server follows for one script (50 at most), so the tile goes without the rest")]);
     assert_eq!(hub.asked().len(), 51);
 
     // The hub before this one stored some of them in another place, and one that it was fetching as such.

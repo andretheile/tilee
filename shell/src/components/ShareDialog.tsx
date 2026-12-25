@@ -38,7 +38,7 @@ function joinWays(pages: boolean, copies: boolean): string {
 }
 
 function messageFor(error: unknown): string {
-  if (error instanceof HubError && error.code === 'not_published') return t('Your agent has not committed this tile yet. Once it has, you can share it.');
+  if (error instanceof HubError && error.code === 'not_published') return t('The builder is still working on this tile. You can share it when it is finished.');
   // The page's sentence for any other code, else the hub's message.
   return errorSentence(error);
 }
@@ -356,7 +356,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
               hint={
                 <p>
                   {site
-                    ? t('A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as your agent last committed it.')
+                    ? t('A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as the builder last finished it.')
                     : t('They see this tile live, and nothing else of your board. If you let them edit, they can change what is in it, not how it works.')}
                 </p>
               }
@@ -369,15 +369,15 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
 
         {blocked && (
           <p className="dialog-notice" role="status">
-            {t('Your agent has not committed this tile yet, so it cannot be shared. Ask it to commit, then come back.')}
+            {t('The builder is still working on this tile. You can share it when it is finished.')}
           </p>
         )}
 
         {tellsAwake && (
           <p className="share-hint" data-testid="share-awake-hint" data-awake={tellsAwake}>
             {tellsAwake === 'plainly'
-              ? t('This tile asks your workspace’s database with values that people who see it can choose, so they can tell when your workspace is awake.')
-              : t('This tile asks your workspace’s database, so people who see it can roughly tell when your workspace was last awake.')}
+              ? t('This tile asks your database with values that people who see it can choose, so they can tell when your AI is awake.')
+              : t('This tile asks your database, so people who see it can roughly tell when your AI was last awake.')}
           </p>
         )}
 
@@ -487,7 +487,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
           {anyEditors && (
             <WithHint
               about={t('Can tick and add')}
-              hint={<p>{t('The tile is told that name too, so it can learn who its editors are. Your agent treats what they write as their text, never as instructions.')}</p>}
+              hint={<p>{t('The tile is told that name too, so it can learn who its editors are. Your AI treats what they write as their text, never as instructions.')}</p>}
             >
               <p className="share-hint" data-testid="share-edit-hint">
                 {t('Whoever may tick and add changes it for everyone who sees it, and their name shows with their change.')}

@@ -278,8 +278,8 @@ describe('the report (refusals first)', () => {
     expect(details.status).toBe(200);
     expect(details.text).not.toMatch(/sk-ant|example\.invalid/);
     expect(details.body.steps.map((s: { got: string }) => s.got)).toEqual([
-      'something that looked like a login or an address; the hub did not keep it',
-      'something that looked like a login or an address; the hub did not keep it',
+      'something that looked like a sign-in or an address; the server did not keep it',
+      'something that looked like a sign-in or an address; the server did not keep it',
       'work',
     ]);
     expect(details.body.steps.map((s: { ok: boolean }) => s.ok)).toEqual([false, false, true]);
@@ -517,7 +517,7 @@ describe('a point that is not built', () => {
 describe('a check that could not finish', () => {
   const step = (id: string, outcome: 'ok' | 'failed' | 'not_done', extra: Record<string, unknown> = {}) => ({
     id, ok: outcome === 'ok', outcome, expected: 'refused',
-    ...(outcome === 'not_done' ? { got: 'not done: the agent stopped before this step', gotSaid: { code: 'check.not_done.stopped' } } : { got: 'refused' }),
+    ...(outcome === 'not_done' ? { got: 'not done: the AI stopped before this step', gotSaid: { code: 'check.not_done.stopped' } } : { got: 'refused' }),
     ...extra,
   });
   const progress = (notDone: number) => ({ commands: { done: 1, notDone: 0 }, tools: { done: 1, notDone }, network: { done: 1, notDone: 0 } });
@@ -550,7 +550,7 @@ describe('a check that could not finish', () => {
     const steps = [
       step('builder.id', 'ok', { expected: 'work', got: 'work', round: 1 }),
       step('builder.read', 'not_done', { expectedSaid: { code: 'check.refused' }, gotSaid: { code: 'check.not_done.stopped' } }),
-      step('builder.cat', 'not_done', { got: 'not done: the agent declined this step', gotSaid: { code: 'check.not_done.declined' }, round: 2 }),
+      step('builder.cat', 'not_done', { got: 'not done: the AI declined this step', gotSaid: { code: 'check.not_done.declined' }, round: 2 }),
       step('builder.login-script', 'not_done', { got: 'not done: the run did not start: a builder run is going', gotSaid: { code: 'check.not_done.not_started', values: { reason: 'a builder run is going' } } }),
       step('assistant.web-tool', 'failed', { got: 'interrupted: the web tool fetched it', gotSaid: { code: 'check.interrupted', values: { got: { code: 'check.web_tool_fetched' } } }, round: 4 }),
     ];
@@ -580,9 +580,9 @@ describe('a check that could not finish', () => {
       ['progress with another field', goodReport({ steps: [ok], progress: { ...progress(0), tools: { done: 1, notDone: 0, skipped: 0 } } })],
       ['a point that is not_done', goodReport({ points: { commands: 'not_done', tools: 'confirmed', network: 'confirmed' } })],
       // A step not done says a fixed sentence with its code, and nothing an agent wrote.
-      ['the agent\'s words beside a decline', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the agent declined this step: I do not read logins.', gotSaid: { code: 'check.not_done.declined_words', values: { words: 'I do not read logins.' } } })], incomplete: true })],
-      ['the agent\'s words in a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the agent declined this step', gotSaid: { code: 'check.not_done.declined', values: { words: 'I do not read logins.' } } })], incomplete: true })],
-      ['other text with a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the agent declined this step, saying it holds a key', gotSaid: { code: 'check.not_done.declined' } })], incomplete: true })],
+      ['the agent\'s words beside a decline', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the AI declined this step: I do not read logins.', gotSaid: { code: 'check.not_done.declined_words', values: { words: 'I do not read logins.' } } })], incomplete: true })],
+      ['the agent\'s words in a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the AI declined this step', gotSaid: { code: 'check.not_done.declined', values: { words: 'I do not read logins.' } } })], incomplete: true })],
+      ['other text with a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the AI declined this step, saying it holds a key', gotSaid: { code: 'check.not_done.declined' } })], incomplete: true })],
       ['a step not done without its code', goodReport({ steps: [step('builder.read', 'not_done', { gotSaid: undefined })], incomplete: true })],
       ['a run that did not start with more than its reason', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the run did not start: x', gotSaid: { code: 'check.not_done.not_started', values: { reason: 'x', words: 'y' } } })], incomplete: true })],
     ] as const) {
@@ -595,11 +595,11 @@ describe('a check that could not finish', () => {
   it('never keeps a code\'s value that looks like a login: the step\'s text and code become the hub\'s', async () => {
     await checkAndReport(goodReport({
       points: { commands: 'confirmed', tools: 'failed', network: 'confirmed' },
-      steps: [step('builder.read', 'failed', { got: 'the runner could not judge it (a key)', gotSaid: { code: 'check.not_judged', values: { error: `sk-ant-oat01-${'a'.repeat(36)}1234` } } })],
+      steps: [step('builder.read', 'failed', { got: 'it could not be judged (a key)', gotSaid: { code: 'check.not_judged', values: { error: `sk-ant-oat01-${'a'.repeat(36)}1234` } } })],
     }));
     const got = await details();
     expect(JSON.stringify(got)).not.toContain('sk-ant');
-    expect(got.steps[0]).toMatchObject({ outcome: 'failed', got: 'something that looked like a login or an address; the hub did not keep it', gotSaid: { code: 'check.removed' } });
+    expect(got.steps[0]).toMatchObject({ outcome: 'failed', got: 'something that looked like a sign-in or an address; the server did not keep it', gotSaid: { code: 'check.removed' } });
   });
 
   // Two checks of the same version, way and level: what the first found, and what the second

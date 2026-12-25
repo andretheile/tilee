@@ -217,7 +217,7 @@ test('without the workspace nothing goes off or on the board, and each command s
   await runner.disconnect();
   const entry = await tileMenuEntry(page.locator(pinned('version')), 'Take off the board');
   await expect(entry).toBeDisabled();
-  await expect(entry).toHaveAttribute('title', 'Your workspace is offline, so your board cannot change now');
+  await expect(entry).toHaveAttribute('title', 'Your AI is offline, so your board cannot change now');
   await page.keyboard.press('Escape');
   const list = await takenOff(page);
   await expect(list.getByRole('button', { name: 'Put back: Echo' })).toBeDisabled();

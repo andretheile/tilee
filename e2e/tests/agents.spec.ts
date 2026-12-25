@@ -36,7 +36,7 @@ function gate(): { wait: Promise<void>; open: () => void } {
  * user's last choice is preselected. Starts the sign-in with it.
  */
 async function startSignIn(page: Page, label: string) {
-  const dialog = page.getByRole('dialog', { name: `Sign in to ${label}` });
+  const dialog = page.getByRole('dialog', { name: `Connect ${label}` });
   await expect(dialog.getByRole('radiogroup', { name: 'Stay signed in' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   return dialog;
@@ -66,7 +66,7 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   await expect(agents.locator('[data-agent="grok"]')).toHaveCount(0);
   await codex.getByRole('button', { name: 'Connect' }).click();
 
-  const dialog = await startSignIn(page, 'Codex');
+  const dialog = await startSignIn(page, 'ChatGPT');
   await expect(dialog).toBeVisible();
   // The host is on screen before the link is opened, and the code to enter there.
   await expect(dialog.getByTestId('signin-host')).toHaveText('auth.openai.com');
@@ -86,9 +86,9 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   // The user enters the code on the vendor's site; the CLI notices and the runner reports.
   const start = await runner.waitForTrigger('login-start');
   expect(start).toMatchObject({ agent: 'codex', login: expect.stringMatching(/^lg_/) });
-  await runner.loginStep(start.login!, { step: 'done', ok: true, message: 'Signed in to Codex.' });
+  await runner.loginStep(start.login!, { step: 'done', ok: true, message: 'Signed in to ChatGPT.' });
   await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
-  await expect(dialog.getByText('Signed in to Codex', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('ChatGPT is connected', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toBeHidden();
   await expect(codex).toContainText('Signed in with a subscription');
@@ -113,13 +113,13 @@ test('Grok Build signs in through a link on cursor.com without a code, and then 
   await page.goto('/');
   const agents = await openAgents(page);
   const grok = agents.locator('[data-agent="grok"]');
-  await expect(grok).toContainText('Grok Build');
+  await expect(grok).toContainText('Grok');
   await expect(grok).toContainText('Not signed in');
   await grok.getByRole('button', { name: 'Connect' }).click();
-  const dialog = await startSignIn(page, 'Grok Build');
+  const dialog = await startSignIn(page, 'Grok');
   await expect(dialog.getByTestId('signin-host')).toHaveText('cursor.com');
   await expect(dialog.getByRole('link', { name: 'Open cursor.com' })).toHaveAttribute('href', link);
-  await expect(dialog.getByTestId('signin-open-note')).toHaveText("The sign-in page is on cursor.com and may say Cursor, as Grok Build's sign-in goes through it; choose your Grok account there.");
+  await expect(dialog.getByTestId('signin-open-note')).toHaveText("The sign-in page is on cursor.com and may say Cursor, as Grok's sign-in goes through it; choose your Grok account there.");
   // No code to enter, no field for one, and no sentence about a code.
   await expect(dialog.getByLabel('Code to enter')).toHaveCount(0);
   await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
@@ -128,7 +128,7 @@ test('Grok Build signs in through a link on cursor.com without a code, and then 
   await expect(dialog.getByRole('status')).toHaveText('Waiting for you to finish on cursor.com…');
   const start = await runner.waitForTrigger('login-start');
   expect(start).toMatchObject({ agent: 'grok' });
-  await runner.loginStep(start.login!, { step: 'done', ok: true, message: 'Signed in to Grok Build.' });
+  await runner.loginStep(start.login!, { step: 'done', ok: true, message: 'Signed in to Grok.' });
   await runner.setAgent('grok', { signedIn: true, method: 'subscription' });
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(grok).toContainText('Signed in with a subscription');
@@ -154,12 +154,12 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
   const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
 
-  const dialog = await startSignIn(page, 'Claude Code');
+  const dialog = await startSignIn(page, 'Claude');
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai');
   const field = dialog.getByLabel('Code from claude.ai');
   await expect(field).toBeEnabled();
   // One sentence says where the code goes.
-  await expect(dialog.locator('.signin-where')).toHaveText(/encrypted here in your browser so that only your workspace can read it/);
+  await expect(dialog.locator('.signin-where')).toHaveText(/encrypted here in your browser so that only your AI can read it/);
 
   await field.fill('first-made-up-code#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
@@ -169,7 +169,7 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
   await expect(field).toHaveValue('');
   await field.fill('  second-made-up-code#state-2c7f \n');
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible();
 
   // What the runner decrypted is what was typed (without the spaces around it).
   expect(runner.codes).toEqual(['first-made-up-code#state', 'second-made-up-code#state-2c7f']);
@@ -209,7 +209,7 @@ test('a sign-in whose steps came while the page had no stream yet shows the link
   await page.goto('/');
   const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = await startSignIn(page, 'Claude Code');
+  const dialog = await startSignIn(page, 'Claude');
   await sent.wait;
   await expect(page.locator('.conn')).not.toHaveAttribute('data-connection', 'live');
   cut = false;
@@ -235,13 +235,13 @@ test('a sign-in that ended while the page had no stream shows its end once it ha
   await page.goto('/');
   const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = await startSignIn(page, 'Claude Code');
+  const dialog = await startSignIn(page, 'Claude');
   await dialog.getByLabel('Code from claude.ai').fill('made-up-code#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect.poll(() => server.output().slice(before)).toMatch(/sign-in id=lg_\S+ how="signed in"/);
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toHaveCount(0);
   await streams.mend();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible({ timeout: 15_000 });
 });
 
 // The only signed-in agent answers the chat without being chosen. A new user's
@@ -268,10 +268,10 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
   await expect(claude.getByRole('button', { name: 'Connect' })).toBeVisible();
   await expect(agents.getByRole('radio', { name: 'Chat' })).toHaveCount(0);
   await claude.getByRole('button', { name: 'Connect' }).click();
-  const dialog = await startSignIn(page, 'Claude Code');
+  const dialog = await startSignIn(page, 'Claude');
   await dialog.getByLabel('Code from claude.ai').fill('made-up-code#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible();
   // Chosen by the hub, without a click, and the open panel shows it.
   await expect(claude.getByRole('radio', { name: 'Chat' })).toBeChecked();
   await expect(agents.getByRole('radio', { name: 'Chat' })).toHaveCount(1);
@@ -303,8 +303,8 @@ test('an agent whose CLI cannot say whether it is signed in is not chosen at the
   const agents = await openAgents(page);
   const antigravity = agents.locator('[data-agent="antigravity"]');
   await antigravity.getByRole('button', { name: 'Sign in' }).click();
-  const dialog = await startSignIn(page, 'Antigravity');
-  await expect(dialog.getByText('Signed in to Antigravity', { exact: true })).toBeVisible();
+  const dialog = await startSignIn(page, 'Google AI');
+  await expect(dialog.getByText('Google AI is connected', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Done' }).click();
   // Neither the hub nor the page chose it by rule: the user chooses it by hand.
   await page.waitForTimeout(500);
@@ -326,19 +326,19 @@ test('after a takeover the chat says so and offers the choice; routines wait unt
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const notice = panel.locator('.chat-notice[data-notice="agent"]');
-  await expect(notice).toContainText('Codex answers the chat now, because Claude Code was signed out. Routines do not run with Codex until you choose it.');
-  await expect(notice.getByRole('button', { name: 'Choose Codex' })).toBeVisible();
-  await expect(notice.getByRole('button', { name: 'Another agent…' })).toBeVisible();
+  await expect(notice).toContainText('ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.');
+  await expect(notice.getByRole('button', { name: 'Choose ChatGPT' })).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Another AI…' })).toBeVisible();
   await panel.getByRole('button', { name: 'Close the chat' }).click();
   // The routines panel says why routines wait, and offers the same choice.
   await openSetting(page, 'Routines');
   const routines = page.locator('dialog.settings-dialog');
-  await expect(routines.getByTestId('routines-took-over')).toContainText('Codex took over the chat by itself when the agent you chose was signed out. Routines that come due are skipped until you choose the agent for them.');
+  await expect(routines.getByTestId('routines-took-over')).toContainText('ChatGPT took over the chat by itself when the AI you chose was signed out. Routines that come due are skipped until you choose the AI for them.');
   await routines.getByRole('button', { name: 'Close', exact: true }).click();
   // The user chooses Codex in the chat: the choice is the user's now, and routines go on with it.
   await page.getByRole('button', { name: 'Chat' }).click();
-  await notice.getByRole('button', { name: 'Choose Codex' }).click();
-  await expect(notice.getByRole('button', { name: 'Choose Codex' })).toHaveCount(0);
+  await notice.getByRole('button', { name: 'Choose ChatGPT' }).click();
+  await expect(notice.getByRole('button', { name: 'Choose ChatGPT' })).toHaveCount(0);
   await expect.poll(async () => ((await (await page.request.fetch('/api/agents')).json()) as { active: string; activeChosenBy: string }).activeChosenBy).toBe('user');
   await panel.getByRole('button', { name: 'Close the chat' }).click();
   await openSetting(page, 'Routines');
@@ -361,7 +361,7 @@ test('the agent settings show the agent that answers the chat, follow it, and ke
   await openSetting(dialog.page(), 'Models and internet');
   const picker = dialog.getByRole('combobox', { name: 'For', exact: true });
   await expect(picker).toHaveValue('codex');
-  await expect(dialog.getByRole('list', { name: 'Models of Codex' })).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Models of ChatGPT' })).toBeVisible();
   // The models the workspace's CLI listed for the account are the suggestions, and follow its report.
   const suggestions = () => dialog.locator('datalist#models-codex option').evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
   await expect.poll(suggestions).toEqual(['made-up-model-1']);
@@ -371,7 +371,7 @@ test('the agent settings show the agent that answers the chat, follow it, and ke
   // The agent that answers the chat changes elsewhere: the form follows.
   await choose('claude');
   await expect(picker).toHaveValue('claude');
-  await expect(dialog.getByRole('list', { name: 'Models of Claude Code' })).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Models of Claude' })).toBeVisible();
 
   // A name typed and not stored keeps the form where it is; once stored, the form follows again.
   const builderModel = dialog.getByLabel('Model for Builder');
@@ -388,12 +388,12 @@ test('the agent settings show the agent that answers the chat, follow it, and ke
 
   // Picked by hand, the agent stays the user's choice while the settings are open.
   await picker.selectOption('claude');
-  await expect(dialog.getByRole('list', { name: 'Models of Claude Code' })).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Models of Claude' })).toBeVisible();
   await choose('claude');
   await choose('codex');
   await page.waitForTimeout(300);
   await expect(picker).toHaveValue('claude');
-  await expect(dialog.getByRole('list', { name: 'Models of Claude Code' })).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Models of Claude' })).toBeVisible();
 });
 
 for (const [size, viewport, touch] of [
@@ -424,19 +424,19 @@ for (const [size, viewport, touch] of [
     const row = agents.locator('[data-agent="antigravity"]');
     await expect(row).toContainText('Not signed in');
     await row.getByRole('button', { name: 'Connect' }).click();
-    const dialog = await startSignIn(page, 'Antigravity');
-    await expect(await openHint(dialog, 'Sign in to Antigravity')).toHaveText(
-      "You sign in with your Google account on Google's own site, in a new tab. Antigravity's own page then shows a code, which you paste here. This board never sees your password, and Antigravity keeps its login in your workspace.",
+    const dialog = await startSignIn(page, 'Google AI');
+    await expect(await openHint(dialog, 'Connect Google AI')).toHaveText(
+      "You sign in with your Google account on Google's own site, in a new tab. A page of Google's Antigravity then shows a code, which you paste here. This server never sees your password.",
     );
     // The link goes to Google, and the dialog says so before it is opened; the code comes from Antigravity's own page.
     await expect(dialog.getByTestId('signin-host')).toHaveText('accounts.google.com');
     await expect(dialog.getByText("Open Google's sign-in page")).toBeVisible();
     await expect(dialog.getByTestId('signin-open-note')).toHaveText(
-      "The link goes to Google. Sign in there with the Google account you use for Antigravity; afterwards Google sends you on to Antigravity's own page, antigravity.google, which shows a code.",
+      "The link goes to Google. Sign in there with your Google account; afterwards Google sends you on to a page of its Antigravity, antigravity.google, which shows a code.",
     );
     await expect(dialog.getByRole('link', { name: 'Open accounts.google.com' })).toHaveAttribute('href', ANTIGRAVITY_LINK);
     await expect(dialog.getByRole('link', { name: 'Open accounts.google.com' })).toHaveAttribute('rel', /noopener/);
-    await expect(dialog.getByText("Paste the code Antigravity's page shows")).toBeVisible();
+    await expect(dialog.getByText("Paste the code that page shows")).toBeVisible();
     await expect(dialog.getByTestId('signin-code-note')).toHaveText('Each link takes one code. If the code is not accepted, start again for a new link.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
@@ -448,11 +448,11 @@ for (const [size, viewport, touch] of [
     await expect(dialog.getByTestId('signin-failed-note')).toHaveText('Each link takes one code: start again for a new link and a new code.');
     expect(runner.codes).toEqual(['a wrong code']);
     await dialog.getByRole('button', { name: 'Try again' }).click();
-    const again = await startSignIn(page, 'Antigravity');
+    const again = await startSignIn(page, 'Google AI');
     await expect(again.getByTestId('signin-host')).toHaveText('accounts.google.com');
     await again.getByLabel('Code from antigravity.google').fill('right-code-from-antigravity');
     await again.getByRole('button', { name: 'Continue' }).click();
-    await expect(again.getByText('Signed in to Antigravity', { exact: true })).toBeVisible();
+    await expect(again.getByText('Google AI is connected', { exact: true })).toBeVisible();
     expect(links).toHaveLength(2);
     await again.getByRole('button', { name: 'Done' }).click();
 
@@ -461,10 +461,10 @@ for (const [size, viewport, touch] of [
     await expect(row.getByRole('radio', { name: 'Chat' })).toBeChecked();
     await expect(row).not.toContainText('Sign-in state unknown');
     const signOut = row.getByRole('button', { name: 'Sign out now' });
-    await expect(signOut).toHaveAttribute('title', "Signing out removes Antigravity's login from your workspace. It does not end your session at Google: sign out there too if you want that.");
+    await expect(signOut).toHaveAttribute('title', "Signing out removes the sign-in of Google AI here. It does not end your session at Google: sign out there too if you want that.");
     await signOut.click();
     await expect(row).toHaveAttribute('data-signed-in', 'false');
-    await expect(row.getByTestId('agent-signed-out')).toHaveText("Signing out removes Antigravity's login from your workspace. It does not end your session at Google: sign out there too if you want that.");
+    await expect(row.getByTestId('agent-signed-out')).toHaveText("Signing out removes the sign-in of Google AI here. It does not end your session at Google: sign out there too if you want that.");
     expect(runner.received.filter((t: Trigger) => t.type === 'logout').map((t) => t.agent)).toEqual(['antigravity']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   });
@@ -479,7 +479,7 @@ test('a cancelled sign-in stops in the workspace, and a new one can start', asyn
   await page.goto('/');
   const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = await startSignIn(page, 'Claude Code');
+  const dialog = await startSignIn(page, 'Claude');
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai');
   await dialog.locator('.dialog-foot').getByRole('button', { name: 'Cancel sign-in' }).click();
   await expect(dialog).toBeHidden();
@@ -490,7 +490,7 @@ test('a cancelled sign-in stops in the workspace, and a new one can start', asyn
   await expect(agents.locator('[data-agent="claude"]')).toContainText('Not signed in');
   // No sign-in is left running: a new one starts at once.
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  await startSignIn(page, 'Claude Code');
+  await startSignIn(page, 'Claude');
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai');
   expect(runner.received.filter((t) => t.type === 'login-start')).toHaveLength(2);
   // Escape cancels too.
@@ -515,7 +515,7 @@ async function chatting(world: World, prefix: string, onRun: NonNullable<Paramet
   await user.page.getByRole('button', { name: 'Chat' }).click();
   const panel = user.page.getByRole('complementary', { name: 'Chat' });
   await expect(panel).toBeVisible();
-  await expect(panel.locator('.chat-agent')).toHaveText('Claude Code');
+  await expect(panel.locator('.chat-agent')).toHaveText('Claude');
   await panel.getByRole('tab', { name: 'Builder' }).click();
   return { ...user, panel };
 }
@@ -590,12 +590,12 @@ test('an expired login leads from the chat to the sign-in dialog', async ({ worl
   await runner.setAgent('claude', { signedIn: true });
   await send(page, 'Hello?');
   const notice = panel.locator('.chat-notice[data-notice="auth"]');
-  await expect(notice).toContainText('Your sign-in to Claude Code has ended. Sign in again');
-  await expect(panel.locator('.chat-state')).toContainText('Your sign-in to Claude Code has expired.');
+  await expect(notice).toContainText('Your sign-in to Claude has ended. Sign in again');
+  await expect(panel.locator('.chat-state')).toContainText('Your sign-in to Claude has expired.');
   // A login that ended by itself is a failure, unlike a time the user chose: it stays red.
   await expect(panel.getByTestId('chat-signed-out')).toHaveAttribute('data-tone', 'danger');
   await notice.getByRole('button', { name: 'Sign in again' }).click();
-  await startSignIn(page, 'Claude Code');
+  await startSignIn(page, 'Claude');
   expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'claude' });
 });
 
@@ -606,7 +606,7 @@ test('the chat is a sheet at phone width, and says when nobody can answer', asyn
   await user.page.getByRole('button', { name: 'Chat' }).click();
   const panel = user.page.getByRole('complementary', { name: 'Chat' });
   // No runner yet: the workspace is offline.
-  await expect(panel.locator('.chat-state')).toContainText('Your workspace is offline');
+  await expect(panel.locator('.chat-state')).toContainText('Your AI is offline');
   await expect(user.page.getByLabel('Message to the assistant')).toBeDisabled();
   await user.runner.connect();
   await user.runner.reportAgents(REPORT);
@@ -632,11 +632,11 @@ test('a login that ends within three days waits in the notices, and leads to the
   await page.keyboard.press('Escape');
   await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 2 * day).toISOString() });
   const bell = page.getByTestId('notices-button');
-  await expect(bell).toHaveAccessibleName('Notices: 1 thing waits for you', { timeout: 10_000 });
+  await expect(bell).toHaveAccessibleName('Notifications: 1 thing waits for you', { timeout: 10_000 });
   const notice = noticeOf(await openNotices(page), 'signin');
-  await expect(notice.locator('.notice-title')).toHaveText('Your sign-in to Claude Code ends soon');
+  await expect(notice.locator('.notice-title')).toHaveText('Your sign-in to Claude ends soon');
   await expect(notice.locator('.notice-sentence')).toHaveText(/^Sign in again before .+, so that the chat keeps working\.$/);
   await notice.getByRole('button', { name: 'Sign in again' }).click();
-  await startSignIn(page, 'Claude Code');
+  await startSignIn(page, 'Claude');
   expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'claude' });
 });

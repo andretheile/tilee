@@ -345,7 +345,7 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
           <h2 className="sub-heading" id={`${headingId}-mine`}>
             {t('Notes you show others')}
           </h2>
-          <p className="sub-text">{t('Which notes of a page somebody sees stands on the page itself. You can stop here also while your workspace sleeps.')}</p>
+          <p className="sub-text">{t('Which notes of a page somebody sees stands on the page itself. You can stop here also while your AI sleeps.')}</p>
           {mine.map((person) => (
             <div key={person.handle} className="notes-shared-person" data-reader={person.handle}>
               <Person who={person}>

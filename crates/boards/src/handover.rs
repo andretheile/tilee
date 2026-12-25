@@ -415,7 +415,7 @@ pub(crate) async fn end_handover(order: Order) -> Result<(), Failed> {
     match keep_left(&order.kit, &id, handover, By::Administrator, files).await {
         Ok(until) => {
             let until = moment(Some(&until.to_string()));
-            order.say(format!("The board the hub held ({count} files) is kept for \"{handle}\" until {until}: Settings, Workspace downloads it."));
+            order.say(format!("The board the hub held ({count} files) is kept for \"{handle}\" until {until}: Settings, Where your AI runs, downloads it."));
             Ok(())
         }
         Err(error) => Err(Failed::Because(format!(

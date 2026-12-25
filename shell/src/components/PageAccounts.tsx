@@ -101,7 +101,7 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
           <WithHint
             about={t('New page account')}
             // Its workspace is made on the server by hand: the command is an administrator's to run.
-            hint={state.admin ? t('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.') : t('The server’s administrator gives it a workspace.')}
+            hint={state.admin ? t('Its board has no AI of its own yet. Ask your administrator to set it up.') : t('Its board has no AI of its own yet. Ask your administrator to set it up.')}
           >
             <h3 className="share-heading">{t('New page account')}</h3>
           </WithHint>

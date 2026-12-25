@@ -151,7 +151,7 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   await expect(contents.locator('[data-current]')).toContainText('Removed Flour and Eggs');
   await expect(contents.locator('[data-current]')).toContainText('its script');
   expect(await readHint(contents, 'Contents')).toBe(
-    'What was in this tile before. Putting something back is a change of its own, which you can undo here too.\n\nKept for 30 days, at most 20 changes. What is in your workspace’s database is not part of this.',
+    'What was in this tile before. Putting something back is a change of its own, which you can undo here too.\n\nKept for 30 days, at most 20 changes. What is in your database is not part of this.',
   );
   await shot(page, 'history');
   const back = contents.getByRole('button', { name: /^Put this back: / });

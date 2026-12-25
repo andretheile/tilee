@@ -516,7 +516,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
           rare: true,
           disabled: !online,
           title: !online
-            ? t('Your workspace is offline, so the board cannot be rearranged now')
+            ? t('Your AI is offline, so the board cannot be rearranged now')
             : narrow || look.list
               ? t('Move tiles up and down')
               : t('Move and resize tiles'),
@@ -562,7 +562,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
             label: t('Take off the board'),
             icon: <RemoveIcon size={14} />,
             disabled: !online,
-            title: online ? t('Nothing in it is deleted; + brings it back') : t('Your workspace is offline, so your board cannot change now'),
+            title: online ? t('Nothing in it is deleted; + brings it back') : t('Your AI is offline, so your board cannot change now'),
             run: () => takeOff(widget),
           },
         ]
@@ -643,7 +643,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
         }
         more={[
           ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
-          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
+          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('See it as others do'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
         ]}
         onSettings={() => openSettings()}
         makingSaid={firstSteps.shown || waitShown}
@@ -1620,7 +1620,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
           {name}
         </button>
         {wrong && (
-          <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title: name })} title={t('Something is wrong. The notices say what.')}>
+          <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notifications say what.', { title: name })} title={t('Something is wrong. The notifications say what.')}>
             <AlertIcon size={14} />
           </span>
         )}
@@ -1634,7 +1634,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
               <span className="folder-line-title">{titleOf(tile.widget)}</span>
               {/* A tile of the folder that has something wrong, a broken one too (whose line has nothing else): the bar's sign. */}
               {wrongOne(tile.widget) && (
-                <span className="tile-alert folder-line-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title: titleOf(tile.widget) })} title={t('Something is wrong. The notices say what.')}>
+                <span className="tile-alert folder-line-mark" role="img" aria-label={t('Something is wrong with {title}. The notifications say what.', { title: titleOf(tile.widget) })} title={t('Something is wrong. The notifications say what.')}>
                   <AlertIcon size={12} />
                 </span>
               )}
@@ -1662,7 +1662,7 @@ function WorkspaceWait({ message }: { message: { text: string; said?: Said | nul
     <div className="board-wait" role="status" data-testid="workspace-wait">
       {!message && <SpinnerIcon size={16} />}
       {/* A workspace that could not be made: the hub's sentence in the page's language. */}
-      <p>{message ? saidText(message.text, message.said) : t('Your workspace is still being set up. Your board appears here in a moment.')}</p>
+      <p>{message ? saidText(message.text, message.said) : t('Your board is still being set up. It appears here in a moment.')}</p>
     </div>
   );
 }
@@ -1715,7 +1715,7 @@ function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onConnectAi, onS
     <div className="empty">
       <p className="empty-title">{t('Nothing on the board yet')}</p>
       <p className="empty-text">
-        {tx('Ask your agent for a tile. Each one lives in {folder} in the workspace, and {file} says where it goes.', {
+        {tx('Ask the builder for a tile. Each one lives in {folder}, and {file} says where it goes.', {
           // i18n-ignore: a folder and a file of the workspace
           folder: <code>widgets/&lt;name&gt;/</code>,
           // i18n-ignore

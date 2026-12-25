@@ -33,6 +33,19 @@ describe('the German catalog', () => {
     expect(scan.untranslated, `shown without the catalog (wrap it in t(), or mark a text that is not words with i18n-ignore):\n${where(scan.untranslated)}`).toEqual([]);
   });
 
+  it('calls a thing by the word a person knows (DESIGN.md, "What a page shows"); the workspace only where an administrator reads', () => {
+    /** Names of files and commands, words that mean something else, and what Google calls its own page. */
+    const literal = /compose\.workspace\.yaml|\/workspace|\.env\.workspace|connector-token|opencode auth login|exec .* workspace <|privacy notice|notices? (?:by itself|something|nothing)|keep it secret|a full commit|ganzen Commit|(?:Google's|its) Antigravity|antigravity\.google/gi;
+    const inside = /\b(?:hub|workspaces?|agents?|secrets?|tokens?|notices?|committed|commits?|logins?|Claude Code|Codex|Antigravity|Grok Build)\b/i;
+    const insideGerman = /\b(?:Hub|Arbeitsbereich(?:s|e|en)?|Agent(?:en)?|Tokens?|Secrets?|Benachrichtigung(?:en)?|Commits?|committet|Claude Code|Codex|Grok Build)\b/;
+    const words = (text: string) => text.replace(/\{\w+\}/g, '').replace(literal, '');
+    const administrators = new Set(['components/Accounts.tsx', 'components/NewAccounts.tsx', 'components/NoticesPanel.tsx', 'i18n/errors.ts']);
+    const found = scan.keys
+      .filter((f) => !f.text.endsWith('#search') && (inside.test(words(f.text)) || insideGerman.test(words(catalog[f.text]!))))
+      .filter((f) => !(administrators.has(f.file) && /workspace/i.test(f.text)));
+    expect(found, `say it in the person's words:\n${where(found)}`).toEqual([]);
+  });
+
   it('gives each sentence the same places, and a sentence with a number both forms', () => {
     const wrong: string[] = [];
     for (const [key, german] of Object.entries(catalog)) {

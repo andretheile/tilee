@@ -46,7 +46,7 @@ function refusalText(error: unknown, handle: string): string {
 }
 
 function administratorText(): string {
-  return t('Whoever runs the server takes your handle out of ADMINS first, or deletes it with the admin command delete-account.');
+  return t('An administrator’s account is not deleted here. The administrator’s guide says how.');
 }
 
 /** What a deletion's form keeps across a confirmation through a sign-in: which deletion, and the handle typed. */
@@ -223,8 +223,8 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
                   <li>{t('What you share, and your lists')}</li>
                   <li>{t('Your page and your sites')}</li>
                   <li>{t('Your e-mail address and your passkeys')}</li>
-                  {mode === 'provisioned' && <li>{t('Your workspace on this server: its files and the AI sign-ins in it')}</li>}
-                  {mode === 'byo' && <li>{t('The connection to your own workspace. Its files stay on your computer until you delete them.')}</li>}
+                  {mode === 'provisioned' && <li>{t('What your AI made and kept on this server: its files and its sign-ins')}</li>}
+                  {mode === 'byo' && <li>{t('The connection to your own computer. The files there stay until you delete them.')}</li>}
                 </ul>
                 <DownloadFirst />
               </div>
@@ -291,7 +291,7 @@ export function DeletePageAccount({ account, client, busy: other }: { account: P
   return (
     <div className="page-account-delete" data-testid="delete-page-account">
       <p className="field-hint">
-        {t('Deleting {name} cannot be undone: its board, its tiles and their data, its page, sites and shares go, and its workspace with them. Nobody can take the handle {handle} for 12 months.', {
+        {t('Deleting {name} cannot be undone: its board, its tiles and their data, its page, sites and shares go. Nobody can take the handle {handle} for 12 months.', {
           name: account.name,
           handle: `@${account.handle}`,
         })}

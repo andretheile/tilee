@@ -410,7 +410,7 @@ test('a workspace that is not there: it says so, and asks by itself once it is',
   const { runner, page } = await world.user('memory-off', { files: files(), notes: family() });
   await page.goto('/');
   const rest = tile(page).getByTestId('memory-rest');
-  await expect(rest).toHaveText('Your workspace is offline.');
+  await expect(rest).toHaveText('Your AI is offline.');
   await rest.click();
   await expect(page.locator('.memory-empty').getByRole('alert')).toBeVisible();
   await expect(page.locator('.memory-empty').getByRole('button', { name: 'Try again' })).toBeVisible();

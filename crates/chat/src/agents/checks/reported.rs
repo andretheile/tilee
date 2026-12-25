@@ -25,8 +25,8 @@ const ROUNDS: u8 = 4;
 
 /// All that a step may say that was not done: nothing in it is an agent's own words.
 const NOT_DONE: [(&str, &str); 3] = [
-    ("check.not_done.stopped", "not done: the agent stopped before this step"),
-    ("check.not_done.declined", "not done: the agent declined this step"),
+    ("check.not_done.stopped", "not done: the AI stopped before this step"),
+    ("check.not_done.declined", "not done: the AI declined this step"),
     ("check.not_done.interrupted", "not done: the run was stopped before this step"),
 ];
 /// The same when its run did not start, with the reason of the runner.

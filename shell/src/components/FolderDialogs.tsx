@@ -125,7 +125,7 @@ export function PutIntoFolderDialog({
                 {t('Cancel')}
               </button>
               <button type="submit" className="button button-primary" disabled={checked === null}>
-                {t('Make the folder')}
+                {t('Create folder')}
               </button>
             </footer>
           </form>

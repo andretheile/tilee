@@ -394,7 +394,7 @@ describe('the scheduler', () => {
     await tick();
     let state = (await list()).routines;
     for (const r of state) {
-      expect(r.lastRun).toEqual({ at: iso(clock), ok: false, run: null, skipped: 'offline', message: 'Skipped: the workspace was offline.', messageSaid: { code: 'routine.skipped.offline' } });
+      expect(r.lastRun).toEqual({ at: iso(clock), ok: false, run: null, skipped: 'offline', message: 'Skipped: your AI was offline.', messageSaid: { code: 'routine.skipped.offline' } });
       expect(r.nextRun).toBe('2026-11-26T06:00:00.000Z');
     }
     await page.waitFor((e) => e.event === 'routines');

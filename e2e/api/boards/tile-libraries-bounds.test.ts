@@ -60,7 +60,7 @@ describe('one account', () => {
     await tiles.stores('alice', pageWith(package_, ...SCRIPTS));
     expect(fetched(SCRIPTS)).toEqual([0, 1]);
     expect(await tiles.missing('alice')).toEqual([
-      { level: 'warning', code: 'not_fetched', reason: 'library.bound.account', message: `${at(SCRIPTS[2]!)} is not fetched for now, so the tile is shown without it: this account's tiles already name as much as the hub keeps for one account (64 MB)` },
+      { level: 'warning', code: 'not_fetched', reason: 'library.bound.account', message: `${at(SCRIPTS[2]!)} is not fetched for now, so the tile is shown without it: this account's tiles already name as much as the server keeps for one account (64 MB)` },
     ]);
     // Another account has bounds of its own.
     await tiles.stores('bob', pageWith(...SCRIPTS));

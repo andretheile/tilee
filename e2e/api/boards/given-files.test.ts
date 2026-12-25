@@ -234,7 +234,7 @@ describe('what is kept, and for how long', () => {
     expect([bigger.status, bigger.body.error.code]).toEqual([413, 'workspace_uploads_full']);
     for (const way of ['the files and pictures it gave', 'bin/board file remove']) expect(bigger.body.error.message).toContain(way);
     const { messages } = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
-    expect(messages.filter((m) => m.text.includes('with the files and pictures it gave you'))).toHaveLength(1);
+    expect(messages.filter((m) => m.text.includes('with its sites, its history and its files and pictures'))).toHaveLength(1);
 
     expect((await world.api('DELETE', `/api/files/${one.body.id}`, { as: 'alice' })).status).toBe(200);
     expect((await file(600, 'three.txt')).status).toBe(201);

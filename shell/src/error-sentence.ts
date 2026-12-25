@@ -25,21 +25,21 @@ export const NOT_THERE = 'pageNotThere';
 export function notThereSentence(why: unknown): string | null {
   switch (why) {
     case 'making':
-      return t('Your workspace is still being set up. Try again in a moment.');
+      return t('Your AI is still being set up. Try again in a moment.');
     case 'failed':
-      return t("Your workspace couldn't be set up yet, so this has to wait. The person who runs this server has been told.");
+      return t("Your AI couldn't be set up yet, so this has to wait. The person who runs this server has been told.");
     case 'waiting':
-      return t('Your board waits for the workspace on your own computer, and nothing on it can change until then. Start it there, or keep your board here in {place}.', { place: settingsPlace('workspace') });
+      return t('Your board waits for your own computer, and nothing on it can change until then. Start it there, or keep your board here in {place}.', { place: settingsPlace('workspace') });
     default:
       return null;
   }
 }
 
 /** What a control says when the workspace is not connected (`workspace_offline`): start it, unless it was never there. */
-export const offlineSentence = (error: HubError): string => notThereSentence(error.details[NOT_THERE]) ?? t('Your workspace is offline. Start it, then try again.');
+export const offlineSentence = (error: HubError): string => notThereSentence(error.details[NOT_THERE]) ?? t('Your AI is offline. Try again once it is back.');
 
 /** What a control says after notWoken. */
-export const notWokenSentence = () => t('Your workspace could not be woken. Try again in a moment.');
+export const notWokenSentence = () => t('Your AI could not be woken. Try again in a moment.');
 
 /**
  * An error as one sentence for the page: the page's own sentence for its code (i18n/errors.ts); for a
@@ -60,5 +60,5 @@ export function errorSentence(error: unknown): string {
     const text = error.message.replace(/^[a-z_]+: /, '');
     return text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.');
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }

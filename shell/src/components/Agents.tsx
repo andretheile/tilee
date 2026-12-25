@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   SEPARATION_POINTS,
   STAY_SIGNED_IN,
@@ -24,7 +25,7 @@ import {
   type StaySignedIn,
 } from '../shared/index.ts';
 import { useAction, type Action } from '../action.ts';
-import { AGENT_SERVICES, agentRuns } from '../agent-names.ts';
+import { agentRuns } from '../agent-names.ts';
 import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, untilText, type Availability } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { fullTime, relativeTime, useNow, useNowUntil } from '../hooks.ts';
@@ -62,12 +63,12 @@ const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle?: string; read
       return t('Enter this code there, then come back');
     },
     get codeNote() {
-      return t('Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot CLI notices by itself when you are done, and this dialog says so.');
+      return t('Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot notices by itself when you are done, and this page says so.');
     },
   },
   grok: {
     get openNote() {
-      return t("The sign-in page is on cursor.com and may say Cursor, as Grok Build's sign-in goes through it; choose your Grok account there.");
+      return t("The sign-in page is on cursor.com and may say Cursor, as Grok's sign-in goes through it; choose your Grok account there.");
     },
   },
 };
@@ -78,7 +79,7 @@ const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle?: string; read
  */
 const SIGN_OUT_TEXT: Partial<Record<AgentName, () => string>> = {
   copilot: () =>
-    t("Signing out removes GitHub Copilot CLI's login from your workspace. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”."),
+    t("Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”."),
 };
 
 /**
@@ -91,16 +92,16 @@ export const SIGN_IN_TEXT: Partial<
   // Getters: each text is read in the page's language when it is shown.
   antigravity: {
     get lead() {
-      return t("You sign in with your Google account on Google's own site, in a new tab. Antigravity's own page then shows a code, which you paste here. This board never sees your password, and Antigravity keeps its login in your workspace.");
+      return t("You sign in with your Google account on Google's own site, in a new tab. A page of Google's Antigravity then shows a code, which you paste here. This server never sees your password.");
     },
     get openTitle() {
       return t("Open Google's sign-in page");
     },
     get openNote() {
-      return t("The link goes to Google. Sign in there with the Google account you use for Antigravity; afterwards Google sends you on to Antigravity's own page, antigravity.google, which shows a code.");
+      return t("The link goes to Google. Sign in there with your Google account; afterwards Google sends you on to a page of its Antigravity, antigravity.google, which shows a code.");
     },
     get codeTitle() {
-      return t("Paste the code Antigravity's page shows");
+      return t("Paste the code that page shows");
     },
     codeFrom: 'antigravity.google',
     get codeNote() {
@@ -117,10 +118,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function errorText(error: unknown): string {
   if (error instanceof HubError) {
     if (error.code === 'workspace_offline' && !notWoken(error)) return offlineSentence(error);
-    if (error.code === 'not_signed_in') return t('Sign in to this agent first.');
+    if (error.code === 'not_signed_in') return t('Connect this AI first.');
     return errorSentence(error);
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** When a login ends, exactly enough to plan for: "in 9 days, on 4 December", "tomorrow", "in 5 hours". */
@@ -157,8 +158,8 @@ function stateText(agent: Omit<AgentState, 'internetLevels'>, now: number, state
 function signedOutText(name: AgentName): string {
   return (
     SIGN_OUT_TEXT[name]?.() ??
-    t("Signing out removes {agent}'s login from your workspace. It does not end your session at {vendor}: sign out there too if you want that.", {
-      agent: AGENT_LABELS[name],
+    t("Signing out removes the sign-in of {agent} here. It does not end your session at {vendor}: sign out there too if you want that.", {
+      agent: AGENT_SERVICES[name],
       vendor: VENDORS[name],
     })
   );
@@ -170,13 +171,13 @@ function accessText(state: Availability, now: number, label: string): string | n
     case 'ready':
       return state.until === null
         ? null
-        : t('{left} left: your workspace signs {agent} out {when}.', { left: leftText(state.until - now), agent: label, when: atText(state.until, now) });
+        : t('{left} left: {agent} is signed out {when}.', { left: leftText(state.until - now), agent: label, when: atText(state.until, now) });
     case 'paused':
       return state.until === null
         ? t('Paused until you resume it. The chat and routines wait; refresh scripts keep running.')
         : t('Paused until {until}. The chat and routines wait; refresh scripts keep running.', { until: untilText(state.until, now) });
     case 'time-up':
-      return t('Your workspace signs {agent} out as soon as it can. Nothing that needs {agent} runs until you sign in again.', { agent: label });
+      return t('{agent} is signed out as soon as possible. Nothing that needs {agent} runs until you sign in again.', { agent: label });
     case 'ended':
       return t('Connect to use it again.');
     default:
@@ -197,7 +198,7 @@ interface AccessControlsProps {
 function AccessControls({ name, agent, state, busy, run, client }: AccessControlsProps) {
   const [choosingPause, setChoosingPause] = useState(false);
   const stay = agent.access?.staySignedIn ?? 'always';
-  const label = AGENT_LABELS[name];
+  const label = AGENT_SERVICES[name];
   if (state.kind === 'paused') {
     return (
       <div className="agent-access-actions">
@@ -335,11 +336,11 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
             {waking ? (
               // It was asleep, and wakes now; what is started here waits for it.
               <>
-                <SpinnerIcon size={13} /> {t('Your workspace is waking. What you start here waits for it a moment.')}
+                <SpinnerIcon size={13} /> {t('Your AI is waking. What you start here waits for it a moment.')}
               </>
             ) : (
               <>
-                <PlugIcon size={13} /> {t('Your workspace is offline. Signing in and out needs it running.')}
+                <PlugIcon size={13} /> {t('Your AI is offline. You can sign in and out once it is back.')}
               </>
             )}
           </p>
@@ -348,16 +349,16 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
         {!agents ? (
           <p className="share-hint">{t('Loading…')}</p>
         ) : noWorkspace ? null : installed.length === 0 ? (
-          <p className="agents-empty">{t('Your workspace has not reported its agents yet. They show up here once it has started.')}</p>
+          <p className="agents-empty">{t('The AIs you can connect show here in a moment.')}</p>
         ) : (
-          <ul className="agent-list" aria-label={t('Agents in your workspace')}>
+          <ul className="agent-list" aria-label={t('Your AIs')}>
             {installed.map((name) => {
               const agent = agents.agents[name]!;
               const active = agents.active === name;
               const logout = state.triggers.filter((t) => t.type === 'logout' && t.agent === name).at(-1);
               const signingIn = signingInTo(name);
               const available = availability(agent, now);
-              const access = signingIn ? null : accessText(available, now, AGENT_LABELS[name]);
+              const access = signingIn ? null : accessText(available, now, AGENT_SERVICES[name]);
               return (
                 <li key={name} className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
                   <div className="agent-text">
@@ -396,7 +397,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                   <div className="agent-actions">
                     {/* One that is signed out can answer nothing: the choice comes with the sign-in. */}
                     {agent.signedIn !== false && (
-                      <label className="agent-choice" title={t('This agent answers the chat')}>
+                      <label className="agent-choice" title={t('This AI answers the chat')}>
                         <input
                           type="radio"
                           name="active-agent"
@@ -454,21 +455,21 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                 <p className="agents-separation-off" data-testid="separation-off">
                   <LockIcon size={12} />{' '}
                   {agents.workspace.ownMachine
-                    ? t('Your workspace runs on your own computer and has not said that it keeps each agent apart from its own login, which it does only in the container of compose.workspace.yaml. Start it that way.')
-                    : t('Your workspace does not run with separate users yet, so it cannot be checked whether each agent is kept from its own login. Your administrator can update it.')}
+                    ? t('Your AI runs on your own computer and has not said that it is kept from its own sign-in. It is only in the container of compose.workspace.yaml: start it that way.')
+                    : t('It cannot be checked yet whether each AI is kept from its own sign-in: this server needs an update first. Ask your administrator.')}
                 </p>
               )}
               {/* Where the workspace runs. */}
               {agents.workspace.ownMachine && (
                 <p className="dialog-link" data-testid="own-machine">
-                  {t('Your workspace runs on your own computer: your agents, their sign-ins and your tiles\' scripts are there, not on this server.')}
+                  {t('Your AI runs on your own computer: its sign-ins and your tiles\' scripts are there, not on this server.')}
                 </p>
               )}
               {installed.map((name) => {
                 const agent = agents.agents[name]!;
                 const available = availability(agent, now);
                 return (
-                  <section key={name} className="agents-detail" data-checks-agent={name} aria-label={AGENT_LABELS[name]}>
+                  <section key={name} className="agents-detail" data-checks-agent={name} aria-label={AGENT_SERVICES[name]}>
                     <p className="agents-detail-name">
                       {AGENT_LABELS[name]}
                       {agent.version && <span className="agent-version">{agent.version}</span>}
@@ -488,8 +489,8 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
               })}
               <p className="dialog-link agents-foot">
                 {agents.workspace.ownMachine
-                  ? t('Prefer a terminal? On your computer, in the agent\'s home and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the agent\'s user> --workdir /home/<the agent\'s user> workspace <its command>.')
-                  : t("Prefer a terminal? Your administrator can open one in your workspace with scripts/ws, also as the agent's user.")}
+                  ? t('Prefer a terminal? On your computer, in the AI\'s own home folder and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the AI\'s user> --workdir /home/<the AI\'s user> workspace <its command>.')
+                  : t("Prefer a terminal? Your administrator can open one for you.")}
               </p>
             </div>
           </details>
@@ -519,7 +520,7 @@ function hostOf(url: string | null): string {
 /** Where the login is kept, beside "Stay signed in"; an element, so that it is in the page's language wherever it is shown. */
 function StayNote() {
   useLanguage();
-  return t('Your login is stored in your workspace. A time limit removes it when the time is up.');
+  return t('Your sign-in is kept where your AI runs. A time limit removes it when the time is up.');
 }
 
 export const STAY_NOTE = <StayNote />;
@@ -528,7 +529,7 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
   const ref = useRef<HTMLDialogElement>(null);
   const [stay, setStay] = useState<StaySignedIn>(login.stay);
   const choosing = login.phase === 'choose';
-  const label = AGENT_LABELS[login.agent];
+  const label = AGENT_SERVICES[login.agent];
   const own = SIGN_IN_TEXT[login.agent];
   const ended = login.phase === 'done' || login.phase === 'error';
 
@@ -549,16 +550,15 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
       <div className="dialog-body">
         <header className="dialog-head">
           <WithHint
-            about={t('Sign in to {agent}', { agent: label })}
+            about={t('Connect {agent}', { agent: label })}
             hint={
               own?.lead ??
-              t("You sign in on {vendor}'s own site, in a new tab. This board never sees your password, and {agent} keeps its login in your workspace.", {
+              t("You sign in on {vendor}'s own site, in a new tab. This server never sees your password.", {
                 vendor: VENDORS[login.agent],
-                agent: label,
               })
             }
           >
-            <h2 id="signin-title">{t('Sign in to {agent}', { agent: label })}</h2>
+            <h2 id="signin-title">{t('Connect {agent}', { agent: label })}</h2>
           </WithHint>
           <CloseButton label={ended ? undefined : t('Cancel sign-in')} onClick={close} />
         </header>
@@ -596,7 +596,7 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
           <div className="signin-outcome" data-ok={login.ok ? '' : undefined} role={login.ok ? 'status' : 'alert'}>
             <span className="signin-outcome-icon">{login.ok ? <CheckIcon size={16} /> : <AlertIcon size={16} />}</span>
             <div>
-              <p className="signin-outcome-title">{login.ok ? t('Signed in to {agent}', { agent: label }) : t('The sign-in did not finish')}</p>
+              <p className="signin-outcome-title">{login.ok ? t('{agent} is connected', { agent: label }) : t('The sign-in did not finish')}</p>
               {login.message && <p className="signin-outcome-text">{saidText(login.message, login.messageSaid)}</p>}
               {!login.ok && own && <p className="signin-outcome-text" data-testid="signin-failed-note">{own.failedNote}</p>}
             </div>
@@ -649,7 +649,7 @@ export function SignInProgress({ login, client }: { login: LoginView; client: Bo
   const ref = useRef<HTMLDivElement>(null);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
-  const label = AGENT_LABELS[login.agent];
+  const label = AGENT_SERVICES[login.agent];
   const host = hostOf(login.url);
   const own = SIGN_IN_TEXT[login.agent];
   const device = DEVICE_TEXT[login.agent];
@@ -679,7 +679,7 @@ export function SignInProgress({ login, client }: { login: LoginView; client: Bo
     <div className="signin-progress" ref={ref}>
       {!login.url && !wantsCode && (
         <p className="signin-waiting" role="status" data-waiting={login.phase === 'starting' && waking ? '' : undefined}>
-          <SpinnerIcon size={13} /> {login.phase === 'starting' && waking ? waitingWord() : t("Starting {agent}'s sign-in in your workspace…", { agent: label })}
+          <SpinnerIcon size={13} /> {login.phase === 'starting' && waking ? waitingWord() : t("Starting the sign-in of {agent}…", { agent: label })}
         </p>
       )}
 
@@ -793,7 +793,7 @@ export function SignInProgress({ login, client }: { login: LoginView; client: Bo
                 )}
                 <p className="signin-note signin-where">
                   <LockIcon size={11} />{' '}
-                  {t('The code is encrypted here in your browser so that only your workspace can read it; the hub passes it on unread, and nothing stores it.')}
+                  {t('The code is encrypted here in your browser so that only your AI can read it; the server passes it on unread, and nothing stores it.')}
                 </p>
               </div>
             </li>

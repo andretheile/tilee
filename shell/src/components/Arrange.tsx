@@ -196,7 +196,7 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
       )}
       {!online && (
         <p className="arrange-offline" role="status">
-          {t('Your workspace is offline: changes wait here and are not saved until it is back.')}
+          {t('Your AI is offline: changes wait here and are not saved until it is back.')}
         </p>
       )}
       {online && waiting && <WaitingForWorkspace />}

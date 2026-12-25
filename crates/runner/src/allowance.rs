@@ -368,11 +368,7 @@ pub mod tests {
         assert_eq!(allowance.variables()["BOARD_USAGE"], r#"{"files":1024,"database":0,"databasePresent":false,"limit":1024,"over":false}"#);
         allowance.came(1);
         let full = allowance.refusal().unwrap();
-        assert!(
-            full.text.starts_with("The workspace is over its allowance: files 1.0 KB and database 0 B are together more than its allowance of 1.0 KB. Delete files"),
-            "{}",
-            full.text
-        );
+        assert!(full.text.starts_with("Your space is full: files 1.0 KB and database 0 B are together more than 1.0 KB. Delete files"), "{}", full.text);
         assert_eq!(allowance.variables()["BOARD_OVER_ALLOWANCE"], "1");
 
         *allowance.measured() = Measured { files: Size { unreadable: 2, examples: vec!["/files/mine".into()], ..Size::default() }, ..Measured::default() };

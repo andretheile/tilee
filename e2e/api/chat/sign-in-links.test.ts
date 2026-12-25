@@ -62,7 +62,7 @@ const GITHUB = 'https://github.com/login/device';
 it('Claude Code and Codex: on a host of their vendor', async () => {
   await takes('claude', 'https://claude.com/cai/oauth/authorize?code=true', 'https://claude.ai/oauth/authorize', 'https://platform.claude.com/oauth/authorize');
   await takes('codex', 'https://auth.openai.com/codex/device');
-  await refuses('claude', 'Claude Code', {
+  await refuses('claude', 'Claude', {
     'a look-alike host': 'https://claude.example-login.net/oauth/authorize',
     'a host that begins like it': 'https://claude.ai.evil.example/oauth/authorize',
     'a path that has its name': 'https://evil.example/claude.ai/oauth/authorize',
@@ -70,13 +70,13 @@ it('Claude Code and Codex: on a host of their vendor', async () => {
     'the sign-in of Antigravity': GOOGLE,
     'the sign-in of Grok Build': CURSOR,
   });
-  await refuses('codex', 'Codex', { 'the sign-in of Copilot': GITHUB });
+  await refuses('codex', 'ChatGPT', { 'the sign-in of Copilot': GITHUB });
 });
 
 it("Antigravity: Google's sign-in, which serves every application, for Antigravity's alone", async () => {
   const back = encodeURIComponent('https://antigravity.google/oauth-callback');
   await takes('antigravity', GOOGLE, GOOGLE.replace('/o/oauth2/v2/auth', '/o/oauth2/auth'));
-  await refuses('antigravity', 'Antigravity', {
+  await refuses('antigravity', 'Google AI', {
     'another host': GOOGLE.replace('accounts.google.com', 'accounts.google.com.evil.example'),
     'another port': GOOGLE.replace('accounts.google.com', 'accounts.google.com:8443'),
     'another path': GOOGLE.replace('/o/oauth2/v2/auth', '/ServiceLogin'),
@@ -91,7 +91,7 @@ it("Antigravity: Google's sign-in, which serves every application, for Antigravi
 it("Grok Build: the sign-in on cursor.com, which has all of Cursor, back to Cursor's own page", async () => {
   await takes('grok', CURSOR);
   const login = 'https://cursor.com/api/auth/login';
-  await refuses('grok', 'Grok Build', {
+  await refuses('grok', 'Grok', {
     "Cursor's own sign-in page": 'https://cursor.com/loginDeepControl?state=made-up',
     'another page': 'https://cursor.com/settings',
     'a path beside it': `${login}/other`,
@@ -109,7 +109,7 @@ it("Grok Build: the sign-in on cursor.com, which has all of Cursor, back to Curs
 
 it("GitHub Copilot CLI: exactly the page for devices, as github.com has all of GitHub", async () => {
   await takes('copilot', GITHUB, 'https://GitHub.com/login/device');
-  await refuses('copilot', 'GitHub Copilot CLI', {
+  await refuses('copilot', 'GitHub Copilot', {
     'another path': 'https://github.com/login/oauth/authorize?client_id=x',
     'a path beside it': `${GITHUB}/select_account`,
     "somebody's page": 'https://github.com/someone/login/device',

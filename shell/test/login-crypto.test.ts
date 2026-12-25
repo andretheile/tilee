@@ -81,7 +81,7 @@ describe('the encryption of a pasted sign-in code', () => {
     expect(isLoginPublicJwk(publicJwk)).toBe(true);
     for (const bad of [privateJwk, { ...publicJwk, crv: 'P-384' }, { ...publicJwk, x: 'short' }, null, 'key']) {
       expect(isLoginPublicJwk(bad), JSON.stringify(bad)).toBe(false);
-      await expect(encryptLoginCode('code', 'lg_x', bad as never)).rejects.toThrow(/key/);
+      await expect(encryptLoginCode('code', 'lg_x', bad as never)).rejects.toThrow(/^The sign-in cannot go on: what came back cannot be used here\./);
     }
   });
 

@@ -92,10 +92,10 @@ export function cannotText(agentLabel: string, level: InternetLevel, levels: rea
   if (fit.kind === 'stricter') return STRICTER[`${level}>${fit.given}`]?.(agentLabel) ?? null;
   const choose =
     fit.can.length === 0
-      ? t('choose another agent.')
+      ? t('choose another AI.')
       : fit.can.length === 1
-        ? t('choose another agent, or the level {levels}.', { levels: quotedLevels(fit.can) })
-        : t('choose another agent, or one of the levels {levels}.', { levels: quotedLevels(fit.can) });
+        ? t('choose another AI, or the level {levels}.', { levels: quotedLevels(fit.can) })
+        : t('choose another AI, or one of the levels {levels}.', { levels: quotedLevels(fit.can) });
   return REFUSES[level](agentLabel, choose);
 }
 

@@ -14,7 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   ONBOARDING_AGENTS,
   STAY_SIGNED_IN,
   type AgentName,
@@ -22,7 +22,7 @@ import {
   type StaySignedIn,
   type WorkspaceSetup,
 } from '../shared/index.ts';
-import { AGENT_SERVICES, agentRuns } from '../agent-names.ts';
+import { agentRuns } from '../agent-names.ts';
 import { STAY_LABELS } from '../availability.ts';
 import { errorSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { useNowUntil } from '../hooks.ts';
@@ -52,7 +52,7 @@ const PLAN_NAMES: Record<AgentName, () => string> = {
   claude: () => t('Claude Pro or Max'),
   codex: () => t('a paid ChatGPT plan'),
   copilot: () => t('GitHub Copilot#plan'),
-  antigravity: () => t('Antigravity with your Google account'),
+  antigravity: () => t('Google AI with your Google account'),
   grok: () => t('SuperGrok or X Premium Plus'),
   opencode: () => t('OpenCode#plan'),
 };
@@ -147,10 +147,10 @@ export function WorkspaceStrip({ workspace, appName, mailed = false }: { workspa
     <div className="ws" data-s={kind} role="status" data-testid="workspace-strip">
       {kind === 'ready' ? <CheckIcon size={16} /> : kind === 'failed' ? <AlertIcon size={16} /> : kind === 'slow' ? <ClockIcon size={16} /> : <SpinnerIcon size={16} />}
       {kind === 'ready' ? (
-        <p className="ws-title">{t('Your workspace is ready')}</p>
+        <p className="ws-title">{t('Your AI’s place is ready')}</p>
       ) : kind === 'failed' ? (
         <>
-          <p className="ws-title">{t("Your workspace couldn't be set up")}</p>
+          <p className="ws-title">{t("Your AI’s place couldn't be set up")}</p>
           {/* Without an address (or without mail), the sentence about an e-mail is left out. */}
           <p className="ws-text">
             {mailed
@@ -165,7 +165,7 @@ export function WorkspaceStrip({ workspace, appName, mailed = false }: { workspa
         </>
       ) : (
         <>
-          <p className="ws-title">{t('Setting up your workspace')}</p>
+          <p className="ws-title">{t('Setting up a place for your AI')}</p>
           <p className="ws-text">{t('The private place on the server where your AI builds your board. This usually takes less than a minute.')}</p>
         </>
       )}
@@ -333,7 +333,7 @@ interface SignInStepProps {
 }
 
 function SignInStep({ login, board, state, client, headingRef }: SignInStepProps) {
-  const label = AGENT_LABELS[login.agent];
+  const label = AGENT_SERVICES[login.agent];
   const own = SIGN_IN_TEXT[login.agent];
   const appName = board.appName;
   const choosing = login.phase === 'choose';
@@ -372,14 +372,13 @@ function SignInStep({ login, board, state, client, headingRef }: SignInStepProps
   return (
     <div className="onb-step" data-phase={login.phase}>
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>
-        {t('Sign in to {agent}', { agent: label })}
+        {t('Connect {agent}', { agent: label })}
       </h1>
       <p className="auth-lead">
         {own?.lead ??
-          t("You sign in on {vendor}'s own website, in a new tab. {app} never sees your password, and {agent} keeps its sign-in in your workspace.", {
+          t("You sign in on {vendor}'s own website, in a new tab. {app} never sees your password.", {
             vendor: VENDORS[login.agent],
             app: appName,
-            agent: label,
           })}
       </p>
 
@@ -409,13 +408,13 @@ function SignInStep({ login, board, state, client, headingRef }: SignInStepProps
           {failed ? (
             <p className="form-error" role="alert">
               {state.address && state.mailOptions?.codes
-                ? t("Your workspace couldn't be set up yet, so the sign-in can't start. We'll e-mail you when it's ready; your choice is kept.")
-                : t("Your workspace couldn't be set up yet, so the sign-in can't start. Your choice is kept.")}
+                ? t("Your AI’s place couldn't be set up yet, so the sign-in can't start. We'll e-mail you when it's ready; your choice is kept.")
+                : t("Your AI’s place couldn't be set up yet, so the sign-in can't start. Your choice is kept.")}
             </p>
           ) : (
             waiting !== null && (
               <p className="signin-waiting" role="status">
-                <SpinnerIcon size={13} /> {t('Your workspace is almost ready. The sign-in starts by itself in a moment.')}
+                <SpinnerIcon size={13} /> {t('It is almost ready. The sign-in starts by itself in a moment.')}
               </p>
             )
           )}
@@ -480,7 +479,7 @@ function SignInStep({ login, board, state, client, headingRef }: SignInStepProps
 }
 
 function Connected({ agent, headingRef, client }: { agent: AgentName; headingRef: React.RefObject<HTMLHeadingElement | null>; client: BoardClient }) {
-  const label = AGENT_LABELS[agent];
+  const label = AGENT_SERVICES[agent];
   return (
     <div className="onb-step">
       <div className="signin-outcome" data-ok="" role="status">

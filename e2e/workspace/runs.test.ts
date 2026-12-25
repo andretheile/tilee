@@ -85,7 +85,7 @@ describe('the builder', () => {
       return run.error;
     };
     await workspace.sh(tile('half'));
-    expect(await fails('Break please [fake:crash]')).toMatchObject({ kind: 'crash', message: 'Claude Code exited with code 3: fatal: something broke inside the fake agent', messageSaid: { code: 'run.cli_exit_output' } });
+    expect(await fails('Break please [fake:crash]')).toMatchObject({ kind: 'crash', message: 'Claude exited with code 3: fatal: something broke inside the fake agent', messageSaid: { code: 'run.cli_exit_output' } });
     expect([(await commits())[0], await status()]).toEqual(['Break please [fake:crash]', '']);
     expect(await fails('hi [fake:auth]')).toMatchObject({ kind: 'auth', message: 'Failed to authenticate. API Error: 401 OAuth access token is invalid.' });
     expect(await fails('hi [fake:rate_limit]')).toMatchObject({ kind: 'rate_limit', message: "You've hit your session limit · resets 3:45pm (resets at 2027-01-15T08:00:00.000Z)" });
@@ -197,11 +197,11 @@ describe('the builder', () => {
 
 // Two of them have no file tools of their own, and change files with commands alone.
 describe.each<[AgentName, string, string, RegExp]>([
-  ['codex', 'Codex', 'edit', /^Editing widgets\/clock\/index\.html$/],
-  ['grok', 'Grok Build', 'shell-edit', /^Running mkdir /],
+  ['codex', 'ChatGPT', 'edit', /^Editing widgets\/clock\/index\.html$/],
+  ['grok', 'Grok', 'shell-edit', /^Running mkdir /],
   ['opencode', 'OpenCode', 'shell-edit', /^Running mkdir /],
-  ['antigravity', 'Antigravity', 'edit', /^Editing widgets\/clock\/index\.html$/],
-  ['copilot', 'GitHub Copilot CLI', 'edit', /^Editing files$/],
+  ['antigravity', 'Google AI', 'edit', /^Editing widgets\/clock\/index\.html$/],
+  ['copilot', 'GitHub Copilot', 'edit', /^Editing files$/],
 ])('%s as the builder', (agent, name, edit, does) => {
   // Where everybody is one user, these two have no login that the runner could see.
   test.skipIf(!APART && (agent === 'antigravity' || agent === 'copilot'))('edits, goes on in its conversation, and says why it cannot', async () => {
@@ -229,7 +229,7 @@ describe('a file in the repository that would change how an agent works', () => 
     await open(agent);
     await workspace.sh(`echo '{}' > ${file}`);
     const { run } = await (await chat.says('Hello')).over();
-    expect(run.error).toMatchObject({ kind: 'unavailable', message: expect.stringContaining(`the workspace holds ${file}`) });
+    expect(run.error).toMatchObject({ kind: 'unavailable', message: expect.stringContaining(`the file ${file} would make`) });
   });
 });
 
@@ -340,7 +340,7 @@ describe('an agent that may not go on', () => {
   test.skipIf(!APART)('is signed out when it asks for a sign-in instead of answering', async () => {
     const agy = await open('antigravity');
     const { run } = await (await chat.says('Hello [fake:needs-login]')).over();
-    expect(run.error).toMatchObject({ kind: 'auth', message: expect.stringMatching(/^Antigravity(| CLI) is not signed in: it asked for a sign-in instead of answering\. Connect it again on the board\.$/) });
+    expect(run.error).toMatchObject({ kind: 'auth', message: expect.stringMatching(/^Google AI is not signed in: it asked for a sign-in instead of answering\. Connect it again on the board\.$/) });
     await waitFor(async () => (await agents()).antigravity?.signedIn === false, 15_000);
     expect((await agents()).antigravity?.detail).toBe('Its last run asked for a sign-in instead of answering. Connect it again.');
     expect(await agy.lives('run')).toBe(false);

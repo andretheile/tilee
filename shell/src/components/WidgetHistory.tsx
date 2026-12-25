@@ -81,7 +81,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
       setConfirming(null);
     } catch (error) {
       setRequestError(
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your workspace went offline. Start it, then try again.') : errorSentence(error),
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI went offline. Try again once it is back.') : errorSentence(error),
       );
     } finally {
       setSending(null);
@@ -117,7 +117,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
           </WithHint>
           {!online && (
             <p className="panel-notice" data-tone="muted" role="status">
-              {t('Your workspace is offline. Restoring needs it running.')}
+              {t('Your AI is offline. You can restore once it is back.')}
             </p>
           )}
           <RestoreNotice trigger={restore} commits={history?.commits ?? []} onDismiss={(id) => client.dismissTrigger(id)} />
@@ -204,7 +204,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
                             type="button"
                             className="button button-small commit-restore"
                             disabled={!online || busy}
-                            title={online ? undefined : t('Your workspace is offline')}
+                            title={online ? undefined : t('Your AI is offline')}
                             aria-label={t('Restore the version from {time}', { time: fullTime(commit.at) })}
                             onClick={() => {
                               setRequestError(null);

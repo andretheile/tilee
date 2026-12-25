@@ -263,7 +263,7 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         assert_eq!((&asked["label"], stand.scripts.is_busy()), (&json!("The code"), Some("a connection is in progress")));
         assert_eq!(start(&stand, "cn_2").await["ok"], true);
         let busy = stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await;
-        assert_eq!(busy["message"], "Another connection is still running in this workspace; finish or cancel it first.");
+        assert_eq!(busy["message"], "Another connection is still running; finish or cancel it first.");
 
         let again = paste(&stand, &asked["publicKey"], "two\nlines").await;
         assert_eq!(again["message"], "The code could not be decrypted. Paste it again.");
@@ -322,8 +322,8 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         let asked = step(&stand, "need-code").await;
         assert_eq!(asked["label"], json!(null));
         stand.scripts.stop().await;
-        assert_eq!(step(&stand, "done").await["message"], "The connection was stopped because the workspace is restarting.");
+        assert_eq!(step(&stand, "done").await["message"], "The connection was stopped because your AI is restarting.");
         start(&stand, "cn_2").await;
-        assert_eq!(stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await["message"], "The workspace is restarting; try again in a moment.");
+        assert_eq!(stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await["message"], "Your AI is restarting; try again in a moment.");
     }
 }

@@ -1161,9 +1161,9 @@ export { MAX_SECRETS, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVE
 export function secretNameProblem(name: unknown): string | null {
   const fault = secretNameFault(name);
   if (!fault) return null;
-  if (fault.why === 'form') return 'A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
-  if (fault.why === 'prefix') return `A secret name may not start with ${fault.prefix}: such a name could change how the workspace's tools run.`;
-  return `${String(name)} cannot be the name of a secret: it would change how the workspace's tools run.`;
+  if (fault.why === 'form') return 'The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
+  if (fault.why === 'prefix') return `The name of a key may not start with ${fault.prefix}: such a name could change how the server's tools run.`;
+  return `${String(name)} cannot be the name of a key: it would change how the server's tools run.`;
 }
 
 export function isSecretName(name: unknown): name is string {
@@ -2095,7 +2095,7 @@ export const AGENT_PLANS: Record<AgentName, { vendor: string; needs: string; pla
   claude: { vendor: 'Anthropic', needs: 'included in Claude Pro and Max', plan: 'Claude Pro or Max' },
   codex: { vendor: 'OpenAI', needs: 'included in paid ChatGPT plans', plan: 'a paid ChatGPT plan' },
   copilot: { vendor: 'GitHub', needs: 'included in GitHub Copilot plans', plan: 'GitHub Copilot' },
-  antigravity: { vendor: 'Google', needs: 'sign in with your Google account', plan: 'Antigravity with your Google account' },
+  antigravity: { vendor: 'Google', needs: 'sign in with your Google account', plan: 'Google AI with your Google account' },
   grok: { vendor: 'SpaceXSI', needs: 'included in SuperGrok and X Premium Plus', plan: 'SuperGrok or X Premium Plus' },
   opencode: { vendor: 'OpenCode', needs: 'an API key of a model provider, such as OpenRouter', plan: 'OpenCode' },
 };
@@ -3559,13 +3559,27 @@ export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
   .map((name) => `"${name}"`)
   .join(', ')} and "${AGENT_NAMES.at(-1)}"`;
 
-/** The product names, for the page. */
+/** The programs that answer, by their own names: only where the page says which program runs, and its version. */
 export const AGENT_LABELS: Record<AgentName, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   grok: 'Grok Build',
   antigravity: 'Antigravity',
   copilot: 'GitHub Copilot CLI',
+  opencode: 'OpenCode',
+};
+
+/**
+ * The names a person knows an AI by: the service they pay for or signed up with, the same in every
+ * language. Every text for a person says these. The program (AGENT_LABELS) and its maker stand beside
+ * the name only where a person connects it.
+ */
+export const AGENT_SERVICES: Record<AgentName, string> = {
+  claude: 'Claude',
+  codex: 'ChatGPT',
+  grok: 'Grok',
+  antigravity: 'Google AI',
+  copilot: 'GitHub Copilot',
   opencode: 'OpenCode',
 };
 
@@ -3582,9 +3596,9 @@ function isGoneAgentName(value: unknown): value is GoneAgentName {
   return typeof value === 'string' && Object.hasOwn(GONE_AGENT_LABELS, value);
 }
 
-/** The product name of the agent a run was done by. */
+/** The name a person knows the agent of a run by. */
 export function runAgentLabel(agent: RunAgentName): string {
-  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : AGENT_LABELS[agent];
+  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : AGENT_SERVICES[agent];
 }
 
 /** What the runner found about one agent CLI. Never an account name, an email or a token. */

@@ -256,7 +256,7 @@ pub mod tests {
         for n in 0..MAX {
             assert_eq!(set(&secrets, &format!("KEY_{n}"), "value")["ok"], true);
         }
-        assert_eq!(set(&secrets, "ONE_MORE", "value")["message"], "This workspace keeps at most 50 secrets; delete one first. Nothing was stored.");
+        assert_eq!(set(&secrets, "ONE_MORE", "value")["message"], "You can keep at most 50 keys; delete one first. Nothing was stored.");
         assert_eq!(set(&secrets, "KEY_1", "another")["ok"], true);
     }
 

@@ -136,8 +136,8 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
   let page: Page = await context.newPage();
   await page.goto('/');
   await expect(page).toHaveURL(/\/welcome$/);
-  await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready', { timeout: 5 * 60_000 });
-  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
+  await expect(page.getByTestId('workspace-strip')).toHaveText('Your AI’s place is ready', { timeout: 5 * 60_000 });
+  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
   await page.getByRole('button', { name: 'Continue with Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 90_000 });
@@ -145,7 +145,7 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
   await expect(field).toBeEnabled({ timeout: 60_000 });
   await field.fill(FAKE_CODE);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Claude Code is connected' })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole('heading', { name: 'Claude is connected' })).toBeVisible({ timeout: 90_000 });
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).not.toHaveURL(/\/welcome$/);
   await until('claude signed in, by the runner\'s report', () => server.admin('agents', handle).split('\n').some((l) => l === 'claude signed-in'), 120_000);

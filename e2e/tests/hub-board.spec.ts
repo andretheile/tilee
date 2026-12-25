@@ -78,7 +78,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   // Newest first: the removal; the empty first board last, before the take (the arrangement may have gone before the removal, or with Done after it, changing nothing).
   await expect(panel.locator('.commit-message').first()).toHaveText('Remove widgets/todo/');
   await expect(panel.locator('.commit-message').last()).toHaveText('Initial board');
-  await expect(panel.getByText(/Restoring needs it running/)).toHaveCount(0);
+  await expect(panel.getByText(/You can restore once it is back/)).toHaveCount(0);
   const row = panel.locator('.removed-widget[data-widget="todo"]');
   await expect(row.getByRole('button', { name: /^Bring back/ })).toBeEnabled();
   await row.getByRole('button', { name: /^Bring back/ }).click();
@@ -120,7 +120,7 @@ test('a tile that needs a workspace says so on a board on the hub, and the Works
   expect((await post('DELETE', '/api/me/workspace/token', { password: PASSWORD })).status()).toBe(200);
   await page.goto('/');
   const tile = page.locator('.tile[data-widget="weather"]');
-  await expect(tile.getByRole('note')).toHaveText('This tile needs a workspace to stay current. It shows what it last had.');
+  await expect(tile.getByRole('note')).toHaveText('This tile needs an AI of your own to stay current. It shows what it last had.');
   await expect(page.locator('.tile[data-widget="todo"] .tile-needs-workspace')).toHaveCount(0);
   await context.close();
 });
@@ -138,7 +138,7 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   await page.goto('/settings/workspace');
   await expect(page.getByTestId('workspace-handover')).toBeVisible();
   // Opened at its entry by the address, that entry has the focus.
-  await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Workspace', exact: true })).toBeFocused();
+  await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Where your AI runs', exact: true })).toBeFocused();
   const handed = ((await (await context.request.get(`${url}/api/workspace/handover`, { headers: runner })).json()) as { handover: { id: string; files: Record<string, string> } }).handover;
   const upload = (files: Record<string, string>, notTaken?: { path: string; reason: string }[]) =>
     context.request.put(`${url}/api/workspace/snapshot/published`, { headers: { ...runner, 'x-board-handover': handed.id }, data: { commit: 'abc1234', files, ...(notTaken ? { notTaken } : {}) } });
@@ -149,7 +149,7 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   expect(refused.status()).toBe(409);
   const waits = page.getByTestId('workspace-handover-waits');
   await expect(waits).toContainText('widgets/todo/index.html');
-  await expect(waits).toContainText('it is missing in the workspace');
+  await expect(waits).toContainText('it is missing on your computer');
   await expect(waits).toContainText('after 2 more tries');
   // The same, saying why: the hand-over ends, and what was not taken is kept, with its download.
   expect((await upload(without, [{ path: 'widgets/todo/index.html', reason: 'the workspace cannot publish it: a test' }])).status()).toBe(200);
@@ -170,17 +170,17 @@ test('on a board on the hub, a gallery card with a script says it needs a worksp
     const page = await context.newPage();
     await page.goto('/gallery');
     const weather = page.locator('article.gallery-card[data-entry="st_weather"]');
-    await expect(weather.getByTestId('gallery-needs-workspace')).toHaveText('Needs your workspace');
+    await expect(weather.getByTestId('gallery-needs-workspace')).toHaveText('Needs your AI');
     await expect(weather.getByRole('button', { name: 'Add to my board' })).toHaveCount(0);
     await expect(weather.getByRole('button', { name: 'Start from this' })).toHaveCount(0);
     // A starter without a script is taken as before.
     const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
     await expect(todo.getByTestId('gallery-needs-workspace')).toHaveCount(0);
     await expect(todo.getByRole('button', { name: 'Add to my board' })).toBeVisible();
-    await weather.getByRole('button', { name: 'Get a workspace first' }).click();
+    await weather.getByRole('button', { name: 'Connect your AI first' }).click();
     await expect(page).toHaveURL(/\/settings\/workspace$/);
-    const settings = page.getByRole('dialog', { name: 'Workspace' });
-    await expect(settings.getByText('Your board and its ready-made tiles work without one. Your own AI needs one.')).toBeVisible();
+    const settings = page.getByRole('dialog', { name: 'Where your AI runs' });
+    await expect(settings.getByText('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.')).toBeVisible();
   } finally {
     await context.close();
   }

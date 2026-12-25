@@ -88,7 +88,7 @@ describe('of a workspace', () => {
     // Of two names that are one for some systems, the first of the archive is in it.
     expect([...files.keys()].sort()).toEqual(['README.txt', 'board.json', 'widgets/todo/aς.txt', 'widgets/todo/file.js', 'widgets/todo/index.html']);
     expect(readme.split('\n').filter((line) => /^ {2}(widgets\/(todo|con)\/|and |und )/.test(line))).toEqual([
-      '  widgets/todo/config.txt: it holds the value of a secret',
+      '  widgets/todo/config.txt: it holds the value of a key',
       '  widgets/todo/login?.json: it is a link or another repository, not a file',
       '  widgets/con/index.html: its name is one Windows keeps for a device (such as CON, NUL or COM1)',
       '  widgets/todo/CON: its name is one Windows keeps for a device (such as CON, NUL or COM1)',
@@ -96,7 +96,7 @@ describe('of a workspace', () => {
       '  widgets/todo/aσ.txt: another file or folder has the same name in another case or form',
       '  widgets/todo/ﬁle.js: another file or folder has the same name in another case or form',
       '  and 7 more',
-      '  widgets/todo/config.txt: sie enthält den Wert eines Secrets',
+      '  widgets/todo/config.txt: sie enthält den Wert eines Schlüssels',
       '  widgets/todo/login?.json: sie ist ein Link oder ein anderes Repository, keine Datei',
       '  widgets/con/index.html: ihr Name ist einer, den Windows für ein Gerät freihält (etwa CON, NUL oder COM1)',
       '  widgets/todo/CON: ihr Name ist einer, den Windows für ein Gerät freihält (etwa CON, NUL oder COM1)',
@@ -122,9 +122,9 @@ describe('of a workspace', () => {
     const { files, readme } = await unpacked(res);
     expect(names(files)).toEqual(['README.txt', 'data/todo.json', ...Object.keys(boardFiles())].sort());
     for (const [path, text] of Object.entries(boardFiles())) expect(files.get(path)!.text, path).toBe(text);
-    expect(readme).toContain('because your workspace could not be reached');
+    expect(readme).toContain('because your AI was offline');
     expect(readme).toContain('Tiles whose widget.json names a script: todo.');
-    expect(readme).toContain('weil dein Arbeitsbereich nicht erreichbar war');
+    expect(readme).toContain('weil deine KI offline war');
     expect(readme).toContain('Kacheln, deren widget.json ein Skript nennt: todo.');
   });
 

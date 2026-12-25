@@ -98,7 +98,7 @@ export function TakenOffDialog({ state, client, putBack, onClose }: { state: Cli
         {off.length === 0 && <p>{t('Every tile is on the board.')}</p>}
         {!online && off.length > 0 && (
           <p className="arrange-offline" role="status">
-            {t('Your workspace is offline, so your board cannot change now')}
+            {t('Your AI is offline, so your board cannot change now')}
           </p>
         )}
         {off.length > 0 && (

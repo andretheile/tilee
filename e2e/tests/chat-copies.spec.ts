@@ -125,7 +125,7 @@ test('a copy for others from the builder’s chat: asked in words, offered under
   await expect(chat.locator('.chat-copy-later')).toHaveText(['A later answer has the newer copy of “Echo”.']);
   const update = cards.getByTestId('copy-update');
   await expect(stage(update, 'copy')).toContainText('A new copy, version 2');
-  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.']);
+  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.']);
   // No "Not now" in the chat: the answer stays where it is.
   await expect(update.getByRole('button', { name: 'Not now' })).toHaveCount(0);
   const offerNext = update.getByRole('button', { name: 'Offer version 2' });

@@ -20,7 +20,7 @@ Some data is reachable only from the user's home network: a smart plug, a solar 
 ## What a script at home has
 
 - Its own tile's data: `bin/board data get <name>` and `bin/board data set <name> -`, with the path as here (`../../bin/board`). Nothing else of `bin/board` works there, and another tile's data is refused.
-- Its declared secrets, as for any refresh script, and `bin/board secret update` to store a renewed sign-in. The user enters these values for the connector ("At home" in Settings, Secrets): the workspace's secrets are not there, and the connector's are never in the workspace.
+- Its declared secrets, as for any refresh script, and `bin/board secret update` to store a renewed sign-in. The user enters these values for the connector ("At home" in Settings, Keys and passwords): the workspace's secrets are not there, and the connector's are never in the workspace.
 - No database, no file space, no project, no jobs and no connect script: `bin/board check` reports each as an error, and the tile does not run anywhere until it goes.
 - Node, or Python 3.13 with packages: list them in `widgets/<name>/requirements.txt`, each at its exact version (`requests==2.32.3`), one per line (a `--hash` may follow; no link, path or other option). The connector makes the environment itself, from wheels only: a package without a wheel for the user's computer (often an ARM board) cannot be installed there, so prefer pure-Python packages. The first line of a Python script is `#!/workspace/.board/venvs/<name>/bin/python`, as in `manual/python.md`; `bin/board venv <name>` makes it here, for trying out.
 

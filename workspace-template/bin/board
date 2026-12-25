@@ -4113,7 +4113,7 @@ async function secretsList(args) {
     console.log('\nDeclared by widgets but not set:');
     const w = Math.max(...wanted.map((x) => x.name.length));
     for (const x of wanted) console.log(`  ${pad(x.name, w)}  wanted by ${(Array.isArray(x.widgets) ? x.widgets : []).join(', ') || users(x.name)}`);
-    console.log('\nThe user enters them on the board page: Settings, Secrets. Never ask for a value in the chat,\n' +
+    console.log('\nThe user enters them on the board page: Settings, Keys and passwords. Never ask for a value in the chat,\n' +
       'and never write one into a file. A value that comes from a sign-in is stored by the widget\'s connect script.');
   }
   return 0;

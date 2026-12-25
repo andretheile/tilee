@@ -67,7 +67,7 @@ async function signIn(agent: AgentName) {
   };
 }
 
-const IN_A_TERMINAL = (user: string) => `Sign in from a terminal in the workspace instead, as the user ${user}, with the CLI's own sign-in; Settings, Your AI, says at its foot how to open one.`;
+const IN_A_TERMINAL = (user: string) => `Sign in from a terminal instead, as the user ${user}, with the program's own sign-in; Settings, Your AI, says under Details how to open one.`;
 
 test('are shown with their versions, and with who is signed in, also by a terminal', async () => {
   const { agents: shown, active } = await agents();
@@ -77,7 +77,7 @@ test('are shown with their versions, and with who is signed in, also by a termin
   if (APART) expect(state).toMatchObject({ antigravity: 'true 1.5.17 false', copilot: 'true 1.0.116 false' });
   expect(shown.claude).toMatchObject({ method: null, expiresAt: null, detail: 'Not signed in.', models: [], internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 });
   expect(shown.codex).toMatchObject({ internetLevels: ['off', 'search', 'open'], separationRev: 2 });
-  expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2 });
+  expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2 });
 
   await new StandIn(workspace, 'codex').signsIn();
   await workspace.stop();
@@ -97,7 +97,7 @@ test('a sign-in with the code of the vendor\'s page', async () => {
   expect(await login.pastes('fake-c0de#fake-state', 'lg_of_somebody_else')).toMatchObject({ ok: false, message: 'The code could not be decrypted. Paste it again.' });
   expect(await login.pastes('fake-c0de\r#fake-state')).toMatchObject({ ok: false });
   expect(await login.pastes('fake-c0de#fake-state')).toMatchObject({ ok: true });
-  expect(await login.next()).toMatchObject({ step: 'done', ok: true, message: 'Signed in to Claude Code.' });
+  expect(await login.next()).toMatchObject({ step: 'done', ok: true, message: 'Signed in to Claude.' });
   expect(await shows('claude', { signedIn: true })).toMatchObject({ method: 'subscription', expiresAt: '2030-01-01T00:00:00.000Z' });
   expect(await (await claude.signingIn()).over()).toBe(true);
   expect(workspace.log.join('\n')).not.toMatch(/fake-c0de|FAKEstate|Paste code|fake-user/);
@@ -117,7 +117,7 @@ test('a sign-in with a code to type at the vendor\'s page', async () => {
   const second = await signIn('codex');
   await second.next();
   await codex.allowed();
-  expect(await second.next()).toMatchObject({ step: 'done', ok: true, message: 'Signed in to Codex.' });
+  expect(await second.next()).toMatchObject({ step: 'done', ok: true, message: 'Signed in to ChatGPT.' });
   await shows('codex', { signedIn: true });
 });
 
@@ -126,19 +126,19 @@ test('a sign-in that does not work says why, and nothing of it goes on', async (
   // A link to anybody but the vendor is not shown.
   await claude.will({ login: 'evil-host' });
   const elsewhere = await signIn('claude');
-  expect(await elsewhere.next()).toMatchObject({ step: 'done', ok: false, message: `Claude Code showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown. ${IN_A_TERMINAL('claude')}` });
+  expect(await elsewhere.next()).toMatchObject({ step: 'done', ok: false, message: `Claude showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown. ${IN_A_TERMINAL('claude')}` });
   await waitFor(async () => (await claude.signingIn()).over());
 
   await claude.will({ code: 'the-right-one' });
   const refused = await signIn('claude');
   await refused.next();
   await refused.pastes('a-wrong-one');
-  expect(await refused.next()).toMatchObject({ step: 'done', ok: false, message: 'The sign-in did not finish: Claude Code exited with code 1.' });
+  expect(await refused.next()).toMatchObject({ step: 'done', ok: false, message: 'The sign-in did not finish: Claude exited with code 1.' });
 
   await new StandIn(workspace, 'codex').will({ login: 'fail' });
   const failed = await signIn('codex');
   await failed.next();
-  expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in did not finish: Codex exited with code 1\. ./) });
+  expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in did not finish: ChatGPT exited with code 1\. ./) });
 
   expect(await (await signIn('opencode')).next()).toMatchObject({ step: 'done', ok: false, message: `The guided sign-in for OpenCode is not confirmed yet. ${IN_A_TERMINAL('opencode')}` });
   expect((await agents()).agents).toMatchObject({ claude: { signedIn: false }, codex: { signedIn: false }, opencode: { signedIn: false } });
@@ -159,7 +159,7 @@ test('a sign-in with a menu before its link', async () => {
 });
 
 describe.skipIf(!APART)('whose login is a file that a helper reads', () => {
-  test('Antigravity is asked once more after its sign-in, and signed out by its file', async () => {
+  test('Google AI is asked once more after its sign-in, and signed out by its file', async () => {
     const agy = new StandIn(workspace, 'antigravity');
     await agy.will({ code: 'agy-code-4/0Afake' });
     const wrong = await signIn('antigravity');
@@ -255,7 +255,7 @@ test('a sign-out that does not work leaves the agent signed in, and says so', as
   await claude.will({ logout: 'fail' });
   expect(await page.asks('POST', '/api/agents/claude/logout')).toMatchObject({
     ok: false,
-    message: "Claude Code's sign-out exited with code 1, and it is still signed in. Sign out in a terminal, as the user claude.",
+    message: "Claude's sign-out exited with code 1, and it is still signed in. Sign out in a terminal, as the user claude.",
   });
   await shows('claude', { signedIn: true });
 });

@@ -411,12 +411,12 @@ function WorkspaceIndicator({
         type="button"
         className="ws-offline"
         data-making=""
-        aria-label={t('Setting up your workspace')}
+        aria-label={t('Setting up a place for your AI')}
         title={t('The private place on the server where your AI builds your board. This usually takes less than a minute.')}
         onClick={onFirstSteps}
       >
         <SpinnerIcon size={13} />
-        <span className="ws-offline-label">{t('Setting up your workspace')}</span>
+        <span className="ws-offline-label">{t('Setting up a place for your AI')}</span>
       </button>
     );
   }
@@ -428,10 +428,10 @@ function WorkspaceIndicator({
       className="ws-offline"
       data-sleep="waking"
       role="status"
-      title={t('Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.')}
+      title={t('Your AI was asleep and is waking now. The board works meanwhile; what needs your AI waits for it.')}
     >
       <SpinnerIcon size={13} />
-      <span className="ws-waking-label">{t('Waking your workspace…')}</span>
+      <span className="ws-waking-label">{t('Waking your AI…')}</span>
     </span>
   );
 }
@@ -440,7 +440,7 @@ export function PublishedBanner({ onBack }: { onBack: () => void }) {
   return (
     <div className="view-banner" role="status">
       <EyeIcon size={15} />
-      <p>{tx('You are looking at the {published} board: the latest commit, as others see it.', { published: <strong>{t('published#board')}</strong> })}</p>
+      <p>{tx('This is your board {published}.', { published: <strong>{t('as others see it#board')}</strong> })}</p>
       <button type="button" className="button button-small" onClick={onBack}>
         {t('Back to your draft')}
       </button>

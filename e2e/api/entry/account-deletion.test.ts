@@ -144,7 +144,7 @@ describe('its workspace', () => {
     await runner.ended;
     expect((await world.api('GET', '/api/workspace/triggers', { token: 'quentin' })).status).toBe(401);
     expect(world.logged('account.deleted')).toEqual([expect.stringMatching(/@quentin\b/)]);
-    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('The files of your workspace are removed from the server within 7 days.');
+    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('What your AI made and kept on the server is removed within 7 days.');
   });
 
   it('that does not answer is not waited for longer than for so long; one that is away not at all', async () => {
@@ -168,7 +168,7 @@ describe('its workspace', () => {
     await deleted(world, 'quentin');
     await runner.ended;
     expect(logouts(runner)).toEqual([]);
-    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('Your own workspace is disconnected. Its files are on your computer and stay there until you delete them.');
+    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('Your own computer is disconnected. The files there stay until you delete them.');
   });
 });
 

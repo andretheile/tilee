@@ -17,17 +17,17 @@ import { useUnsaved } from './settings-foot.tsx';
 
 /** What became of a source's last publish, in the page's words. */
 const OUTCOMES: Record<string, () => string> = {
-  taken: () => t('The workspace took it.'),
+  taken: () => t('It is on your board now.'),
   stored: () => t('Its data was stored.'),
-  waiting: () => t('It waits for the workspace.'),
+  waiting: () => t('It waits for your AI.'),
   not_yours: () => t('Refused: that name holds something this source did not publish.'),
-  workspace_changes: () => t('Not taken: that folder had changes in the workspace that were not committed yet.'),
+  workspace_changes: () => t('Not taken: the builder is still working on that tile.'),
   too_many_sites: () => t('Refused: the account has as many sites as it may have.'),
-  not_woken: () => t('Not taken: the workspace could not be woken.'),
-  no_answer: () => t('The workspace did not say in time whether it took it.'),
+  not_woken: () => t('Not taken: your AI could not be woken.'),
+  no_answer: () => t('It is not known whether it was taken: there was no answer in time.'),
   lost: () => t('Lost: the server restarted while it was on its way.'),
-  invalid: () => t('Not taken: the workspace refused what was sent.'),
-  failed: () => t('Not taken: the workspace could not take it.'),
+  invalid: () => t('Not taken: what was sent was refused.'),
+  failed: () => t('Not taken: it could not be stored.'),
 };
 
 function lastText(last: SourcePublish, now: number): string {
@@ -79,13 +79,13 @@ function TokenOnce({ made, onDone }: { made: MadeSourceResponse; onDone: () => v
   return (
     <section className="settings-section source-token" aria-labelledby={id} data-testid="source-token">
       <h3 className="settings-heading" id={id}>
-        {t('The token of {name}', { name: made.source.name })}
+        {t('The key of {name}', { name: made.source.name })}
       </h3>
       <p className="dialog-notice" role="status">
-        {t('It is shown this once. Copy it now and keep it where the project keeps its secrets, such as its pipeline. Whoever has it can publish what this source may publish.')}
+        {t('It is shown this once. Copy it now and keep it where the project keeps its keys, such as its pipeline. Whoever has it can publish what this source may publish.')}
       </p>
       <div className="secret-form">
-        <input className="input" readOnly value={made.token} aria-label={t('The token of {name}', { name: made.source.name })} onFocus={(event) => event.currentTarget.select()} spellCheck={false} autoComplete="off" />
+        <input className="input" readOnly value={made.token} aria-label={t('The key of {name}', { name: made.source.name })} onFocus={(event) => event.currentTarget.select()} spellCheck={false} autoComplete="off" />
         <button
           type="button"
           className="button"
@@ -141,7 +141,7 @@ function SourceRow({ source, now, client }: { source: PublishSource; now: number
       </p>
       {confirm && (
         <div className="secret-confirm" role="group" aria-label={t('End {name}?', { name: source.name })}>
-          <span>{t('End {name}? Its token stops working at once. What it published stays.', { name: source.name })}</span>
+          <span>{t('End {name}? Its key stops working at once. What it published stays.', { name: source.name })}</span>
           <button type="button" className="button button-small button-danger" disabled={busy} onClick={() => void end()}>
             {busy ? <SpinnerIcon size={12} /> : null} {t('End it')}
           </button>
@@ -174,7 +174,7 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
     return (
       <section className="settings-section">
         <button type="button" className="button" onClick={() => setOpen(true)}>
-          <PlusIcon size={14} /> {t('Make a source')}
+          <PlusIcon size={14} /> {t('New source')}
         </button>
       </section>
     );
@@ -212,8 +212,8 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
   };
   return (
     <section className="settings-section">
-      <WithHint about={t('Make a source')} hint={t('Names are tile and site names, with commas between them. A source replaces only what it published itself: a name that holds something else stays as it is.')}>
-        <h3 className="settings-heading">{t('Make a source')}</h3>
+      <WithHint about={t('New source')} hint={t('Names are tile and site names, with commas between them. A source replaces only what it published itself: a name that holds something else stays as it is.')}>
+        <h3 className="settings-heading">{t('New source')}</h3>
       </WithHint>
       <form className="secret-add source-add" onSubmit={(event) => void submit(event)}>
         <label className="field" htmlFor={ids.name}>
@@ -246,7 +246,7 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
             {t('Cancel')}
           </button>
           <button type="submit" className="button button-primary" disabled={busy || !ready}>
-            {busy ? <SpinnerIcon size={14} /> : null} {t('Make the source')}
+            {busy ? <SpinnerIcon size={14} /> : null} {t('Create source')}
           </button>
         </div>
       </form>

@@ -212,7 +212,7 @@ async fn a_file_that_waits_too_long_goes_and_its_message_says_so() {
     hub.ends(&first, "Done.").await;
     let trigger = runner.hears().await;
     assert_eq!((&trigger["prompt"], trigger.get("attachments")), (&json!("Both"), None));
-    let why = "Not passed on to the agent, because it waited more than a day for your workspace: one.txt, two.txt. Attach them again if you still want the agent to have them.";
+    let why = "Not passed on to your AI, because they waited more than a day: one.txt, two.txt. Attach them again if you still want your AI to have them.";
     assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("attachment", why)));
 }
 

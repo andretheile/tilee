@@ -31,11 +31,11 @@ function usableChannels(channels: ChannelsResponse | null): ChannelName[] {
 
 /** Why no routine can arrange the board here, in the routines panel's words; null when one can. */
 function unavailable(state: ClientState): string | null {
-  if (state.workspaceMode === 'hub') return t("You don't have a workspace yet. Routines run there, with your AI.");
+  if (state.workspaceMode === 'hub') return t("Routines run with your own AI, which you don't have here yet.");
   const agents = state.agents;
   if (!agents) return null;
   if (agents.active === null) return t('Connect your AI first.');
-  if (agents.agents[agents.active]?.signedIn === false) return t('Sign in to your agent again first.');
+  if (agents.agents[agents.active]?.signedIn === false) return t('Connect your AI again first.');
   return null;
 }
 

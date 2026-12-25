@@ -53,7 +53,7 @@ export function EmbedConsentDialog({ embed, allow, onClose }: { embed: EmbedInfo
             })}
           </li>
           <li>{t('It runs its own scripts inside the tile and can keep its own cookies there. It cannot reach your board, your data or your other tiles.')}</li>
-          <li>{t('Your agent can add embeds, but only you can allow a site. You can take it back in the same way.')}</li>
+          <li>{t('The builder can add embeds, but only you can allow a site. You can take it back in the same way.')}</li>
         </ul>
         {error && (
           <p className="form-error" role="alert">

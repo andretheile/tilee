@@ -39,13 +39,13 @@ function HandoverWaits({ notHeld, triesLeft }: { notHeld: Pairing['handoverNotHe
     <div className="field-hint workspace-handover-note" data-tone="warning" data-testid="workspace-handover-waits">
       <p>
         {triesLeft > 0
-          ? t('Your workspace did not hold these files of the board as the hub handed them over. If it does not after {n} more try, the hand-over ends without them, and they are kept for you here.|Your workspace did not hold these files of the board as the hub handed them over. If it does not after {n} more tries, the hand-over ends without them, and they are kept for you here.', { n: triesLeft })
-          : t('Your workspace did not hold these files of the board as the hub handed them over. Its next upload ends the hand-over without them, and they are kept for you here.')}
+          ? t('Your computer did not keep these files of the board as the server handed them over. If it does not after {n} more try, the hand-over ends without them, and they are kept for you here.|Your computer did not keep these files of the board as the server handed them over. If it does not after {n} more tries, the hand-over ends without them, and they are kept for you here.', { n: triesLeft })
+          : t('Your computer did not keep these files of the board as the server handed them over. The next time it sends the board, the hand-over ends without them, and they are kept for you here.')}
       </p>
       <ul className="workspace-handover-files">
         {notHeld.map((file) => (
           <li key={file.path}>
-            <code>{file.path}</code>: {file.why === 'missing' ? t('it is missing in the workspace') : t('the workspace has another text of it')}
+            <code>{file.path}</code>: {file.why === 'missing' ? t('it is missing on your computer') : t('your computer has another text of it')}
           </li>
         ))}
       </ul>
@@ -59,8 +59,8 @@ function HandoverLeft({ left }: { left: NonNullable<Pairing['handoverLeft']> }) 
     <div className="field-hint workspace-handover-note" data-testid="workspace-handover-left">
       <p>
         {left.by === 'administrator'
-          ? t('The person who runs this server ended the wait for your workspace. The board the hub held then is kept for you until {when}.', { when: fullTime(left.until) })
-          : t('When your workspace took over your board, it did not take these files. They are kept for you until {when}.', { when: fullTime(left.until) })}
+          ? t('The person who runs this server ended the wait for your computer. The board the server held then is kept for you until {when}.', { when: fullTime(left.until) })
+          : t('When your computer took over your board, it did not take these files. They are kept for you until {when}.', { when: fullTime(left.until) })}
       </p>
       <ul className="workspace-handover-files">
         {left.files.map((file) => (
@@ -82,7 +82,6 @@ function HandoverLeft({ left }: { left: NonNullable<Pairing['handoverLeft']> }) 
 export function WorkspaceSettings({ state, client, leaving = false }: { state: ClientState; client: BoardClient; leaving?: boolean }) {
   const pairing = state.workspacePairing;
   const now = useNow(60_000);
-  const statusId = useId();
   const byoId = useId();
   const managedId = useId();
   const offered = offersOwnWorkspace(state);
@@ -101,18 +100,16 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
     if (offered) void client.loadWorkspacePairing().catch(() => {});
   }, [client, offered]);
 
-  if (!offered) return <p className="share-hint settings-body">{t('This server makes and runs the workspaces itself: there is nothing to set up here.')}</p>;
+  if (!offered) return <p className="share-hint settings-body">{t('This server sets this up itself: there is nothing to do here.')}</p>;
   if (!pairing) return <p className="share-hint settings-body">{t('Loading…')}</p>;
 
-  const modeLabel = pairing.mode === 'hub' ? t('None yet') : pairing.mode === 'byo' ? t('On your own computer') : t('On this server');
-  const onlineLabel =
+  const runs = pairing.mode === 'byo' ? t('Your AI runs on your own computer.') : t('Your AI runs on this server.');
+  const status =
     pairing.mode === 'hub'
-      ? t('Your board and its ready-made tiles work without one. Your own AI needs one.')
+      ? t('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.')
       : pairing.online
-        ? t('Online')
-        : pairing.lastSeen
-          ? t('Offline, last seen {when}', { when: relativeTime(pairing.lastSeen, now) })
-          : t('Not connected yet');
+        ? runs
+        : `${runs} ${pairing.lastSeen ? t('It is offline, last seen {when}.', { when: relativeTime(pairing.lastSeen, now) }) : t('It has not connected yet.')}`;
 
   const ask = (action: Action) => {
     setError(null);
@@ -161,25 +158,21 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
     <div className="settings-body workspace-settings">
       {created && <PairedToken created={created} onDone={() => setCreated(null)} />}
 
-      <section className="settings-section" aria-labelledby={statusId}>
-        <h3 className="settings-heading" id={statusId}>
-          {t('Your workspace')}
-          <span className="settings-value">{modeLabel}</span>
-        </h3>
-        {!pairing.online && <p className="field-hint">{onlineLabel}</p>}
+      <div className="settings-section">
+        <p data-testid="workspace-status">{status}</p>
         {pairing.handover && (
           <p className="field-hint" data-testid="workspace-handover">
-            {t('Your board waits for the workspace: it takes the board over when it first connects. Until then the board stays as it was, and changes to it are not saved.')}
+            {t('Your board waits for your computer, which takes it over when it first connects. Until then the board stays as it was, and changes to it are not saved.')}
           </p>
         )}
         {pairing.handover && pairing.handoverNotHeld.length > 0 && <HandoverWaits notHeld={pairing.handoverNotHeld} triesLeft={pairing.handoverTriesLeft} />}
         {pairing.handoverLeft && <HandoverLeft left={pairing.handoverLeft} />}
         {managed && pairing.request && (
           <p className="field-hint">
-            {t('Your workspace is being made. If that does not work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(pairing.request.endsAt) })}
+            {t('Your AI’s place on this server is being set up. If that does not work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(pairing.request.endsAt) })}
           </p>
         )}
-      </section>
+      </div>
 
       {pairing.mode === 'hub' && pairing.managedAvailable && (
         <section className="settings-section" aria-labelledby={managedId}>
@@ -189,11 +182,11 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
           {pairing.managedSlotsLeft > 0 ? (
             <div className="secret-form">
               <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void requestManaged()}>
-                {busy === 'managed' && <SpinnerIcon size={14} />} {t('Get a workspace on this server')}
+                {busy === 'managed' && <SpinnerIcon size={14} />} {t('Run it on this server')}
               </button>
             </div>
           ) : (
-            <p className="field-hint">{t('Every place is taken right now. Your board and its ready-made tiles work without one, or use your own computer below.')}</p>
+            <p className="field-hint">{t('Every place is taken right now. You can use your own computer.')}</p>
           )}
         </section>
       )}
@@ -207,22 +200,22 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
           </WithHint>
           {!pairing.hasToken && <OwnComputerLinks />}
           <p className="field-hint" role="note">
-            {t('Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it. Keep the token like a password. Changing your password ends it.')}
+            {t('Whoever runs that computer sees your chats with your AI, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it. Keep the key like a password. Changing your password ends it.')}
           </p>
 
           {confirmAction === null ? (
             <div className="secret-form">
               {!pairing.hasToken ? (
                 <button type="button" className={pairing.managedAvailable && pairing.managedSlotsLeft > 0 ? 'button' : 'button button-primary'} disabled={busy !== null} onClick={() => ask('create')}>
-                  <PlugIcon size={14} /> {t('Connect your own workspace')}
+                  <PlugIcon size={14} /> {t('Run it on your own computer')}
                 </button>
               ) : (
                 <>
                   <button type="button" className="button" disabled={busy !== null} onClick={() => ask('rotate')}>
-                    <KeyIcon size={14} /> {t('Replace token')}
+                    <KeyIcon size={14} /> {t('Replace key')}
                   </button>
                   <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => ask('revoke')}>
-                    <TrashIcon size={14} /> {t('Disconnect workspace')}
+                    <TrashIcon size={14} /> {t('Disconnect your computer')}
                   </button>
                 </>
               )}
@@ -231,15 +224,15 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
             <form className="auth-form" onSubmit={(e) => void runConfirmed(e)}>
               {confirmAction === 'create' && (
                 <p className="dialog-notice" role="note" data-testid="workspace-locks">
-                  {t('From then on your board waits for your computer: nothing on it can change until the workspace there has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect workspace”, here, ends the wait at any time.')}
+                  {t('From then on your board waits for your computer: nothing on it can change until your computer has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect your computer”, here, ends the wait at any time.')}
                 </p>
               )}
               <p className="field-hint">
                 {confirmAction === 'create'
-                  ? t('A token lets a workspace act for your board. Enter your password to make one.')
+                  ? t('With this key your computer can act for your board. Enter your password to create one.')
                   : confirmAction === 'rotate'
-                    ? t('Replacing the token disconnects any currently connected workspace at once.')
-                    : t('This ends the token of that workspace. Your board is kept on this server again and can change at once; your AI needs a new workspace.')}
+                    ? t('Replacing the key disconnects your computer at once.')
+                    : t('This ends the key of that computer. Your board is kept on this server again and can change at once; to go on with your AI, connect a computer again or run it on this server.')}
               </p>
               {asked.without ? (
                 asked.field
@@ -252,7 +245,7 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
               <div className="secret-form">
                 <button type="submit" className={confirmAction === 'revoke' ? 'button button-danger' : 'button button-primary'} disabled={busy !== null || !asked.ready(password)}>
                   {busy !== null && <SpinnerIcon size={14} />}
-                  {confirmAction === 'create' ? t('Connect your own workspace') : confirmAction === 'rotate' ? t('Replace token') : t('Disconnect workspace')}
+                  {confirmAction === 'create' ? t('Run it on your own computer') : confirmAction === 'rotate' ? t('Replace key') : t('Disconnect your computer')}
                 </button>
                 <button
                   type="button"
@@ -341,10 +334,10 @@ function PairedToken({ created, onDone }: { created: WorkspaceTokenCreatedRespon
           <p>{t('Download and unpack them, and open their folder in a terminal. Docker must be running on that computer.')}</p>
           <OwnComputerLinks />
         </Step>
-        <Step n={2} state="open" next={false} level={4} title={t('Save the token')}>
-          <p>{t('It is shown only once, so copy it now, and keep it secret.')}</p>
-          <CopyLine value={created.token} label={t('Your workspace token')} says={t('Copy')} />
-          <p>{t('In that folder, start this command, paste the token, press Enter and then Ctrl-D. It puts the token into a file that only you can read.')}</p>
+        <Step n={2} state="open" next={false} level={4} title={t('Save the key')}>
+          <p>{t('It is shown only once. Copy it now and keep it to yourself.')}</p>
+          <CopyLine value={created.token} label={t('The key for your computer')} says={t('Copy')} />
+          <p>{t('In that folder, start this command, paste the key, press Enter and then Ctrl-D. It puts the key into a file that only you can read.')}</p>
           <CopyLine value={save} label={t('Save command')} says={t('Copy command')} />
         </Step>
         <Step n={3} state="open" next={false} level={4} title={t('Start it')}>

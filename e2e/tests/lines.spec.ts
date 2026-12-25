@@ -180,8 +180,8 @@ test('the look has other pairs of two colours, which show at once in the page an
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^One line each/ })).toBeChecked();
   const adjust = await adjustLook(dialog, 'One line each');
-  await expect(adjust.getByRole('heading')).toHaveText(['Variant', 'Font']);
-  await expect(adjust.getByRole('radiogroup', { name: 'Variant' }).getByRole('radio')).toHaveText([/Pink and ink$/, /Mint and forest$/, /Butter and plum$/, /Sky and oxblood$/, /Stone and black$/]);
+  await expect(adjust.getByRole('heading')).toHaveText(['Version', 'Font']);
+  await expect(adjust.getByRole('radiogroup', { name: 'Version' }).getByRole('radio')).toHaveText([/Pink and ink$/, /Mint and forest$/, /Butter and plum$/, /Sky and oxblood$/, /Stone and black$/]);
   await expect(dialog.getByRole('radio', { name: /^Accent / })).toHaveCount(0);
   await mark(page, 'things');
   await adjust.getByRole('radio', { name: 'Mint and forest' }).click();

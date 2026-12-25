@@ -822,7 +822,7 @@ test('Settings opened at an entry by its address: that entry is the chosen one a
   const { page } = await person(world, 'tabs-');
   for (const [slug, name] of [
     ['your-name-in-tiles', 'Your name in tiles'],
-    ['secrets', 'Secrets'],
+    ['secrets', 'Keys and passwords'],
     ['messages', 'Notifications'],
   ] as const) {
     await page.goto(`/settings/${slug}`);
@@ -871,7 +871,7 @@ test('what the page focuses by itself shows no ring (an opened tile\'s sheet, a 
   expect(await ring(name), 'no ring around the folder\'s name').toBe(false);
   // The settings opened at an entry by its address: the entry has the focus without a ring, until a key.
   await page.goto('/settings/secrets');
-  const entry = page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Secrets', exact: true });
+  const entry = page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Keys and passwords', exact: true });
   await expect(entry).toBeFocused();
   expect(await ring(entry), 'no ring on the entry the address chose').toBe(false);
   await page.keyboard.press('Tab');

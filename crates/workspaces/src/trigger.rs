@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn a_wait_is_said_in_whole_seconds() {
-        assert_eq!(Outcome::late(Duration::from_secs(60)).message.text, "The workspace did not answer within 60 seconds.");
-        assert_eq!(Outcome::late(Duration::from_millis(600)).message.text, "The workspace did not answer within 1 second.");
+        assert_eq!(Outcome::late(Duration::from_secs(60)).message.text, "There was no answer within 60 seconds.");
+        assert_eq!(Outcome::late(Duration::from_millis(600)).message.text, "There was no answer within 1 second.");
     }
 }

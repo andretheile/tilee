@@ -53,7 +53,7 @@ describe('one that does not come', () => {
     await waitFor(async () => (await workspace()).mode === 'hub');
     expect(await workspace()).toMatchObject({ mode: 'hub', request: null, managedSlotsLeft: 1 });
     const { messages } = (await world.api('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
-    expect(messages).toEqual([expect.objectContaining({ notice: 'workspace', text: expect.stringContaining("couldn't be made") })]);
+    expect(messages).toEqual([expect.objectContaining({ notice: 'workspace', text: expect.stringContaining("couldn't be set up") })]);
     expect(await asks()).toMatchObject({ ok: true });
   });
 

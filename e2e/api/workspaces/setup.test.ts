@@ -10,7 +10,7 @@ import type { EventStream } from '../support/wire.ts';
 import { closeWorlds } from '../support/world.ts';
 
 const MINUTE = 60_000;
-const FAILED = "Your workspace couldn't be set up. The person who runs Tilee has been told and will fix it.";
+const FAILED = "Your board couldn't be set up. The person who runs Tilee has been told and will fix it.";
 let making: Making;
 
 beforeEach(async () => void (making = await Making.world({ at: '2026-06-01T08:00:00.000Z' })));

@@ -330,15 +330,15 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
   const packages = project?.source === 'packages';
   const state = project?.state ?? 'missing';
   let text: string;
-  if (state === 'ready') text = packages ? t('The packages for this tile are ready in your workspace.') : t('The program for this tile is ready in your workspace.');
+  if (state === 'ready') text = packages ? t('The packages for this tile are ready.') : t('The program for this tile is ready.');
   else if (state === 'fetching' || state === 'building') {
     text = packages
-      ? t('The packages for this tile are being installed in your workspace.')
+      ? t('The packages for this tile are being installed.')
       : state === 'fetching'
-        ? t('The program for this tile is being fetched into your workspace.')
-        : t('The program for this tile is being set up in your workspace.');
+        ? t('The program for this tile is being fetched.')
+        : t('The program for this tile is being set up.');
   } else if (state === 'failed') text = project?.message ? t('The program for this tile could not be set up: {why}', { why: project.message }) : t('The program for this tile could not be set up.');
-  else text = t('The program for this tile is not in your workspace yet.');
+  else text = t('The program for this tile is not here yet.');
   const trouble = state === 'failed' || state === 'missing';
   return (
     <div className="tile-setup-project" data-state={state} data-project={name} role="status">
@@ -374,7 +374,7 @@ function StepAction({ step, name, manifest, client, online, onConnect, runsAt, h
         <button
           type="button"
           className="button button-small button-primary"
-          title={online ? undefined : t('Your workspace is offline')}
+          title={online ? undefined : t('Your AI is offline')}
           disabled={!online}
           onClick={() => {
             onConnect();
@@ -425,7 +425,7 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
           {busy && waking ? waitingWord() : entry.run ? t('Start again') : t('Start')}
         </button>
       </div>
-      {(why || other) && <p className="first-step-reason">{why ?? t('Another job is running in your workspace; one runs at a time.')}</p>}
+      {(why || other) && <p className="first-step-reason">{why ?? t('Another job is running; one runs at a time.')}</p>}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -439,7 +439,7 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
 function SettingsAction({ project, client, handle }: { project: string; client: BoardClient; handle: string }) {
   const view = useProject(client, project);
   if (view === undefined) return <p className="share-hint">{t('Loading…')}</p>;
-  if (view === null) return <p className="first-step-reason">{t('The program for this tile is not in your workspace yet.')}</p>;
+  if (view === null) return <p className="first-step-reason">{t('The program for this tile is not here yet.')}</p>;
   return <ProjectSettingsForm project={project} client={client} summary={view.settings} place="setup" handle={handle} />;
 }
 

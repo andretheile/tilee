@@ -16,7 +16,7 @@ const base = {
   version: 1,
   title: 'Example Sync',
   refresh: { command: './refresh.py', every: '30m', secrets: ['EXAMPLE_SESSION'] },
-  connect: { command: './connect.py', title: 'Sign in to Example', secrets: ['EXAMPLE_EMAIL', 'EXAMPLE_PASSWORD', 'EXAMPLE_SESSION'] },
+  connect: { command: './connect.py', title: 'Connect Example', secrets: ['EXAMPLE_EMAIL', 'EXAMPLE_PASSWORD', 'EXAMPLE_SESSION'] },
   jobs: { import: { command: './job.py import', title: 'Import your history', secrets: ['EXAMPLE_SESSION'], limit: '2h' } },
 };
 const step = (id: string, does: string, title = `Step ${id}`) => ({ id, title, does });

@@ -110,7 +110,7 @@ describe('how much, by UPLOADS_LIMIT_MB', () => {
     };
     expect([await answer(board(sized(400), 'published')), await told()]).toEqual(['taken', []]);
     for (const kb of [500, 600]) expect(await answer(board(sized(kb), 'published'))).toBe('413 workspace_uploads_full');
-    expect(await told()).toEqual([expect.stringMatching(/would keep \d+ MB on the hub, and at most 1 MB may be kept/)]);
+    expect(await told()).toEqual([expect.stringMatching(/would take \d+ MB on the server, and at most 1 MB may be kept/)]);
     expect([await answer(board(sized(300), 'published')), await answer(board(sized(500), 'published'))]).toEqual(['taken', '413 workspace_uploads_full']);
     expect(await told()).toHaveLength(2);
   });

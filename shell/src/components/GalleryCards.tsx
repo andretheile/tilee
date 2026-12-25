@@ -264,7 +264,7 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
             </li>
           ))}
           {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
-          {needs && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
+          {needs && <li data-testid="gallery-needs-workspace">{t('Needs your AI')}</li>}
         </ul>
       )}
     </>

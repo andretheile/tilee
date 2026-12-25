@@ -47,7 +47,7 @@ async function ready(world: World, prefix: string, options: UserOptions & { onRu
   return user;
 }
 
-async function openSettings(page: Page, tab: 'Look' | 'Agent' = 'Look') {
+async function openSettings(page: Page, tab: 'Look' | 'AI' = 'Look') {
   const dialog = await openSetting(page, tab === 'Look' ? 'Look' : 'Models and internet');
   await expect(dialog).toBeVisible();
   return dialog;
@@ -65,7 +65,7 @@ test('a style and an accent show at once on the board and in a widget, and reach
   const dialog = await openSettings(page);
   await adjustLook(dialog, 'Calm');
   // Every style is offered, as a look or as a variant of Calm, Soft and Neon too. "Calm" is both.
-  await expect(dialog.getByRole('radiogroup', { name: /^(Style|Variant)$/ }).getByRole('radio')).toHaveCount(THEME_STYLES.length + 1);
+  await expect(dialog.getByRole('radiogroup', { name: /^(Choose a look|Version)$/ }).getByRole('radio')).toHaveCount(THEME_STYLES.length + 1);
   await dialog.getByRole('radio', { name: /^Neon/ }).click();
   // The preview: before anything is sent.
   await expect(page.locator('html')).toHaveAttribute('data-style', 'neon');
@@ -107,34 +107,34 @@ test('the looks are cards and what belongs to the chosen one alone waits in a fo
   const dialog = await openSettings(page);
   const cards = (name: string) => dialog.getByRole('radiogroup', { name, exact: true }).getByRole('radio');
   const names = (name: string) => cards(name).evaluateAll((all) => all.map((card) => card.getAttribute('aria-label')!.split(':')[0]));
-  expect(await names('Style')).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']);
-  await expect(cards('Style').filter({ hasText: 'Calm' })).toBeChecked();
-  await expect(cards('Variant').first()).toBeHidden();
+  expect(await names('Choose a look')).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']);
+  await expect(cards('Choose a look').filter({ hasText: 'Calm' })).toBeChecked();
+  await expect(cards('Version').first()).toBeHidden();
   const adjust = await adjustLook(dialog, 'Calm');
-  expect(await names('Variant')).toEqual(['Calm', 'First version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
+  expect(await names('Version')).toEqual(['Calm', 'First version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
 
   // Tab goes from card to card and chooses nothing on the way: the accent is still the person's.
-  await cards('Style').first().focus();
+  await cards('Choose a look').first().focus();
   for (const next of ['Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']) {
     await page.keyboard.press('Tab');
-    await expect(cards('Style').filter({ hasText: next })).toBeFocused();
+    await expect(cards('Choose a look').filter({ hasText: next })).toBeFocused();
   }
-  await cards('Variant').first().focus();
+  await cards('Version').first().focus();
   for (const next of ['First version', 'Atelier', 'Clean', 'Paper']) {
     await page.keyboard.press('Tab');
-    await expect(cards('Variant').filter({ hasText: next })).toBeFocused();
+    await expect(cards('Version').filter({ hasText: next })).toBeFocused();
   }
   await expect(page.locator('html')).not.toHaveAttribute('data-variant');
   await expect(adjust.getByRole('radio', { name: 'Accent #1d5a3b' })).toBeChecked();
   // A press on the look that shows changes nothing either.
-  await cards('Style').first().click();
+  await cards('Choose a look').first().click();
   await expect(adjust.getByRole('radio', { name: 'Accent #1d5a3b' })).toBeChecked();
 
-  await cards('Variant').filter({ hasText: 'Paper' }).focus();
+  await cards('Version').filter({ hasText: 'Paper' }).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-variant', 'paper');
   await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
-  await expect(cards('Variant').filter({ hasText: 'Paper' })).toBeChecked();
+  await expect(cards('Version').filter({ hasText: 'Paper' })).toBeChecked();
   const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.variant === 'paper');
   expect(trigger.theme).toEqual({ ...DEFAULT_THEME, variant: 'paper', background: theme.background });
   const paper = resolveTheme(themeBase('paper'), false);
@@ -211,7 +211,7 @@ test('a colour plate is one of the list, reaches the widget as its colours and n
   await page.emulateMedia({ colorScheme: 'light' });
   const dialog = await openSettings(page);
   const plates = (await adjustLook(dialog, 'Calm')).getByRole('radiogroup', { name: 'Colour plate' }).getByRole('radio');
-  await expect(plates).toHaveText(["Style's own", 'Travertine', 'Alabaster', 'Linen', 'Sage', 'Slate', 'Clay']);
+  await expect(plates).toHaveText(["From the look", 'Travertine', 'Alabaster', 'Linen', 'Sage', 'Slate', 'Clay']);
   await dialog.getByRole('radio', { name: /^Paper/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-style', 'paper');
   await plates.filter({ hasText: 'Sage' }).click();
@@ -347,7 +347,7 @@ test('the look says why it cannot change while the workspace is offline', async 
   await runner.disconnect();
   await workspaceOffline(page, true);
   const dialog = await openSettings(page);
-  await expect(dialog.getByText(/Your workspace is offline, so the look cannot be changed now/)).toBeVisible();
+  await expect(dialog.getByText(/Your AI is offline, so the look cannot be changed now/)).toBeVisible();
   await expect((await adjustLook(dialog, 'Calm')).getByRole('radio', { name: /^Soft/ })).toBeDisabled();
   // The agent settings live in the hub and still work.
   await openSetting(dialog.page(), 'Models and internet');
@@ -363,7 +363,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
       ]);
     },
   });
-  const dialog = await openSettings(page, 'Agent');
+  const dialog = await openSettings(page, 'AI');
   expect(await readHint(dialog, 'Models')).toMatch(/A larger model and a higher thinking level use more/);
   const builderModel = dialog.getByLabel('Model for Builder');
   await expect(builderModel).toHaveAttribute('placeholder', 'default: opus');
@@ -400,7 +400,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
   await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('The assistant now uses “haiku”. A larger model uses more of your allowance.');
   await ask.fill('/effort ultra');
   await ask.press('Enter');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('“ultra” is not a thinking level of Claude Code. Levels: low, medium, high, xhigh, max.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('“ultra” is not a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
   await ask.fill('What is on today?');
   await ask.press('Enter');
   expect(await runner.waitForTrigger('agent-run', (t) => t.mode === 'assistant')).toMatchObject({ model: 'haiku', effort: null });
@@ -414,7 +414,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
 
 test('the model field takes a name as long as the hub accepts, and refuses what the hub refuses', async ({ world }) => {
   const { page } = await ready(world, 'mln');
-  const dialog = await openSettings(page, 'Agent');
+  const dialog = await openSettings(page, 'AI');
   const builderModel = dialog.getByLabel('Model for Builder');
   const long = `m${'1'.repeat(MODEL_NAME_MAX - 1)}`;
   await builderModel.fill(long);
@@ -430,7 +430,7 @@ test('the model field takes a name as long as the hub accepts, and refuses what 
   // A "/" is refused for Claude Code, and nothing is stored.
   await builderModel.fill('anthropic/sonnet');
   await builderModel.press('Enter');
-  await expect(dialog.locator('.model-row[data-kind="builder"] .model-status')).toHaveText('Claude Code takes a model name without "/".');
+  await expect(dialog.locator('.model-row[data-kind="builder"] .model-status')).toHaveText('Claude takes a model name without "/".');
   expect((await (await page.request.get('/api/agents/models')).json()).settings.claude.builder.model).toBe(long);
 });
 

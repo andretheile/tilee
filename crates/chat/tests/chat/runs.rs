@@ -361,7 +361,7 @@ async fn a_run_that_the_workspace_does_not_take_fails() {
         (state["run"].is_null(), about, text)
     };
     let fails = |why: &str| (true, "failed".to_owned(), why.to_owned());
-    for (says, shows) in [("Claude Code is not installed", "Claude Code is not installed"), ("", "The workspace did not start the run.")] {
+    for (says, shows) in [("Claude is not installed", "Claude is not installed"), ("", "The run did not start.")] {
         hub.run("assistant", "one").await;
         hub.answers(&next_run(&mut runner).await, false, says).await;
         assert_eq!(last(&hub).await, fails(shows));
@@ -372,7 +372,7 @@ async fn a_run_that_the_workspace_does_not_take_fails() {
     let (speaks, silent) = (hub.run("builder", "three").await, hub.run("assistant", "two").await);
     assert_eq!(hub.says(&speaks, json!([])).await.0, 200);
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    assert_eq!(last(&hub).await, fails("The workspace did not answer."));
+    assert_eq!(last(&hub).await, fails("Your AI did not answer."));
     assert_eq!(hub.ended().last().unwrap().run.id, silent);
     assert_eq!(hub.reads("builder").await["run"]["id"], json!(speaks));
 }
@@ -393,7 +393,7 @@ async fn a_run_of_which_nothing_is_heard_is_given_up() {
     let stop = runner.hears().await;
     assert_eq!(stop, json!({ "id": stop["id"], "type": "run-cancel", "run": run }));
     let state = hub.reads("assistant").await;
-    assert_eq!(said(&state)[1], ("failed", "No word from the workspace for 5 minutes, so the run was given up."));
+    assert_eq!(said(&state)[1], ("failed", "No word from your AI for 5 minutes, so the run was given up."));
     assert_eq!(hub.ended()[0].run.error.as_ref().unwrap().message_said.as_ref().unwrap().code, "chat.stale");
 }
 
@@ -432,13 +432,13 @@ async fn why_a_run_did_not_end_well_is_said() {
         let state = hub.reads("assistant").await;
         shown.push(said(&state).into_iter().rev().take_while(|(who, _)| *who != "user").map(|(about, text)| format!("{about}: {text}")).collect::<Vec<_>>());
     }
-    let auth = "auth: Your sign-in to Claude Code has ended. Sign in again, then send your message again.";
+    let auth = "auth: Your sign-in to Claude has ended. Sign in again, then send your message again.";
     assert_eq!(shown[0], ["failed: Usage limit reached."]);
     assert_eq!(shown[1], [auth]);
-    assert!(shown[2][0].starts_with("failed: The organisation that pays for your subscription has switched Claude Code off"));
-    assert_eq!((&shown[3], &shown[4]), (&vec!["unavailable: Not started: the agent is not available.".to_owned()], &vec!["failed: The run failed.".to_owned()]));
+    assert!(shown[2][0].starts_with("failed: The organisation that pays for your subscription has switched Claude off"));
+    assert_eq!((&shown[3], &shown[4]), (&vec!["unavailable: Not started: your AI is not available.".to_owned()], &vec!["failed: The run failed.".to_owned()]));
     assert_eq!(shown[5], [format!("failed: {}", "x".repeat(500))]);
-    assert!(shown[6][0] == "failed: No model named Opus." && shown[6][1].starts_with("model: Claude Code refused the model “opus”"));
+    assert!(shown[6][0] == "failed: No model named Opus." && shown[6][1].starts_with("model: Claude refused the model “opus”"));
 
     // A quiet routine that fails says so where the routines are, unless its person has to sign in.
     let quiet = async |end: Value| {
@@ -496,7 +496,7 @@ async fn what_changed_while_a_run_waited_is_asked_again() {
     hub.ends(&first, "Fine.").await;
     let state = hub.reads("assistant").await;
     let (about, text) = said(&state)[3];
-    assert!(about == "unavailable" && text.starts_with("Not started. Claude Code is paused"), "{text}");
+    assert!(about == "unavailable" && text.starts_with("Not started. Claude is paused"), "{text}");
 
     // An assistant without a builder beside it does not offer one.
     hub.has("anna", access(Value::Null, false, Value::Null)).await;

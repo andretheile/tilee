@@ -372,7 +372,7 @@ fn a_project_says_what_it_is_for_and_which_package_it_runs() {
     assert_eq!(project_told(&with_about("purpose", mailed)), ["project.json email: An email address is in this line."]);
     let no_lock = project(|files| _ = files.insert(Project::LOCK.into(), b"yt-dlp\n".to_vec()));
     assert_eq!(project_told(&no_lock).len(), 1);
-    assert!(project_told(&no_lock)[0].starts_with("lock.txt lock: lock.txt is not a lock as a workspace takes it: line 1 of the lock is not "));
+    assert!(project_told(&no_lock)[0].starts_with("lock.txt lock: lock.txt is not a lock that is accepted here: line 1 of the lock is not "));
 }
 
 #[test]

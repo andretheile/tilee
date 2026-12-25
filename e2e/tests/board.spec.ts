@@ -352,7 +352,7 @@ test('the notices list the problems in the tiles\' files, and the bell shows a p
   await page.goto('/');
   const bell = page.getByTestId('notices-button');
   await expect(bell).toHaveAttribute('data-dot', 'problem');
-  await expect(bell).toHaveAccessibleName('Notices: a problem');
+  await expect(bell).toHaveAccessibleName('Notifications: a problem');
   const panel = await openNotices(page);
   // A tile that cannot be shown, in a person's words: no file, no parser's words.
   const problem = noticeOf(panel, 'problem').filter({ hasText: 'The tile “broken” can’t be shown' });

@@ -10,7 +10,7 @@ test('a person moves to another server with their board, their data and their AI
 
   const there = await journey.invited('Mira', { at: next });
   await there.accept();
-  await expect(there.page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready', { timeout: 90_000 });
+  await expect(there.page.getByTestId('workspace-strip')).toHaveText('Your AI’s place is ready', { timeout: 90_000 });
   const archive = await old.exportWorkspace(mira.handle, test.info().outputPath('mira.archive'));
   await next.importWorkspace(there.handle, archive);
 

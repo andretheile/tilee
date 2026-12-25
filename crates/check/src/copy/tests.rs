@@ -140,7 +140,7 @@ fn what_the_workspace_left_out_is_told_and_nothing_else_is_taken_from_it() {
     let copy = Copy::read(files(&[(PAGE, None)]), &left, "counter", none);
     assert_eq!(wrong(&copy), ["index.html link", "connect.mjs secret_value", "pictures/ not_allowed", "refresh.mjs:3 secret_value"]);
     let problems = copy.problems(&[]);
-    assert_eq!(problems[1].message, "The value of your secret ? is in this file.");
+    assert_eq!(problems[1].message, "The value of your key ? is in this file.");
     assert_eq!(problems[2].message, "An offer holds files only, no folders.");
     assert_eq!(json!(problems[3].said), json!({ "code": "library.problem.secret_value", "values": { "secret": "WEATHER_API_KEY" } }));
 }

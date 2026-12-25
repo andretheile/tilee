@@ -61,7 +61,9 @@ export async function settingsEntry(page: Page, name: string | RegExp, options: 
   // What few boards need is folded away under "Advanced".
   const advanced = settingsList(page).locator('.settings-unfold[aria-expanded="false"]');
   if (await advanced.isVisible()) await advanced.click();
-  return settingsList(page).getByRole('link', { name, exact: options.exact });
+  // An entry's name begins with it, and may go on with its value: "Your AI" is not "Where your AI runs".
+  const begins = typeof name === 'string' && !options.exact ? new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') : name;
+  return settingsList(page).getByRole('link', { name: begins, exact: options.exact });
 }
 
 /** Opens the settings window at the entry `name`, as a person does through the account menu. */

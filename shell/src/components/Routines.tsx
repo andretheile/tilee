@@ -19,7 +19,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   APP_PROPOSED,
-  AGENT_LABELS,
+  AGENT_SERVICES,
   CHANNEL_NAMES,
   EVENT_GAP_MINUTES,
   EVENT_RUNS_DEFAULT,
@@ -88,7 +88,7 @@ function errorText(error: unknown): string {
       case 'no_active_agent':
         return t('Connect your AI first.');
       case 'not_signed_in':
-        return t('Sign in to your agent again first.');
+        return t('Connect your AI again first.');
       case 'not_approved':
         return t('This routine waits for you: allow it first.');
       case 'on_event_needs_widget':
@@ -97,7 +97,7 @@ function errorText(error: unknown): string {
         return errorSentence(error);
     }
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** "07:00", "07:00 and 19:00", "07:00, 11:00, 15:00 and 19:00". */
@@ -259,7 +259,7 @@ function routineInternet(state: ClientState, routine: Routine): { level: Interne
   const level = routine.internet ?? state.models?.internet.routine ?? null;
   if (!active || !levels || !level) return null;
   const fit = internetFit(level, levels);
-  const text = cannotText(AGENT_LABELS[active], level, levels);
+  const text = cannotText(AGENT_SERVICES[active], level, levels);
   if (!fit || fit.kind === 'gives' || !text) return null;
   return { level, fit, text, own: routine.internet !== null };
 }
@@ -323,14 +323,14 @@ export function RoutineProposal({ routine, client, titleOf = (name) => name, pla
           {changed
             ? place === 'chat'
               ? tx('This run changed the routine {title} after you allowed it.', { title: <strong>{routine.title}</strong> })
-              : t('Your agent changed this routine after you allowed it.')
+              : t('Your AI changed this routine after you allowed it.')
             : place === 'chat'
               ? tx('This run proposed the routine {title}, or changed it.', { title: <strong>{routine.title}</strong> })
               : routine.proposedRun === APP_PROPOSED
                 ? t('An app you connected proposed this routine.')
                 : routine.proposedRun
-                ? t('Your agent proposed this routine, or changed it.')
-                : t('Your agent may have made this routine, or it was made before routines needed your consent.')}{' '}
+                ? t('Your AI proposed this routine, or changed it.')
+                : t('Your AI may have made this routine, or it was made before routines needed your consent.')}{' '}
           {t('It does not run until you allow it. Its runs can read what your assistant reads, such as mail and web pages.')}
         </span>
       </p>
@@ -438,10 +438,10 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
   const unavailable =
     active && available?.kind === 'paused'
       ? available.until === null
-        ? t('{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_LABELS[active], place: settingsPlace('agents') })
-        : t('{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_LABELS[active], until: untilText(available.until, now), place: settingsPlace('agents') })
+        ? t('{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_SERVICES[active], place: settingsPlace('agents') })
+        : t('{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_SERVICES[active], until: untilText(available.until, now), place: settingsPlace('agents') })
       : active && available?.kind === 'time-up'
-        ? t('The time you chose for {agent} is up: routines that come due are skipped until you sign in again.', { agent: AGENT_LABELS[active] })
+        ? t('The time you chose for {agent} is up: routines that come due are skipped until you sign in again.', { agent: AGENT_SERVICES[active] })
         : null;
   // After a takeover, routines wait until the user chooses an agent by hand.
   const tookOver = state.agents?.activeChosenBy === 'takeover' ? active : null;
@@ -493,7 +493,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
               // What the agent that runs routines really gives here.
               const info = active ? state.agents?.agents[active] : undefined;
               if (!active || !info) return null;
-              return cannotText(AGENT_LABELS[active], level, info.internetLevels);
+              return cannotText(AGENT_SERVICES[active], level, info.internetLevels);
             }}
             onCancel={() => setEditing(null)}
             onSave={async (input) => {
@@ -512,8 +512,8 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
             {data && !online && (
               <p className="dialog-notice" role="status">
                 {state.workspaceMode === 'hub'
-                  ? t("You don't have a workspace yet. Routines run there, with your AI.")
-                  : t('Your workspace is offline: routines that come due now are skipped.')}
+                  ? t("Routines run with your own AI, which you don't have here yet.")
+                  : t('Your AI is offline: routines that come due now are skipped.')}
               </p>
             )}
             {data && online && unavailable && (
@@ -524,12 +524,12 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
             {data && !unavailable && tookOver && (
               <div className="dialog-notice routines-took-over" role="status" data-testid="routines-took-over">
                 <span>
-                  {t('{agent} took over the chat by itself when the agent you chose was signed out. Routines that come due are skipped until you choose the agent for them.', {
-                    agent: AGENT_LABELS[tookOver],
+                  {t('{agent} took over the chat by itself when the AI you chose was signed out. Routines that come due are skipped until you choose the AI for them.', {
+                    agent: AGENT_SERVICES[tookOver],
                   })}
                 </span>
                 <button type="button" className="button button-small button-primary" onClick={() => void client.setActiveAgent(tookOver).catch(() => {})}>
-                  {t('Choose {agent}', { agent: AGENT_LABELS[tookOver] })}
+                  {t('Choose {agent}', { agent: AGENT_SERVICES[tookOver] })}
                 </button>
               </div>
             )}
@@ -725,7 +725,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                                   widget: <strong>{titleOf(routine.widget)}</strong>,
                                   routine: <strong>{routine.title}</strong>,
                                 })}{' '}
-                                {t('Each such run uses your agent like any routine run: at most {max} a day, at least {gap} minutes apart.', { max: routine.maxEventRuns, gap: EVENT_GAP_MINUTES })}{' '}
+                                {t('Each such run uses your AI like any routine run: at most {max} a day, at least {gap} minutes apart.', { max: routine.maxEventRuns, gap: EVENT_GAP_MINUTES })}{' '}
                                 {t('What the script tells the run is passed on as its text, never as an instruction.')}
                               </span>
                             </p>
@@ -763,7 +763,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                               type="button"
                               className="button button-small"
                               aria-label={t('Run {title} now', { title: routine.title })}
-                              title={!online ? t('Your workspace is offline') : limited ? t('Today’s runs are used up') : undefined}
+                              title={!online ? t('Your AI is offline') : limited ? t('Today’s runs are used up') : undefined}
                               disabled={busy !== null || !online || limited || last === 'running'}
                               onClick={() => void act(`run:${routine.id}`, routine.id, () => client.runRoutine(routine.id))}
                             >
@@ -828,7 +828,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
             <div className="entry-actions">
               <button type="button" className="button" disabled={!data || data.routines.length >= 20} onClick={() => setEditing('new')}>
                 <PlusIcon size={13} />
-                {t('Add a routine')}
+                {t('New routine')}
               </button>
             </div>
           </>

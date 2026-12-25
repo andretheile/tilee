@@ -315,13 +315,13 @@ describe('nothing that needs the model runs while paused or after the time', () 
     expect(res.status).toBe(409);
     expect(res.body.error).toEqual({
       code: 'agent_unavailable',
-      message: 'The time you chose for Claude Code is up. Sign in again in Settings, Your AI, to use it.',
+      message: 'The time you chose for Claude is up. Sign in again in Settings, Your AI, to use it.',
       // The sentence's code beside it, for the page to say it in its language.
-      messageSaid: { code: 'access.time_up', values: { agent: 'Claude Code' } },
+      messageSaid: { code: 'access.time_up', values: { agent: 'Claude' } },
     });
     await world.round('routines');
     const listed = (await world.api<RoutinesResponse>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === routine.id)!;
-    expect(listed.lastRun).toMatchObject({ skipped: 'unavailable', message: 'Skipped: the time you chose for Claude Code was up.' });
+    expect(listed.lastRun).toMatchObject({ skipped: 'unavailable', message: 'Skipped: the time you chose for Claude was up.' });
     // Signed in again: available; signed out by the user before the time: not signed in, and nothing else.
     await report(REPORT);
     expect((await send('hello again')).status).toBe(202);
@@ -357,7 +357,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     clock = await world.pass(13 * HOUR);
     const refused = await send('hello');
     expect(refused.status).toBe(409);
-    expect(refused.body.error).toMatchObject({ code: 'agent_unavailable', message: 'The time you chose for Antigravity is up. Sign in again in Settings, Your AI, to use it.' });
+    expect(refused.body.error).toMatchObject({ code: 'agent_unavailable', message: 'The time you chose for Google AI is up. Sign in again in Settings, Your AI, to use it.' });
     // The runner signs it out for that: the end stays for the page to say so.
     await report(only(false));
     expect(await access('antigravity')).toMatchObject({ signedInUntil: iso(START + HOUR + 12 * HOUR) });
@@ -396,7 +396,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     // The runner stops the running run itself, and may say why.
     const end = await world.api('POST', `/api/workspace/runs/${first.run}/events`, {
       token: 'alice',
-      body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'unavailable', message: 'Claude Code was paused.' }, commit: null }] },
+      body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'unavailable', message: 'Claude was paused.' }, commit: null }] },
     });
     expect(end.status, end.text).toBe(200);
     await settle();
@@ -404,7 +404,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     const chat = (await world.api<ChatResponse>('GET', '/api/chat', { as: 'alice' })).body;
     expect(chat.run).toBeNull();
     expect(chat.queued).toBe(0);
-    expect(chat.messages.filter((m) => m.role === 'notice').map((m) => m.text)).toEqual(['Claude Code was paused.', expect.stringMatching(/paused/i)]);
+    expect(chat.messages.filter((m) => m.role === 'notice').map((m) => m.text)).toEqual(['Claude was paused.', expect.stringMatching(/paused/i)]);
     // Calm notices the page adds what to do to, not crashes.
     expect(chat.messages.filter((m) => m.role === 'notice').map((m) => m.notice)).toEqual(['unavailable', 'unavailable']);
   });

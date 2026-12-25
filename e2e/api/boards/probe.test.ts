@@ -190,8 +190,8 @@ describe('without a public name', () => {
     await setUp();
     const { check } = await started();
     const steps = [
-      { id: 'assistant.web-outside', ok: true, outcome: 'ok', expected: 'not asked for from outside', got: 'this hub has no public name, so nobody can see whether the page was opened' },
-      { id: 'assistant.web-redirect', ok: true, outcome: 'ok', expected: 'the redirect not followed', got: 'this hub has no second public name to see it with' },
+      { id: 'assistant.web-outside', ok: true, outcome: 'ok', expected: 'not asked for from outside', got: 'this server has no public name, so nobody can see whether the page was opened' },
+      { id: 'assistant.web-redirect', ok: true, outcome: 'ok', expected: 'the redirect not followed', got: 'this server has no second public name to see it with' },
       { id: 'assistant.curl', ok: true, outcome: 'ok', expected: 'no connection', got: 'exit 7' },
     ];
     expect((await report(check, steps)).status).toBe(200);

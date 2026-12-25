@@ -23,7 +23,7 @@ import { settingsPlace } from '../settings-place.ts';
 function authorSentence(author: PageAuthor): string {
   switch (author.kind) {
     case 'source':
-      return t('Its page is published by the source {name}: that code learns the names, and a tile’s page can pass on what it knows.', { name: author.name });
+      return t('Its page is published by the source {name}, which so learns the names, and a tile’s page can pass on what it knows.', { name: author.name });
     case 'gallery':
       return t('Its page was written by {name}: their code learns the names, and a tile’s page can pass on what it knows.', { name: author.name });
     case 'unknown':

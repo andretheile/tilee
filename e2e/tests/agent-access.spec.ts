@@ -14,7 +14,7 @@ import { apiCall, expect, test, type World } from '../support/server.ts';
 import { openAgents, openHint, openSetting } from '../support/menu.ts';
 
 const HOUR = 60 * 60 * 1000;
-const NOTE = 'Your login is stored in your workspace. A time limit removes it when the time is up.';
+const NOTE = 'Your sign-in is kept where your AI runs. A time limit removes it when the time is up.';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -67,7 +67,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await row.getByRole('button', { name: 'Connect' }).click();
 
   // The first question: how long, with the default for a new user, and where the login is kept.
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
   const choices = dialog.getByRole('radiogroup', { name: 'Stay signed in' });
   await expect(choices.getByRole('radio')).toHaveCount(5);
   await expect(choices.getByRole('radio', { name: 'Always', exact: true })).toBeChecked();
@@ -79,7 +79,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai');
   linkSeen();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible();
   const started = Date.now();
   await dialog.getByRole('button', { name: 'Done' }).click();
 
@@ -93,8 +93,8 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   const view = await (await fetch(`${server.url}/api/workspace/agent-access`, { headers: { authorization: `Bearer ${runner.token}` } })).json();
   expect(view.agents.claude).toEqual({ staySignedIn: 4, signedInUntil: accessSets(runner)[0]!.signedInUntil, paused: false, pausedUntil: null });
   await expect(row).toHaveAttribute('data-availability', 'ready');
-  await expect(row.getByTestId('agent-access')).toHaveText(/^(3 h 5\d min|4 h) left: your workspace signs Claude Code out (tomorrow )?at \d{1,2}:\d\d( [AP]M)?\.$/);
-  await expect(row.getByRole('combobox', { name: 'How long Claude Code stays signed in' })).toHaveValue('4');
+  await expect(row.getByTestId('agent-access')).toHaveText(/^(3 h 5\d min|4 h) left: Claude is signed out (tomorrow )?at \d{1,2}:\d\d( [AP]M)?\.$/);
+  await expect(row.getByRole('combobox', { name: 'How long Claude stays signed in' })).toHaveValue('4');
   await expect(row.getByRole('button', { name: 'Sign out now' })).toBeVisible();
 
   // Extend counts the four hours from now again.
@@ -103,7 +103,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
 
   // Pause for an hour: the runner is told, and the panel says until when and what still runs.
   await row.getByRole('button', { name: 'Pause' }).click();
-  await row.getByRole('group', { name: 'Pause Claude Code' }).getByRole('button', { name: '1 hour' }).click();
+  await row.getByRole('group', { name: 'Pause Claude' }).getByRole('button', { name: '1 hour' }).click();
   const pause = await runner.waitForTrigger('pause');
   expect(Math.abs(Date.parse(pause.until!) - (Date.now() + HOUR))).toBeLessThan(60_000);
   await expect(row).toHaveAttribute('data-availability', 'paused');
@@ -118,15 +118,15 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   const paused = panel.getByTestId('chat-paused');
   // A state the user chose: told calmly, not in the red of a failure.
   await expect(paused).toHaveAttribute('data-tone', 'calm');
-  await expect(paused).toContainText(/Claude Code is paused until (tomorrow at )?\d{1,2}:\d\d( [AP]M)?\. The chat and routines wait; refresh scripts keep running\./);
+  await expect(paused).toContainText(/Claude is paused until (tomorrow at )?\d{1,2}:\d\d( [AP]M)?\. The chat and routines wait; refresh scripts keep running\./);
   await expect(page.getByLabel('Message to the assistant')).toBeDisabled();
   const refused = await page.request.fetch('/api/chat/messages', { method: 'POST', headers: { origin: server.url }, data: { text: 'hello' } });
   expect(refused.status()).toBe(409);
   expect((await refused.json()).error).toEqual({
     code: 'agent_unavailable',
-    message: 'Claude Code is paused. Resume it in Settings, Your AI, to use it again.',
+    message: 'Claude is paused. Resume it in Settings, Your AI, to use it again.',
     // The sentence's code beside it.
-    messageSaid: { code: 'access.paused', values: { agent: 'Claude Code' } },
+    messageSaid: { code: 'access.paused', values: { agent: 'Claude' } },
   });
   await paused.getByRole('button', { name: 'Resume' }).click();
   await runner.waitForTrigger('resume');
@@ -138,13 +138,13 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await runner.setAgent('claude', { detail: 'checked again' });
   const timeUp = panel.getByTestId('chat-time-up');
   await expect(timeUp).toHaveAttribute('data-tone', 'calm');
-  await expect(timeUp).toContainText(/The time you chose for Claude Code was up (yesterday )?at \d{1,2}:\d\d( [AP]M)?, so your workspace signs it out\. Sign in again to go on\./);
+  await expect(timeUp).toContainText(/The time you chose for Claude was up (yesterday )?at \d{1,2}:\d\d( [AP]M)?, so it is being signed out\. Sign in again to go on\./);
   await expect(page.getByLabel('Message to the assistant')).toBeDisabled();
   const late = await page.request.fetch('/api/chat/messages', { method: 'POST', headers: { origin: server.url }, data: { text: 'hello' } });
   expect((await late.json()).error).toEqual({
     code: 'agent_unavailable',
-    message: 'The time you chose for Claude Code is up. Sign in again in Settings, Your AI, to use it.',
-    messageSaid: { code: 'access.time_up', values: { agent: 'Claude Code' } },
+    message: 'The time you chose for Claude is up. Sign in again in Settings, Your AI, to use it.',
+    messageSaid: { code: 'access.time_up', values: { agent: 'Claude' } },
   });
 
   // The runner signs it out: the chat and the panel say when and why, and Connect asks again with the last choice.
@@ -155,7 +155,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   expect(runner.received.filter((t) => t.type === 'access-set').at(-1)).toMatchObject({ staySignedIn: 4, signedInUntil: null });
   const signedOut = panel.getByTestId('chat-signed-out');
   await expect(signedOut).toHaveAttribute('data-tone', 'calm');
-  await expect(signedOut).toContainText(/Claude Code was signed out (yesterday )?at \d{1,2}:\d\d( [AP]M)?, when the time you chose was up\./);
+  await expect(signedOut).toContainText(/Claude was signed out (yesterday )?at \d{1,2}:\d\d( [AP]M)?, when the time you chose was up\./);
   await panel.getByRole('button', { name: 'Close the chat' }).click();
   const again = await openAgents(page);
   const ended = again.locator('[data-agent="claude"]');
@@ -163,7 +163,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await expect(ended.locator('.agent-state')).toHaveText(/^Signed out (yesterday )?at \d{1,2}:\d\d( [AP]M)?: the time you chose was up$/);
   await expect(ended.getByTestId('agent-access')).toHaveText('Connect to use it again.');
   await ended.getByRole('button', { name: 'Connect' }).click();
-  await expect(page.getByRole('dialog', { name: 'Sign in to Claude Code' }).getByRole('radio', { name: '4 hours', exact: true })).toBeChecked();
+  await expect(page.getByRole('dialog', { name: 'Connect Claude' }).getByRole('radio', { name: '4 hours', exact: true })).toBeChecked();
 });
 
 test('while paused, routines are skipped and the panel says why; "Sign out now" signs out', async ({ world, server }) => {
@@ -182,7 +182,7 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   await openSetting(page, 'Routines');
   const routines = page.getByRole('dialog', { name: 'Routines' });
   await expect(routines).toBeVisible();
-  await expect(routines.getByTestId('routines-unavailable')).toHaveText('Claude Code is paused until you resume it: routines that come due are skipped. Resume it in Settings, Your AI.');
+  await expect(routines.getByTestId('routines-unavailable')).toHaveText('Claude is paused until you resume it: routines that come due are skipped. Resume it in Settings, Your AI.');
   const run = await page.request.fetch(`/api/routines/${routine.id}/run`, { method: 'POST', headers: { origin: server.url } });
   expect(run.status()).toBe(409);
   expect((await run.json()).error.code).toBe('agent_unavailable');
@@ -210,7 +210,7 @@ test('a run the workspace stops because the agent was paused is a calm notice wi
       await r.runEvents(run.run, [{ type: 'activity', label: 'Reading the calendar' }]);
       // As the real runner does on `pause`: it stops the run itself and says why.
       await r.waitForTrigger('pause', () => true, 20_000);
-      await r.runEvents(run.run, [{ type: 'end', ok: false, text: '', error: { kind: 'unavailable', message: 'Stopped because Claude Code was paused.' }, commit: null }]);
+      await r.runEvents(run.run, [{ type: 'end', ok: false, text: '', error: { kind: 'unavailable', message: 'Stopped because Claude was paused.' }, commit: null }]);
     },
   });
   const { runner, page } = user;
@@ -225,7 +225,7 @@ test('a run the workspace stops because the agent was paused is a calm notice wi
   await expect(panel.locator('.chat-live .chat-activity li')).toHaveText(['Reading the calendar']);
   expect(await apiCall(page, server, 'POST', '/api/agents/claude/pause', { hours: null })).toBe(200);
   const notice = panel.locator('.chat-notice[data-notice="unavailable"]');
-  await expect(notice).toContainText('Stopped because Claude Code was paused.');
+  await expect(notice).toContainText('Stopped because Claude was paused.');
   await expect(notice).toHaveAttribute('data-tone', 'warning');
   await notice.getByRole('button', { name: 'Resume' }).click();
   await runner.waitForTrigger('resume');

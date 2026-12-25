@@ -94,7 +94,7 @@ async fn a_person_connects_a_workspace_of_their_own() {
     assert_eq!(hub.pairing("hana").await["online"], true);
     drop(hub.connects(token, "").await.unwrap());
     let [mail] = <[_; 1]>::try_from(hub.mails().await).unwrap();
-    assert_eq!((&*mail[0], &*mail[1]), ("hana@example.org", "A workspace was connected to your Tilee board"));
+    assert_eq!((&*mail[0], &*mail[1]), ("hana@example.org", "A computer was connected to your Tilee board"));
     assert!(mail[2].contains("your board @hana at 2026-06-01 12:01:30 (UTC)"), "{}", mail[2]);
     hub.logs("workspace.own-token-first-use account=@hana").await;
 }

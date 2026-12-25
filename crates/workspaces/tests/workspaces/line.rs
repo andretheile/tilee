@@ -120,7 +120,7 @@ async fn an_answer_may_come_on_a_new_line_but_not_too_late() {
     assert!(asked.outcome().await.ok);
 
     let late = hub.workspaces.ask("anna", Trigger::new("sync").within(Duration::from_millis(10)).for_pages(json!({}))).await.unwrap();
-    let said = json!({ "id": late.id, "type": "sync", "ok": false, "message": "The workspace did not answer within 0 seconds.", "messageSaid": { "code": "trigger.timeout", "values": { "n": 0 } } });
+    let said = json!({ "id": late.id, "type": "sync", "ok": false, "message": "There was no answer within 0 seconds.", "messageSaid": { "code": "trigger.timeout", "values": { "n": 0 } } });
     assert_eq!(page.hears("trigger").await, said);
     assert_eq!(hub.posts("bw_anna", &format!("triggers/{}/result", late.id), r#"{"ok":true}"#).await, refused(404, "unknown_trigger"));
     assert!(late.outcome().await.timed_out);

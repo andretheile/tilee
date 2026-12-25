@@ -103,7 +103,7 @@ import { IMAGE_COPILOT_HOME, IMAGE_COPILOT_LOGIN } from '../exec.ts';
 import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str, readLoginAnswer, type LoginAnswer } from './common.ts';
 import type { Adapter, ErrorKind, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunCommand, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'GitHub Copilot CLI'; // said-ignore: a product's name
+const LABEL = 'GitHub Copilot'; // said-ignore: a product's name
 
 
 /**
