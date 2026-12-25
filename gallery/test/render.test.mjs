@@ -12,10 +12,12 @@ import { fileURLToPath } from 'node:url';
 import { manifestConnect, manifestStep, manifestTitle } from '../../hub/src/shared/types.ts';
 import { validateManifest } from '../../hub/src/validate.ts';
 import {
+  checkIdeas,
   checkStarterJson,
   GalleryError,
   LANGUAGES,
   listStarters,
+  loadIdeas,
   loadStarter,
   renderPage,
   renderTolerant,
@@ -376,4 +378,27 @@ describe('the starters', () => {
       assert.deepEqual(unused, [], 'strings no page uses');
     });
   }
+});
+
+describe('the ideas in words', () => {
+  it('come out in one language for the page', () => {
+    const de = loadIdeas({ lang: 'de' });
+    assert.deepEqual(Object.keys(de[0]).sort(), ['ask', 'id', 'needs', 'text', 'title']);
+    assert.equal(de.length, loadIdeas().length);
+  });
+
+  it('are refused with a clear message when they break the rules', (t) => {
+    const good = { id: 'x', en: { title: 'T', text: 'S.', ask: 'A', needs: null }, de: { title: 'T', text: 'S.', ask: 'A', needs: null } };
+    const fault = (ideas, pattern) => assert.throws(() => checkIdeas(ideas), (e) => e instanceof GalleryError && e.code === 'invalid_ideas' && pattern.test(e.message));
+    fault([good, good], /twice/);
+    fault([{ ...good, en: { ...good.en, title: 'x'.repeat(61) } }], /en\.title must be 1 to 60/);
+    fault([{ ...good, de: { ...good.de, ask: 'x'.repeat(301) } }], /de\.ask must be 1 to 300/);
+    fault([{ ...good, de: { ...good.de, needs: 'Ein Konto' } }], /set in both languages or in neither/);
+    fault([{ ...good, en: { title: 'T', text: 'S.', ask: 'A' } }], /exactly title, text, ask and needs/);
+    fault([{ ...good, id: 'Not An Id' }], /"id" must match/);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ideas-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(dir, 'ideas.json'), '[{');
+    assert.throws(() => loadIdeas({ file: path.join(dir, 'ideas.json') }), (e) => e.code === 'invalid_json');
+  });
 });

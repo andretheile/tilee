@@ -81,13 +81,16 @@ async fn the_list_is_the_same_for_everybody_and_anybody_may_keep_it() {
     let held = request("GET", header::IF_NONE_MATCH, headers[header::ETAG].to_str().unwrap()).await;
     assert_eq!((held.status(), held.headers().get(header::ETAG)), (StatusCode::NOT_MODIFIED, headers.get(header::ETAG)));
     assert_eq!(request("HEAD", header::ACCEPT, "*/*").await.status(), 200);
-    assert_eq!(request("POST", header::ACCEPT, "*/*").await.status(), 404);
+    let refused = request("POST", header::ACCEPT, "*/*").await;
+    assert_eq!((refused.status(), &refused.headers()[header::ALLOW]), (StatusCode::METHOD_NOT_ALLOWED, &"GET, HEAD".parse().unwrap()));
 }
 
 #[tokio::test]
 async fn a_server_with_invitations_shows_visitors_nothing() {
     let hub = Hub::new().await;
-    assert_eq!(hub.refuses("", "GET", LIST, Value::Null).await, "404 not_found");
+    for method in ["GET", "POST"] {
+        assert_eq!(hub.refuses("", method, LIST, Value::Null).await, "404 not_found", "{method}");
+    }
     let version = &hub.gets("ben", "/api/library/st_weather").await["version"];
     assert_eq!(hub.gallery.visited(&format!("s/weather/{version}")).await.unwrap(), None);
 }

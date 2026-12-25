@@ -5,12 +5,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, describe, it } from 'node:test';
-import { renderStarter } from '../render.mjs';
-import { closeBrowser, openBoard, until } from './harness.mjs';
+import { closeBrowser, openBoard, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
-const en = (starter) => renderStarter(starter, 'en');
+const en = (starter) => starterPage(starter, 'en');
 const item = { id: 'a', text: 'Milk', done: false };
 
 /** `press`: the button that turns something on and off again, `on` the attribute that says which it is. */

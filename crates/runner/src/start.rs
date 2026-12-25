@@ -4,6 +4,7 @@ use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
 use tilee_log::Log;
+use tilee_workspace::start::FileSpace;
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::settings::{Env, Settings, TOGETHER};
@@ -40,21 +41,21 @@ pub fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let front = handed.map(|handed| handed.front);
-    let ended = tokio::runtime::Runtime::new().map(|runtime| runtime.block_on(until_an_end(&settings, users, front, &log)));
+    let (front, files) = handed.map_or((None, FileSpace::Missing), |handed| (Some(handed.front), handed.files));
+    let ended = tokio::runtime::Runtime::new().map(|runtime| runtime.block_on(until_an_end(&settings, users, front, files, &log)));
     ended.unwrap_or_else(|error| {
         log.warn("runner.start-failed", &[("error", &error)]);
         ExitCode::FAILURE
     })
 }
 
-async fn until_an_end(settings: &Settings, users: Users, front: Option<UnixListener>, log: &Log) -> ExitCode {
+async fn until_an_end(settings: &Settings, users: Users, front: Option<UnixListener>, files: FileSpace, log: &Log) -> ExitCode {
     let stop = async {
         let signal = told_to_stop().await;
         log.info("runner.stopped", &[("signal", &signal)]);
     };
     tokio::select! {
-        ended = workspace::run(settings, users.clone(), front, log, stop) => match ended {
+        ended = workspace::run(settings, users.clone(), front, files, log, stop) => match ended {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 log.warn("runner.start-failed", &[("error", &error)]);

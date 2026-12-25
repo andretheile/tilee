@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::checked::{Not, checked_text, words};
 use crate::private_text::looks_private;
+use crate::said::{Said, Sentence};
 use crate::text::units;
 
 words! {
@@ -51,6 +52,11 @@ checked_text! {
     RunToken, check_run_token, Not
 }
 
+checked_text! {
+    /// The name of a level at which an agent thinks. Which there are, each agent's CLI knows, and the hub.
+    Effort, check_effort, Not
+}
+
 /// The name of a model as one agent takes it ([`Agent::model`]). It is given to the agent's CLI after its own switch,
 /// and never reads as another one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -72,6 +78,35 @@ pub enum NoModelName {
     SlashOfCodex,
     #[error("OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4")]
     NoProvider,
+}
+
+/// Why a run has no answer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunError {
+    pub kind: ErrorKind,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_said: Option<Said>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    /// The agent is signed out.
+    Auth,
+    RateLimit,
+    Timeout,
+    Cancelled,
+    Crash,
+    /// The agent is paused, its time is up, or something in the workspace keeps it from running.
+    Unavailable,
+}
+
+impl RunError {
+    pub fn new(kind: ErrorKind, sentence: Sentence) -> Self {
+        Self { kind, message: sentence.text, message_said: sentence.said }
+    }
 }
 
 /// The name of the product that did a run, for a text about it. A run stays named for an agent that is offered no more.
@@ -182,6 +217,12 @@ impl RunToken {
 fn check_run_token(text: &str) -> Result<(), Not> {
     let is_random = |random: &str| random.len() == 43 && random.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     if text.strip_prefix(RunToken::PREFIX).is_some_and(is_random) { Ok(()) } else { Err(Not("the token of a run")) }
+}
+
+fn check_effort(text: &str) -> Result<(), Not> {
+    let is_own = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-';
+    // It is an argument of a CLI's, and never an option.
+    if text.len() <= 32 && text.starts_with(|c: char| c.is_ascii_lowercase()) && text.bytes().all(is_own) { Ok(()) } else { Err(Not("a level of thinking")) }
 }
 
 #[cfg(test)]

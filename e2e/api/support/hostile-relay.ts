@@ -38,7 +38,7 @@ export class HostileRelay {
   port = 0;
   /** `at` by the wall clock; `moment` with how long this thread had waited for a processor until then (helpers.ts). */
   readonly received: { from: string; to: string; data: string; at: number; moment: Moment }[] = [];
-  /** Connections open now, and the most that were open at once. */
+  /** Connections open now, and the most that were open at once. One whose client took its leave is over. */
   open = 0;
   maxOpen = 0;
   /** Connections that logged in. */
@@ -69,9 +69,14 @@ export class HostileRelay {
     this.#sockets.add(plain);
     this.open += 1;
     this.maxOpen = Math.max(this.maxOpen, this.open);
+    let isOver = false;
+    const over = () => {
+      if (!isOver) this.open -= 1;
+      isOver = true;
+    };
     plain.on('close', () => {
       this.#sockets.delete(plain);
-      this.open -= 1;
+      over();
     });
     plain.on('error', () => {});
     let socket: net.Socket = plain;
@@ -140,6 +145,7 @@ export class HostileRelay {
         return;
       }
       if (upper === 'QUIT') {
+        over();
         say('221 2.0.0 Bye');
         socket.end();
         return;

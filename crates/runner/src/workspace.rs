@@ -10,6 +10,7 @@ use std::time::Duration;
 use tilee_log::Log;
 use tilee_net::{Net, Parts};
 use tilee_rules::abilities::{Abilities, Ability};
+use tilee_workspace::start::FileSpace;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
 
@@ -20,12 +21,14 @@ use crate::hub::{Came, Hub};
 use crate::person::Person;
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
+use crate::runs::{self, Runs};
 use crate::scripts::{Scripts, Starter};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
 use crate::sleep;
 use crate::socket::Socket;
 use crate::triggers::{Kinds, Triggers};
+use crate::uploads::Uploads;
 use crate::users::Users;
 
 const TRIGGERS: &str = "/api/workspace/triggers";
@@ -39,7 +42,14 @@ const ENDING: Duration = Duration::from_secs(5);
 
 /// Prepares the workspace, and then does what the hub asks for until `stop`. It ends by itself only when it cannot go on.
 /// `front` is where `bin/board` finds it; without one, as on a developer's machine, it makes its own.
-pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>, log: &Log, stop: impl Future<Output = ()>) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(
+    settings: &Settings,
+    users: Users,
+    front: Option<UnixListener>,
+    files: FileSpace,
+    log: &Log,
+    stop: impl Future<Output = ()>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut stop = pin!(stop);
     let hub = Hub::new(Net::new(Parts::default())?, settings.hub.clone(), &settings.token)?;
     let repository = Arc::new(Repository::new(users.clone(), settings.repository.clone(), &settings.home, log.clone()));
@@ -59,20 +69,23 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
     let (front, path) = listen(front, settings)?;
     let mut env = settings.passed_on.clone();
     env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
-    let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), hub.clone(), reports.clone(), log.clone())?;
-    let callers = Callers::default();
+    let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), Arc::clone(&repository), hub.clone(), reports.clone(), log.clone())?;
+    let (callers, person) = (Callers::default(), Person::default());
     let starter = Starter {
         repository: Arc::clone(&repository),
         writable: writable(&users, settings)?,
-        users,
+        users: users.clone(),
         callers: callers.clone(),
         secrets: secrets.clone(),
-        person: Person::default(),
+        person: person.clone(),
         env,
     };
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
-    let board = Board::new(repository, secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
-    let socket = Socket::new(callers, scripts.clone(), hub.clone(), log);
+    let board = Board::new(Arc::clone(&repository), secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
+    let socket = Socket::new(callers.clone(), scripts.clone(), board.clone(), hub.clone(), log);
+    let uploads = Uploads { space: files, hub: hub.clone(), users, log: log.clone() };
+    let runs = Runs::new(runs::Parts { agents: agents.clone(), repository, board: board.clone(), uploads, callers, secrets: secrets.clone(), person }, log.clone());
+    runs.close_notes().await;
 
     let mut reporter = Reporter::new(reports.clone(), hub.clone());
     board.report(&mut reporter);
@@ -86,7 +99,8 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
     board.answer(&mut kinds);
     scripts.answer(&mut kinds);
     agents.answer(&mut kinds);
-    sleep::answer(&mut kinds, board.clone(), scripts.clone(), agents.clone(), reports.clone(), log.clone());
+    runs.answer(&mut kinds);
+    sleep::answer(&mut kinds, sleep::Parts { board: board.clone(), scripts: scripts.clone(), agents: agents.clone(), runs: runs.clone(), reports: reports.clone() }, log.clone());
 
     // Nothing goes up before the hub has the workspace on its line.
     let watch = board.clone().watch().await;
@@ -117,8 +131,12 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
         }
     }
     // Whatever changes the repository now is through then, and nothing changes it any more. The same goes for the script
-    // that runs, and for a sign-in or a sign-out.
-    let _last = tokio::time::timeout(ENDING, async { tokio::join!(board.turn(), scripts.stop(), agents.stop()) }).await;
+    // that runs, and for a sign-in or a sign-out. What a run leaves is still put in order.
+    let _last = tokio::time::timeout(ENDING, async {
+        runs.stop().await;
+        tokio::join!(board.turn(), scripts.stop(), agents.stop())
+    })
+    .await;
     Ok(())
 }
 

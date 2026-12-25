@@ -7,6 +7,7 @@ use serde::Serialize;
 use tilee_boards::TileId;
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
+use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
 
 /// An answer that comes later.
@@ -14,8 +15,8 @@ pub type Later<T> = Pin<Box<dyn Future<Output = Answer<T>> + Send>>;
 
 /// The answers of other areas.
 pub trait Needs: Send + Sync {
-    /// Whether the record of where a tile's page came from may still be on its way.
-    fn is_arriving(&self, everyone: &Everyone<'_>, owner: &str, name: &str) -> Answer<bool>;
+    /// Whether the record of where the page of a tile came from, which says that it is somebody's, is still on its way.
+    fn is_arriving(&self, owner: &str, name: &str, says: &Manifest) -> bool;
 
     /// The tiles of an account that another system writes, by a push address.
     fn pushed(&self, everyone: &Everyone<'_>, owner: &str) -> Answer<Vec<String>>;

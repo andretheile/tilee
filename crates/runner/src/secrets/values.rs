@@ -49,6 +49,12 @@ impl Values<String> {
 }
 
 impl<N: Clone + Display + Ord> Values<N> {
+    /// How many bytes at the end of a text may be the beginning of a value. What comes next tells.
+    pub fn begun_at_end(&self, text: &str) -> usize {
+        let begins = |form: &str| form.char_indices().skip(1).map(|(at, _)| at).filter(|&at| text.ends_with(&form[..at])).max();
+        self.0.iter().filter_map(|(form, _)| begins(form)).max().unwrap_or_default()
+    }
+
     fn of<'a>(least: usize, secrets: impl Iterator<Item = (N, &'a str)>) -> Self {
         let mut forms = Vec::new();
         for (name, value) in secrets.filter(|(_, value)| units(value) >= least) {
@@ -124,6 +130,14 @@ mod tests {
         assert_eq!(values.lines_in(text), [(2, &key), (3, &long)]);
         assert_eq!(values.taken_out_of(text), "one\n[secret API_KEY]\n[secret LONGER] [secret API_KEY]");
         assert_eq!(values.taken_out_of("nothing"), "nothing");
+    }
+
+    #[test]
+    fn the_beginning_of_a_value_is_noticed() {
+        let values = Values::in_speech([("KEY", "äbc-äbd"), ("PIN", "7777")].into_iter());
+        for (text, begun) in [("x äbc-äb", "äbc-äb"), ("äbc-äbc", "äbc"), ("äbc-äbc-ä", "äbc-ä"), ("77", "77"), ("7777", "777"), ("", ""), ("b", "")] {
+            assert_eq!(values.begun_at_end(text), begun.len(), "{text}");
+        }
     }
 
     #[test]

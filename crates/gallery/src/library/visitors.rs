@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use axum::routing::get;
 use serde::{Deserialize, Serialize};
@@ -61,7 +61,20 @@ struct Asked {
 
 pub fn routes(library: &Arc<Library>) -> Routes {
     // With a cookie it is no other answer, and whoever keeps the answer for others must find none in it.
-    Routes::new().at(PATH, Who::STRANGE_SERVICE, get(list).with_state(Arc::clone(library)))
+    Routes::new().at(PATH, Who::STRANGE_SERVICE, get(list).fallback(only_read).with_state(Arc::clone(library)))
+}
+
+/// Elsewhere it is as if there were no such path.
+fn nothing(method: &Method) -> Refusal {
+    Refusal::missing("not_found", format!("no endpoint {method} {PATH}"))
+}
+
+async fn only_read(State(library): State<Arc<Library>>, method: Method) -> Refusal {
+    if library.visitors.is_none() {
+        return nothing(&method);
+    }
+    let refusal = Refusal::new(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed", "the gallery for visitors is read with GET");
+    refusal.header(header::ALLOW, HeaderValue::from_static("GET, HEAD"))
 }
 
 async fn list(State(library): State<Arc<Library>>, Query(asked): Query<Asked>, headers: HeaderMap) -> Answer<Response> {
@@ -77,9 +90,7 @@ async fn list(State(library): State<Arc<Library>>, Query(asked): Query<Asked>, h
 
 impl Library {
     async fn for_visitors(self: &Arc<Self>, language: Language) -> Answer<List> {
-        // Elsewhere it is as if there were no such path.
-        let nothing = || Refusal::missing("not_found", format!("no endpoint GET {PATH}"));
-        let visitors = self.visitors.as_ref().ok_or_else(nothing)?;
+        let visitors = self.visitors.as_ref().ok_or_else(|| nothing(&Method::GET))?;
         // Whoever comes meanwhile waits for the same list.
         let mut last = if language == Language::De { &visitors.de } else { &visitors.en }.lock().await;
         if let Some(list) = last.as_ref().filter(|list| list.made.elapsed() < KEPT) {

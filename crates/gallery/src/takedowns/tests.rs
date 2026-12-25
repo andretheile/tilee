@@ -184,6 +184,25 @@ async fn what_was_lifted_is_never_taken_down_again() {
 }
 
 #[tokio::test]
+async fn the_log_says_with_which_command_each_is_lifted_again() {
+    let hub = Hub::new().await;
+    for subject in all() {
+        take_down(&hub.kit, subject).await.unwrap();
+    }
+    fs::write(hub.file(), fs::read_to_string(hub.file()).unwrap().replace(r#""down":true"#, r#""down":false"#)).unwrap();
+    let hub = hub.starts_again().await;
+    let log = hub.log.lock().unwrap();
+    let mut with: Vec<_> = log.iter().filter_map(|line| line.split_once("lift it again, with ")).map(|(_, command)| command.trim_end_matches('"')).collect();
+    with.sort_unstable();
+    let shown = ["gi_g0123456789_runs", "gi_product_water", "gj_product_garmin", "le_abcdefabcdef", "st_todo"].map(|id| format!("library restore {id}"));
+    let mut commands = vec!["galleries show g0123456789".to_owned()];
+    commands.extend(shown);
+    commands.extend([CHART, SAME].map(|path| format!("mirror unblock {path}")));
+    commands.push("unsuspend ann".into());
+    assert_eq!(with, commands);
+}
+
+#[tokio::test]
 async fn without_a_record_things_go_down_and_none_is_lifted() {
     let hub = Hub::new().await;
     fs::create_dir(hub.file()).unwrap();

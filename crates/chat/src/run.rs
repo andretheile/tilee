@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 use tilee_kit::secrets::random;
 use tilee_kit::{Account, Answer, RunKind, Time};
 use tilee_rules::agents::Agent;
+pub use tilee_rules::agents::{ErrorKind, RunError};
 use tilee_rules::internet::Level;
-use tilee_rules::said::{Said, Sentence};
+use tilee_rules::said::Said;
 use tilee_storage::Json;
 
 use crate::conversation::{Conversation, Mode};
@@ -49,28 +50,6 @@ pub enum Status {
     Cancelled,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RunError {
-    pub kind: ErrorKind,
-    pub message: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message_said: Option<Said>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ErrorKind {
-    /// The agent is signed out.
-    Auth,
-    RateLimit,
-    Timeout,
-    Cancelled,
-    Crash,
-    /// The agent is paused, or its time is up.
-    Unavailable,
-}
-
 /// The routine that a run does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RoutineRef {
@@ -95,12 +74,6 @@ impl Run {
     pub(crate) fn forgotten(id: String, conversation: Conversation) -> Self {
         let agent = Agent::Claude.as_str().to_owned();
         Self { id, conversation, origin: Origin::Chat, status: Status::Done, agent, started_at: None, ended_at: None, error: None, routine: None, internet: None }
-    }
-}
-
-impl RunError {
-    pub(crate) fn new(kind: ErrorKind, sentence: Sentence) -> Self {
-        Self { kind, message: sentence.text, message_said: sentence.said }
     }
 }
 

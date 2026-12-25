@@ -27,6 +27,7 @@ use tilee_rules::said::Sentence;
 use tokio::time::Instant;
 
 use crate::own_file::{OwnFile, VersionOne};
+use crate::said::say;
 
 /// So long the hub has after a start to say what the record has lost.
 const LOST: Duration = Duration::from_secs(2 * 60);
@@ -351,16 +352,47 @@ impl Times {
         self.keep();
     }
 
-    /// Whether it may be asked for something now: its time is known, and not up, and it is not paused.
+    /// Whether it may be asked for something now.
     pub fn may_run(&self, agent: Agent) -> bool {
+        self.refuses(agent).is_none()
+    }
+
+    /// Why it may not.
+    pub fn refuses(&self, agent: Agent) -> Option<NotNow> {
         let now = self.now();
-        let told = self.agents.get(&agent).and_then(|access| access.told.as_ref());
-        told.is_some_and(|told| told.ended(now).is_none() && !told.is_paused(now))
+        let access = self.agents.get(&agent)?;
+        let Some(told) = &access.told else { return Some(NotNow::NotKnown { is_lost: access.is_lost }) };
+        let paused = || told.is_paused(now).then(|| NotNow::Paused(told.paused_until.map(|until| until.at)));
+        told.ended(now).map(NotNow::Ended).or_else(paused)
     }
 
     /// Why its login is still there though its time is up.
     pub fn stuck(&self, agent: Agent) -> Option<&Sentence> {
         self.agents.get(&agent)?.stuck.as_ref().map(|stuck| &stuck.why)
+    }
+}
+
+/// Why an agent does not run now.
+pub enum NotNow {
+    /// The hub has not said yet how long it may stay signed in, and the record says nothing, or cannot be read.
+    NotKnown {
+        is_lost: bool,
+    },
+    Ended(Time),
+    /// Until then, or until the person goes on with it.
+    Paused(Option<Time>),
+}
+
+impl NotNow {
+    pub fn sentence(self, agent: Agent) -> Sentence {
+        let agent = agent.label();
+        match self {
+            Self::NotKnown { is_lost: false } => say!("access.not_known_yet", agent = agent),
+            Self::NotKnown { is_lost: true } => say!("access.not_known", agent = agent),
+            Self::Ended(at) => say!("access.ended", agent = agent, at = at.to_string()),
+            Self::Paused(Some(until)) => say!("access.paused_until", agent = agent, until = until.to_string()),
+            Self::Paused(None) => say!("access.paused_resume", agent = agent),
+        }
     }
 }
 

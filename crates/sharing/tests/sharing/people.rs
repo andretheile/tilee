@@ -48,9 +48,6 @@ async fn the_owner_switches_it_on_for_a_tile_that_was_made_for_it() {
     assert_eq!(refused("poll", switch(true)).await, "409 people_need_list");
     assert_eq!(refused("poll", json!({ "lists": [], "instance": "view", "people": true })).await, "409 people_named_only");
     hub.does("anna", "PUT", "/api/shares/poll/people/ben", json!({ "access": "view" })).await;
-    hub.others.arriving.lock().unwrap().insert("poll".into());
-    assert_eq!(refused("poll", switch(true)).await, "409 people_wait");
-    hub.others.arriving.lock().unwrap().clear();
     hub.told();
 
     let shared = hub.does("anna", "PUT", "/api/shares/poll", switch(true)).await;
@@ -63,6 +60,21 @@ async fn the_owner_switches_it_on_for_a_tile_that_was_made_for_it() {
     assert_eq!(hub.refuses("anna", "POST", "/api/shares", json!({ "widgets": ["poll"], "lists": [], "instance": "view" })).await, "409 people_named_only");
     assert_eq!(hub.does("anna", "PUT", "/api/shares/poll", everyone(json!(false))).await["people"], NOTHING);
     assert_eq!(log(&hub).await[..2], ["share.people_off", "share.instance_shared"]);
+}
+
+#[tokio::test]
+async fn it_is_not_switched_on_before_the_hub_knows_whose_page_it_is() {
+    let hub = Hub::new().await;
+    hub.does("anna", "PUT", "/api/shares/poll/people/ben", json!({ "access": "view" })).await;
+    hub.others.arriving.lock().unwrap().insert("poll".into());
+    // Another comes under the name of her own.
+    hub.does("anna", "PUT", "/api/shares/poll", switch(true)).await;
+    let mut taken = poll();
+    taken["from"] = json!({ "entry": "gi_product_poll", "version": 1, "by": "Mira" });
+    hub.publishes("anna", [("poll", taken), ("todo", page("Todo"))]).await;
+    assert_eq!(hub.refuses("anna", "PUT", "/api/shares/poll", switch(true)).await, "409 people_wait");
+    hub.others.arriving.lock().unwrap().clear();
+    assert_eq!(hub.does("anna", "PUT", "/api/shares/poll", switch(true)).await["people"], true);
 }
 
 #[tokio::test]
