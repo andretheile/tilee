@@ -18,7 +18,7 @@ use tokio::io::AsyncReadExt as _;
 use tokio::net::unix::pipe::{Receiver, Sender};
 use tokio::time::timeout;
 
-use super::runs::{NotStarted, Started, errors_of, rest, signal};
+use super::runs::{NotStarted, Started, errors_of, rest};
 use super::{Scripts, declared};
 use crate::callers::Does;
 use crate::guided::{Guide, Moment, Over, Way};
@@ -27,7 +27,7 @@ use crate::reports::Kind;
 use crate::said::say;
 use crate::secrets::Given;
 use crate::triggers::{Answer, Kinds};
-use crate::users::Running;
+use crate::users::{Running, signal};
 
 pub static CONNECTING: Way = Way {
     name: "connect",
@@ -89,7 +89,7 @@ impl Scripts {
             turn = self.0.turn.lock() => turn,
             Err(over) = guide.hears() => return over,
         };
-        let Started { running: Running { input, out, errors, mut program }, mut given, caller: _caller } = match self.0.starter.start(tile, Does::Connect, script).await {
+        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.0.starter.start(tile, Does::Connect, script).await {
             Ok(started) => started,
             Err(why) => return Over::no("could-not-start", not_started(why)),
         };

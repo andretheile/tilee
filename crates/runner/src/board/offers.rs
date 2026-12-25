@@ -14,6 +14,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::secrets::SecretName;
 use tilee_rules::taken::{self, FILE_MAX_BYTES, MAX_BYTES, is_entry_file};
 use tilee_workspace::find::{Found, Type};
+use tilee_workspace::refusal::Result as Done;
 
 use super::Board;
 use crate::hub::Hub;
@@ -86,6 +87,35 @@ impl Copy {
 
     fn hash(&self) -> String {
         sha256(serde_json::to_vec(self).unwrap_or_default())
+    }
+}
+
+impl Board {
+    /// The copy of a tile as it is in the folder now, in the form in which the hub judges it. `None` where there is none.
+    pub async fn prepared(&self, tile: &TileName) -> Done<Option<impl Serialize + use<>>> {
+        #[derive(Serialize)]
+        struct Prepared {
+            widget: TileName,
+            #[serde(flatten)]
+            copy: Copy,
+        }
+        let folder = format!("offers/{tile}");
+        let found = self.repository.find(Place::Folder, &[&folder, &format!("{folder}/*")]).await?;
+        let (itself, inside): (Vec<_>, Vec<_>) = found.into_iter().partition(|found| found.path == folder);
+        let Some(itself) = itself.first() else { return Ok(None) };
+        let copy = match itself.r#type {
+            Type::Dir => {
+                let files: Vec<_> = inside.iter().filter(|entry| is_entry_file(entry.name())).cloned().collect();
+                let contents = self.repository.read(Place::Folder, &files, FILE_MAX_BYTES as u64).await?;
+                Copy::of(&inside, &contents, &self.secrets.values())
+            }
+            other => {
+                let mut copy = Copy::default();
+                copy.refuse(".", if other == Type::Link { Reason::Link } else { Reason::NotAllowed });
+                copy
+            }
+        };
+        Ok(Some(Prepared { widget: tile.clone(), copy }))
     }
 }
 

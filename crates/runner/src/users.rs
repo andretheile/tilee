@@ -15,12 +15,13 @@ use std::time::Duration;
 use rustix::pipe::{PipeFlags, pipe_with};
 use rustix::process::{Pid, Signal, kill_process_group};
 use tilee_rules::agents::Agent;
-use tilee_workspace::exec::{self, Answer};
+use tilee_workspace::exec::{self, Answer, Control};
+use tilee_workspace::ids::Account;
 use tilee_workspace::refusal::{About as _, Refusal, Result};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::net::unix::pipe::{Receiver, Sender};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::sync::watch;
+use tokio::sync::{OwnedRwLockReadGuard, RwLock, watch};
 use tokio::time::timeout;
 
 /// A service answers at once, but for the 10 seconds that an end of all its user's processes may take. One that says
@@ -43,6 +44,8 @@ pub enum User {
     Work,
     /// As whom the scripts of tiles run. It keeps nothing from one to the next.
     Script,
+    /// As whom the commands of the assistant's runs go. It may change nothing in the repository but some of the notes.
+    Quiet,
     /// Whose home has the login of an agent's CLI, which only that CLI itself gets at.
     Agent(Agent),
 }
@@ -53,6 +56,7 @@ impl User {
         match self {
             Self::Work => "work",
             Self::Script => "script",
+            Self::Quiet => "quiet",
             Self::Agent(Agent::Antigravity) => "agy",
             Self::Agent(agent) => agent.as_str(),
         }
@@ -86,14 +90,18 @@ pub struct Users(Arc<How>);
 
 enum How {
     /// Each user has its service. Nothing in the container can start one again, so what went away is remembered here.
-    Apart { gone: watch::Sender<Option<String>> },
+    Apart {
+        gone: watch::Sender<Option<String>>,
+        /// Whoever ends all that runs as `work` waits for the runner's own programs that do.
+        work: Arc<RwLock<()>>,
+    },
     /// Everything runs as the runner itself, for tests on one machine.
     Together,
 }
 
 impl Users {
     pub fn apart() -> Self {
-        Self(Arc::new(How::Apart { gone: watch::Sender::new(None) }))
+        Self(Arc::new(How::Apart { gone: watch::Sender::new(None), work: Arc::default() }))
     }
 
     pub fn together() -> Self {
@@ -107,7 +115,7 @@ impl Users {
     /// Waits until a service is gone without which the workspace does not work, and says which. Only a new start of the
     /// container helps then.
     pub async fn gone(&self) -> String {
-        if let How::Apart { gone } = &*self.0
+        if let How::Apart { gone, .. } = &*self.0
             && let Ok(gone) = gone.subscribe().wait_for(Option::is_some).await
         {
             return gone.clone().unwrap_or_default();
@@ -147,6 +155,11 @@ impl Users {
         self.start(user, command).await
     }
 
+    /// The number of a user, where each is one of their own.
+    pub fn number(&self, user: User) -> Result<Option<u32>> {
+        if self.are_apart() { Account::of(user.name()).map(|account| Some(account.uid)) } else { Ok(None) }
+    }
+
     /// The home of a user, which is the runner's own where everybody is the same user.
     pub fn home(&self, user: User, own: &Path) -> PathBuf {
         if self.are_apart() { Path::new("/home").join(user.name()) } else { own.to_owned() }
@@ -158,8 +171,12 @@ impl Users {
         let (theirs, to) = pipe()?;
         let (from, says) = pipe()?;
         let (from_errors, complains) = pipe()?;
+        let not_ended = match &*self.0 {
+            How::Apart { work, .. } if user == User::Work => Some(Arc::clone(work).read_owned().await),
+            _ => None,
+        };
         let how = self.start_with(user, command, [theirs, says, complains]).await.about(&name)?;
-        let program = Program { users: self.clone(), user, name, how, ended: None };
+        let program = Program { users: self.clone(), user, name, how, ended: None, _not_ended: not_ended };
         Ok(Running { input: Sender::from_owned_fd(to)?, out: Receiver::from_owned_fd(from)?, errors: Receiver::from_owned_fd(from_errors)?, program })
     }
 
@@ -177,33 +194,82 @@ impl Users {
             How::Apart { .. } => {
                 let argv = std::iter::once(program).chain(args).map(Into::into).collect();
                 let program = exec::Program { argv, env: env.into_iter().map(|(name, value)| (name, value.into())).collect(), cwd: folder.into(), fds: vec![0, 1, 2] };
-                let started = Self::ask(user, program, files).await;
-                started.inspect_err(|refusal| self.lost(user, refusal))
+                let service = user.name();
+                let (answer, said, tell) = self.ask(user, move || exec::ask(service, &program, &files)).await?;
+                match answer {
+                    Answer::Started { pid } => Ok(Runs::Held { session: Pid::from_raw(pid).unwrap_or(Pid::INIT), service, said, tell }),
+                    other => Err(refused(service, other)),
+                }
             }
         }
     }
 
-    /// Has the user's service start a program. The connection stands for it: when it ends, the program does too.
-    async fn ask(user: User, program: exec::Program, files: [OwnedFd; 3]) -> Result<Runs> {
+    /// Ends everything that runs as a user, whoever started it, and answers how much that was. Where everybody is the same
+    /// user, nothing is.
+    pub async fn end_all(&self, user: User) -> Result<usize> {
+        let How::Apart { work, .. } = &*self.0 else { return Ok(0) };
+        let _alone = if user == User::Work { Some(work.write().await) } else { None };
         let service = user.name();
-        let asked = tokio::task::spawn_blocking(move || exec::ask(service, &program, &files)).await.map_err(|_| gone(service, "the request was cut off"))?;
-        let stream: UnixStream = asked.map_err(|refusal| gone(service, &refusal.message))?;
-        stream.set_nonblocking(true)?;
-        let (said, tell) = tokio::net::UnixStream::from_std(stream)?.into_split();
-        let mut said = BufReader::new(said).lines();
-        match timeout(ANSWER, answer(service, &mut said)).await {
-            Err(_) => Err(gone(service, &format!("it did not answer within {} seconds", ANSWER.as_secs()))),
-            Ok(Ok(Answer::Started { pid })) => Ok(Runs::Held { session: Pid::from_raw(pid).unwrap_or(Pid::INIT), service, said, tell }),
-            Ok(Ok(Answer::Failed { error, message })) => Err(Refusal { code: error, message }),
-            Ok(Ok(Answer::Refused { refused, .. })) => Err(Refusal::new("EREFUSED", refused)),
-            Ok(Ok(other)) => Err(Refusal::new("EPROTO", format!("the {service} service answered {other:?}"))),
-            Ok(Err(refusal)) => Err(refusal),
+        match self.control(user, Control::EndAll).await? {
+            Answer::AllEnded { ended, left: 0 } => Ok(ended),
+            // It is not to be trusted any more: whoever is left may have kept it from that. Only a new start of the container
+            // ends them now.
+            Answer::AllEnded { left, .. } => {
+                let refusal = gone(service, &format!("{left} processes of {service} are still there after it ended them"));
+                self.lost(user, &refusal);
+                Err(refusal)
+            }
+            other => Err(refused(service, other)),
         }
+    }
+
+    /// Names the CLI of the run whose commands go as `user`. Only what it started may have some go there from now on, and
+    /// nothing when there is none.
+    pub async fn work_for(&self, user: User, cli: Option<Pid>) -> Result<()> {
+        if !self.are_apart() {
+            return Ok(());
+        }
+        match self.control(user, Control::Roots { pids: cli.map(|cli| cli.as_raw_nonzero().get()).into_iter().collect() }).await? {
+            Answer::Roots { .. } => Ok(()),
+            other => Err(refused(user.name(), other)),
+        }
+    }
+
+    /// Whether Codex has asked, since it was named, for its tools to work as `user`. Where everybody is the same user, it
+    /// never does.
+    pub async fn is_bridged(&self, user: User) -> Result<bool> {
+        if !self.are_apart() {
+            return Ok(true);
+        }
+        match self.control(user, Control::Bridged).await? {
+            Answer::Bridged { bridged } => Ok(bridged > 0),
+            other => Err(refused(user.name(), other)),
+        }
+    }
+
+    async fn control(&self, user: User, control: Control) -> Result<Answer> {
+        let service = user.name();
+        self.ask(user, move || exec::control(service, &control)).await.map(|(answer, ..)| answer)
+    }
+
+    /// Asks a user's service, and waits for its first answer. A program that it started ends when the connection does.
+    async fn ask(&self, user: User, asks: impl FnOnce() -> Result<UnixStream> + Send + 'static) -> Result<(Answer, Said, OwnedWriteHalf)> {
+        let service = user.name();
+        let answered = async {
+            let asked = tokio::task::spawn_blocking(asks).await.map_err(|_| gone(service, "the request was cut off"))?;
+            let stream = asked.map_err(|refusal| gone(service, &refusal.message))?;
+            stream.set_nonblocking(true)?;
+            let (said, tell) = tokio::net::UnixStream::from_std(stream)?.into_split();
+            let mut said = BufReader::new(said).lines();
+            let answer = timeout(ANSWER, answer(service, &mut said)).await;
+            Ok((answer.map_err(|_| gone(service, &format!("it did not answer within {} seconds", ANSWER.as_secs())))??, said, tell))
+        };
+        answered.await.inspect_err(|refusal| self.lost(user, refusal))
     }
 
     /// Remembers a service that is gone.
     fn lost(&self, user: User, refusal: &Refusal) {
-        if let How::Apart { gone } = &*self.0
+        if let How::Apart { gone, .. } = &*self.0
             && refusal.is(GONE)
         {
             gone.send_if_modified(|gone| gone.is_none() && gone.replace(format!("{}: {refusal}", user.name())).is_none());
@@ -218,8 +284,20 @@ fn gone(service: &str, why: &str) -> Refusal {
     Refusal::new(GONE, format!("the {service} service is gone: {why}"))
 }
 
+/// Why a service did not do something.
+fn refused(service: &str, answer: Answer) -> Refusal {
+    match answer {
+        Answer::Failed { error, message } => Refusal { code: error, message },
+        Answer::Refused { refused, .. } => Refusal::new("EREFUSED", refused),
+        other => Refusal::new("EPROTO", format!("the {service} service answered {other:?}")),
+    }
+}
+
+/// What a service says, line by line.
+type Said = Lines<BufReader<OwnedReadHalf>>;
+
 /// The next answer of a service.
-async fn answer(service: &str, said: &mut Lines<BufReader<OwnedReadHalf>>) -> Result<Answer> {
+async fn answer(service: &str, said: &mut Said) -> Result<Answer> {
     let line = said.next_line().await.ok().flatten().ok_or_else(|| gone(service, "it went away"))?;
     serde_json::from_str(&line).map_err(|error| gone(service, &format!("it answers what cannot be read ({error})")))
 }
@@ -240,10 +318,11 @@ pub struct Program {
     name: String,
     how: Runs,
     ended: Option<i32>,
+    _not_ended: Option<OwnedRwLockReadGuard<()>>,
 }
 
 enum Runs {
-    Held { session: Pid, service: &'static str, said: Lines<BufReader<OwnedReadHalf>>, tell: OwnedWriteHalf },
+    Held { session: Pid, service: &'static str, said: Said, tell: OwnedWriteHalf },
     Child { session: Pid, child: Box<tokio::process::Child> },
 }
 
@@ -262,6 +341,17 @@ impl Program {
         let exit = self.how.end().await.inspect_err(|refusal| self.users.lost(self.user, refusal)).about(&self.name)?;
         self.ended = Some(exit);
         Ok(exit)
+    }
+
+    /// Interrupts it, as a person does at a terminal, for it to say what it has. Then it is as [`Program::stop`] has it.
+    pub async fn interrupt(&mut self) -> Result<i32> {
+        if self.ended.is_none() {
+            self.how.signal(Signal::INT, "SIGINT").await;
+            if let Ok(ended) = timeout(GRACE, self.end()).await {
+                return ended;
+            }
+        }
+        self.stop().await
     }
 
     /// Asks it to end, and ends it when it has not after a while. One that has ended already is as it was.
@@ -319,6 +409,32 @@ pub async fn last_of(mut says: Receiver, most: usize) -> Vec<u8> {
     last
 }
 
+/// The name of the signal that ended a program, from its exit code as [`Output`] has it.
+pub fn signal(exit: i32) -> String {
+    let names = [
+        (Signal::HUP, "SIGHUP"),
+        (Signal::INT, "SIGINT"),
+        (Signal::QUIT, "SIGQUIT"),
+        (Signal::ILL, "SIGILL"),
+        (Signal::TRAP, "SIGTRAP"),
+        (Signal::ABORT, "SIGABRT"),
+        (Signal::BUS, "SIGBUS"),
+        (Signal::FPE, "SIGFPE"),
+        (Signal::KILL, "SIGKILL"),
+        (Signal::USR1, "SIGUSR1"),
+        (Signal::SEGV, "SIGSEGV"),
+        (Signal::USR2, "SIGUSR2"),
+        (Signal::PIPE, "SIGPIPE"),
+        (Signal::ALARM, "SIGALRM"),
+        (Signal::TERM, "SIGTERM"),
+        (Signal::XCPU, "SIGXCPU"),
+        (Signal::XFSZ, "SIGXFSZ"),
+        (Signal::SYS, "SIGSYS"),
+    ];
+    let name = names.iter().find(|(signal, _)| signal.as_raw() == -exit);
+    name.map_or_else(|| format!("signal {}", -exit), |(_, name)| (*name).to_owned())
+}
+
 /// Where one end is read, and the other written.
 fn pipe() -> Result<(OwnedFd, OwnedFd)> {
     Ok(pipe_with(PipeFlags::CLOEXEC)?)
@@ -364,6 +480,8 @@ mod tests {
         // All that it started ends with it.
         let (out, _errors, mut program) = started("sleep 60 & echo ready; exit 0").await;
         assert_eq!((program.end().await.unwrap(), last_of(out, 4).await), (0, Vec::new()));
+        let (_out, _errors, mut program) = started("trap 'exit 5' INT; echo ready; while :; do sleep 0.01; done").await;
+        assert_eq!(program.interrupt().await.unwrap(), 5);
         let (_out, _errors, mut program) = started("trap '' TERM; echo ready; while :; do sleep 0.01; done").await;
         assert_eq!(program.stop().await.unwrap(), -9);
     }

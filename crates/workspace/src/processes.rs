@@ -43,9 +43,11 @@ pub(crate) fn chain(pid: i32) -> Vec<i32> {
     chain
 }
 
-/// Who leads its session and its group; 0 for a leader outside of this container.
-pub fn leaders(pid: i32) -> Option<[i32; 2]> {
-    stat(pid).map(|stat| [stat.session, stat.group])
+/// What a process belongs to: itself, its parents, and who leads its session and its group. A leader outside of this
+/// container is not there.
+pub fn above(pid: i32) -> Vec<i32> {
+    let leaders = stat(pid).into_iter().flat_map(|stat| [stat.session, stat.group]).filter(|&leader| leader > 0);
+    chain(pid).into_iter().chain(leaders).collect()
 }
 
 /// A signal stopped it, and nothing has let it go on.
@@ -117,14 +119,14 @@ mod tests {
         let pid = i32::try_from(child.id()).unwrap();
         assert_eq!(chain(pid)[..2], [pid, me]);
         assert!(below_me().contains(&pid));
-        assert_eq!(leaders(pid), Some([nix::unistd::getsid(None).unwrap().as_raw(), nix::unistd::getpgrp().as_raw()]));
+        assert!(above(pid).ends_with(&[nix::unistd::getsid(None).unwrap().as_raw(), nix::unistd::getpgrp().as_raw()]));
         assert!(of_user(nix::unistd::geteuid().as_raw()).contains(&pid));
         assert!(!of_user(4_000_000_000).contains(&pid));
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(chain(pid).len() <= 1);
         assert!(chain(1).is_empty());
-        assert_eq!(leaders(pid), None);
+        assert_eq!(above(pid), [pid]);
     }
 
     #[test]
