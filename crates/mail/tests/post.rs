@@ -17,7 +17,7 @@ use tilee_mail::{CodeFor, Post, Posted};
 use tilee_net::{Net, Parts};
 use tilee_rules::Language;
 use tilee_rules::email::EmailAddress;
-use tilee_rules::mails::{Mail, Purpose, Report};
+use tilee_rules::mails::{Mail, Purpose, Report, Workspace};
 use tilee_stand_ins::{Certificate, Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 
 const NOW: Time = Time(1_798_099_200_000);
@@ -450,6 +450,26 @@ async fn what_waits_for_a_deleted_account_goes_with_it() {
     to.sort();
     assert_eq!(to.iter().map(|(to, _)| &to[..]).collect::<Vec<_>>(), ["anna@example.org", "ben@example.org"]);
     assert_eq!(to[0].1, Report::Test.letter("Tilee").subject);
+}
+
+#[tokio::test]
+async fn the_mail_that_tells_of_a_deletion_goes_out_whatever_the_relay_has_of_the_account_then() {
+    let world = World::new().await;
+    let hub = world.hub(&[]).await;
+    world.relay.slow(Duration::from_millis(100));
+    let post = hub.post.clone();
+    hub.kit.change_all(move |everyone| Ok(post.send(everyone, &address("anna@example.org"), Language::En, &ADDED)?)).await.unwrap();
+    world.relay.mails_once(1).await;
+    // The first is still at the relay, and the second gets its number.
+    hub.step(|post, everyone| {
+        let anna = address("anna@example.org");
+        post.forget(everyone, &anna)?;
+        Ok(post.send(everyone, &anna, Language::En, &Mail::AccountDeleted { handle: "anna", by_admin: false, workspace: Workspace::None })?)
+    })
+    .await
+    .unwrap();
+    assert_eq!(world.relay.mails().iter().map(|mail| &mail.subject[..]).collect::<Vec<_>>()[1..], ["Your Tilee account was deleted"]);
+    assert_eq!(hub.waiting().await, 0);
 }
 
 #[tokio::test]
