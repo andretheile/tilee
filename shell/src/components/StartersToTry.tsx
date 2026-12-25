@@ -80,7 +80,7 @@ export function StartersToTry({ client, tokens }: { client: BoardClient; tokens:
         ))}
       </div>
       {/* What a new account holds: open registration never makes a workspace by itself. */}
-      <p className="auth-more-text">{t('Using tiles needs no AI. To build your own, you need your own AI and a workspace for it to work in; a new board here starts without one.')}</p>
+      <p className="auth-more-text">{t('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')}</p>
       <p className="auth-more-text">
         <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
           {t('See the whole gallery')}

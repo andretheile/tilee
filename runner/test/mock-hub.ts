@@ -390,7 +390,7 @@ export interface AgentAccess {
   counting: boolean;
 }
 /** The hub's names of the agents, for its messages. */
-export const AGENT_LABELS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build', antigravity: 'Antigravity', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode' };
+export const AGENT_LABELS: Record<string, string> = { claude: 'Claude', codex: 'ChatGPT', grok: 'Grok', antigravity: 'Google AI', copilot: 'GitHub Copilot', opencode: 'OpenCode' };
 
 export type LoginStep =
   | { step: 'link'; url: string; userCode: string | null }

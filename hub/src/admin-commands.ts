@@ -74,7 +74,7 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
   end-handover <handle>        End the wait for a workspace to take over the board the hub held,
                                when it cannot end by itself. The workspace's next upload is then
                                taken as it is. The board the hub held is kept for the person for 30
-                               days (Settings, Workspace), and its views stay as they are until that
+                               days (Settings, Where your AI runs), and its views stay as they are until that
                                upload.
   reset-password <handle>      Print a one-time link to set a new password, valid for 24 hours.
                                Setting it removes the account's passkeys too.
@@ -1217,7 +1217,7 @@ export async function runEndHandover(args: readonly string[], config: HubConfig,
     }
     try {
       const left = await new HandoverState(config.dataDir, now).keepLeft(user, { id: mark, by: 'administrator', files });
-      io.err(`The board the hub held (${files.length} files) is kept for "${handle}" until ${formatTime(left.until)}: Settings, Workspace downloads it.`);
+      io.err(`The board the hub held (${files.length} files) is kept for "${handle}" until ${formatTime(left.until)}: Settings, Where your AI runs, downloads it.`);
       return 0;
     } catch (error) {
       io.err(`Error: the board the hub held could not be kept for "${handle}" (${(error as Error).message}); its files stay in the hub's views until the workspace's next upload.`);

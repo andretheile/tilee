@@ -38,7 +38,7 @@ import { repeat, type Repeated } from './repeat.ts';
 import { cannotSentence, plain, reported, say, sentences, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   CHAT_COMMANDS,
   CONVERSATIONS,
   conversationMode,
@@ -884,7 +884,7 @@ export class ChatHub {
       return say('chat.stop.stopping');
     }
     if (!agent) return say('chat.command.no_agent');
-    const label = AGENT_LABELS[agent];
+    const label = AGENT_SERVICES[agent];
     // The model and the thinking level are the mode's: a tile chat has the assistant's.
     const kind: ChatMode = conversationMode(conversation);
     const choices = choicesFor(agent, reportedAgent(own, agent)?.models ?? []);
@@ -950,7 +950,7 @@ export class ChatHub {
     const notes = (level: InternetLevel): Sentence[] =>
       [
         level === 'sites' && settings.sites.length === 0 ? say('chat.web.no_sites') : null,
-        agent && given ? cannotSentence(AGENT_LABELS[agent], level, given) : null,
+        agent && given ? cannotSentence(AGENT_SERVICES[agent], level, given) : null,
       ].filter((s): s is Sentence => s !== null);
     if (!argument) {
       const has = say(settings.assistant === INTERNET_DEFAULTS.assistant ? 'chat.web.has_default' : 'chat.web.has', { level: settings.assistant });
@@ -1395,7 +1395,7 @@ export class ChatHub {
   async agentTookOver(user: string, from: AgentName, to: AgentName): Promise<void> {
     const own = await this.#options.records.of(user);
     // Routines wait for the user's own choice; the page offers it here.
-    for (const conversation of this.conversations(own)) this.notice(user, conversation, say('chat.took_over', { agent: AGENT_LABELS[to], from: AGENT_LABELS[from] }), 'agent');
+    for (const conversation of this.conversations(own)) this.notice(user, conversation, say('chat.took_over', { agent: AGENT_SERVICES[to], from: AGENT_SERVICES[from] }), 'agent');
   }
 
   /** After a sign-in, in each conversation where the chat last said the login had ended: say that it works again. */
@@ -1403,7 +1403,7 @@ export class ChatHub {
     const own = await this.#options.records.of(user);
     await Promise.all(
       this.conversations(own).map(async (conversation) => {
-        if ((await this.#store.lastNotice(user, conversation, ['auth', 'signed-in'])) === 'auth') this.notice(user, conversation, say('chat.signed_in', { agent: AGENT_LABELS[agent] }), 'signed-in');
+        if ((await this.#store.lastNotice(user, conversation, ['auth', 'signed-in'])) === 'auth') this.notice(user, conversation, say('chat.signed_in', { agent: AGENT_SERVICES[agent] }), 'signed-in');
       }),
     );
   }

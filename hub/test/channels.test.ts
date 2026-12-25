@@ -317,7 +317,7 @@ describe('messages in and answers out', () => {
     runner.close();
     await vi.waitFor(() => expect(server().triggers.isOnline(idFor('alice'))).toBe(false));
     telegram.text(75201, 'hello');
-    await waitText(75201, 'your workspace is not running');
+    await waitText(75201, 'your AI is offline');
     expect((await board()).filter((m) => m.role === 'user')).toEqual([]);
   });
 

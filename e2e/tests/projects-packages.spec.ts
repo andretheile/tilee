@@ -21,7 +21,7 @@ async function ready(world: World, prefix: string) {
 }
 
 async function openProjects(page: Page) {
-  await openSetting(page, 'Secrets');
+  await openSetting(page, 'Keys and passwords');
   const dialog = page.locator('dialog.settings-dialog');
   await openSetting(dialog.page(), 'Projects');
   await expect(dialog).toHaveAccessibleName('Projects');

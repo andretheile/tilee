@@ -688,7 +688,7 @@ describe('the order of the steps', () => {
     expect((await w.api('GET', '/api/workspace/triggers', { token: 'quentin' })).status).toBe(401);
     const mail = (await deletedMails(w, 'quentin@example.org'))[0]!;
     expect(mail.text).toContain('Your Example account @quentin and everything in it was deleted, as you asked.');
-    expect(mail.text).toContain('The files of your workspace are removed from the server within 7 days.');
+    expect(mail.text).toContain('What your AI made and kept on the server is removed within 7 days.');
   });
 
   it('a workspace of one\'s own gets no `logout`: nothing of the server reaches into it', async () => {
@@ -710,7 +710,7 @@ describe('the order of the steps', () => {
     expect(stepsOf(w, 'quentin')).toEqual(['logout', 'tokens', 'remove', 'database', 'disk', 'memory', 'workspace', 'mailed']);
     await runner.ended;
     const mail = (await deletedMails(w, 'quentin@example.org'))[0]!;
-    expect(mail.text).toContain('Your own workspace is disconnected. Its files are on your computer and stay there until you delete them.');
+    expect(mail.text).toContain('Your own computer is disconnected. The files there stay until you delete them.');
   });
 
   it('a runner that does not answer is waited for 30 seconds at most (here shorter); one that is not connected not at all', async () => {
@@ -858,7 +858,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     const mail = (await deletedMails(w, 'pia@example.org'))[0]!;
     expect(mail.subject).toBe('Dein Konto bei Example wurde gelöscht');
-    expect(mail.text).toContain('Die Dateien deines Arbeitsbereichs werden innerhalb von 5 Tagen vom Server entfernt.');
+    expect(mail.text).toContain('Was deine KI auf dem Server angelegt und aufbewahrt hat, wird innerhalb von 5 Tagen entfernt.');
     expect(server.accounts.workspaceRemovals()).toEqual([]);
     expect(server.db.prepare("SELECT COUNT(*) AS n FROM workspace_jobs WHERE handle = 'pia'").get()).toEqual({ n: 0 });
     // The provisioner's own last report of its machine names the volumes it keeps until their day
@@ -875,7 +875,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     expect((await stand.done(remove.id, false, 'invalid_job', 'Removals are off (PROVISION_REMOVE).')).status).toBe(200);
     await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     const mail = (await deletedMails(w, 'pia@example.org'))[0]!;
-    expect(mail.text).toContain('The files of your workspace are removed from the server within 7 days.');
+    expect(mail.text).toContain('What your AI made and kept on the server is removed within 7 days.');
     const until = new Date(Date.parse(server.db.prepare('SELECT deleted_at FROM workspace_removals').get()!.deleted_at as string) + 7 * 86_400_000).toISOString().slice(0, 10);
     const told = (await w.mailsTo('ruth@example.org')).filter((m) => m.subject === 'Example: remove the workspace of the deleted account @pia');
     expect(told).toHaveLength(1);

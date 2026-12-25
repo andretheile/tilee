@@ -112,7 +112,7 @@ describe('assistant runs', () => {
     expect(assistantPrompts()).toEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nWhat is on my list?`]);
     const start = s.log.events.find((e) => e.event === 'run.start' && e.fields.run === run.id)!;
     expect(start.fields).toMatchObject({ mode: 'assistant', origin: 'chat' });
-    expect(String(start.fields.protection)).toContain('Claude Code deny rules');
+    expect(String(start.fields.protection)).toContain('Claude deny rules');
 
     // The next assistant message resumes the assistant's session; the builder has its own.
     const second = await send(s, 'And tomorrow?');

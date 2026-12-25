@@ -212,13 +212,13 @@ describe('run events', () => {
     const { run } = (await send('Hello')).body;
     await events(run.id, [{ type: 'end', ok: false, text: '', error: { kind: 'auth', message: 'Not logged in' }, commit: null }]);
     const notice = (await chat()).messages.at(-1)!;
-    expect(notice).toMatchObject({ role: 'notice', notice: 'auth', run: run.id, text: expect.stringMatching(/sign-in to Claude Code has ended. Sign in again/) });
+    expect(notice).toMatchObject({ role: 'notice', notice: 'auth', run: run.id, text: expect.stringMatching(/sign-in to Claude has ended. Sign in again/) });
 
     // The user signs in again through the guided sign-in.
     const login = (await world.api<{ login: string }>('POST', '/api/agents/claude/login', { as: 'alice' })).body.login;
     await world.api('POST', `/api/workspace/logins/${login}/steps`, { token: 'alice', body: { step: 'done', ok: true, message: 'Signed in.' } });
     const after = await waitFor(async () => (await chat()).messages.find((m) => m.notice === 'signed-in'));
-    expect(after).toMatchObject({ role: 'notice', text: expect.stringMatching(/Signed in to Claude Code again/) });
+    expect(after).toMatchObject({ role: 'notice', text: expect.stringMatching(/Claude is connected again/) });
     // A sign-in without an expired login before it adds nothing.
     const again = (await world.api<{ login: string }>('POST', '/api/agents/claude/login', { as: 'alice' })).body.login;
     await world.api('POST', `/api/workspace/logins/${again}/steps`, { token: 'alice', body: { step: 'done', ok: true } });
@@ -326,16 +326,16 @@ describe('the runner', () => {
   it('a run the runner refuses fails at once', async () => {
     const first = (await send('one')).body.run;
     const trigger = await nextRun(1);
-    await world.answer('alice', trigger.id, false, 'Claude Code is not installed');
+    await world.answer('alice', trigger.id, false, 'Claude is not installed');
     const state = await chat();
     expect(state.run).toBeNull();
-    expect(state.messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'Claude Code is not installed', run: first.id });
+    expect(state.messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'Claude is not installed', run: first.id });
   });
 
   it('a run without an answer and without any event fails after the trigger timeout', async () => {
     await send('one');
     await waitFor(async () => ((await chat()).run === null ? true : undefined), 3000);
-    expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'The workspace did not answer.' });
+    expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'Your AI did not answer.' });
   });
 
   it('a run with no events for 5 minutes is marked failed with timeout', async () => {
@@ -357,7 +357,7 @@ describe('the runner', () => {
     // The runner is told to stop it, and the next message runs.
     await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type: string; run: string }).type === 'run-cancel');
     expect(await nextRun(2)).toMatchObject({ run: second.id });
-    expect((await chat()).messages.some((m) => m.notice === 'failed' && /No word from the workspace/.test(m.text))).toBe(true);
+    expect((await chat()).messages.some((m) => m.notice === 'failed' && /No word from your AI/.test(m.text))).toBe(true);
   });
 });
 

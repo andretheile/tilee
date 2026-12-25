@@ -310,7 +310,7 @@ describe('what begins by time alone', () => {
     await waits().look();
     await server().devices!.pump();
     await vi.waitFor(() => expect(got(phone)).toHaveLength(1));
-    expect(got(phone)[0]!.notification).toMatchObject({ title: 'Ada’s board', body: 'Your sign-in to Claude Code ends soon', navigate: 'http://localhost:4400/settings/agent-sign-in' });
+    expect(got(phone)[0]!.notification).toMatchObject({ title: 'Ada’s board', body: 'Your sign-in to Claude ends soon', navigate: 'http://localhost:4400/settings/agent-sign-in' });
   });
 });
 
@@ -339,7 +339,7 @@ describe('the words', () => {
       [{ kind: 'job-request', request: 'jr_1', tile, job: 'sync' }, 'Todo', 'The builder asks to start sync', '/widget/todo'],
       [{ kind: 'table-grant', table: 'notes' }, null, 'The assistant asks to write to the table notes', '/settings/database'],
       [{ kind: 'terms', state: 'changed' }, null, 'The terms of use of this server have changed', '/'],
-      [{ kind: 'address' }, null, 'Add an e-mail address', '/settings/e-mail-address'],
+      [{ kind: 'address' }, null, 'Add e-mail address', '/settings/e-mail-address'],
       [{ kind: 'tile-run', tile, connector: 'Home', state: 'waits' }, 'Todo', 'Todo waits for your yes to run at home', '/settings/connectors'],
       [{ kind: 'project-request', request: 'pr', name: 'x', title: 'Garmin', change: 'add' }, null, 'A project waits for your yes: Garmin', '/settings/projects'],
     ] as const;

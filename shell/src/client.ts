@@ -831,7 +831,7 @@ function loginErrorText(error: unknown): string {
       case 'too_many_logins':
         return t('Too many sign-ins were started. Wait 10 minutes, then try again.');
       case 'not_installed':
-        return t('This agent is not installed in your workspace.');
+        return t('This AI is not offered here.');
       case 'not_waiting_for_code':
         return t('The sign-in is not waiting for a code right now.');
       case 'code_too_large':
@@ -843,7 +843,7 @@ function loginErrorText(error: unknown): string {
     }
   }
   if (error instanceof EncryptionError) return error.message;
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** What to tell the user when starting a connect script, or a step of it, failed. */
@@ -855,11 +855,11 @@ function connectErrorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'workspace_not_protected':
-        return t('Your workspace needs an update before a tile can connect a service: it cannot keep secrets yet. Ask your administrator to update it.');
+        return t('This server needs an update before a tile can connect a service. Ask your administrator.');
       case 'too_many_connects':
         return t('Too many connections were started. Wait 10 minutes, then try again.');
       case 'no_connect_script':
-        return t('This tile has no connect script now. Ask your agent to add one.');
+        return t('This tile has no connect script now. Ask the builder to add one.');
       case 'not_waiting_for_code':
         return t('The connection is not waiting for anything to be pasted right now.');
       case 'code_too_large':
@@ -872,7 +872,7 @@ function connectErrorText(error: unknown): string {
     }
   }
   if (error instanceof EncryptionError) return error.message;
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /**
@@ -890,21 +890,21 @@ export function secretErrorText(error: unknown, deleting = false): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then enter the value again.');
+        return t('Your AI is offline. Enter the value again once it is back.');
       case 'workspace_starting':
-        return t('Your workspace is starting. Try again in a moment.');
+        return t('Your AI is starting. Try again in a moment.');
       case 'workspace_not_protected':
-        return t('Your workspace needs an update before it can keep secrets. Nothing was sent.');
+        return t('This server needs an update before it can keep keys. Nothing was sent.');
       case 'too_many_secrets':
-        return t('Your workspace keeps at most 50 secrets. Delete one first.');
+        return t('You can keep at most 50 keys. Delete one first.');
       case 'secret_too_large':
-        return t('That value is larger than 8 KB, which is the most a secret may have.');
+        return t('That value is larger than 8 KB, which is the most a key may have.');
       default:
         return errorSentence(error);
     }
   }
   if (error instanceof Error) return error.message;
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** What to tell the person when the hub did not relay a mailbox's sign-in, its test or its removal. */
@@ -916,11 +916,11 @@ export function mailboxErrorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'workspace_starting':
-        return t('Your workspace is starting. Try again in a moment.');
+        return t('Your AI is starting. Try again in a moment.');
       case 'workspace_not_protected':
-        return t('Your workspace needs an update before it can keep a mailbox. Nothing was sent.');
+        return t('This server needs an update before it can keep a mailbox. Nothing was sent.');
       case 'no_workspace':
-        return t('Your board has no workspace, and a mailbox is read in one.');
+        return t('Your board has no AI of its own yet, and only your own AI reads a mailbox.');
       case 'mailbox_not_for_page_account':
         return t('A mailbox is for your own account only. Switch back to your own account first.');
       case 'no_mailbox':
@@ -935,15 +935,15 @@ export function mailboxErrorText(error: unknown): string {
   }
   if (error instanceof EncryptionError) return error.message;
   if (error instanceof Error) return error.message;
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** As secretErrorText, for a secret of the connector `name`: its own words where they differ. */
 export function connectorSecretErrorText(error: unknown, name: string, deleting = false): string {
   if (error instanceof HubError && error.code === 'connector_offline') {
-    return deleting ? t('Your connector “{name}” is not connected. Start it, then delete the secret again.', { name }) : t('Your connector “{name}” is not connected. Start it, then enter the value again.', { name });
+    return deleting ? t('Your connector “{name}” is not connected. Start it, then delete the key again.', { name }) : t('Your connector “{name}” is not connected. Start it, then enter the value again.', { name });
   }
-  if (error instanceof HubError && error.code === 'too_many_secrets') return t('A connector keeps at most 50 secrets. Delete one first.');
+  if (error instanceof HubError && error.code === 'too_many_secrets') return t('A connector keeps at most 50 keys. Delete one first.');
   return secretErrorText(error, deleting);
 }
 
@@ -2527,7 +2527,7 @@ export class BoardClient implements DataSource {
       const connect = this.#state.connect;
       if (!connect || connect.id !== outcome.connect) return;
       if (!outcome.ok) {
-        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The workspace could not use what you pasted.');
+        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('What you pasted could not be used.');
         const phase = connect.phase === 'sending-code' || connect.phase === 'checking' ? 'waiting' : connect.phase;
         this.#set({ connect: { ...connect, phase, codeError } });
       } else if (connect.phase === 'sending-code') {
@@ -2541,7 +2541,7 @@ export class BoardClient implements DataSource {
       const login = this.#state.login;
       if (!login || login.id !== outcome.login) return;
       if (!outcome.ok) {
-        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The workspace could not use the code.');
+        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The code could not be used.');
         // A fresh need-code may already have arrived: then the field stays.
         const phase = login.phase === 'sending-code' || login.phase === 'checking' ? 'waiting' : login.phase;
         this.#set({ login: { ...login, phase, codeError } });
@@ -2685,7 +2685,7 @@ export class BoardClient implements DataSource {
       }
     } catch (error) {
       if (this.#pending(edit) !== pending) return;
-      this.#editFailed(edit, error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? () => t('Your workspace is offline.') : () => errorSentence(error));
+      this.#editFailed(edit, error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? () => t('Your AI is offline.') : () => errorSentence(error));
     }
   }
 
@@ -2695,7 +2695,7 @@ export class BoardClient implements DataSource {
       const pending = this.#pending(edit);
       if (!pending || pending.trigger !== outcome.id) continue;
       if (!outcome.ok) {
-        this.#editFailed(edit, outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The workspace did not write it.'));
+        this.#editFailed(edit, outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('It could not be written.'));
         return true;
       }
       const written = { ...pending, written: true };
@@ -4268,7 +4268,7 @@ export class BoardClient implements DataSource {
   /** Puts the tile of what the assistant knows on the board: the name it got, once the workspace wrote it. */
   async addMemoryTile(): Promise<string> {
     const { trigger } = await this.#call<MemoryTileResponse>('POST', '/api/notes/tile', {});
-    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'memory-tile', ok: false, message: t('The workspace did not answer. Look at the board: the tile may be there in a moment.') }));
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'memory-tile', ok: false, message: t('There was no answer. Look at the board: the tile may be there in a moment.') }));
     if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The tile could not be added.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     await this.refreshBoard();
     return outcome.widget;
@@ -4291,7 +4291,7 @@ export class BoardClient implements DataSource {
 
   async #writeScript(method: 'POST' | 'PUT', path: string, body: { script: TileScript; base?: string }): Promise<string> {
     const { trigger } = await this.#call<ScriptWrittenResponse>(method, path, body);
-    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'script-write', ok: false, message: t('The workspace did not answer. Copy what you wrote, and look at the board: the script may be there in a moment.') }));
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'script-write', ok: false, message: t('There was no answer. Copy what you wrote, and look at the board: the script may be there in a moment.') }));
     if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     await this.refreshBoard();
     return outcome.widget;
@@ -4537,7 +4537,7 @@ export class BoardClient implements DataSource {
     return new Promise((resolve) => {
       const timer = window.setTimeout(() => {
         this.#outcomeWaiters.delete(id);
-        resolve(fallback?.() ?? { id, type: 'secret-set', ok: false, message: t('The workspace did not answer. Look at the list: it shows what is stored.') });
+        resolve(fallback?.() ?? { id, type: 'secret-set', ok: false, message: t('There was no answer. Look at the list: it shows what is stored.') });
       }, timeoutMs);
       this.#outcomeWaiters.set(id, (outcome) => {
         window.clearTimeout(timer);
@@ -4579,7 +4579,7 @@ export class BoardClient implements DataSource {
     // Never sent again by itself: after a restart the runner has a new key (reach.ts).
     const { trigger } = await this.#call<{ trigger: string }>('PUT', `/api/secrets/${encodeURIComponent(name)}`, encrypted, false);
     const outcome = await this.#outcomeOf(trigger);
-    if (!outcome.ok) throw new RefusedError(outcome.message || t('The workspace did not store it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('It could not be stored.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     void this.loadSecrets();
   }
 
@@ -4587,7 +4587,7 @@ export class BoardClient implements DataSource {
   async deleteSecret(name: string): Promise<void> {
     const { trigger } = await this.#call<{ trigger: string }>('DELETE', `/api/secrets/${encodeURIComponent(name)}`, undefined, false);
     const outcome = await this.#outcomeOf(trigger);
-    if (!outcome.ok) throw new RefusedError(outcome.message || t('The workspace did not delete it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('It could not be deleted.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     void this.loadSecrets();
   }
 

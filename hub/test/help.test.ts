@@ -272,10 +272,10 @@ describe('true for this server', () => {
           if (!options.pages) expect(all, `${said}: ${label}`).not.toContain(shown);
           else expect(text.parts.sharing.body, `${said}: ${label}`).toContain(shown);
         }
-        const own = language === 'de' ? de['Connect your own workspace'] : 'Connect your own workspace';
+        const own = language === 'de' ? de['Run it on your own computer'] : 'Run it on your own computer';
         if (options.workspaceMode === 'provisioned') expect(text.parts['own-computer'].body, said).not.toContain(own);
         else expect(text.parts['own-computer'].body, said).toContain(own);
-        const managed = language === 'de' ? de['Get a workspace on this server'] : 'Get a workspace on this server';
+        const managed = language === 'de' ? de['Run it on this server'] : 'Run it on this server';
         expect(text.parts['own-computer'].body.includes(managed), said).toBe(options.workspaceMode === 'hybrid');
         // Connecting an AI from the First steps card, by where its workspace comes from: made on request, on the person's own computer, or there already.
         const shownAs = (key: keyof typeof de) => (language === 'de' ? de[key] : key);

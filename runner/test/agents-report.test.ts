@@ -42,7 +42,7 @@ describe('agents report', () => {
       copilot: { installed: true, version: '1.0.116', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] },
       // The stand-in OpenCode, without a key (its status reads `opencode auth list`), run with its
       // tools as an allow list per kind of run.
-      opencode: { installed: true, version: '1.19.6', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2, models: [] },
+      opencode: { installed: true, version: '1.19.6', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2, models: [] },
     });
     expect(JSON.stringify(s.user.agents)).not.toContain('example.invalid');
     expect(s.user.events.filter((e) => e.type === 'agents')).toHaveLength(1);
@@ -52,7 +52,7 @@ describe('agents report', () => {
 
   it('a CLI that is missing from the image is reported as not installed', async () => {
     const s = await setup({ adapters: { codex: { ...ADAPTERS.codex, binary: 'board-test-no-such-cli' } } });
-    expect(s.user.agents!.codex).toEqual({ installed: false, version: null, signedIn: false, method: null, expiresAt: null, detail: 'Codex is not installed in this workspace.', internetLevels: ['off', 'search', 'open'], separationRev: 2, models: [] });
+    expect(s.user.agents!.codex).toEqual({ installed: false, version: null, signedIn: false, method: null, expiresAt: null, detail: 'ChatGPT is not installed here.', internetLevels: ['off', 'search', 'open'], separationRev: 2, models: [] });
   });
 
   it('is checked again on its interval and sent when something changed', async () => {

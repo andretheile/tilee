@@ -28,7 +28,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   await expect(page.getByRole('button', { name: 'Account: Ann Example' })).toBeVisible();
   // The workspace has not connected yet: the First steps card says so, and only the card; the chat
   // that nobody could answer stays closed, and the tiles can be chosen already.
-  await expect(page.getByTestId('first-steps')).toContainText('Your workspace is being set up, which takes about a minute. You can choose already.');
+  await expect(page.getByTestId('first-steps')).toContainText('Your board is being set up, which takes about a minute. You can choose already.');
   await expect(page.getByTestId('first-steps').getByRole('button', { name: 'Continue to the suggestions' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
   await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
@@ -56,15 +56,15 @@ test('the owner sees the draft, can look at the published board, and sees when b
   const { runner, page } = await world.user('dora');
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
-  await expect(await menuEntry(page, 'View published')).toHaveCount(0);
+  await expect(await menuEntry(page, 'See it as others do')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // The agent saves a file: the draft changes, the latest commit does not; the account's menu offers the published board.
   await runner.edit(boardFiles(2));
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 2');
   await expect(page.locator('.board-title')).toHaveText('Snapshot board 2');
-  await chooseInMenu(page, 'View published');
-  await expect(page.getByText('You are looking at the published board')).toBeVisible();
+  await chooseInMenu(page, 'See it as others do');
+  await expect(page.getByText('This is your board as others see it.')).toBeVisible();
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
   await expect(page.locator('.board-title')).toHaveText('Snapshot board 1');
   expect(await page.locator(`${pinned('version')} iframe`).getAttribute('src')).toContain('?v=published&');
@@ -75,7 +75,7 @@ test('the owner sees the draft, can look at the published board, and sees when b
   // The agent commits: nothing is unpublished any more.
   await runner.commit('Show version 2', boardFiles(2));
   await expect.poll(async () => ((await (await page.request.get('/api/board')).json()) as { hasUnpublishedChanges: boolean }).hasUnpublishedChanges).toBe(false);
-  await expect(await menuEntry(page, 'View published')).toHaveCount(0);
+  await expect(await menuEntry(page, 'See it as others do')).toHaveCount(0);
 });
 
 test('the history lists the commits, and a restore makes a new commit with the old state', async ({ world }) => {
@@ -94,13 +94,13 @@ test('the history lists the commits, and a restore makes a new commit with the o
   await expect(panel.locator('[data-current] .badge')).toHaveText('Current');
 
   // Offline: restoring needs the workspace.
-  await expect(panel.getByText(/Your workspace is offline/)).toBeVisible();
+  await expect(panel.getByText(/Your AI is offline/)).toBeVisible();
   const oldest = panel.locator(`[data-sha="${first.sha}"]`);
   await oldest.hover();
   await expect(oldest.getByRole('button', { name: 'Restore' })).toBeDisabled();
 
   await runner.connect();
-  await expect(panel.getByText(/Your workspace is offline/)).toHaveCount(0);
+  await expect(panel.getByText(/Your AI is offline/)).toHaveCount(0);
   await workspaceOffline(page, false);
 
   await oldest.hover();
@@ -159,7 +159,7 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   // Run now, from the tile's menu: not while the workspace is away.
   const button = await tileMenuEntry(tile, 'Run the refresh script now');
   await expect(button).toBeDisabled();
-  await expect(button).toHaveAttribute('title', 'Your workspace is offline');
+  await expect(button).toHaveAttribute('title', 'Your AI is offline');
   await page.keyboard.press('Escape');
   await runner.connect();
   await expect(await tileMenuEntry(tile, 'Run the refresh script now')).toBeEnabled();
@@ -174,7 +174,7 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   await runner.disconnect();
   await workspaceOffline(page, true);
   await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
-  await expect(noticeOf(await openNotices(page), 'workspace-offline').locator('.notice-title')).toHaveText('Your workspace is offline');
+  await expect(noticeOf(await openNotices(page), 'workspace-offline').locator('.notice-title')).toHaveText('Your AI is offline');
   await expect(frame(page, 'weather').locator('#temp')).toHaveText('21');
 });
 

@@ -229,7 +229,7 @@ function ReadyCard({
     <div ref={cardRef} className="chat-offer" data-entry={entry.id} data-state="ready">
       {take.installing && (
         <p className="field-hint" role="status" data-testid="take-installing">
-          {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+          {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
         </p>
       )}
       <div className="preview-try-slot" ref={setTrySlot} />

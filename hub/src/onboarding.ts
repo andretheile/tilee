@@ -17,7 +17,7 @@ import type { AccountStore } from './accounts.ts';
 import type { ChatHub } from './chat.ts';
 import { say, type HubCode } from './said.ts';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   isAgentName,
   ONBOARDING_AGENTS,
   type AgentName,
@@ -167,7 +167,7 @@ export class OnboardingHub {
       const ended = this.#db.prepare("UPDATE onboarding SET state = 'done', agent = ?, greeted = 1 WHERE user_id = ? AND state = 'agent'").run(agent, user).changes > 0;
       // The greeting and its suggestions with their codes: the page shows them in its language. Its
       // suggestions are builder requests, so a person without the builder gets none.
-      if (ended && row.greeted === 0 && this.#options.accounts.hasBuilder(user)) this.#options.chat.notice(user, 'builder', say('welcome.greeting', { agent: AGENT_LABELS[agent] }), 'welcome', WELCOME.map((code) => say(code)));
+      if (ended && row.greeted === 0 && this.#options.accounts.hasBuilder(user)) this.#options.chat.notice(user, 'builder', say('welcome.greeting', { agent: AGENT_SERVICES[agent] }), 'welcome', WELCOME.map((code) => say(code)));
       if (ended) this.#publish(user);
     }
     if (first) this.#options.invitationsChanged();

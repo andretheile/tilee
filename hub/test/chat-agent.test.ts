@@ -118,7 +118,7 @@ describe('more than one signed in', () => {
     await report({ claude: agent(false), codex: agent(true) });
     expect(await active()).toBe('codex');
     await page.waitFor((e) => e.event === 'agents');
-    const text = 'Codex answers the chat now, because Claude Code was signed out. Routines do not run with Codex until you choose it.';
+    const text = 'ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.';
     expect(await notices('assistant')).toEqual([text]);
     expect(await notices('builder')).toEqual([text]);
     // The same report again: said once.
@@ -144,7 +144,7 @@ describe('more than one signed in', () => {
       status: 'failed',
       error: {
         kind: 'unavailable',
-        message: 'Cursor is not offered here, so this run did not finish. Choose another agent and send your message again.',
+        message: 'Cursor is not offered here, so this run did not finish. Choose another AI and send your message again.',
         messageSaid: { code: 'chat.agent_not_offered', values: { agent: 'Cursor' } },
       },
     });
@@ -175,7 +175,7 @@ describe('more than one signed in', () => {
     // The runner signs Claude Code out at the end of the hour and reports it.
     await report({ claude: agent(false), codex: agent(true) });
     expect(await active()).toBe('codex');
-    expect(await notices()).toEqual(['Codex answers the chat now, because Claude Code was signed out. Routines do not run with Codex until you choose it.']);
+    expect(await notices()).toEqual(['ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.']);
   });
 
   it('a paused agent stays the chosen one', async () => {
@@ -210,7 +210,7 @@ describe('how the agent was chosen', () => {
     // Claude Code is signed out (its time was up): Codex takes over the chat.
     await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: { claude: levels(false), codex: levels(true) } } });
     expect(await agents()).toMatchObject({ active: 'codex', activeChosenBy: 'takeover' });
-    expect(await notices()).toEqual(['Codex answers the chat now, because Claude Code was signed out. Routines do not run with Codex until you choose it.']);
+    expect(await notices()).toEqual(['ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.']);
     // The chat goes on with Codex.
     const chat = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Still there?', conversation: 'assistant' } });
     expect(chat.body.run.agent).toBe('codex');
@@ -221,7 +221,7 @@ describe('how the agent was chosen', () => {
     await patchRecord(await world.records('alice'), ROUTINE, routine.id, { nextRun: new Date(Date.now() - 1000).toISOString() });
     await world.hub.context.server!.routines.tick();
     const listed = (await world.api('GET', '/api/routines', { as: 'alice' })).body.routines.find((r: { id: string }) => r.id === routine.id);
-    expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'took_over', message: expect.stringMatching(/^Skipped: Codex took over the chat by itself/) });
+    expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'took_over', message: expect.stringMatching(/^Skipped: ChatGPT took over the chat by itself/) });
     expect(triggers('agent-run').filter((t) => t.origin === 'routine')).toEqual([]);
     // The user chooses Codex by hand: routines run with it from then on.
     expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'codex' } })).status).toBe(200);
@@ -273,7 +273,7 @@ describe('Antigravity that says whether it is signed in', () => {
     // Signed out (or its time was up): Claude Code takes over, and the chat says so.
     await report({ claude: agent(true), antigravity: agent(false) });
     expect(await agents()).toMatchObject({ active: 'claude', activeChosenBy: 'takeover' });
-    expect(await notices()).toEqual(['Claude Code answers the chat now, because Antigravity was signed out. Routines do not run with Claude Code until you choose it.']);
+    expect(await notices()).toEqual(['Claude answers the chat now, because Google AI was signed out. Routines do not run with Claude until you choose it.']);
     // And the other way round.
     await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } });
     await report({ claude: agent(true), antigravity: agent(true) });

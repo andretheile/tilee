@@ -88,7 +88,7 @@ describe('the page arrangement', () => {
     expect(await direct({ pinned: [tile('todo', 10, 0)] })).toMatchObject({ ok: false, message: 'page.pinned[0] (todo) is outside the grid' });
     expect(await direct([tile('todo', 0, 0)])).toMatchObject({ ok: false, message: '"page" must be { "pinned": [...] } or null' });
     fs.rmSync(path.join(s.ws.dir, 'widgets', 'todo'), { recursive: true });
-    expect(await direct({ pinned: [tile('todo', 0, 0), tile('notes', 4, 0)] })).toMatchObject({ ok: true, message: 'Left out "todo": no longer in the workspace.' });
+    expect(await direct({ pinned: [tile('todo', 0, 0), tile('notes', 4, 0)] })).toMatchObject({ ok: true, message: 'Left out "todo", which are deleted.' });
     expect(board(s).page).toEqual({ pinned: [tile('notes', 4, 0)] });
   });
 

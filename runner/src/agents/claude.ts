@@ -115,7 +115,7 @@ import { detailOf, say } from '../said.ts';
 import { classifyText, failureFromExit, kindFromStatus, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str } from './common.ts';
 import type { Adapter, ErrorKind, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Claude Code';
+const LABEL = 'Claude';
 
 /**
  * The tools of an assistant or routine run that are removed, because they reach a host

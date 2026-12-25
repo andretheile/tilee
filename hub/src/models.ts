@@ -5,7 +5,7 @@
 import type { Kind, Records } from './account-records.ts';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   INTERNET_SITES_MAX,
   isAgentName,
@@ -199,7 +199,7 @@ export function checkSetting(agent: AgentName, kind: RunKind, raw: unknown): Set
   const { model = null, effort = null } = raw as { model?: unknown; effort?: unknown };
   if (model !== null) {
     const problem = typeof model === 'string' ? modelNameProblem(agent, model) : 'form';
-    if (problem) return { ok: false, code: 'invalid_model', message: `${kind}.model is not a model name for ${AGENT_LABELS[agent]}: ${modelNameText(agent, problem)}` };
+    if (problem) return { ok: false, code: 'invalid_model', message: `${kind}.model is not a model name for ${AGENT_SERVICES[agent]}: ${modelNameText(agent, problem)}` };
   }
   const efforts = MODEL_CHOICES[agent].efforts;
   if (effort !== null && (typeof effort !== 'string' || !efforts.includes(effort))) {

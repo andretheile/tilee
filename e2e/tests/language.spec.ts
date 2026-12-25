@@ -423,7 +423,7 @@ for (const width of WIDTHS) {
       }
 
       // The published board, with its banner.
-      await chooseInMenu(page, G('View published'));
+      await chooseInMenu(page, G('See it as others do'));
       await expect(page.getByRole('button', { name: G('Back to your draft') })).toBeVisible();
       await expectFits(page, 'published board');
       await page.getByRole('button', { name: G('Back to your draft') }).click();
@@ -440,7 +440,7 @@ for (const width of WIDTHS) {
       const settings = page.locator('dialog.settings-dialog');
       await expect(settings.getByRole('radiogroup', { name: G('Drawing') })).toBeVisible();
       await done('settings-look');
-      for (const tab of ['Language', 'Sign out', 'Models and internet', 'Secrets', 'Database', 'Page settings'] as const) {
+      for (const tab of ['Language', 'Sign out', 'Models and internet', 'Keys and passwords', 'Database', 'Page settings'] as const) {
         await openSetting(settings.page(), G(tab));
         await expect(settings).toHaveAccessibleName(G(tab));
         await done(`settings-${tab.toLowerCase().replace(/ /g, '-')}`);
@@ -461,7 +461,7 @@ for (const width of WIDTHS) {
       const routines = page.getByRole('dialog', { name: G('Routines') });
       await expect(routines).toBeVisible();
       await done('routines');
-      await routines.getByRole('button', { name: G('Add a routine') }).click();
+      await routines.getByRole('button', { name: G('New routine') }).click();
       await expect(page.getByRole('dialog', { name: G('New routine') })).toBeVisible();
       await done('routine-form');
       // Escape; at a phone's width the first goes back to the settings' list.

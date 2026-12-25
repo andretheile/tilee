@@ -376,7 +376,7 @@ execFileSync(process.execPath, [cli, 'data', 'set', 'clock', '-'], { input: JSON
     await hub.waitFor(() => hub.online('ann'), 5000, 'online');
     for (const type of ['mail-test', 'mail-delete']) {
       const outcome = await hub.sendTrigger('ann', { type } as never).outcome;
-      expect(outcome).toMatchObject({ ok: false, message: 'This workspace is not set up to read mail; it needs an update by your administrator.', messageSaid: { code: 'mail.not_set_up' } });
+      expect(outcome).toMatchObject({ ok: false, message: 'This server needs an update before it can read mail. Ask your administrator.', messageSaid: { code: 'mail.not_set_up' } });
     }
   });
 

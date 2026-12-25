@@ -30,7 +30,7 @@ import { allChoices, checkInternet, checkSetting, INTERNET_DEFAULTS, internetSet
 import {
   AGENT_NAMES,
   AGENT_NAMES_TEXT,
-  AGENT_LABELS,
+  AGENT_SERVICES,
   isAgentName,
   saidOf,
   RUN_KINDS,
@@ -308,10 +308,10 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     const own = await server.accountRecords.of(user);
     const state = reportedAgent(own, body.agent);
     if (!state?.installed) {
-      return apiError(c, 404, 'unknown_agent', `${AGENT_LABELS[body.agent]} is not installed in your workspace`);
+      return apiError(c, 404, 'unknown_agent', `${AGENT_SERVICES[body.agent]} is not installed in your workspace`);
     }
     if (state.signedIn === false) {
-      return apiError(c, 409, 'not_signed_in', `sign in to ${AGENT_LABELS[body.agent]} first`);
+      return apiError(c, 409, 'not_signed_in', `sign in to ${AGENT_SERVICES[body.agent]} first`);
     }
     // The user's own choice, also of the agent that took over: it clears a takeover.
     chooseAgent(own, body.agent, 'user');
@@ -439,7 +439,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const state = reportedAgent(await server.accountRecords.of(user), agent);
     if (state && !state.installed) {
-      return apiError(c, 409, 'not_installed', `${AGENT_LABELS[agent]} is not installed in your workspace`);
+      return apiError(c, 409, 'not_installed', `${AGENT_SERVICES[agent]} is not installed in your workspace`);
     }
     // A sleeping workspace is woken, and the sign-in waits for it.
     await server.sleep.awake(user, 'sign-in');

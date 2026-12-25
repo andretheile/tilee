@@ -59,11 +59,11 @@ export function takeErrorText(error: unknown): string {
       case 'changed':
         return t('This changed since you looked at it. Look at it again, then take it.');
       case 'project_in_the_way':
-        return t('A project of the same name is in your workspace already, or a request for one waits. Remove or change it in {place}, then take the tile again.', { place: settingsPlace('projects') });
+        return t('You have a project of the same name already, or a request for one waits. Remove or change it in {place}, then take the tile again.', { place: settingsPlace('projects') });
       case 'too_many_projects':
-        return t('Your workspace has no free place for this tile’s project. Remove a project in {place}, then take the tile again.', { place: settingsPlace('projects') });
+        return t('There is no free place for this tile’s project. Remove a project in {place}, then take the tile again.', { place: settingsPlace('projects') });
       case 'not_protected':
-        return t('This tile runs a project, which needs a workspace with separate users. Your administrator updates it first.');
+        return t('This tile runs a project, and this server needs an update for that. Ask your administrator.');
       default:
         return errorSentence(error);
     }
@@ -73,7 +73,7 @@ export function takeErrorText(error: unknown): string {
 
 /** How a take ended, when it did not: the runner's sentence, or the page's. */
 export function outcomeText(outcome: TriggerOutcome): string {
-  return outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('The workspace did not answer. Try again in a moment.');
+  return outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('There was no answer. Try again in a moment.');
 }
 
 /**
@@ -311,11 +311,11 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
               <p className="dialog-lead" data-testid="script-sentence">
                 {entry.gallery && !entry.by.name
                   ? entry.contacts.length > 0
-                    ? t('This tile brings a script by someone outside this server. It runs in your workspace and contacts {hosts}.', { hosts })
-                    : t('This tile brings a script by someone outside this server. It runs in your workspace; no address it contacts can be read from it.')
+                    ? t('This tile brings a script by someone outside this server. It runs for you and contacts {hosts}.', { hosts })
+                    : t('This tile brings a script by someone outside this server. It runs for you; no address it contacts can be read from it.')
                   : entry.contacts.length > 0
-                    ? t('This tile brings a script by {name}. It runs in your workspace and contacts {hosts}.', { name: entry.by.name, hosts })
-                    : t('This tile brings a script by {name}. It runs in your workspace; no address it contacts can be read from it.', { name: entry.by.name })}
+                    ? t('This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: entry.by.name, hosts })
+                    : t('This tile brings a script by {name}. It runs for you; no address it contacts can be read from it.', { name: entry.by.name })}
               </p>
             )}
           </div>
@@ -336,7 +336,7 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
                   ? t('These addresses are what could be read in the script’s text: while it runs, it can put together others and contact them too.')
                   : t('While it runs, it can put addresses together and contact them.')}
               </li>
-              <li>{t('Like every script of your tiles, it can also read and change your workspace’s database and its file space, and read your repository.')}</li>
+              <li>{t('Like every script of your tiles, it can also read and change your database and your files, and read the code of your tiles.')}</li>
               {gets !== null && gets.length > 0 && (
                 <li data-testid="script-secrets">
                   <KeyIcon size={12} /> {t('It will get your {names} from its first run.', { names: joinAnd(gets) })}
@@ -430,7 +430,7 @@ export function ProjectPart({ project, by, gallery }: { project: EntryProjectVie
       <h3 id="take-project" className="share-heading">
         {t('Its project: {name}', { name: project.name })}
       </h3>
-      <p className="share-hint">{t('Taking it sets this project up in your workspace first, and the tile follows. It shows in {place}, where you can remove it.', { place: settingsPlace('projects') })}</p>
+      <p className="share-hint">{t('Taking it sets this project up for you first, and the tile follows. It shows in {place}, where you can remove it.', { place: settingsPlace('projects') })}</p>
       {gallery !== null && (
         <p className="share-hint" data-testid="take-project-gallery">
           {gallery

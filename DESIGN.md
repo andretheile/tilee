@@ -23,7 +23,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 **Text**
 - Leave out every text a person can act without. What helps now and then goes behind a small "?" (`shell/src/components/Hint.tsx`) or into the help, not under a title or a field. An input has its label, and a line under it only for an error.
 - Always said: what cannot be undone or others will see, before it happens; what an input asks for; why a control is off.
-- One word for one thing on every page, in the person's words. The commands, the names of settings of the server and other insides belong in the administrator's guide.
+- One word for one thing on every page, in the person's words: server, AI (by the name of its service: Claude, ChatGPT, Google AI, GitHub Copilot), assistant, builder, key, notifications, look, list. Never hub, workspace, agent, secret, token, notice or commit, but where an administrator reads. The commands, the names of settings of the server and other insides belong in the administrator's guide.
 - Plain sentences. A button names what it does: "Create routine", not "Submit" or "Done".
 - Each fact once on a page. No small heading over a heading, no capitals for emphasis, no numbers like "01", and no words strung together with dots or bars.
 

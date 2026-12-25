@@ -75,7 +75,7 @@ import { classifyText, failureFromExit, truncate, activityEvent, describeTool, t
 import { detailOf, RUNNER_SAID, say, type Sentence } from '../said.ts';
 import type { Adapter, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Codex';
+const LABEL = 'ChatGPT';
 /**
  * How long after the CLI started its environment must have been asked for. The
  * real 0.172.0 asked within a second in the test container; this leaves room for a slow start.

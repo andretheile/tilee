@@ -163,7 +163,7 @@ describe('one account cannot stall the hub', () => {
     for (const { ms } of [shown, look, stored]) expect(ms).toBeLessThan(250);
     // The walk stopped at its bound: the account's bound, said on its board (the parts it did not reach).
     const problems = await libraryProblems(w, 'bob');
-    expect(problems.some((p) => p.messageSaid?.code === 'problem.library_part_not_fetched' && /as much as the hub keeps for one account/.test(p.message))).toBe(true);
+    expect(problems.some((p) => p.messageSaid?.code === 'problem.library_part_not_fetched' && /as much as the server keeps for one account/.test(p.message))).toBe(true);
   }, 120_000);
 
   it('the collector gives the main loop its turn after every account, and removes what nothing reaches a few files at a time: 50 viewers of the tree, 1,000 files to remove', async () => {
@@ -221,7 +221,7 @@ describe('one account cannot stall the hub', () => {
     expect(kept + row.parts_left.split('\n').length).toBe(MAX_PARTS);
     const carols = await libraryProblems(w, 'carol');
     expect(carols.find((p) => p.messageSaid?.code === 'problem.library_parts_cut')?.message).toBe(
-      `${at(wide)} loads more scripts in turn than the hub follows for one script (${MAX_PARTS} at most), so the tile goes without the rest`,
+      `${at(wide)} loads more scripts in turn than the server follows for one script (${MAX_PARTS} at most), so the tile goes without the rest`,
     );
   });
 });
@@ -356,8 +356,8 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     await upload(w, 'milo', pageNaming(paths[4]!, paths[5]!));
     expect(standIn!.requests.length).toBe(4);
     expect((await libraryProblems(w, 'milo')).map((p) => p.message.split(': ').at(-1))).toEqual([
-      'the hub fetched as much today as it does in a day; it goes on tomorrow',
-      'the hub fetched as much today as it does in a day; it goes on tomorrow',
+      'the server fetched as much today as it does in a day; it goes on tomorrow',
+      'the server fetched as much today as it does in a day; it goes on tomorrow',
     ]);
     expect(db.prepare('SELECT fetches FROM tile_library_hub_days').get()).toEqual({ fetches: 4 });
   });
@@ -371,7 +371,7 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     for (const p of [...monas, ...bobs, carols]) standIn!.answers.set(p, 'void 0;');
     await upload(w, 'mona', pageNaming(...monas));
     expect(monas.map(requested).filter(Boolean)).toHaveLength(8);
-    expect((await libraryProblems(w, 'mona')).at(-1)?.message).toMatch(/the hub fetched as much today as it does in a day/);
+    expect((await libraryProblems(w, 'mona')).at(-1)?.message).toMatch(/the server fetched as much today as it does in a day/);
     // A preview does not reach into the reserve.
     expect(w.hub.context.libraries.shown(idFor('carol'), pageNaming(carols))).toEqual({ held: true });
     await w.hub.context.libraries.settled();
@@ -397,7 +397,7 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     expect(monas.map(requested).filter(Boolean)).toHaveLength(8);
     await upload(kept, 'bob', pageNaming(...bobs));
     expect(bobs.map(requested)).toEqual([1, 1, 0]);
-    expect((await libraryProblems(kept, 'bob')).map((p) => p.message.split(': ').at(-1))).toEqual(["the hub keeps as much of tiles' libraries as it may"]);
+    expect((await libraryProblems(kept, 'bob')).map((p) => p.message.split(': ').at(-1))).toEqual(["the server keeps as much of tiles' libraries as it may"]);
   });
 });
 

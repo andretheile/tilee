@@ -46,7 +46,7 @@ export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account'
 
 export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   board: () => t('Board'),
-  agent: () => t('Agent'),
+  agent: () => t('AI'),
   data: () => t('Data'),
   sharing: () => t('Sharing'),
   account: () => t('Account'),
@@ -86,7 +86,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   agents: {
     heading: 'agent',
     icon: AgentIcon,
-    lead: () => t("The AIs you connect with your own account. You sign in on the vendor's own site: this board never sees your password or your login."),
+    lead: () => t("You sign in with your own account on the vendor's own site: this board never sees your password."),
     words: () => t('AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search'),
   },
   agent: {
@@ -129,39 +129,39 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   secrets: {
     heading: 'data',
     icon: KeyIcon,
-    lead: () => `${t('Keys and tokens that your tiles’ scripts need. They are kept in your workspace only, and a script gets only the ones its tile names.')} ${valueNote()}`,
-    words: () => t('token key password API credentials#search'),
+    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${valueNote()}`,
+    words: () => t('key secret token password API credentials#search'),
   },
   // Where the server offers it: the mailbox the assistant reads in the workspace.
   mailbox: {
     heading: 'data',
     icon: MailIcon,
     lead: () =>
-      `${t('Your mail, for your assistant and its routines to read in your workspace. Only read: nothing is sent, moved or deleted.')} ${t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('agent') })} ${t('For your calendar, put the Calendar tile from the gallery on your board.')}`,
+      `${t('Your mail, for your assistant and its routines to read. Only read: nothing is sent, moved or deleted.')} ${t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('agent') })} ${t('For your calendar, put the Calendar tile from the gallery on your board.')}`,
     words: () => t('mail email inbox IMAP Gmail Outlook calendar#search'),
   },
   database: {
     heading: 'data',
     icon: DatabaseIcon,
-    lead: () => `${t('What your workspace keeps over time, for tiles to ask questions of. Scripts and agents fill it; tiles only read it, through the queries they declare.')} ${t('The number of rows is the database’s own estimate.')}`,
+    lead: () => `${t('What is kept for you over time, for tiles to ask questions of. Scripts and your AI fill it; tiles only read it, through the queries they declare.')} ${t('The number of rows is the database’s own estimate.')}`,
     words: () => t('tables SQL storage space queries#search'),
   },
   // Projects kept in the workspace: repositories and packages from PyPI.
   projects: {
     heading: 'advanced',
     icon: FileIcon,
-    lead: (state) => t('A project is a program your workspace runs, from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, wrapped in tiles. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(state.projects?.slots ?? 4) }),
+    lead: (state) => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(state.projects?.slots ?? 4) }),
     words: () => t('repository packages PyPI Python settings Einstellungen#search'),
   },
   // Sources that publish into the account from outside.
   sources: {
     heading: 'advanced',
     icon: PushIcon,
-    lead: () => t('A project in a repository of its own, such as a site with its own build, can publish tiles and sites into this account. Each source gets a token that can do that and nothing else: it reads nothing, and it replaces only what it published itself.'),
+    lead: () => t('A project of your own, such as a website with its own build, can publish tiles and sites into this account. Each source gets a key that can do that and nothing else: it reads nothing, and it replaces only what it published itself.'),
     words: () => t('repository sites push deploy#search'),
   },
   workspace: {
-    heading: 'data',
+    heading: 'agent',
     icon: PlugIcon,
     lead: () => t('The private place where your AI builds your tiles and where their small scripts and your routines run: on this server, or on your own computer.'),
     words: () => t('container computer server cloud hosted pairing#search'),
@@ -187,7 +187,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   'page-accounts': {
     heading: 'advanced',
     icon: FlagIcon,
-    lead: () => t('An account for a thing rather than a person, such as a project, with its own board, workspace and page. Nobody signs in to it: the people who manage it switch into it.'),
+    lead: () => t('An account for a thing rather than a person, such as a project, with its own board and page. Nobody signs in to it: the people who manage it switch into it.'),
     words: () => t('project switch managers#search'),
   },
   lists: {
@@ -213,7 +213,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   'new-accounts': {
     heading: 'admin',
     icon: InviteIcon,
-    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account with its own workspace.'),
+    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account.'),
     words: () => t('admin invite invitation link registration sign up places#search'),
   },
   // Where the server has the gallery's App: what people propose for everyone.
@@ -287,6 +287,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'arrange',
   'history',
   'agents',
+  'workspace',
   'agent',
   'routines',
   'fits',
@@ -295,7 +296,6 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'secrets',
   'mailbox',
   'database',
-  'workspace',
   'your-page',
   'page',
   'lists',

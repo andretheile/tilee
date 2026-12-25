@@ -229,9 +229,9 @@ describe('POST /api/widgets/:name/history/restore', () => {
     const id = res.body.trigger;
     const received = await runner.waitFor((e) => e.event === 'trigger' && (e.data as { id: string }).id === id);
     expect(received.data).toEqual({ id, type: 'restore', sha: sha('a'), widget: 'todo' });
-    expect(await world.answer('alice', id, false, 'commit aaaaaaa did not change widgets/todo/')).toBe(200);
+    expect(await world.answer('alice', id, false, 'Version aaaaaaa did not change the tile todo')).toBe(200);
     const outcome = await events.waitFor((e) => e.event === 'trigger' && (e.data as { id: string }).id === id);
-    expect(outcome.data).toEqual({ id, type: 'restore', ok: false, message: 'commit aaaaaaa did not change widgets/todo/', widget: 'todo', sha: sha('a') });
+    expect(outcome.data).toEqual({ id, type: 'restore', ok: false, message: 'Version aaaaaaa did not change the tile todo', widget: 'todo', sha: sha('a') });
   });
 
   it('"Bring back" restores a removed widget from the commit that removed it', async () => {

@@ -28,15 +28,15 @@ const NOT_HELD: Record<string, () => string> = {
   has_rule: () => t('It has a rule, whose action would run with more rights, so it cannot be opened.'),
   has_children: () => t('Tables are below it, which would be written through it, so it cannot be opened.'),
   cascade: () => t('Another table changes with it; allow that table for the same too, or neither is opened.'),
-  no_database: () => t('The workspace has no database yet; it holds once there is one.'),
+  no_database: () => t('There is no database yet; it holds once there is one.'),
   database_starting: () => t('The database is starting; it holds once it is ready.'),
-  over_allowance: () => t('The workspace is over its allowance; the assistant writes nothing until there is room again.'),
-  failed: () => t('The workspace could not apply it.'),
-  invalid: () => t('The workspace could not apply it.'),
+  over_allowance: () => t('Your space is full; the assistant writes nothing until there is room again.'),
+  failed: () => t('The change could not be applied.'),
+  invalid: () => t('The change could not be applied.'),
 };
 
 const failure = (error: unknown) =>
-  error instanceof HubError && error.code === 'too_many_requests' ? t('Asked often just now. Try again in a minute.') : error instanceof HubError ? error.message : t("Can't reach the hub. Check your connection and try again.");
+  error instanceof HubError && error.code === 'too_many_requests' ? t('Asked often just now. Try again in a minute.') : error instanceof HubError ? error.message : t("Can't reach the server. Check your connection.");
 
 /** The tables the assistant may write, what is asked, and what the workspace confirmed. */
 export function AssistantTables({ state, client }: { state: ClientState; client: BoardClient }) {
@@ -75,7 +75,7 @@ export function AssistantTables({ state, client }: { state: ClientState; client:
       <h3 className="settings-heading">{t('Tables the assistant may write')}</h3>
       {unconfirmed && (
         <p className="field-hint" role="status" data-unconfirmed="">
-          {t('Your workspace has not confirmed the last change yet; it applies it when it is connected.')}
+          {t('Your AI has not confirmed the last change yet; it takes effect once it is back.')}
         </p>
       )}
       {error && (
@@ -106,7 +106,7 @@ function Grant({ grant, unconfirmed, busy, act, client }: { grant: AssistantDbGr
             : grant.held === false
               ? (NOT_HELD[grant.reason ?? 'failed'] ?? NOT_HELD.failed!)()
               : unconfirmed
-                ? t('Not confirmed by your workspace yet.')
+                ? t('Not confirmed yet.')
                 : t('The assistant may {rights} here.', { rights: rightsText(grant.privileges) })}
         </p>
       )}
@@ -188,10 +188,10 @@ function Changed({ before, now }: { before: Array<{ name: string; type: string }
 
 const PAGE = 50;
 const KEPT_REASONS: Record<NonNullable<KeptResponse['reason']>, () => string> = {
-  workspace_offline: () => t('Your workspace is offline. Start it to see its kept originals.'),
-  not_protected: () => t('Your workspace does not run with separate users yet, so it keeps no originals.'),
-  no_file_space: () => t('Your workspace has no file space, so it keeps no originals.'),
-  unavailable: () => t('The workspace did not answer just now. Try again in a moment.'),
+  workspace_offline: () => t('Your AI is offline. The kept originals show once it is back.'),
+  not_protected: () => t('This server does not keep originals yet: it needs an update first.'),
+  no_file_space: () => t('There is no space for files here, so no originals are kept.'),
+  unavailable: () => t('There was no answer just now. Try again in a moment.'),
 };
 
 function statusText(file: KeptFileInfo): string {
@@ -283,7 +283,7 @@ export function KeptOriginals({ state, client }: { state: ClientState; client: B
   return (
     <section className="database-section" data-testid="kept" aria-label={t('Kept originals')}>
       <div className="database-summary">
-        <WithHint about={t('Kept originals')} hint={t('Scripts and jobs keep originals here with bin/board file keep; nothing in the workspace can change or remove them. Only you remove them, here.')}>
+        <WithHint about={t('Kept originals')} hint={t('Scripts and jobs keep originals here with bin/board file keep; neither they nor your AI can change or remove them. Only you remove them, here.')}>
           <strong>{t('Kept originals')}</strong>
         </WithHint>
         <button type="button" className="button button-small" disabled={busy || page.verifying} onClick={() => void verify()}>

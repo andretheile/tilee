@@ -139,7 +139,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
           </GallerySection>
         )}
         {entries && !q && (filter === 'all' || filter === 'starters') && (
-          <GallerySection heading={t('Starters')} text={t('They come with {app} and work without an account, a key or a secret.', { app })} empty={t('No starters are shown on this server.')} count={starters.length} id="gallery-starters">
+          <GallerySection heading={t('Starters')} text={t('They come with {app} and work without an account or a key.', { app })} empty={t('No starters are shown on this server.')} count={starters.length} id="gallery-starters">
             {starters.map((entry) => (
               <VisitorCard key={entry.id} entry={entry} {...cardProps} starterSaid />
             ))}

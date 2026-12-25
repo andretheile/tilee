@@ -52,8 +52,8 @@ interface MemoryProps {
 
 /** Why there is nothing to ask for here, or null where there is: the tile is of a board with a workspace. */
 function withoutAssistant(board: BoardResponse, state: ClientState): string | null {
-  if (board.mode !== 'server') return t('What your assistant knows needs a hub in server mode.');
-  return state.workspaceMode === 'hub' ? t('This tile shows what your assistant knows. There is one when your board has a workspace.') : null;
+  if (board.mode !== 'server') return t('What your assistant knows needs a server with accounts.');
+  return state.workspaceMode === 'hub' ? t('This tile shows what your assistant knows. There is one when your board has an AI.') : null;
 }
 
 const onlyOlder = (known: Known): boolean => [...(known.outlines?.values() ?? [])].some((outline) => outline.entries.length > 0);
@@ -150,8 +150,8 @@ function useRest({ client, board, state }: MemoryProps, active: boolean) {
       : board.workspace?.online
         ? (known.error ?? t('Loading…'))
         : isWaking(board.workspace)
-          ? t('Your workspace is starting.')
-          : t('Your workspace is offline.'));
+          ? t('Your AI is starting.')
+          : t('Your AI is offline.'));
   const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
   return { quiet, waits: none === null && !known.outlines, line: known.line, pages: rest.pages, count: countText(rest.fresh, checksCount(checksIn(known)), known.pages.size), short };
 }

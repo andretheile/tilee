@@ -87,7 +87,7 @@ export function MemoryCard({ board, client }: { board: BoardResponse; client: Bo
             </a>
           </p>
         ) : (
-          <button type="button" className="button button-primary" aria-describedby={titleId} disabled={adding || !reachable} title={reachable ? undefined : t('Your workspace is offline')} onClick={() => void add()}>
+          <button type="button" className="button button-primary" aria-describedby={titleId} disabled={adding || !reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => void add()}>
             {adding && <SpinnerIcon size={12} />} {adding && waking ? waitingWord() : there === undefined ? t('Add to my board') : t('Put back#tile')}
           </button>
         )}

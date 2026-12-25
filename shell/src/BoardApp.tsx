@@ -145,7 +145,7 @@ export function BoardApp({ path }: { path: string }) {
       <BoardStatus connection={state.connection}>
         {state.loadError ? (
           <>
-            <p className="status-title">{t("Can't reach the hub")}</p>
+            <p className="status-title">{t("Can't reach the server")}</p>
             <p className="status-text">{state.loadError}</p>
             <button type="button" className="button" onClick={() => void client.refreshBoard()}>
               {t('Try again')}

@@ -14,7 +14,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   CHAT_COMMANDS,
   CONVERSATIONS,
@@ -540,23 +540,23 @@ const GETTING_READY_MS = 60_000;
 
 /** The one line while a message waits for the server (reach.ts): calm, and never a status code. */
 const waitingForServer = () => t('The server is restarting. Your message was not sent yet; it goes as soon as the server is back.');
-const waitingForWorkspace = () => t('The server is back. Your message goes as soon as your workspace has reconnected.');
+const waitingForWorkspace = () => t('The server is back. Your message goes as soon as your AI is back too.');
 
 /** Why a message did not go; `agent` is the name of the agent that answers, null while none does. */
 function sendErrorText(error: unknown, agent: string | null): string {
   if (error instanceof UnreachableError) return waitingForServer();
   // The message waited for the workspace's wake, which failed.
-  if (notWoken(error)) return t('Your workspace could not be woken, so your message was not sent. Try again in a moment.');
+  if (notWoken(error)) return t('Your AI could not be woken, so your message was not sent. Try again in a moment.');
   if (error instanceof HubError) {
     switch (error.code) {
       case 'queue_full':
-        return t('Five messages are already waiting. Send this one when the agent has caught up.');
+        return t('Five messages are already waiting. Send this one when your AI has caught up.');
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then send the message again.');
+        return t('Your AI is offline. Send the message again once it is back.');
       case 'no_active_agent':
         return t('Connect your AI first.');
       case 'not_signed_in':
-        return agent ? t('Sign in to {agent} again first.', { agent }) : t('Sign in to your agent again first.');
+        return agent ? t('Connect {agent} again first.', { agent }) : t('Connect your AI again first.');
       case 'agent_unavailable':
         // The hub says which: paused, or the time is up, and what to do, with its code.
         return error.said ? saidText(error.message, error.said) : errorSentence(error);
@@ -566,7 +566,7 @@ function sendErrorText(error: unknown, agent: string | null): string {
         return errorSentence(error);
     }
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 interface ChatPanelProps {
@@ -756,9 +756,9 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
           <h2 className="chat-title" title={heading}>
             {heading}
           </h2>
-          <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
+          <button type="button" className="chat-agent" onClick={onAgents} title={t('Your AI: connect, sign out, or choose who answers')}>
             <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
-            <span>{active ? AGENT_LABELS[active] : t('No AI yet')}</span>
+            <span>{active ? AGENT_SERVICES[active] : t('No AI yet')}</span>
           </button>
         </div>
         <div className="chat-head-actions">
@@ -975,8 +975,8 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
         <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
           <p>
             {tileChat.telegramLink
-              ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
-              : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}{' '}
+              ? t('Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
+              : t('Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it.', { title: tileChat.title })}{' '}
             {folderByKey(board.board.pinned, tileChat.widget)
               ? t('What it noted about you stays, and a new chat of this folder finds it.')
               : t('What it noted about you stays, and a new chat of this tile finds it.')}
@@ -1058,10 +1058,10 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const agents = state.agents;
   const active: AgentName | null = agents?.active ?? null;
   const activeState = active ? agents?.agents[active] : undefined;
-  const label = active ? AGENT_LABELS[active] : t('your agent');
+  const label = active ? AGENT_SERVICES[active] : t('your AI');
   const long = text.length > TEXT_MAX - 1000;
   const queued = chat ? state.chatQueued[mode] : 0;
-  const named = active ? AGENT_LABELS[active] : null;
+  const named = active ? AGENT_SERVICES[active] : null;
   const online = board.workspace?.online ?? agents?.workspace.online ?? false;
   // A sleeping workspace is woken for a message, which waits for it meanwhile.
   const workspace = board.workspace ?? agents?.workspace;
@@ -1362,8 +1362,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const tookOver = state.agents?.activeChosenBy === 'takeover' ? state.agents.active : null;
   const takeoverActions = tookOver
     ? [
-        { label: t('Choose {agent}', { agent: AGENT_LABELS[tookOver] }), run: () => void client.setActiveAgent(tookOver).catch(() => {}) },
-        { label: t('Another agent…'), run: onAgents },
+        { label: t('Choose {agent}', { agent: AGENT_SERVICES[tookOver] }), run: () => void client.setActiveAgent(tookOver).catch(() => {}) },
+        { label: t('Another AI…'), run: onAgents },
       ]
     : null;
   // What a run proposes for a project's setting, under the answer of the run that proposed it.
@@ -1439,7 +1439,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
       // The button that was pressed goes with the failure it stood under.
       inputRef.current?.focus();
     } catch (failure) {
-      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, to ? AGENT_LABELS[to] : named));
+      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, to ? AGENT_SERVICES[to] : named));
     } finally {
       setResending(false);
     }
@@ -1452,7 +1452,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
     const again = !blocked && status !== 'expired' ? () => void sendAgain(request, null) : null;
     const elsewhere = other ? (others.length > 1 ? onAgents : () => void sendAgain(request, other)) : null;
     if (!again && !elsewhere) return null;
-    return { again, elsewhere, elsewhereName: others.length === 1 && other ? AGENT_LABELS[other] : null, changed: mode === 'builder', busy: resending };
+    return { again, elsewhere, elsewhereName: others.length === 1 && other ? AGENT_SERVICES[other] : null, changed: mode === 'builder', busy: resending };
   };
 
   return (
@@ -1527,7 +1527,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                 {noWorkspace ? (
                   <>
                     <p className="chat-empty-title">{t('What the assistant does')}</p>
-                    <p>{t('It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
+                    <p>{t('It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It uses your own AI.')}</p>
                   </>
                 ) : state.noBuilder ? (
                   <>
@@ -1551,13 +1551,13 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                 {noWorkspace ? (
                   <>
                     <p className="chat-empty-title">{t('What the builder does')}</p>
-                    <p>{t('It builds and changes your tiles and how your board looks. It works in your workspace, with your own AI.')}</p>
+                    <p>{t('It builds and changes your tiles and how your board looks. It uses your own AI.')}</p>
                   </>
                 ) : (
                   <>
                     <p className="chat-empty-title">{t('Ask the builder for something')}</p>
                     <p>
-                      {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.")}
+                      {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. The board changes as the builder saves.")}
                     </p>
                     {(status === 'ready' || status === 'getting-ready') && (
                       // The same first requests as the hub's greeting offers (Message); into the input, and nothing is sent.
@@ -1714,7 +1714,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
               {run.activity.length > 0 && (
                 <details className="quiet-details">
                   <summary>{t('Details')}</summary>
-                  <ul className="chat-activity" aria-label={t('What the agent is doing')}>
+                  <ul className="chat-activity" aria-label={t('What your AI is doing')}>
                     {run.activity.map((line, index) => {
                       const current = index === run.activity.length - 1;
                       return (
@@ -1764,7 +1764,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
         {status === 'offline' && (
           <div className="chat-state" role="status">
             <PlugIcon size={13} />
-            <p>{neverConnected(state) ?? t('Your workspace is offline. Messages can be sent once it is running again.')}</p>
+            <p>{neverConnected(state) ?? t('Your AI is offline. You can send messages once it is back.')}</p>
           </div>
         )}
         {status === 'no-agent' && (
@@ -1780,7 +1780,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
           // A check is going, and a run would interrupt it; messages wait meanwhile.
           <div className="chat-state" data-tone="calm" role="status" data-testid="chat-checking">
             <SpinnerIcon size={13} />
-            <p>{t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_LABELS[checkingAgent] })}</p>
+            <p>{t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_SERVICES[checkingAgent] })}</p>
           </div>
         )}
         {status === 'paused' && available.kind === 'paused' && (
@@ -1800,7 +1800,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
         {status === 'time-up' && available.kind === 'time-up' && (
           <div className="chat-state" data-tone="calm" role="status" data-testid="chat-time-up">
             <KeyIcon size={14} />
-            <p>{t('The time you chose for {agent} was up {when}, so your workspace signs it out. Sign in again to go on.', { agent: label, when: atText(available.at, now) })}</p>
+            <p>{t('The time you chose for {agent} was up {when}, so it is being signed out. Sign in again to go on.', { agent: label, when: atText(available.at, now) })}</p>
             <button type="button" className="button button-small button-primary" disabled={state.login !== null} onClick={signInAgain}>
               {t('Sign in again')}
             </button>
@@ -1913,12 +1913,12 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
             }
             placeholder={
               status === 'getting-ready' && fresh
-                ? t('Getting {agent} ready…', { agent: AGENT_LABELS[fresh.agent] })
+                ? t('Getting {agent} ready…', { agent: AGENT_SERVICES[fresh.agent] })
                 : status === 'no-workspace'
                   ? t('No AI yet')
                   : blocked
                   ? !online
-                    ? neverConnected(state) ? t('No workspace yet') : t('Workspace offline')
+                    ? neverConnected(state) ? t('No AI yet') : t('AI offline')
                     : t('Connect your AI')
                   : tileTitle !== null
                     ? t('Ask about {title}', { title: tileTitle })
@@ -1986,7 +1986,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
         {!error && !waitingFor && waitingForWake && (
           <p className="chat-waiting" role="status" data-testid="chat-waiting-wake">
             <SpinnerIcon size={12} />
-            {t('Waiting for your workspace… Your message goes as soon as it is awake.')}
+            {t('Waiting for your AI… Your message goes as soon as it is awake.')}
           </p>
         )}
         {/* Only what matters now: a long text's length, and messages that wait for a run. */}
@@ -2229,7 +2229,7 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
           </p>
         </details>
       )}
-      {waiting && <span className="chat-waiting">{t('Waiting for the agent')}</span>}
+      {waiting && <span className="chat-waiting">{t('Waiting for your AI')}</span>}
     </div>
   );
 }
@@ -2250,7 +2250,7 @@ function withoutFileRefs(text: string, files: ChatMessage['files']): string {
 
 function GivenFiles({ files }: { files: NonNullable<ChatMessage['files']> }) {
   return (
-    <ul className="chat-given-files" aria-label={t('Files from the workspace')}>
+    <ul className="chat-given-files" aria-label={t('Files from your AI')}>
       {files.map((file) => (
         <li key={file.id} className="chat-given-file" data-picture={file.picture && !file.expired ? '' : undefined} data-expired={file.expired ? '' : undefined}>
           {file.expired ? (
@@ -2321,7 +2321,7 @@ function CommandSuggestions({ text, onPick }: { text: string; onPick: (command: 
           </button>
         </li>
       ))}
-      {matches.length === 0 && <li className="chat-command-other">{t('Not a board command: it goes to the agent as it is.')}</li>}
+      {matches.length === 0 && <li className="chat-command-other">{t('Not a board command: it goes to your AI as it is.')}</li>}
     </ul>
   );
 }

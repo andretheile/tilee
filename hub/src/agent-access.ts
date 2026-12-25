@@ -15,7 +15,7 @@
 import { say, type Sentence } from './said.ts';
 import type { Kind, Records } from './account-records.ts';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   type AgentAccess,
   type AgentName,
@@ -152,7 +152,7 @@ export class AgentAccessHub {
    */
   unavailable(own: Records, agent: AgentName): Unavailable | null {
     const row = this.#current(own, agent);
-    const label = AGENT_LABELS[agent];
+    const label = AGENT_SERVICES[agent];
     if (row.signedInUntil !== null && Date.parse(row.signedInUntil) <= this.#now()) {
       return { reason: 'time_up', until: row.signedInUntil, message: say('access.time_up', { agent: label }), skipped: say('access.skipped_time_up', { agent: label }) };
     }

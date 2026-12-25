@@ -293,7 +293,7 @@ describe('a message with files, through the hub and the runner', () => {
     const b = await upload(over, { name: 'b.csv', type: 'text/csv', bytes: 4 });
     const run = await send(over, 'Go [fake:say ok]', [a, b]);
     expect(endOf(over, run).ok).toBe(true);
-    expect(lastPrompt(over)).toContain('- None of the 2 files (a.csv, b.csv) was fetched: The workspace is over its allowance: files 4.9 KB and database 0 B are together more than its allowance of 1000 B.');
+    expect(lastPrompt(over)).toContain('- None of the 2 files (a.csv, b.csv) was fetched: Your space is full: files 4.9 KB and database 0 B are together more than 1000 B.');
     expect([...over.user.chatUploads.values()].map((u) => u.fetched)).toEqual([0, 0]);
     expect(fs.existsSync(path.join(over.files!, 'uploads'))).toBe(false);
 

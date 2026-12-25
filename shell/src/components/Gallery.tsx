@@ -254,7 +254,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         {source && !q && (filter === 'all' || filter === 'starters') && (
           <GallerySection
             heading={t('Starters')}
-            text={t('They come with {app} and work without an account, a key or a secret.', { app: board.appName })}
+            text={t('They come with {app} and work without an account or a key.', { app: board.appName })}
             empty={t('No starters are shown on this server.')}
             count={starters.length + own.length}
             id="gallery-starters"
@@ -501,7 +501,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
               navigate('/');
             }}
           >
-            {t('Get a workspace first')}
+            {t('Connect your AI first')}
           </button>
         ) : (
           <>
@@ -526,7 +526,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
       )}
       {take.installing ? (
         <p className="field-hint" role="status" data-testid="take-installing">
-          {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+          {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
         </p>
       ) : (
         (state.phase === 'loading' || state.phase === 'taking') && (

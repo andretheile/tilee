@@ -52,7 +52,7 @@ export function ConnectorSettings({ state, client }: { state: ClientState; clien
     <div className="settings-body connector-settings" data-testid="connector-settings">
       {loaded.unavailable === 'hub_board' ? (
         <p className="dialog-notice" role="status" data-testid="connector-unavailable">
-          {t('Your board runs on the hub, which runs no scripts, so it has no connector: a connector runs the scripts your workspace builds, and you have no workspace yet.')}
+          {t('Your board has no AI of its own yet. A connector runs the scripts your AI builds, so it has nothing to run yet.')}
         </p>
       ) : (
         <>
@@ -101,7 +101,7 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
   return (
     <section className="settings-section" aria-labelledby={ids.head}>
       <h3 className="settings-heading" id={ids.head}>
-        {t('Make a connector')}
+        {t('New connector')}
       </h3>
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <label className="field" htmlFor={ids.name}>
@@ -130,7 +130,7 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
         )}
         <div className="secret-form">
           <button type="submit" className="button button-primary" disabled={busy || !name.trim() || !asked.ready(password)}>
-            {busy ? <SpinnerIcon size={14} /> : <PlugIcon size={14} />} {t('Make the connector')}
+            {busy ? <SpinnerIcon size={14} /> : <PlugIcon size={14} />} {t('Create connector')}
           </button>
         </div>
       </form>
@@ -153,14 +153,14 @@ function MadeToken({ made, onDone }: { made: ConnectorTokenResponse; onDone: () 
   return (
     <section className="settings-section source-token" aria-labelledby={id} data-testid="connector-token">
       <h3 className="settings-heading" id={id}>
-        {t('The token of “{name}”', { name: made.name })}
+        {t('The key of “{name}”', { name: made.name })}
       </h3>
       <p className="dialog-notice" role="status">
-        {t('This token is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their secrets.')}
+        {t('This key is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their keys and passwords.')}
       </p>
-      <CopyField value={made.token} label={t('The connector’s token')} />
+      <CopyField value={made.token} label={t('The connector’s key')} />
       <p className="field-hint">
-        {t('On the computer at home, in a copy of this repository, save the token in the file connector-token beside compose.connector.yaml, readable only by you. Then start the connector with this command:')}
+        {t('On the computer at home, in a copy of this repository, save the key in the file connector-token beside compose.connector.yaml, readable only by you. Then start the connector with this command:')}
       </p>
       <CopyField value={command} label={t('Start command')} />
       <p className="field-hint">{t('It needs Docker there. docker/README.md, section “A connector at home”, says each step.')}</p>
@@ -252,7 +252,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
       </p>
       {!connector.hasToken && (
         <p className="dialog-notice" role="status" data-testid="connector-no-token">
-          {t('Its token ended when your password changed. Make a new token and give it to the connector.')}
+          {t('Its key ended when your password changed. Create a new key and give it to the connector.')}
         </p>
       )}
 
@@ -261,7 +261,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
         {littleLeft(connector.tiles.length, maxTiles) && <span className="settings-value">{t('{used} of {max}', { used: connector.tiles.length, max: maxTiles })}</span>}
       </h4>
       {connector.tiles.length === 0 ? (
-        <p className="field-hint">{t('None yet. Ask your agent for a tile that runs at “{name}”, and allow it on your board.', { name: connector.name })}</p>
+        <p className="field-hint">{t('None yet. Ask the builder for a tile that runs at “{name}”, and allow it on your board.', { name: connector.name })}</p>
       ) : (
         <ul className="secret-rows" aria-labelledby={ids.tiles}>
           {connector.tiles.map((tile) => (
@@ -285,7 +285,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
       {asking === null ? (
         <div className="secret-form">
           <button type="button" className="button" onClick={() => setAsking('token')}>
-            <KeyIcon size={14} /> {t('New token')}
+            <KeyIcon size={14} /> {t('Replace key')}
           </button>
           <button type="button" className="button button-danger" onClick={() => setAsking('remove')}>
             <TrashIcon size={14} /> {t('Remove the connector')}
@@ -295,8 +295,8 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
         <form className="auth-form" onSubmit={(event) => void confirm(event)}>
           <p className="field-hint">
             {asking === 'remove'
-              ? t('Removing it ends its token, and your yes to each of its tiles goes with it: they run nowhere until you make a connector again and allow them.')
-              : t('A new token ends the one it has now: the connector stops at once, until you give it the new one.')}
+              ? t('Removing it ends its key, and your yes to each of its tiles goes with it: they run nowhere until you create a connector again and allow them.')
+              : t('A new key ends the one it has now: the connector stops at once, until you give it the new one.')}
           </p>
           {asked.without ? (
             asked.field
@@ -309,7 +309,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
           <div className="secret-form">
             <button type="submit" className={asking === 'remove' ? 'button button-danger' : 'button button-primary'} disabled={busy || !asked.ready(password)}>
               {busy && <SpinnerIcon size={14} />}
-              {asking === 'remove' ? t('Remove the connector') : t('New token')}
+              {asking === 'remove' ? t('Remove the connector') : t('Replace key')}
             </button>
             <button
               type="button"

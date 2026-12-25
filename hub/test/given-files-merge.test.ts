@@ -185,7 +185,7 @@ describe('the one limit, a suspended account, and a board on the hub', () => {
     expect(bigger.body.error.message).toContain('bin/board file remove');
     // The board was told once, in words that name the files.
     const chat = await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' });
-    expect(chat.body.messages.filter((m) => m.text.includes('with the files and pictures it gave you'))).toHaveLength(1);
+    expect(chat.body.messages.filter((m) => m.text.includes('with its sites, its history and its files and pictures'))).toHaveLength(1);
     const listed = await world.api('GET', '/api/files', { as: 'alice' });
     expect(listed.body).toMatchObject({ used: limit - others - 2048, kept: limit - 2048, limit });
   });

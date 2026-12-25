@@ -73,7 +73,7 @@ export class PairingNotices {
 
   /**
    * The hand-over ended, and the workspace did not take some of the board's files.
-   * The board names them (at most five), and until when they can be downloaded in Settings, Workspace.
+   * The board names them (at most five), and until when they can be downloaded in Settings, Where your AI runs.
    */
   handoverLeft(user: string, paths: readonly string[], until: string | null): void {
     this.#options.log(`workspace.handover-left @${user}: ${paths.length} files`);

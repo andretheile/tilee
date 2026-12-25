@@ -147,7 +147,7 @@ test('the settings: a level per kind, the sites only when used, what stays true;
 test('/web sets the assistant\'s level; less than asked is said once and calmly, more than asked is a warning', async ({ world }) => {
   const { page, runner } = await ready(world, 'web', {
     giveInternet: (asked) =>
-      asked === 'sites' ? { given: 'search', note: 'Claude Code cannot keep pages to a list of sites' } : asked === 'off' ? { given: 'open' } : { given: asked },
+      asked === 'sites' ? { given: 'search', note: 'Claude cannot keep pages to a list of sites' } : asked === 'off' ? { given: 'open' } : { given: asked },
   });
   const panel = await openChat(page);
   const notices = panel.locator('.chat-notice[data-notice="command"] p');
@@ -161,7 +161,7 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble').last()).toHaveText('Answered (search).');
   const internet = panel.locator('.chat-notice[data-notice="internet"]');
   await expect(internet).toHaveCount(1);
-  await expect(internet).toHaveText('Claude Code cannot keep pages to a list of sites; this run searched only.');
+  await expect(internet).toHaveText('Claude cannot keep pages to a list of sites; this run searched only.');
   await expect(internet).toHaveAttribute('data-tone', 'muted');
   await shot(page, 'chat-notice-light', panel);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -203,7 +203,7 @@ test('a routine\'s run given more internet than chosen is stopped at once: the c
   const given = row.getByTestId('routine-given');
   await expect(given).toHaveText('Given more internet than you chose: Any page, not “Off”. It was stopped at once.');
   await expect(given).toHaveAttribute('data-more', '');
-  await expect(row.locator('.routine-last')).toContainText('Stopped at once: the workspace gave this run more internet than you chose.');
+  await expect(row.locator('.routine-last')).toContainText('Stopped at once: this run had more internet than you chose.');
   await shot(page, 'routine-given-more-light', dialog);
   await page.emulateMedia({ colorScheme: 'dark' });
   await shot(page, 'routine-given-more-dark', dialog);
@@ -388,8 +388,8 @@ test('a level the agent cannot give here is marked with what it gets instead, an
   await runner.reportAgents({ claude: agent({ internetLevels: ['off', 'search'] }) });
   const dialog = await openAgentSettings(page);
   const assistant = dialog.getByRole('radiogroup', { name: 'Internet for Assistant' });
-  await expect(assistant.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude Code cannot limit pages to your sites; it will search only.');
-  await expect(assistant.locator('[data-level="open"] .internet-level-cannot')).toHaveText('Claude Code cannot open any page; it will search only.');
+  await expect(assistant.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude cannot limit pages to your sites; it will search only.');
+  await expect(assistant.locator('[data-level="open"] .internet-level-cannot')).toHaveText('Claude cannot open any page; it will search only.');
   await expect(assistant.locator('[data-cannot]')).toHaveCount(2);
   await expect(dialog.getByTestId('internet-pending')).toHaveCount(0);
   await assistant.getByRole('radio', { name: /^Search and your sites/ }).check();
@@ -404,7 +404,7 @@ test('a level the agent cannot give here is marked with what it gets instead, an
 
   const panel = await openChat(page);
   await send(page, 'assistant', '/web');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('Claude Code cannot limit pages to your sites; it will search only.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('Claude cannot limit pages to your sites; it will search only.');
 });
 
 // The runner's rule: a run is never given more than asked. A run whose agent
@@ -426,13 +426,13 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   const dialog = await openAgentSettings(page);
   const routinesChoice = dialog.getByRole('radiogroup', { name: 'Internet for Routines' });
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveText(
-    'Claude Code cannot switch its web search off, so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”.',
+    'Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”.',
   );
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveAttribute('data-fit', 'refuses');
   // "Your sites" it gives less of: a note, not a warning.
   await expect(routinesChoice.locator('[data-cannot]')).toHaveCount(2);
   await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveAttribute('data-fit', 'stricter');
-  await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude Code cannot limit pages to your sites; it will search only.');
+  await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude cannot limit pages to your sites; it will search only.');
   await dialog.getByTestId('internet-settings').scrollIntoViewIfNeeded();
   await shot(page, 'settings-refuses-light', dialog);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -453,11 +453,11 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   expect(proposed.status).toBe(201);
   const routines = await openRoutines(page);
   await expect(routines.getByRole('group', { name: 'Routine “Proposed digest”: waiting for you' }).getByTestId('routine-internet-fit')).toContainText(
-    'As it is, it will not start. Claude Code cannot switch its web search off',
+    'As it is, it will not start. Claude cannot switch its web search off',
   );
   const news = routines.locator('.routine-row').filter({ hasText: 'Morning news' });
   await expect(news.getByTestId('routine-will-not-start')).toHaveText(
-    'Will not start. Claude Code cannot switch its web search off, so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”. It follows your level for routines, in Settings, Models and internet.',
+    'Will not start. Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”. It follows your level for routines, in Settings, Models and internet.',
   );
   await expect(routines.locator('.routine-row').filter({ hasText: 'Weather' }).getByTestId('routine-will-not-start')).toHaveCount(0);
   await shot(page, 'routines-refuses-light', routines);
@@ -466,14 +466,14 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   await page.emulateMedia({ colorScheme: 'light' });
   // The form says it too.
   await news.getByRole('button', { name: 'Edit Morning news' }).click();
-  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'will not start' })).toContainText('Claude Code cannot switch its web search off');
+  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'will not start' })).toContainText('Claude cannot switch its web search off');
   await routines.getByRole('button', { name: 'Cancel' }).click();
   await routines.getByRole('button', { name: 'Close', exact: true }).click();
 
   // /web: the assistant at "off" will not start either, and says what to do.
   const panel = await openChat(page);
   await send(page, 'assistant', '/web off');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”.');
   // A run that did not start: the runner's sentence, readable, and a button to the settings.
   await send(page, 'assistant', 'What is new?');
   const notice = panel.locator('.chat-notice[data-notice="unavailable"]').last();

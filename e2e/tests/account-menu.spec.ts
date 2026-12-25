@@ -71,8 +71,8 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 
 const PERSON = {
   Board: ['Look', 'Arrange each morning', 'Board history'],
-  Agent: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
-  Data: ['Secrets', 'Database'],
+  AI: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
+  Data: ['Keys and passwords', 'Database'],
   // Your name in tiles comes once a tile asked for it.
   Sharing: ['Your page', 'Page settings', 'Your lists'],
   Account: ['Language', 'Time zone', 'Download and delete', 'Sign out'],
@@ -99,18 +99,18 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(settingsList(page).getByTestId('storage')).toHaveCount(0);
   await expect(settingsList(page).getByRole('link', { name: /^Time zone/ }).locator('.settings-entry-value')).not.toBeEmpty();
   // Choosing another entry shows it on the right.
-  await settingsList(page).getByRole('link', { name: 'Secrets' }).click();
-  await expect(dialog).toHaveAccessibleName('Secrets');
+  await settingsList(page).getByRole('link', { name: 'Keys and passwords' }).click();
+  await expect(dialog).toHaveAccessibleName('Keys and passwords');
   // What it is for is behind the "?" of its title; Escape closes what that opened, and not the window.
-  await expect(await openHint(dialog, 'Secrets')).not.toBeEmpty();
+  await expect(await openHint(dialog, 'Keys and passwords')).not.toBeEmpty();
   await page.keyboard.press('Escape');
   await expect(page.locator('.hint')).toHaveCount(0);
   await expect(dialog).toBeVisible();
-  await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toHaveAttribute('aria-current', 'page');
+  await expect(settingsList(page).getByRole('link', { name: 'Keys and passwords' })).toHaveAttribute('aria-current', 'page');
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).not.toHaveAttribute('aria-current', 'page');
   // Page accounts: the server's command is an administrator's; a person reads who gives a workspace.
   await openSetting(page, 'Page accounts');
-  await expect(await openHint(dialog, 'New page account')).toHaveText('The server’s administrator gives it a workspace.');
+  await expect(await openHint(dialog, 'New page account')).toHaveText('Its board has no AI of its own yet. Ask your administrator to set it up.');
   await expect(await openHint(dialog, 'Handle')).toHaveText('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".');
   await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -128,7 +128,7 @@ test('the menu\'s keys: the first entry has the focus, arrows go round, Home and
   const item = (name: string) => menu.getByRole('menuitem', { name, exact: true });
   // Arrange waits for the workspace, disabled with its reason: the keys pass over it.
   await expect(item('Arrange')).toBeDisabled();
-  await expect(item('Arrange')).toHaveAttribute('title', 'Your workspace is offline, so the board cannot be rearranged now');
+  await expect(item('Arrange')).toHaveAttribute('title', 'Your AI is offline, so the board cannot be rearranged now');
   await expect(item('Help')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(item('First steps')).toBeFocused();
@@ -187,7 +187,7 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   await page.keyboard.press('/');
   await expect(search).toBeFocused();
   await page.keyboard.type('secret');
-  await expect(shown(page)).resolves.toEqual(['Secrets']);
+  await expect(shown(page)).resolves.toEqual(['Keys and passwords']);
   await page.keyboard.press('Escape');
   await expect(search).toHaveValue('');
   await expect(settingsWindow(page)).toBeVisible();
@@ -234,7 +234,7 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   const fenster = await openSettings(page);
   const suche = fenster.getByRole('searchbox', { name: de['Search the settings'] });
   await suche.fill('schlussel');
-  await expect.poll(() => shown(page)).toEqual([de.Secrets]);
+  await expect.poll(() => shown(page)).toEqual([de['Keys and passwords'], de.Publishing]);
   await suche.fill('Zeitzone');
   await expect.poll(() => shown(page)).toEqual([de['Time zone']]);
   await suche.fill('projekte einstellungen');
@@ -257,7 +257,7 @@ const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
     Routines: ['reminder', 'schedule', 'every day', 'alarm'],
     'What must fit': ['rule', 'warn', 'conflict'],
     Notifications: ['notification', 'alert', 'reminder', 'push', 'Telegram', 'messages', 'email'],
-    Secrets: ['key', 'password', 'API key', 'token'],
+    'Keys and passwords': ['key', 'password', 'API key', 'token', 'secret'],
     Database: ['storage'],
     Connectors: ['smart home', 'Raspberry'],
     'Page settings': ['public', 'website', 'share'],
@@ -276,7 +276,7 @@ const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
     Routines: ['Erinnerung', 'Zeitplan', 'täglich', 'Wecker'],
     'What must fit': ['Regel', 'warnen', 'Konflikt'],
     Notifications: ['Mitteilung', 'Benachrichtigung', 'Erinnerung', 'Nachrichten', 'Hinweis', 'E-Mail', 'Email'],
-    Secrets: ['Passwort', 'Kennwort', 'Schlüssel', 'Secret', 'API'],
+    'Keys and passwords': ['Passwort', 'Kennwort', 'Schlüssel', 'Secret', 'API'],
     Connectors: ['Connector', 'Smart Home'],
     'Page settings': ['teilen', 'öffentlich', 'Website'],
     'Your lists': ['teilen', 'Familie', 'Freunde'],
@@ -379,7 +379,7 @@ test('over the allowance, the notices say so and lead to Database; the menu and 
   await expect(menu.getByRole('menuitem', { name: /^Settings/ })).toHaveAccessibleName('Settings');
   await page.keyboard.press('Escape');
   const over = noticeOf(await openNotices(page), 'storage-over');
-  await expect(over.locator('.notice-title')).toHaveText('Your workspace is over its allowance');
+  await expect(over.locator('.notice-title')).toHaveText('Your space is full');
   await over.getByRole('button', { name: 'Open Database' }).click();
   await expect(settingsWindow(page)).toHaveAccessibleName('Database');
   await expect(settingsWindow(page).getByTestId('allowance')).toBeFocused();
@@ -395,8 +395,8 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await page.getByRole('button', { name: 'Account: Chief Admin' }).waitFor();
     expect(await structure(page)).toEqual({
       Board: ['Look', 'Arrange each morning', 'Board history'],
-      Agent: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
-      Data: ['Secrets', 'Database', 'Workspace'],
+      AI: ['Your AI', 'Where your AI runs', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
+      Data: ['Keys and passwords', 'Database'],
       Sharing: ['Your page', 'Page settings', 'Your lists'],
       Account: ['Language', 'Time zone', 'Passkeys', 'Download and delete', 'Sign out'],
       Advanced: ['Projects', 'Publishing', 'Connectors', 'Page accounts'],
@@ -412,7 +412,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     }
     // Page accounts: the administrator reads the server's command.
     await openSetting(page, 'Page accounts');
-    await expect(await openHint(dialog, 'New page account')).toContainText('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.');
+    await expect(await openHint(dialog, 'New page account')).toContainText('Its board has no AI of its own yet. Ask your administrator to set it up.');
   } finally {
     await own.stop();
   }
@@ -494,13 +494,13 @@ test('on a phone (390×844): the menu fits; the window shows the list, then the 
   await expect.poll(async () => (await dialog.boundingBox())!.width).toBe(390);
   for (const entry of await settingsList(page).getByRole('link').all()) expect((await entry.boundingBox())!.height, (await entry.textContent()) ?? '').toBeGreaterThanOrEqual(44);
   // An entry: its title and a way back; the list is hidden.
-  await settingsList(page).getByRole('link', { name: 'Secrets' }).click();
+  await settingsList(page).getByRole('link', { name: 'Keys and passwords' }).click();
   await expect(dialog).toHaveAttribute('data-view', 'entry');
-  await expect(dialog).toHaveAccessibleName('Secrets');
+  await expect(dialog).toHaveAccessibleName('Keys and passwords');
   await expect(settingsList(page)).toBeHidden();
   await dialog.getByRole('button', { name: 'Back to the settings' }).click();
   await expect(dialog).toHaveAttribute('data-view', 'list');
-  await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toBeFocused();
+  await expect(settingsList(page).getByRole('link', { name: 'Keys and passwords' })).toBeFocused();
   // Escape: from an entry back to the list, and from the list out.
   await settingsList(page).getByRole('link', { name: 'Database' }).click();
   await expect(dialog).toHaveAccessibleName('Database');
@@ -518,8 +518,8 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   await page.getByRole('button', { name: de['Account: {name}'].replace('{name}', 'Greta Beispiel') }).click();
   expect(await menuNames(page)).toEqual([de.Arrange, de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
-  expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto', 'Erweitert']);
-  expect(held.Agent).toEqual(['Deine KI', 'Modelle und Internet', 'Routinen', 'Was passen muss', 'Benachrichtigungen', 'Anweisungen für den Assistenten']);
+  expect(Object.keys(held)).toEqual(['Board', 'KI', 'Daten', 'Teilen', 'Konto', 'Erweitert']);
+  expect(held.KI).toEqual(['Deine KI', 'Modelle und Internet', 'Routinen', 'Was passen muss', 'Mitteilungen', 'Anweisungen für den Assistenten']);
   expect(held.Konto).toEqual(['Sprache', 'Zeitzone', 'Herunterladen und löschen', 'Abmelden']);
   await expect(page.getByRole('navigation', { name: de.Settings })).toBeVisible();
   // Not in the list before a tile asked for it; a search finds it, and its address opens it.

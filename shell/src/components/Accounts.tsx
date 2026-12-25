@@ -70,7 +70,7 @@ function sleepText(state: NonNullable<AdminAccount['workspace']['sleep']>): stri
 
 function workspaceText(account: AdminAccount, now: number): string {
   const { mode, sleep, runnerSeen } = account.workspace;
-  const where = mode === 'provisioned' ? t('Workspace on the server') : mode === 'byo' ? t('Workspace on their own computer') : t('Board on the hub');
+  const where = mode === 'provisioned' ? t('Workspace on the server') : mode === 'byo' ? t('Workspace on their own computer') : t('Board on the server');
   const parts = [sleep ? `${where} (${sleepText(sleep)})` : where];
   if (mode !== 'hub') parts.push(runnerSeen ? t('last heard from {when}', { when: relativeTime(runnerSeen, now) }) : t('never heard from'));
   return parts.join(', ');
@@ -148,7 +148,7 @@ function refusalText(error: unknown, handle: string): string {
 }
 
 function administratorText(handle: string): string {
-  return t('Refused: {handle} is named in ADMINS. Take it out of ADMINS and restart the hub first.', { handle: `@${handle}` });
+  return t('Refused: {handle} is an administrator of this server (ADMINS). Take it out there and restart the server first.', { handle: `@${handle}` });
 }
 
 export function AccountsSettings({ state, client }: { state: ClientState; client: BoardClient }) {

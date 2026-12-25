@@ -64,7 +64,7 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
           <div>
             <h2 id="connect-title">{connect.title}</h2>
             <p className="dialog-lead">
-              {t('Your tile “{title}” brings a script that connects it to a service. It runs in your workspace, and what it stores stays there.', {
+              {t('Your tile “{title}” brings a script that connects it to a service. It runs for you alone, and what it stores is never shown here.', {
                 title: connect.widgetTitle,
               })}
             </p>
@@ -75,7 +75,7 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
         {!ended && !connect.url && !wantsCode && (
           <p className="signin-waiting" role="status" data-waiting={connect.phase === 'starting' && waking ? '' : undefined}>
             <SpinnerIcon size={13} />{' '}
-            {connect.phase === 'starting' && waking ? waitingWord() : t('Starting the connect script of “{title}” in your workspace…', { title: connect.widgetTitle })}
+            {connect.phase === 'starting' && waking ? waitingWord() : t('Starting the connect script of “{title}”…', { title: connect.widgetTitle })}
           </p>
         )}
 
@@ -168,7 +168,7 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
                   )}
                   <p className="signin-note signin-where">
                     <LockIcon size={11} />{' '}
-                    {t('What you paste is encrypted here in your browser so that only your workspace can read it; the hub passes it on unread, and the script gets it once.')}
+                    {t('What you paste is encrypted here in your browser; the server passes it on unread, and the script gets it once.')}
                   </p>
                 </div>
               </li>

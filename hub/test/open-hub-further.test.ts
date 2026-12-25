@@ -270,12 +270,12 @@ describe('a stolen session alone makes no token, a new password ends one, and th
     expect((await world.request('GET', '/api/check', { headers: bearer(token) })).status).toBe(200);
     const mails = await world.mailsTo('alice@example.org');
     expect(mails.length).toBe(mailsBefore + 1);
-    expect(mails.at(-1)?.subject).toContain('A workspace was connected');
+    expect(mails.at(-1)?.subject).toContain('A computer was connected');
     expect(mails.at(-1)?.text).toContain('change your password');
     const chat = await alice.api('GET', '/api/chat?conversation=assistant');
     const notices = (chat.body.messages as { notice?: string; text: string }[]).filter((m) => m.notice === 'workspace');
     expect(notices).toHaveLength(1);
-    expect(notices[0]!.text).toContain('A workspace of your own was connected');
+    expect(notices[0]!.text).toContain('A computer of your own was connected');
   });
 });
 
@@ -510,7 +510,7 @@ describe('an account above UPLOADS_LIMIT_MB can shrink, and a refusal is told', 
     expect(await put(100)).toBe(413);
     expect(await put(120)).toBe(413);
     expect(await told()).toHaveLength(1);
-    expect((await told())[0]!.text).toMatch(/would keep \d+ MB on the hub, and at most 1 MB may be kept/);
+    expect((await told())[0]!.text).toMatch(/would take \d+ MB on the server, and at most 1 MB may be kept/);
     // One that is taken, then a refusal: told again.
     expect(await put(60)).toBe(200);
     expect(await put(100)).toBe(413);
@@ -609,7 +609,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     expect(server.accounts.places(1).left).toBe(1);
     expect((await alice.api('GET', '/api/me/workspace')).body).toMatchObject({ mode: 'hub', request: null });
     const chat = await alice.api('GET', '/api/chat?conversation=assistant');
-    expect((chat.body.messages as { notice?: string; text: string }[]).some((m) => m.notice === 'workspace' && m.text.includes("couldn't be made"))).toBe(true);
+    expect((chat.body.messages as { notice?: string; text: string }[]).some((m) => m.notice === 'workspace' && m.text.includes("couldn't be set up"))).toBe(true);
     // It can ask again, or connect a workspace of its own.
     expect((await alice.api('POST', '/api/me/workspace/request-managed', {})).status).toBe(202);
   });

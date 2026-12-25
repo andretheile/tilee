@@ -124,7 +124,7 @@ describe('the worked example: examples/connect', () => {
     await t.hub.waitFor(() => t.user.refresh?.training?.lastRun, 10_000, 'the first run');
     expect(t.user.refresh!.training).toMatchObject({ ok: false, message: expect.stringContaining('are not set'), missingSecrets: ['EXAMPLE_CLIENT_ID', 'EXAMPLE_CLIENT_SECRET', 'EXAMPLE_REFRESH_TOKEN'] });
     const early = await connect(t, 'training');
-    expect(await done(t, early)).toEqual({ step: 'done', ok: false, message: 'Enter EXAMPLE_CLIENT_ID and EXAMPLE_CLIENT_SECRET in Settings, Secrets first, then press Connect again.' });
+    expect(await done(t, early)).toEqual({ step: 'done', ok: false, message: 'Enter EXAMPLE_CLIENT_ID and EXAMPLE_CLIENT_SECRET in Settings, Keys and passwords first, then press Connect again.' });
 
     await setSecret(t, 'EXAMPLE_CLIENT_ID', CLIENT_ID);
     await setSecret(t, 'EXAMPLE_CLIENT_SECRET', CLIENT_SECRET);
@@ -310,7 +310,7 @@ describe('connect scripts', () => {
     // With it, the database is asked for first; when it cannot be made, the script never starts.
     const refused = await done(s, await connect(s, 'dbsvc'));
     expect(refused).toMatchObject({ ok: false });
-    expect(refused?.message).toContain("The workspace's database is not available: the first set-up of the database failed (stand-in)");
+    expect(refused?.message).toContain("Your database is not available: the first set-up of the database failed (stand-in)");
     expect(fs.existsSync(pidFile)).toBe(false);
     expect(ensured.length).toBe(before + 1);
     ok = true;
