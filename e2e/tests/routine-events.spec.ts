@@ -93,7 +93,7 @@ test('a widget’s script starts its routine once the person agreed, and the rou
   await expect(dialog.getByTestId('routine-on-event')).toHaveText('Also runs when its tile asks · 1 of 2 today');
 
   // In German.
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');

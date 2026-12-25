@@ -50,7 +50,9 @@ import type { NotesNews } from '../notes-reader.ts';
 import { pageOfOthers, useOthersNotes, type FromOthers } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
 import { shownTitle } from '../tile-names.ts';
-import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { BackIcon, ChatIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { askAssistant, changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, pageName, sourceText, thingText, tilesOnBoard, type Done, type SetKey } from './NoteParts.tsx';
 import { NotesOfDialog } from './OthersNotes.tsx';
 import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';
@@ -101,10 +103,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
   // The outlines this window has read: shown at once on the way back, while they are read again.
   const outlines = useRef(new Map<SetKey, NotesOutline>());
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const chatsKnown = state.tileChats !== null;
   useEffect(() => {
     if (!chatsKnown) void client.loadTileChats().catch(() => {});
@@ -158,9 +157,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
             </h2>
             {path === null && <p className="dialog-lead">{t('How this assistant should be, and what it keeps about you. You can correct all of it here.')}</p>}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={close} />
         </header>
         {done && <DoneNotice done={done} conversation={conversationOf(state, set)} client={client} onDone={() => setDone(null)} />}
         {/* What belongs to one assistant starts anew with another. */}

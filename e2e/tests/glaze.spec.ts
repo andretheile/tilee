@@ -113,12 +113,12 @@ test('the accent is the glaze, and the settings offer what the look leaves open'
   await expect(adjust.getByText('It colours the day, the folders and the pattern.')).toBeVisible();
   await dialog.getByRole('radio', { name: 'Accent #2b59c3' }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.accent === '#2b59c3' && t.theme.style === 'glaze');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect.poll(() => ground(today(page))).not.toBe(green);
   // Another look has the day above its tiles again, and none of the pattern.
   await openSetting(page, 'Look');
   await dialog.getByRole('radio', { name: /^Calm:/ }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.locator('.ornament')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--day'))).toBe('');
   const [own, echo] = await Promise.all([box(today(page)), box(cell(page, 'echo'))]);
@@ -149,7 +149,7 @@ for (const [screen, size] of [['a desk', DESK], ['a phone', PHONE]] as const) {
 
     await patterns.getByRole('radio', { name: 'No pattern' }).click();
     await runner.waitForTrigger('board-edit', (t) => t.theme?.pattern === 'none');
-    await dialog.getByRole('button', { name: size === DESK ? 'Done' : 'Close' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     // Nothing is drawn any more: the name takes the room in the bar, the free places are plain tiles, paler than one with something in it.
     for (const again of [false, true]) {
       if (again) await page.reload();

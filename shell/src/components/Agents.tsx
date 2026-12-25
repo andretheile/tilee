@@ -29,7 +29,9 @@ import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, 
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { fullTime, relativeTime, useNow, useNowUntil } from '../hooks.ts';
 import { formatDate, t, useLanguage } from '../i18n/index.ts';
-import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, CopyIcon, ExternalIcon, KeyIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { AlertIcon, CheckIcon, ClockIcon, CopyIcon, ExternalIcon, KeyIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { SeparationSection } from './Separation.tsx';
 import { SleepChoice } from './Settings.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
@@ -539,10 +541,7 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
   const own = SIGN_IN_TEXT[login.agent];
   const ended = login.phase === 'done' || login.phase === 'error';
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
 
   const close = () => ref.current?.close();
 
@@ -568,9 +567,7 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
                 })}
             </p>
           </div>
-          <button type="button" className="icon-button" aria-label={ended ? t('Close') : t('Cancel sign-in')} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton label={ended ? undefined : t('Cancel sign-in')} onClick={close} />
         </header>
 
         {choosing && (

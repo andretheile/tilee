@@ -13,6 +13,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** "4 people have a board, 1 invitation is waiting, 3 places are left". */
 function placesText(places: Places): string {
@@ -67,6 +68,7 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
   const data = state.newAccounts;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  useUnsaved(!busy && note !== '');
   const [error, setError] = useState<string | null>(null);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [made, setMade] = useState<NewInvitationResponse | null>(null);

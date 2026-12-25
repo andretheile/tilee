@@ -24,6 +24,7 @@ import {
   type WidgetRoutine,
 } from '../shared/index.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
+import { useAsksForKey } from '../asking.ts';
 import { changeRequest } from '../gallery.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
@@ -215,14 +216,15 @@ interface FolderCoverOf {
 /**
  * Whether one of the person's own tiles has something wrong, as its one mark says: its frame stopped
  * or threw (`troubled`), its refresh has a strip (tileStrips), its routine failed, or a file of it has
- * a problem. The cover of a folder carries the mark when any of its tiles has it.
+ * a problem. The cover of a folder carries the mark when any of its tiles has it. `asks`: the tile's
+ * strip is in view and asks for the key its script misses, so the mark leaves that out.
  */
-export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], troubled: boolean): boolean {
+export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], troubled: boolean, asks = false): boolean {
   if (parseWidgetRef(name)) return false;
   const info = board.widgets[name];
   // One that cannot be shown: a file of it is broken (a tile that is not there at all has no problem).
   if (!info) return problemsFor(board.problems, name).length > 0;
-  return troubled || tileTrouble(info, board, lastRefresh(triggers, name)) || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
+  return troubled || (!asks && tileTrouble(info, board, lastRefresh(triggers, name))) || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
 }
 
 /** The last refresh the person started for a tile, as the page knows it. */
@@ -559,6 +561,8 @@ function OwnTile({
     !info ? 'card' : !hasOwnPage(info.manifest) ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
   const fit = useFit(board.user ?? '', name, zone !== 'pinned' || bodyFit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   const article = useRef<HTMLElement>(null);
+  const asksForKey = strips?.refresh?.kind === 'secrets' && !collapsed && line === undefined;
+  useAsksForKey(name, asksForKey);
   useLooked(client, name, article, { shown: framed && !collapsed && line === undefined && tellsNews(board, name), opened: zone === 'full' });
 
   if (!info) {
@@ -648,8 +652,8 @@ function OwnTile({
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
   // A script of the person's own is changed in its form, where the builder may change a tile too.
   const change = changeTile(board, client, name, onHub === true);
-  // Something of it is wrong: one mark in its bar; the notices say what.
-  const wrong = tileWrong(board, name, triggers, currentFault !== null || currentError !== null) || folderCover?.wrong === true;
+  // Something of it is wrong: one mark in its bar; the notices say what. A key it misses is asked for by its strip alone.
+  const wrong = tileWrong(board, name, triggers, currentFault !== null || currentError !== null, asksForKey) || folderCover?.wrong === true;
 
   return (
     <article
@@ -1475,7 +1479,7 @@ interface RefreshView {
   busy: boolean;
   /** A refresh sent while the workspace wakes waits for it. */
   waiting: boolean;
-  /** "Updated 5 minutes ago", "Refresh failed". */
+  /** "Updated 5 minutes ago", "Refresh failed"; "Not refreshed yet" where only a key is missing, which the tile's strip asks for. */
   label: string;
   details: string[];
 }
@@ -1487,8 +1491,8 @@ function refreshView(status: RefreshStatus, trigger: TriggerState | undefined, s
   let label: string;
   if (sending && waking) label = waitingWord();
   else if (busy) label = t('Refreshing…');
-  else if (state === 'failing') label = t('Refresh failed');
-  else if (state === 'ok' && last) label = t('Updated {when}', { when: relativeTime(last, now) });
+  else if (state === 'failing' && !status.missingSecrets?.length) label = t('Refresh failed');
+  else if (last && (state === 'ok' || status.lastSuccess)) label = t('Updated {when}', { when: relativeTime(last, now) });
   else label = t('Not refreshed yet');
   const details = [
     status.lastRun &&

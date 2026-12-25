@@ -2562,6 +2562,8 @@ export const de = {
   'What the assistant does now': 'Was der Assistent jetzt tut',
   Allow: 'Erlauben',
   Discard: 'Verwerfen',
+  'Discard your changes?': 'Änderungen verwerfen?',
+  'Keep editing': 'Weiter bearbeiten',
 
   // --- Routines: the panel -------------------------------------------------------------------------
   '{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.':
@@ -2698,7 +2700,7 @@ export const de = {
   'Your level for routines is in {place}.': 'Deine Stufe für Routinen findest du unter {place}.',
   'Only tell me when there is something to say. An answer of “NOTHING” leaves no message.':
     'Nur melden, wenn es etwas zu sagen gibt. Eine Antwort „NOTHING“ hinterlässt keine Nachricht.',
-  'Add routine': 'Routine hinzufügen',
+  'Create routine': 'Routine erstellen',
   'Let its tile start it 1 to {max} times a day.': 'Lass ihre Kachel sie 1- bis {max}-mal am Tag starten.',
   'Its refresh script or a job may start it when it notices something, at least {gap} minutes apart.':
     'Sein Aktualisierungsskript oder ein Job darf sie starten, wenn es etwas bemerkt, mit mindestens {gap} Minuten Abstand.',

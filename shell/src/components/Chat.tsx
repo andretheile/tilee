@@ -19,6 +19,7 @@ import {
   CHAT_COMMANDS,
   CONVERSATIONS,
   conversationMode,
+  isConversation,
   folderByKey,
   folderName,
   hasPinnedWidget,
@@ -44,7 +45,7 @@ import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uplo
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
 import { movedByItself } from '../fit.ts';
-import { fullTime, linkTo, navigate, pushedEntry, useNow, useNowUntil } from '../hooks.ts';
+import { fullTime, linkTo, navigate, pushedEntry, replaceSearch, searchWith, useNow, useNowUntil, usePath, useSearch } from '../hooks.ts';
 import { MoreMenu, openSettingsFrom } from './Chrome.tsx';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatNumber, t } from '../i18n/index.ts';
@@ -301,6 +302,15 @@ export function chatAboutRun(client: BoardClient, key: string, title: string): (
 
 /** The marker of the history entry pushed while the chat is the whole screen (a phone). */
 const CHAT_ENTRY = 'chat';
+/** The part of the address that says the chat is open, and on which conversation: `?chat=builder`. */
+const CHAT_PART = 'chat';
+
+/** The conversation the page's address opens the chat on; null: it says nothing of a chat. */
+function chatOfAddress(): Conversation | null {
+  const asked = new URLSearchParams(window.location.search).get(CHAT_PART);
+  return isConversation(asked) ? asked : null;
+}
+
 /** Where the chat is the whole screen (styles.css): there it has a history entry, and the back gesture closes it. */
 const CHAT_WHOLE_SCREEN = '(max-width: 720px)';
 
@@ -344,17 +354,25 @@ export interface ChatDock {
  * (Board.tsx). A second close before the browser went back does not go back again. On a wide screen
  * the chat is a panel beside the page and makes no entry. When the chat closes, the focus returns to
  * what had it before, else to the chat button.
+ *
+ * While it is open the address says so, with its conversation (`?chat=builder`), on whichever page it
+ * lies beside: a reload or a link opens the page with it. Under the settings window the address is that
+ * window's alone.
  */
 export function useChatDock({ board, state, client, tokens, onAgents, onInternet, onFirstSteps, onShow, under }: ChatDockOptions): ChatDock {
-  const [open, setOpen] = useState(false);
+  const server = board.mode === 'server';
+  const [linked] = useState(() => (server && !wall ? chatOfAddress() : null));
+  const [open, setOpen] = useState(linked !== null);
   // The panel came in once since the chat opened: when it moves (into an opened tile's sheet, and out
   // again) it is drawn anew in its new place, and stands there without coming in again.
   const cameIn = useRef(false);
-  const pushed = useRef(false);
+  const pushed = useRef(linked !== null && pushedEntry(CHAT_ENTRY));
   const closing = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const server = board.mode === 'server';
+  useEffect(() => {
+    if (linked) client.setChatTab(linked === 'builder' && client.getState().noBuilder ? 'assistant' : linked);
+  }, [linked, client]);
 
   const show = useCallback(() => {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
@@ -378,6 +396,16 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
     window.history.pushState({ ...underSheet(), [CHAT_ENTRY]: true }, '', window.location.href);
     pushed.current = true;
   }, [open]);
+
+  // The address follows the chat, also onto the next page it stays open beside. After the entry above,
+  // so that on a phone the entry under the chat keeps the address without it.
+  const path = usePath();
+  const search = useSearch();
+  const conversation = state.chatTab;
+  useEffect(() => {
+    if (!server || wall || settingsOfPath(path) !== null) return;
+    replaceSearch(searchWith(CHAT_PART, open ? conversation : null));
+  }, [server, open, conversation, path, search]);
 
   useEffect(() => {
     const onPop = () => {

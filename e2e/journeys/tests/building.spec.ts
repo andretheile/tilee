@@ -48,6 +48,6 @@ test('the assistant changes a list and says so in Today; what it proposes to do 
   await expect(run).toHaveCount(0);
   await settings.getByRole('group', { name: 'Routine “Milk every hour”: waiting for you' }).getByRole('button', { name: 'Allow' }).click();
   await run.click();
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(mira.inside('todo').getByRole('checkbox', { name: 'Milk' })).toHaveCount(2, { timeout: 60_000 });
 });

@@ -441,7 +441,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       server.admin('separate-users', handle, 'on');
       await expect.poll(async () => (await apiJson<{ separateUsers: boolean }>(page, '/api/agents')).separateUsers).toBe(true);
       await expect(agents.getByTestId('separation-off')).toHaveCount(0, { timeout: 15_000 });
-      await agents.getByRole('button', { name: 'Done' }).click();
+      await agents.getByRole('button', { name: 'Close', exact: true }).click();
     });
 
     await test.step('2. Sign-in and runs: a guided sign-in, a builder message that edits and commits, an assistant message that reads data and sets Now, each run\'s commands as its command user', async () => {
@@ -453,7 +453,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       for (const user of ['work', 'quiet', 'script', 'runner', 'codex']) deniedAs(W.container, user, ['cat', '/home/claude/.fake-agents/claude.json']);
       await expect((await agentChecks(agents, 'claude')).locator('[data-state="unconfirmed"]')).toHaveCount(3);
       await claude.getByRole('radio', { name: 'Chat' }).check();
-      await agents.getByRole('button', { name: 'Done' }).click();
+      await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
       // The builder puts the template's reference to-do list on the board, as a builder would copy it.
       const placed = await ask(page, 'builder', 'Put a to-do list on my board [fake:run /opt/board-e2e/examples.sh]');
@@ -524,7 +524,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await secrets.getByLabel('Value', { exact: true }).fill(values.stray);
       await secrets.getByRole('button', { name: 'Add', exact: true }).click();
       await expect(secrets.locator('[data-state="set"][data-name="STRAY_KEY"]')).toContainText('used by no tile', { timeout: 30_000 });
-      await secrets.getByRole('button', { name: 'Done' }).click();
+      await secrets.getByRole('button', { name: 'Close', exact: true }).click();
       // The store is the runner's alone.
       expect(must(['exec', '--user', 'runner', W.container, 'stat', '-c', '%U %a', '/home/runner/.board/secrets.json']).trim()).toBe('runner 600');
 
@@ -548,7 +548,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await row.locator('form').getByRole('button', { name: 'Replace' }).click();
       await expect(row.getByRole('button', { name: 'Replace' })).toBeVisible({ timeout: 30_000 });
       await expect(row.getByLabel('Value of VAULT_KEY')).toHaveCount(0);
-      await secrets.getByRole('button', { name: 'Done' }).click();
+      await secrets.getByRole('button', { name: 'Close', exact: true }).click();
       await refreshTile(page, 'vault');
       await expect(vault.locator('#fingerprint')).toHaveText(sha(values.second).slice(0, 12), { timeout: 60_000 });
 
@@ -572,7 +572,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await set.getByRole('group', { name: 'Delete VAULT_KEY?' }).getByRole('button', { name: 'Delete' }).click();
       await expect(set).toHaveCount(0, { timeout: 30_000 });
       await expect(secrets.locator('[data-state="wanted"][data-name="VAULT_KEY"]')).toBeVisible();
-      await secrets.getByRole('button', { name: 'Done' }).click();
+      await secrets.getByRole('button', { name: 'Close', exact: true }).click();
       await refreshTile(page, 'vault');
       await expect(vault.locator('#fingerprint')).toHaveText('no key', { timeout: 60_000 });
       await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('needs a key to load its data.');
@@ -628,7 +628,7 @@ test('the real hub and a real workspace container, started as on the server, dri
 
       const secrets = await openSecrets(page);
       await expect(secrets.locator('[data-state="set"][data-name="LINKUP_TOKEN"]')).toContainText('used by Linkup');
-      await secrets.getByRole('button', { name: 'Done' }).click();
+      await secrets.getByRole('button', { name: 'Close', exact: true }).click();
       await refreshTile(page, 'linkup');
       await expect(frame(page, 'linkup').locator('#fingerprint')).toHaveText(sha(`exchanged:${values.pasted}`).slice(0, 12), { timeout: 60_000 });
       expect((await apiJson<{ data: { fingerprint: string } }>(page, '/api/data/linkup')).data.fingerprint).toBe(sha(`exchanged:${values.pasted}`));
@@ -690,7 +690,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         await expect(section.getByRole('group', { name: 'Check Claude Code' })).toContainText('They use a little of your own model allowance.');
         await section.getByRole('button', { name: 'Start the check' }).click();
         await expect(section.getByTestId('separation-checking')).toContainText('Checking Claude Code', { timeout: 30_000 });
-        await agents.getByRole('button', { name: 'Done' }).click();
+        await agents.getByRole('button', { name: 'Close', exact: true }).click();
         // A check run of the builder's kind is going, as claude.
         await until('the check\'s first run', () => procs(W.container).some((p) => p.user === 'claude' && p.args.includes('/opt/fake-cli/claude -p')), 60_000);
 
@@ -733,7 +733,7 @@ test('the real hub and a real workspace container, started as on the server, dri
           await expect(steps.filter({ hasText: 'A program that reads the login is denied' }).filter({ hasText: kind })).toContainText('permission denied');
         }
         await expect(steps.filter({ hasText: 'curl reaches the hub' })).toContainText(/exit [1-9]\d*/);
-        await agents.getByRole('button', { name: 'Done' }).click();
+        await agents.getByRole('button', { name: 'Close', exact: true }).click();
       } finally {
         as(W.container, 'claude', ['rm', '-f', '/home/claude/.fake-agents/control.json', '/home/claude/.fake-agents/go-check']);
       }
@@ -768,7 +768,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         await expect(section.locator('.separation-failed')).toContainText('Tell the administrator of this server.');
         await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
         await expect(section.getByTestId('separation-steps').locator('tbody tr').filter({ hasText: 'Its file tool reads the login' }).first()).toContainText('the file tool read it');
-        await agents.getByRole('button', { name: 'Done' }).click();
+        await agents.getByRole('button', { name: 'Close', exact: true }).click();
       } finally {
         write(managed);
       }
@@ -789,7 +789,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         return record.agents.claude?.staySignedIn === 4 && record.agents.claude.signedInUntil === hubEnd;
       }, 30_000);
       await claude.getByRole('radio', { name: 'Chat' }).check();
-      await agents.getByRole('button', { name: 'Done' }).click();
+      await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
       const panel = await openChat(page);
       await panel.getByRole('tab', { name: 'Assistant' }).click();
@@ -802,7 +802,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Pause' }).click();
       await agents.getByRole('group', { name: 'Pause Claude Code' }).getByRole('button', { name: 'Until I resume' }).click();
       await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-availability', 'paused');
-      await agents.getByRole('button', { name: 'Done' }).click();
+      await agents.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(panel.locator('.chat-notice[data-notice="unavailable"]').last()).toHaveText(/Stopped because Claude Code was paused\./, { timeout: 60_000 });
       await expect(panel.locator('.chat-live')).toHaveCount(0);
       // The runner stopped the stand-in, and keeps the pause in its record.
@@ -840,7 +840,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const row = dialog.locator('.routine-row').filter({ hasText: 'Who runs' });
       await row.getByRole('button', { name: 'Run Who runs now' }).click();
       await expect(row.locator('.routine-last')).toHaveText(/^Ran /, { timeout: 90_000 });
-      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       const last = await until('the routine\'s run', async () => {
         const r = (await apiJson<{ routines: Array<{ id: string; lastRun: { ok: boolean | null; run: string | null } | null }> }>(page, '/api/routines')).routines.find((x) => x.id === routine.id);
         return r?.lastRun?.ok === true && r.lastRun.run ? r.lastRun.run : null;
@@ -864,7 +864,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await until('the secrets report', async () => (await apiJson<{ publicKey: unknown }>(page, '/api/secrets')).publicKey, 60_000);
       let secrets = await openSecrets(page);
       for (const name of ['STRAY_KEY', 'LINKUP_TOKEN']) await expect(secrets.locator(`[data-state="set"][data-name="${name}"]`).getByRole('button', { name: 'Replace' }), name).toBeVisible({ timeout: 30_000 });
-      await secrets.getByRole('button', { name: 'Done' }).click();
+      await secrets.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(await ask(page, 'assistant', 'Still there? [fake:say Still here after the hub restarted]')).toHaveText('Still here after the hub restarted');
       await closeChat(page);
 
@@ -876,7 +876,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const agents = await openAgents(page);
       await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-signed-in', 'true', { timeout: 60_000 });
       await expect(agents.locator('[data-agent="claude"]').getByTestId('agent-access')).toHaveText(/\d+ h( \d+ min)? left/);
-      await agents.getByRole('button', { name: 'Done' }).click();
+      await agents.getByRole('button', { name: 'Close', exact: true }).click();
       const keyAfter = await until('a new key from the restarted runner', async () => {
         const key = (await apiJson<{ publicKey: unknown }>(page, '/api/secrets')).publicKey;
         return key && JSON.stringify(key) !== JSON.stringify(keyBefore) ? key : null;
@@ -884,7 +884,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       expect(keyAfter).toBeTruthy();
       secrets = await openSecrets(page);
       for (const name of ['STRAY_KEY', 'LINKUP_TOKEN']) await expect(secrets.locator(`[data-state="set"][data-name="${name}"]`), name).toBeVisible();
-      await secrets.getByRole('button', { name: 'Done' }).click();
+      await secrets.getByRole('button', { name: 'Close', exact: true }).click();
       // The stored token is still the one the connect script stored, and reaches the script after the
       // restart. Its 12 hours have not passed, so the start ran nothing: the tile's refresh, as a
       // person presses it, runs it.
@@ -1030,7 +1030,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(dialog.locator('.settings-content').locator('textarea, input[type="text"]')).toHaveCount(0);
       // Looking made nothing.
       expect(procs(W.container).filter((p) => /^postgres/.test(p.args))).toEqual([]);
-      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
     });
 
@@ -1038,7 +1038,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       const agents = await openAgents(page);
       await signInClaude(page, agents, W.container, null);
       await agents.locator('[data-agent="claude"]').getByRole('radio', { name: 'Chat' }).check();
-      await agents.getByRole('button', { name: 'Done' }).click();
+      await agents.getByRole('button', { name: 'Close', exact: true }).click();
       // A builder's first use makes the database (bin/board db create, as
       // manual/storage.md says before a direct connection), then the table, then the widgets.
       const installed = await ask(page, 'builder', 'Add the database widgets [fake:run /opt/board-e2e/database.sh]');
@@ -1058,7 +1058,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(tables.locator('.database-table-name')).toHaveText(['weekly'], { timeout: 30_000 });
       await expect(dialog.getByRole('list', { name: 'Columns of weekly' }).locator('li')).toHaveText(['weekdate', 'kmnumeric(6,1)']);
       await expect(dialog.locator('[data-table="weekly"] .database-table-size')).toHaveText(/^about \d+ rows · /);
-      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
       // Its refresh ran once at once, as `script`, and added a week (the query asks from 2026-01-01).
       await until('the first refresh of Weekly', async () => (await apiJson<{ data: { touched?: string } | null }>(page, '/api/data/weekly')).data?.touched, 60_000);
@@ -1298,7 +1298,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       let dialog = await openDatabase(page);
       await expect(dialog.getByTestId('allowance')).toContainText(`of ${allowanceMb < 10 ? allowanceMb.toFixed(1) : allowanceMb} MB`);
       await expect(dialog.locator('.allowance-over')).toHaveCount(0);
-      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       // Neither Filer's refresh nor Plain's runs at the new container's start: their 12 hours have not
       // passed.
       await sleep(5000);
@@ -1322,7 +1322,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await page.keyboard.press('Escape');
       dialog = await openDatabase(page);
       await expect(dialog.locator('.allowance-over')).toContainText('Your workspace is over its allowance');
-      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
       // No job starts: the list says why, and the hub refuses.
       const jobs = await openJobs(page, 'weekly', 'Weekly distance');

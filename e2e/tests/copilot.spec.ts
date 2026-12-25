@@ -96,7 +96,7 @@ for (const [kind, viewport, touch] of [
     // The only signed-in agent answers the chat without a click.
     await expect(copilot.getByRole('radio', { name: 'Chat' })).toBeChecked();
     expect(runner.codes).toEqual([]);
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
     // A chat message: GitHub Copilot CLI answers it.
     await page.getByRole('button', { name: 'Chat' }).click();

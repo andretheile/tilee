@@ -10,7 +10,9 @@ import { canReach, errorSentence, type BoardClient, type ClientState } from '../
 import { fullTime } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { CloseIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { SpinnerIcon } from './icons.tsx';
 
 /** The state in a word: what the list and the dialog say beside the switch. */
 function stateWord(playbook: PlaybookInfo): string {
@@ -154,10 +156,7 @@ export function PlaybookDialog({ widget, title, client, onClose }: { widget: str
   const titleId = useId();
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const { playbooks, error } = usePlaybooks(client, state);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const playbook = playbooks?.find((p) => p.widget === widget) ?? null;
   return (
     <dialog
@@ -180,9 +179,7 @@ export function PlaybookDialog({ widget, title, client, onClose }: { widget: str
                 : t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })}
             </p>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {error ? (
           <p className="form-error" role="alert">

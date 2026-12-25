@@ -18,6 +18,8 @@ import { proposedThings, proposedWords, toldWhole } from '../contents-words.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
 import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
 
@@ -221,9 +223,8 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [shown, setShown] = useState<{ made: ProposedContents; data: unknown } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useWindow(ref);
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     let here = true;
     client.lookAtProposed(id).then(
       ({ proposed, data }) => here && setShown({ made: proposed, data }),
@@ -262,9 +263,7 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
             <h2 id={titleId}>{made ? t('“{title}” with this change', { title }) : t('Look#at')}</h2>
             {made && waits(made) && <p className="dialog-lead">{proposedLine(made)}</p>}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {made && <ProposedThings made={made} />}
         {error ? (

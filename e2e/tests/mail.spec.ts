@@ -321,7 +321,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await expect(dialog.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
     await typeAndEnter(page, codeOf(sent));
     await expect(dialog.getByRole('status')).toHaveText('Confirmed. You can sign in with it, and get a new password by e-mail.');
-    await dialog.getByRole('button', { name: 'Done' }).focus();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
     await page.keyboard.press('Enter');
     await account.focus();
     await page.keyboard.press('Enter');

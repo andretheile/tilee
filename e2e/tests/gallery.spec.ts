@@ -285,7 +285,7 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   await page.goto('/gallery');
   await card(page, 'st_weather').getByRole('button', { name: 'Start from this' }).click();
   await expect.poll(() => viewer.runner.received.filter((t) => t.type === 'library-take').length).toBe(2);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?chat=builder$/);
   const input = page.getByRole('textbox', { name: 'Message to the builder' });
   await expect(input).toHaveValue('Change weather-3: ');
   await expect(input).toBeFocused();
@@ -296,7 +296,7 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   const ideas = await api(page, viewer.origin, 'GET', '/api/gallery/ideas?lang=en');
   const parcels = (ideas.body.ideas as { id: string; ask: string }[]).find((i) => i.id === 'parcels')!;
   await idea(page, 'parcels').getByRole('button', { name: 'Ask for this' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?chat=builder$/);
   await expect(page.getByRole('textbox', { name: 'Message to the builder' })).toHaveValue(parcels.ask);
   await page.waitForTimeout(500);
   expect(sent.filter((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/chat/messages')).toEqual([]);

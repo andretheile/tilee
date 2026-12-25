@@ -13,9 +13,37 @@ A board belongs to one person. Its richness is in that person's tiles and what t
 - **Lite drawing for slow devices.** In lite (`shell/src/lite.ts`, `shell/src/lite.css`) a board has no background, nothing blurred, no soft shadows or glow, on the page and in the person's own tiles, solid tiles and no animations. A tile of another account keeps its style's shadow and glow inside its own page: of the viewer's look it gets only light or dark, the style and the text size. Every mark stays as it is: rings, lines, the focus, the chosen accent. Lite belongs to a browser: `?lite=1` in the address keeps it there, `?lite=0` drops it, and "Drawing" in the Look settings does the same. It changes what this browser draws and nothing that is stored: `theme.json` keeps the board's look.
 - **Nothing runs that nobody sees.** In lite and on a wall a tile's page is there only while its tile is in or near view (`shell/src/frames-in-view.ts`); further down stands an empty tile, which fills as it comes closer. A page somebody was in stays, with what they began. In lite the pages out of view take turns, one at a time, so that Today has their lines; on a wall, which has no Today, only those whose lines go to the phone do. And while nobody touches it, such a board does next to nothing: what the page looks at by the clock it looks at less often (`lookLessAtRest` in `shell/src/focus-guard.ts`).
 - **A screen on a wall.** In the wall mode (`shell/src/wall.ts`, `shell/src/components/Wall.tsx`) the board is only its tiles: no bar, chat, dock, notice or tile menu. It belongs to a browser as lite does (`?wall=1`, `?wall=0`, "Wall mode" in the Look settings), and both can be on. The way out is a button that shows for some seconds after a touch and opens a small dialog. Nobody stands in front of a wall to press "Reload", so what a person decides elsewhere it does by itself: it finds back after an outage, says since when it shows an old state, loads a new build once nobody touches it, and is black at night; the touch that ends the black reaches nothing under it.
-- **Every control has one shape.** A button is a pill, one filled button to a card, a dialog or a page at most. One of a few choices or pages stands on a slab (`.segmented`, `.tabs`), the chosen one raised. Only the chat's two sides are words with a line under them. A dialog's foot ends on the right with what closes it: "Done", or the step it asks for.
+- **Every control has one shape.** A button is a pill, one filled button to a card, a dialog or a page at most. One of a few choices or pages stands on a slab (`.segmented`, `.tabs`), the chosen one raised. Only the chat's two sides are words with a line under them. A dialog's foot ends on the right with the step it asks for; one that saves by itself needs no button to end it, only its ×.
 - **An example says it is one.** Where a tile shows made-up data (the gallery, the First steps card, the sign-in page), it stands on a piece of the board of its own, and its words or the line above it say that the data is made up. Nothing lies over it.
 - **Reach.** At least 44 by 44 pixels to touch on a phone; `⌘K` opens the chat on Apple systems, and `Ctrl+K` stays the browser's.
+
+## What a page shows
+These hold for every page around the tiles, in every style. Whoever adds to a page or changes one follows them, on the pages beside it too.
+
+**Text**
+- Leave out every text a person can act without. What helps now and then goes behind a small "?" or into the help, not under a title or a field. An input has its label, and a line under it only for an error.
+- Always said: what cannot be undone or others will see, before it happens; what an input asks for; why a control is off.
+- One word for one thing on every page, in the person's words. The commands, the names of settings of the server and other insides belong in the administrator's guide.
+- Plain sentences. A button names what it does: "Create routine", not "Submit" or "Done".
+- Each fact once on a page. No small heading over a heading, no capitals for emphasis, no numbers like "01", and no words strung together with dots or bars.
+
+**Less of it**
+- A count, a time or a bar stands there only where the person can act on it. A badge marks an exception, never the usual case.
+- As few borders as can be, never one inside another, and no coloured line down the left of a box. Colour carries a meaning. Nothing glows or pulses, and no icon is there for decoration.
+- A part that does not apply is not shown. An empty one is a line and a button, where the person can fill it.
+
+**Place**
+- Each control beside what it changes, what belongs together close together, and one part of a view that leads.
+- One container for all pages, and its whole width before anything wraps or is cut.
+- Nothing moves while a page loads, under the pointer or when something is chosen; a chosen entry keeps its weight.
+
+**Behaviour**
+- **One window at a time.** A window opened from another takes its place and has an arrow back to it (`shell/src/windows.ts`).
+- **What is switched or chosen is saved at once.** Only something typed waits for its button, which stays in view, and leaving it asks first (`shell/src/components/settings-foot.tsx`).
+- **What a page shows is in its address:** the tile, the folder, the entry of the settings, a filter, a search, the open chat. A reload or a link shows the same.
+- A whole row is pressed, and shows that it can be before the pointer is on it. A long list shows its first entries and "Show more".
+- One drawing of what loads, in the shape of what comes, and never an empty state before the answer is there.
+- The logo of a service in place of its name where people know it. The fixed-width font only for what a machine reads.
 
 ## The standard look
 `day`, called "Calm" on the page, in light, on the `mist` gradient, with its own slate accent (`DEFAULT_THEME`). It is what shows where no look was chosen: the pages before a board, a board whose `theme.json` is missing or names no style, and a new board. The pages around a board (the gallery, the lists, what is shared, the welcome) stand on that board's background, the pages without one (sign-in, Explore, a public tile, an address with no page) on the standard's.

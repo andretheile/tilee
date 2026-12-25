@@ -419,7 +419,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const settings = page.locator('dialog.settings-dialog');
   await openMenu(page, 'Account: Ada Example', 'Your AI');
   await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
 
   // It may sleep: the Agents view says what that means, with the account's switch, on by default; Look does not.
   workspaces.get(ada.handle)!.sleep = true;
@@ -428,7 +428,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await openMenu(page, 'Account: Ada Example', 'Look');
   await expect(settings.getByTestId('drawing-choice')).toBeVisible();
   await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await openMenu(page, 'Account: Ada Example', 'Your AI');
   const choice = settings.getByTestId('sleep-choice');
   const toggle = choice.getByRole('checkbox', { name: 'Let your workspace sleep' });
@@ -453,7 +453,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const inAgents = page.getByRole('dialog', { name: 'Your AI' }).getByTestId('sleep-choice');
   await expect(inAgents.getByRole('checkbox', { name: 'Let your workspace sleep' })).not.toBeChecked();
   await expect(inAgents.locator('.field-hint')).toHaveText(/^Your workspace stays awake all the time\./);
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
 
   // In German, the same, still off.
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
@@ -470,7 +470,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await schalter.check();
   await expect(schalter).toBeChecked();
   await expect.poll(() => listed(ada.handle)).not.toMatch(/sleeping switched off/);
-  await settings.getByRole('button', { name: 'Fertig' }).click();
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
   await page.reload();
   await openMenu(page, 'Konto: Ada Example', 'Deine KI');
   await expect(page.getByRole('dialog', { name: 'Deine KI' }).getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' })).toBeChecked();
@@ -517,7 +517,7 @@ test('a restore, a secret and a connection started while the workspace wakes say
   const add = settings.locator('.secret-add-actions .button-primary');
   await add.click();
   await expect(add).toHaveText('Waiting for your workspace…');
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(settings).toHaveCount(0);
 
   // The connection, with the keyboard: its dialog says that it waits.

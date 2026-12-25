@@ -15,6 +15,7 @@ import { t } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 import { reasonText, TileRunDialog } from './TileRun.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** The name a new connector is offered. */
 const DEFAULT_NAME = 'home';
@@ -83,6 +84,7 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asked = usePasswordAgain(client, 'connectors', () => ({ make: name }));
+  useUnsaved(!busy && (name !== DEFAULT_NAME || password !== ''));
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);

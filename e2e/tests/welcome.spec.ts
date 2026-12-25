@@ -278,6 +278,8 @@ test('after the sign-in the First steps come first, on a phone and on a wide scr
 
     // Nothing was sent, so `first` is still true. The card put away, a phone still shows the tiles first.
     expect((await (await page.request.get('/api/onboarding')).json()).first).toBe(true);
+    await page.getByRole('button', { name: 'Back to the board', exact: true }).click();
+    await expect(chat).toHaveCount(0);
     await page.reload();
     await card.getByRole('button', { name: 'Hide' }).click();
     await page.reload();

@@ -83,7 +83,7 @@ test('a style and an accent show at once on the board and in a widget, and reach
   expect(trigger.theme).toEqual({ ...themeBase('neon'), accent: '#d9468f' });
   await expect.poll(() => JSON.parse(runner.draft['theme.json'] ?? '{}')).toEqual(trigger.theme);
   await expect.poll(() => runner.head?.message).toBe('Change the look of the board');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // It is the board's own look now, also after a reload; Back to the defaults is the standard look, written out.
   await page.reload();
@@ -195,7 +195,7 @@ test('Calm itself takes Today on a card and a floating chat', async ({ world }) 
   await adjust.getByText('Floating', { exact: true }).click();
   const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.chat === 'float');
   expect(trigger.theme).toEqual({ ...DEFAULT_THEME, today: 'card', chat: 'float' });
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.reload();
   await expect(page.locator('.board-dock .chat-button')).toBeVisible();
   await expect(page.locator('.board-bar .chat-button')).toHaveCount(0);
@@ -262,7 +262,7 @@ test('a background picture goes up, shows behind translucent tiles that stay rea
   // The widget paints no surface of its own over the tile, and never sees the picture or its address.
   await expect.poll(() => widgetVariable(page, 'echo', '--board-surface')).toBe('transparent');
   expect(await frame(page, 'echo').locator('html').evaluate((html) => html.outerHTML.includes('/a/'))).toBe(false);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // Measured: over a black picture a tile is never darker than the colour its text is made for.
   await page.addStyleTag({ content: '.board-backdrop { background: #000 !important; filter: none !important } .board-backdrop::after { opacity: 0 !important }' });
@@ -373,7 +373,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
     .poll(async () => (await (await page.request.get('/api/agents/models')).json()).settings.claude.builder)
     .toEqual({ model: 'sonnet', effort: 'max' });
   await expect(dialog.locator('.model-row[data-kind="builder"] .model-status')).toHaveText('Saved.');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });

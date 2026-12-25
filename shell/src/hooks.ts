@@ -160,6 +160,22 @@ export function useSearch(): string {
   return useSyncExternalStore(subscribePath, () => window.location.search);
 }
 
+/**
+ * The address's query with one part of it set (`''`: named without a value, as in `?full`) or, with
+ * null, taken out; the other parts stay as they are written.
+ */
+export function searchWith(name: string, value: string | null, search: string = window.location.search): string {
+  const parts = search.replace(/^\?/, '').split('&').filter(Boolean);
+  const at = parts.findIndex((part) => part.split('=')[0] === name);
+  if (value === null) return at === -1 ? search : joined(parts.filter((_, i) => i !== at));
+  const part = value === '' ? name : `${name}=${encodeURIComponent(value).replaceAll('%3A', ':')}`;
+  return joined(at === -1 ? [...parts, part] : parts.map((each, i) => (i === at ? part : each)));
+}
+
+function joined(parts: readonly string[]): string {
+  return parts.length > 0 ? `?${parts.join('&')}` : '';
+}
+
 /** Changes the address's query in place: the same history entry, with its state. */
 export function replaceSearch(search: string): void {
   if (search === window.location.search) return;

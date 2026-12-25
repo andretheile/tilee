@@ -17,7 +17,7 @@
 // link keeps the size.
 
 import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from './shared/index.ts';
-import { navigate, pushedEntry, replaceSearch } from './hooks.ts';
+import { navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
 
 export const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
 export const SHARED_WIDGET_ROUTE = new RegExp(`^/shared/(${OWNER_PATTERN.source})/([a-z0-9][a-z0-9-]{0,39})/?$`);
@@ -54,7 +54,7 @@ export function isFullSearch(search: string): boolean {
 
 /** The opened tile as large as the window, or at its normal size again, in place. */
 export function setSheetFull(full: boolean): void {
-  replaceSearch(full ? FULL_SEARCH : '');
+  replaceSearch(searchWith('full', full ? '' : null));
 }
 
 /**

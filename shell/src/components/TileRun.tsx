@@ -20,7 +20,9 @@ import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { sizeText } from '../attachments.ts';
-import { CheckIcon, CloseIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { ShownText } from './Take.tsx';
 import { bodyRoom } from '../fit.ts';
 
@@ -135,18 +137,13 @@ interface DialogProps {
 export function TileRunDialog({ client, connectorId, connector, widget, title, onClose }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   return (
     <dialog ref={ref} className="dialog tile-setup-dialog" aria-labelledby={id} onClose={onClose} data-testid="tile-run-dialog">
       <div className="dialog-body">
         <header className="dialog-head">
           <h2 id={id}>{t('{title} at home', { title })}</h2>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         <div className="tile-setup tile-setup-in-dialog tile-run">
           <TileRunBody client={client} connectorId={connectorId} connector={connector} widget={widget} onWithdrawn={() => ref.current?.close()} />

@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { breakableStreams } from '../support/stream.ts';
-import { openSetting, tileMenuEntry } from '../support/menu.ts';
+import { noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 
 const WEATHER = JSON.stringify({ version: 1, title: 'Weather', size: { w: 4, h: 2 }, refresh: { command: './refresh.mjs', every: '15m', secrets: ['WEATHER_API_KEY'] } });
@@ -171,7 +171,7 @@ test.describe('secrets', () => {
     expect(await apiCall(page, server, 'PUT', '/api/secrets/WEATHER_API_KEY', body)).toBe(409);
     expect(runner.received.filter((t) => t.type === 'secret-set')).toEqual([]);
     // Connect is not offered either.
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const connect = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(connect.getByRole('alert')).toContainText('needs an update before a tile can connect a service');
@@ -204,6 +204,24 @@ test.describe('secrets', () => {
     await expect(tile.locator('.tile-refresh-error')).toHaveCount(1);
     await expect(tile.locator('pre')).toHaveCount(0);
     await expect(tile).not.toContainText('is not set');
+    // Said once: no mark in its bar, no "Refresh failed" beside it, and no notice while the strip is there to press.
+    await expect(tile.locator('.tile-mark')).toHaveCount(0);
+    await expect(tile.locator('.tile-refresh-label')).toHaveText('Not refreshed yet');
+    const notice = async () => noticeOf(await openNotices(page), 'refresh-failed');
+    await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot');
+    await expect(await notice()).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // Collapsed, or on another page, the tile cannot ask: the mark and the notice do.
+    await tile.hover();
+    await tile.getByRole('button', { name: 'Collapse Weather' }).click();
+    await expect(tile.locator('.tile-mark')).toBeVisible();
+    await expect((await notice()).locator('.notice-title')).toHaveText('Weather cannot load: a key is missing');
+    await page.keyboard.press('Escape');
+    await tile.getByRole('button', { name: 'Expand Weather' }).click();
+    await expect(tile.locator('.tile-mark')).toHaveCount(0);
+    await page.goto('/gallery');
+    await expect((await notice()).locator('.notice-title')).toHaveText('Weather cannot load: a key is missing');
+    await page.goto('/');
     await tile.getByRole('button', { name: 'Enter it' }).click();
     await expect(page.locator('dialog.settings-dialog [data-state="wanted"][data-name="WEATHER_API_KEY"]')).toBeVisible();
   });

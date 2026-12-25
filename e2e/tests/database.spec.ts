@@ -495,7 +495,7 @@ test('the settings show the tables with their columns and sizes, and the allowan
   await dialog.getByRole('button', { name: 'Refresh' }).click();
   await expect(dialog.locator('.allowance-over')).toContainText('Your workspace is over its allowance');
   await inBoth(page, 'database-over', dialog.getByTestId('allowance'));
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   // The settings' list shows the usage, marked over; the notices say what it means.
   await openSettings(page);

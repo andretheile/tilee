@@ -27,7 +27,9 @@ import { useAction } from '../action.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { keepTilePageChosen, tilePageChosen } from '../tile-setup.ts';
-import { CloseIcon, PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { JobAskField, JobDefinitionView, jobErrorText, jobsBlocked, JobStrip, useJobAnswer, useJobs } from './Jobs.tsx';
 import { ProjectSettingsForm } from './ProjectSettings.tsx';
 import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
@@ -247,18 +249,13 @@ function ShowTile({ setup }: { setup: TileSetup }) {
 function SetupDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   return (
     <dialog ref={ref} className="dialog tile-setup-dialog" aria-labelledby={id} onClose={onClose}>
       <div className="dialog-body">
         <header className="dialog-head">
           <h2 id={id}>{t('Set-up of {title}', { title })}</h2>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         <div className="tile-setup tile-setup-in-dialog">{children}</div>
       </div>

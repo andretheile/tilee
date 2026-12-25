@@ -9,7 +9,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { AdminAccountsResponse, SigninOptions, TermsResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { t, tx } from '../i18n/index.ts';
-import { CloseIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { SpinnerIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 
 /** The words "terms of use" as the link to them, opening apart from the page, so that nothing typed in it is lost. */
@@ -114,9 +116,8 @@ export function TermsDialog({ client, onClose }: { client: BoardClient; onClose:
   const load = useCallback(() => {
     client.terms().then(setTerms, (failure: unknown) => setError(errorSentence(failure)));
   }, [client]);
+  useWindow(ref);
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     load();
   }, [load]);
   const accept = async (hash: string) => {
@@ -146,9 +147,7 @@ export function TermsDialog({ client, onClose }: { client: BoardClient; onClose:
       <div className="dialog-body">
         <header className="dialog-head">
           <h2 id={titleId}>{t('Terms of use')}</h2>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {terms ? (
           <div className="terms-dialog-text">

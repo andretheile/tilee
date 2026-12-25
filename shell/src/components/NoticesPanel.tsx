@@ -15,6 +15,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { outcomeText } from '../ask-words.ts';
+import { useAskingTiles } from '../asking.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
@@ -93,6 +94,8 @@ interface Context {
   client: BoardClient;
   now: number;
   openDialog: (dialog: PanelDialog) => void;
+  /** The tiles on the open page that ask for their missing key themselves: no notice says it again. */
+  asking: ReadonlySet<string>;
 }
 
 const GROUP_TITLES: Record<NoticeGroup, () => string> = {
@@ -753,7 +756,8 @@ function pageProblems(ctx: Context): Entry[] {
 
 /** Every entry the panel shows, by group in the panel's order. */
 function entriesOf(ctx: Context): Entry[] {
-  const hub = (ctx.state.notices ?? []).map((notice): Entry => {
+  const told = (notice: Notice) => notice.kind === 'refresh-failed' && notice.missingSecrets.length > 0 && ctx.asking.has(notice.tile.widget);
+  const hub = (ctx.state.notices ?? []).filter((notice) => !told(notice)).map((notice): Entry => {
     const words = describe(notice, ctx);
     return {
       key: notice.key,
@@ -825,7 +829,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
   const [dialog, setDialog] = useState<PanelDialog | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const now = useNow();
-  const ctx: Context = { board, state, client, now, openDialog: setDialog };
+  const ctx: Context = { board, state, client, now, openDialog: setDialog, asking: useAskingTiles() };
   const entries = entriesOf(ctx);
   const dot = dotOf(entries);
   // A tile's mark asks for the panel; the count it had when this bar came is no ask.

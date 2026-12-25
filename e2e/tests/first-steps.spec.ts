@@ -949,7 +949,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     await expect(made.getByLabel('Start command')).toHaveValue(/^BOARD_HUB_URL=.+ docker compose -f compose\.workspace\.yaml up -d --build$/);
     await expect(made.getByRole('link', { name: 'Every step in detail' })).toHaveAttribute('href', /docker\/README\.md#a-workspace-on-your-own-computer$/);
     await made.getByRole('button', { name: 'I have kept it' }).click();
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await settings.getByRole('button', { name: 'Close', exact: true }).click();
 
     // The board waits: the card says so before anything else, and offers no tile that could not be added.
     await expect(offer(page).getByRole('heading')).toHaveText('Your board waits for your computer');
@@ -968,7 +968,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     await settings.getByLabel('Current password').fill(PASSWORD);
     await settings.getByRole('button', { name: 'Disconnect workspace' }).click();
     await expect(settings.getByText('Your board and its ready-made tiles work without one. Your own AI needs one.')).toBeVisible();
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(card(page).getByText('Step 1 of 2')).toBeVisible();
     await step(page).getByRole('button', { name: 'Continue to the suggestions' }).click();
     await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
@@ -1028,7 +1028,7 @@ test("a server that takes only people's own computers: the offer says what that 
         await offer(page).getByRole('button', { name: 'Show me the steps' }).click();
         const settings = page.getByRole('dialog');
         await expect(settings.locator('nav.settings-nav').getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute('aria-current', 'page');
-        await settings.getByRole('button', { name: 'Done' }).click();
+        await settings.getByRole('button', { name: 'Close', exact: true }).click();
         // After the steps, "Not now" puts the card away, as Hide does.
         await offer(page).getByRole('button', { name: 'Not now' }).click();
         await expect(card(page)).toHaveCount(0);

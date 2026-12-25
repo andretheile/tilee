@@ -166,7 +166,7 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   await runAndArrange(page, origin, arranger, made!.id, ['linker', 'weather']);
   expect(arranger.prompt).toContain('\n\nWrite me a short message about today');
   expect(arranger.prompt).toContain("This routine also arranges the user's board for today.");
-  await window.getByRole('button', { name: 'Done' }).click();
+  await window.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(window).toHaveCount(0);
 
   // The wide grid stands in the day's order too, under the line.
@@ -335,7 +335,7 @@ test('in German: the entry, the dialog, the routine Morgenroutine with its promp
   await entryOf(page).getByRole('button', { name: G('Show it in Routines') }).click();
   await expect(settingsWindow(page).getByTestId('routine-arranges')).toHaveText('Ordnet dein Board an');
   await runAndArrange(page, origin, arranger, made!.id, ['weather']);
-  await settingsWindow(page).getByRole('button', { name: 'Fertig' }).click();
+  await settingsWindow(page).getByRole('button', { name: 'Schließen', exact: true }).click();
   // The line on a wide screen too.
   await page.setViewportSize(WIDE);
   await expect(page.getByTestId('arranged-line')).toHaveText('Für heute angeordnet von Morgenroutine·Meine Anordnung nehmen');

@@ -140,7 +140,7 @@ test('switched off, the person works with the assistant only, without a reload; 
     const models = page.getByRole('dialog', { name: 'Models and internet' });
     await expect(models.locator('.model-rows')).toBeVisible();
     await expect(models.locator('.model-rows')).not.toContainText('Builder');
-    await models.getByRole('button', { name: 'Done' }).click();
+    await models.getByRole('button', { name: 'Close', exact: true }).click();
 
     // The gallery, reached inside the page: a starter can be added, but not started from; no ideas.
     // Without a builder nothing can be described or changed in words: neither the "+" nor a tile's menu offers it.

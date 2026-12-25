@@ -18,7 +18,9 @@ import { othersPageSentence, outsidePageSentence, secretsItGets } from '../galle
 import { formatNumber, language, t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
-import { AlertIcon, CheckIcon, CloseIcon, KeyIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { AlertIcon, CheckIcon, KeyIcon, SpinnerIcon } from './icons.tsx';
 import { FollowBox, playbookReachSentence, ProjectPart, ShownText } from './Take.tsx';
 import { lineDiff } from '../line-diff.ts';
 import { settingsPlace } from '../settings-place.ts';
@@ -113,10 +115,9 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
   const [follow, setFollow] = useState(false);
   const waiting = useSyncExternalStore(client.subscribe, () => client.getState().taking !== null);
   const live = useRef(true);
+  useWindow(ref);
   useEffect(() => {
     live.current = true;
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     return () => {
       live.current = false;
     };
@@ -205,9 +206,7 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
               </p>
             )}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {state.phase === 'loading' && (
           <p className="field-hint" role="status">

@@ -95,7 +95,7 @@ test('making a connector: what it is, its token shown once with the server’s a
   await expect(dialog.getByRole('button', { name: 'Make the connector' })).toHaveCount(0);
   await shown.getByRole('button', { name: 'I have kept it' }).click();
   await expect(dialog.getByTestId('connector-token')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The board: the connector is there, the workspace has not sent the files yet.
   await expect(line(page)).toHaveText('This tile’s script runs at your connector “home”. Your workspace has not sent its files yet; you can allow it once they are here.');
@@ -226,7 +226,7 @@ test('a secret for the connector: under its own heading, encrypted for its key, 
   await connector.disconnect();
   await expect(part).toHaveAttribute('data-state', 'offline');
   await expect(part.getByRole('button', { name: 'Replace' })).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   dialog = await openSetting(page, 'Connectors');
   await expect(dialog.getByTestId('connector').getByTestId('connector-status')).toHaveText(/^Not connected · last seen/);
 });
@@ -316,7 +316,7 @@ test('in German: the entry, the line on the tile and the yes card', async ({ wor
   const dialog = await openSetting(page, de.Connectors);
   await expect(dialog).toHaveAccessibleName('Verbindungen');
   await expect(dialog.getByRole('button', { name: de['Make the connector'] })).toBeVisible();
-  await dialog.getByRole('button', { name: de.Done }).click();
+  await dialog.getByRole('button', { name: de.Close, exact: true }).click();
   await makeConnector(page, server.url);
   await send(server, runner, tileFiles());
   await expect(card(page).getByRole('heading', { name: de['Runs at home: waits for your yes'] })).toBeVisible();

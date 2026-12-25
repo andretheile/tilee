@@ -277,7 +277,7 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
   await expect(claude.getByRole('radio', { name: 'Chat' })).toBeChecked();
   await expect(agents.getByRole('radio', { name: 'Chat' })).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await agents.getByRole('button', { name: 'Done' }).click();
+  await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The chat followed without a reload: the first message goes to Claude Code.
   await expect(panel.locator('.chat-state')).toHaveCount(0);
@@ -335,7 +335,7 @@ test('after a takeover the chat says so and offers the choice; routines wait unt
   await openSetting(page, 'Routines');
   const routines = page.locator('dialog.settings-dialog');
   await expect(routines.getByTestId('routines-took-over')).toContainText('Codex took over the chat by itself when the agent you chose was signed out. Routines that come due are skipped until you choose the agent for them.');
-  await routines.getByRole('button', { name: 'Done' }).click();
+  await routines.getByRole('button', { name: 'Close', exact: true }).click();
   // The user chooses Codex in the chat: the choice is the user's now, and routines go on with it.
   await page.getByRole('button', { name: 'Chat' }).click();
   await notice.getByRole('button', { name: 'Choose Codex' }).click();
@@ -557,9 +557,8 @@ test('a chat message streams the answer with activity lines, and the board follo
   await expect(page.frameLocator('[data-zone="pinned"][data-widget="version"] iframe').locator('#version')).toHaveText('version 2');
   await expect(panel.locator('.chat-tab-running')).toHaveCount(0);
 
-  // A reload shows the conversation again.
+  // A reload shows the chat, still open, with the conversation again.
   await page.reload();
-  await page.getByRole('button', { name: 'Chat' }).click();
   await panel.getByRole('tab', { name: 'Builder' }).click();
   await expect(panel.locator('.chat-msg .chat-bubble')).toHaveText(['Show version 2 on the board', 'Done: the version widget now shows version 2.']);
 
@@ -615,7 +614,7 @@ test('the chat is a sheet at phone width, and says when nobody can answer', asyn
   await expect(panel.locator('.chat-state')).toContainText("The chat works with your own AI, and you haven't connected one yet.");
   await panel.getByRole('button', { name: 'Connect your AI' }).click();
   await expect(user.page.getByRole('dialog', { name: 'Your AI' })).toBeVisible();
-  await user.page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Done' }).click();
+  await user.page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Close', exact: true }).click();
   const box = await panel.boundingBox();
   expect(box?.width).toBe(phone.width);
   expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(phone.height);

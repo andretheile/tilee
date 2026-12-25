@@ -10,9 +10,11 @@ import type { WidgetHistoryCommit } from '../shared/index.ts';
 import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
 import { RestoreNotice } from './History.tsx';
 import { TileContents } from './TileContents.tsx';
-import { AlertIcon, CloseIcon, PushIcon, SpinnerIcon } from './icons.tsx';
+import { AlertIcon, PushIcon, SpinnerIcon } from './icons.tsx';
 import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
 
@@ -47,9 +49,8 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
   /** Where focus goes back to when a question is cancelled: that version's Restore button. */
   const [refocus, setRefocus] = useState<string | null>(null);
 
+  useWindow(ref);
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     void client.openWidgetHistory(name);
     return () => client.closeWidgetHistory(name);
   }, [client, name]);
@@ -102,9 +103,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
           <div>
             <h2 id="widget-history-title">{t('History of “{title}”', { title: shown })}</h2>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
 
         {contents && <TileContents name={name} title={shown} client={client} />}

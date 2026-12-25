@@ -68,7 +68,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await expect(proposal).toHaveCount(0);
   await expect(onSchedule).toBeChecked();
   await expect(dialog.getByRole('button', { name: 'Run Echo keeper now' })).toHaveText('Run now');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The tile says which routine keeps it current; its refresh action runs the routine.
   await expect(tile.locator('.tile-routine .tile-refresh-label')).toHaveText('Kept current by Echo keeper');
@@ -83,7 +83,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await question.getByRole('button', { name: 'Allow' }).click();
   await expect(question).toHaveCount(0);
   await expect(dialog.locator('.routine-writes')).toContainText('May write Echo while it is shared.');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // Now the routine's run may write it, and the widget shows it.
   await expect(tile.locator('.tile-refresh-label')).toHaveText(/^Kept current by Echo keeper, /);
