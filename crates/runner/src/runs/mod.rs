@@ -406,6 +406,7 @@ impl Runs {
             Ok(ended) => self.0.log.warn("run.commands-ended", &[("run", &asked.run), ("user", &hands.name()), ("processes", &ended)]),
             Err(refusal) => self.0.log.error("run.commands-not-ended", &[("run", &asked.run), ("user", &hands.name()), ("error", &refusal)]),
         }
+        uploads.allowance.was_written();
         outcome
     }
 

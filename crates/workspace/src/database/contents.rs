@@ -152,7 +152,7 @@ pub fn put_slot_right(slot: usize) -> Result<()> {
 }
 
 /// A table that the person lets the assistant change.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Grant {
     pub table: String,
     /// The server's number of it, by which another one of that name is told from it.

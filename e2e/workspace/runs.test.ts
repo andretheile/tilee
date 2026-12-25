@@ -170,8 +170,8 @@ describe('the builder', () => {
       expect(answer.status, answer.text).toBe(201);
       return answer.body.id as string;
     };
-    // The server takes files once it knows how much room is left, which the runner in Rust does not count yet.
-    await world.api('PUT', '/api/workspace/usage', { token: 'alice', body: { files: 0, database: 0, limit: 1024 ** 3, over: false } });
+    // The server takes files once it knows how much room is left.
+    await waitFor(async () => (await page.get('/api/me/storage')).workspace);
     const attachments = [await upload('Läufe 2026.csv', 'km;12\n'), await upload('../../etc/passwd', 'me\n')];
     const answer = await (await chat.says('What is in these?', 'builder', { attachments })).answer();
     expect(answer.text).toContain('What is in these?');

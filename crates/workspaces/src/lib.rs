@@ -321,7 +321,8 @@ impl Workspaces {
     }
 
     /// The same for whoever does not wait until it woke, and goes on when it [arrived](Arrived): whether it is there now.
-    /// One that was about to sleep is, and stays.
+    /// One that was about to sleep is, and stays. One that did not wake a while ago is not tried again for a routine at once,
+    /// but later, if that still [needs](Self::keeps_awake) it.
     pub async fn is_awake_for(&self, account: &str, why: Why) -> bool {
         match &self.machines {
             Some(machines) => machines.sleep.is_awake_for(account, why).await,

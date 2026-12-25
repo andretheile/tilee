@@ -8,7 +8,7 @@
 #![cfg(target_os = "linux")]
 
 mod agents;
-mod database;
+pub mod database;
 pub mod exec;
 mod fenced;
 pub mod find;
@@ -28,7 +28,7 @@ pub mod refusal;
 pub mod repo;
 mod request;
 mod share;
-mod size;
+pub mod size;
 mod stand_ins;
 pub mod start;
 mod step;

@@ -30,12 +30,19 @@ pub type Declared = BTreeMap<TileName, Result<Refreshing, String>>;
 /// What came of a run.
 #[derive(Debug)]
 pub struct Ran {
-    /// What was wrong; nothing when it went well.
-    pub failure: Option<Sentence>,
+    pub came: Came,
     /// What it printed, of a tile that shows it; `None` when the script did not even start.
     pub printed: Option<String>,
     /// The secrets that it wants and that are not set.
     pub missing: Vec<SecretName>,
+}
+
+#[derive(Debug)]
+pub enum Came {
+    Well,
+    Failed(Sentence),
+    /// The runner did not start it, which is no failure of the script's.
+    Held(Sentence),
 }
 
 /// How the script of a tile is, as the hub keeps it for the board, and gives it back to a runner that starts again.
@@ -262,12 +269,14 @@ impl Schedules {
         // One that took longer than the time to its next run waits that time once more.
         let next = script.next_run(at.0, zone, tile.window_ended.map(|ended| ended.0));
         let from = if next > now.0 { at } else { now };
-        let ok = ran.failure.is_none();
-        let failing = before.as_ref().and_then(|before| before.failing);
-        let failing =
-            (!ok).then(|| Failing { times: failing.map_or(NonZeroU32::MIN, |failing| failing.times.saturating_add(1)), since: failing.map_or(at, |failing| failing.since) });
+        let failed = before.as_ref().and_then(|before| before.failing);
+        let failed_again = Failing { times: failed.map_or(NonZeroU32::MIN, |failed| failed.times.saturating_add(1)), since: failed.map_or(at, |failed| failed.since) };
+        let (ok, message, failing) = match ran.came {
+            Came::Well => (true, Sentence::plain(""), None),
+            Came::Failed(why) => (false, why, Some(failed_again)),
+            Came::Held(why) => (false, why, None),
+        };
         let (succeeded, printed) = before.map_or_else(Default::default, |before| (before.succeeded, before.printed));
-        let message = ran.failure.unwrap_or_else(|| Sentence::plain(""));
         let answer = match (&ok, ran.missing.as_slice()) {
             (false, _) => Answer::no(message.clone()),
             (true, []) => Answer::yes(),
@@ -472,7 +481,7 @@ mod tests {
         fn runs(&mut self) -> Vec<String> {
             let mut ran = Vec::new();
             while let Some((tile, script)) = self.schedules.begin(self.now) {
-                self.schedules.ended(&tile, &script, went(None), self.now);
+                self.schedules.ended(&tile, &script, went(Came::Well), self.now);
                 ran.push(tile.to_string());
             }
             ran
@@ -489,8 +498,8 @@ mod tests {
         }
     }
 
-    fn went(failure: Option<Sentence>) -> Ran {
-        Ran { failure, printed: Some(String::new()), missing: Vec::new() }
+    fn went(came: Came) -> Ran {
+        Ran { came, printed: Some(String::new()), missing: Vec::new() }
     }
 
     fn said(mut answer: oneshot::Receiver<Answer>) -> Option<Value> {
@@ -525,7 +534,7 @@ mod tests {
         let (tile, script) = day.schedules.begin(day.now).unwrap();
         assert_eq!((day.schedules.begin(day.now).is_none(), day.schedules.is_busy(day.now)), (true, Some("a refresh script runs")));
         day.now = Time(NOON + MINUTE + 1);
-        day.schedules.ended(&tile, &script, went(None), day.now);
+        day.schedules.ended(&tile, &script, went(Came::Well), day.now);
         assert_eq!((day.schedules.next(), day.status("a")["lastRun"].clone()), (Some(Time(NOON + 2 * MINUTE + 1)), json!(Time(NOON))));
     }
 
@@ -543,7 +552,7 @@ mod tests {
         day.schedules.changed(&tile, day.now);
         let late = day.asks("c");
         let failure = say!("refresh.exit", code = "3");
-        day.schedules.ended(&tile, &script, went(Some(failure)), day.now);
+        day.schedules.ended(&tile, &script, went(Came::Failed(failure)), day.now);
         let no = json!({ "ok": false, "message": "exited with code 3", "messageSaid": { "code": "refresh.exit", "values": { "code": "3" } } });
         for answer in [first, second, third] {
             assert_eq!(said(answer), Some(no.clone()));
@@ -565,7 +574,12 @@ mod tests {
             day.later(60);
             let (tile, script) = day.schedules.begin(day.now).unwrap();
             let printed = failure.is_none().then(|| "one\ntwo\n".to_owned());
-            day.schedules.ended(&tile, &script, Ran { failure: failure.map(Sentence::plain), printed, missing: vec!["KEY".try_into().unwrap()] }, day.now);
+            day.schedules.ended(
+                &tile,
+                &script,
+                Ran { came: failure.map_or(Came::Well, |why| Came::Failed(Sentence::plain(why))), printed, missing: vec!["KEY".try_into().unwrap()] },
+                day.now,
+            );
             (day.status("a"), day.now)
         };
         let (_, first) = runs(&mut day, None);
@@ -597,7 +611,7 @@ mod tests {
         // It has the value from before.
         day.schedules.secret_changed(&key);
         day.schedules.secret_entered(&key, day.now);
-        day.schedules.ended(&tile, &script, went(None), day.now);
+        day.schedules.ended(&tile, &script, went(Came::Well), day.now);
         assert_eq!(day.status("a")["retrying"], true);
         // The runner may end before it runs again.
         let kept = serde_json::from_value(json!({ "a": day.status("a") })).unwrap();

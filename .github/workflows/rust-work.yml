@@ -115,7 +115,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
       - run: pnpm workspace:test
-      - run: |
-          sudo apt-get install -y --no-install-recommends nftables tini
-          sudo -E env "PATH=$PATH" "HOME=$HOME" pnpm workspace:new
+      - uses: ./.github/actions/workspace-machine
+        if: ${{ !cancelled() }}
+      - run: sudo -E env "PATH=$PATH" "HOME=$HOME" pnpm workspace:new
         if: ${{ !cancelled() }}
