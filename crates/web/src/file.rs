@@ -46,7 +46,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 pub async fn send(asked: &HeaderMap, path: &Path, headers: HeaderMap) -> Answer<Response> {
     match held(&text(asked, &header::IF_NONE_MATCH), headers) {
         Ok(held) => Ok(held),
-        Err(headers) => start(path, None, headers, None).await,
+        Err(headers) => start(path, headers, None).await,
     }
 }
 
@@ -65,8 +65,6 @@ pub struct Loads {
     client: Client,
     /// The versions that the client has.
     holds: String,
-    /// It asks what it would get, and loads nothing.
-    is_head: bool,
     cut: Cut,
 }
 
@@ -85,9 +83,8 @@ impl<S: Sync> FromRequestParts<S> for Loads {
 }
 
 impl ForAnybody {
-    /// As [`send`], or 503 `busy` while too many load something. A file that has not this `length` any more is none: whoever
-    /// got a part of it might keep that for good.
-    pub async fn send(&self, to: Loads, path: &Path, length: u64, headers: HeaderMap) -> Answer<Response> {
+    /// As [`send`], or 503 `busy` while too many load something.
+    pub async fn send(&self, to: Loads, path: &Path, headers: HeaderMap) -> Answer<Response> {
         let headers = match held(&to.holds, headers) {
             Ok(held) => return Ok(held),
             Err(headers) => headers,
@@ -99,7 +96,7 @@ impl ForAnybody {
             let busy = Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "too many files are being sent; try again in a moment");
             return Err(instead(busy.retry_after(Wait(Duration::from_secs(5))), headers));
         };
-        start(path, Some(length), headers, Some(place)).await
+        start(path, headers, Some(place)).await
     }
 
     fn take(&self, Loads { client, cut, .. }: Loads) -> Option<Place> {
@@ -151,12 +148,10 @@ impl Drop for Place {
     }
 }
 
-async fn start(path: &Path, expected: Option<u64>, headers: HeaderMap, place: Option<Place>) -> Answer<Response> {
-    let gone = || Refusal::missing("file_gone", "the file is not there any more");
+async fn start(path: &Path, headers: HeaderMap, place: Option<Place>) -> Answer<Response> {
     let (length, body) = match read(path, place).await {
-        Ok((length, _)) if expected.is_some_and(|expected| expected != length) => return Err(instead(gone(), headers)),
         Ok(read) => read,
-        Err(error) if is_none(&error) => return Err(instead(gone(), headers)),
+        Err(error) if is_none(&error) => return Err(instead(Refusal::missing("file_gone", "the file is not there any more"), headers)),
         Err(error) => return Err(instead(error.into(), headers)),
     };
     Ok((headers, [(header::CONTENT_LENGTH, length)], body).into_response())
@@ -244,9 +239,6 @@ mod tests {
             assert_eq!((&answer.headers()[header::X_CONTENT_TYPE_OPTIONS], &answer.headers()[header::CACHE_CONTROL]), (&"nosniff".parse().unwrap(), &"no-store".parse().unwrap()));
             assert!(!answer.headers().contains_key(header::ETAG) && answer.headers()[header::CONTENT_TYPE] == "application/json");
         }
-        let places = ForAnybody::default();
-        assert_eq!(places.send(loads(0), &file, 200_001, headers.clone()).await.unwrap_err().code(), "file_gone", "cut short");
-        assert_eq!(places.send(loads(0), &file, 200_000, headers).await.unwrap().status(), StatusCode::OK);
     }
 
     #[tokio::test]
@@ -257,7 +249,7 @@ mod tests {
             let asked = HeaderMap::from_iter([(header::IF_NONE_MATCH, HeaderValue::from_static(holds))]);
             let to = Loads { holds: holds.to_owned(), ..loads(0) };
             let in_memory = unless_held(&asked, headers.clone(), "what is held");
-            for answer in [send(&asked, Path::new("/none"), headers.clone()).await, places.send(to, Path::new("/none"), 1, headers.clone()).await, Ok(in_memory)] {
+            for answer in [send(&asked, Path::new("/none"), headers.clone()).await, places.send(to, Path::new("/none"), headers.clone()).await, Ok(in_memory)] {
                 let answer = answer.unwrap();
                 assert_eq!((answer.status(), &answer.headers()[header::ETAG]), (StatusCode::NOT_MODIFIED, &headers[header::ETAG]), "{holds}");
             }
@@ -287,7 +279,7 @@ mod tests {
 
         held.extend((PLACES_OF_ONE..PLACES).map(|other| places.take(loads(other)).unwrap()));
         assert!(places.take(loads(PLACES)).is_none());
-        let refusal = places.send(loads(PLACES), Path::new("/"), 1, HeaderMap::new()).await.unwrap_err();
+        let refusal = places.send(loads(PLACES), Path::new("/"), HeaderMap::new()).await.unwrap_err();
         assert_eq!(refusal.code(), "busy");
         assert_eq!(refusal.into_response().headers()[header::RETRY_AFTER], "5");
         let asks = Loads { is_head: true, ..loads(PLACES) };

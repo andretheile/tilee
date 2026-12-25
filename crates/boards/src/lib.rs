@@ -96,6 +96,7 @@ struct Inner {
     /// The earlier states of the boards that the hub keeps itself.
     history: Arc<History>,
     placed: own::Placed,
+    copies: origins::Asked,
     changes: Rate<Arc<str>>,
     takings_over: Rate<Arc<str>>,
     space: Space,
@@ -163,6 +164,7 @@ impl Boards {
             shelf,
             history: Arc::new(History::new(&*kit.settings.data_dir)),
             placed: own::Placed::default(),
+            copies: origins::Asked::default(),
             changes: Rate::new(CHANGES_A_MINUTE, Duration::from_secs(60)).forgetting(),
             takings_over: Rate::new(TAKINGS_OVER_A_MINUTE, Duration::from_secs(60)).forgetting(),
             space: Space::new(kit, env.megabytes("UPLOADS_LIMIT_MB", 100)?),

@@ -1,6 +1,6 @@
 //! A small hub with a few people, what they have published, and what their pages are told.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,13 +16,17 @@ use tempfile::TempDir;
 use tilee_boards::Boards;
 use tilee_channels::{Channel, Channels};
 use tilee_chat::{Chat, Ended};
+use tilee_day::Day;
+use tilee_gallery::Gallery;
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, By, Caller, Clock, Console, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_kit::{By, Caller, Clock, Console, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts, Reach};
-use tilee_sharing::{Later, Look, Needs, On, Picture, Sharing, commands};
+use tilee_scripts::Scripts;
+use tilee_sharing::{On, Sharing, commands};
+use tilee_tiles::Tiles;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
@@ -36,8 +40,8 @@ pub struct Hub {
     pub kit: Arc<Kit>,
     pub clock: Clock,
     pub sharing: Arc<Sharing>,
+    pub boards: Boards,
     pub channels: Channels,
-    pub others: Arc<Others>,
     pub phones: Option<Phones>,
     pub asks: Asks,
     /// The live connections that are open, each with whose it is.
@@ -60,68 +64,17 @@ pub struct Asks {
 impl Asks {
     /// `who` is a session, or a token, or nobody (``).
     pub async fn sent(&self, who: &str, method: &str, path: &str, body: Value) -> Response {
-        self.sent_from(Client::Unknown, who, method, path, body).await
+        self.sent_from(Client::Unknown, who, method, path, if body.is_null() { Body::empty() } else { Body::from(body.to_string()) }).await
     }
 
-    async fn sent_from(&self, from: Client, who: &str, method: &str, path: &str, body: Value) -> Response {
+    async fn sent_from(&self, from: Client, who: &str, method: &str, path: &str, body: Body) -> Response {
         let request = Request::builder().method(method).uri(path).header(header::HOST, &self.at).header(header::ORIGIN, format!("https://{}", self.at));
         let request = match who {
             "" => request,
             who if who.contains('_') => request.header(header::AUTHORIZATION, format!("Bearer {who}")),
             who => request.header(header::COOKIE, format!("__Host-board_session={who}")),
         };
-        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
         self.router.clone().call(request.extension(from).body(body).unwrap()).await.unwrap()
-    }
-}
-
-/// What other areas say, and what they are asked to do.
-#[derive(Default)]
-pub struct Others {
-    /// The tiles whose page's origin is not recorded yet.
-    pub arriving: Mutex<BTreeSet<String>>,
-    pub pushed: Mutex<Vec<String>>,
-    /// The tiles that were given pictures, each with which.
-    pub pictures: Mutex<BTreeMap<String, &'static str>>,
-    /// The picture that everybody has behind their board.
-    pub behind: Mutex<Option<&'static str>>,
-}
-
-impl Needs for Others {
-    fn is_arriving(&self, _: &Everyone<'_>, _: &str, name: &str) -> Answer<bool> {
-        Ok(self.arriving.lock().unwrap().contains(name))
-    }
-
-    fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
-        Ok(self.pushed.lock().unwrap().clone())
-    }
-
-    fn complete(&self, mut looks: Vec<Look>) -> Later<Vec<Look>> {
-        let pictures = self.pictures.lock().unwrap();
-        for look in &mut looks {
-            if let Some(version) = pictures.get(&*look.tile.name) {
-                look.revision.push_str(version);
-            }
-            if let Some(site) = &mut look.site {
-                site.address = Some(format!("https://tiles.example/sites/{}/{}/", look.tile.owner, site.name));
-            }
-        }
-        Box::pin(async { Ok(looks) })
-    }
-
-    fn picture(&self, account: &str) -> Later<Option<Picture>> {
-        let picture = self.behind.lock().unwrap().map(|version| Picture { version: version.to_owned(), address: format!("https://tiles.example/a/{account}/{version}") });
-        Box::pin(async { Ok(picture) })
-    }
-
-    fn greets(&self, stream: Stream) -> Stream {
-        stream.line().tell(&Event::changed("build"));
-        stream
-    }
-
-    fn routine(&self, _: &str, routine: &str) -> Later<Option<String>> {
-        let title = format!("The {routine}");
-        Box::pin(async { Ok(Some(title)) })
     }
 }
 
@@ -169,10 +122,15 @@ impl Hub {
 
     async fn made(at: &str, net: &Net, more: &[(&str, &str)], runs: fn(&Chat) -> Routes) -> Self {
         let (data, origin) = (tempfile::tempdir().unwrap(), format!("https://{at}"));
-        let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin), ("EVENTS_TOKEN_FILE", "x")];
+        // Nothing came with this product.
+        let gallery = data.path().join("gallery");
+        std::fs::create_dir_all(gallery.join("starters")).unwrap();
+        std::fs::write(gallery.join("ideas.json"), "[]").unwrap();
+        let env =
+            [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin), ("EVENTS_TOKEN_FILE", "x"), ("GALLERY_DIR", gallery.to_str().unwrap())];
         let env: Env = env.iter().chain(more).copied().collect();
         let clock = Clock::new();
-        let gathers = HashMap::from([("device-waits-gather".to_owned(), Duration::ZERO)]);
+        let waits = ["device-waits-gather", "publish-answer"].map(|wait| (wait.to_owned(), Duration::ZERO)).into();
         let warned = Arc::<Mutex<Vec<String>>>::default();
         let warns = Arc::clone(&warned);
         let log = Log::new(Box::new(move |line| {
@@ -180,22 +138,33 @@ impl Hub {
                 warns.lock().unwrap().push(line);
             }
         }));
-        let kit = Kit::open(&env, Tuning::trial(HashMap::new(), gathers, HashMap::new()), clock.clone(), log).unwrap();
+        let kit = Kit::open(&env, Tuning::trial(HashMap::new(), waits, HashMap::new()), clock.clone(), log).unwrap();
         let post = Post::open(&kit, &env, net).unwrap();
         let channels = Channels::open(&kit, &env, net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let others = Arc::new(Others::default());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap()));
-        let needs = Arc::clone(&others) as Arc<dyn Needs>;
-        let sharing = Sharing::new(&env, On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs }).unwrap();
-        let router = sharing.routes().and(channels.routes()).and(boards.routes()).and(workspaces.routes()).and(runs(&chat)).serve(&kit);
+        let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let scripts = Scripts::new(&kit, &env, net.clone()).unwrap();
+        let on = tilee_gallery::On { kit: &kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat };
+        let gallery = Gallery::new(&env, &on).unwrap();
+        let on = tilee_tiles::On { kit: &kit, channels: &channels, boards: &boards, chat: &chat, scripts: &scripts, gallery: &gallery };
+        let tiles = Arc::new(Tiles::new(&env, &on).unwrap());
+        let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
+        let greets = Box::new(|stream: Stream| {
+            stream.line().tell(&Event::changed("build"));
+            stream
+        });
+        let on = On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, workbench: &workbench, chat: &chat, tiles: &tiles, day: &day, greets };
+        let sharing = Sharing::new(&env, on).unwrap();
+        let areas = [sharing.routes(), tiles.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
+        let router = areas.into_iter().fold(Routes::new(), Routes::and).serve(&kit);
         let hub = Self {
             kit,
             clock,
             sharing,
+            boards,
             channels,
-            others,
             phones: None,
             asks: Asks { router, at: at.to_owned() },
             pages: Mutex::default(),
@@ -277,6 +246,13 @@ impl Hub {
         (status, if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap() })
     }
 
+    /// Somebody gives the hub a file.
+    pub async fn is_given(&self, who: &str, path: &str, bytes: impl Into<Body>) {
+        let answer = self.asks.sent_from(Client::Unknown, who, "PUT", path, bytes.into()).await;
+        assert!(answer.status().is_success(), "{path}: {}", answer.status());
+        self.settles().await;
+    }
+
     /// Where it keeps its files.
     pub fn data(&self) -> &Path {
         self.data.path()
@@ -337,7 +313,7 @@ impl Hub {
     /// Somebody opens a page that hears what a route tells, unless that is refused. The answer is its status. It is `whose`
     /// in what the pages were told.
     pub async fn comes(&self, whose: &str, who: &str, path: &str, from: u8) -> u16 {
-        let page = self.asks.sent_from(Client::V4([192, 0, 2, from].into()), who, "GET", path, Value::Null).await;
+        let page = self.asks.sent_from(Client::V4([192, 0, 2, from].into()), who, "GET", path, Body::empty()).await;
         let status = page.status().as_u16();
         if status == 200 {
             self.pages.lock().unwrap().push((whose.to_owned(), page.into_body()));
@@ -435,9 +411,10 @@ fn nowhere() -> Net {
 /// `br_anna_…`: a run of hers, by which kind it is.
 fn runs() -> Routes {
     Routes::new().takes("br_", move |Token { secret, .. }| async move {
-        let [_, account, run] = secret.split('_').collect::<Vec<_>>()[..] else { panic!("{secret}") };
+        let [_, account, run] = secret.splitn(3, '_').collect::<Vec<_>>()[..] else { panic!("{secret}") };
         let kind = match run {
-            "routine" => RunKind::Routine("week".into()),
+            "routine" => RunKind::Routine("gone".into()),
+            routine if routine.starts_with("r_") => RunKind::Routine(routine.into()),
             "builder" => RunKind::Builder,
             _ => RunKind::Assistant,
         };

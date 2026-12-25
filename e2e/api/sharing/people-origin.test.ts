@@ -133,6 +133,11 @@ describe('on a board that the server keeps', () => {
   const history = async () => (await world.api('GET', '/api/history', { as: 'alice' })).body;
   const restores = async (path: string, sha: string) => expect((await world.api('POST', path, { as: 'alice', body: { sha } })).status).toBe(202);
   const contents = async () => (await world.api('GET', `/api/data/${tile.name}`, { as: 'alice' })).body;
+  /** The person whom the disk still names as the tile's last writer. */
+  const writer = async () => {
+    await world.settled();
+    return world.file('alice').writerOf(tile.name);
+  };
 
   it('a tile taken from the server’s own knows its people at once, and needs no workspace for it', async () => {
     expect((await tile.owners()).widgets[tile.name]).toMatchObject({ peopleOffer: {}, people: { answer: null, others: 2 } });
@@ -141,7 +146,7 @@ describe('on a board that the server keeps', () => {
 
   it('one that is removed leaves no name; brought back with its contents, it is as one that never knew its people, and may again', async () => {
     expect((await world.api('DELETE', `/api/widgets/${tile.name}`, { as: 'alice' })).status).toBe(202);
-    expect([await tile.answers('bob'), world.file('alice').writerOf(tile.name)]).toEqual([[], null]);
+    expect([await tile.answers('bob'), await writer()]).toEqual([[], null]);
     await restores(`/api/widgets/${tile.name}/history/restore`, (await history()).removedWidgets[tile.name].removed);
     expect([await contents(), await tile.knows(), await told()]).toEqual([expect.objectContaining({ data: { items: ['bins'] }, by: null }), false, { offered: {} }]);
     await tile.switch(true);
@@ -156,7 +161,7 @@ describe('on a board that the server keeps', () => {
     await restores('/api/history/restore', taken!.sha);
     expect([await tile.knows(), (await contents()).by]).toEqual([true, { id: await tile.idOf('bob'), name: 'Bob Brother' }]);
     await restores('/api/history/restore', initial!.sha);
-    expect([await tile.knows(), world.file('alice').writerOf(tile.name)]).toEqual([false, null]);
+    expect([await tile.knows(), await writer()]).toEqual([false, null]);
   });
 });
 

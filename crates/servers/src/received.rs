@@ -98,7 +98,9 @@ impl Servers {
         let row = |row: &Row<'_>| Ok((Received::of(row)?, row.get::<_, bool>("stale")?, row.get::<_, Option<Millis>>("read_at")?));
         let Some((received, stale, read_at)) = found.query_row((now - COPY_SHOWN, person, server, handle, widget), row).optional()? else { return Ok(None) };
         drop(found);
-        if stale || !read_at.is_some_and(|at| (at..at + COPY_COUNTS_FOR).contains(&now)) {
+        let is_old = || !read_at.is_some_and(|at| (at..at + COPY_COUNTS_FOR).contains(&now));
+        // What changes after it was asked for marks it anew.
+        if stale || (is_old() && !self.is_reading(server, &received.share)) {
             self.wanted.insert((server.clone(), received.share));
             self.try_soon(server);
         }

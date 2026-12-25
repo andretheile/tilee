@@ -81,7 +81,10 @@ async fn what_a_run_prepares_is_seen_by_its_person_alone() {
     }
     // What a chat prepares stands there, and only what a routine does waits with what else waits.
     assert!(waits(&hub, "anna").await.is_empty() && hub.phones().is_empty());
-    let of_routine = prepared(&hub, "routine", json!({ "until": "2027-01-05" })).await;
+    let week = json!({ "title": "The week", "prompt": "Ask who drives.", "schedule": { "kind": "daily", "times": ["18:00"] }, "quiet": false });
+    let week = hub.does("anna", "POST", "/api/routines", week).await;
+    hub.told();
+    let of_routine = prepared(&hub, id(&week), json!({ "until": "2027-01-05" })).await;
     assert_eq!((&of_routine["routine"], &of_routine["until"]), (&json!("The week"), &json!("2027-01-05T22:59:00.000Z")));
     assert_eq!(hub.told(), ["anna: asks", "anna: notices"]);
     assert_eq!(waits(&hub, "anna").await, [format!("ask-prepared:{}", id(&of_routine))]);

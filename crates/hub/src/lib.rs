@@ -7,7 +7,6 @@ mod areas;
 mod for_apps;
 pub mod image;
 mod monitoring;
-mod not_there;
 mod page;
 mod process;
 mod scripts;

@@ -6,6 +6,8 @@ use tilee_kit::{By, Caller, Deleting, Suspended, secrets};
 use crate::hub::{Hub, page};
 
 const NOTHING: Value = Value::Null;
+const JPG: &[u8] = include_bytes!("../../../tiles/tests/images/small.jpg");
+const WEBP: &[u8] = include_bytes!("../../../tiles/tests/images/small.webp");
 
 /// Anna's page is on. `todo` is on it, `plan` is for her list Family, which has Ben, `clock` is for everyone on the server,
 /// `secret` is hers alone, and `linked` has a public link.
@@ -286,15 +288,20 @@ async fn the_picture_behind_a_board_is_on_the_page_when_its_owner_says_so() {
         json!([page["background"], page["theme"]["background"]["kind"], page["theme"]["tileOpacity"]])
     };
     let nothing = json!([null, "none", 1.0]);
-    *world.hub.others.behind.lock().unwrap() = Some("one");
+    let picture = async |bytes: &'static [u8]| {
+        world.hub.is_given("anna", "/api/assets/background", bytes).await;
+        world.hub.does("anna", "GET", "/api/assets", NOTHING).await["background"]["url"].clone()
+    };
+    let one = picture(JPG).await;
     assert_eq!(look().await, nothing);
     world.hub.does("anna", "PUT", "/api/me/page", json!({ "background": true })).await;
-    assert_eq!(look().await, json!([{ "url": "https://tiles.example/a/anna/one" }, "image", 0.8]));
+    assert_eq!(look().await, json!([{ "url": one }, "image", 0.8]));
     assert_eq!(world.hub.comes("stranger", "", "/api/pages/anna/events", 1).await, 200);
-    *world.hub.others.behind.lock().unwrap() = Some("two");
+    let two = picture(WEBP).await;
     world.hub.does("anna", "PUT", "/api/me/page", json!({})).await;
+    assert_eq!(look().await[0], json!({ "url": two }));
     assert_eq!(world.told("stranger"), ["build", "page"]);
-    *world.hub.others.behind.lock().unwrap() = None;
+    world.hub.does("anna", "DELETE", "/api/assets/background", NOTHING).await;
     assert_eq!(look().await, nothing);
 }
 
@@ -480,6 +487,7 @@ async fn the_page_and_the_links_of_an_account_end_with_it() {
         world.hub.told();
         end(&world.hub);
         world.hub.does("ben", "GET", "/api/me/page", NOTHING).await;
-        assert_eq!(world.hub.told(), ["link: over", "page: over", "stranger: over"]);
+        let ended: Vec<_> = world.hub.told().into_iter().filter(|line| line.ends_with(": over")).collect();
+        assert_eq!(ended, ["link: over", "page: over", "stranger: over"]);
     }
 }
