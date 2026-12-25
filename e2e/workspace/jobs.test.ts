@@ -47,9 +47,6 @@ async function starts(input?: string): Promise<string> {
   return body.id;
 }
 
-/** What runs as its user, beside what starts it. */
-const processes = () => workspace.asRoot('pgrep -u job -a | grep -v " serve job$" || true');
-
 /** How many sessions its user has in the database. */
 const SESSIONS = "select count(*) from pg_stat_activity where usename = 'job'";
 
@@ -122,7 +119,7 @@ wait`, { database: true });
     await once(({ progress }) => progress === 0.5);
     expect((await press(`/api/jobs/${id}/stop`)).status).toBe(200);
     expect(await ended()).toMatchObject({ state: 'stopped', messageSaid: { code: 'job.stopped' } });
-    await waitFor(async () => (await processes()) === '', 15_000);
+    await waitFor(async () => (await workspace.runningAs('job')) === '', 15_000);
     expect(await workspace.sh(`psql -XqAtc "${SESSIONS}"`)).toBe('0\n');
     // The next one has its turn.
     await makes('true');
