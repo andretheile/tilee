@@ -269,7 +269,7 @@ test('at rest nothing is said about anybody’s health, nor what somebody else w
 test('a tile one line high, and without anything new', async ({ world }) => {
   const { runner, page } = await board(world, 'memory-low', { notes: family(), place: { x: 0, y: 0, w: 4, h: 1 } });
   const rest = tile(page).getByTestId('memory-rest');
-  await expect(rest.locator('.memory-short')).toHaveText('2 new · Swimming, Nora');
+  await expect(rest.locator('.memory-short')).toHaveText('2 new: Swimming, Nora');
   await expect(rest.locator('.memory-short')).toBeVisible();
   await expect(rest.locator('.memory-line')).toBeHidden();
   await expect(rest.locator('.memory-small')).toBeHidden();
@@ -481,7 +481,7 @@ test('its card among the ready-made tiles puts it on the board, once, and back a
 
 test('in the look whose board is a list it is one line, and opens beside the list', async ({ world }) => {
   const { page } = await board(world, 'memory-list', { notes: family(), style: 'lines', place: { x: 0, y: 0, w: 4, h: 4, collapsed: true } });
-  await expect(tile(page).locator('.tile-line-words')).toHaveText('2 new · Swimming, Nora');
+  await expect(tile(page).locator('.tile-line-words')).toHaveText('2 new: Swimming, Nora');
   await expect(tile(page).locator('.tile-line-words')).toBeVisible();
   await expect(tile(page).locator('.memory-line')).toBeHidden();
   await shot(page, 'memory-list-1440');

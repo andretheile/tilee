@@ -9,6 +9,7 @@ import { canReach, errorSentence, type BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { around, knownPages } from '../memory-map.ts';
+import { firstSentence } from './GalleryCards.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { SmallPicture } from './Memory.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
@@ -62,9 +63,7 @@ export function MemoryCard({ board, client }: { board: BoardResponse; client: Bo
           {memoryTitle()}
         </h3>
       </div>
-      <p className="gallery-card-desc" title={memoryText()}>
-        {memoryText()}
-      </p>
+      <p className="gallery-card-desc">{firstSentence(memoryText())}</p>
       <div className="tile gallery-preview">
         <div className="preview memory-example">
           <SmallPicture around={example()} />
@@ -87,7 +86,7 @@ export function MemoryCard({ board, client }: { board: BoardResponse; client: Bo
             </a>
           </p>
         ) : (
-          <button type="button" className="button button-primary" aria-describedby={titleId} disabled={adding || !reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => void add()}>
+          <button type="button" className="button" aria-describedby={titleId} disabled={adding || !reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => void add()}>
             {adding && <SpinnerIcon size={12} />} {adding && waking ? waitingWord() : there === undefined ? t('Add to my board') : t('Put back#tile')}
           </button>
         )}

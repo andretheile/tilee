@@ -1073,8 +1073,8 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       const dialog = await openDatabase(page);
       const tables = dialog.getByRole('list', { name: 'Tables' });
       await expect(tables.locator('.database-table-name')).toHaveText(['weekly'], { timeout: 30_000 });
-      await expect(dialog.getByRole('list', { name: 'Columns of weekly' }).locator('li')).toHaveText(['weekdate', 'kmnumeric(6,1)']);
-      await expect(dialog.locator('[data-table="weekly"] .database-table-size')).toHaveText(/^about \d+ rows · /);
+      await expect(dialog.getByRole('group', { name: 'Columns of weekly' })).toHaveText('week, km');
+      await expect(dialog.locator('[data-table="weekly"] .database-table-size')).toHaveText([/^about \d+ rows$/, /B$/]);
       await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
       // Its refresh ran once at once, as `script`, and added a week (the query asks from 2026-01-01).
@@ -1196,8 +1196,8 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       const tile = page.locator(pinned('weekly'));
       let list = await openJobs(page, 'weekly', 'Weekly distance');
       await expect(list.locator('.jobs-item-title')).toHaveText(['Count the weeks', 'Import everything']);
-      await expect(list.locator('[data-job="count"] .jobs-item-meta')).toHaveText('Not run yet · may run 10 min');
-      await expect(list.locator('[data-job="slow"] .jobs-item-meta')).toHaveText('Not run yet · may run 1 h');
+      await expect(list.locator('[data-job="count"] .jobs-item-meta')).toHaveText('Not run yet');
+      await expect(list.locator('[data-job="slow"] .jobs-item-meta')).toHaveText('Not run yet');
       await list.locator('[data-job="count"]').getByRole('button', { name: 'Start' }).click();
       const strip = tile.getByTestId('tile-job');
       await expect(strip).toHaveAttribute('data-state', 'running', { timeout: 30_000 });

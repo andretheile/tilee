@@ -292,9 +292,13 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
             </p>
             {entry.onBoard && entry.onBoard.length > 0 && (
               // Taking it again makes a second tile beside the one there; an update is in that tile's menu.
-              <p className="dialog-lead" data-testid="take-on-board">
-                {entry.onBoard.map((tile) => onBoardLine(tile, (entry.onBoard?.length ?? 0) > 1)).join(' · ')}
-              </p>
+              <div data-testid="take-on-board">
+                {entry.onBoard.map((tile) => (
+                  <p key={tile.widget} className="dialog-lead">
+                    {onBoardLine(tile, (entry.onBoard?.length ?? 0) > 1)}
+                  </p>
+                ))}
+              </div>
             )}
             {entry.playbook && !instructions && (
               // This take writes no instructions for the assistant: the page gets their text only when it would.

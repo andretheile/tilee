@@ -94,12 +94,11 @@ export class Person extends Visitor {
     await expect(this.page).toHaveURL(`${this.tilee.url}/welcome`);
   }
 
-  /** From the welcome page to the board: the workspace is ready, and their AI is signed in there. */
+  /** From the welcome page to the board: their AI is signed in, which waits by itself until the workspace is ready. */
   async connectAgent(): Promise<void> {
     const { page } = this;
-    await expect(page.getByTestId('workspace-strip')).toHaveText('Your AI’s place is ready', { timeout: SLOW });
     await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
-    await page.getByRole('button', { name: 'Continue with Claude' }).click();
+    await page.getByRole('button', { name: 'Connect Claude' }).click();
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: SLOW });
     const code = page.getByLabel('Code from claude.com');

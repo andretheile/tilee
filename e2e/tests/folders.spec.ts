@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { chatAbout, chatMenu } from '../support/chat.ts';
 import type { AgentState, PinnedEntry } from '../support/fake-runner.ts';
 import { noticeOf, openNotices, readHint, tileMenuEntry, tileMenuWindows } from '../support/menu.ts';
 import { G } from '../support/german.ts';
@@ -65,7 +66,7 @@ test('both covers: a cover tile with its foot naming the tiles, and lines the pa
   // "Plan": Echo's cover, under the folder's name, and a foot that names the tiles, Echo first and in bold.
   await expect(coverOf(page, 'plan').locator('.tile[data-widget="echo"] iframe')).toBeVisible();
   await expect(openButton(page, 'plan', 'Plan')).toHaveText('Plan');
-  await expect(coverOf(page, 'plan').locator('.folder-foot')).toHaveText('Echo · Version');
+  await expect(coverOf(page, 'plan').locator('.folder-foot')).toHaveText('Echo, Version');
   await expect(coverOf(page, 'plan').locator('.folder-foot strong')).toHaveText('Echo');
 
   // "Misc": a line for each tile that fits, its title and the tile itself, which takes no pointer and no keyboard.
@@ -232,19 +233,19 @@ test("a tile in a folder has the folder's chat: asked for from the tile, it is t
 
   const dock = page.getByRole('navigation', { name: 'Board controls' });
   const panel = page.getByRole('complementary', { name: 'Chat' });
-  const chips = panel.getByRole('group', { name: 'Assistant chats' });
   for (const address of ['/folder/plan/version', '/folder/plan']) {
     await page.goto(address);
     await dock.getByRole('button', { name: 'Chat' }).click();
-    await expect(chips.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(chatAbout(panel)).toHaveText('Plan');
     await expect(page.getByLabel('Message in the chat of Plan')).toBeVisible();
     await page.getByRole('button', { name: 'Close the chat' }).click();
   }
-  // The list to open a tile chat names the folder, not its tiles.
+  // The menu that opens a tile chat names the folder, not its tiles.
   await page.goto('/');
   await dock.getByRole('button', { name: 'Chat' }).click();
-  const add = chips.getByRole('combobox', { name: 'Open a chat for one tile' });
-  await expect(add.locator('option')).toHaveText(['+ Tile chat…', 'Misc']);
+  const menu = await chatMenu(panel);
+  await expect(menu.getByRole('menuitemradio')).toHaveText(['Whole board', 'Plan']);
+  await expect(menu.getByRole('menuitem').filter({ hasNotText: 'Remove this tile chat' })).toHaveText(['Misc']);
 });
 
 test('a tile with the fields of a folder: it shows alone, and the problem stands under Problems', async ({ world }) => {
@@ -509,7 +510,7 @@ test("on a phone, a tile's menu has \"Put into folder…\" too, and the dialog f
   ]);
 });
 
-test("a problem of a tile in a folder: one mark on the folder's cover and the tile's own inside, and \"{folder} · {tile}\" in the notice and in Today, each opening the tile in its folder", async ({ world }) => {
+test("a problem of a tile in a folder: one mark on the folder's cover and the tile's own inside, and \"{tile} ({folder})\" in the notice and in Today, each opening the tile in its folder", async ({ world }) => {
   const { page, runner } = await world.user('marks', {
     files: () => ({ ...folderFiles(), 'widgets/extra/widget.json': JSON.stringify({ version: 1, title: 'Extra', size: { w: 4, h: 2 }, colour: 'blue' }) }),
   });
@@ -520,7 +521,7 @@ test("a problem of a tile in a folder: one mark on the folder's cover and the ti
   await expect(coverOf(page, 'plan').locator('.tile-mark')).toHaveCount(0);
   // A mark, not a button: the notices say what.
   const panel = await openNotices(page);
-  const notice = panel.locator('.notice').filter({ hasText: 'Something is wrong in “Misc · Extra”' });
+  const notice = panel.locator('.notice').filter({ hasText: 'Something is wrong in “Extra (Misc)”' });
   await expect(notice).toHaveCount(1);
   await notice.getByRole('button', { name: 'Show' }).click();
   await expect(page).toHaveURL(/\/folder\/misc\/extra$/);
@@ -541,8 +542,8 @@ test("a problem of a tile in a folder: one mark on the folder's cover and the ti
   expect(res.status).toBe(200);
   await page.goto('/');
   const line = page.locator('section.today [data-now-line="version"]');
-  await expect(line.locator('.today-line-title')).toHaveText('Plan · Version');
-  await line.getByRole('button', { name: 'Open Plan · Version: New version' }).click();
+  await expect(line.locator('.today-line-title')).toHaveText('Version (Plan)');
+  await line.getByRole('button', { name: 'Open Version (Plan): New version' }).click();
   await expect(page).toHaveURL(/\/folder\/plan\/version$/);
   await expect(sheet(page)).toBeVisible();
   // Closed, the person is on the board again, where they were, and not in the folder.
@@ -583,7 +584,7 @@ test("a tile of a folder whose file is broken: its line on the cover the page ma
   await expect(coverOf(page, 'plan').locator('.tile-mark')).toHaveCount(0);
   // The notice says what.
   const panel = await openNotices(page);
-  await expect(panel.locator('.notice-title').filter({ hasText: 'can’t be shown' })).toHaveText('The tile “Family · owes” can’t be shown');
+  await expect(panel.locator('.notice-title').filter({ hasText: 'can’t be shown' })).toHaveText('The tile “owes (Family)” can’t be shown');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(owes.locator('.folder-line-mark')).toBeVisible();

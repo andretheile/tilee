@@ -307,9 +307,6 @@ export function FitsPanel({ state, client }: { state: ClientState; client: Board
         <p className="share-hint">{state.fitsError ?? t('Loading…')}</p>
       ) : rules.length === 0 ? (
         <div className="routines-empty">
-          <span className="chat-empty-icon" aria-hidden="true">
-            <FitsIcon size={18} />
-          </span>
           <p className="chat-empty-title">{t('No rules yet')}</p>
           <p>{t('Tell your assistant in the chat what must fit, for example: every match has four cars. Its answer shows what the rule reads and what it finds today, and “Watch this” there switches it on.')}</p>
         </div>

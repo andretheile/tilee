@@ -895,6 +895,14 @@ a {
   background: var(--hover);
 }
 
+/* Short facts in one row (Facts.tsx). */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
+}
+
 /* The assistant's note: across the row, first, and plain text. */
 .today-note {
   grid-column: 1 / -1;
@@ -909,11 +917,26 @@ a {
 }
 
 .today-line-name {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   color: var(--board-muted);
   font-size: var(--fs-xs);
+}
+
+.today-line-title,
+.today-line-by {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The line opens its tile. */
+.today-line-name > svg {
+  flex: none;
+  margin-left: -4px;
+  rotate: -90deg;
 }
 
 .today-line-text {
@@ -4209,6 +4232,8 @@ button.tile-news-text {
 }
 
 .tab {
+  display: inline-flex;
+  align-items: center;
   padding: 6px 14px;
   border-radius: var(--radius-m);
   color: var(--board-muted);
@@ -4254,7 +4279,6 @@ button.tile-news-text {
 }
 
 .sub-section {
-  max-width: 760px;
   margin-top: 40px;
 }
 
@@ -4304,13 +4328,6 @@ button.tile-news-text {
   font-size: var(--fs-s);
 }
 
-.owner-count {
-  margin-left: auto;
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  white-space: nowrap;
-}
-
 .shared-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -4330,27 +4347,16 @@ button.tile-news-text {
   height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
 }
 
-.shared-caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 10px;
-  margin: 0 2px;
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-}
-
-.shared-caption code {
-  font-size: var(--fs-xs);
-  user-select: all;
-}
-
 .inline-form {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 8px;
-  max-width: 760px;
+  max-width: 560px;
+}
+
+.inline-form .hint-mark {
+  align-self: center;
 }
 
 .inline-form .input {
@@ -4375,8 +4381,9 @@ button.tile-news-text {
 
 .list-cards {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  align-items: start;
   gap: 12px;
-  max-width: 760px;
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
@@ -5668,119 +5675,40 @@ button.tile-news-text {
   animation: none;
 }
 
+/* The two sides, what the chat knows, a new conversation, and the way out; one line parts this and the menu under it from the messages. */
 .chat-head {
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 12px 10px 12px 16px;
-  border-bottom: 1px solid var(--board-border);
+  padding: 10px 10px 0 12px;
 }
 
-.chat-head-text {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-/* A long name gives way, on one line, to the agent's name beside it. */
-.chat-title {
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-strong);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The way back to the board, on a phone only (below). Its words give way before the heading does. */
+/* The way back to the board, on a phone only (below). */
 .chat-back {
   display: none;
-  flex: 0 9999 auto;
-  align-items: center;
-  gap: 2px;
-  min-width: 44px;
-  min-height: 44px;
-  margin-left: -8px;
-  padding: 0 10px 0 4px;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -8px 0 -10px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-xl);
   background: transparent;
   color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-strong);
   cursor: pointer;
-}
-
-.chat-back svg {
-  flex: none;
-}
-
-/* Only its arrow: the heading follows closer. */
-.chat-back:not(:has(span)) {
-  margin-right: -8px;
-}
-
-.chat-back span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .chat-back:hover {
   background: var(--hover);
 }
 
-.chat-agent {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  max-width: 60%;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.chat-agent span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-agent:hover {
-  background: var(--hover);
-}
-
-.chat-agent-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--board-muted);
-}
-
-.chat-agent-dot[data-ok] {
-  background: var(--board-success);
-  box-shadow: none;
-}
-
 .chat-head-actions {
   display: flex;
   flex: none;
   gap: 2px;
+  margin-left: auto;
 }
 
 .chat-head-actions .icon-button:disabled {
@@ -5788,23 +5716,24 @@ button.tile-news-text {
   opacity: 0.4;
 }
 
+/* The same switch as in a form (.segmented), of tabs. */
 .chat-tabs {
   display: flex;
-  flex: none;
-  gap: 4px;
-  padding: 8px 12px 0;
-  border-bottom: 1px solid var(--board-border);
+  min-width: 0;
+  padding: 3px;
+  border-radius: var(--radius-l);
+  background: var(--hover);
 }
 
 .chat-tab {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 36px;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  border-radius: var(--radius-m);
   background: transparent;
   color: var(--board-muted);
   font: inherit;
@@ -5814,36 +5743,14 @@ button.tile-news-text {
   transition: color 0.15s, background-color 0.15s;
 }
 
-.chat-tab::after {
-  content: '';
-  position: absolute;
-  right: 10px;
-  bottom: -1px;
-  left: 10px;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: transparent;
-}
-
 .chat-tab:hover {
-  background: var(--hover);
   color: var(--board-fg);
 }
 
 .chat-tab[aria-selected='true'] {
+  background: var(--board-surface);
+  box-shadow: var(--shadow), 0 0 0 1px var(--board-border);
   color: var(--board-fg);
-}
-
-.chat-tab[aria-selected='true']::after {
-  background: var(--board-accent);
-}
-
-.chat-tab[aria-selected='true'] > svg:first-child {
-  color: var(--board-accent);
-}
-
-.chat-tab:focus-visible {
-  outline-offset: -2px;
 }
 
 .chat-tab-running {
@@ -5852,110 +5759,124 @@ button.tile-news-text {
   color: var(--board-accent);
 }
 
-/* Something happened in this conversation while the other one was open. */
+/* Something happened in a conversation while another one was open. */
 .chat-tab-dot {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--board-accent);
 }
 
-/* Under the assistant's tab: the board's chat and the chats of tiles. */
-.chat-tiles {
+/* What the assistant's chat is about, and who answers where there is more than one AI. */
+.chat-scope {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--board-border);
 }
 
-/* The chips, and beside them the menu of the tile chat shown (its Telegram topic, its removal). */
-.chat-tiles-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.chat-scope:empty {
+  padding: 10px 0 0;
 }
 
-.chat-tile-chips {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.chat-tile-more {
+.chat-scope-choice {
   position: relative;
-  flex: none;
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
 }
 
-.chat-tile-chip {
+.chat-scope-button,
+.chat-agent {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 5px;
-  max-width: 180px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-muted);
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--board-fg);
   font: inherit;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
+  font-size: var(--fs-m);
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
 }
 
-.chat-tile-chip-label {
+.chat-scope-button {
+  margin-left: -4px;
+  font-weight: var(--fw-strong);
+}
+
+.chat-scope-button:hover,
+.chat-scope-button[aria-expanded='true'],
+.chat-agent:hover {
+  background: var(--hover);
+}
+
+.chat-scope-button > svg {
+  flex: none;
+}
+
+.chat-scope-name,
+.chat-agent span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.chat-tile-chip-gone {
-  font-weight: var(--fw-regular);
-  font-style: italic;
-  white-space: nowrap;
-}
-
-.chat-tile-chip:hover {
-  color: var(--board-fg);
-}
-
-.chat-tile-chip[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-fg);
-}
-
-.chat-tile-add {
+.chat-scope-gone {
   flex: none;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px dashed var(--board-border);
-  border-radius: var(--radius-pill);
-  background: transparent;
   color: var(--board-muted);
-  font: inherit;
-  font-size: var(--fs-s);
-  cursor: pointer;
+  font-weight: var(--fw-regular);
+}
+
+/* Every entry's icon place is the same width: a check, a spinner, a dot or nothing. */
+.chat-scope-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 13px;
+}
+
+.chat-scope-menu {
+  right: auto;
+  left: -4px;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(420px, calc(100vh - 160px));
+  max-height: min(420px, calc(100dvh - 160px));
+}
+
+.chat-agent {
+  color: var(--board-muted);
+}
+
+/* It cannot answer now. */
+.chat-agent-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--board-warning);
 }
 
 @media (pointer: coarse) {
-  .chat-tiles {
-    padding-block: 4px;
+  .chat-scope {
+    padding-block: 2px;
   }
 
-  .chat-tile-chip,
-  .chat-tile-add {
+  .chat-scope-button,
+  .chat-agent {
     min-width: 44px;
     height: 44px;
-    padding: 0 14px;
   }
 }
 
@@ -6525,17 +6446,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   color: var(--board-muted);
   font-size: var(--fs-m);
   text-align: center;
-}
-
-.chat-empty-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 4px;
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-accent);
 }
 
 .chat-empty-title {
@@ -9255,7 +9165,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
     .sub-intro,
     .sub-heading,
     .owner-head,
-    .shared-caption,
     .arrange-bar,
     .arrange-tray,
     .edit-notice
@@ -9650,7 +9559,7 @@ pre.routine-change-before {
   }
 
   .chat-back {
-    display: inline-flex;
+    display: grid;
   }
 
   .chat-close {
@@ -9722,7 +9631,6 @@ pre.routine-change-before {
 
   .chat-tab {
     flex: 1;
-    justify-content: center;
   }
 
   .agent-actions {
@@ -9898,11 +9806,6 @@ pre.routine-change-before {
 @media (max-height: 500px) {
   .chat-head {
     padding-top: 4px;
-    padding-bottom: 4px;
-  }
-
-  .chat-tabs {
-    padding-top: 2px;
   }
 }
 
@@ -10099,7 +10002,7 @@ pre.routine-change-before {
 
 /* Text on the page itself gets a plate over a background, as on the board. */
 :root[data-backdrop] .page-identity {
-  margin: -10px 0 -10px -10px;
+  margin-block: -10px;
   padding: 10px 20px 10px 10px;
   border-radius: calc(min(var(--board-radius), 18px) + 4px);
   background: var(--tile-fill, var(--board-surface));
@@ -12094,17 +11997,6 @@ pre.routine-change-before {
     margin-right: 6px;
   }
 
-  .chat-agent {
-    position: relative;
-    height: 32px;
-  }
-
-  .chat-agent::after {
-    content: '';
-    position: absolute;
-    inset: -7px 0;
-  }
-
   .chat-tab {
     height: 44px;
   }
@@ -12365,10 +12257,6 @@ pre.routine-change-before {
   }
 
   /* A tap leaves :hover on what was tapped (iOS): a tab that was left must not look chosen. */
-  .chat-tab:hover {
-    background: transparent;
-  }
-
   .chat-tab[aria-selected='false']:hover {
     color: var(--board-muted);
   }
@@ -12631,7 +12519,6 @@ pre.routine-change-before {
 
 .choice[data-on] {
   background: color-mix(in srgb, var(--board-accent) 7%, transparent);
-  box-shadow: inset 3px 0 0 var(--board-accent);
 }
 
 .choice:has(input:focus-visible) {
@@ -12648,14 +12535,6 @@ pre.routine-change-before {
 .choice-name {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
-}
-
-.choice-sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-  color: var(--board-muted);
-  font-size: var(--fs-s);
 }
 
 .choice-radio {
@@ -13036,9 +12915,11 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
 }
 
-/* The First steps card shows the next step alone, under its count: "Next step" would say it twice. */
-.first-steps .first-step[data-next][data-state='open'] .first-step-state {
-  display: none;
+/* The First steps card shows the next step alone: its count says which one it is. */
+.first-steps .first-step {
+  display: block;
+  padding: 0;
+  border-top: 0;
 }
 
 .first-step[data-state='done'] .first-step-state {
@@ -13129,7 +13010,7 @@ pre.routine-change-before {
 
 /*
  * Step 1's two questions (SuggestTiles.tsx): who, one of them, and what for, any of them, both as the
- * same outlined pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
+ * same outlined pills that stay pressed. Then the suggestions, one ticked row each, with one sentence about it.
  */
 .arrive-question {
   display: grid;
@@ -13240,12 +13121,8 @@ pre.routine-change-before {
 }
 
 .arrive-desc {
-  display: -webkit-box;
-  overflow: hidden;
   color: var(--board-muted);
   font-size: var(--fs-m);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 /*
@@ -13306,8 +13183,6 @@ pre.routine-change-before {
 }
 
 .ai-offer {
-  padding-top: 12px;
-  border-top: 1px solid var(--board-accent);
   font-size: var(--fs-m);
 }
 
@@ -13330,6 +13205,11 @@ pre.routine-change-before {
 
 .ai-offer .ws {
   margin: 0;
+}
+
+.first-steps .ai-offer > .first-step-actions:has(> .button) {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .first-steps-help {
@@ -13957,16 +13837,7 @@ button.ws-offline:hover {
   font-weight: var(--fw-strong);
 }
 
-.gallery-heading-text {
-  max-width: 640px;
-  margin-top: 3px;
-  margin-bottom: 14px;
-  color: var(--board-muted);
-  font-size: var(--fs-m);
-}
-
-.gallery-heading + .gallery-grid,
-.gallery-heading + .sub-empty {
+:is(.gallery-heading, .gallery-section > .with-hint) + :is(.gallery-grid, .sub-empty) {
   margin-top: 14px;
 }
 
@@ -13979,6 +13850,7 @@ button.ws-offline:hover {
 }
 
 .gallery-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -13996,7 +13868,7 @@ button.ws-offline:hover {
   box-shadow: var(--shadow-raised);
 }
 
-/* The name, and "Try it" beside it: over the preview it would cover what the tile shows. */
+/* The name, and beside it the mark that the card opens: over the preview it would cover what the tile shows. */
 .gallery-card-head {
   display: flex;
   align-items: center;
@@ -14016,12 +13888,26 @@ button.ws-offline:hover {
   flex: none;
 }
 
-/* The widget itself, as a tile on a piece of the board: what is around it is a card, not the tile. */
+/* A press anywhere on the card opens its tile, but for what has a press of its own. */
+.preview-try-card::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  content: '';
+}
+
+.gallery-card > :is(.gallery-actions, .gallery-on-board, .gallery-proposal) {
+  position: relative;
+  z-index: 2;
+}
+
+/* The tile itself, without a frame of its own: the card is its frame. */
 .tile.gallery-preview {
-  --ground: 8px;
   height: 290px;
   border: 0;
-  background: var(--board-bg);
+  border-radius: 0;
+  background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
@@ -14034,18 +13920,17 @@ button.ws-offline:hover {
 
 .gallery-preview > :is(.preview, .gallery-plain) {
   position: absolute;
-  inset: var(--ground);
+  inset: 0;
   height: auto;
-  border: 1px solid var(--tile-border);
-  border-radius: calc(var(--board-radius) * 0.7);
-  background: var(--board-surface);
-  box-shadow: var(--tile-shadow);
 }
 
-/* A little of the room that the tile's bar has above its content on the board. */
 .gallery-preview > .preview {
-  padding-top: 8px;
   overflow: hidden;
+}
+
+/* Tried, the card stands out and says so with "Done"; no second frame inside it. */
+.gallery-preview > .preview[data-trying]::after {
+  content: none;
 }
 
 /* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
@@ -14067,11 +13952,10 @@ button.ws-offline:hover {
 .tile.gallery-preview::after {
   content: '';
   position: absolute;
-  right: calc(var(--ground) + 1px);
-  bottom: calc(var(--ground) + 1px);
-  left: calc(var(--ground) + 1px);
+  right: 0;
+  bottom: 0;
+  left: 0;
   height: 20px;
-  border-radius: 0 0 calc(var(--board-radius) * 0.7) calc(var(--board-radius) * 0.7);
   background: linear-gradient(to bottom, transparent, var(--board-surface));
   pointer-events: none;
 }
@@ -14102,14 +13986,8 @@ button.ws-offline:hover {
   text-align: start;
 }
 
-/* Two lines of the description; the whole of it in its tooltip. */
 .gallery-card-desc {
-  display: -webkit-box;
-  overflow: hidden;
   margin: -4px 2px 0;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   color: var(--board-muted);
   font-size: var(--fs-m);
 }
@@ -14144,18 +14022,6 @@ button.ws-offline:hover {
 
 .gallery-by {
   font-weight: var(--fw-strong);
-}
-
-.gallery-card[data-starter] .gallery-by {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  /*
-   * Text at AA on the tinted pill in every style, with every accent the page offers (the contrast
-   * style: AAA); hub/test/starter-badge.test.ts reads both shares from here and checks them.
-   */
-  background: color-mix(in srgb, var(--board-accent) 12%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 40%, var(--board-fg));
-  font-size: var(--fs-s);
 }
 
 .gallery-actions {

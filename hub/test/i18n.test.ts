@@ -93,14 +93,14 @@ describe('a sentence in each language', () => {
     setLanguage('en');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 1 })).toBe('1 invitation is waiting');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 2 })).toBe('2 invitations are waiting');
-    expect(t('{n} tile|{n} tiles', { n: 0 })).toBe('0 tiles');
-    expect(t('{n} tile|{n} tiles', { n: 1200 })).toBe('1,200 tiles');
+    expect(t('{n} page|{n} pages', { n: 0 })).toBe('0 pages');
+    expect(t('{n} page|{n} pages', { n: 1200 })).toBe('1,200 pages');
     setLanguage('de');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 1 })).toBe('1 Einladung wartet');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 2 })).toBe('2 Einladungen warten');
-    expect(t('{n} tile|{n} tiles', { n: 1 })).toBe('1 Kachel');
-    expect(t('{n} tile|{n} tiles', { n: 2 })).toBe('2 Kacheln');
-    expect(t('{n} tile|{n} tiles', { n: 1200 })).toBe('1.200 Kacheln');
+    expect(t('{n} page|{n} pages', { n: 1 })).toBe('1 Seite');
+    expect(t('{n} page|{n} pages', { n: 2 })).toBe('2 Seiten');
+    expect(t('{n} page|{n} pages', { n: 1200 })).toBe('1.200 Seiten');
   });
 
   it('writes numbers, sizes and dates in the language’s form', () => {
@@ -130,7 +130,7 @@ describe('a sentence in each language', () => {
 
   it('puts elements in their places with tx', () => {
     setLanguage('de');
-    const node = tx('{n} tile|{n} tiles', { n: 3 }) as { props: { children: unknown[] } };
-    expect(node.props.children).toEqual(['3', ' Kacheln']);
+    const node = tx('{n} page|{n} pages', { n: 3 }) as { props: { children: unknown[] } };
+    expect(node.props.children).toEqual(['3', ' Seiten']);
   });
 });

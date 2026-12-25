@@ -200,7 +200,8 @@ function AccountPopover({ ref, name, user, serverName, actor, groups, onClose, o
       {name !== null && (
         <div className="menu-head">
           <p className="menu-name">{name}</p>
-          <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user ?? '' }) : `@${user}`}</p>
+          <p className="menu-handle">@{user}</p>
+          {actor && <p className="menu-handle">{t('Page account')}</p>}
           {user !== null && serverName !== null && (
             <p className="menu-address" title={t('This account’s name on other servers. It is not an e-mail address.')}>
               {personAddress(user, serverName)}

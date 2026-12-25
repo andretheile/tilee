@@ -32,9 +32,9 @@ const source = (from: string): string => t('from “{source}”', { source: quot
 
 const waits = (made: ProposedContents): boolean => made.state === 'open' || made.state === 'changed';
 
-/** "adds 2, changes 1 · from “plan.jpg”". */
+/** "adds 2, changes 1, from “plan.jpg”". */
 export function proposedLine(made: ProposedContents): string {
-  return made.state === 'changed' ? t('This tile changed since. Read it again?') : `${proposedWords(made.changes)} · ${source(made.from)}`;
+  return made.state === 'changed' ? t('This tile changed since. Read it again?') : `${proposedWords(made.changes)}, ${source(made.from)}`;
 }
 
 /** What became of one that waits no longer. */
@@ -204,7 +204,7 @@ function ProposedCard({ one, client, state, onLook }: { one: RunProposed; client
       <p className="routine-proposal-head">
         {waiting ? <PencilIcon size={13} /> : known?.state === 'taken' ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
         <span role={waiting ? undefined : 'status'}>
-          {tx('{title}: {changes}', { title, changes: known && waiting ? proposedLine(known) : known ? `${endedWords(known)} · ${source(known.from)}` : endedWords(null) })}
+          {tx('{title}: {changes}', { title, changes: known && waiting ? proposedLine(known) : known ? `${endedWords(known)}, ${source(known.from)}` : endedWords(null) })}
         </span>
       </p>
       {known && <ProposedThings made={known} />}

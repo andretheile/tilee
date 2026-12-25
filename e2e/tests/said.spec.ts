@@ -134,7 +134,7 @@ test('the first visit in German: the greeting and its three suggestions, which g
     });
     await runner.connect();
     await page.getByText('ChatGPT').first().click();
-    await page.getByRole('button', { name: G('Continue with {agent}', { agent: 'ChatGPT' }) }).click();
+    await page.getByRole('button', { name: G('Connect {agent}', { agent: 'ChatGPT' }) }).click();
     await page.getByRole('button', { name: G('Start sign-in') }).click();
     await expect(page.getByRole('heading', { name: G('{agent} is connected', { agent: 'ChatGPT' }) })).toBeVisible();
     await page.getByRole('button', { name: G('Go to my board') }).click();

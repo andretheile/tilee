@@ -6,10 +6,10 @@
   "tags": ["documents", "passport", "id-card", "car-inspection", "deadlines", "renew"],
   "en": {
     "title": "Papers",
-    "description": "Passport, ID card, car inspection, vaccinations and cards with the date each one runs out, and when to start renewing given how long renewing takes. The next twelve months on a strip."
+    "description": "Passport, ID card and other papers, with the day each one runs out. Also car inspection, vaccinations and cards, and when to start renewing given how long renewing takes. The next twelve months on a strip."
   },
   "de": {
     "title": "Papiere",
-    "description": "Reisepass, Ausweis, TÜV, Impfungen und Karten mit dem Tag, an dem sie ablaufen, und wann du mit dem Verlängern anfangen solltest, je nachdem, wie lange es dauert. Die nächsten zwölf Monate als Leiste."
+    "description": "Reisepass, Ausweis und andere Papiere mit dem Tag, an dem sie ablaufen. Auch TÜV, Impfungen und Karten, und wann du mit dem Verlängern anfangen solltest, je nachdem, wie lange es dauert. Die nächsten zwölf Monate als Leiste."
   }
 }

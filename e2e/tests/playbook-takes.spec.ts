@@ -17,6 +17,7 @@ import { GalleryStore } from '../../hub/src/galleries.ts';
 import { checkGalleryFolder, indexEntryOf } from '../../hub/src/gallery-idea.ts';
 import { Database } from '../../hub/src/sqlite-db.ts';
 import type { AgentState } from '../support/fake-runner.ts';
+import { openCard } from '../support/gallery.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { tileMenuEntry } from '../support/menu.ts';
 import { boardFiles, expect, pinned, test } from '../support/server.ts';
@@ -101,7 +102,7 @@ test('the take shows the instructions and takes them only with the tick; the men
   await page.goto('/gallery');
   const card = page.locator(`article.gallery-card[data-entry="${IDEA}"]`);
   await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card.getByTestId('gallery-playbook')).toHaveText(
+  await expect((await openCard(card)).getByTestId('gallery-playbook')).toHaveText(
     'It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.',
   );
 
