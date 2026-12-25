@@ -48,7 +48,7 @@ pub struct Left {
 }
 
 /// What became of a change of a list.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Changed {
     Done,

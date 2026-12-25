@@ -37,6 +37,7 @@ fn settings() -> Settings {
 pub struct Server {
     pub dir: TempDir,
     pub directory: Directory,
+    pub clock: Clock,
     pub db: Connection,
 }
 
@@ -44,9 +45,11 @@ impl Server {
     /// With the persons Anna (1) and Berta (2), and Anna's page account, the choir (3).
     pub fn with_people() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let directory = Directory::open(dir.path(), settings(), Clock::new()).unwrap();
+        let clock = Clock::new();
+        clock.set(Some(NOW));
+        let directory = Directory::open(dir.path(), settings(), clock.clone()).unwrap();
         let db = Connection::open(dir.path().join("hub.sqlite")).unwrap();
-        let server = Self { dir, directory, db };
+        let server = Self { dir, directory, clock, db };
         for (id, handle, name, kind) in [("1", "anna", "Anna", "person"), ("2", "berta", "Berta", "person"), ("3", "choir", "The choir", "page")] {
             server.does(
                 "INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES (?, ?, ?, '', '2026-12-01T00:00:00.000Z', ?, 'hub')",
@@ -90,6 +93,19 @@ impl Server {
         let (done, answer) = mpsc::channel();
         self.directory.with(now, work, move |answer| done.send(answer).unwrap());
         answer.recv().unwrap()
+    }
+
+    /// Finds or changes something, in one step.
+    pub fn now<T: Send + 'static>(&self, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> T {
+        self.directory.change(work).wait().unwrap()
+    }
+
+    /// The same at another moment.
+    pub fn at<T: Send + 'static>(&self, now: Time, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> T {
+        self.clock.set(Some(now));
+        let done = self.now(work);
+        self.clock.set(Some(NOW));
+        done
     }
 
     pub fn ask(&self, now: Time, question: &Value) -> Value {
