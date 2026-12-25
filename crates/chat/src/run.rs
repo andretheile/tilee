@@ -226,8 +226,13 @@ pub(crate) struct Underway(Vec<(Kept, Option<Message>)>);
 
 impl Underway {
     pub fn of(own: &Account<'_>) -> Answer<Self> {
-        let read = |one: tilee_storage::Underway| Ok((one.run.read()?, one.message.map(|message| message.read()).transpose()?));
-        Ok(Self(own.underway()?.into_iter().map(read).collect::<Answer<_>>()?))
+        Ok(Self::read(own.underway()?))
+    }
+
+    /// One that cannot be read is passed over, so that it holds up no other.
+    pub fn read(stored: Vec<tilee_storage::Underway>) -> Self {
+        let read = |one: tilee_storage::Underway| Some((one.run.read().ok()?, one.message.map(|message| message.read()).transpose().ok()?));
+        Self(stored.into_iter().filter_map(read).collect())
     }
 
     pub fn take(self, id: &str) -> Option<(Kept, Option<Message>)> {

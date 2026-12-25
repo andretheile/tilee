@@ -90,7 +90,7 @@ impl TryFrom<String> for Words {
     type Error = String;
 
     fn try_from(kept: String) -> Result<Self, String> {
-        Self::typed(&kept)?.filter(|words| words.0 == kept).ok_or_else(|| "these are not words on how an assistant should be".to_owned())
+        Self::typed(&kept).ok().flatten().filter(|words| words.0 == kept).ok_or_else(|| "these are not words on how an assistant should be".to_owned())
     }
 }
 

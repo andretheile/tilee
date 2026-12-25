@@ -13,6 +13,7 @@ use crate::{Boards, Both, View};
 
 /// News: a view of an account's board is another one now. What an area keeps of a tile that is on neither view any more
 /// goes.
+#[derive(Clone)]
 pub struct Stored {
     pub account: Arc<str>,
     pub view: View,
@@ -33,7 +34,7 @@ impl Stored {
 
 /// News: others may see other tiles of an account now, or see them with another right. `sharing` tells it, also when it is
 /// not sure.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Reshared {
     pub owner: Arc<str>,
 }

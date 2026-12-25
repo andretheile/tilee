@@ -82,7 +82,7 @@ impl TileName {
 }
 
 pub(crate) fn check_tile(name: &str) -> Result<(), Not> {
-    word(name, TileName::MAX, |c| letter(c) || digit(c), |c| c == b'-').then_some(()).ok_or(Not("a tile's name"))
+    word(name, TileName::MAX, |c| letter(c) || digit(c), |c| c == b'-').then_some(()).ok_or(Not("a widget name"))
 }
 
 fn check_connector(name: &str) -> Result<(), Not> {
