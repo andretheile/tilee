@@ -7,7 +7,7 @@
 # The container suites (BOARD_CONTAINER_TEST=1, E2E_CONTAINERS=1) are not run here: they need Docker
 # with privileges and take half an hour; CONTRIBUTING.md says how to run them.
 #
-# Two things keep a round short. The hub is built once ("Hub") and every
+# Two things keep a round short. The hub is built once ("The hub, built") and every
 # suite takes it from there. And a push to dev whose files are exactly those that a pull request of
 # this repository passed all of this with, runs none of it again ("Checked before"): that is every merge
 # of a pull request that was up to date with dev. main has no such short cut.
