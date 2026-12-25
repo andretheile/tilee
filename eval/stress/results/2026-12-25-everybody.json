@@ -1,0 +1,229 @@
+{
+  "format": 2,
+  "label": "everybody",
+  "date": "2026-12-25",
+  "startedAt": "2026-12-25T08:31:44.653Z",
+  "endedAt": "2026-12-25T08:36:13.202Z",
+  "commit": {
+    "sha": "b3cfe4900854bcd87e79a1c5db6fa8b912b32924",
+    "hubChanged": false
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memoryBytes": 16868495360,
+    "os": "Linux 6.18.44-fc-v5705 x64",
+    "node": "v22.24.0"
+  },
+  "options": {
+    "accounts": 5000,
+    "runners": 100,
+    "pages": 100,
+    "seconds": 60,
+    "minutes": 30,
+    "tiles": 4,
+    "rate": 0.1,
+    "runMs": 12000,
+    "label": "everybody",
+    "scenarios": [
+      "everybody"
+    ]
+  },
+  "seeding": {
+    "accounts": 5000,
+    "peopleMs": 72209,
+    "boardsMs": 65172,
+    "dataFolderBytes": 746053871,
+    "hubSqliteBytes": 14450688
+  },
+  "scenarios": [
+    {
+      "name": "everybody",
+      "passed": true,
+      "seconds": 129,
+      "verdicts": [
+        {
+          "what": "1 of 100 questions that need nothing waits under 100 ms while every workspace sleeps",
+          "ok": true,
+          "measured": {
+            "p99": 1.2,
+            "cpu": 0.014
+          },
+          "bound": {
+            "ms": 100
+          }
+        },
+        {
+          "what": "everybody is offered every tile that others share with everybody",
+          "ok": true,
+          "measured": {
+            "offered": 1000
+          },
+          "bound": {
+            "offered": 999
+          }
+        },
+        {
+          "what": "every page asked for is open",
+          "ok": true,
+          "measured": {
+            "online": 2000
+          },
+          "bound": {
+            "online": 2000
+          }
+        },
+        {
+          "what": "a board is there within 100 ms, 99 of 100 times",
+          "ok": true,
+          "measured": {
+            "median": 6.2,
+            "p95": 12.6,
+            "p99": 15,
+            "max": 19.5
+          },
+          "bound": {
+            "ms": 100
+          }
+        },
+        {
+          "what": "the list of shared tiles is there within 100 ms, 99 of 100 times",
+          "ok": true,
+          "measured": {
+            "median": 37,
+            "p95": 42,
+            "p99": 44.2,
+            "max": 49.4
+          },
+          "bound": {
+            "ms": 100
+          }
+        },
+        {
+          "what": "the answer to a save that every page is told of is there within 100 ms, 99 of 100 times",
+          "ok": true,
+          "measured": {
+            "median": 2.8,
+            "p95": 6.1,
+            "p99": 8.3,
+            "max": 8.3
+          },
+          "bound": {
+            "ms": 100
+          }
+        }
+      ],
+      "numbers": {
+        "asleep": 5000,
+        "restCpu": 0.014,
+        "restWait": 1.2,
+        "shared": 1000,
+        "online": 2000,
+        "board": {
+          "median": 6.2,
+          "p95": 12.6,
+          "p99": 15,
+          "max": 19.5
+        },
+        "list": {
+          "median": 37,
+          "p95": 42,
+          "p99": 44.2,
+          "max": 49.4
+        },
+        "save": {
+          "median": 2.8,
+          "p95": 6.1,
+          "p99": 8.3,
+          "max": 8.3
+        }
+      },
+      "stages": [
+        {
+          "name": "asleep",
+          "seconds": 60,
+          "wait": {
+            "median": 0.9,
+            "p95": 1.1,
+            "p99": 1.2,
+            "max": 1.7,
+            "samples": 1196
+          },
+          "memory": {
+            "rssStart": 86454272,
+            "rssEnd": 86847488,
+            "rssMax": 86847488
+          },
+          "cpu": 0.014,
+          "peaks": {
+            "pages": 0,
+            "runners": 0,
+            "triggers": 0
+          },
+          "storageWait": {
+            "count": 130,
+            "median": 1,
+            "p99": 1
+          },
+          "requests": {},
+          "totals": {
+            "count": 0,
+            "failed": 0,
+            "refused": 0
+          },
+          "sizes": {
+            "hubSqlite": 15061672,
+            "dataFolder": 2163254318
+          },
+          "benchmarkLoop": {
+            "p99": 0.4,
+            "max": 2.2
+          }
+        },
+        {
+          "name": "boards and saves",
+          "seconds": 9.8,
+          "wait": {
+            "median": 0.7,
+            "p95": 0.9,
+            "p99": 1.9,
+            "max": 5.5,
+            "samples": 199
+          },
+          "memory": {
+            "rssStart": 153989120,
+            "rssEnd": 178929664,
+            "rssMax": 178929664
+          },
+          "cpu": 0.558,
+          "peaks": {
+            "pages": 2000,
+            "runners": 0,
+            "triggers": 0
+          },
+          "storageWait": {
+            "count": 3945,
+            "median": 1,
+            "p99": 1
+          },
+          "requests": {},
+          "totals": {
+            "count": 0,
+            "failed": 0,
+            "refused": 0
+          },
+          "sizes": {
+            "hubSqlite": 19865296,
+            "dataFolder": 2171746788
+          },
+          "benchmarkLoop": {
+            "p99": 5.4,
+            "max": 14
+          }
+        }
+      ],
+      "notes": [],
+      "error": null
+    }
+  ]
+}

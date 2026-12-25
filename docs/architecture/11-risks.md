@@ -59,6 +59,6 @@ Much of Tilee was written in a short time by coding agents, for one owner.
 | **Two runners.** The image of the workspace has the one in TypeScript while the one in Rust grows beside it | What changes in one has to change in the other | The new one does all of it ([what is built](05-building-blocks.md#what-is-built)) |
 | **Rules in Rust and in TypeScript**, where the page decides too | Two places to change, held together by cases both have to pass | It stays, but should stay small |
 | **Open sign-up has no cost** for whoever asks for a code, and accounts that nobody uses stay | On a server for strangers an administrator has to watch it | Not planned yet |
-| **Three scenarios of chapter 10 are not measured** (M3, M4 and M6) | That they hold is only assumed | Not planned yet |
+| **A hub that starts opens the file of every account once**, to find the runs that went on without it | About a second of work for each 1,000 accounts. What an agent says meanwhile waits for it; pages do not | A server has tens of thousands of accounts |
 | **The types of the API** are written twice, by hand: in the areas of the hub, and for the page in `shell/src/shared/types.ts` | Only the tests from outside and in a browser notice when the two differ | Not planned yet |
 | **The base images in `docker/`** are raised by hand | Somebody has to remember it | Not planned yet |
