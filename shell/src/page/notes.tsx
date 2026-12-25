@@ -59,7 +59,7 @@ const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'tit
   tileData: { hear: (tile, hearer) => client.subscribeData(tile, hearer), load: (tile) => client.ensureData(tile) },
   putOnBoard: (tile) => client.putOnBoard(tile, client.getState().board!.widgets[tile]!.manifest.size),
   showTile: (tile) => client.showTile(tile),
-  answered: () => void kept('GET /api/notices').again(),
+  answered: () => void kept('GET /api/notices').load(),
 };
 
 /** Everything of a signed-in person's page, with the notes in it. */

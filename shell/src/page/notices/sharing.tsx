@@ -1,8 +1,7 @@
 // Tiles and notes that others show the person, and questions between people.
 
-import { useSyncExternalStore } from 'react';
 import { outcomeText } from '../../ask-words.ts';
-import { client } from '../../board-client.ts';
+import { client, useShownState } from '../../board-client.ts';
 import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from '../../components/AskOthers.tsx';
 import { PreparedAskWindow } from '../../components/AskPrepared.tsx';
 import { SharedFolderDialog } from '../../components/FolderShare.tsx';
@@ -14,7 +13,8 @@ import { goTo, onTheTile, tileTitle, type WordsOf } from './words.ts';
 
 /** Shared tiles go into a folder of the board as it is while the window is open. */
 function IntoFolder(props: { owner: string; tiles: { ref: string; title: string }[]; name: string; onClose: () => void }) {
-  const state = useSyncExternalStore(client.subscribe, client.getState);
+  // With what the person moved a moment ago: the folder is saved as part of the whole arrangement.
+  const state = useShownState();
   return state.board && <SharedFolderDialog {...props} board={state.board} state={state} client={client} />;
 }
 
@@ -64,7 +64,7 @@ export const sharingNotices: WordsOf<Kind> = {
       stays: true,
       run: async () => {
         await answerShownNotes(owner.handle, 'look');
-        void kept('GET /api/notices').again();
+        void kept('GET /api/notices').load();
         opens((close) => <NotesOfDialog owner={owner.handle} onClose={close} />);
       },
     },

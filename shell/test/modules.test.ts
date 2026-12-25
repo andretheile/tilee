@@ -87,7 +87,7 @@ const LEFT: Readonly<Record<string, number>> = {
   'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
   'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 4,
   'look > client': 2, 'look > tile': 1,
-  'page > client': 3,
+  'page > client': 2,
   'parts > client': 5, 'parts > entry': 1,
   'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1, 'settings > sharing': 1,
   'settings > workbench': 9,

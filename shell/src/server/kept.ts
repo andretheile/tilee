@@ -53,8 +53,8 @@ export interface Kept<T> {
   readonly get: () => Seen<T>;
   readonly subscribe: (hearer: () => void) => () => void;
   /**
-   * Asks for it, the first time or once more. From the first answer on it is asked for again whenever the hub says
-   * that it is another one, and after a gap in the stream.
+   * Asks for it, the first time or once more. From then on it is asked for again whenever the hub says that it is
+   * another one, and after a gap in the stream.
    */
   readonly load: () => Promise<void>;
   /** Asks for it once more where somebody did already, as something changed that the hub's events do not say; else nothing. */
@@ -70,6 +70,8 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
   let asked = 0;
   /** The newest request that has its answer: an older one's comes too late. */
   let answered = 0;
+  /** So many requests are an earlier person's. Somebody wants it once there are more, also where the first one failed. */
+  let before = 0;
   const hearers = new Set<() => void>();
   const set = (next: Seen<Answer<R>>) => {
     seen = next;
@@ -86,7 +88,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     set(next);
   };
   // One that is still on its way may be older than what happened meanwhile.
-  const now = () => (seen.value !== null || asked > answered ? load() : Promise.resolve());
+  const now = () => (asked > before ? load() : Promise.resolve());
   const said: string | Again = AGAIN[route];
   const { on, sinceStream, onEveryPage, within }: Again = typeof said === 'string' ? { on: [said] } : said;
   let soon: Promise<void> | null = null;
@@ -106,7 +108,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
   if (sinceStream) whenFirstUp(() => void again());
   whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
   whenSignedOut(() => {
-    answered = asked;
+    answered = before = asked;
     set(NOTHING);
     // Nobody wants it any more: this asks for nothing.
     endWait();

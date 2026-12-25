@@ -130,6 +130,17 @@ describe('an answer that is kept', () => {
     expect([known(), rules.get().error]).toEqual([['two'], null]);
   });
 
+  it('is asked for again by the news also where the first try failed, but not for whoever signs in next', async () => {
+    openStream(HOLDER);
+    void rules.load();
+    await sent[0]!.refuse(new Error('away'));
+    Stream.now.says('rules');
+    expect(sent).toHaveLength(2);
+    signedOut();
+    Stream.now.says('rules');
+    expect(sent).toHaveLength(2);
+  });
+
   it('is asked for again after a gap in the stream, in which it may have changed', async () => {
     openStream(HOLDER);
     Stream.now.onopen();
