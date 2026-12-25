@@ -15,6 +15,7 @@ import { chosenTile } from '../chosen-tile.ts';
 import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
+import { LOGIN_PATH } from '../login-path.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { FormError, messageFor, PasswordField, SubmitButton } from './Account.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
@@ -111,14 +112,22 @@ export function noBoardLeft(): string {
 
 /** The sign-in page's offers, once loaded; null while they load or when the hub does not answer. */
 export function useSigninOptions(client: BoardClient): SigninOptions | null {
-  const [options, setOptions] = useState<SigninOptions | null>(null);
+  const answer = useSigninAnswer(client);
+  return answer === 'failed' ? null : answer;
+}
+
+/** The same for a page that shows something else until it knows, and must not wait for ever: `failed` when the hub does not answer. */
+export function useSigninAnswer(client: BoardClient): SigninOptions | 'failed' | null {
+  const [options, setOptions] = useState<SigninOptions | 'failed' | null>(null);
   useEffect(() => {
     let active = true;
     client.signinOptions().then(
       (answer) => {
         if (active) setOptions(answer);
       },
-      () => {},
+      () => {
+        if (active) setOptions('failed');
+      },
     );
     return () => {
       active = false;
@@ -434,7 +443,7 @@ function CodeStepPage<S>({ flow, step, app, lead, above = null }: { flow: CodeFl
 /** The link back to the sign-in page. */
 function BackToSignIn() {
   return (
-    <a className="auth-link" href="/" onClick={linkTo('/')}>
+    <a className="auth-link" href={LOGIN_PATH} onClick={linkTo(LOGIN_PATH)}>
       {t('Back to sign in')}
     </a>
   );
@@ -464,7 +473,7 @@ export function InviteWithAddress({ code, fixed, client, identity: waiting, over
   if (step.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (step.kind === 'address') {
     return (
-      <AuthLayout sample title={t("You're invited")} lead={app ? t('Someone made room for you on {app}. Start with your e-mail address: you’ll use it to sign in.', { app }) : null}>
+      <AuthLayout picture title={t("You're invited")} lead={app ? t('Someone made room for you on {app}. Start with your e-mail address: you’ll use it to sign in.', { app }) : null}>
         {above}
         <AddressForm start={ask} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons client={client} providers={options?.providers} invite={code} />}
@@ -522,7 +531,7 @@ export function SignupPage({ client }: { client: BoardClient }) {
     const few = boardsLeft(options.accountsLeft);
     const left = few === null ? null : <span data-testid="accounts-left">{few}</span>;
     return (
-      <AuthLayout sample title={t('Create your board')} lead={start && left ? <>{start} {left}</> : (start ?? left)}>
+      <AuthLayout picture title={t('Create your board')} lead={start && left ? <>{start} {left}</> : (start ?? left)}>
         {above}
         <AddressForm start={ask} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons client={client} providers={options.providers} />}
@@ -702,7 +711,7 @@ function SignupDetails({ address, fixed, app, options, client, identity, over, o
         )}
         <FormError message={message} />
         {taken && (
-          <a className="button button-block" href="/" onClick={(e) => (e.preventDefault(), navigate('/', { replace: true }))}>
+          <a className="button button-block" href={LOGIN_PATH} onClick={(e) => (e.preventDefault(), navigate(LOGIN_PATH, { replace: true }))}>
             {t('Sign in')}
           </a>
         )}

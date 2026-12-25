@@ -5,20 +5,18 @@ import { useEffect } from 'react';
 import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { knownAppName } from '../signin-options.ts';
+import { FamilyWeek } from './FamilyWeek.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { BoardMark } from './icons.tsx';
-import { SampleBoard } from './SampleBoard.tsx';
 
 /**
- * `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page.
- * `sample`: a page a person arrives on, whose panel shows a small board (SampleBoard.tsx).
- * `about`: what this server is, which the browser's title then says beside its name, instead of the card's title.
+ * `picture`: a page a person arrives on, whose panel shows what a tile can do for them (FamilyWeek.tsx).
  */
-export function AuthLayout({ title, about, lead, children, wide = false, sample = false, more }: { title: string; about?: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
+export function AuthLayout({ title, lead, children, wide = false, picture = false }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; picture?: boolean }) {
   const app = knownAppName();
   useEffect(() => {
-    document.title = about ? `${app} · ${about}` : title;
-  }, [title, about, app]);
+    document.title = title;
+  }, [title]);
   return (
     <div className="auth-page">
       <div className="auth-column">
@@ -30,8 +28,8 @@ export function AuthLayout({ title, about, lead, children, wide = false, sample 
               <HelpMark />
             </div>
             {/* What this is, in one sentence; the help says more. */}
-            <p className="auth-text">{t('Small apps for you and the people around you, built by your own AI.')}</p>
-            {sample && <SampleBoard />}
+            <p className="auth-text">{t('Personal apps you can change until they fit.')}</p>
+            {picture && <FamilyWeek />}
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
@@ -47,7 +45,6 @@ export function AuthLayout({ title, about, lead, children, wide = false, sample 
       <HelpMark corner className="auth-help-below" />
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
-      {more}
     </div>
   );
 }

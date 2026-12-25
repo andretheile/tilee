@@ -133,6 +133,7 @@ export class Today {
     document.removeEventListener('visibilitychange', this.#onVisibility);
     this.#settle(true);
     this.#forget();
+    this.#set(NOTHING);
   }
 
   readonly #onVisibility = (): void => {

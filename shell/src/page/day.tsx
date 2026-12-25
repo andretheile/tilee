@@ -25,6 +25,7 @@ import {
   Today,
   type Surroundings,
 } from '../day/index.ts';
+import { useLanguage } from '../i18n/index.ts';
 import { whenLeaving } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile-names.ts';
@@ -69,6 +70,8 @@ const accountOf = (board: State['board']): string | null => (board?.mode === 'se
 
 function useAround(state: State): Surroundings {
   const { board, workspaceMode, agents, models, shares, otherServers } = state;
+  // A tile's title is in the page's language.
+  const language = useLanguage();
   return useMemo(
     () => ({
       ...DOES,
@@ -84,7 +87,7 @@ function useAround(state: State): Surroundings {
         .sort((a, b) => a.title.localeCompare(b.title)),
       audienceOf: (tile) => audienceSentence(shares?.widgets[tile], givenOf({ otherServers }, tile)),
     }),
-    [board, workspaceMode, agents, models, shares, otherServers],
+    [board, workspaceMode, agents, models, shares, otherServers, language],
   );
 }
 
