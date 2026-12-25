@@ -16,7 +16,7 @@ gif = { version = "0.14", default-features = false, features = ["std", "raii_no_
 image = { version = "0.25", default-features = false, features = ["png"] }
 image-webp = "0.2"
 jpeg-encoder = "0.7"
-moxcms = "0.8"
+moxcms = "0.9"
 rustix = { version = "1", features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true
