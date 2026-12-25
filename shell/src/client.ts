@@ -205,7 +205,7 @@ import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
-import { ask, closeStream, hear, kept, leaving, openStream, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
+import { ask, closeStream, hear, kept, leaving, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
@@ -1144,13 +1144,9 @@ export class BoardClient implements DataSource {
   });
   /** The titles of the tiles that wrote: one that is gone from the board can still be named (changeLost). */
   readonly #writeTitles = new Map<string, string>();
-  /** Trigger outcomes that arrived before the request that started them returned. */
-  readonly #earlyOutcomes = new Map<string, TriggerOutcome>();
   /** Loads of a widget's history started. */
   #widgetHistoryLoads = 0;
   #widgetContentsLoads = 0;
-  /** Who waits for the outcome of a trigger: setting or deleting a secret. */
-  readonly #outcomeWaiters = new Map<string, (outcome: TriggerOutcome) => void>();
   /** Steps of a connection that arrived before the hub's answer to starting it. */
   readonly #earlyConnect = new Map<string, ConnectEvent[]>();
   #cancelConnectStart = false;
@@ -1194,7 +1190,7 @@ export class BoardClient implements DataSource {
   #running = false;
 
   constructor() {
-    sendsBy((method, url, body) => this.#call(method, url, body));
+    sendsBy((method, url, body, again) => this.#call(method, url, body, again));
     this.#hears();
   }
 
@@ -2389,8 +2385,7 @@ export class BoardClient implements DataSource {
   }
 
   #addTrigger(trigger: TriggerState): void {
-    const early = this.#earlyOutcomes.get(trigger.id);
-    this.#earlyOutcomes.delete(trigger.id);
+    const early = outcomeThere(trigger.id);
     const next = early ? { ...trigger, status: early.ok ? ('ok' as const) : ('failed' as const), message: early.message, messageSaid: early.messageSaid ?? null } : trigger;
     // One entry per widget, agent or kind: a new request replaces the notice of the previous one.
     const others = this.#state.triggers.filter((t) => !(t.type === next.type && t.widget === next.widget && t.agent === next.agent));
@@ -2398,16 +2393,6 @@ export class BoardClient implements DataSource {
   }
 
   #settleTrigger(outcome: TriggerOutcome): void {
-    const waiter = this.#outcomeWaiters.get(outcome.id);
-    if (waiter) {
-      this.#outcomeWaiters.delete(outcome.id);
-      waiter(outcome);
-      return;
-    }
-    if (outcome.type === 'secret-set' || outcome.type === 'secret-delete') {
-      this.#earlyOutcomes.set(outcome.id, outcome);
-      return;
-    }
     // The answer to a pasted value for a connect script, as for a sign-in code below.
     if (outcome.type === 'connect-code') {
       const connect = this.#state.connect;
@@ -2439,15 +2424,9 @@ export class BoardClient implements DataSource {
     // The day asked for that, and hears it itself.
     if (outcome.type === 'playbook-set') return;
     if (outcome.type === 'logout') void this.loadAgents();
-    if (outcome.type === 'board-edit') {
-      if (!this.#editAnswered(outcome)) this.#earlyOutcomes.set(outcome.id, outcome);
-      return;
-    }
-    const known = this.#state.triggers.some((t) => t.id === outcome.id);
-    if (!known) {
-      this.#earlyOutcomes.set(outcome.id, outcome);
-      return;
-    }
+    if (outcome.type === 'board-edit') return void this.#editAnswered(outcome);
+    // One that is not known yet is asked for once its request returned (outcomeThere).
+    if (!this.#state.triggers.some((t) => t.id === outcome.id)) return;
     this.#set({
       triggers: this.#state.triggers.map((t) =>
         t.id === outcome.id ? { ...t, status: outcome.ok ? 'ok' : 'failed', message: outcome.message, messageSaid: outcome.messageSaid ?? null } : t,
@@ -2583,11 +2562,8 @@ export class BoardClient implements DataSource {
       if (this.#pending(edit) !== pending) return;
       const sent = { ...pending, trigger };
       this.#setPending(edit, sent);
-      const early = outcome ?? this.#earlyOutcomes.get(trigger);
-      if (early) {
-        this.#earlyOutcomes.delete(trigger);
-        this.#editAnswered(early);
-      }
+      const early = outcome ?? outcomeThere(trigger);
+      if (early) this.#editAnswered(early);
     } catch (error) {
       if (this.#pending(edit) !== pending) return;
       this.#editFailed(edit, error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? () => t('Your AI is offline.') : () => errorSentence(error));
@@ -4153,22 +4129,8 @@ export class BoardClient implements DataSource {
    * Resolves with the runner's answer to trigger `id`, as the `trigger` event brings it; after
    * `timeoutMs` without one, with `fallback` (the hub ends a trigger itself before that).
    */
-  #outcomeOf(id: string, timeoutMs = 75_000, fallback?: () => TriggerOutcome): Promise<TriggerOutcome> {
-    const early = this.#earlyOutcomes.get(id);
-    if (early) {
-      this.#earlyOutcomes.delete(id);
-      return Promise.resolve(early);
-    }
-    return new Promise((resolve) => {
-      const timer = window.setTimeout(() => {
-        this.#outcomeWaiters.delete(id);
-        resolve(fallback?.() ?? { id, type: 'secret-set', ok: false, message: t('There was no answer. Look at the list: it shows what is stored.') });
-      }, timeoutMs);
-      this.#outcomeWaiters.set(id, (outcome) => {
-        window.clearTimeout(timer);
-        resolve(outcome);
-      });
-    });
+  async #outcomeOf(id: string, timeoutMs?: number, fallback?: () => TriggerOutcome): Promise<TriggerOutcome> {
+    return (await outcomeOf(id, timeoutMs)) ?? fallback?.() ?? { id, type: 'secret-set', ok: false, message: t('There was no answer. Look at the list: it shows what is stored.') };
   }
 
   /**
