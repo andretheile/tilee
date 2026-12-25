@@ -91,7 +91,7 @@ test('a check: what it costs first, a calm state while messages wait, then three
   expect(trigger).toMatchObject({ agent: 'claude', check: expect.stringMatching(/^ck_/), runTokens: { builder: expect.stringMatching(/^br_/), assistant: expect.stringMatching(/^br_/) }, internet: 'off' });
   await expect(section.getByTestId('separation-checking')).toContainText('Checking Claude Code');
   await expect(agents.locator('[data-checks-agent="codex"]').getByRole('button', { name: 'Check' })).toBeDisabled();
-  await agents.getByRole('button', { name: 'Done' }).click();
+  await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
   // A message sent meanwhile waits, and the chat says why.
   await page.getByRole('button', { name: 'Chat' }).click();
@@ -355,7 +355,7 @@ test('Antigravity at separationRev 1: no check at off and its search not possibl
   await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('In assistant and routine runs it can still search the web: it has no way to switch that off.');
   await expect(section.getByTestId('separation-not-built')).toHaveText(NOT_BUILT_NOTE('Antigravity'));
   await expect(section.getByRole('button', { name: 'Check' })).toHaveCount(0);
-  await agents.getByRole('button', { name: 'Done' }).click();
+  await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The settings take the levels from the workspace: at 1, `off` is one Antigravity cannot give.
   await openSetting(page, 'Look');
@@ -368,7 +368,7 @@ test('Antigravity at separationRev 1: no check at off and its search not possibl
   await runner.setAgent('antigravity', antigravity(2));
   await expect(off).not.toHaveAttribute('data-cannot', '');
   await expect(off.locator('.internet-level-cannot')).toHaveCount(0);
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
 
   agents = await openAgents(page);
   const now = await agentChecks(agents, 'antigravity');

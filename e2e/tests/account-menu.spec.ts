@@ -106,7 +106,7 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(dialog.locator('.page-account-new .field-hint')).toHaveText(
     'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_". The server’s administrator gives it a workspace.',
   );
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
 });
@@ -219,7 +219,7 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   await expect(settingsList(page).getByRole('link')).toHaveCount(0);
   await search.fill('');
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // German: the German names and key words, with or without the marks on the letters.
   expect((await page.request.put('/api/me', { headers: { origin: server.url, 'content-type': 'application/json' }, data: { language: 'de' } })).status()).toBe(200);
@@ -336,7 +336,7 @@ test('the address: each entry has its own, choosing one replaces it, back closes
   await expect(settingsWindow(page)).toHaveAccessibleName('Routines');
   await expect(settingsList(page).getByRole('link', { name: 'Routines' })).toHaveAttribute('aria-current', 'page');
   // Closed after an address: the board, without a step back out of it.
-  await settingsWindow(page).getByRole('button', { name: 'Done' }).click();
+  await settingsWindow(page).getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('.account-button')).toBeVisible();
 });

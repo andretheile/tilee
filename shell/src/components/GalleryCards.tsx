@@ -1,10 +1,11 @@
 // What the gallery shows alike to a signed-in person (Gallery.tsx) and to a visitor (VisitorGallery.tsx):
-// the filter, a section of cards, a card's face with its live preview, and which previews are live. The
+// the filter and the search, a section of cards, a card's face with its live preview, and which previews are live. The
 // actions are each gallery's own, and nothing here leads to them.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { GalleryCardEntry, ThemeTokens } from '@tilee/hub/shared';
 import { chooseLive, gallerySource, playbookSentence, type GalleryFilter } from '../gallery.ts';
+import { replaceSearch, searchWith, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { KeyIcon, PlugIcon } from './icons.tsx';
@@ -12,6 +13,30 @@ import { PreviewFrame } from './Preview.tsx';
 
 /** How far beyond the visible part a card counts as near. */
 const NEAR_MARGIN = '400px 0px';
+/** The longest search, as the hub takes it. */
+export const SEARCH_MAX = 500;
+
+/** How long the person has stopped typing before the search is in the address. */
+const ADDRESS_DELAY_MS = 300;
+
+/**
+ * What a gallery shows: its filter, one of the kinds it offers, and its search. Both are in its address
+ * (`?show=starters&q=rain`), so that a reload, Back or a link shows the same cards. The address follows
+ * the typing after a moment: a browser takes only so many changes of it.
+ */
+export function useGalleryView(values: readonly GalleryFilter[]) {
+  const search = useSearch();
+  const asked = new URLSearchParams(search).get('show');
+  const filter = values.find((value) => value === asked) ?? 'all';
+  const setFilter = useCallback((next: GalleryFilter) => replaceSearch(searchWith('show', next === 'all' ? null : next)), []);
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q')?.slice(0, SEARCH_MAX) ?? '');
+  const q = query.trim();
+  useEffect(() => {
+    const timer = window.setTimeout(() => replaceSearch(searchWith('q', q || null)), ADDRESS_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+  return { filter, setFilter, query, setQuery, q };
+}
 
 /** The filter by kind; `values` are the kinds a page offers. */
 export function GalleryFilters({ filter, values, onFilter }: { filter: GalleryFilter; values: readonly GalleryFilter[]; onFilter: (filter: GalleryFilter) => void }) {

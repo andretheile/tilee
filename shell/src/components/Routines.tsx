@@ -16,7 +16,7 @@
 // a builder asked for it (as for writing a shared widget), lists its last runs with what asked for
 // each and the script's note as plain text, and the form switches it on and sets the limit.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   APP_PROPOSED,
   AGENT_LABELS,
@@ -53,6 +53,7 @@ import { givenOf } from './OtherServers.tsx';
 import { audienceSentence } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
+import { SettingsFoot, useUnsaved } from './settings-foot.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { shownTitle } from '../tile-names.ts';
 
@@ -896,6 +897,10 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   const month = t('On day {day} of the month at {time}#field', { day: '{day}', time: '{time}' }).split(/(\{day\}|\{time\})/).map((part) => part.trim()).filter(Boolean);
 
   useEffect(() => titleRef.current?.focus(), []);
+  const formId = useId();
+  const typed = JSON.stringify([title, prompt, kind, times, days, minutes, monthDay, monthTime, quiet, widget, internet, onEvent, maxEventRuns, arranges, tidies]);
+  const [untouched] = useState(typed);
+  useUnsaved(!busy && typed !== untouched);
 
   const schedule = (): RoutineSchedule | string => {
     if (kind === 'every') {
@@ -946,6 +951,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
 
   return (
     <form
+      id={formId}
       className="routine-form"
       onSubmit={(event) => {
         event.preventDefault();
@@ -1162,20 +1168,20 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         </label>
       )}
 
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-      <footer className="entry-actions">
+      <SettingsFoot>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
         <button type="button" className="button" onClick={onCancel}>
           {t('Cancel')}
         </button>
-        <button type="submit" className="button button-primary" disabled={busy}>
+        <button type="submit" form={formId} className="button button-primary" disabled={busy}>
           {busy && <SpinnerIcon size={13} />}
-          {routine ? t('Save') : t('Add routine')}
+          {routine ? t('Save') : t('Create routine')}
         </button>
-      </footer>
+      </SettingsFoot>
     </form>
   );
 }

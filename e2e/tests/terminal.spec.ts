@@ -97,7 +97,7 @@ test('a tile\'s title stands in the line of its frame, Today is a frame with its
   // Another look needs none of them, and has the space between the tiles that is its own.
   const dialog = await openSetting(page, 'Look');
   await dialog.getByRole('radio', { name: /^Calm:/ }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
   await expect.poll(gap).toBe(16);
 });

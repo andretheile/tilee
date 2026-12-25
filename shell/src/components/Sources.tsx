@@ -11,6 +11,7 @@ import { errorSentence, type BoardClient, type ClientState } from '../client.ts'
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** What became of a source's last publish, in the page's words. */
 const OUTCOMES: Record<string, () => string> = {
@@ -180,6 +181,7 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = { name: useId(), widgets: useId(), sites: useId(), ends: useId(), hint: useId() };
+  useUnsaved(!busy && open && [name, widgets, sites, ends].some((typed) => typed !== ''));
   if (!open) {
     return (
       <section className="settings-section">

@@ -24,7 +24,9 @@ import { needsScriptStep, needsTakeStep, othersPageSentence, outsidePageSentence
 import { language, t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
-import { AlertIcon, CloseIcon, KeyIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { AlertIcon, KeyIcon } from './icons.tsx';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
 import { onBoardLine } from './TileUpdate.tsx';
 import { settingsPlace } from '../settings-place.ts';
@@ -264,10 +266,7 @@ interface StepProps {
 function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: StepProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const withScript = needsScriptStep(entry);
   const scripts = withScript ? scriptFiles(entry.files) : [];
   const hosts = joinAnd(entry.contacts);
@@ -320,9 +319,7 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
               </p>
             )}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {changed && (
           <p className="panel-notice" data-tone="danger" role="alert" data-testid="script-changed">

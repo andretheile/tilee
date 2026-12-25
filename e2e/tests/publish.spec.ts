@@ -79,7 +79,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
   expect(await published.json()).toMatchObject({ widget: 'balance', commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
   await expect(row.getByTestId('source-last')).toContainText('the tile balance, abc1234. The workspace took it.');
   expect(user.runner.commits[0]!.message).toBe('Publish balance from budget-repo (abc1234)');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // On the board, with its data, placed the first time.
   const tile = page.locator(pinned('balance'));

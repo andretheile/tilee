@@ -10,8 +10,10 @@ import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
 import { updateLabel } from './TileUpdate.tsx';
-import { BackIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
+import { BackIcon, ChatIcon, CheckIcon, CopyIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, JobIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, SettingsIcon, ShareIcon, SpinnerIcon, TermsIcon, UsersIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -381,9 +383,8 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
   const loaded = state.pushAddresses;
   const address = loaded?.widgets[name] ?? null;
 
+  useWindow(ref);
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     void client.loadPushAddresses();
   }, [client]);
   useEffect(() => {
@@ -424,9 +425,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
               {t('Another system, such as a server that makes your training plan, can send this tile its data: it posts JSON to the address, and the tile shows it at once.')}
             </p>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
 
         {!loaded ? (

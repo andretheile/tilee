@@ -527,7 +527,7 @@ test('"Shared with me" and the gallery have the board\'s bar: the way back to th
   // The chat opens on the gallery itself.
   await page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat' }).click();
   await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible();
-  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(page).toHaveURL(/\/gallery\?chat=assistant$/);
 });
 
 test('on a phone the bar\'s buttons are all as large as each other, the account too', async ({ world }) => {

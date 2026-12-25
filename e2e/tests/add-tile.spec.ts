@@ -51,7 +51,7 @@ test('the "+" beside the bell: the gallery, the builder\'s chat, what others sha
 
   // From there too: "Describe it" goes to the board, with the chat at the builder and nothing written yet.
   await chooseToAdd(page, 'describe');
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?chat=builder$/);
   const field = page.getByRole('textbox', { name: 'Message to the builder' });
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('');

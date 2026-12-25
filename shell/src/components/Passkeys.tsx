@@ -22,9 +22,11 @@ import {
 import { checkPasskeyName, PASSKEY_NAME_MAX, type PasskeyInfo, type PasskeyRefusal } from '@tilee/hub/shared';
 import { errorSentence, HubError, UnreachableError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
+import { useWindow } from '../windows.ts';
 import { CheckIcon, CloseIcon, LockIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** Whether this browser can use passkeys at all. */
 function passkeysSupported(): boolean {
@@ -391,6 +393,7 @@ function AddPasskey({ client }: { client: BoardClient }) {
   const [added, setAdded] = useState<string | null>(null);
   const hint = useId();
   const asked = usePasswordAgain(client, 'passkeys', () => ({ name }));
+  useUnsaved(!busy && open && (password !== '' || name !== suggestedName()));
   if (!open) {
     return (
       <div className="passkey-add">
@@ -489,10 +492,7 @@ function AddPasskey({ client }: { client: BoardClient }) {
 /** After a sign-in with the password: the passkeys that no longer sign in here, and why. */
 export function PasskeyNotice({ passkeys, address, onSettings, onClose }: { passkeys: PasskeyInfo[]; address: string; onSettings: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   return (
     <dialog ref={ref} className="dialog passkey-notice" aria-labelledby="passkey-notice-title" onClose={onClose} data-testid="passkey-notice">
       <div className="dialog-body">

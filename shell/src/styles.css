@@ -3735,6 +3735,45 @@ button.tile-news-text {
   animation: dialog-in 0.16s ease-out;
 }
 
+/* The settings' foot without a form's buttons in it (settings-foot.tsx). */
+.settings-main > .dialog-foot:is(:empty, [hidden]) {
+  display: none;
+}
+
+.settings-main > .dialog-foot > :is(p, .form-error) {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-main > .dialog-foot > .button {
+  flex: none;
+}
+
+.settings-main > .dialog-foot > .button:last-child {
+  margin-left: 0;
+}
+
+/* A window opened from another one takes its place (windows.ts): the one behind it stays as it is, unseen.
+   Not "visibility", which would keep the focus from going back to it, nor "display", which would end the
+   tiles in it. Only the top one dims the page. */
+.dialog[data-under] {
+  opacity: 0;
+}
+
+.dialog[data-under]::backdrop {
+  opacity: 0;
+}
+
+/* Its close button is then a way back, and stands where one is looked for. */
+.dialog[data-over] .dialog-head > .window-close {
+  order: -1;
+  margin: -4px 0 0 -6px;
+}
+
+.dialog[data-over] .dialog-head > :nth-child(1) {
+  margin-right: auto;
+}
+
 @keyframes dialog-in {
   from {
     opacity: 0;
@@ -8238,6 +8277,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 
 .settings-main > .dialog-foot {
   flex: none;
+  justify-content: flex-end;
   margin: 0;
   padding: 12px 22px;
   border-top: 1px solid var(--board-border);

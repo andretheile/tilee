@@ -20,7 +20,7 @@ import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
-import { CardFace, GalleryFilters, GallerySection, useLivePreviews } from './GalleryCards.tsx';
+import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
 import { hasAssistantHere } from './Knows.tsx';
 import { MemoryCard, memoryFits } from './MemoryCard.tsx';
 import { ScriptCard, scriptFits } from './Script.tsx';
@@ -43,6 +43,8 @@ interface Props {
 
 /** How long the search waits after the last key before it asks the hub. */
 const SEARCH_DELAY_MS = 350;
+/** The filter's kinds, in their order. */
+const KINDS: readonly GalleryFilter[] = ['all', 'starters', 'people', 'galleries', 'ideas'];
 
 type Listing = { entries: LibraryEntry[] } | null;
 
@@ -54,8 +56,10 @@ export function GalleryView({ board, tokens, state, client }: Props) {
     document.title = [title, board.appName].join(' · ');
   }, [title, board.appName]);
 
-  const [filter, setFilter] = useState<GalleryFilter>('all');
-  const [query, setQuery] = useState('');
+  // Without the builder (switched off by an administrator): no ideas, which are requests to it, and no "Start from this".
+  const noBuilder = state.noBuilder;
+  const kinds = noBuilder ? KINDS.filter((value) => value !== 'ideas') : KINDS;
+  const { filter, setFilter, query, setQuery, q } = useGalleryView(kinds);
   const [all, setAll] = useState<Listing>(null);
   const [allError, setAllError] = useState<string | null>(null);
   const [found, setFound] = useState<{ q: string; entries: LibraryEntry[] } | null>(null);
@@ -99,7 +103,6 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   }, [client, lang]);
 
   // The search, once the person stops typing for a moment.
-  const q = query.trim();
   useEffect(() => {
     if (!q) {
       setFound(null);
@@ -141,11 +144,6 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const order = useMemo(() => (q ? entries : [...people, ...starters, ...shared]).map((e) => e.id), [q, entries, people, starters, shared]);
   const live = useLivePreviews(order);
 
-  // Without the builder (switched off by an administrator): no ideas, which are requests to it, and no "Start from this".
-  const noBuilder = state.noBuilder;
-  useEffect(() => {
-    if (noBuilder && filter === 'ideas') setFilter('all');
-  }, [noBuilder, filter]);
   // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
   const sharing = useSharing(board, state, client, tokens);
   const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
@@ -201,7 +199,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
           )}
         </div>
         <div className="gallery-tools">
-          <GalleryFilters filter={filter} values={(['all', 'starters', 'people', 'galleries', 'ideas'] as const).filter((value) => !noBuilder || value !== 'ideas')} onFilter={setFilter} />
+          <GalleryFilters filter={filter} values={kinds} onFilter={setFilter} />
           <label className="gallery-search">
             <span className="sr-only">{t('Search the gallery')}</span>
             <SearchIcon size={14} />
@@ -209,7 +207,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
               className="input"
               type="search"
               value={query}
-              maxLength={500}
+              maxLength={SEARCH_MAX}
               placeholder={t('Search the gallery')}
               onChange={(event) => setQuery(event.target.value)}
             />

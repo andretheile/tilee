@@ -120,7 +120,6 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   await expect(panel.getByText('Ask about Weather').first()).toBeVisible();
   await expect(panel.locator('.chat-msg')).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Chat' }).click();
   await expect(chips.getByRole('button', { name: 'Weather' })).toBeVisible();
 });
 

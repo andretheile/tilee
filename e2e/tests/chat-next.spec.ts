@@ -84,7 +84,6 @@ test('next steps as buttons under the newest answer: a press sends that text, an
     await expect(answers.last()).toContainText('Shall I add a chart?');
     await expect(buttons).toHaveCount(2);
     await page.reload();
-    await page.getByRole('button', { name: 'Chat' }).click();
     await page.getByRole('tab', { name: tab }).click();
     await expect(chat.locator('.chat-msg[data-role="agent"]').last()).toContainText('Shall I add a chart?');
     await expect(buttons).toHaveText([YES, NO]);
