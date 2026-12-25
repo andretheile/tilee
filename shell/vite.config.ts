@@ -80,6 +80,9 @@ export default defineConfig({
     target: 'es2022',
     rolldownOptions: {
       input: { index: 'index.html', early: 'src/early.ts' },
+      // The door of an area (src/<area>/index.ts) only passes on what stands behind it. What a page does not use of it
+      // is left out of that page's files, which would otherwise hold the whole area.
+      treeshake: { moduleSideEffects: [{ test: /[\\/]src[\\/]\w+[\\/]index\.ts$/, sideEffects: false }] },
       output: { codeSplitting: { groups: CHUNKS } },
     },
   },
