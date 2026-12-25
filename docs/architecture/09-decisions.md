@@ -183,7 +183,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Its own sandbox is off**, as it needs namespaces, which a workspace's container may not make. The Unix user, the packet filter and Landlock are in its place, and they hold for the whole browser, not only for the part that draws.
 
-**It costs** about 350 MB of the image, and about 150 MB of memory for two or three seconds at each look.
+**It costs** about 350 MB of the image, about 150 MB of memory for two or three seconds at each look, and about nine seconds of a run. One person who compared 30 pairs of tiles preferred the one made with looking 16 times and the other one 9 times ([report](../../eval/REPORT-2026-12-25.md)).
 
 ## Put off
 
