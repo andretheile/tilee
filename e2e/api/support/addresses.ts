@@ -14,8 +14,9 @@ export const ADDRESSES = {
     /api/push/x /api/routines /api/rules /api/scripts/x /api/secrets /api/shared /api/shared/x/x/data /api/shares /api/shares/log /api/shown-notes
     /api/signin/oidc/x/callback /api/signin/options /api/signup /api/signup/x /api/signup/handle /api/signup/identity /api/sources /api/terms
     /api/widgets/x/history /api/widgets/x/contents /api/workspace/agent-access /api/workspace/arrange /api/workspace/asks
-    /api/workspace/asks/people/x/x /api/workspace/asks/people/x /api/workspace/checks/x/probe /api/workspace/files /api/workspace/handover
-    /api/workspace/offers /api/workspace/projects /api/workspace/publish/x /api/workspace/refresh-status /api/workspace/secrets
+    /api/workspace/asks/people/x/x /api/workspace/asks/people/x /api/workspace/checks/x/probe /api/workspace/files /api/workspace/files/x
+    /api/workspace/handover /api/workspace/offers /api/workspace/projects /api/workspace/publish/x /api/workspace/refresh-status
+    /api/workspace/scripts/x /api/workspace/secrets
     /api/workspace/shared-with-me /api/workspace/shares /api/workspace/shown-notes /api/workspace/sites /api/workspace/tile-runs
     /api/workspace/triggers /api/workspace/uploads/x /index.html /manifest.webmanifest /p/x /x`.split(/\s+/),
   widgets: `/x /a/x/x /ajax/libs/x /f/x /gh/x /l/x /l/x/ /npm/x /p/x /p/x/ /probe/x /s/x /s/x/ /site/x /site/x/x/x/x /site/x/x/x/x/x

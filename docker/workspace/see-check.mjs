@@ -26,7 +26,7 @@ const data = {
     date: new Date(now + day * DAY).toISOString().slice(0, 10), code: [61, 3, 71, 0, 2, 80, 95][day], max: 5 - day, min: -day, precipitationProbability: day * 12, precipitation: day,
   })),
 };
-const view = (caption, width, height, is_open, by_finger) => ({ caption, width, height, is_open, by_finger });
+const view = (caption, width, height, is_open, by_finger) => ({ caption, width, height, is_open, by_finger, shows: by_finger && !is_open ? 'band' : 'whole', says: [] });
 const request = {
   board: 'https://board.tilee.invalid',
   tile: `${TILES}/w/weather/`,

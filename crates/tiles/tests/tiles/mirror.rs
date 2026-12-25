@@ -54,3 +54,15 @@ async fn one_who_loads_too_many_waits() {
     hub.clock.move_by(60_001);
     assert_eq!(hub.gets(SCRIPT, &[]).await.status, 200);
 }
+
+#[tokio::test]
+async fn a_workspace_gets_the_script_for_a_tile_that_it_has_drawn() {
+    let hub = hub().await;
+    let path = |path: &str| format!("/api/workspace/scripts{path}");
+    let got = hub.answers_with(&[], "bw_anna", "GET", &path(SCRIPT), Vec::new()).await;
+    assert_eq!((got.status, got.text().as_str(), got.header("content-type")), (200, TEXT, "text/javascript; charset=utf-8"));
+    for nothing in ["/npm/other@1.0.0/index.js", "/npm/%2e%2e/%2e%2e/sessions-secret", "/sessions-secret"] {
+        assert_eq!(hub.asks("bw_anna", "GET", &path(nothing), "").await.0, 404, "{nothing}");
+    }
+    assert_eq!(hub.asks("anna", "GET", &path(SCRIPT), "").await.0, 403);
+}

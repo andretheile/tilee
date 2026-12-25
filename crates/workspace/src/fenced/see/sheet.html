@@ -2,25 +2,49 @@
 <meta charset="utf-8">
 <style>
   body { margin: 0; padding: 16px; display: inline-flex; gap: 20px; align-items: flex-start; font: 12px system-ui, sans-serif; }
+  figure { margin: 0; }
   p { margin: 0 0 6px; white-space: nowrap; }
   div { border-radius: 12px; overflow: hidden; }
-  b { display: block; padding: 10px 16px 8px; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A tile's bar, as high as the board has it: on a computer, for a finger, and over a tile that is opened. */
+  b { display: flex; align-items: center; height: 36px; padding: 0 14px; font-size: 13px; white-space: nowrap; }
+  .finger b { height: 44px; }
+  .open b { height: 51px; padding: 0 20px; border-bottom: 1px solid; border-color: color-mix(in srgb, currentColor 15%, transparent); font-size: 17px; }
+  /* A line of a list has the tile's name before it. */
+  .line div { display: flex; border-radius: 0; border-bottom: 1px solid; }
+  .line b { height: auto; padding: 0 14px 0 0; font-size: 17px; font-weight: 400; }
+  span { overflow: hidden; text-overflow: ellipsis; }
+  section { overflow: hidden; }
   img { display: block; }
 </style>
 <body></body>
 <script>
-  // Puts the views of a tile side by side, each under the tile's name as on the board. Answers the size of it all.
+  // Puts the views of a tile side by side, each with the tile's name as on the board. Where that shows the band alone in
+  // which the tile draws, so does this. Answers the size of it all.
   async function join(title, { page, card, text, quiet }, views) {
     Object.assign(document.body.style, { background: page, color: quiet });
     document.documentElement.style.background = page;
-    for (const { caption, width, height, picture } of views) {
-      const [figure, under, tile, name, image] = ['figure', 'p', 'div', 'b', 'img'].map((tag) => document.createElement(tag));
-      figure.style.margin = 0;
-      under.textContent = `${caption}, ${width} × ${height}`;
-      Object.assign(tile.style, { width: `${width}px`, background: card, color: text });
+    for (const { caption, width, height, is_open, by_finger, shows, band, picture } of views) {
+      const [figure, under, tile, bar, name, frame, image] = ['figure', 'p', 'div', 'b', 'span', 'section', 'img'].map((tag) => document.createElement(tag));
+      // The board gives it a finger's room at least, and never more than the frame has.
+      const fits = shows === 'band' && band;
+      const isLine = shows === 'line';
+      const shown = fits ? Math.min(Math.max(band.height, 40), height) : height;
+      const beyond = band?.cut ? ': cut off, so the board writes words of its own there' : fits && band.more ? ', and more below' : '';
+      const down = fits ? -band.top : isLine && band ? Math.round((height - band.height) / 2 - band.top) : 0;
+      under.textContent = `${caption}, ${width} × ${Math.round(shown)}${beyond}`;
+      figure.classList.toggle('open', is_open);
+      figure.classList.toggle('finger', by_finger);
+      figure.classList.toggle('line', isLine);
+      tile.style.background = isLine ? page : card;
+      if (!isLine) tile.style.width = `${width}px`;
+      bar.style.color = is_open || isLine ? text : quiet;
       name.textContent = title;
+      frame.style.height = `${shown}px`;
+      image.style.marginTop = `${down}px`;
       image.src = `data:image/png;base64,${picture}`;
-      tile.append(name, image);
+      bar.append(name);
+      frame.append(image);
+      tile.append(bar, frame);
       figure.append(under, tile);
       document.body.append(figure);
       await image.decode();

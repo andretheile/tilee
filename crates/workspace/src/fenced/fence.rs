@@ -32,7 +32,7 @@ const DEVICES: [&str; 4] = ["/dev/null", "/dev/zero", "/dev/random", "/dev/urand
 pub fn close(reaches: &[OwnedFd], own: &Path) -> Result<()> {
     set(reaches, own).map_err(|error| Refusal::new("EPERM", format!("the kernel does not close it in: {error}"))).and_then(|status| {
         if status == RulesetStatus::NotEnforced {
-            return Err(Refusal::new("no_landlock", "the kernel of this server has no Landlock, which keeps a tile's reader to its one file"));
+            return Err(Refusal::new("no_landlock", "the kernel of this server has no Landlock, without which a tile's program cannot be fenced"));
         }
         Ok(())
     })

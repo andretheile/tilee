@@ -160,7 +160,7 @@ impl Given {
         let here = || Arc::clone(self);
         Routes::new()
             .at("/api/workspace/files", Who::WORKSPACE, post(give).get(all).with_state(here()))
-            .at("/api/workspace/files/{id}", Who::WORKSPACE, delete(remove).with_state(here()))
+            .at("/api/workspace/files/{id}", Who::WORKSPACE, get(picture).delete(remove).with_state(here()))
             .at("/api/files", Who::PERSON, get(all).with_state(here()))
             .at("/api/files/{id}", Who::PERSON, delete(remove).with_state(here()))
     }
@@ -356,12 +356,25 @@ fn listed(file: &File) -> Value {
     })
 }
 
+/// A picture that a tile has, for the runner, which has the tile drawn for whoever builds it.
+async fn picture(State(given): State<Arc<Given>>, caller: Caller, Path(id): Path<String>, asked: HeaderMap) -> Answer<Response> {
+    let id = known_id(&id)?;
+    let file = given.kept.find(&caller.account, id).await?.filter(|file| file.is_picture && file.tile.is_some()).ok_or_else(none)?;
+    tilee_web::send(&asked, &given.kept.path(&caller.account, id)?, served::headers(&file)).await
+}
+
+fn none() -> Refusal {
+    Refusal::missing("not_found", "there is no such file")
+}
+
+/// An id as it is kept, of what somebody calls a file.
+fn known_id(said: &str) -> Answer<&str> {
+    let id = said.strip_prefix("file:").unwrap_or(said);
+    if id.len() == 24 && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) { Ok(id) } else { Err(none()) }
+}
+
 async fn remove(State(given): State<Arc<Given>>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
-    let none = || Refusal::missing("not_found", "there is no such file");
-    let id = id.strip_prefix("file:").unwrap_or(&id);
-    if id.len() != 24 || !id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) {
-        return Err(none());
-    }
+    let id = known_id(&id)?;
     let file = given.kept.find(&caller.account, id).await?.ok_or_else(none)?;
     let tile = file.tile.map(|(tile, _)| TileName::try_from(tile)).transpose().map_err(|_| Refusal::impossible("a tile that has a picture has a name"))?;
     // One of a tile that is gone is nobody's any more.

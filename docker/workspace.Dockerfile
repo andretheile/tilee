@@ -47,6 +47,8 @@ FROM ${RUST_IMAGE} AS programs
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
+# The runner gives them to the browser that draws a tile, as the board does (crates/runner/src/see).
+COPY shell/src/looks/fonts/ shell/src/looks/fonts/
 # No more at a time than there is memory for (docker/hub.Dockerfile).
 RUN free="$(awk '/^MemAvailable:/ {print int($2 / 1000000)}' /proc/meminfo)"; jobs="$(nproc)"; \
     if [ "$free" -lt "$jobs" ]; then jobs="$free"; fi; \
