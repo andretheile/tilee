@@ -284,6 +284,21 @@ async fn a_workspace_that_does_not_wake() {
 }
 
 #[tokio::test]
+async fn whoever_waited_finds_it_as_they_heard() {
+    let mut place = Place::asleep().await;
+    let waits = |place: &Place| {
+        let workspaces = place.hub.workspaces.clone();
+        tokio::spawn(async move { (workspaces.wake("anna", Why::Chat).await, workspaces.is_waking("anna"), workspaces.sleeps("anna")) })
+    };
+    let waiting = waits(&place);
+    place.is_not_started("anna", "start_failed").await;
+    assert_eq!(waiting.await.unwrap(), (false, false, true));
+    let waiting = waits(&place);
+    place.is_started("anna").await;
+    assert_eq!(waiting.await.unwrap(), (true, false, false));
+}
+
+#[tokio::test]
 async fn a_start_that_takes_too_long_goes_on() {
     let mut place = Place::asleep().await;
     // Its machine is away.

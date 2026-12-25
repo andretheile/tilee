@@ -20,7 +20,7 @@
 mod kept;
 mod now;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -290,7 +290,7 @@ impl Sleep {
     /// Decides something about the workspaces, in a change of what is between the accounts.
     fn with(&self, everyone: &Everyone<'_>, what: impl FnOnce(&mut Now<'_>) -> Answer<()>) -> Answer<()> {
         let remembered = self.0.memory.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut now = Now { all: self, everyone, remembered, changed: BTreeSet::new() };
+        let mut now = Now::of(self, everyone, remembered);
         what(&mut now)?;
         now.tell()
     }
