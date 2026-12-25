@@ -13,7 +13,7 @@ use tilee_rules::board::{Entry, NoBoard, Tile};
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_rules::snapshot::{Path, TILES_MAX};
+use tilee_rules::snapshot::{LOOKS_MAX, Path, TILES_MAX};
 use tilee_rules::taken::File;
 use tilee_rules::theme::Theme;
 use tilee_workspaces::{Trigger, Why};
@@ -21,7 +21,7 @@ use tilee_workspaces::{Trigger, Why};
 use crate::Both;
 use crate::origins::Origin;
 use crate::texts::{Texts, TileTexts};
-use crate::upload::too_large;
+use crate::upload::{too_large, too_many_looks};
 
 /// What is to be different on a board.
 #[derive(Clone, Debug)]
@@ -31,6 +31,11 @@ pub enum Edit {
     /// The order of the owner's public page; `None` has it follow the board again.
     Page(Option<Vec<Tile>>),
     Theme(Theme),
+    /// A look of the person's own: the text of its file, or `None` to take it away. A board that wears it then takes it off.
+    Look {
+        name: TileName,
+        text: Option<String>,
+    },
     /// A tile from elsewhere, as a copy.
     Take(Take),
     /// Takes a tile away, with its files. What it holds is kept for a while. Only on the hub: in a workspace its builder does.
@@ -76,6 +81,10 @@ impl Edit {
             Self::Layout(layout) => edit("layout").with("layout", json!({ "pinned": layout })),
             Self::Page(order) => edit("page").with("page", order.as_ref().map(|order| json!({ "pinned": order }))),
             Self::Theme(theme) => edit("theme").with("theme", theme),
+            Self::Look { name, text } => {
+                let look = Trigger::new("board-edit").for_pages(json!({ "edit": "look", "look": name })).wakes(Why::Edit);
+                look.with("look", json!({ "name": name, "text": text }))
+            }
             Self::Take(take) => {
                 let trigger = take.known().with("entry", take.origin.reference()).with("version", take.version).with("title", &take.title).with("name", &take.name);
                 let trigger = trigger.with("avoid", kept).with("files", &take.files).with("place", take.place);
@@ -168,6 +177,15 @@ impl Plan {
         Self::new("board-edit", json!({ "edit": "theme" }), "Change the look of the board", move |texts| {
             texts.dress(&theme);
             Ok(Vec::new())
+        })
+    }
+
+    pub fn look(name: TileName, text: Option<String>) -> Self {
+        let message = format!("{} {}", if text.is_some() { "Write" } else { "Remove" }, Path::Look(name.clone()));
+        let text: Option<Arc<str>> = text.map(Arc::from);
+        Self::new("board-edit", json!({ "edit": "look", "look": name }), message, move |texts| {
+            texts.put_look(&name, text.clone());
+            if texts.looks() > LOOKS_MAX { Err(too_many_looks().into()) } else { Ok(Vec::new()) }
         })
     }
 

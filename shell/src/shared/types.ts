@@ -740,6 +740,41 @@ export type ThemeBackground =
   | { kind: 'gradient'; preset: GradientPreset; dim?: number; blur?: number }
   | { kind: 'image'; dim?: number; blur?: number };
 
+/** The colours of a look, for light or for dark, and how a tile stands out from the page. */
+export interface Palette {
+  bg: string;
+  surface: string;
+  fg: string;
+  muted: string;
+  border: string;
+  danger: string;
+  warning: string;
+  success: string;
+  /** The tile shadow, or `none`. */
+  shadow: string;
+}
+
+/** What a look of a person's own is drawn from: values that the hub checked, none of them text from the look's file. */
+export interface OwnLookValues {
+  light: Palette;
+  dark: Palette;
+  accent: { light: string; dark: string };
+  radius: number;
+  font: ThemeFont;
+}
+
+/** A look of the person's own that can be worn. */
+export interface OwnLook {
+  /** The name of its file. */
+  name: string;
+  title: string;
+  /** The title in a language, where it has another one there. */
+  titles?: Partial<Record<Language, string>>;
+  /** The look it is laid over. */
+  base: ThemeStyle;
+  wears: OwnLookValues;
+}
+
 /**
  * theme.json, as validated. `variant`, `palette`, `accent`, `radius` and `font`
  * are left out when the file does not set them: the style's own value applies then, and an explicit
@@ -762,6 +797,10 @@ export interface ThemeFile {
   accent?: string;
   radius?: number;
   font?: ThemeFont;
+  /** A look of the person's own, `looks/<name>.json`, laid over `style` in the place of a variant. Only its owner is told the name. */
+  look?: string;
+  /** What that look is drawn from, as the hub read its file. The hub sends it with the theme, and it is never written into theme.json. */
+  wears?: OwnLookValues;
   fontSize: ThemeFontSize;
   density: ThemeDensity;
   background: ThemeBackground;
@@ -1664,6 +1703,8 @@ export interface BoardResponse {
   widgetOrigin: string;
   board: BoardFile;
   theme: ThemeFile;
+  /** The person's own looks (`looks/`), by their names; left out while there is none. */
+  looks?: OwnLook[];
   /** Only widgets whose manifest and index.html are valid. Broken widgets appear in `problems`. */
   widgets: Record<string, WidgetInfo>;
   problems: Problem[];

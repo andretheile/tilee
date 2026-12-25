@@ -52,7 +52,7 @@ pub struct Files {
 }
 
 impl Files {
-    /// For a person's archive: `board.json`, `theme.json` and every file in a tile's folder, by their paths in
+    /// For a person's archive: `board.json`, `theme.json`, the looks and every file in a tile's folder, by their paths in
     /// the workspace.
     pub fn for_archive() -> Self {
         Self::new(None, ARCHIVE)
@@ -100,12 +100,12 @@ fn check_name(path: &str) -> Result<(), &'static str> {
     if !(1..=300).contains(&units(path)) {
         return Err("a path of 1 to 300 characters");
     }
-    if matches!(snapshot::Path::read(path), Some(snapshot::Path::Board | snapshot::Path::Theme)) {
+    if matches!(snapshot::Path::read(path), Some(snapshot::Path::Board | snapshot::Path::Theme | snapshot::Path::Look(_))) {
         return Ok(());
     }
     let mut parts = path.split('/');
     let (Some("widgets"), Some(tile), Some(_)) = (parts.next(), parts.next(), parts.clone().next()) else {
-        return Err("board.json, theme.json or a file in widgets/<name>/");
+        return Err("board.json, theme.json, looks/<name>.json or a file in widgets/<name>/");
     };
     if TileName::try_from(tile).is_err() {
         return Err("a tile’s folder named as a widget is");

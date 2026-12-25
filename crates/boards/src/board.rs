@@ -13,7 +13,7 @@ use tilee_rules::problems::{Problem, Problems};
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_rules::snapshot::{Path, TileFile};
-use tilee_rules::theme::Theme;
+use tilee_rules::theme::{Looks, Theme};
 
 use crate::memory::{Page, Weight};
 
@@ -25,6 +25,8 @@ pub struct Board {
     /// What stands on it, and where. A tile of the account's own that is there may be one that cannot be shown.
     pub layout: Layout,
     pub theme: Theme,
+    /// The looks of the account's own.
+    pub looks: Looks,
     /// The tiles that can be shown.
     pub tiles: BTreeMap<TileName, Tile>,
     pub problems: Vec<Problem>,
@@ -89,6 +91,7 @@ impl Board {
         Self {
             layout: Layout::default(),
             theme: Theme::default(),
+            looks: Looks::default(),
             tiles: BTreeMap::new(),
             problems,
             files: None,
@@ -103,8 +106,10 @@ impl Board {
         let mut problems = Problems::default();
         let layout = files.get(&Path::Board, &mut problems);
         let layout = layout.map(|text| Layout::read(text.text(), |tile| files.folders.contains(tile), &mut problems)).unwrap_or_default();
+        let looks = files.texts.iter().filter_map(|(path, text)| if let Path::Look(name) = path { Some((name, text.text())) } else { None });
+        let looks = Looks::read(looks, &mut problems);
         let theme = match files.texts.get(&Path::Theme) {
-            Some(text) => Theme::read(text.text(), &mut problems),
+            Some(text) => Theme::read(text.text(), &looks, &mut problems),
             None => {
                 match files.unread.get(&Path::Theme) {
                     Some(why) => problems.error("theme.json", why.clone(), ""),
@@ -126,7 +131,7 @@ impl Board {
                 _ => {}
             }
         }
-        Self { layout, theme, tiles, problems, files: Some(hashes), folders: files.folders, loose_pages, playbooks, _weight: weigh(described) }
+        Self { layout, theme, looks, tiles, problems, files: Some(hashes), folders: files.folders, loose_pages, playbooks, _weight: weigh(described) }
     }
 
     /// Whether the tile has a folder on the board. What it holds is kept for as long as that is so.

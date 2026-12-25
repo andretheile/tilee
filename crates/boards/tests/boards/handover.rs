@@ -265,6 +265,23 @@ async fn a_board_comes_back_as_it_was_published() {
     assert_eq!(messages.as_array().unwrap().len(), 2);
 }
 
+/// A look of the person's own goes along both ways, with the theme that names it.
+#[tokio::test]
+async fn a_look_goes_into_the_workspace_and_comes_back() {
+    let hub = with_notes().await;
+    let look = r##"{ "title": "Slate", "base": "lines", "light": { "bg": "#ffffff", "surface": "#ffffff", "fg": "#101820", "muted": "#303840", "border": "#303840" }, "dark": { "bg": "#101820", "surface": "#101820", "fg": "#ffffff", "muted": "#d0d8e0", "border": "#d0d8e0" } }"##;
+    hub.boards.change(&session("cara"), Edit::Look { name: "slate".try_into().unwrap(), text: Some(look.into()) }).await.unwrap();
+    assert_eq!(hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "style": "lines", "look": "slate" }"#).await.0, 202);
+    pairs(&hub).await;
+    let handed = handed(&hub).await;
+    assert_eq!(handed["files"]["looks/slate.json"], look);
+    sends(&hub, PUBLISHED, &handed["files"], &handed["id"], json!([])).await;
+    let back = goes_back(&hub).await;
+    told(&hub, back).await;
+    let board = hub.asks("cara", "GET", "/api/board", "").await.1;
+    assert_eq!((&board["theme"]["look"], &board["looks"][0]["title"], &board["theme"]["wears"]["dark"]["bg"]), (&json!("slate"), &json!("Slate"), &json!("#101820")));
+}
+
 /// Cara has a workspace again, which publishes one tile and begins another one, and goes back.
 async fn works_there_for_a_while(hub: &Hub) {
     pairs(hub).await;

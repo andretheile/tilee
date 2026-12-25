@@ -13,7 +13,7 @@ use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::Problems;
 use tilee_rules::snapshot::{Path, TILES_MAX, TileFile};
-use tilee_rules::theme::Theme;
+use tilee_rules::theme::{Theme, take_off};
 use tilee_views::{View, Views};
 
 use crate::upload::too_large;
@@ -128,6 +128,24 @@ impl Texts {
     pub(crate) fn dress(&mut self, theme: &Theme) {
         if let Some(text) = file_text(&json!(theme), self.files.get(&Path::Theme).map(|text| &**text)) {
             self.files.insert(Path::Theme, text.into());
+        }
+    }
+
+    pub(crate) fn looks(&self) -> usize {
+        self.files.keys().filter(|path| matches!(path, Path::Look(_))).count()
+    }
+
+    /// Writes a look of the person's own, or takes it away, and off the board if that wears it.
+    pub(crate) fn put_look(&mut self, name: &TileName, text: Option<Arc<str>>) {
+        let path = Path::Look(name.clone());
+        self.lost.remove(&path.to_string());
+        if let Some(text) = text {
+            self.files.insert(path, text);
+            return;
+        }
+        self.files.remove(&path);
+        if let Some(theme) = self.files.get(&Path::Theme).and_then(|theme| take_off(theme, name)) {
+            self.files.insert(Path::Theme, theme.into());
         }
     }
 

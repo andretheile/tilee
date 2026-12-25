@@ -18,7 +18,7 @@ use tilee_rules::json;
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
-use tilee_rules::theme::Theme;
+use tilee_rules::theme::{ForPage, OwnLook, Theme};
 use tilee_storage::sharing::Told;
 use tilee_storage::tiles::ProposalAnswer;
 use tilee_workspaces::{Pairing, Status};
@@ -64,6 +64,7 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
     routes
         .at("/api/layout", Who::PERSON, put(put_layout).with_state(on()))
         .at("/api/theme", Who::PERSON, put(put_theme).with_state(on()))
+        .at("/api/looks/{name}", Who::PERSON, delete(remove_look).with_state(on()))
         .at("/api/widgets/{tile}", Who::PERSON, delete(remove).with_state(on()))
         .at("/api/history", Who::PERSON, get(history).with_state(on()))
         .at("/api/me/workspace", Who::PERSON, get(pairing).with_state(on()))
@@ -94,13 +95,23 @@ struct Page<'a> {
     user: Option<String>,
     widget_origin: &'a str,
     board: &'a Fields,
-    theme: &'a Theme,
+    theme: ForPage<'a>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    looks: Vec<Named<'a>>,
     widgets: &'a BTreeMap<String, Fields>,
     problems: Vec<Problem>,
     #[serde(flatten)]
     of_a_server: Option<OfServer<'a>>,
     #[serde(flatten)]
     more: &'a Fields,
+}
+
+/// A look of the person's own, for them to choose.
+#[derive(Serialize)]
+struct Named<'a> {
+    name: &'a TileName,
+    #[serde(flatten)]
+    look: &'a OwnLook,
 }
 
 /// What there is only on a hub with accounts.
@@ -132,7 +143,8 @@ async fn board(State(boards): State<Boards>, caller: Caller, Query(asked): Asked
         user,
         widget_origin: settings.tiles.as_str(),
         board: &shown.layout,
-        theme: &shown.board.theme,
+        theme: shown.board.theme.for_page(),
+        looks: shown.board.looks.iter().map(|(name, look)| Named { name, look }).collect(),
         widgets: &shown.tiles,
         problems,
         of_a_server: (!settings.is_local()).then_some(of_a_server),
@@ -458,8 +470,17 @@ async fn put_layout(State(boards): State<Boards>, caller: Caller, sent: Sent) ->
 }
 
 async fn put_theme(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Response> {
-    let theme = Theme::from_page(&sent_edit(sent).await?.unwrap_or_default()).map_err(|why| Refusal::invalid("invalid_theme", why))?;
+    let sent = sent_edit(sent).await?.unwrap_or_default();
+    let draft = boards.board(&caller.account, View::Draft).await?;
+    let theme = Theme::from_page(&sent, &draft.looks).map_err(|why| Refusal::invalid("invalid_theme", why))?;
     Ok(boards.change(&caller, Edit::Theme(theme)).await?.answer())
+}
+
+async fn remove_look(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Response> {
+    let name: Option<TileName> = name.try_into().ok();
+    let draft = boards.board(&caller.account, View::Draft).await?;
+    let name = name.filter(|name| draft.looks.has(name)).ok_or_else(|| Refusal::missing("unknown_look", "there is no such look on the board"))?;
+    Ok(boards.change(&caller, Edit::Look { name, text: None }).await?.answer())
 }
 
 async fn remove(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>) -> Answer<Response> {
