@@ -87,5 +87,5 @@ export function suggested(notes: Record<string, string>, set: string, all: reado
     return { fact: name, sha: createHash('sha256').update(fact).digest('hex') };
   };
   const marks = all.map(([why, of, says = ''], n) => ({ id: `c-made${String(n).padStart(4, '0')}`, why, of: of.map(refOf), says, kept: false }));
-  return { ...notes, [`${set}/.check.json`]: JSON.stringify({ marks }) };
+  return { ...notes, [`${set}/.check.json`]: `${JSON.stringify({ marks }, null, 2)}\n` };
 }
