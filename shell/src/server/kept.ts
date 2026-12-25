@@ -9,11 +9,13 @@ import { hear, whenMissed } from './stream.ts';
 /** The routes that only read and need nothing besides their address. */
 type Read = { [R in Route]: R extends `GET ${string}` ? (Sends<R> extends [] ? R : never) : never }[Route];
 
-/** The event by which the hub says that an answer is another one now. */
-const AGAIN: Record<Read, string> = {
+/** The event by which the hub says that an answer is another one now. What has none is not kept: whoever needs it asks. */
+const AGAIN = {
   'GET /api/routines': 'routines',
   'GET /api/rules': 'rules',
-};
+} satisfies Partial<Record<Read, string>>;
+
+type Keeps = keyof typeof AGAIN;
 
 export interface Seen<T> {
   /** The last answer; null until there is one. */
@@ -36,7 +38,7 @@ export interface Kept<T> {
 
 const NOTHING: Seen<never> = { value: null, error: null };
 
-function keep<R extends Read>(route: R): Kept<Answer<R>> {
+function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
   let seen: Seen<Answer<R>> = NOTHING;
   let asked = 0;
   /** The newest request that has its answer: an older one's comes too late. */
@@ -78,10 +80,10 @@ function keep<R extends Read>(route: R): Kept<Answer<R>> {
   };
 }
 
-const all = new Map<Read, unknown>();
+const all = new Map<Keeps, unknown>();
 
 /** The page's one copy of what a route answers. It is empty until somebody loads it. */
-export function kept<R extends Read>(route: R): Kept<Answer<R>> {
+export function kept<R extends Keeps>(route: R): Kept<Answer<R>> {
   if (!all.has(route)) all.set(route, keep(route));
   return all.get(route) as Kept<Answer<R>>;
 }
