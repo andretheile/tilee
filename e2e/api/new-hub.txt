@@ -44,11 +44,13 @@ chat/models.test.ts
 chat/opencode.test.ts
 chat/playbooks.test.ts
 chat/run-events.test.ts
+chat/run-users.test.ts
 chat/sent-again.test.ts
 chat/shared-assistant.test.ts
 chat/sign-in-links.test.ts
 chat/uploads.test.ts
 day/first.test.ts
+day/notes-api.test.ts
 day/now.test.ts
 day/routine-sleep.test.ts
 day/routine-widgets.test.ts
