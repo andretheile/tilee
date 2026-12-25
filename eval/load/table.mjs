@@ -4,6 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { KINDS } from './most.mjs';
 import { RESULT_FORMAT } from './run.mjs';
 
 /** Reads a result file; throws with the file's name when it is not one. */
@@ -105,15 +106,16 @@ const held = (result) => result.stages.findLast((s) => s.name.startsWith('ramp '
 const rateOf = (stage) => (stage ? (stage.totals.count - stage.totals.failed) / stage.seconds : null);
 const unit = (n, of) => (Number.isFinite(n) ? `${n < 10 ? Math.round(n * 100) / 100 : Math.round(n).toLocaleString('en')} ${of}` : null);
 
-/** The old server's run and the new one's side by side, for every two that were made alike on the same machine. */
+/** The runs that were made alike on the same machine, side by side, the earlier one first. */
 export function renderComparisons(results) {
-  const alike = (r) => JSON.stringify([r.machine, r.options]);
+  const alike = Map.groupBy(results, (r) => JSON.stringify([r.machine, r.options]));
   const parts = [];
-  for (const now of results.filter((r) => r.server === 'new')) {
-    const before = results.findLast((r) => r.server === 'old' && alike(r) === alike(now));
-    if (!before) continue;
-    const rows = COMPARED.map(([what, read]) => [what, read(before), read(now)]).filter(([, a, b]) => a !== null && b !== null);
-    parts.push(`### ${cell(before.label)}, ${cell(now.label)}`, '', '| What | Old server | New server |', '| --- | --- | --- |', ...rows.map((row) => `| ${row.join(' | ')} |`), '');
+  for (const runs of alike.values()) {
+    if (runs.length < 2) continue;
+    runs.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const labels = runs.map((r) => cell(r.label));
+    const rows = COMPARED.map(([what, read]) => [what, ...runs.map(read)]).filter((row) => !row.includes(null));
+    parts.push(`### ${labels.join(', ')}`, '', `| What | ${labels.join(' | ')} |`, `| --- |${' --- |'.repeat(runs.length)}`, ...rows.map((row) => `| ${row.join(' | ')} |`), '');
   }
   return parts.join('\n');
 }
@@ -139,7 +141,7 @@ export function loadDocument(results, files) {
     renderLoadTable(results),
   ];
   const compared = renderComparisons(results);
-  if (compared) parts.push('## The old and the new server', '', 'The hub in TypeScript and the one in Rust that takes its place, each with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.', '', compared);
+  if (compared) parts.push('## Runs side by side', '', 'Runs with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.', '', compared);
   for (const r of results) {
     const active = r.stages.find((s) => s.name === 'active');
     if (!active) continue;
