@@ -148,6 +148,9 @@ pub(crate) struct Under {
     /// What the person would likely say next, each a message as it stands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<String>,
+    /// The builder's conversation has grown long, so that a new one would be faster.
+    #[serde(default, rename = "long", skip_serializing_if = "std::ops::Not::not")]
+    pub is_long: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -260,7 +263,7 @@ impl Message {
     /// here, or that a page could not show safely.
     pub fn is_right(&self) -> Result<(), &'static str> {
         let Self { text, text_said, routine, app, attachments, model, suggestions, suggestions_said, under, .. } = self;
-        let Under { suggestion, offers, prepared, changed_offered, playbooks, looks, contents: _, proposed: _, settings: _, keys: _, pages: _, next } = under;
+        let Under { suggestion, offers, prepared, changed_offered, playbooks, looks, contents: _, proposed: _, settings: _, keys: _, pages: _, next, is_long: _ } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
         let is_file = |file: &Attachment| [&file.id, &file.name, &file.kind].into_iter().all(|text| units(text) <= NAME);

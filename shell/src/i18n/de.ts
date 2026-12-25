@@ -1360,6 +1360,8 @@ export const de = {
     'Neue Unterhaltung mit dem Builder: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'Your AI: connect, sign out, or choose who answers': 'Deine KI: verbinden, abmelden oder wählen, wer antwortet',
   'New conversation': 'Neue Unterhaltung',
+  'This conversation has grown long, so each step takes the builder longer. A new one starts fresh; earlier messages stay here.':
+    'Diese Unterhaltung ist lang geworden, deshalb braucht der Builder für jeden Schritt länger. Eine neue beginnt von vorn, frühere Nachrichten bleiben hier.',
   'Close the chat': 'Chat schließen',
   'Back to the board': 'Zurück zum Board',
   'Back to the board: {title}': 'Zurück zum Board: {title}',
@@ -3599,6 +3601,7 @@ export const de = {
   'Reading files': 'Liest Dateien',
   'Running {command}': 'Führt {command} aus',
   'Running a command': 'Führt einen Befehl aus',
+  'Looking at the tile {tile}': 'Sieht sich die Kachel {tile} an',
   'Searching for {what}': 'Sucht nach {what}',
   'Searching your files': 'Durchsucht deine Dateien',
   'Searching the web for {query}': 'Sucht im Web nach {query}',

@@ -128,8 +128,11 @@ async function step(page, selector, one) {
   const element = finder(frame, target);
   try {
     await element.waitFor({ state: 'visible', timeout: STEP_MS });
-    if ('press' in one) await element.click({ timeout: STEP_MS });
-    else {
+    // As a person does, the pointer comes to the tile first, and then a press, also before typing: the board stops a tile
+    // that gets the keyboard in another way (shell/src/focus-guard.ts).
+    await page.locator(`${selector} iframe`).first().hover({ timeout: STEP_MS });
+    await element.click({ timeout: STEP_MS });
+    if ('type' in one) {
       await element.fill(one.type, { timeout: STEP_MS });
       if (one.enter) await element.press('Enter', { timeout: STEP_MS });
     }
