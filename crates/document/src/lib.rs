@@ -19,7 +19,7 @@ use serde::Serialize;
 use tilee_rules::Language;
 
 pub use scripts::{CodeHost, NamedHost, ScriptsFrom, code_hosts, loose_code_host};
-pub use strings::{page_problems, with_strings};
+pub use strings::{in_language, page_problems, with_strings};
 
 use versions::Versions;
 
@@ -98,7 +98,7 @@ impl Documents {
 
     fn make<Theme>(&self, tile: &Tile<Theme>, settings: &str) -> String {
         let language = tile.language.unwrap_or(Language::En);
-        let (mut page, _) = strings::in_language(tile.page, language);
+        let mut page = in_language(tile.page, language);
         if tile.lacks_scripts {
             page = with_notice(&page, language);
         }

@@ -1,11 +1,16 @@
 use std::time::Duration;
 
 use tilee_boards::{Address, View};
+use tilee_rules::addresses::{Server, Tile};
 use tilee_storage::Visitor;
 
 use crate::hub::{Hub, tile};
 
 const TILES: &str = "http://localhost:4401";
+
+fn far(tile: &str) -> Tile {
+    Tile::read(tile, &Server::read("tilee.example").unwrap()).unwrap()
+}
 
 /// What a hub finds at an address that a page got.
 fn found(hub: &Hub, address: &str) -> Option<Address> {
@@ -24,6 +29,7 @@ async fn an_address_says_what_it_is_of_and_for_whom_while_it_holds() {
         Address::Own { tile: todo(), view: View::Draft },
         Address::Own { tile: todo(), view: View::Published },
         Address::Shared { tile: todo(), viewer: other.into() },
+        Address::Elsewhere { tile: far("@dora@far.example:8443/todo"), viewer: other.into() },
         Address::OnPage { tile: todo(), visitor: Visitor::Anonymous },
         Address::OnPage { tile: todo(), visitor: Visitor::User { id: other.into() } },
         Address::OnPage { tile: todo(), visitor: Visitor::StandIn { lists: Vec::new() } },

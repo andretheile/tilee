@@ -1,8 +1,12 @@
 //! Who gets which document of a tile, in which look, and for how long.
 
+use std::sync::{Arc, Mutex};
+
+use futures_util::future::{BoxFuture, ready};
 use serde_json::{Value, json};
-use tilee_boards::{Address, View};
-use tilee_kit::Deleted;
+use tilee_boards::{Address, Elsewhere, Far, FarPage, View};
+use tilee_kit::{Answer, Deleted};
+use tilee_rules::addresses::{Person, Tile};
 use tilee_storage::Visitor;
 
 use crate::hub::{Hub, tile};
@@ -92,6 +96,43 @@ async fn somebody_elses_tile_looks_like_the_board_it_is_on_until_the_share_ends(
     assert_eq!(hub.gets(&shared("someone"), &[]).await.refused(), 404);
     hub.sql("DELETE FROM person_shares").await;
     assert_eq!(hub.gets(&shared("ben"), &[]).await.refused(), 404);
+}
+
+/// Dora on another server, who shares `todo` with Ben: this page, in this version.
+struct Dora(Arc<Mutex<Option<(&'static str, &'static str)>>>);
+
+impl Elsewhere for Dora {
+    fn tile<'a>(&'a self, _: &'a Arc<str>, _: &'a Tile) -> BoxFuture<'a, Answer<Option<Far>>> {
+        unreachable!("a frame shows the page")
+    }
+
+    fn page<'a>(&'a self, viewer: &'a Arc<str>, tile: &'a Tile) -> BoxFuture<'a, Answer<Option<FarPage>>> {
+        let page = self.0.lock().unwrap().filter(|_| **viewer == *"ben" && tile.to_string() == "@dora@far.example/todo");
+        Box::pin(ready(Ok(page.map(|(html, version)| FarPage { html: html.into(), version: version.into() }))))
+    }
+}
+
+#[tokio::test]
+async fn a_tile_on_another_server_is_shown_as_the_page_that_came_from_there() {
+    let hub = hub().await;
+    let page = Arc::new(Mutex::new(Some(("<p>first</p>", "1"))));
+    let from_dora = |viewer: &str| {
+        let owner = Person { handle: "dora".try_into().unwrap(), server: Some("far.example".try_into().unwrap()) };
+        hub.frame(Address::Elsewhere { tile: Tile { owner, name: "todo".try_into().unwrap() }, viewer: viewer.into() })
+    };
+    assert_eq!(hub.gets(&from_dora("ben"), &[]).await.refused(), 404, "nobody brings any");
+    hub.boards.brings(Dora(Arc::clone(&page)));
+    let first = hub.gets(&from_dora("ben"), &[]).await;
+    assert!(first.text().ends_with("<p>first</p>"));
+    // As with everybody else's tile, it learns light or dark and nothing that is the viewer's own.
+    let theme = &first.settings()["theme"];
+    assert_eq!((&theme["mode"], &theme["dark"]["accent"]), (&json!("light"), &json!("#26303d")));
+    assert_eq!(hub.gets(&from_dora("ben"), &[("if-none-match", first.header("etag"))]).await.status, 304);
+    *page.lock().unwrap() = Some(("<p>second</p>", "2"));
+    assert!(hub.gets(&from_dora("ben"), &[("if-none-match", first.header("etag"))]).await.text().ends_with("<p>second</p>"));
+    assert_eq!(hub.gets(&from_dora("anna"), &[]).await.refused(), 404);
+    *page.lock().unwrap() = None;
+    assert_eq!(hub.gets(&from_dora("ben"), &[]).await.refused(), 404);
 }
 
 #[tokio::test]
