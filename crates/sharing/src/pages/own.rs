@@ -5,16 +5,15 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::{Method, Uri};
-use axum::routing::get;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use tilee_kit::live::Event;
-use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get};
+use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Who};
 use tilee_rules::addresses::Handle;
 use tilee_rules::manifest::Embed;
 use tilee_rules::text::{code_points, first_units, trim};
-use tilee_storage::pages::Page;
+use tilee_storage::pages::{ListedPage, Page};
 
 use crate::tells::Again;
 use crate::{Sharing, handle_of, news};
@@ -33,20 +32,30 @@ pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
     )
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PageSettings")]
 struct Settings {
     #[serde(flatten)]
     page: Page,
     url: String,
     /// Why the account cannot have a page.
-    unavailable: Option<&'static str>,
+    unavailable: Option<Unavailable>,
     /// The server has a list of pages.
     explore: bool,
 }
 
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+enum Unavailable {
+    /// Its address leads to something of the server's own.
+    ReservedHandle,
+}
+
 /// What somebody chose anew; the rest stays as it is.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PageChosen")]
 struct Chosen {
     enabled: Option<bool>,
     about: Option<About>,
@@ -56,8 +65,9 @@ struct Chosen {
 }
 
 /// What an account says of its page.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline, with = "String")]
 pub(crate) struct About(String);
 
 impl Deref for About {
@@ -95,7 +105,7 @@ impl Sharing {
 
     fn settings(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Settings> {
         let handle = handle_of(everyone, account)?;
-        let unavailable = is_reserved(&handle).then_some("reserved_handle");
+        let unavailable = is_reserved(&handle).then_some(Unavailable::ReservedHandle);
         Ok(Settings { page: everyone.page(account)?, url: format!("{}/{handle}", self.kit.settings.origin), unavailable, explore: self.explore })
     }
 }
@@ -106,9 +116,9 @@ async fn page(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<S
     Ok(Json(this.kit.look_at_all(move |everyone| sharing.settings(everyone, &caller.account)).await?))
 }
 
-async fn choose(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Settings>> {
+async fn choose(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Chosen>) -> Answer<Json<Settings>> {
     this.has_pages()?;
-    let chosen: Chosen = sent.json(BODY).await?;
+    let chosen = sent.json(BODY).await?;
     let (sharing, owner) = (Arc::clone(&this), Arc::clone(&caller.account));
     let settings = this.write(&caller, &caller.account, move |everyone, _, tells| {
         let was = everyone.page(&owner)?;
@@ -144,14 +154,20 @@ async fn choose(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
     Ok(Json(settings.await?))
 }
 
-async fn all(State(this): State<Arc<Sharing>>, method: Method, uri: Uri) -> Answer<Json<Value>> {
-    if !this.explore || !this.kit.settings.pages {
-        return Err(Refusal::missing("not_found", format!("no endpoint {method} {}", uri.path())));
-    }
-    Ok(Json(json!({ "pages": this.kit.look_at_all(|everyone| Ok(everyone.listed_pages()?)).await? })))
+#[derive(Serialize, JsonSchema)]
+struct ListedPages {
+    pages: Vec<ListedPage>,
 }
 
-#[derive(Deserialize, Serialize)]
+async fn all(State(this): State<Arc<Sharing>>) -> Answer<Json<ListedPages>> {
+    if !this.explore || !this.kit.settings.pages {
+        return Err(Refusal::missing("not_found", "no endpoint GET /api/explore"));
+    }
+    Ok(Json(ListedPages { pages: this.kit.look_at_all(|everyone| Ok(everyone.listed_pages()?)).await? }))
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[schemars(rename = "EmbedHosts")]
 struct Hosts {
     hosts: Vec<String>,
 }
@@ -160,7 +176,7 @@ async fn hosts(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<
     Ok(Json(Hosts { hosts: this.kit.look_at_all(move |everyone| Ok(everyone.hosts(&caller.account)?)).await? }))
 }
 
-async fn allow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Hosts>> {
+async fn allow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Hosts>) -> Answer<Json<Hosts>> {
     let Hosts { hosts: typed } = sent.json(BODY).await?;
     if typed.len() > HOSTS {
         return Err(Refusal::invalid("invalid_body", format!("hosts: at most {HOSTS} hosts")));

@@ -6,10 +6,11 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{get, post, put};
-use serde::{Deserialize, Deserializer, Serialize};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Sent, Who, secrets};
+use tilee_kit::typed::{Body, Done, get, post, put};
+use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Who, secrets};
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
 use tilee_rules::said::{HUB, Said};
@@ -36,11 +37,11 @@ pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
         .at("/api/shares/{tile}", Who::PERSON, put(share).with_state(this()))
         .at("/api/shares/{tile}/people/{handle}", Who::PERSON, put(share_person).delete(stop_person).with_state(this()))
         .at("/api/shares/{tile}/public-link", Who::PERSON, post(create_link).delete(revoke_link).with_state(this()))
-        .at("/api/workspace/shares", Who::WORKSPACE | Who::READING_APP, get(for_workspace).with_state(this()))
+        .at("/api/workspace/shares", Who::WORKSPACE | Who::READING_APP, axum::routing::get(for_workspace).with_state(this()))
 }
 
 /// Whom a tile is shared with, as its owner sees it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Audience {
     lists: Vec<ListShare>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -50,52 +51,58 @@ struct Audience {
     page: bool,
     /// The tile knows its people.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     people: bool,
 }
 
-#[derive(Serialize)]
+/// Somebody whom a tile is shared with, without a list.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PersonShare")]
 struct NamedShare {
     #[serde(flatten)]
     who: Named,
     access: Access,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct PublicLink {
     url: String,
     created_at: String,
 }
 
-/// What everyone on the server may do with a tile: `false`, `"view"` or `"edit"`.
+/// What everyone on the server may do with a tile.
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "Word", into = "Word")]
 struct ForEveryone(Option<Access>);
 
-impl Serialize for ForEveryone {
-    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        match self.0 {
-            Some(access) => access.serialize(to),
-            None => to.serialize_bool(false),
+/// The same as it is written: `false`, `"view"` or `"edit"`.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(untagged, expecting = "instance is false, \"view\" or \"edit\"")]
+enum Word {
+    Is(#[schemars(extend("const" = false))] bool),
+    May(Access),
+}
+
+impl TryFrom<Word> for ForEveryone {
+    type Error = &'static str;
+
+    fn try_from(word: Word) -> Result<Self, Self::Error> {
+        match word {
+            Word::Is(false) => Ok(Self(None)),
+            Word::May(access) => Ok(Self(Some(access))),
+            Word::Is(true) => Err("instance is false, \"view\" or \"edit\""),
         }
     }
 }
 
-impl<'de> Deserialize<'de> for ForEveryone {
-    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Sent {
-            Is(bool),
-            May(Access),
-        }
-        match Sent::deserialize(from) {
-            Ok(Sent::Is(false)) => Ok(Self(None)),
-            Ok(Sent::May(access)) => Ok(Self(Some(access))),
-            _ => Err(serde::de::Error::custom("instance is false, \"view\" or \"edit\"")),
-        }
+impl From<ForEveryone> for Word {
+    fn from(ForEveryone(may): ForEveryone) -> Self {
+        may.map_or(Self::Is(false), Self::May)
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ToList {
     id: String,
@@ -195,19 +202,26 @@ impl Sharing {
     }
 }
 
-async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
+/// Every tile of the account that is shared, or some of them.
+#[derive(Serialize, JsonSchema)]
+struct Shares {
+    widgets: BTreeMap<String, Audience>,
+}
+
+async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Shares>> {
     let sharing = Arc::clone(&this);
     let found = this.kit.look_at_all(move |everyone| {
         let knowing = people::switched(everyone, &caller.account)?;
         let audiences = everyone.audiences(&caller.account)?.into_iter();
         Ok(audiences.map(|(tile, audience)| (tile.clone(), sharing.told(audience, knowing.contains(&tile)))).collect::<BTreeMap<_, _>>())
     });
-    Ok(Json(json!({ "widgets": found.await? })))
+    Ok(Json(Shares { widgets: found.await? }))
 }
 
 /// A line of the log as the page has it: the code for its reader's language, and the English for whoever has none.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ShareLogEntry")]
 struct Line {
     at: String,
     widget: String,
@@ -227,7 +241,8 @@ async fn log(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Ve
 }
 
 /// Whom a tile is to be shared with, besides the people it is shared with one by one.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "AudienceUpdate")]
 struct Wanted {
     lists: Vec<ToList>,
     instance: ForEveryone,
@@ -237,7 +252,7 @@ struct Wanted {
     people: Option<bool>,
 }
 
-async fn share(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<Json<Audience>> {
+async fn share(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile): Path<String>, sent: Body<Wanted>) -> Answer<Json<Audience>> {
     name_of(&tile)?;
     let Wanted { lists, instance: ForEveryone(instance), page, people } = sent.json(BODY).await?;
     if page == Some(true) && !this.kit.settings.pages {
@@ -270,15 +285,16 @@ async fn share(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile): Pat
     this.audience(&caller.account, tile).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PersonMay")]
 struct May {
     access: Access,
 }
 
 /// Shares a tile with one person. Whom else it is shared with stays, so that two pages of the owner cannot undo each
 /// other's change.
-async fn share_person(State(this): State<Arc<Sharing>>, caller: Caller, Path((tile, handle)): Path<(String, String)>, sent: Sent) -> Answer<Json<Audience>> {
+async fn share_person(State(this): State<Arc<Sharing>>, caller: Caller, Path((tile, handle)): Path<(String, String)>, sent: Body<May>) -> Answer<Json<Audience>> {
     name_of(&tile)?;
     let May { access } = sent.json(BODY).await?;
     let (sharing, name) = (Arc::clone(&this), tile.clone());
@@ -306,7 +322,8 @@ async fn stop_person(State(this): State<Arc<Sharing>>, caller: Caller, Path((til
     this.audience(&caller.account, tile).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "ManyShares")]
 struct Many {
     widgets: Vec<TileName>,
     lists: Vec<ToList>,
@@ -315,7 +332,7 @@ struct Many {
     instance: ForEveryone,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ToPerson {
     handle: String,
@@ -343,8 +360,8 @@ impl Many {
 
 /// Several tiles at once, such as those of a folder: each gets these besides whom it has, all at the same moment, or none
 /// does. That they are together is kept nowhere.
-async fn share_many(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
-    let many: Many = sent.json(BODY).await?;
+async fn share_many(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Many>) -> Answer<Json<Shares>> {
+    let many = sent.json(BODY).await?;
     many.check()?;
     let Many { widgets, lists, persons, instance: ForEveryone(instance) } = many;
     let tiles: Vec<String> = widgets.into_iter().map(String::from).collect::<BTreeSet<_>>().into_iter().collect();
@@ -374,10 +391,15 @@ async fn share_many(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent
         })
     });
     shared.await?;
-    Ok(Json(json!({ "widgets": this.audiences(&caller.account, tiles).await? })))
+    Ok(Json(Shares { widgets: this.audiences(&caller.account, tiles).await? }))
 }
 
-async fn create_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
+#[derive(Serialize, JsonSchema)]
+struct NewLink {
+    url: String,
+}
+
+async fn create_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile): Path<String>) -> Answer<(StatusCode, Json<NewLink>)> {
     name_of(&tile)?;
     let owner = caller.account.to_string();
     let token = secrets::random_secret();
@@ -391,10 +413,10 @@ async fn create_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile
         Ok(())
     });
     created.await?;
-    Ok((StatusCode::CREATED, Json(json!({ "url": url }))))
+    Ok((StatusCode::CREATED, Json(NewLink { url })))
 }
 
-async fn revoke_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Value>> {
+async fn revoke_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Done>> {
     name_of(&tile)?;
     let owner = caller.account.to_string();
     let revoked = this.change(&caller, &caller.account, move |everyone, _, tells| {
@@ -405,7 +427,7 @@ async fn revoke_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile
         Ok(())
     });
     revoked.await?;
-    Ok(super::lists::done())
+    Ok(Json(Done::IT_IS))
 }
 
 /// Whom a tile is shared with, as an agent in the owner's workspace is told: how many people, and never who.

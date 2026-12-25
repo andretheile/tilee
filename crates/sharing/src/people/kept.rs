@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rusqlite::types::{FromSql, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::Value;
 use tilee_kit::{Answer, Everyone, Refusal, secrets};
 use tilee_storage::{Json, Text};
 
@@ -33,27 +35,35 @@ pub(super) struct Kept<'a> {
 }
 
 /// A mark as the tile is told of it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileMark")]
 pub(super) struct Mark {
     by: Marker,
+    #[schemars(with = "Value")]
     value: Json,
     at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 struct Marker {
     id: String,
     name: String,
 }
 
 /// The marks of a tile by their keys, under each in the order in which they were set.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(transparent)]
+#[schemars(rename = "TileMarks")]
 pub(super) struct Marks(BTreeMap<String, Vec<Mark>>);
 
 impl Marks {
     pub fn under(&self, key: &str) -> &[Mark] {
         self.0.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn into_under(mut self, key: &str) -> Vec<Mark> {
+        self.0.remove(key).unwrap_or_default()
     }
 }
 
@@ -65,9 +75,10 @@ pub(super) struct Said {
     pub at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(super) struct OwnMark {
     key: String,
+    #[schemars(with = "Value")]
     value: Json,
     at: String,
 }

@@ -15,6 +15,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use tilee_chat::Writer;
+use tilee_kit::typed::Done;
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::hash::Sha256;
 use tilee_rules::notes::{self, Change, EntryId, FACT_MAX, FILE_BYTES_MAX, FactId, Far, NotePath, PageEntries, PageShown, PartShown};
@@ -26,8 +27,6 @@ use super::entry::Set;
 use super::kept::{self, Reader, Reply};
 use super::sight::{Beside, CannotShow, Choice, FACTS, Standing};
 use crate::Sharing;
-
-use crate::own::done;
 
 const BODY: usize = 16 * 1024;
 /// A page's text goes up whole, and JSON may write a character of it in six.
@@ -367,7 +366,7 @@ struct Unshow {
 }
 
 /// It needs no workspace, and is answered alike whoever is named.
-async fn unshow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn unshow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Done>> {
     let Unshow { person, entry } = sent.json(BODY).await?;
     let sharing = Arc::clone(&this);
     let ended = this.change_notes(&caller, &caller.account, move |everyone, readers| {
@@ -378,5 +377,5 @@ async fn unshow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
         Ok(())
     });
     ended.await?;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }

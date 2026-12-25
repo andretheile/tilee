@@ -12,6 +12,7 @@ mod visits;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_boards::{TileId, View};
 use tilee_kit::live::Topic;
@@ -50,8 +51,9 @@ pub struct Document {
 }
 
 /// Who looks at a page, as the page is told.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+#[schemars(rename = "PageViewer")]
 enum Viewer {
     Anonymous,
     User {
@@ -65,7 +67,8 @@ enum Viewer {
 }
 
 /// A way in which an owner can look at their own page.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PageView")]
 struct Ways {
     id: String,
     label: String,

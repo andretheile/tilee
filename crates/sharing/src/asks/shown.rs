@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_boards::TileId;
@@ -10,6 +11,7 @@ use tilee_channels::{self as channels, Notice, Pressed};
 use tilee_chat::{Settled, SettledSince};
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_rules::Language;
+use tilee_rules::fits::Plain;
 use tilee_rules::item_change::ItemChange;
 
 use super::about::{About, zone_of};
@@ -25,7 +27,7 @@ use crate::{Actor, Sharing};
 const LISTED: u32 = 300;
 
 /// A question as one of the people it concerns sees it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Ask {
     pub(super) id: String,
@@ -41,6 +43,7 @@ pub(super) struct Ask {
     pub(super) text: String,
     /// The first is the yes.
     pub(super) answers: Vec<String>,
+    /// So many yes settle it, or 0 for everybody.
     pub(super) need: u32,
     pub(super) at: Time,
     /// When it ends by itself, and whether the asker gave that time.
@@ -71,13 +74,15 @@ pub(super) struct Ask {
     pub(super) entered: Option<Entered>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(super) struct Mine {
     pub answer: Option<usize>,
 }
 
 /// Somebody who was asked, and which answer they gave.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AskedPerson")]
 pub(super) struct Answered {
     id: String,
     pub name: String,
@@ -85,12 +90,14 @@ pub(super) struct Answered {
 }
 
 /// What the first yes enters in the tile.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AskChange")]
 pub(super) struct Carried {
     list: String,
     id: String,
     /// What the thing in the tile is called.
     pub item: String,
+    #[schemars(with = "Vec<(String, Plain)>")]
     pub values: Vec<(String, Value)>,
     #[serde(skip)]
     change: ItemChange,
@@ -204,7 +211,8 @@ impl Ask {
 }
 
 /// What a person wants no more questions from.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AskStop")]
 pub(super) struct Stopped {
     id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -215,7 +223,8 @@ pub(super) struct Stopped {
     at: Time,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 struct StoppedTile {
     title: Option<String>,
     owner: String,
