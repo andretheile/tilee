@@ -20,6 +20,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 tilee-boards.workspace = true
 tilee-channels.workspace = true
+tilee-chat.workspace = true
 tilee-disk.workspace = true
 tilee-document.workspace = true
 tilee-kit.workspace = true
@@ -37,6 +38,7 @@ tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-stand-ins.workspace = true
 tilee-views.workspace = true
+tilee-workbench.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

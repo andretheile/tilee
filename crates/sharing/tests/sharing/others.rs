@@ -1,8 +1,10 @@
 //! What others share with somebody: the list, what a tile holds, their board, and what their pages hear.
 
 use serde_json::{Value, json};
+use tilee_boards::TileId;
 use tilee_kit::live::Topic;
 use tilee_kit::secrets;
+use tilee_tiles::ShownAnew;
 
 use crate::hub::{Hub, page, poll};
 
@@ -246,7 +248,17 @@ async fn whoever_has_a_tile_hears_when_it_looks_different() {
     let revision = revision().await;
     let shown = [format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{revision}"}}"#), format!(r#"link: widget {{"revision":"{revision}"}}"#)];
     assert_eq!(told(), [&*shown[0], &*shown[1], "page: page"]);
+    // Another picture, on the same board.
+    hub.others.pictures.lock().unwrap().insert("todo".to_owned(), "+2");
+    let shown_anew = async |name: &str| {
+        hub.kit.tell(&ShownAnew(TileId { owner: "anna".into(), name: name.to_owned().try_into().unwrap() }));
+        hub.settles().await;
+        told()
+    };
+    let shown = shown.map(|line| line.replace("+1", "+2"));
+    assert_eq!(shown_anew("todo").await, shown);
     // The draft is its owner's alone.
+    assert!(shown_anew("draft").await.is_empty());
     hub.sends("anna", "draft", todo("TODO", "three", json!({})), &[]).await;
     assert!(told().is_empty());
 

@@ -19,7 +19,7 @@ use tilee_channels::Channels;
 use tilee_chat::{Chat, Ended, NoAgent, Routine, Run, Settled, SettledSince, Standing};
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
+use tilee_kit::{Answer, Caller, Clock, Kit, Log, Own, Record, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::TelegramStandIn;
@@ -378,6 +378,11 @@ impl Hub {
     /// A page of Anna's that is open from now on, and hears of the chat.
     pub fn page(&self) -> Page {
         self.page_of("chat")
+    }
+
+    /// One of somebody who signed in.
+    pub fn page_as(&self, caller: &Caller) -> Page {
+        Page(self.kit.live.open().of(caller).hearing(Topic::Account("anna".into())).into_response().into_body(), "chat")
     }
 
     /// One that hears of something else.

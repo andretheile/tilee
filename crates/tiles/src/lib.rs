@@ -13,6 +13,7 @@ mod door;
 mod frames;
 mod given;
 mod instead;
+mod led;
 mod mirror;
 mod others;
 mod sight;
@@ -23,6 +24,7 @@ use std::sync::Arc;
 use axum::Router;
 use tilee_boards::Boards;
 use tilee_channels::Channels;
+use tilee_chat::Chat;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Kit, Refusal, Routes};
 use tilee_scripts::Scripts;
@@ -39,6 +41,7 @@ pub use sites::commands;
 
 pub struct Tiles {
     kit: Arc<Kit>,
+    chat: Chat,
     scripts: Scripts,
     frames: Arc<Frames>,
     background: Background,
@@ -52,12 +55,12 @@ struct Sent {
 }
 
 impl Tiles {
-    pub fn new(kit: &Arc<Kit>, env: &Env, channels: &Channels, boards: &Boards, scripts: &Scripts) -> Result<Self, Wrong> {
+    pub fn new(kit: &Arc<Kit>, env: &Env, channels: &Channels, boards: &Boards, chat: &Chat, scripts: &Scripts) -> Result<Self, Wrong> {
         let background = Background::new(kit);
         let sight = Sight::new(kit, boards, &background);
-        let sent = if kit.settings.is_local() { None } else { Some(Sent { sites: Sites::new(kit, boards), given: Given::new(kit, env, channels, boards, &sight)? }) };
+        let sent = if kit.settings.is_local() { None } else { Some(Sent { sites: Sites::new(kit, boards), given: Given::new(kit, env, channels, boards, chat, &sight)? }) };
         let frames = Frames::new(kit, boards, scripts, &sight, sent.as_ref().map(|sent| &sent.given));
-        Ok(Self { kit: Arc::clone(kit), scripts: scripts.clone(), frames, background, sent })
+        Ok(Self { kit: Arc::clone(kit), chat: chat.clone(), scripts: scripts.clone(), frames, background, sent })
     }
 
     /// What a person and their workspace ask for at the page's address.
@@ -69,7 +72,7 @@ impl Tiles {
     /// All that is at the tiles' address. `others` are the routes that other areas have there: for [`tilee_kit::Who::SERVICE`],
     /// as nobody is signed in. An answer without a `Content-Security-Policy` gets all the headers of a tile's document.
     pub fn serve(&self, others: Routes) -> Router {
-        let routes = self.frames.routes().and(self.background.picture()).and(mirror::routes(&self.kit, &self.scripts)).and(others);
+        let routes = self.frames.routes().and(self.background.picture()).and(mirror::routes(&self.kit, &self.scripts)).and(led::routes(&self.kit, &self.chat)).and(others);
         let around = |routes| door::around(routes, &self.kit, self.frames.headers().clone());
         if let Some(Sent { sites, given }) = &self.sent { sites.at_their_hosts(around(routes.and(sites.served()).and(given.served()))) } else { around(routes) }
     }
