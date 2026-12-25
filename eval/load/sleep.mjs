@@ -20,9 +20,9 @@ export class SleepDriver {
    * @param {string} token the provisioner's token
    * @param {Map<string, import('./runner.mjs').StandInRunner>} runners by handle
    * @param {import('./stats.mjs').Recorder} recorder
-   * @param {{ budget?: number }} options at most `budget` workspaces awake at once
+   * @param {{ budget?: number, asleep?: boolean }} options at most `budget` workspaces awake at once; whether all of them sleep at first
    */
-  constructor(socketPath, token, runners, recorder, { budget = Infinity } = {}) {
+  constructor(socketPath, token, runners, recorder, { budget = Infinity, asleep = false } = {}) {
     this.budget = budget;
     this.refused = 0;
     this.socketPath = socketPath;
@@ -34,7 +34,7 @@ export class SleepDriver {
     this.starts = 0;
     this.timer = null;
     this.busy = false;
-    this.asleep = new Set();
+    this.asleep = new Set(asleep ? runners.keys() : []);
   }
 
   async connect() {

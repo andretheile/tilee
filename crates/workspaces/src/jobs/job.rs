@@ -108,6 +108,11 @@ impl Job {
         Ok(Self::found(everyone, "handle = ? AND state NOT IN ('done', 'failed')", [handle])?.pop())
     }
 
+    /// Those that go on, the oldest first.
+    pub fn open_ones(everyone: &Everyone<'_>) -> Answer<Vec<Self>> {
+        Self::found(everyone, "state NOT IN ('done', 'failed') ORDER BY created_at, rowid", [])
+    }
+
     /// Whether another one than `than` goes on about it.
     pub fn is_other(everyone: &Everyone<'_>, handle: &str, than: &str) -> Answer<bool> {
         Ok(Self::open(everyone, handle)?.is_some_and(|job| job.id != than))
@@ -126,8 +131,7 @@ impl Job {
 
     /// Those that go on, the oldest first, and the `most` that ended last.
     pub fn all(everyone: &Everyone<'_>, most: u32) -> Answer<[Vec<Self>; 2]> {
-        let open = Self::found(everyone, "state NOT IN ('done', 'failed') ORDER BY created_at, rowid", [])?;
-        Ok([open, Self::found(everyone, "state IN ('done', 'failed') ORDER BY updated_at DESC, rowid DESC LIMIT ?", [most])?])
+        Ok([Self::open_ones(everyone)?, Self::found(everyone, "state IN ('done', 'failed') ORDER BY updated_at DESC, rowid DESC LIMIT ?", [most])?])
     }
 
     pub fn new_id() -> String {
