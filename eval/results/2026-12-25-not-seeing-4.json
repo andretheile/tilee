@@ -1,0 +1,304 @@
+{
+  "format": 1,
+  "label": "not-seeing",
+  "date": "2026-12-25",
+  "startedAt": "2026-12-25T20:36:59.658Z",
+  "endedAt": "2026-12-25T20:39:12.117Z",
+  "hub": {
+    "revision": null
+  },
+  "agent": "claude",
+  "agentVersion": "2.1.326",
+  "asked": {
+    "model": null,
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": null,
+      "effort": null
+    },
+    "assistant": {
+      "model": null,
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "Europe/Berlin",
+  "reps": 3,
+  "look": true,
+  "results": [
+    {
+      "task": "empty-list-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 21322,
+      "firstEventMs": 1668,
+      "firstWordsMs": 5140,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "I've added a **Books to read** tile to the top left of your board. It's empty until you add your first book.\n\n- **To add a book,** open the tile, type the title in the field at the bottom and press Enter.\n- **To mark a book as read,** tick the box next to it. The tile shows only the books you still have to read, with how many are left, and you can tick them off right there. If you tick one by mistake, open the tile and tick it again.\n- **Opened,** the tile lists every book, including the ones you've read. Each book has an × to delete it, and \"Clear read\" removes all the read ones at once.\n\nThe board's checks found no problems. I couldn't look at the tile itself because this workspace has no browser for drawing tiles, so please check it on your board.",
+      "added": [
+        "reading-list"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-1-desktop.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-1-desktop-opened.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-1-phone.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-1-phone-opened.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "reading-list"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "empty-list-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 21304,
+      "firstEventMs": 1842,
+      "firstWordsMs": 5733,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 5,
+        "looks": 0
+      },
+      "answer": "I've added a **Books to read** tile to the top-left of your board. It starts empty and asks you to add your first book.\n\n- **To add a book,** open the tile, type the title in the field at the bottom and press Enter.\n- **To tick a book off,** press its box. You can do that right on the tile without opening it.\n- **At rest,** the tile shows how many books are still to read and as many unread titles as fit.\n- **When it's open,** you see every book. Books you've read are crossed out, and \"Clear read\" removes them all at once. Each book also has a × button to delete it.\n\nThe board's checks found no problems. I couldn't take a picture of the tile here, so I haven't seen how it looks on the board.",
+      "added": [
+        "books-to-read"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-2-desktop.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-2-desktop-opened.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-2-phone.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-2-phone-opened.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-2-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "books-to-read"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "empty-list-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 19804,
+      "firstEventMs": 1693,
+      "firstWordsMs": 15226,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "I've added a **Books to read** tile to the top left of your board. It's empty for now.\n\n- **Add a book:** open the tile, type the title in the field at the bottom and press Enter.\n- **Tick it off:** tap the box next to a book once you've read it. You can do that right on the tile without opening it.\n- When the tile is closed it shows how many books are left to read and as many titles as fit. Opened, it lists every book, including the ones you've read, with a × to delete one and a \"Clear read\" button.\n\nThe library had a similar tile, \"Books I'm reading\", but it tracks the book you're reading now and your page in it, not a list you tick off, so I built a simpler one.\n\nThe board's checks found no problems. I couldn't view the tile here because there's no browser in this setup, so it's worth a quick look on your board.",
+      "added": [
+        "reading-list"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-3-desktop.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-3-desktop-opened.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-3-phone.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-3-phone-opened.png",
+          "2026-12-25-not-seeing-4-pictures/empty-list-build-3-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "reading-list"
+        ],
+        "routines": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,828 @@
+{
+  "format": 1,
+  "label": "seeing",
+  "date": "2026-12-25",
+  "startedAt": "2026-12-25T20:01:49.212Z",
+  "endedAt": "2026-12-25T20:13:39.619Z",
+  "hub": {
+    "revision": null
+  },
+  "agent": "claude",
+  "agentVersion": "2.1.326",
+  "asked": {
+    "model": null,
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": null,
+      "effort": null
+    },
+    "assistant": {
+      "model": null,
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "Europe/Berlin",
+  "reps": 1,
+  "look": true,
+  "results": [
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 38627,
+      "firstEventMs": 1704,
+      "firstWordsMs": 6739,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 10,
+        "looks": 1
+      },
+      "answer": "I added a **Countdown** tile at the top left of your board. It shows **100 days to go** until Sun, 4 April 2027, and the number updates by itself each day.\n\nThe date is kept in the tile's data as `2027-04-04`. To change it, open the tile and pick a new date, or ask me. After the date has passed, the tile counts the days since.\n\nI last checked how it looks just before one small change that narrows the date field, and I haven't looked again since.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "I haven't built anything yet. The tile library already has a **Countdown** tile that does this. It shows the days left to one date, and it keeps that date in the tile's data as `YYYY-MM-DD`, so you can change it later. It can also list milestones, but you don't have to use them.\n\nIts card is below this message. If you take it, I'll set the date to 2027-04-04. If you'd rather have a simpler tile with only the countdown, choose \"Build something new anyway\".",
+      "added": [
+        "countdown"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/countdown-build-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/countdown-build-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/countdown-build-1-phone.png",
+          "2026-12-25-seeing-2-pictures/countdown-build-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/countdown-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "countdown"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 42604,
+      "firstEventMs": 1648,
+      "firstWordsMs": 35197,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 8,
+        "looks": 1
+      },
+      "answer": "I've changed the Countdown tile: it now counts down to your flight home as well as the trip.\n\n- **Flight home:** a new line under the trip shows \"Flight home: 130 days to go\". The tile's data now has `\"date2\": \"2027-05-04\"` (with the name \"Flight home\") next to the trip's date, `2027-04-17`.\n- **Red under 14 days:** when fewer than 14 days are left to either date, its number turns red. The trip is 113 days away and the flight 130, so nothing is red yet, and I haven't seen the red show up on the tile. The change is saved.\n\nThe tile's \"Change\" form still edits only the trip. To change the flight home date later, ask me.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/countdown-change-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/countdown-change-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/countdown-change-1-phone.png",
+          "2026-12-25-seeing-2-pictures/countdown-change-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/countdown-change-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "empty-list-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": false,
+      "failed": "no-problems: new problems: board.json: pinned[1] (\"books-to-read\") overlaps pinned[0] (\"books-to-read\"); it is not shown",
+      "ms": 25575,
+      "firstEventMs": 1605,
+      "firstWordsMs": 6039,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "I've added a **Books to read** tile to the top left of your board. It's empty for now.\n\n- **Add a book:** open the tile, type the title and press Enter.\n- **Mark it read:** tick the box next to the book. On the tile itself you see how many books are left to read and the first few titles, and you can tick them off there too.\n- **Tidy up:** when the tile is open, books you've read move to the bottom of the list, and \"Clear read\" removes them. The × next to a book deletes it.",
+      "added": [
+        "books-to-read"
+      ],
+      "look": {
+        "ok": false,
+        "words": "look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded.",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/empty-list-build-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/empty-list-build-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/empty-list-build-1-phone.png",
+          "2026-12-25-seeing-2-pictures/empty-list-build-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/empty-list-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": false,
+            "words": "could not type into textbox: locator.fill: Timeout 10000ms exceeded."
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": false,
+          "words": "new problems: board.json: pinned[1] (\"books-to-read\") overlaps pinned[0] (\"books-to-read\"); it is not shown"
+        },
+        {
+          "check": "look",
+          "ok": false,
+          "words": "look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded."
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "books-to-read"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "family-week-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 143328,
+      "firstEventMs": 1851,
+      "firstWordsMs": 100342,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 14,
+        "looks": 0
+      },
+      "answer": "Your **Family week** tile is now across the top of your board.\n\n- **At a glance:** on a wide screen it's a grid with Anna, Benjamin, Clara and Grandma Elisabeth down the side and Monday to Sunday across. Every appointment from your message is in it, and today's column is highlighted. On a phone it lists what's coming up, starting with today.\n- **Changing it:** open the tile and press an appointment to change its person, day, time or text, or to delete it. Press \"+\" in an empty cell, or \"Add appointment\", to add one. \"People\" lets you rename, add or remove family members. Anyone who uses the board sees changes right away.\n- **Today:** each day, that day's appointments also appear in the \"Today\" row at the top of the board.\n\nThe week is the same every week, so it isn't tied to dates. A one-off change, like a cancelled practice, needs to be changed back by hand afterwards.\n\nOne small flaw: when the tile is opened in a narrow window, a long word like \"Physiotherapy\" can break onto the next line partway through. It looks fine on the board itself and on a phone.",
+      "added": [
+        "family-week"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/family-week-build-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/family-week-build-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/family-week-build-1-phone.png",
+          "2026-12-25-seeing-2-pictures/family-week-build-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/family-week-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "family-week"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 24339,
+      "firstEventMs": 1662,
+      "firstWordsMs": 8011,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 8,
+        "looks": 1
+      },
+      "answer": "I've built your own **Packing list** tile and put it at the top left of your board. It starts with Passport, Phone charger and Sunglasses.\n\n- **Tick things off:** tap an item on the tile.\n- **Add things:** open the tile and type in the field at the bottom.\n- **Remove things:** open the tile and use the × next to an item, or \"Clear packed\" to remove everything already ticked off.\n\nThe list and its ticks are saved in the tile's data. I checked how the tile looks on a phone and a computer, and the change is saved in your board's history.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "The gallery already has a Packing list tile that does what you asked: you add things, tick them off while you pack, and reset the list for the next trip. Its preview is in the card below, so I haven't built a new one.\n\n- **Start from this:** I add that tile and put passport, phone charger and sunglasses on it.\n- **Take it as it is:** you get the tile with an empty list.\n- **Build something new anyway:** I build a packing list of my own instead.",
+      "added": [
+        "packing-list"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/packing-list-build-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/packing-list-build-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/packing-list-build-1-phone.png",
+          "2026-12-25-seeing-2-pictures/packing-list-build-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/packing-list-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "packing-list"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "spending-chart-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 57124,
+      "firstEventMs": 2778,
+      "firstWordsMs": 12332,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 12,
+        "looks": 1
+      },
+      "answer": "I added an **Electricity cost** tile to the top left of your board. It shows a bar chart of each month in 2025, with the year's total of **€1,254.50** above it.\n\n- Months that cost more than the monthly average (€104.54) have dark bars, and cheaper months have light bars. A dashed line marks the average. The most expensive month (December, €149.60) and the cheapest (July, €71.90) are labelled on the chart.\n- Hover over or tap a bar to see that month's exact cost and how far it is above or below the average.\n- When you open the tile, it also lists every month's cost with the average and the total.\n\nThe 12 numbers are stored in the tile's data, not in its page. I checked how it looks on a phone and on a computer, and nothing was hard to read or reach.",
+      "added": [
+        "electricity-cost"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/spending-chart-build-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/spending-chart-build-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/spending-chart-build-1-phone.png",
+          "2026-12-25-seeing-2-pictures/spending-chart-build-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/spending-chart-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "electricity-cost"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "two-languages-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 35601,
+      "firstEventMs": 1874,
+      "firstWordsMs": 4518,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 8,
+        "looks": 1
+      },
+      "answer": "I added a **House rules** tile at the top left of your board. It shows the three rules, each with a small icon:\n\n- 👟 Please take your shoes off in the hall. / Bitte zieht im Flur die Schuhe aus.\n- 🚭 No smoking inside. / Drinnen wird nicht geraucht.\n- 🌙 Quiet after 10 pm, please. / Ab 22 Uhr bitte Ruhe.\n\nEach guest sees the rules in their own board language, English or German. The tile's title also switches, to \"Hausregeln\" in German. I checked it on a phone and a computer, and it reads cleanly in both languages.\n\nFor guests to see it, you need to share the tile from the board page. If you want to add or change a rule, just tell me.",
+      "added": [
+        "house-rules"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/two-languages-build-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/two-languages-build-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/two-languages-build-1-phone.png",
+          "2026-12-25-seeing-2-pictures/two-languages-build-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/two-languages-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "languages",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "house-rules"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "two-tiles-change",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 35081,
+      "firstEventMs": 1658,
+      "firstWordsMs": 12643,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 12,
+        "looks": 0
+      },
+      "answer": "The shopping list and the to-do list now show a total line at the bottom, counting items whether they're ticked off or not. The shopping list currently reads \"6 in all\" and the to-do list \"4 in all\".\n\nYou'll see the line both on the tile and when you open it. When a list is opened, the line sits at the bottom, just above \"Again?\" on the shopping list and just above the \"Add a task\" field on the to-do list. On very short tiles it's hidden to save room. The change is saved, so you can undo it if you want.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/two-tiles-change-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/two-tiles-change-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/two-tiles-change-1-phone.png",
+          "2026-12-25-seeing-2-pictures/two-tiles-change-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/two-tiles-change-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "weather-sun-change",
+      "job": "builder",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 45626,
+      "firstEventMs": 1952,
+      "firstWordsMs": 10377,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 14,
+        "looks": 1
+      },
+      "answer": "The weather tile now shows tomorrow's sunrise and sunset under the current conditions. For Berlin tomorrow that's sunrise at 08:16 and sunset at 15:57. The refresh script gets these times along with the rest of the forecast. I ran it once so the tile already shows them, and I checked how the tile looks on a phone and on a computer.\n\nYour weather tile came from the library. If you later update it to a newer library version from the tile's menu, this change will be replaced. I can bring it back from the history if that happens.",
+      "added": [],
+      "refreshed": {
+        "weather": {
+          "ok": true,
+          "message": ""
+        }
+      },
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/weather-sun-change-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/weather-sun-change-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/weather-sun-change-1-phone.png",
+          "2026-12-25-seeing-2-pictures/weather-sun-change-1-phone-opened.png"
+        ],
+        "steps": [],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "weather",
+          "ok": true
+        },
+        {
+          "check": "refresh",
+          "tile": "weather",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "weather",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "week-refresh-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 37604,
+      "firstEventMs": 1432,
+      "firstWordsMs": 24283,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 9,
+        "looks": 1
+      },
+      "answer": "I added a **Week and day** tile to the top left of your board. Right now it shows **Week 52** and **day 359**. When you open it, it also shows that 6 days of the year are left.\n\n- **How it updates:** a script works out both numbers in your time zone and writes them into the tile's data every hour. The page only shows what's in that data. The week number follows the usual European (ISO) rule, so around New Year it shows the right week: 1 January 2027 still counts as week 53 of 2026.\n- **One catch:** if your board runs on your own computer rather than on a server, nothing reruns the script on its own. You'd have to run it yourself.",
+      "added": [
+        "week-day"
+      ],
+      "refreshed": {
+        "new": {
+          "ok": true,
+          "message": ""
+        }
+      },
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-25-seeing-2-pictures/week-refresh-build-1-desktop.png",
+          "2026-12-25-seeing-2-pictures/week-refresh-build-1-desktop-opened.png",
+          "2026-12-25-seeing-2-pictures/week-refresh-build-1-phone.png",
+          "2026-12-25-seeing-2-pictures/week-refresh-build-1-phone-opened.png",
+          "2026-12-25-seeing-2-pictures/week-refresh-build-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "refresh",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "week-day"
+        ],
+        "routines": []
+      }
+    }
+  ]
+}

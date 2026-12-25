@@ -2770,26 +2770,12 @@ button.tile-news-text {
   align-self: end;
 }
 
-/* With tiles to try under the form (StartersToTry.tsx): the first screen is the page as it is
-   without them, its foot with the language switch included, and ends with their heading, so that a person
-   sees there is more below while the tiles themselves, which load only in sight, are out of it. */
-.auth-page:has(> .auth-more) {
-  grid-template-rows: auto auto 1fr;
-}
-
-.auth-page:has(> .auth-more) > .auth-column {
-  min-height: calc(100vh - 148px);
-  min-height: calc(100svh - 148px);
-  align-content: center;
-}
-
+/* Three tiles to try, on the front page (StartersToTry.tsx). */
 .auth-more {
-  align-self: start;
-  width: min(1040px, 100%);
+  scroll-margin-top: 16px;
 }
 
 .auth-more-title {
-  margin-top: 20px;
   font-size: var(--fs-2xl);
   font-weight: var(--fw-strong);
   letter-spacing: -0.01em;

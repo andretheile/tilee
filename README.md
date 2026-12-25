@@ -2,7 +2,7 @@
 
 # Tilee
 
-**Small apps for you and the people around you. Your own AI coding agent builds them, and everyone else just uses them.**
+**Personal apps you can change until they fit. Your own AI coding agent builds and changes them, and the people you share them with just use them.**
 
 [What it is](#what-it-is) · [What it does](#what-it-does) · [Try it](#try-it-on-your-computer) · [Your AI](#your-ai-and-what-it-costs) · [Run a server](#run-a-server) · [Security](#security-and-privacy) · [Docs](#documentation)
 
