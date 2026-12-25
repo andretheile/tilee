@@ -38,7 +38,7 @@ export class HostileRelay {
   port = 0;
   /** `at` by the wall clock; `moment` with how long this thread had waited for a processor until then (helpers.ts). */
   readonly received: { from: string; to: string; data: string; at: number; moment: Moment }[] = [];
-  /** Connections open now, and the most that were open at once. */
+  /** Connections open now, and the most that were open at once. One that was told goodbye is over, whenever its other side closes it. */
   open = 0;
   maxOpen = 0;
   /** Connections that logged in. */
@@ -69,9 +69,14 @@ export class HostileRelay {
     this.#sockets.add(plain);
     this.open += 1;
     this.maxOpen = Math.max(this.maxOpen, this.open);
+    let isOpen = true;
+    const ends = () => {
+      if (isOpen) this.open -= 1;
+      isOpen = false;
+    };
     plain.on('close', () => {
       this.#sockets.delete(plain);
-      this.open -= 1;
+      ends();
     });
     plain.on('error', () => {});
     let socket: net.Socket = plain;
@@ -142,6 +147,7 @@ export class HostileRelay {
       if (upper === 'QUIT') {
         say('221 2.0.0 Bye');
         socket.end();
+        ends();
         return;
       }
       say('502 5.5.2 Command not recognised');
