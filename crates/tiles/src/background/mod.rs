@@ -7,6 +7,7 @@ mod form;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
@@ -26,6 +27,9 @@ use crate::instead::Instead;
 const FILE: &str = "background";
 const ABOUT: &str = "background.json";
 const MOST_BYTES: usize = 5 * 1024 * 1024;
+
+/// How long one may take to come in: so large a picture over a phone's slow connection.
+const WHOLE: Duration = Duration::from_mins(3);
 
 /// Clones are the same one.
 #[derive(Clone)]
@@ -114,6 +118,7 @@ async fn own(State(background): State<Background>, caller: Caller) -> Answer<Jso
 
 async fn give(State(background): State<Background>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
     let too_large = || Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, "image_too_large", "the picture may have at most 5 MB");
+    let sent = sent.within(background.0.tuning.wait("upload", WHOLE));
     let bytes = sent.bytes(MOST_BYTES).await.map_err(|refusal| if refusal.status() == StatusCode::PAYLOAD_TOO_LARGE { too_large() } else { refusal })?;
     if bytes.is_empty() {
         return Err(Refusal::invalid("invalid_image", "send the picture as the body"));
