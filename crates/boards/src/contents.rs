@@ -4,6 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::ser::SerializeStruct as _;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -208,9 +209,11 @@ pub struct WritingRun {
 }
 
 /// What a tile holds, for somebody who may see it: `{ "data", "updatedAt", "by" }`, each null while there is nothing.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileHolds")]
 pub struct Held {
+    #[schemars(with = "Value")]
     pub data: Option<Box<RawValue>>,
     pub updated_at: Option<Time>,
     pub by: Option<Told>,

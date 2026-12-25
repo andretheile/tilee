@@ -1,5 +1,6 @@
 //! The steps in which a person sets a tile up.
 
+use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
@@ -12,7 +13,8 @@ const TITLE_MAX: usize = 80;
 /// So many steps are read of a tile's contents.
 const DONE_MAX: usize = 50;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "WidgetSetupStep")]
 pub struct Step {
     pub id: String,
     pub title: String,
@@ -20,7 +22,8 @@ pub struct Step {
 }
 
 /// What a step starts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema)]
+#[schemars(inline, with = "String")]
 pub enum Does {
     /// The tile's connect script.
     Connect,

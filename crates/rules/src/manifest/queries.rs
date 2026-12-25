@@ -1,6 +1,7 @@
 //! The queries of a tile: what it may ask the workspace's database, by name and never with SQL of its own.
 
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -15,7 +16,8 @@ const PARAMETERS_MAX: usize = 10;
 const SQL_MAX: usize = 8000;
 
 /// One statement that reads.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "WidgetQuery")]
 pub struct Query {
     pub sql: String,
     /// The kinds of its `$1`, `$2`, and so on.
@@ -25,6 +27,7 @@ pub struct Query {
 
 words! {
     /// What a parameter of a query is.
+    #[schemars(rename = "QueryParamKind")]
     Parameter, "a kind of parameter" { Text = "text", Number = "number", Date = "date", Boolean = "boolean" }
 }
 
