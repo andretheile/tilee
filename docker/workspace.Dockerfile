@@ -21,7 +21,8 @@
 # vendor's download is broken. With all six at 0 the image has no agent program: the one that may be
 # published, as it redistributes no vendor's program (compose.connector.yaml builds it so, and
 # compose.workspace.yaml when WITH_AGENTS=0 is set; .github/workflows/release.yml
-# publishes it). It then leaves out, too, the tools only the agent programs use.
+# publishes it). It then leaves out, too, the tools only the agent programs use, and the browser in which
+# a builder sees its tile (WITH_LOOK, below).
 #
 # Every version is fixed: the base image by digest, each
 # agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
@@ -450,6 +451,26 @@ RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
    && { [[ "${out}" == *"${OPENCODE_VERSION}"* ]] || { echo "opencode is not version ${OPENCODE_VERSION}" >&2; exit 1; }; } \
    && { echo "opencode ${out}"; sha256sum /opt/opencode/opencode; } | tee -a /opt/board/agent-clis.txt; \
     fi
+
+# The browser in which a builder sees the tile that it makes (`board-look`, crates/workspace/src/fenced/look):
+# Chromium without a window, as Debian builds it for both architectures, and what a tile's text is drawn with. It
+# comes with the agent programs, as nobody else asks for a look; WITH_LOOK=1 builds it in without one, and
+# WITH_LOOK=0 leaves it out: the builder is told so and works without it. It is not at a fixed version, because
+# Debian keeps only the newest one, with its security updates. Without what only a graphics card needs: that is
+# never used here, and what the database's install leaves out above (LLVM and Z3) belongs to it.
+ARG WITH_LOOK=
+COPY docker/workspace/fonts.conf /etc/fonts/local.conf
+RUN case "${WITH_LOOK}:${WITH_CLAUDE}${WITH_CODEX}${WITH_GROK}${WITH_ANTIGRAVITY}${WITH_COPILOT}${WITH_OPENCODE}" in \
+      1:*|:*1*) ;; \
+      *) exit 0 ;; \
+    esac \
+ && printf '%s\n' 'path-exclude=/usr/lib/*/libgallium-*' 'path-exclude=/usr/lib/*/dri/*' 'path-exclude=/usr/lib/chromium/libVkLayer_*' \
+      > /etc/dpkg/dpkg.cfg.d/board-no-graphics-card \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends chromium-headless-shell fontconfig fonts-inter-variable fonts-noto-color-emoji \
+ && rm -rf /var/lib/apt/lists/* \
+ && chromium-headless-shell --version \
+ && fc-match system-ui | grep -q Inter
 
 # The users, their groups, their homes and the folders of their sockets, all made here, so that the
 # start needs no right beyond switching user and setting the rules. No program keeps a setuid or

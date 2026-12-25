@@ -48,6 +48,7 @@ services:
         WITH_ANTIGRAVITY: ${WITH_ANTIGRAVITY:-${WITH_AGENTS:-1}}
         WITH_COPILOT: ${WITH_COPILOT:-${WITH_AGENTS:-1}}
         WITH_OPENCODE: ${WITH_OPENCODE:-${WITH_AGENTS:-1}}
+        WITH_LOOK: ${WITH_LOOK:-}
     hostname: workspace
     # A terminal opened without --workdir starts in `/`, root's, not in the
     # repository, where an agent CLI could take files a builder's run wrote for its own settings

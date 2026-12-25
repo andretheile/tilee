@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 16px; display: inline-flex; gap: 20px; align-items: flex-start; font: 12px system-ui, sans-serif; }
+  p { margin: 0 0 6px; white-space: nowrap; }
+  div { border-radius: 12px; overflow: hidden; }
+  b { display: block; padding: 10px 16px 8px; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  img { display: block; }
+</style>
+<body></body>
+<script>
+  // Puts the views of a tile side by side, each under the tile's name as on the board. Answers the size of it all.
+  async function join(title, { page, card, text, quiet }, views) {
+    Object.assign(document.body.style, { background: page, color: quiet });
+    document.documentElement.style.background = page;
+    for (const { caption, width, height, picture } of views) {
+      const [figure, under, tile, name, image] = ['figure', 'p', 'div', 'b', 'img'].map((tag) => document.createElement(tag));
+      figure.style.margin = 0;
+      under.textContent = `${caption}, ${width} × ${height}`;
+      Object.assign(tile.style, { width: `${width}px`, background: card, color: text });
+      name.textContent = title;
+      image.src = `data:image/png;base64,${picture}`;
+      tile.append(name, image);
+      figure.append(under, tile);
+      document.body.append(figure);
+      await image.decode();
+    }
+    const { width, height } = document.body.getBoundingClientRect();
+    return { x: 0, y: 0, width: Math.ceil(width), height: Math.ceil(height), scale: 1 };
+  }
+</script>

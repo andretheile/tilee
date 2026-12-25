@@ -2471,6 +2471,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "command-fds",
+ "image",
  "landlock",
  "mail-parser",
  "nix",
@@ -2481,6 +2482,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tilee-clock",
+ "tilee-document",
  "tilee-log",
  "tilee-rules",
  "tilee-stand-ins",

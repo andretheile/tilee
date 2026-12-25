@@ -9,6 +9,7 @@ mod assistant_tables;
 mod container;
 mod database;
 mod fenced;
+mod look;
 mod network;
 mod open;
 mod prepare;

@@ -191,7 +191,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-`cargo test --package tilee-log` tests one crate. The check "Rust" on GitHub runs all three, and the tests that only root can run: `cargo test --package tilee-workspace -- --ignored`, on Linux with `git`, `nft`, `tini`, PostgreSQL 17 and Python with `venv`.
+`cargo test --package tilee-log` tests one crate. The check "Rust" on GitHub runs all three, and the tests that only root can run: `cargo test --package tilee-workspace -- --ignored`, on Linux with `git`, `nft`, `tini`, PostgreSQL 17, Python with `venv`, and a Chromium without a window at `/usr/lib/chromium/chromium-headless-shell` (Debian's package `chromium-headless-shell`, or [what GitHub takes](../../.github/actions/workspace-machine/action.yml)).
 
 ### Images
 

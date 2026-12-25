@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Ended, Fenced, check_seconds, my_name, own_folder, shown};
+use super::{Ended, Fenced, PROCESSES, check_seconds, my_name, own_folder, shown};
 use crate::folder::Folder;
 use crate::ids::Account;
 use crate::refusal::{Refusal, Result};
@@ -82,7 +82,7 @@ fn run(request: Request) -> Result<Ended> {
     let run = format!("{RUNS}/{me}");
     env.extend([("HOME", &run), ("TMPDIR", &run), ("USER", &me), ("LOGNAME", &me)].map(|(name, value)| (name.to_owned(), value.clone())));
     let argv = [python, "-I".to_owned(), "-B".to_owned(), format!("{path}/{program}")].into_iter().chain(args).collect();
-    let ended = Fenced { argv, env, folder: &run, seconds, most: PRINTED, input: None, reaches: None }.run();
+    let ended = Fenced { argv, env, folder: &run, seconds, processes: PROCESSES, reaches: None }.run(None, PRINTED);
     let ended = ended.map_err(|refusal| Refusal::new("not_started", format!("{program} could not be started ({}: {refusal})", refusal.code)))?;
     Ok(Ended { stdout: shown(&ended.stdout), ..ended })
 }
