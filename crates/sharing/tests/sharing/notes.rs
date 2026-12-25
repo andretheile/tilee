@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tilee_kit::Deleting;
+use tilee_storage::tiles::NoteCopy;
 
 use crate::hub::Hub;
 use crate::workspace::{Folder, Workspace, note_page};
@@ -653,7 +654,7 @@ async fn only_what_is_shown_is_kept_and_only_as_long() {
 async fn a_right_without_its_copy_shows_nothing_and_a_copy_without_a_right_goes() {
     let world = World::with_ben().await;
     let copies = async || world.hub.kit.look("anna", |own| Ok(own.shown()?)).await.unwrap();
-    let keeps = async |mut copies: Vec<tilee_storage::tiles::NoteCopy>, change: fn(&mut Vec<tilee_storage::tiles::NoteCopy>)| {
+    let keeps = async |mut copies: Vec<NoteCopy>, change: fn(&mut Vec<NoteCopy>)| {
         change(&mut copies);
         let wanted: Vec<_> = copies.iter().map(|copy| format!("{} {}", copy.entry, copy.sha)).collect();
         world.hub.kit.change("anna", move |own| Ok(own.set_shown(&copies, &wanted)?)).await.unwrap();
@@ -666,9 +667,7 @@ async fn a_right_without_its_copy_shows_nothing_and_a_copy_without_a_right_goes(
         for copy in copies.iter_mut().filter(|copy| copy.entry == TRAIN) {
             copy.words = copy.words.replace("nine", "TEN");
         }
-        let mut orphan = serde_json::to_value(&copies[1]).unwrap();
-        orphan["entry"] = "f-orphan01".into();
-        copies.push(serde_json::from_value(orphan).unwrap());
+        copies.push(NoteCopy { entry: "f-orphan01".into(), ..copies[1].clone() });
     })
     .await;
     assert_eq!(world.sees("ben").await, ["Christmas in Lindau: Bring the red sledge."]);

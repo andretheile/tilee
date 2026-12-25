@@ -9,7 +9,7 @@ use crate::error::Result;
 
 /// One is named by its entry and the hash of its words, so that two people can be shown two versions of
 /// one note.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct NoteCopy {
     pub entry: String,
     pub sha: String,
