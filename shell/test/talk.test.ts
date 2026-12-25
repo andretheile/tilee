@@ -20,6 +20,9 @@ function world({ aloud = true } = {}) {
     message: '',
     sent: [] as string[],
     read: [] as string[],
+    /** The device has no voice for the answers. */
+    mute: false,
+    elsewhere: false,
     /** What the server makes of the next phrases, and what stands in its way. */
     said,
     /** Holds back the words. */
@@ -56,10 +59,12 @@ function world({ aloud = true } = {}) {
         return said.shift() ?? '';
       },
       read(answer) {
+        if (w.mute) return null;
         w.read.push(answer);
         const done = new Promise<void>((resolve) => (w.finish = resolve));
         return { done, stop: () => w.finish() };
       },
+      isElsewhere: () => w.elsewhere,
     },
     {
       write: (words) => void (w.message = `${w.message} ${words}`.trim()),
@@ -161,6 +166,22 @@ describe('a conversation by voice', () => {
     expect([w.talk.now.state, w.read.length]).toEqual(['listening', 1]);
   });
 
+  it('reads to whoever is elsewhere, and opens no microphone by itself there', async () => {
+    await starts();
+    await w.says('Hello');
+    w.elsewhere = true;
+    w.talk.answered('Hi.');
+    expect([w.talk.now.state, w.read]).toEqual(['reading', ['Hi.']]);
+    w.finish();
+    await settled();
+    await settled();
+    expect([w.talk.now.state, w.open]).toEqual(['paused', null]);
+    w.talk.press();
+    await settled();
+    await settled();
+    expect(w.talk.now.state).toBe('listening');
+  });
+
   it('rests when nobody speaks, when the page is hidden and when the microphone goes away', async () => {
     await starts();
     await w.isQuiet(11_000);
@@ -169,7 +190,7 @@ describe('a conversation by voice', () => {
     await w.isQuiet(12_000);
     expect([w.talk.now.state, w.open, w.sent]).toEqual(['paused', null, []]);
     await starts();
-    w.talk.hidden();
+    w.talk.elsewhere();
     expect([w.talk.now.state, w.open]).toEqual(['paused', null]);
     await starts();
     w.open!.lost();
@@ -190,7 +211,18 @@ describe('a conversation by voice', () => {
     expect(w.talk.now.state).toBe('listening');
     await w.isQuiet(45_000);
     expect(w.talk.now.state).toBe('paused');
+    // Nor has a device a voice for every language.
     w.talk.reads(true);
+    w.mute = true;
+    await starts();
+    await w.says('Hello');
+    w.talk.answered('Bonjour.');
+    await settled();
+    await settled();
+    await w.isQuiet(40_000);
+    expect(w.talk.now.state).toBe('listening');
+    w.talk.end();
+    w.mute = false;
     await starts();
     await w.says('Hello');
     w.talk.answered('Hi.');

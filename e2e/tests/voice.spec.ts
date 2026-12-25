@@ -6,21 +6,22 @@
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { SpeechService } from '../api/support/speech-service.ts';
 import type { FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { openChat } from '../support/page.ts';
 import { claudeReady, expect, test as base, type UserOptions, type World } from '../support/server.ts';
-import { hasVoice, microphoneFrom, readAloud, SpeechStandIn, writeHum } from '../support/speech.ts';
+import { hasVoice, microphoneFrom, readAloud, writeHum } from '../support/speech.ts';
 
 const HUM = writeHum(path.join(os.tmpdir(), `tilee-hum-${process.pid}.wav`), 1, 2.5);
 
-const test = base.extend<object, { speech: SpeechStandIn; server: ServerHub }>({
+const test = base.extend<object, { speech: SpeechService; server: ServerHub }>({
   speech: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
-      const standIn = await SpeechStandIn.start();
-      await use(standIn);
-      await standIn.close();
+      const service = await SpeechService.start();
+      await use(service);
+      await service.close();
     },
     { scope: 'worker' },
   ],
@@ -128,11 +129,22 @@ test('a press stops the voice, and whoever reads the answers has none', async ({
   expect(await readAloud(page)).toHaveLength(1);
 });
 
-test('what stands in the way is said in the chat: a blocked microphone, and a server that cannot hear', async ({ world, speech }) => {
+test('what stands in the way: a server that cannot hear, a password that is typed, and a blocked microphone', async ({ world, speech }) => {
   const { page, panel, line, microphone } = await ready(world, 'voe');
   speech.isAway = true;
   await microphone.click();
   await expect(panel.getByRole('alert')).toHaveText("The server can't hear you right now. Try again in a moment, or type.", { timeout: 15_000 });
+  await expect(line).toContainText('Paused');
+  // What somebody says beside a password that they type is not for the chat.
+  speech.isAway = false;
+  await microphone.click();
+  await expect(line).toContainText('Listening');
+  await page.evaluate(() => {
+    const password = document.body.appendChild(document.createElement('input'));
+    password.type = 'password';
+    password.focus();
+    password.remove();
+  });
   await expect(line).toContainText('Paused');
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
@@ -143,7 +155,7 @@ test('what stands in the way is said in the chat: a blocked microphone, and a se
 });
 
 test('on a phone everything fits and is large enough for a finger', async ({ world, speech }) => {
-  const { page, panel, line, field, microphone } = await ready(world, 'vop', { viewport: { width: 360, height: 740 }, touch: true, voice: 'de-DE' });
+  const { page, panel, line, field, microphone } = await ready(world, 'vop', { viewport: { width: 360, height: 740 }, touch: true });
   speech.words = ['What is on my list today?'];
   await page.evaluate(() => Object.assign(window, { holdsVoice: true }));
   await microphone.tap();
@@ -156,6 +168,6 @@ test('on a phone everything fits and is large enough for a finger', async ({ wor
   expect((await field.boundingBox())!.width).toBeGreaterThan(140);
   // The phone's keyboard stays away.
   await expect(field).not.toBeFocused();
-  await expect(line).toContainText('Waiting for the answer', { timeout: 15_000 });
+  await expect(line).toContainText('Reading aloud', { timeout: 15_000 });
   await expect(field).not.toBeFocused();
 });

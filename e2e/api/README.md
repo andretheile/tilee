@@ -47,6 +47,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `gallery-account.ts` | the way of a tile into the gallery for everyone: the server's account at the host, and what it sends there |
 | `tile-libraries.ts` | tiles that load scripts from the hosts of code, which `code-hosts.ts` are |
 | `searching.ts` | tiles to be looked for; `search-service.ts` is the service that turns their texts into vectors |
+| `speech-service.ts` | the service that turns speech into words |
 | `people-world.ts` | a tile that knows its people: Alice's chores, with her list Family |
 | `asks-world.ts` | questions to the people who have a tile: Alice's rides, and Bob, Carol, Dave and Erin |
 | `monitoring.ts` | the port at which whoever runs a server reads its numbers and what happened on it |

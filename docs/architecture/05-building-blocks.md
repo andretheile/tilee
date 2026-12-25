@@ -45,6 +45,7 @@ flowchart LR
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
 | **Embedding service** | Turns texts into vectors, for search by meaning. Python, with a small model | `embed/` |
+| **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
 
 Beside the programs:
 
@@ -65,7 +66,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, boards, workspaces,<br/>channels, scripts"]
+    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, speech, boards,<br/>workspaces, channels, scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -103,6 +104,7 @@ Each is one crate with a subject whole: its service, its SQL, its timers and its
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
 | **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words |
+| **speech** | The words of what a person says to the page |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too |
@@ -228,6 +230,12 @@ One routine of a person may put their board in order for the day. Its run reads 
 | `Library`: what whoever has the library tells of it, and `library_changed` | When something is read again, and that nobody is shown what is gone in the meantime |
 
 What it does by itself: it keeps a vector for every published tile and everything in the library. One text after the other goes to the service, behind all else, and only when it is another one than before. After the start of the hub, and when the service has another model, it looks at one account after the other. While the service is away it asks again after 5 seconds and then after longer and longer, up to 10 minutes. The tiles of an account are compared for that account alone, and no request and no text goes into the log.
+
+### Speech
+
+`crates/speech` gives the page the words of a sound (`POST /api/speech/words`). A server without the speech service (`SPEECH_URL`) has none of it, and the page then shows no microphone.
+
+A conversation by voice is the page's. It opens the microphone in the person's turn alone, cuts what it hears into phrases at the pauses, and sends each phrase to the hub as soon as it is over. What comes back is a message like any other, with a mark that it was spoken, by which the agent knows that a word may be misheard and that its answer is read aloud. The device's own voice reads the answer, and none that speaks on somebody's servers. The hub holds a sound only while the service listens to it: it is never stored, and neither it nor its words go into the log.
 
 ### Workspaces
 

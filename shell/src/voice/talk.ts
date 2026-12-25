@@ -26,7 +26,10 @@ export interface Device {
   open(heard: Heard, lost: () => void): Promise<{ close(): void }>;
   /** The words of a phrase, from the server; empty when there are none in it. */
   words(sound: Int16Array): Promise<string>;
-  read(answer: string): { done: Promise<void>; stop(): void };
+  /** Reads an answer aloud; null when the device has no voice for it. */
+  read(answer: string): { done: Promise<void>; stop(): void } | null;
+  /** The person looks at another page, or types a password: no microphone opens by itself then. */
+  isElsewhere(): boolean;
 }
 
 export interface TheChat {
@@ -39,7 +42,7 @@ export interface TheChat {
 export interface Pace {
   /** So long a pause sends the message. */
   sends: number;
-  /** After so long without a word the microphone goes off: when the last answer was heard, and when the person reads. */
+  /** After so long without a word the microphone goes off, and after longer when the person has an answer to read. */
   rests: number;
   restsWhileReading: number;
 }
@@ -72,6 +75,8 @@ export class Talk {
   #writing: Promise<void> = Promise.resolve();
   #unwritten = 0;
   #hasWords = false;
+  /** The last answer was not read aloud: the person reads it before they say more. */
+  #theyRead = false;
   /** Whether the answers are read aloud. */
   aloud: boolean;
 
@@ -120,28 +125,31 @@ export class Talk {
     if (this.#now.state !== 'sending') this.#close(() => void this.#send());
   }
 
-  /** The page is not looked at any more: nothing hears the person who is elsewhere. */
-  hidden(): void {
+  /** The person went elsewhere (`isElsewhere`), and nothing hears them there. */
+  elsewhere(): void {
     if (this.#now.state === 'opening' || this.#now.state === 'listening') this.#close(() => this.#rest());
   }
 
   /** The run it waited for is over: its answer, or what the chat says instead. */
   answered(answer: string): void {
     if (this.#now.state !== 'waiting') return;
-    if (!this.aloud) return void this.#listen();
+    const speaking = this.aloud ? this.#device.read(answer) : null;
+    this.#theyRead = speaking === null;
+    if (speaking === null) return this.#theirTurn();
     const turn = ++this.#turn;
-    this.#set({ ...this.#now, state: 'reading', run: null });
-    const speaking = this.#device.read(answer);
     this.#speaking = speaking;
+    this.#set({ ...this.#now, state: 'reading', run: null });
     void speaking.done.then(() => {
-      if (turn === this.#turn) void this.#listen();
+      if (turn === this.#turn) this.#theirTurn();
     });
   }
 
   /** Answers are read aloud from now on, or no more: one that is being read stops. */
   reads(aloud: boolean): void {
     this.aloud = aloud;
-    if (!aloud && this.#now.state === 'reading') void this.#listen();
+    if (aloud || this.#now.state !== 'reading') return;
+    this.#theyRead = true;
+    this.#theirTurn();
   }
 
   #set(now: Talking): void {
@@ -151,6 +159,12 @@ export class Talk {
 
   #rest(): void {
     this.#set({ ...this.#now, state: 'paused', run: null });
+  }
+
+  /** The talk goes on with the person, by itself. */
+  #theirTurn(): void {
+    if (this.#device.isElsewhere()) this.#close(() => this.#rest());
+    else void this.#listen();
   }
 
   async #listen(): Promise<void> {
@@ -164,7 +178,7 @@ export class Talk {
       level: (level) => this.#level(level),
       quiet: (ms) => {
         if (isOver() || this.#now.state !== 'listening' || this.#unwritten > 0) return;
-        if (this.#hasWords && this.#now.sendsItself ? ms >= this.#pace.sends : ms >= (this.aloud ? this.#pace.rests : this.#pace.restsWhileReading)) {
+        if (this.#hasWords && this.#now.sendsItself ? ms >= this.#pace.sends : ms >= (this.#theyRead ? this.#pace.restsWhileReading : this.#pace.rests)) {
           if (this.#hasWords && this.#now.sendsItself) this.send();
           else this.#close(() => this.#rest());
         }
@@ -225,7 +239,7 @@ export class Talk {
       if (turn !== this.#turn) return;
       this.#set({ state: 'waiting', run, sendsItself: true });
       // Nothing runs that would answer: it is the person's turn again.
-      if (run === null) void this.#listen();
+      if (run === null) this.#theirTurn();
     } catch {
       // The chat itself says why.
       if (turn === this.#turn) this.#rest();

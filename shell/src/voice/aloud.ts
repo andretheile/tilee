@@ -28,18 +28,19 @@ export interface Speaking {
   stop(): void;
 }
 
-/** Reads an answer aloud, in its own language. */
-export function readAloud(markdown: string, pageLanguage: SpokenLanguage): Speaking {
+/** Reads an answer aloud, in its own language; null when this device has no voice for that. */
+export function readAloud(markdown: string, pageLanguage: SpokenLanguage): Speaking | null {
   const sentences = spokenText(markdown);
   const language = languageOf(sentences.join(' '), pageLanguage);
   const voice = voiceFor(language, voices(), navigator.languages ?? []);
+  if (!voice) return null;
   let stopped = false;
   let next = () => {};
   const say = (sentence: string) =>
     new Promise<void>((resolve) => {
       const words = new SpeechSynthesisUtterance(sentence);
-      if (voice) words.voice = voice;
-      words.lang = voice?.lang ?? language;
+      words.voice = voice;
+      words.lang = voice.lang;
       // Some browsers now and then forget to say that they are done.
       const late = setTimeout(resolve, 8000 + sentence.length * 150);
       next = () => {
@@ -53,7 +54,7 @@ export function readAloud(markdown: string, pageLanguage: SpokenLanguage): Speak
   const read = async () => {
     // Only when there is something to end: a voice that is told to be quiet may miss what comes right after.
     if (speech()?.speaking) speech()?.cancel();
-    for (const sentence of voice ? sentences : []) {
+    for (const sentence of sentences) {
       if (stopped) return;
       await say(sentence);
     }

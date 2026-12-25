@@ -139,7 +139,7 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   arranging: [],
   folders: [],
   agent: ['ownComputer', 'managedOnRequest', 'mailboxes'],
-  chats: [],
+  chats: ['voice'],
   now: ['mail', 'telegram', 'devices'],
   notices: ['devices'],
   sharing: ['pages', 'otherServers'],
@@ -148,7 +148,7 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps', 'otherServers'],
   'own-computer': ['ownComputer', 'managedOnRequest'],
   keyboard: [],
-  'who-reads-what': ['mail', 'telegram', 'devices', 'ownComputer', 'otherServers', 'events'],
+  'who-reads-what': ['mail', 'telegram', 'devices', 'voice', 'ownComputer', 'otherServers', 'events'],
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],
 };
 

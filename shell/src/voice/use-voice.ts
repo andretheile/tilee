@@ -42,6 +42,9 @@ function troubleText(error: unknown): string {
   }
 }
 
+/** What somebody says beside a password that they type is not for the chat. */
+const isElsewhere = () => document.hidden || document.activeElement?.matches('input[type="password"]') === true;
+
 export interface VoiceInChat {
   /** Nothing when the server cannot hear, or this browser has no microphone for the page. */
   offered: boolean;
@@ -93,6 +96,7 @@ export function useVoice(of: Of): VoiceInChat {
           open: openMicrophone,
           words: (sound) => latest.current.client.spokenWords(sound),
           read: (answer) => readAloud(answer, language()),
+          isElsewhere,
         },
         {
           write: (words) => {
@@ -120,9 +124,13 @@ export function useVoice(of: Of): VoiceInChat {
   useEffect(() => () => talk.drop(), [talk]);
   useEffect(() => {
     if (!isOn) return;
-    const hide = () => document.hidden && talk.hidden();
-    document.addEventListener('visibilitychange', hide);
-    return () => document.removeEventListener('visibilitychange', hide);
+    const look = () => isElsewhere() && talk.elsewhere();
+    document.addEventListener('visibilitychange', look);
+    document.addEventListener('focusin', look);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      document.removeEventListener('focusin', look);
+    };
   }, [talk, isOn]);
 
   // The screen stays on while they talk: a phone that locks itself would end it.

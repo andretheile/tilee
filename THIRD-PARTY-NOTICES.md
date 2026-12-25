@@ -76,6 +76,14 @@ repository others made, under which licence, and what a copy has to carry.
   that Google's checkpoint gives for it. The embedding service compares its own vectors against these.
 - **Licence:** the model's, Apache License 2.0 (`embed/model.json`).
 
+### The spoken example of the speech service
+
+- **Where:** `speech/reference.wav`.
+- **What:** one German sentence of our own, spoken by the Piper voice `de_DE-thorsten-high`. No person
+  said it. The speech service must understand it before it is ready.
+- **Licence:** the recordings that the voice was made from are Thorsten Müller's
+  [Thorsten-Voice](https://www.thorsten-voice.de/) dataset, given to everybody under CC0 1.0.
+
 ## Fetched when installing or building, not in this repository
 
 These are not part of this repository. Each comes under its own licence:
@@ -94,6 +102,13 @@ These are not part of this repository. Each comes under its own licence:
   - onnx-community's ONNX build of it
 
   `embed/model.json` names both, with their revisions and SHA-256 sums.
+- **The Python packages** of the speech service (`speech/requirements.txt`): sherpa-onnx (Apache License
+  2.0), with the ONNX Runtime (MIT) in it, and NumPy (BSD-3-Clause).
+- **The speech model's files**, downloaded while `docker/speech.Dockerfile` is built. The model is
+  [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files are the k2-fsa project's
+  conversion of it to ONNX, with its weights rounded to 8 bits; we changed nothing about them.
+  `speech/model.json` names them, with their revision and SHA-256 sums.
 - **The Python packages of the workspace image** (`docker/python/requirements.txt`), installed while
   `docker/workspace.Dockerfile` is built: python-calamine, openpyxl and et-xmlfile, each under the
   MIT licence (et-xmlfile has code of Python's standard library, under the Python licence, too),

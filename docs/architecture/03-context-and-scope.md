@@ -82,7 +82,7 @@ flowchart LR
 | The link between machines | Connections of a further machine's provisioner and workspaces, over TLS 1.3 | The one key that each end knows of the other |
 | `/metrics`, `/events` | Numbers for Prometheus, events for a monitoring program | A token for each, on an internal network |
 
-**What the hub calls by itself.** The embedding service, the mail relay, Telegram and the identity providers are named by the operator and may be private. All other addresses come from somebody else or could have been changed by them: galleries, the two code hosts that tiles may load libraries from (`cdn.jsdelivr.net`, `cdnjs.cloudflare.com`), push services, an app's description, other servers. Those are reached over HTTPS and at public addresses only.
+**What the hub calls by itself.** The embedding service, the speech service, the mail relay, Telegram and the identity providers are named by the operator and may be private. All other addresses come from somebody else or could have been changed by them: galleries, the two code hosts that tiles may load libraries from (`cdn.jsdelivr.net`, `cdnjs.cloudflare.com`), push services, an app's description, other servers. Those are reached over HTTPS and at public addresses only.
 
 ## What is not part of Tilee
 
