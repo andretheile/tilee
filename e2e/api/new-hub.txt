@@ -184,6 +184,7 @@ sharing/who-may.test.ts
 web/connections.test.ts
 web/hosts.test.ts
 web/page.test.ts
+web/search-engines.test.ts
 web/slow-readers.test.ts
 web/streams.test.ts
 web/way-out.test.ts

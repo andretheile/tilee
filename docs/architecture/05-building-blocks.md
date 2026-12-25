@@ -78,7 +78,7 @@ flowchart TB
 
 ### Hub
 
-**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. An account's archive is written and read here, but what of an account is in one, what is left out of it and what an import brings back says each area for its own part. The socket of the provisioner is to come.
+**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it, and lets search engines show the hub's own pages where the operator wants that. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. An account's archive is written and read here, but what of an account is in one, what is left out of it and what an import brings back says each area for its own part. The socket of the provisioner is to come.
 
 | Offers | Hides |
 |---|---|

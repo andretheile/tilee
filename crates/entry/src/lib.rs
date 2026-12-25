@@ -40,7 +40,7 @@ use tilee_workspaces::Workspaces;
 use codes::Codes;
 use confirmations::Confirmations;
 use entry::Entry;
-use joining::Joining;
+use joining::{Joining, Registration};
 use passwords::Passwords;
 
 pub use operating::commands;
@@ -57,6 +57,11 @@ pub struct On<'a> {
     pub boards: &'a Boards,
     pub chat: &'a Chat,
     pub day: &'a Day,
+}
+
+/// Whether anybody may make themselves an account on this server.
+pub fn takes_anybody(env: &Env) -> Result<bool, Wrong> {
+    Ok(Registration::read(env)? == Registration::Open)
 }
 
 /// Everything that a hub has for who is signed in, and for getting in. A hub without accounts has the first alone.
