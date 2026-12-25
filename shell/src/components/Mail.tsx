@@ -832,9 +832,8 @@ export function AddressPanel({ address, appName, client }: { address: string | n
           <p className="address-current">
             <CheckIcon size={13} /> <strong>{address}</strong>
           </p>
-          <p className="field-hint">{t('Confirmed. You can sign in with it, and get a new password by e-mail.')}</p>
           <div className="entry-actions">
-            <button type="button" className="button button-primary" onClick={() => setStep({ kind: 'form' })}>
+            <button type="button" className="button" onClick={() => setStep({ kind: 'form' })}>
               {t('Change')}
             </button>
           </div>
@@ -857,7 +856,7 @@ export function AddressPanel({ address, appName, client }: { address: string | n
             <span className="field-label">{t('E-mail address')}</span>
             <input className="input" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} required autoFocus={!opening.current} value={typed} onChange={(e) => setTyped(e.target.value)} />
           </label>
-          {asked.without ? asked.field : <PasswordField value={password} onChange={setPassword} label={t('Your password')} hint={t("To check that it's you.")} />}
+          {asked.without ? asked.field : <PasswordField value={password} onChange={setPassword} label={t('Your password')} />}
           <FormError message={failed ? mailMessage(failed, 'account', appName) : null} />
           <div className="entry-actions">
             {address && (

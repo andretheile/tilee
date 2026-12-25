@@ -9,8 +9,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { INVITATION_NOTE_MAX, type Invitation, type NewInvitationResponse, type Places, type Registration } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { formatDate, t, tx } from '../i18n/index.ts';
+import { fullTime, useNow } from '../hooks.ts';
+import { formatDate, t } from '../i18n/index.ts';
+import { littleLeft, WithHint } from './Hint.tsx';
+import { SwitchRow } from './SwitchRow.tsx';
 import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
 import { useUnsaved } from './settings-foot.tsx';
@@ -24,15 +26,15 @@ function placesText(places: Places): string {
   });
 }
 
-/** How new accounts come, by REGISTRATION: its name, and what it means. */
-function registrationText(registration: Registration): { name: string; sentence: string } {
+/** How new accounts come, by REGISTRATION. */
+function registrationText(registration: Registration): string {
   switch (registration) {
     case 'open':
-      return { name: t('Open#registration'), sentence: t('Anyone can make an account here by themselves, and invitations work too.') };
+      return t('Anyone can make an account here by themselves, and invitations work too.');
     case 'invite':
-      return { name: t('By invitation'), sentence: t('Only people with an invitation can make an account.') };
+      return t('Only people with an invitation can make an account.');
     case 'closed':
-      return { name: t('Closed#registration'), sentence: t('Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.') };
+      return t('Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.');
   }
 }
 
@@ -111,55 +113,28 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
 
   return (
     <div className="settings-body new-accounts">
-      <section className="settings-section" data-testid="registration">
-        <h3 className="settings-heading">
-          {t('Registration')} <span className="settings-value">{how.name}</span>
-        </h3>
-        <p className="field-hint" data-testid={closed ? 'invitations-closed' : undefined}>
-          {how.sentence} {t('Set on the server, with REGISTRATION.')}
+      {closed && (
+        <p className="dialog-notice" role="status" data-testid="invitations-closed">
+          {how}
         </p>
-      </section>
-
-      <section className="settings-section" aria-labelledby={`${noteId}-places`}>
-        <h3 className="settings-heading" id={`${noteId}-places`}>
-          {t('Places')} <span className="settings-value">{t('{left} of {total} left', { left: places.left, total: places.total })}</span>
-        </h3>
-        <PlacesBar places={places} />
-        <p className="field-hint" data-testid="places-text">
-          {placesText(places)}
-        </p>
-      </section>
+      )}
 
       <section className="settings-section" data-testid="new-builder">
-        <label className="page-switch">
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={t('New accounts get the builder')}
-              aria-describedby={`${noteId}-builder`}
-              aria-busy={busy === 'builder' || undefined}
-              checked={data.builder}
-              onChange={(event) => {
-                const on = event.target.checked;
-                if (busy === 'builder') return;
-                setBusy('builder');
-                setBuilderError(null);
-                client
-                  .setNewAccountsBuilder(on)
-                  .catch((failure: unknown) => setBuilderError(errorText(failure)))
-                  .finally(() => setBusy(null));
-              }}
-            />
-            <span />
-          </span>
-          <span className="page-switch-text">
-            <span className="page-switch-name">{t('New accounts get the builder')}</span>
-            <span className="field-hint" id={`${noteId}-builder`}>
-              {t('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.')}
-            </span>
-          </span>
-        </label>
+        <SwitchRow
+          label={t('New accounts get the builder')}
+          hint={t('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.')}
+          checked={data.builder}
+          busy={busy === 'builder'}
+          onChange={(on) => {
+            if (busy === 'builder') return;
+            setBusy('builder');
+            setBuilderError(null);
+            client
+              .setNewAccountsBuilder(on)
+              .catch((failure: unknown) => setBuilderError(errorText(failure)))
+              .finally(() => setBusy(null));
+          }}
+        />
         {builderError && (
           <p className="form-error" role="alert">
             {builderError}
@@ -169,7 +144,18 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
 
       {!closed && (
         <section className="settings-section">
-          <h3 className="settings-heading">{t('New invitation')}</h3>
+          <WithHint
+            about={t('New invitation')}
+            hint={
+              <>
+                <p>{how}</p>
+                <p data-testid="places-text">{placesText(places)}</p>
+                <p>{t('Only you see this note. It helps you remember whom you sent the link to.')}</p>
+              </>
+            }
+          >
+            <h3 className="settings-heading">{t('New invitation')}</h3>
+          </WithHint>
           <form
             className="field"
             onSubmit={(event) => {
@@ -188,17 +174,14 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
                 maxLength={INVITATION_NOTE_MAX}
                 autoComplete="off"
                 value={note}
-                aria-describedby={`${noteId}-hint`}
                 onChange={(event) => setNote(event.target.value)}
               />
               <button type="submit" className="button button-primary" disabled={full || busy !== null}>
                 {busy === 'make' && <SpinnerIcon size={12} />}
-                {t('Make a link')}
+                {t('Create invitation')}
               </button>
             </div>
-            <span className="field-hint" id={`${noteId}-hint`}>
-              {t('Only you see this note. It helps you remember whom you sent the link to.')}
-            </span>
+            {!full && littleLeft(places.total - places.left, places.total) && <p className="field-hint">{t('{left} of {total} left', { left: places.left, total: places.total })}</p>}
             {full && (
               <p className="dialog-notice" role="status" data-testid="invitations-full">
                 {t('All {total} places are taken. A place becomes free when a waiting invitation is withdrawn or runs out, or when the workspace of a deleted account is removed.', { total: places.total })}
@@ -248,23 +231,25 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
       )}
 
       {ended.length > 0 && (
-        <details className="settings-section inv-ended">
-          <summary className="dialog-link">{t('{n} invitation was withdrawn or ran out|{n} invitations were withdrawn or ran out', { n: ended.length })}</summary>
-          <ul className="inv-list" aria-label={t('Invitations that ended')}>
-            {ended.map((invitation) => (
-              <li key={invitation.id} className="inv" data-state={invitation.state}>
-                <span className="inv-mark" aria-hidden="true">
-                  <LinkIcon size={14} />
-                </span>
-                <span className="inv-text">
-                  <span className="inv-name">{invitation.note ?? t('No note')}</span>
-                  <span className="inv-sub" title={invitation.endedAt ? fullTime(invitation.endedAt) : undefined}>
-                    {endedText(invitation)}
+        <details className="fold fold-plain inv-ended">
+          <summary>{t('{n} invitation was withdrawn or ran out|{n} invitations were withdrawn or ran out', { n: ended.length })}</summary>
+          <div className="fold-body">
+            <ul className="inv-list" aria-label={t('Invitations that ended')}>
+              {ended.map((invitation) => (
+                <li key={invitation.id} className="inv" data-state={invitation.state}>
+                  <span className="inv-mark" aria-hidden="true">
+                    <LinkIcon size={14} />
                   </span>
-                </span>
-              </li>
-            ))}
-          </ul>
+                  <span className="inv-text">
+                    <span className="inv-name">{invitation.note ?? t('No note')}</span>
+                    <span className="inv-sub" title={invitation.endedAt ? fullTime(invitation.endedAt) : undefined}>
+                      {endedText(invitation)}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </details>
       )}
     </div>
@@ -277,17 +262,6 @@ function endedText(invitation: Invitation): string {
   if (!invitation.endedAt) return withdrawn ? t('Withdrawn') : t('Ran out');
   const date = dayText(invitation.endedAt);
   return withdrawn ? t('Withdrawn on {date}', { date }) : t('Ran out on {date}', { date });
-}
-
-function PlacesBar({ places }: { places: Places }) {
-  const used = Math.min(places.used, Math.max(places.total, places.used));
-  return (
-    <div className="places" role="img" aria-label={placesText(places)}>
-      {used > 0 && <i className="places-used" style={{ flex: used }} />}
-      {places.held > 0 && <i className="places-held" style={{ flex: places.held }} />}
-      {places.left > 0 && <i className="places-left" style={{ flex: places.left }} />}
-    </div>
-  );
 }
 
 function NewLink({ made }: { made: NewInvitationResponse }) {
@@ -346,10 +320,7 @@ function WaitingRow({ invitation, now, busy, onWithdraw }: { invitation: Invitat
       <span className="inv-text">
         <span className="inv-name">{name}</span>
         <span className="inv-sub">
-          {tx('Made {when} · works until {date}', {
-            when: <span title={fullTime(invitation.createdAt)}>{relativeTime(invitation.createdAt, now)}</span>,
-            date: dayText(invitation.expiresAt),
-          })}
+          <span title={t('Made {when}', { when: fullTime(invitation.createdAt) })}>{t('Works until {date}', { date: dayText(invitation.expiresAt) })}</span>
         </span>
         {asking && (
           <span className="inv-confirm" role="alertdialog" aria-label={t('Withdraw the invitation')}>
@@ -412,8 +383,8 @@ function UsedRow({ invitation, now }: { invitation: Invitation; now: number }) {
           <span className="inv-handle">@{account.handle}</span>
         </span>
         <span className="inv-sub">
-          {invitation.note ? `${t('“{note}”', { note: invitation.note })} · ` : ''}
-          {invitation.endedAt ? joinedText(invitation.endedAt, now) : ''}
+          {invitation.note && <span>{t('“{note}”', { note: invitation.note })}</span>}
+          {invitation.endedAt && <span>{joinedText(invitation.endedAt, now)}</span>}
         </span>
       </span>
     </li>

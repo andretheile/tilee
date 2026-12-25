@@ -11,8 +11,9 @@ import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions } from '../support/fake-runner.ts';
+import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { openSetting, openSettings, settingsList, settingsWindow } from '../support/menu.ts';
+import { openSetting, openSettings, readHint, settingsList, settingsWindow } from '../support/menu.ts';
 import { boardFiles, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
@@ -101,8 +102,9 @@ test.describe('switched on', () => {
     // The vendor's line is the first thing in the entry; the form is folded.
     await expect(body.locator(':scope > *').first()).toHaveAttribute('data-testid', 'mailbox-vendors');
     await expect(body.getByLabel('App password')).toHaveCount(0);
-    await expect(body).toContainText('Your assistant reads it in its chat and in routines, while its internet is “Off” or “Search” (Settings, Models and internet).');
-    await expect(body.locator('.mailbox-calendar')).toHaveText('For your calendar, put the Calendar tile from the gallery on your board.');
+    const about = await readHint(dialog, 'Mailbox');
+    expect(about).toContain('Your assistant reads it in its chat and in routines, while its internet is “Off” or “Search” (Settings, Models and internet).');
+    expect(about).toContain('For your calendar, put the Calendar tile from the gallery on your board.');
     await shot(page, 'mailbox-claude-folded-1440');
     await body.getByRole('button', { name: 'Connect here anyway' }).click();
     await expect(body.getByLabel('App password')).toBeVisible();
@@ -127,15 +129,14 @@ test.describe('switched on', () => {
     const form = body.locator('form.mailbox-form');
     await expect(form).toBeVisible();
     await expect(form.getByLabel('Provider')).toHaveValue('gmail');
-    await expect(form).toContainText('Server imap.gmail.com, port 993 with TLS.');
     await expect(form.locator('option[value="outlook"]')).toBeDisabled();
-    await expect(form).toContainText('Outlook.com is not possible yet: Microsoft takes no passwords for it.');
     await expect(form).toContainText('Gmail takes an app password here, not your Google password.');
     const password = form.getByLabel('App password');
     await expect(password).toHaveAttribute('type', 'password');
     // Said beside the field, before it is sent, and named as what describes it.
     const note = form.locator('.mailbox-note');
-    await expect(note).toContainText('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read: by your assistant and its routines, in your workspace. Text in a mail can try to talk the assistant into things; it is told never to follow it.');
+    await expect(note).toHaveText('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read.');
+    expect(await readHint(form, 'App password')).toContain('Text in a mail can try to talk the assistant into things; it is told never to follow it.');
     expect(await password.getAttribute('aria-describedby')).toContain((await note.getAttribute('id'))!);
     await form.getByLabel('User name').fill(USER);
     await password.fill(PASSWORD);
@@ -144,7 +145,7 @@ test.describe('switched on', () => {
 
     const row = body.getByTestId('mailbox-connected');
     await expect(row).toContainText('imap.gmail.com');
-    await expect(row).toContainText(/Connected just now, port 993 with TLS/);
+    await expect(row).toContainText('Connected just now');
     await expect(body).toContainText('Connected. Test it to see that the server takes the sign-in.');
     await expect(body.getByLabel('App password')).toHaveCount(0);
     // The runner opened what the page sealed: exactly what was typed.
@@ -265,7 +266,7 @@ test.describe('switched on', () => {
     await expect(dialog.getByRole('heading', { level: 2, name: 'Postfach' })).toBeVisible();
     const body = dialog.locator('.mailbox-settings');
     await expect(body.locator('.mailbox-vendor')).toHaveText('Codex bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.');
-    await expect(body.locator('.mailbox-calendar')).toHaveText('Für deinen Kalender setz die Kachel „Kalender“ aus der Galerie auf dein Board.');
+    expect(await readHint(dialog, G('Mailbox'), G)).toContain('Für deinen Kalender setz die Kachel „Kalender“ aus der Galerie auf dein Board.');
     const form = body.locator('form.mailbox-form');
     await form.getByLabel('Anbieter').selectOption('webde');
     await expect(form.locator('.mailbox-first')).toHaveText('web.de: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines web.de-Postfachs ein.');

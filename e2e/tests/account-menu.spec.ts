@@ -10,7 +10,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startServerHub } from '../support/hub.ts';
-import { accountMenu, noticeOf, openNotices, openSettings, settingsList, settingsWindow } from '../support/menu.ts';
+import { accountMenu, noticeOf, openHint, openNotices, openSetting, openSettings, settingsEntry, settingsList, settingsWindow } from '../support/menu.ts';
 import { boardFiles, createAccount, expect, signIn, skipFirstVisit, test, uniqueHandle } from '../support/server.ts';
 
 /** Every heading of the window's list with the names of its entries, in the list's order. */
@@ -72,9 +72,12 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 const PERSON = {
   Board: ['Look', 'Arrange each morning', 'Board history'],
   Agent: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
-  Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Connectors'],
-  Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
+  Data: ['Secrets', 'Database'],
+  // Your name in tiles comes once a tile asked for it.
+  Sharing: ['Your page', 'Page settings', 'Your lists'],
   Account: ['Language', 'Time zone', 'Download and delete', 'Sign out'],
+  // What few boards need, folded.
+  Advanced: ['Projects', 'Publishing', 'Connectors', 'Page accounts'],
 };
 
 test('an ordinary person: a short menu, and a window with every entry under its heading, the first one open', async ({ world }) => {
@@ -89,23 +92,27 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible();
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).toHaveAttribute('aria-current', 'page');
   await expect(settingsList(page).locator('[aria-current]')).toHaveCount(1);
-  // The right side: the entry's title and lead.
+  // The right side: the entry's title.
   await expect(dialog).toHaveAccessibleName('Look');
   await expect(dialog.getByRole('heading', { level: 2, name: 'Look' })).toBeVisible();
-  await expect(dialog.locator('.settings-main .dialog-lead')).not.toBeEmpty();
   // The storage lines show under Data only near the limit; the time zone shows its value.
   await expect(settingsList(page).getByTestId('storage')).toHaveCount(0);
   await expect(settingsList(page).getByRole('link', { name: /^Time zone/ }).locator('.settings-entry-value')).not.toBeEmpty();
   // Choosing another entry shows it on the right.
   await settingsList(page).getByRole('link', { name: 'Secrets' }).click();
   await expect(dialog).toHaveAccessibleName('Secrets');
+  // What it is for is behind the "?" of its title; Escape closes what that opened, and not the window.
+  await expect(await openHint(dialog, 'Secrets')).not.toBeEmpty();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hint')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
   await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toHaveAttribute('aria-current', 'page');
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).not.toHaveAttribute('aria-current', 'page');
   // Page accounts: the server's command is an administrator's; a person reads who gives a workspace.
-  await settingsList(page).getByRole('link', { name: 'Page accounts' }).click();
-  await expect(dialog.locator('.page-account-new .field-hint')).toHaveText(
-    'Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_". The server’s administrator gives it a workspace.',
-  );
+  await openSetting(page, 'Page accounts');
+  await expect(await openHint(dialog, 'New page account')).toHaveText('The server’s administrator gives it a workspace.');
+  await expect(await openHint(dialog, 'Handle')).toHaveText('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".');
+  await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
@@ -311,7 +318,7 @@ test('the search finds the words people use, in both languages; a sentence finds
   await search.press('Enter');
   await expect(dialog).toHaveAccessibleName('Sign out');
   await expect(page).toHaveURL(/\/settings\/sign-out$/);
-  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 });
@@ -323,8 +330,8 @@ test('the address: each entry has its own, choosing one replaces it, back closes
   await expect(page).toHaveURL(/\/settings$/);
   await settingsList(page).getByRole('link', { name: 'Database' }).click();
   await expect(page).toHaveURL(/\/settings\/database$/);
-  await settingsList(page).getByRole('link', { name: 'Your name in tiles' }).click();
-  await expect(page).toHaveURL(/\/settings\/your-name-in-tiles$/);
+  await (await settingsEntry(page, 'Publishing')).click();
+  await expect(page).toHaveURL(/\/settings\/publishing$/);
   // Back once: the window is closed, and the board is where it was.
   await page.goBack();
   await expect(settingsWindow(page)).toHaveCount(0);
@@ -389,22 +396,23 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     expect(await structure(page)).toEqual({
       Board: ['Look', 'Arrange each morning', 'Board history'],
       Agent: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
-      Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
-      Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
+      Data: ['Secrets', 'Database', 'Workspace'],
+      Sharing: ['Your page', 'Page settings', 'Your lists'],
       Account: ['Language', 'Time zone', 'Passkeys', 'Download and delete', 'Sign out'],
+      Advanced: ['Projects', 'Publishing', 'Connectors', 'Page accounts'],
       // The administrator's entries, under a heading of their own at the end.
       Admin: ['Accounts', 'New accounts'],
     });
     const dialog = settingsWindow(page);
     for (const name of (await shown(page)).filter((name) => name !== 'Your page' && name !== 'Your lists')) {
-      await settingsList(page).getByRole('link', { name: new RegExp(`^${name}`) }).click();
+      await openSetting(page, new RegExp(`^${name}`));
       await expect(dialog, name).toHaveAccessibleName(name);
       await expect(dialog.getByRole('heading', { level: 2, name }), name).toBeVisible();
       await expect(settingsList(page).locator('[aria-current="page"] .settings-entry-name'), name).toHaveText(name);
     }
     // Page accounts: the administrator reads the server's command.
-    await settingsList(page).getByRole('link', { name: 'Page accounts' }).click();
-    await expect(dialog.locator('.page-account-new .field-hint')).toContainText('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.');
+    await openSetting(page, 'Page accounts');
+    await expect(await openHint(dialog, 'New page account')).toContainText('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.');
   } finally {
     await own.stop();
   }
@@ -423,10 +431,10 @@ test('acting for a page account: "Back to your own board" before "Sign out" and 
     expect(await menuNames(page)).toEqual(['Arrange', 'Help', 'Settings', 'Back to your own board', 'Sign out']);
     expect(await structure(page)).toEqual({
       ...PERSON,
-      // A connector is a person's own: none while acting for a page account.
-      Data: ['Secrets', 'Database', 'Projects', 'Publishing'],
-      Sharing: ['Its page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
+      Sharing: ['Its page', 'Page settings', 'Your lists'],
       Account: ['Language', 'Time zone', 'Download your tiles', 'Sign out'],
+      // A connector is a person's own: none while acting for a page account.
+      Advanced: ['Projects', 'Publishing', 'Page accounts'],
     });
     await settingsList(page).getByRole('link', { name: 'Download your tiles' }).click();
     await expect(settingsWindow(page)).toHaveAccessibleName('Download your tiles');
@@ -442,7 +450,7 @@ test('a board without pages: Sharing has no page and no page settings', async ({
     await own.page.goto('/');
     await own.page.getByRole('button', { name: 'Account: Nils Example' }).waitFor();
     const held = await structure(own.page);
-    expect(held.Sharing).toEqual(['Page accounts', 'Your lists', 'Your name in tiles']);
+    expect(held.Sharing).toEqual(['Your lists']);
     expect(Object.keys(held)).toEqual(Object.keys(PERSON));
   } finally {
     await own.stop();
@@ -510,10 +518,13 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   await page.getByRole('button', { name: de['Account: {name}'].replace('{name}', 'Greta Beispiel') }).click();
   expect(await menuNames(page)).toEqual([de.Arrange, de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
-  expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto']);
+  expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto', 'Erweitert']);
   expect(held.Agent).toEqual(['Deine KI', 'Modelle und Internet', 'Routinen', 'Was passen muss', 'Benachrichtigungen', 'Anweisungen für den Assistenten']);
   expect(held.Konto).toEqual(['Sprache', 'Zeitzone', 'Herunterladen und löschen', 'Abmelden']);
   await expect(page.getByRole('navigation', { name: de.Settings })).toBeVisible();
+  // Not in the list before a tile asked for it; a search finds it, and its address opens it.
+  await expect(settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' })).toHaveCount(0);
+  await settingsWindow(page).getByRole('searchbox').fill('Dein Name');
   await settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' }).click();
   await expect(settingsWindow(page)).toHaveAccessibleName('Dein Name in Kacheln');
 });

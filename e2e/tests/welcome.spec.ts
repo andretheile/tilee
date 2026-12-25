@@ -45,7 +45,7 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     await expect(page.getByText(/works with an AI subscription you already have\. Pick yours: you'll sign in on its own website, and .+ never sees your password\./)).toBeVisible();
     const choices = page.getByRole('radiogroup', { name: 'Which AI do you use?' });
     await expect(choices.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT', 'GitHub Copilot', 'Google AI', 'Grok']);
-    await expect(choices.getByText('from SpaceXSI · included in SuperGrok and X Premium Plus')).toBeVisible();
+    await expect(choices.getByText('included in SuperGrok and X Premium Plus')).toBeVisible();
     await expect(choices.getByRole('radio', { name: /Grok Build/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
 

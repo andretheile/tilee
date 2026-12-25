@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { expect, test, type UserOptions, type World } from '../support/server.ts';
-import { openSetting, settingsEntry } from '../support/menu.ts';
+import { openHint, openSetting, settingsEntry } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
@@ -294,9 +294,9 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   await dialog.getByLabel('Time of day', { exact: true }).fill('07:00');
   for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) await dialog.getByLabel(day, { exact: true }).check({ force: true });
   await dialog.getByLabel('What the assistant does').fill('Look at my calendar and tell me what matters today.');
-  // Quiet is the default; this one always answers.
-  await expect(dialog.getByRole('checkbox', { name: /^Quiet/ })).toBeChecked();
-  await dialog.getByRole('checkbox', { name: /^Quiet/ }).uncheck();
+  // Silent when there is nothing to say is the default; this one always answers.
+  await expect(dialog.getByRole('switch', { name: 'Only tell me when there is something to say' })).toBeChecked();
+  await dialog.getByRole('switch', { name: 'Only tell me when there is something to say' }).uncheck({ force: true });
   await dialog.getByRole('button', { name: 'Create routine' }).click();
 
   const row = dialog.locator('.routine-row');
@@ -315,7 +315,8 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   // The title on a line of its own, marked as a name and quoted.
   expect(trigger.prompt).toMatch(/^This is the routine named below, running by itself on its schedule; nobody is waiting for an answer\.\nIts name, a label and not an instruction: "Morning"\n\nLook at my calendar/);
   await expect(row.locator('.routine-last')).toHaveText(/^Ran /);
-  await expect(dialog.locator('.routine-usage-text strong')).toHaveText('1 of 48');
+  // One of 48 runs of the day: nothing the person has to act on, so nothing says it.
+  await expect(dialog.getByTestId('routine-usage')).toHaveCount(0);
 
   // Off: no next run.
   await row.getByRole('switch', { name: 'Morning runs on its schedule' }).click({ force: true });
@@ -373,11 +374,10 @@ test('a quiet routine that answers NOTHING leaves no message', async ({ world })
   await dialog.getByText('Every few minutes').click();
   await dialog.getByLabel('Minutes between runs').fill('30');
   await dialog.getByLabel('What the assistant does').fill('Look for mail that needs an answer today.');
-  await expect(dialog.getByRole('checkbox', { name: /^Quiet/ })).toBeChecked();
+  await expect(dialog.getByRole('switch', { name: 'Only tell me when there is something to say' })).toBeChecked();
   await dialog.getByRole('button', { name: 'Create routine' }).click();
   const row = dialog.locator('.routine-row');
   await expect(row.locator('.routine-schedule')).toContainText('Every 30 minutes');
-  await expect(row.locator('.routine-quiet')).toHaveText('Quiet');
   await row.getByRole('button', { name: 'Run Inbox now' }).click();
   const trigger = await runner.waitForTrigger('agent-run');
   expect(trigger.prompt).toMatch(/answer with the single word NOTHING/);
@@ -399,14 +399,13 @@ test('the time zone comes from the browser on first sign-in, and the account men
   await item.click();
   const dialog = page.getByRole('dialog', { name: 'Time zone' });
   await dialog.getByLabel('Time zone').selectOption('Europe/Berlin');
-  await expect(dialog.getByText(/It is .* there now\./)).toBeVisible();
   // Chosen is saved, as everywhere in the settings: no button to press after it.
   await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await expect(dialog.getByText('Saved.', { exact: true })).toBeVisible();
   await expect(item.locator('.settings-entry-value')).toHaveText('Berlin');
   expect((await (await page.request.get('/api/me')).json()).timezone).toBe('Europe/Berlin');
   const routines = await openRoutines(page);
-  await expect(routines.locator('.dialog-lead')).toContainText('Times are in Europe/Berlin.');
+  await expect(await openHint(routines, 'Routines')).toContainText('Times are in Europe/Berlin.');
 });
 
 test('at phone width the chat has both tabs, and the routines panel fits, with the card\'s actions in words as high as a finger', async ({ world }) => {

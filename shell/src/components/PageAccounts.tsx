@@ -9,6 +9,7 @@ import type { AccountUser, PageAccount } from '@tilee/hub/shared';
 import { useAction, type Action } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t, tx } from '../i18n/index.ts';
+import { Field, WithHint } from './Hint.tsx';
 import { FlagIcon, PlusIcon, SpinnerIcon, SwitchIcon, TrashIcon } from './icons.tsx';
 import { DeletePageAccount } from './DeleteAccount.tsx';
 import { initials } from './people.ts';
@@ -66,9 +67,7 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
       <div className="settings-body page-accounts-panel">
         {data === null ? (
           <p className="share-hint">{t('Loading…')}</p>
-        ) : data.accounts.length === 0 ? (
-          <p className="share-hint">{t('You manage no page account yet.')}</p>
-        ) : (
+        ) : data.accounts.length === 0 ? null : (
           <ul className="page-account-list">
             {data.accounts.map((account) => (
               <PageAccountCard
@@ -99,34 +98,35 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
             });
           }}
         >
-          <h3 className="share-heading">{t('New page account')}</h3>
+          <WithHint
+            about={t('New page account')}
+            // Its workspace is made on the server by hand: the command is an administrator's to run.
+            hint={state.admin ? t('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.') : t('The server’s administrator gives it a workspace.')}
+          >
+            <h3 className="share-heading">{t('New page account')}</h3>
+          </WithHint>
           <div className="page-account-fields">
-            <label className="field">
-              <span className="field-label">{t('Handle')}</span>
-              <input
-                className="input"
-                value={handle}
-                maxLength={40}
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder={t('project-x')}
-                aria-label={t('Handle of the new page account')}
-                onChange={(event) => setHandle(event.target.value.toLowerCase())}
-              />
-            </label>
+            <Field label={t('Handle')} hint={t('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".')}>
+              {(id) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={handle}
+                  maxLength={40}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={t('project-x')}
+                  aria-label={t('Handle of the new page account')}
+                  onChange={(event) => setHandle(event.target.value.toLowerCase())}
+                />
+              )}
+            </Field>
             <label className="field">
               <span className="field-label">{t('Name')}</span>
               <input className="input" value={name} maxLength={40} placeholder={t('Project X')} aria-label={t('Name of the new page account')} onChange={(event) => setName(event.target.value)} />
             </label>
           </div>
-          <p className="field-hint">
-            {full
-              ? t('You manage {max} page accounts, the most this server allows.', { max: data?.max ?? 0 })
-              : // Its workspace is made on the server by hand: the command is an administrator's to run.
-                `${t('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".')} ${
-                  state.admin ? t('Give it a workspace on the server, as any account: scripts/add-workspace with its handle.') : t('The server’s administrator gives it a workspace.')
-                }`}
-          </p>
+          {full && <p className="field-hint">{t('You manage {max} page accounts, the most this server allows.', { max: data?.max ?? 0 })}</p>}
           <button type="submit" className="button button-primary" disabled={!canCreate || busy !== null}>
             {busy === 'create' ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
             {t('Create page account')}
@@ -176,7 +176,9 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
           </button>
         )}
       </div>
-      <p className="page-account-label">{t('Managed by')}</p>
+      <WithHint about={t('Managed by')} hint={!owner && t('Only the owner can remove managers or delete this page account.')}>
+        <p className="page-account-label">{t('Managed by')}</p>
+      </WithHint>
       <ul className="page-account-managers">
         {account.managers.map((m) => (
           <li key={m.handle} className="chip">
@@ -203,11 +205,6 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
           </li>
         ))}
       </ul>
-      {!owner && (
-        <p className="field-hint" data-testid="page-account-owner-only">
-          {t('Only the owner can remove managers or delete this page account.')}
-        </p>
-      )}
       {removed && (removed.sources.length > 0 || removed.pushAddresses.length > 0) && (
         <div className="page-account-removed" role="status" data-testid="manager-removed">
           {removed.sources.length > 0 && <p>{t('The sources {name} made for this account were ended too: {sources}.', { name: removed.name, sources: removed.sources.join(', ') })}</p>}

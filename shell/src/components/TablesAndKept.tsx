@@ -10,6 +10,7 @@ import type { AssistantDbGrant, AssistantGrantsResponse, KeptFileInfo, KeptRespo
 import { HubError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { sizeText } from './AccountMenu.tsx';
+import { WithHint } from './Hint.tsx';
 import { ReloadIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 
 const RIGHTS: Record<string, () => string> = {
@@ -71,9 +72,7 @@ export function AssistantTables({ state, client }: { state: ClientState; client:
   const unconfirmed = view.confirmed < view.version;
   return (
     <section className="database-section" data-testid="assistant-tables" aria-label={t('Tables the assistant may write')}>
-      <p className="database-summary">
-        <strong>{t('Tables the assistant may write')}</strong>
-      </p>
+      <h3 className="settings-heading">{t('Tables the assistant may write')}</h3>
       {unconfirmed && (
         <p className="field-hint" role="status" data-unconfirmed="">
           {t('Your workspace has not confirmed the last change yet; it applies it when it is connected.')}
@@ -99,7 +98,6 @@ function Grant({ grant, unconfirmed, busy, act, client }: { grant: AssistantDbGr
     <li className="database-table database-grant" data-grant={grant.table}>
       <div className="database-table-head">
         <code className="database-table-name">{grant.table}</code>
-        {grant.privileges.length > 0 && <span className="database-table-size">{rightsText(grant.privileges)}</span>}
       </div>
       {grant.privileges.length > 0 && (
         <p className="field-hint" data-held={grant.held === null ? 'unknown' : String(grant.held)}>
@@ -285,15 +283,13 @@ export function KeptOriginals({ state, client }: { state: ClientState; client: B
   return (
     <section className="database-section" data-testid="kept" aria-label={t('Kept originals')}>
       <div className="database-summary">
-        <p>
-          <strong>{t('{n} kept original|{n} kept originals', { n: page.total })}</strong>
-          <span> {t('· {size} in all', { size: sizeText(page.bytes) })}</span>
-        </p>
+        <WithHint about={t('Kept originals')} hint={t('Scripts and jobs keep originals here with bin/board file keep; nothing in the workspace can change or remove them. Only you remove them, here.')}>
+          <strong>{t('Kept originals')}</strong>
+        </WithHint>
         <button type="button" className="button button-small" disabled={busy || page.verifying} onClick={() => void verify()}>
           {page.verifying ? <SpinnerIcon size={12} /> : <ReloadIcon size={12} />} {page.verifying ? t('Checking the checksums…') : t('Check the checksums')}
         </button>
       </div>
-      <p className="field-hint">{t('Scripts and jobs keep originals here with bin/board file keep; nothing in the workspace can change or remove them. Only you remove them, here.')}</p>
       {page.lastCheck && (page.lastCheck.changed > 0 || page.lastCheck.missing > 0) && (
         <p className="database-kept-warning" role="alert">
           <WarningIcon size={13} />

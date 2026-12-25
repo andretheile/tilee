@@ -83,7 +83,6 @@ import {
   PlugIcon,
   PlusIcon,
   SendIcon,
-  SparkIcon,
   SpinnerIcon,
   StopIcon,
   TermsIcon,
@@ -103,7 +102,7 @@ const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number
     get label() {
       return t('Assistant');
     },
-    icon: SparkIcon,
+    icon: ChatIcon,
     get fresh() {
       return t('New conversation with the assistant: it starts fresh; earlier messages stay here');
     },
@@ -1511,7 +1510,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
             tileTitle !== null ? (
               <div className="chat-empty">
                 <span className="chat-empty-icon" aria-hidden="true">
-                  <SparkIcon size={18} />
+                  <ChatIcon size={18} />
                 </span>
                 <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
                 <p>
@@ -1523,7 +1522,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
             ) : mode === 'assistant' ? (
               <div className="chat-empty">
                 <span className="chat-empty-icon" aria-hidden="true">
-                  <SparkIcon size={18} />
+                  <ChatIcon size={18} />
                 </span>
                 {noWorkspace ? (
                   <>

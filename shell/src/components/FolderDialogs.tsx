@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts';
 import { checkFolderName } from '../folders.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
+import { WithHint } from './Hint.tsx';
 import { FolderIcon, PlusIcon } from './icons.tsx';
 
 /** A modal dialog that is open while it is mounted, and gives the focus back to what had it. */
@@ -42,11 +43,13 @@ export function useModal(onClose: () => void) {
   return props;
 }
 
-export function Head({ id, title, lead, onClose }: { id: string; title: string; lead?: string; onClose: () => void }) {
+export function Head({ id, title, lead, hint, onClose }: { id: string; title: string; lead?: string; hint?: React.ReactNode; onClose: () => void }) {
   return (
     <header className="dialog-head">
       <div>
-        <h2 id={id}>{title}</h2>
+        <WithHint about={title} hint={hint}>
+          <h2 id={id}>{title}</h2>
+        </WithHint>
         {lead && <p className="dialog-lead">{lead}</p>}
       </div>
       <CloseButton onClick={onClose} />

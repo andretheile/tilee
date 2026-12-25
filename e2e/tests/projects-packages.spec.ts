@@ -24,7 +24,7 @@ async function openProjects(page: Page) {
   await openSetting(page, 'Secrets');
   const dialog = page.locator('dialog.settings-dialog');
   await openSetting(dialog.page(), 'Projects');
-  await expect(dialog.getByText('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.')).toBeVisible();
+  await expect(dialog).toHaveAccessibleName('Projects');
   return dialog;
 }
 

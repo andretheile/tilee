@@ -677,8 +677,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await (await tileMenuEntry(tile, 'History')).click();
       await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
       const dialog = page.getByRole('dialog', { name: 'Push address of “Inbox”' });
-      await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
-      await dialog.getByRole('button', { name: 'Make a push address' }).click();
+      await dialog.getByRole('button', { name: 'Create address' }).click();
       const field = dialog.getByLabel('Push address');
       await expect(field).toHaveValue(new RegExp(`^${server.url}/api/push/[A-Za-z0-9_-]{43}$`));
       const url = await field.inputValue();
@@ -688,9 +687,9 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect(frame(page, 'inbox').locator('#value')).toHaveText('Pushed from outside', { timeout: 30_000 });
       await dialog.getByRole('button', { name: 'Revoke' }).click();
       await dialog.getByRole('group', { name: 'Revoke the push address?' }).getByRole('button', { name: 'Revoke' }).click();
-      await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Create address' })).toBeVisible();
       expect((await fetchAgain(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'After the revoke' }) })).status).toBe(404);
-      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(frame(page, 'inbox').locator('#value')).toHaveText('Pushed from outside');
     });
 

@@ -558,7 +558,7 @@ for (const lang of ['en', 'de'] as const) {
     expect(run.prompt).toContain(say(lang, 'Prepare my tile widgets/{name}/ for the gallery.', { name: 'echo' }));
     await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'waits');
     await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.'));
-    await dialog.getByRole('button', { name: say(lang, 'Done') }).click();
+    await dialog.getByRole('button', { name: say(lang, 'Close'), exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
     // The builder makes a copy with an address in it, and ends.
@@ -626,7 +626,7 @@ for (const lang of ['en', 'de'] as const) {
     const posted = sent.find((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/library');
     expect(posted?.postDataJSON()).toMatchObject({ widget: 'echo', consent: '1', shown: expect.stringMatching(/^[0-9a-f]{64}$/) });
     // Offered, the copy's notice is gone.
-    await dialog.getByRole('button', { name: say(lang, 'Done') }).click();
+    await dialog.getByRole('button', { name: say(lang, 'Close'), exact: true }).click();
     await expect.poll(async () => ((await api(page, owner.origin, 'GET', '/api/notices')).body.notices as { kind: string }[]).filter((n) => n.kind === 'copy-ready')).toEqual([]);
 
     // A newer copy: one step, with what changed since version 1, the consent again and one button.

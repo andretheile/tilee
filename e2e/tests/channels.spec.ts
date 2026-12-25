@@ -11,7 +11,7 @@ import path from 'node:path';
 import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { tileMenuEntry } from '../support/menu.ts';
+import { readHint, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, test as base } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -56,8 +56,9 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   const part = dialog.getByTestId('telegram-channel');
   // Before anything is switched on: what passes through Telegram, what is sent, how it stops.
   await expect(part).toHaveAttribute('data-state', 'unpaired');
-  await expect(part).toContainText('passes through Telegram’s servers');
-  await expect(part).toContainText('Unpair here to switch it off');
+  const said = await readHint(part, 'Telegram');
+  expect(said).toContain('passes through Telegram’s servers');
+  expect(said).toContain('Unpair here to switch it off');
   await part.getByRole('button', { name: 'Pair with Telegram' }).click();
   await expect(part).toHaveAttribute('data-state', 'pairing');
   const code = (await part.getByTestId('pairing-code').textContent())!.trim();
@@ -102,8 +103,8 @@ test('a question about a tile comes to the paired chat with a button per answer,
   const chat = 424_242_077;
   telegram.text(chat, (await part.getByTestId('pairing-code').textContent())!.trim());
   await expect(part).toHaveAttribute('data-state', 'paired');
-  await expect(part).toContainText('questions from people you share tiles with');
-  const asks = part.getByRole('checkbox', { name: 'Questions from people I share tiles with' });
+  expect(await readHint(part, 'Telegram')).toContain('questions from people you share tiles with');
+  const asks = part.getByRole('switch', { name: 'Questions from people I share tiles with' });
   await expect(asks).toBeChecked();
 
   const people = (await (await mira.page.request.get(`/api/asks/${mira.handle}/echo/people`)).json()).people as { id: string }[];

@@ -25,6 +25,7 @@ import { navigate, SETTINGS_ENTRY } from '../hooks.ts';
 import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { accountMark } from '../marks.ts';
 import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
+import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { useUnsaved } from './settings-foot.tsx';
 
@@ -518,8 +519,9 @@ export function ProjectSettingsForm({ project, client, summary, place, handle }:
       {ordered.length > 0 && <div className="project-settings-rows">{ordered.map(row)}</div>}
       {consent.length > 0 && (
         <section className="project-settings-consent" data-testid="project-settings-consent" aria-label={t('Health data')}>
-          <p className="field-label">{t('Health data')}</p>
-          <p className="field-hint">{t('Only you turn these on, here. Nobody can turn them on for you, not the builder and not the assistant.')}</p>
+          <WithHint about={t('Health data')} hint={t('Only you turn these on, here. Nobody can turn them on for you, not the builder and not the assistant.')}>
+            <p className="field-label">{t('Health data')}</p>
+          </WithHint>
           {consent.map(row)}
         </section>
       )}

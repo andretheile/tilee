@@ -31,7 +31,7 @@ const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1
 
 function Licence({ licence }: { licence: ProjectLicence | null | undefined }) {
   if (!licence || (!licence.line && !licence.spdx)) return <p className="field-hint">{t('Licence: the repository states none.')}</p>;
-  const what = [licence.spdx, licence.line].filter(Boolean).join(' · ');
+  const what = [licence.spdx, licence.line].filter(Boolean).join(', ');
   return <p className="field-hint">{licence.file ? t('Licence, as the repository states it: {what} ({file})', { what, file: licence.file }) : t('Licence, as the repository states it: {what}', { what })}</p>;
 }
 
@@ -90,7 +90,7 @@ function RepositoryRequest({ r }: { r: RepositoryRequestView }) {
         <p className="field-hint">
           {t('At commit {commit}', { commit: r.commit })}
           {r.how && r.how !== 'commit' ? ` (${r.how})` : ''}
-          {r.committedAt ? ` · ${t('made {when}', { when: r.committedAt })}` : ''}
+          {r.committedAt ? `, ${t('made {when}', { when: r.committedAt })}` : ''}
         </p>
       ) : (
         <p className="field-hint">
@@ -98,7 +98,7 @@ function RepositoryRequest({ r }: { r: RepositoryRequestView }) {
           <br />
           {t('to commit {to}', { to: r.commit })}
           {r.how && r.how !== 'commit' ? ` (${r.how})` : ''}
-          {r.committedAt ? ` · ${t('made {when}', { when: r.committedAt })}` : ''}
+          {r.committedAt ? `, ${t('made {when}', { when: r.committedAt })}` : ''}
         </p>
       )}
       {r.kind === 'update' && <History r={r} />}
@@ -237,9 +237,6 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
 
   return (
     <div className="settings-body projects-settings" ref={ref}>
-      <p className="field-hint">
-        {t('A project is a program your workspace runs, from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, wrapped in tiles. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(data?.slots ?? 4) })}
-      </p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -272,8 +269,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
             {projects.map((p) => (
               <li key={p.name} className="project-item" data-project={p.name}>
                 <div className="project-item-head">
-                  <strong>{titleOf(p)}</strong> <span className="badge">{STATE[p.state]()}</span>
-                  {p.env && <span className="badge">{p.env}</span>}
+                  <strong>{titleOf(p)}</strong> {p.state !== 'ready' && <span className="badge">{STATE[p.state]()}</span>}
                 </div>
                 {p.source === 'packages' ? (
                   <>
