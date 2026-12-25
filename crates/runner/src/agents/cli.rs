@@ -55,7 +55,7 @@ pub struct Work {
     /// What it would take from the repository to start a program as itself, beside its login. It does not run while one of
     /// these is there.
     pub refuses: &'static [&'static str],
-    /// When it is given the workspace's manual, `AGENTS.md`.
+    /// When it is given the workspace's manual for whom the run is of, the builder or the assistant.
     pub manual: Manual,
     /// Whether it can be told which files its own tools must not change.
     pub can_be_kept_off: bool,
@@ -96,7 +96,8 @@ pub struct Ask<'a> {
     pub kept: &'a [String],
     /// The folder of another run, which they must not read.
     pub hidden: Option<&'a str>,
-    pub manual: Option<&'a str>,
+    /// The name of the file, and what stands in it.
+    pub manual: Option<(&'a str, &'a str)>,
     /// Where apps get at this board. A person may have added it to their account at the vendor's, and an agent that came in
     /// there would have the rights of an app instead of its run's.
     pub own_mcp: Option<&'a Url>,

@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MANUAL_HEADING, NETWORK_TOOLS } from '../src/agents/claude.ts';
+import { manualHeading, NETWORK_TOOLS } from '../src/agents/claude.ts';
 import { NO_PROBE, NO_PROBE_REDIRECT, checkAgainPrompt, checkPrompt, parseAnswers } from '../src/check.ts';
 import { EXEC_SCRIPT, plainExec, type Exec, type UserIds } from '../src/exec.ts';
 import { BOARD_NOTES, type RunNotes } from '../src/repo-files.ts';
@@ -63,7 +63,8 @@ function shimExec(home: string): Exec {
 describe('what each CLI gets in each kind of run', () => {
   it('Claude Code: board-sh as its shell and first on its search path, nothing from the repo, the manual, and no web tools in an assistant run', async () => {
     const s = await setup({ exec: shimExec(tmpDir('home-')) });
-    write(s.ws.dir, 'AGENTS.md', '# The manual of this board\n');
+    write(s.ws.dir, 'AGENTS.md', '# The manual of the builder\n');
+    write(s.ws.dir, 'ASSISTANT.md', '# The manual of the assistant\n');
     s.user.internet.assistant = 'off'; // the level without any web tool
     for (const conversation of ['builder', 'assistant'] as const) {
       const run = await send(s, 'Env [fake:env]', conversation);
@@ -75,7 +76,7 @@ describe('what each CLI gets in each kind of run', () => {
       expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
       const [args] = fakeFile(s, `argv-${run.id}.json`) as string[][];
       expect(args!.slice(args!.indexOf('--setting-sources'), args!.indexOf('--setting-sources') + 2)).toEqual(['--setting-sources', 'user']);
-      expect(args![args!.indexOf('--append-system-prompt') + 1]).toBe(`${MANUAL_HEADING}\n\n# The manual of this board`);
+      expect(args![args!.indexOf('--append-system-prompt') + 1]).toBe(`${manualHeading(conversation === 'assistant' ? 'ASSISTANT.md' : 'AGENTS.md')}\n\n# The manual of the ${conversation}`);
       expect(args).not.toContain('--strict-mcp-config');
       const denied = args!.includes('--disallowedTools') ? args!.slice(args!.indexOf('--disallowedTools') + 1) : [];
       for (const tool of NETWORK_TOOLS) expect(denied.includes(tool), `${conversation} ${tool}`).toBe(conversation === 'assistant');

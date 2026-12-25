@@ -88,7 +88,8 @@ fn asks(ask: &Ask<'_>) -> Asked {
     args.option("-m", ask.model);
     args.option("--reasoning-effort", ask.effort);
     args.option("--resume", ask.session);
-    let manual = ask.manual.map(|manual| format!("The workspace's manual, AGENTS.md (given here: Grok Build reads no file of the repository by itself):\n\n{manual}\n\n---\n\n"));
+    let manual =
+        ask.manual.map(|(file, manual)| format!("The workspace's manual, {file} (given here: Grok Build reads no file of the repository by itself):\n\n{manual}\n\n---\n\n"));
     Asked { args: args.0, input: manual.unwrap_or_default() + ask.prompt, env: Vec::new() }
 }
 
@@ -200,7 +201,7 @@ mod tests {
                 && assistant.contains(" --disable-web-search ")
                 && assistant.ends_with("--reasoning-effort low --resume 0a-1")
         );
-        let first = asks(&Ask { manual: Some("# M"), ..ask() }).input;
+        let first = asks(&Ask { manual: Some(("AGENTS.md", "# M")), ..ask() }).input;
         assert_eq!(first, "The workspace's manual, AGENTS.md (given here: Grok Build reads no file of the repository by itself):\n\n# M\n\n---\n\nHello");
     }
 }

@@ -113,7 +113,8 @@
 
 import { detailOf, say } from '../said.ts';
 import { classifyText, failureFromExit, kindFromStatus, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str } from './common.ts';
-import type { Adapter, ErrorKind, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
+import type { Adapter, ErrorKind, LoginState, ManualFile, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
+import { manualFileOf } from './types.ts';
 
 const LABEL = 'Claude';
 
@@ -148,8 +149,11 @@ function denyRule(absolute: string): string {
   return `Edit(/${bare}${folder ? '/**' : ''})`;
 }
 
-/** In front of AGENTS.md in the system prompt, since `--setting-sources user` keeps CLAUDE.md (`@AGENTS.md`) out. */
-export const MANUAL_HEADING = "The workspace's manual, AGENTS.md (CLAUDE.md imports it):"; // said-ignore: for the agent
+/** In front of the manual in the system prompt, since `--setting-sources user` keeps CLAUDE.md (`@AGENTS.md`) out. */
+export const manualHeading = (file: ManualFile): string =>
+  file === 'ASSISTANT.md'
+    ? "The workspace's manual, ASSISTANT.md (in full, so there is no need to open it):" // said-ignore: for the agent
+    : "The workspace's manual, AGENTS.md (CLAUDE.md imports it):"; // said-ignore: for the agent
 
 /** `/tmp/board/assistant` -> `Read(//tmp/board/assistant/**)`: the folder and everything in it. */
 function readDenyRule(folder: string): string {
@@ -413,7 +417,7 @@ export const claude: Adapter = {
     // Directly after `--setting-sources`: `--disallowedTools` further on takes every argument up to the next flag.
     const deniedMcp = mcpDenyPatterns(opts.denyMcpUrls ?? []);
     if (deniedMcp.length) args.push('--settings', JSON.stringify({ deniedMcpServers: deniedMcp.map((serverUrl) => ({ serverUrl })) }));
-    if (opts.instructions) args.push('--append-system-prompt', `${MANUAL_HEADING}\n\n${opts.instructions}`);
+    if (opts.instructions) args.push('--append-system-prompt', `${manualHeading(manualFileOf(opts))}\n\n${opts.instructions}`);
     if (opts.model) args.push('--model', opts.model);
     if (opts.effort) args.push('--effort', opts.effort);
     const deny = [

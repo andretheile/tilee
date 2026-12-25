@@ -86,7 +86,8 @@ fn asks(ask: &Ask<'_>) -> Asked {
         ("doom_loop", "deny"),
     ];
     let rules = rules.map(|(what, may)| format!("{}:{}", json!(what), json!(may))).join(",");
-    let manual = ask.manual.map(|manual| format!("The workspace's manual, AGENTS.md (given here: OpenCode reads no file of the repository by itself):\n\n{manual}\n\n---\n\n"));
+    let manual =
+        ask.manual.map(|(file, manual)| format!("The workspace's manual, {file} (given here: OpenCode reads no file of the repository by itself):\n\n{manual}\n\n---\n\n"));
     let env = vec![("OPENCODE_PERMISSION", format!("{{{rules}}}")), ("PWD", folder.into_owned())];
     Asked { args: args.0, input: manual.unwrap_or_default() + ask.prompt, env }
 }
@@ -182,7 +183,7 @@ mod tests {
 
     #[test]
     fn what_a_run_may_do_is_in_its_arguments() {
-        let builder = asks(&Ask { model: Some("openrouter/x/y"), effort: Some("low"), manual: Some("# M"), ..ask() });
+        let builder = asks(&Ask { model: Some("openrouter/x/y"), effort: Some("low"), manual: Some(("AGENTS.md", "# M")), ..ask() });
         assert_eq!(builder.args.join(" "), "run --format json --dir /repo --model openrouter/x/y --variant low");
         assert_eq!(builder.env[0].1, r#"{"*":"deny","bash":"allow","external_directory":"allow","todowrite":"allow","webfetch":"allow","websearch":"allow","doom_loop":"deny"}"#);
         assert_eq!(builder.input, "The workspace's manual, AGENTS.md (given here: OpenCode reads no file of the repository by itself):\n\n# M\n\n---\n\nHello");

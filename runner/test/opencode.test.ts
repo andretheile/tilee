@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { codex, resolveCodexModelAndOss } from '../src/agents/codex.ts';
 import {
   OPENCODE_ENV,
-  OPENCODE_MANUAL_HEADING,
+  openCodeManualHeading,
   OPENCODE_REFUSED_REPO_FILES,
   OPENCODE_SESSION,
   OpenCodeParser,
@@ -36,7 +36,7 @@ describe('OpenCode runs', () => {
     const first = opencode.invocation('Make a clock', null, '/workspace', { mode: 'builder', model: 'openrouter/anthropic/claude-sonnet-4', effort: 'high', instructions: 'Read me.' });
     expect(first.command).toBe('opencode');
     expect(first.args).toEqual(['run', '--format', 'json', '--dir', '/workspace', '--model', 'openrouter/anthropic/claude-sonnet-4', '--variant', 'high']);
-    expect(first.stdin).toBe(`${OPENCODE_MANUAL_HEADING}\n\nRead me.\n\n---\n\nMake a clock`);
+    expect(first.stdin).toBe(`${openCodeManualHeading('AGENTS.md')}\n\nRead me.\n\n---\n\nMake a clock`);
     expect(first.env).toMatchObject({ ...OPENCODE_ENV, PWD: '/workspace' });
     for (const a of ['--auto', '--yolo', '--dangerously-skip-permissions', '--share', 'Make a clock']) expect(first.args).not.toContain(a);
     // A conversation continued: its session, and no manual again.

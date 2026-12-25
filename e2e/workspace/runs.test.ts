@@ -245,6 +245,18 @@ describe('the assistant', () => {
     expect([await commits(), await status()]).toEqual([before, '']);
   });
 
+  test('is given its own manual, and the builder another', async () => {
+    const claude = await open('claude');
+    const manual = async (conversation?: 'assistant') => {
+      const run = await chat.says('Hello', conversation);
+      await run.answer();
+      const [args] = await claude.startedWith(run.id);
+      return args![args!.indexOf('--append-system-prompt') + 1]!;
+    };
+    expect(await manual('assistant')).toMatch(/^The workspace's manual, ASSISTANT\.md .*:\n\n# The assistant's manual\n/);
+    expect(await manual()).toMatch(/^The workspace's manual, AGENTS\.md .*:\n\n# Rules for coding agents in this folder\n/);
+  });
+
   test('has a line in the log for each step of its start, so that a slow answer says where its time went', async () => {
     await open('claude');
     const run = await chat.says('What is on my list?', 'assistant');

@@ -30,7 +30,7 @@ import { giveInternet, impossibleSentence, internetOfTrigger, reducedNote, type 
 import type { RunPlace } from './board-socket.ts';
 import { AGENT_USER, plainExec, type Exec } from './exec.ts';
 import type { Adapter, AgentName, ErrorKind, InvocationOptions, ParsedEvent, ParsedResult } from './agents/types.ts';
-import { isAgentName } from './agents/types.ts';
+import { isAgentName, manualFileOf } from './agents/types.ts';
 import type { Git } from './git.ts';
 import { AssistantCheck, REVERTED_MAX, type CheckOutcome } from './guard.ts';
 import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
@@ -130,7 +130,7 @@ export function notesLine({ own, read, look }: RunNotes): string {
 export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.json', 'board.json', 'theme.json', 'bin/', 'examples/', 'manual/', 'AGENTS.md', 'ASSISTANT.md', 'CLAUDE.md', '.gitignore', '.git/', '.board/', '.claude/', 'opencode.json', 'opencode.jsonc', '.opencode/', '.grok/', '.cursor/', '.mcp.json'] as const;
 
 const COMMIT_SUBJECT_MAX = 72;
-/** The most of AGENTS.md that goes to a CLI with `passesManual`. */
+/** The most of a manual that goes to a CLI with `passesManual`. */
 const MANUAL_MAX = 128 * 1024;
 const PROMPT_MAX = 32_000;
 /** The longest `ownMcp` (the hub's own MCP endpoint) the runner takes from a trigger. */
@@ -787,7 +787,7 @@ export class Chat {
     } else if (adapter.passesManual) {
       try {
         // Read as work, through no link.
-        const manual = await this.opts.git.files.readFile('AGENTS.md');
+        const manual = await this.opts.git.files.readFile(manualFileOf(current));
         instructions = manual?.subarray(0, MANUAL_MAX).toString('utf8').trim() || null;
       } catch {
         instructions = null; // no manual (yet), or larger than MANUAL_MAX: the run goes without it, as it would without CLAUDE.md
