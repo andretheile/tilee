@@ -7,13 +7,14 @@
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
 use rustix::pipe::{PipeFlags, pipe_with};
 use rustix::process::{Pid, Signal, kill_process_group};
+use tilee_rules::agents::Agent;
 use tilee_workspace::exec::{self, Answer};
 use tilee_workspace::refusal::{About as _, Refusal, Result};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
@@ -32,6 +33,9 @@ const ERRORS: usize = 8 * 1024;
 /// How long a program that is asked to end has for it.
 const GRACE: Duration = Duration::from_secs(3);
 
+/// What gives a program a terminal of its own, and its size. A link is on one line there, however long it is.
+const TERMINAL: [&str; 3] = ["/opt/board/runner/exec/board-terminal", "1000", "50"];
+
 /// The users of the image that the runner has programs started as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum User {
@@ -39,13 +43,18 @@ pub enum User {
     Work,
     /// As whom the scripts of tiles run. It keeps nothing from one to the next.
     Script,
+    /// Whose home has the login of an agent's CLI, which only that CLI itself gets at.
+    Agent(Agent),
 }
 
 impl User {
-    fn service(self) -> &'static str {
+    /// Its name, which its service has too.
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Work => "work",
             Self::Script => "script",
+            Self::Agent(Agent::Antigravity) => "agy",
+            Self::Agent(agent) => agent.as_str(),
         }
     }
 }
@@ -53,7 +62,7 @@ impl User {
 /// A program, with everything that it gets.
 #[derive(Clone, Debug)]
 pub struct Command {
-    /// By its full path, which is all that some services start.
+    /// By its full path, which is all that some services start, or by its name on the search path.
     pub program: String,
     pub args: Vec<String>,
     /// Nothing of the runner's own environment goes with it.
@@ -127,6 +136,22 @@ impl Users {
         Ok(Output { exit, out, errors: String::from_utf8_lossy(&errors).into_owned() })
     }
 
+    /// Starts a program that wants a terminal. What it says is all in `out` then; only when it could not be started,
+    /// `errors` has why. Where everybody is the same user it has none, which the programs of tests do without.
+    pub async fn start_in_terminal(&self, user: User, mut command: Command) -> Result<Running> {
+        if self.are_apart() {
+            let [terminal, size @ ..] = TERMINAL.map(str::to_owned);
+            let program = std::mem::replace(&mut command.program, terminal);
+            command.args.splice(..0, size.into_iter().chain([program]));
+        }
+        self.start(user, command).await
+    }
+
+    /// The home of a user, which is the runner's own where everybody is the same user.
+    pub fn home(&self, user: User, own: &Path) -> PathBuf {
+        if self.are_apart() { Path::new("/home").join(user.name()) } else { own.to_owned() }
+    }
+
     /// Starts a program.
     pub async fn start(&self, user: User, command: Command) -> Result<Running> {
         let name = command.program.clone();
@@ -160,7 +185,7 @@ impl Users {
 
     /// Has the user's service start a program. The connection stands for it: when it ends, the program does too.
     async fn ask(user: User, program: exec::Program, files: [OwnedFd; 3]) -> Result<Runs> {
-        let service = user.service();
+        let service = user.name();
         let asked = tokio::task::spawn_blocking(move || exec::ask(service, &program, &files)).await.map_err(|_| gone(service, "the request was cut off"))?;
         let stream: UnixStream = asked.map_err(|refusal| gone(service, &refusal.message))?;
         stream.set_nonblocking(true)?;
@@ -181,7 +206,7 @@ impl Users {
         if let How::Apart { gone } = &*self.0
             && refusal.is(GONE)
         {
-            gone.send_if_modified(|gone| gone.is_none() && gone.replace(format!("{}: {refusal}", user.service())).is_none());
+            gone.send_if_modified(|gone| gone.is_none() && gone.replace(format!("{}: {refusal}", user.name())).is_none());
         }
     }
 }
