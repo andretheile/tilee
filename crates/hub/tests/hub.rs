@@ -75,7 +75,9 @@ fn build(folder: &Path) {
 async fn the_page_knows_what_it_may_ask() {
     let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
     let world = World::new().await;
-    let api = api(&world.env(&[]), world.parts()).unwrap();
+    // The routes for tiles between servers are there only where the operator lets the server take part.
+    let env = world.env(&[("SERVERS", "on"), ("PUBLIC_ORIGIN", "https://tilee.example"), ("WIDGET_ORIGIN", "https://tiles.example")]);
+    let api = api(&env, world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }

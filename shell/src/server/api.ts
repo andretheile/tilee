@@ -242,6 +242,12 @@ export type EmbedShown = {
   allowed: true;
 };
 
+export type FarShareWanted = {
+  widget: TileName;
+  /** By their whole address. */
+  person: string;
+};
+
 export type FinishedLine = {
   /** What takes it back for some minutes; null when somebody else had just done it. */
   undo: string | null;
@@ -415,6 +421,26 @@ export type FitWhyNot = 'tile' | 'version' | FitWhy;
 /** What everyone on the server may do with a tile. */
 export type ForEveryone = false | ShareAccess;
 
+/** A tile that somebody here shares with a person on another server, or offers to them. */
+export type GivenAway = {
+  /** `N` bytes that are written in base64url without padding, in exactly one way. */
+  share: string;
+  title: SharedTitle;
+  state: State;
+  /** For one that ended. */
+  why: Reason | null;
+  offeredAt: Time;
+  answeredAt: Time | null;
+  endedAt: Time | null;
+  widget: string;
+  /** By their whole address. */
+  person: string;
+  /** What they call themselves, once they took it. */
+  name: string | null;
+  /** Their server has yet to hear of it, or of its end. */
+  onItsWay: boolean;
+};
+
 export type GivesAnswer = {
   /** The number of the answer, from 0. */
   answer: number;
@@ -576,6 +602,12 @@ export type NowEntry = {
   by: NowActor;
   /** When it was put there. */
   at: Time;
+};
+
+/** The newest first, with what ended within the last year. */
+export type OtherServers = {
+  given: Array<GivenAway>;
+  received: Array<TakenIn>;
 };
 
 /** What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for. */
@@ -786,6 +818,9 @@ export type PublishedFrom = {
 
 /** What a parameter of a query is. */
 export type QueryParamKind = 'text' | 'number' | 'date' | 'boolean';
+
+/** Why a share ended, as this side keeps it. */
+export type Reason = 'stopped' | 'declined' | 'left' | 'tile' | 'account' | 'expired' | 'blocked' | 'replaced' | 'refused';
 
 /** `refresh.window` of a widget.json. */
 export type RefreshWindow = {
@@ -1042,12 +1077,40 @@ export type SetsMark = {
 /** What somebody may do with the data of a tile that is shared with them. */
 export type ShareAccess = 'view' | 'edit';
 
+export type ShareConfirmed = {
+  code: string;
+};
+
 /** A line of the log as the page has it: the code for its reader's language, and the English for whoever has none. */
 export type ShareLogEntry = {
   at: string;
   widget: string;
   change: string;
   changeSaid?: Said;
+};
+
+/** What would be shared, for the person to look at, and the code that confirms exactly this. */
+export type ShareProposal = {
+  /** `N` bytes that are written in base64url without padding, in exactly one way. */
+  code: string;
+  until: Time;
+  widget: string;
+  title: SharedTitle;
+  person: string;
+  /** A server's name: the host of its address in lower-case ASCII, with its port when that is not 443. Two servers are the same if and only if their names are the same text. */
+  server: string;
+  standing: ServerStanding;
+};
+
+/** What a tile is called, in each language it has a name in, as its manifest writes it. */
+export type SharedTitle = {
+  title: string;
+  en?: {
+    title: string;
+  };
+  de?: {
+    title: string;
+  };
 };
 
 /** A way in which a tile is shared with a visitor. */
@@ -1089,8 +1152,27 @@ export type SiteInfo = {
 /** The word of a source that publishes for what it publishes, such as a commit or a tag. It stands in a commit's message and in a manifest that assistants read, so it is a word and never a sentence. */
 export type SourceVersion = string;
 
+/** Where a share stands. */
+export type State = 'offered' | 'accepted' | 'ended';
+
 export type StopsAsks = {
   from: 'tile' | 'person';
+};
+
+/** A tile that somebody on another server shares with a person here, or offers to them. */
+export type TakenIn = {
+  /** `N` bytes that are written in base64url without padding, in exactly one way. */
+  share: string;
+  title: SharedTitle;
+  state: State;
+  /** For one that ended. */
+  why: Reason | null;
+  offeredAt: Time;
+  answeredAt: Time | null;
+  endedAt: Time | null;
+  ref: string;
+  owner: AccountUser;
+  server: TileServer;
 };
 
 /** What is behind the tiles. */
@@ -1404,6 +1486,12 @@ export interface Routes {
   'POST /api/now-lines/undo': { body: Undo; answer: Nothing };
   'DELETE /api/now-note': { answer: Nothing };
   'DELETE /api/now/{tile}': { answer: NowEntries };
+  'GET /api/other-servers': { answer: OtherServers };
+  'POST /api/other-servers/given': { body: FarShareWanted; answer: ShareProposal };
+  'POST /api/other-servers/given/confirm': { body: ShareConfirmed; answer: GivenAway };
+  'DELETE /api/other-servers/given/{share}': { answer: GivenAway };
+  'DELETE /api/other-servers/received/{server}/{share}': { answer: TakenIn };
+  'POST /api/other-servers/received/{server}/{share}/accept': { answer: TakenIn };
   'GET /api/pages/{handle}': { query: {
   as?: string;
 }; answer: AccountPage };
