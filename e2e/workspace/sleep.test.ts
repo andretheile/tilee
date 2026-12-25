@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { looking, Machine } from '../api/support/machine.ts';
-import { waitFor } from '../api/support/wait.ts';
+import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';
 import { closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
 

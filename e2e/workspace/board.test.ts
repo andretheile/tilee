@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { BoardResponse, BoardView } from '../api/support/types.ts';
-import { waitFor } from '../api/support/wait.ts';
+import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { Page } from './support/page.ts';
 import { closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';

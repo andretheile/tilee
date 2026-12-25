@@ -4,7 +4,7 @@
 //   old     the runner in TypeScript, as the user who runs the tests (unset means this one)
 //   new     the runner in Rust, in a workspace's container with the image's users. It needs root.
 
-import { waitFor } from '../../api/support/wait.ts';
+import { waitFor } from './wait.ts';
 import type { World } from '../../api/support/world.ts';
 import { runAlone } from './alone.ts';
 import { runInContainer } from './container.ts';

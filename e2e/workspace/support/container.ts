@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
 import { built } from '../../api/support/trial.ts';
-import { waitFor } from '../../api/support/wait.ts';
+import { waitFor } from './wait.ts';
 import { STAND_INS } from './alone.ts';
 import { HOST } from './out-there.ts';
 import { endOf, Failed, linesOf, run } from './program.ts';

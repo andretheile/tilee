@@ -2,7 +2,7 @@
 
 import { expect } from 'vitest';
 import type { AgentName, AgentsResponse } from '../../api/support/types.ts';
-import { waitFor } from '../../api/support/wait.ts';
+import { waitFor } from './wait.ts';
 import { createWorld, type World } from '../../api/support/world.ts';
 import { StandIn } from './agents.ts';
 import { Chat } from './chat.ts';
