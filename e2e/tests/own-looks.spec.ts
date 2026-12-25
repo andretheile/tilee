@@ -73,10 +73,11 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   expect(Object.keys(runner.draft).filter((path) => path.startsWith('looks/'))).toEqual(['looks/kiosk.json']);
   expect(JSON.parse(runner.draft['theme.json']!)).toEqual({ ...DEFAULT_THEME, mode: 'dark', background: { kind: 'none' } });
 
-  // The last one takes the section with it.
+  // Without any, the section says how to get one.
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
   await again.getByRole('group', { name: 'Remove Kiosk' }).getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(again.getByRole('heading', { name: 'Your looks' })).toHaveCount(0);
+  await expect(again.getByRole('list', { name: 'Your looks' })).toHaveCount(0);
+  await expect(again.getByText('Say what your board should feel like, and the builder makes a look from it.')).toBeVisible();
 });
 
 test('on a phone the looks of the person\'s own fit, in German too, and text on a gradient of Tilee\'s gets a plate over one', async ({ world, server }) => {
@@ -95,6 +96,8 @@ test('on a phone the looks of the person\'s own fit, in German too, and text on 
   const remove = looks.getByRole('button', { name: 'Altes Kochbuch entfernen' });
   const { width, height } = await tapArea(remove);
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+  const builder = await tapArea(page.getByRole('button', { name: 'Look vom Builder machen lassen' }));
+  expect(Math.min(builder.width, builder.height)).toBeGreaterThanOrEqual(44);
   await remove.tap();
   await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board hat dann das Aussehen Ruhig.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);

@@ -1732,6 +1732,12 @@ export const de = {
   'Adjust “{look}”': '„{look}“ anpassen',
   Version: 'Version',
   'Your looks': 'Deine Looks',
+  'Say what your board should feel like, and the builder makes a look from it.': 'Sag, wie sich dein Board anfühlen soll, und der Builder macht daraus einen Look.',
+  'Make a look with the builder': 'Look vom Builder machen lassen',
+  'Make me a look for my board: ': 'Mach mir einen Look für mein Board: ',
+  'Your board has this look.': 'Dein Board hat diesen Look.',
+  'You are trying “{title}”.': 'Du probierst „{title}“ aus.',
+  'Use this look#own': 'Diesen Look nehmen',
   'Remove “{title}”? History can bring it back.': '„{title}“ entfernen? Der Verlauf kann den Look zurückholen.',
   'Remove “{title}”? Your board then has the look {look}. History can bring yours back.':
     '„{title}“ entfernen? Dein Board hat dann das Aussehen {look}. Der Verlauf kann deinen Look zurückholen.',

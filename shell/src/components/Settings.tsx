@@ -43,8 +43,8 @@ import {
   variantsOf,
 } from '../shared/index.ts';
 import { useAction } from '../action.ts';
-import { canReach, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { loadPage, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
+import { canReach, chosenTheme, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { loadPage, navigate, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../theme-file.ts';
@@ -54,7 +54,7 @@ import { cannotText, levelName } from '../internet.ts';
 import { boardTitle } from '../tile-names.ts';
 import { GRADIENTS } from './Backdrop.tsx';
 import { Hint, WithHint } from './Hint.tsx';
-import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WrenchIcon } from './icons.tsx';
 import { LookCards, lookText, OwnLookCards, ownLookTitle, PatternCards, VariantCards } from './StylePicker.tsx';
 import { SwitchRow } from './SwitchRow.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
@@ -244,7 +244,10 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   const board = state.board;
   // The look wakes a sleeping workspace, or saves directly on the hub.
   const online = canReach(board?.workspace) || state.workspaceMode === 'hub';
-  const [draft, setDraft] = useState<ThemeFile>(() => tidyTheme(board?.theme ?? DEFAULT_THEME));
+  // A look is chosen here, so one that the person is only trying (TryLook.tsx) goes back as the settings
+  // open, and what they show and send is the look the board has.
+  const [draft, setDraft] = useState<ThemeFile>(() => tidyTheme(chosenTheme(client.getState()) ?? DEFAULT_THEME));
+  useEffect(() => client.tryLook(null), [client]);
   const latest = useRef(draft);
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
@@ -276,6 +279,12 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
     if (latest.current.look !== name) return;
     latest.current = withoutLook(latest.current);
     setDraft(latest.current);
+  };
+
+  /** The builder's chat on the board, with the beginning of the request in its input. */
+  const askForLook = () => {
+    client.tellBuilder(t('Make me a look for my board: '));
+    navigate('/');
   };
 
   // Closing sends what is still waiting, or drops a preview that was never changed.
@@ -330,7 +339,9 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => change(withStyle(latest.current, style))} />
       </section>
 
-      {looks.length > 0 && <OwnLooks looks={looks} theme={draft} onPick={(look) => change(withLook(latest.current, look))} onRemove={remove} />}
+      {(looks.length > 0 || !state.noBuilder) && (
+        <OwnLooks looks={looks} theme={draft} onPick={(look) => change(withLook(latest.current, look))} onRemove={remove} onBuilder={state.noBuilder ? undefined : askForLook} />
+      )}
 
       {offers('background') && (
         <section className="settings-section">
@@ -611,8 +622,17 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   );
 }
 
+interface OwnLooksProps {
+  looks: readonly OwnLook[];
+  theme: ThemeFile;
+  onPick: (look: OwnLook) => void;
+  onRemove: (look: OwnLook) => Promise<void>;
+  /** Asks the builder for one; left out where there is no builder. */
+  onBuilder?: () => void;
+}
+
 /** The looks of the person's own. Removing one asks first: the builder made it, and only the board's history has it then. */
-function OwnLooks({ looks, theme, onPick, onRemove }: { looks: readonly OwnLook[]; theme: ThemeFile; onPick: (look: OwnLook) => void; onRemove: (look: OwnLook) => Promise<void> }) {
+function OwnLooks({ looks, theme, onPick, onRemove, onBuilder }: OwnLooksProps) {
   const [asked, setAsked] = useState<string | null>(null);
   const { busy, error, clear, run } = useAction();
   const look = looks.find(({ name }) => name === asked);
@@ -624,7 +644,11 @@ function OwnLooks({ looks, theme, onPick, onRemove }: { looks: readonly OwnLook[
   return (
     <section className="settings-section">
       <h3 className="settings-heading">{t('Your looks')}</h3>
-      <OwnLookCards looks={looks} theme={theme} asked={look?.name} onPick={onPick} onRemove={({ name }) => ask(name)} />
+      {looks.length > 0 ? (
+        <OwnLookCards looks={looks} theme={theme} asked={look?.name} onPick={onPick} onRemove={({ name }) => ask(name)} />
+      ) : (
+        <p className="field-hint">{t('Say what your board should feel like, and the builder makes a look from it.')}</p>
+      )}
       {look && title !== undefined && (
         <div key={look.name} className="secret-confirm" role="group" aria-label={t('Remove {title}', { title })}>
           <p>
@@ -645,6 +669,11 @@ function OwnLooks({ looks, theme, onPick, onRemove }: { looks: readonly OwnLook[
             </p>
           )}
         </div>
+      )}
+      {onBuilder && (
+        <button type="button" className="button button-small" onClick={onBuilder}>
+          <WrenchIcon size={13} /> {t('Make a look with the builder')}
+        </button>
       )}
     </section>
   );
