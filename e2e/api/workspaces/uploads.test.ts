@@ -77,6 +77,7 @@ it('how scripts ran is kept for the tiles of the draft only', async () => {
   const kept = () => world.file('alice').records('refreshed').map(({ widget }) => widget).sort();
   expect(kept()).toEqual(['notes', 'todo']);
   await board(Object.fromEntries(Object.entries(boardFiles()).filter(([file]) => !file.startsWith('widgets/notes/'))));
+  await world.settled();
   expect(kept()).toEqual(['todo']);
 });
 
@@ -95,12 +96,13 @@ describe('how much, by UPLOADS_LIMIT_MB', () => {
   });
 
   it('what makes it less is always taken; the first that is refused is told on the board, and again after one was taken', async () => {
-    await start({ UPLOADS_LIMIT_MB: '5' });
+    await start({ UPLOADS_LIMIT_MB: '2' });
     expect(await answer(board(sized(700), 'published'))).toBe('taken');
-    // The site was sent when there was more room.
-    const manifestText = JSON.stringify({ version: 1, title: 'Old', entry: 'index.html' });
-    const raw = siteUploadBody({ commit: 'abc1234', hash: 'a'.repeat(64), manifestText, files: [{ path: 'index.html', bytes: new Uint8Array(900 * KB).fill(120) }] });
-    expect((await world.api('PUT', '/api/workspace/sites/published/old', { token: 'alice', raw, headers: { 'content-type': 'application/octet-stream' } })).status).toBe(200);
+    const files = [{ path: 'index.html', bytes: Buffer.alloc(900 * KB, 'x') }];
+    const manifestText = JSON.stringify({ version: 1, title: 'Large', entry: 'index.html' });
+    const site = siteUploadBody({ commit: 'abc1234', hash: 'a'.repeat(64), manifestText, files });
+    expect((await world.api('PUT', '/api/workspace/sites/published/large', { token: 'alice', raw: site, headers: { 'content-type': 'application/octet-stream' } })).status).toBe(200);
+    // Less is allowed from now on than is there.
     await world.restart(undefined, { UPLOADS_LIMIT_MB: '1' });
     const told = async () => {
       const { messages } = (await world.api<{ messages: ChatMessage[] }>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;

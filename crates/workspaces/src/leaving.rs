@@ -11,7 +11,7 @@ use tilee_rules::mails::Report;
 use tilee_storage::{self as storage, Profile, WorkspaceMode};
 
 use crate::jobs::{Job, Removing, State};
-use crate::{Workspaces, machines, stand};
+use crate::{Workspaces, holds, machines, stand};
 
 /// In how many days the files are gone when somebody removes them by hand, as the person is told.
 const BY_HAND: i64 = 7;
@@ -51,12 +51,25 @@ impl Waits {
 }
 
 impl Workspaces {
+    /// The account is deleted, and whoever holds its workspace holds it no more.
+    pub(crate) fn forget(&self, account: &Arc<str>) {
+        let (kit, account) = (Arc::clone(&self.kit), Arc::clone(account));
+        self.kit.work.begin(async move {
+            let (data, of) = (kit.settings.data_dir.clone(), Arc::clone(&account));
+            if let Err(error) = kit.change_all(move |everyone| holds::release(everyone, &data, &of, None)).await {
+                kit.log.warn("hold.not-forgotten", &[("account", &format_args!("@{account}")), ("error", &error)]);
+            }
+        });
+    }
+
     /// Ends the token of an account that is being deleted, and begins to remove its workspace if the server made one. The
     /// answer is what [`Self::left`] is asked with; `None` while something else is still done to the workspace, which ends
     /// by itself. Asked again, it changes nothing more.
     pub fn leave(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<Option<String>> {
         self.tokens.end_any(everyone, &account.id)?;
         if account.workspace_mode != WorkspaceMode::Provisioned {
+            // It may have had one of the server's before.
+            Job::forget(everyone, &account.handle)?;
             return Ok(Some(NOTHING.to_owned()));
         }
         let was_there = stand::last_seen(everyone, &account.id)?.is_some();
