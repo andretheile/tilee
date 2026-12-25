@@ -2,6 +2,7 @@
 //! paths, addresses and commands, so a name that came from outside is made one of these types before anything is done
 //! with it.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::checked::{Not, checked_text};
@@ -35,7 +36,7 @@ checked_text! {
 }
 
 /// A file that a person keeps for a tile: `<tile>/<name>`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct KeptFile {
     pub tile: TileName,

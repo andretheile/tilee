@@ -22,6 +22,7 @@
 
 use std::ops::Deref;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -38,8 +39,9 @@ const CHOICES_MIN: usize = 2;
 const CHOICES_MAX: usize = 8;
 
 /// A question as `widget.json` has it, its labels trimmed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "lowercase")]
+#[schemars(rename = "JobAsk")]
 pub enum Ask {
     Choice {
         label: String,
@@ -54,11 +56,13 @@ pub enum Ask {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max: Option<Bound>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "Option<String>")]
         default: Option<Date>,
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "JobChoice")]
 pub struct Choice {
     /// What the script gets, as it is.
     pub value: String,
@@ -66,8 +70,9 @@ pub struct Choice {
 }
 
 /// The first or the last day that an answer may be.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
+#[schemars(inline, with = "String")]
 pub enum Bound {
     Day(Date),
     Today(Today),

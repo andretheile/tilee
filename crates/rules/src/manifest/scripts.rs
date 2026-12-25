@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
@@ -37,7 +38,8 @@ pub struct Refresh {
 }
 
 /// A span of time as the file writes it: a number and `m`, `h` or `d`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema)]
+#[schemars(inline, with = "String")]
 pub struct Every {
     text: String,
     ms: u64,
@@ -83,7 +85,8 @@ pub struct RunsAt {
 }
 
 /// A place in a home's network.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "HomePlace")]
 pub struct Place {
     /// The script finds the address in `BOARD_REACH_<NAME>`.
     pub name: String,

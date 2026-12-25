@@ -5,6 +5,7 @@ mod workspace;
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::Board;
@@ -15,10 +16,10 @@ use tilee_workspaces::Trigger;
 
 use crate::sealed::{Limit, PublicKey, Sealed};
 
-pub(crate) use workspace::{Archived, Secrets, routes};
+pub(crate) use workspace::{Archived, Secrets, WhyNot, routes};
 
 /// A secret that is set: its name and since when, and never its value.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Held {
     pub name: SecretName,
@@ -95,8 +96,9 @@ pub(crate) fn names(held: &[Held]) -> Vec<Value> {
 }
 
 /// A secret as its person sees it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "Secret")]
 pub(crate) struct Shown {
     #[serde(flatten)]
     held: Held,
@@ -104,7 +106,8 @@ pub(crate) struct Shown {
 }
 
 /// One that tiles use, and that is not set.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "WantedSecret")]
 pub(crate) struct Wanted {
     name: String,
     #[serde(rename = "widgets")]

@@ -7,9 +7,11 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::routing::post;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
+use tilee_kit::typed::{self, Body, Done};
 use tilee_kit::{Account, Answer, By, Caller, Own, Refusal, Routes, RunKind, Sent, Who};
 use tilee_rules::jobs::Ask;
 use tilee_rules::names::TileName;
@@ -29,20 +31,21 @@ type This = State<Arc<Jobs>>;
 pub(crate) fn routes(this: &Arc<Jobs>) -> Routes {
     let state = || Arc::clone(this);
     Routes::new()
-        .at("/api/jobs", Who::PERSON, get(all).with_state(state()))
-        .at("/api/widgets/{tile}/jobs/{job}/start", Who::PERSON, post(start).with_state(state()))
-        .at("/api/jobs/{run}/stop", Who::PERSON, post(stop).with_state(state()))
-        .at("/api/jobs/{run}/put-away", Who::PERSON, post(put_away).with_state(state()))
-        .at("/api/jobs/requests/{request}/start", Who::PERSON, post(start_requested).with_state(state()))
-        .at("/api/jobs/requests/{request}/decline", Who::PERSON, post(decline).with_state(state()))
+        .at("/api/jobs", Who::PERSON, typed::get(all).with_state(state()))
+        .at("/api/widgets/{tile}/jobs/{job}/start", Who::PERSON, typed::post(start).with_state(state()))
+        .at("/api/jobs/{run}/stop", Who::PERSON, typed::post(stop).with_state(state()))
+        .at("/api/jobs/{run}/put-away", Who::PERSON, typed::post(put_away).with_state(state()))
+        .at("/api/jobs/requests/{request}/start", Who::PERSON, typed::post(start_requested).with_state(state()))
+        .at("/api/jobs/requests/{request}/decline", Who::PERSON, typed::post(decline).with_state(state()))
         .at("/api/workspace/jobs/requests", Who::WORKSPACE, post(ask).with_state(state()))
         .at("/api/workspace/jobs/{run}/events", Who::WORKSPACE, post(hear).with_state(state()))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Jobs")]
 struct Shown {
     available: bool,
-    reason: Option<&'static str>,
+    reason: Option<NoJobs>,
     jobs: Vec<Job>,
     /// The id of the run that goes on.
     running: Option<String>,
@@ -52,8 +55,16 @@ struct Shown {
     over: bool,
 }
 
+/// Why the workspace runs none.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+enum NoJobs {
+    NotProtected,
+}
+
 /// A job as the page shows it, with its last run.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Job {
     widget: TileName,
     job: String,
@@ -68,7 +79,8 @@ struct Job {
 }
 
 /// What the builder asks for, with what the job is called now.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "JobRequest")]
 struct Asked {
     #[serde(flatten)]
     request: Request,
@@ -108,7 +120,7 @@ async fn all(State(this): This, caller: Caller) -> Answer<Json<Shown>> {
         let jobs = jobs.collect();
         Ok(Shown {
             available: is_protected,
-            reason: (!is_protected).then_some("not_protected"),
+            reason: (!is_protected).then_some(NoJobs::NotProtected),
             jobs,
             running,
             requests,
@@ -119,15 +131,16 @@ async fn all(State(this): This, caller: Caller) -> Answer<Json<Shown>> {
     Ok(Json(look.await?))
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "JobStart")]
 struct Start {
     /// Of what the page showed; a tool that starts a job may leave it out.
     digest: Option<String>,
     input: Option<String>,
 }
 
-async fn start(State(this): This, caller: Caller, Path((tile, job)): Path<(String, String)>, sent: Sent) -> Answer<impl IntoResponse> {
+async fn start(State(this): This, caller: Caller, Path((tile, job)): Path<(String, String)>, sent: Body<Start>) -> Answer<(StatusCode, Json<Started>)> {
     let Start { digest: shown, input } = sent.json_if_any(BODY).await?;
     is_input(input.as_deref())?;
     if shown.as_ref().is_some_and(|digest| digest.len() != 64 || !digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))) {
@@ -136,13 +149,27 @@ async fn start(State(this): This, caller: Caller, Path((tile, job)): Path<(Strin
     this.start(caller, tile, job, input, Wanted::Shown(shown)).await
 }
 
-#[derive(Default, Deserialize)]
+/// The id of its run.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "JobStarted")]
+struct Started {
+    id: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "JobChanged")]
+struct Changed {
+    run: Run,
+}
+
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "RequestedJobStart")]
 struct StartRequested {
     input: Option<String>,
 }
 
-async fn start_requested(State(this): This, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+async fn start_requested(State(this): This, caller: Caller, Path(id): Path<String>, sent: Body<StartRequested>) -> Answer<(StatusCode, Json<Started>)> {
     let StartRequested { input } = sent.json_if_any(BODY).await?;
     is_input(input.as_deref())?;
     let of = id.clone();
@@ -178,7 +205,7 @@ fn requested(own: &Account<'_>, id: &str) -> Answer<request::Kept> {
 }
 
 impl Jobs {
-    async fn start(self: Arc<Self>, caller: Caller, tile: String, name: String, input: Option<String>, wanted: Wanted) -> Answer<(StatusCode, Json<Value>)> {
+    async fn start(self: Arc<Self>, caller: Caller, tile: String, name: String, input: Option<String>, wanted: Wanted) -> Answer<(StatusCode, Json<Started>)> {
         let account = &caller.account;
         let (draft, is_protected) = (self.draft(account).await?, self.secrets.is_protected(account).await?);
         let what = wanted.clone();
@@ -224,21 +251,21 @@ impl Jobs {
             this.changes(own);
             Ok(kept.run.id)
         });
-        Ok((StatusCode::ACCEPTED, Json(json!({ "id": starts.await? }))))
+        Ok((StatusCode::ACCEPTED, Json(Started { id: starts.await? })))
     }
 
     /// Changes a run that there is.
-    async fn change(self: Arc<Self>, caller: &Caller, id: String, change: impl FnOnce(&Arc<Self>, &Own<'_>, Kept) -> Answer<Run> + Send + 'static) -> Answer<Json<Value>> {
+    async fn change(self: Arc<Self>, caller: &Caller, id: String, change: impl FnOnce(&Arc<Self>, &Own<'_>, Kept) -> Answer<Run> + Send + 'static) -> Answer<Json<Changed>> {
         let this = Arc::clone(&self);
         let run = self.kit.change_as(caller, move |own| {
             let kept = own.get::<Kept>(&id)?.ok_or_else(|| Refusal::missing("unknown_job", "there is no such job"))?;
             change(&this, own, kept)
         });
-        Ok(Json(json!({ "run": run.await? })))
+        Ok(Json(Changed { run: run.await? }))
     }
 }
 
-async fn stop(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
+async fn stop(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<Json<Changed>> {
     let stops = this.change(&caller, id, |this, own, mut kept| {
         if !kept.run.is_going() {
             return Err(Refusal::conflict("not_running", "this job is not running"));
@@ -256,7 +283,7 @@ async fn stop(State(this): This, caller: Caller, Path(id): Path<String>) -> Answ
     stops.await
 }
 
-async fn put_away(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
+async fn put_away(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<Json<Changed>> {
     let puts = this.change(&caller, id, |this, own, mut kept| {
         if kept.run.is_going() {
             return Err(Refusal::conflict("not_ended", "this job is still running; its result can be put away once it has ended"));
@@ -271,7 +298,7 @@ async fn put_away(State(this): This, caller: Caller, Path(id): Path<String>) -> 
     puts.await
 }
 
-async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
+async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<Json<Done>> {
     let jobs = Arc::clone(&this);
     let declines = this.kit.change_as(&caller, move |own| {
         let kept = requested(own, &id)?;
@@ -282,7 +309,7 @@ async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> A
         Ok(())
     });
     declines.await?;
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(Done::IT_IS))
 }
 
 #[derive(Deserialize)]
