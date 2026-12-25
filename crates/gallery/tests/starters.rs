@@ -27,6 +27,10 @@ fn a_starter_has_every_word_that_its_page_uses_and_no_other() {
         assert_eq!(page.path, "index.html");
         assert_eq!(page_problems(&page.content), [] as [&str; 0], "{}", starter.name());
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery/starters").join(&**starter.name());
+        if !folder.join("index.html").exists() {
+            // It has the page of another starter.
+            continue;
+        }
         let written = fs::read_to_string(folder.join("index.html")).unwrap();
         let strings: Value = serde_json::from_str(&fs::read_to_string(folder.join("strings.json")).unwrap()).unwrap();
         // A key may be put together: T[`day${n}`].
@@ -117,11 +121,24 @@ fn what_has_a_fault_is_left_out_and_told() {
         write(starter, "example.de.json", r#"{"n":1}"#);
     }
     fs::remove_file(gallery.path().join("starters/no-example/example.de.json")).unwrap();
+    let sharing = |page: &str| {
+        format!(
+            r#"{{"version":1,"page":"{page}","size":{{"w":4,"h":3}},"dataVersion":2,"tags":["money"],"en":{{"title":"B","description":"b"}},"de":{{"title":"Ö","description":"ö"}}}}"#
+        )
+    };
+    for (starter, page) in [("same-page", "good"), ("no-page", "nothing"), ("page-outside", "../good")] {
+        write(starter, "starter.json", &sharing(page));
+        write(starter, "example.en.json", r#"{"n":2}"#);
+        write(starter, "example.de.json", r#"{"n":2}"#);
+    }
     // Without a starter.json a folder is none.
     write("notes", "README.md", "");
 
     let read = Starters::read(gallery.path(), "Example");
-    assert_eq!(read.iter().map(|starter| &**starter.name()).collect::<Vec<_>>(), ["good"]);
+    assert_eq!(read.iter().map(|starter| &**starter.name()).collect::<Vec<_>>(), ["good", "same-page"]);
+    let same = read.get("same-page").unwrap();
+    assert_eq!((&same.files()[0].content, same.title(Language::En)), (&read.get("good").unwrap().files()[0].content, "B"));
+    assert!(same.files()[1].content.contains("\"entry\": \"st_same-page\""));
     let files = read.get("good").unwrap().files();
     assert_eq!(files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(), ["index.html", "widget.json"]);
     assert!(files[1].content.contains("\"by\": \"Example\""));
@@ -135,7 +152,9 @@ fn what_has_a_fault_is_left_out_and_told() {
             "bad-page: index.html: line 2: {{t.b}} has no string in en in the strings block; it is shown as it is",
             "ideas.json is missing",
             "no-example: example.de.json is missing",
+            "no-page: nothing/index.html is missing",
             "no-script: refresh.mjs is missing",
+            "page-outside: starter.json: \"page\" must be the name of another starter",
         ]
     );
 }

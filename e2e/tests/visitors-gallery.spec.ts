@@ -49,7 +49,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await expect(page.getByRole('link', { name: 'Sign up', exact: true })).toBeVisible();
     // The starters and the product gallery's ideas, and no section of people here or ideas in words.
     await expect(page.locator('section.gallery-section h2')).toHaveText(['Starters', 'From galleries']);
-    await expect(page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card')).toHaveCount(19);
+    await expect(page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card')).toHaveCount(20);
     await expect(page.locator('section[aria-labelledby="gallery-shared"] article.gallery-card').first()).toBeVisible();
     // A preview with its made-up content.
     const todo = page.locator('article.gallery-card[data-entry="st_todo"]');

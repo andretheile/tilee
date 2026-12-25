@@ -2,8 +2,9 @@
 // what their assistants know as one picture, drawn by the page in the tile's place. A note and an
 // assistant's page of the same name are one dot; a note opens in the notebook from there; Back, a reload
 // and the keyboard; without an assistant it has the person's notes. Whoever the tile is shared with has
-// the graph of its notes alone, and hears nothing of the assistant's. A board from before the notebook gets
-// it once, by itself, and the bell says so.
+// the graph of its notes alone, and hears nothing of the assistant's. A shared notebook stands beside one's
+// own, and two people write in it. A board from before the notebook gets it once, by itself, and the bell
+// says so.
 //
 // With SHOTS_DIR set, the tests also leave pictures there.
 
@@ -203,6 +204,54 @@ test('whoever it is shared with has the graph of its notes alone', async ({ worl
   await expect(inside(theo.page).locator('#open-graph')).toBeVisible();
   await expect(graph(theo.page)).toHaveCount(0);
   expect(asked).toEqual([]);
+});
+
+test('a shared notebook beside one’s own: two write in it, and one’s own stays one’s own', async ({ world, server }) => {
+  const { pages, files: taken } = starters()['shared-notebook']!;
+  const manifest = taken.find((file) => file.path === 'widget.json')!.content;
+  const mira = await world.user('nbshmira', {
+    notes: family(),
+    files: () => ({
+      ...files({})(),
+      'board.json': JSON.stringify({ version: 1, title: 'Mira', pinned: [{ widget: 'notebook', x: 0, y: 0, w: 4, h: 4 }, { widget: 'shared-notebook', x: 4, y: 0, w: 4, h: 4 }] }),
+      'widgets/shared-notebook/index.html': pages.en,
+      'widgets/shared-notebook/widget.json': manifest,
+    }),
+  });
+  await mira.runner.putData('notebook', { folders: [{ id: 'own', name: 'Just me', icon: '🔒' }], notes: [{ id: 'gift', folder: 'own', title: 'Surprise for Theo', text: 'A kite.', edited: ago(2) }], summaries: [] });
+  await mira.runner.putData('shared-notebook', NOTES());
+  await mira.runner.connect();
+  const ref = `@${mira.handle}/shared-notebook`;
+  const theo = await world.user('nbshtheo', { name: 'Theo Example', files: () => ({ ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Theo', pinned: [{ widget: ref, x: 0, y: 0, w: 4, h: 4 }] }) }) });
+  await mira.page.goto('/');
+  await expect(mira.page.locator(pinned('shared-notebook')).locator('.tile-title')).toHaveText('Shared notebook');
+  await expect(mira.page.locator('.tile-alert')).toHaveCount(0);
+  expect(await apiCall(mira.page, server, 'PUT', `/api/shares/shared-notebook/people/${theo.handle}`, { access: 'edit' })).toBe(200);
+
+  // Both have it open, in two subjects, and both write.
+  await mira.page.goto('/widget/shared-notebook');
+  await theo.page.goto(`/shared/${mira.handle}/shared-notebook`);
+  await putToUse(sheet(theo.page).locator('.tile[data-zone="full"]'));
+  for (const [{ page }, subject, title, text] of [[theo, 'Garden', 'Watering', 'Every evening, see [[Tomatoes]].'], [mira, 'Family', 'Bikes', 'Pump the tyres.']] as const) {
+    await press(page, (notebook) => notebook.locator('#nav button').filter({ hasText: subject }));
+    await press(page, (notebook) => notebook.getByRole('button', { name: 'New note' }));
+    await inside(page).locator('.title-in').fill(title);
+    await inside(page).locator('.write').fill(text);
+  }
+  for (const { page } of [theo, mira]) await press(page, (notebook) => notebook.getByRole('button', { name: 'Done' }));
+
+  // Theo's graph has both, and nothing of her assistant's or of her own notebook; hers has the assistant's too.
+  await press(theo.page, (notebook) => notebook.locator('#open-graph'));
+  for (const note of ['Watering', 'Bikes', 'Packing list']) await expect(inside(theo.page).locator('.dot-b').filter({ hasText: note })).toBeVisible();
+  await expect(inside(theo.page).locator('.dot-b')).toHaveCount(7);
+  await expect(graph(theo.page)).toHaveCount(0);
+  await shot(theo.page, 'shared-notebook-theo');
+  await press(mira.page, (notebook) => notebook.locator('#open-graph'));
+  const dot = (name: string) => graph(mira.page).locator(`.memory-sky .memory-dot[aria-label^="${name}"]`);
+  for (const name of ['Watering', 'Bikes', 'Nora']) await expect(dot(name)).toBeVisible();
+  await expect(dot('Surprise for Theo')).toHaveCount(0);
+  await shot(mira.page, 'shared-notebook-mira');
+  expect(await apiCall(theo.page, server, 'GET', `/api/shared/${mira.handle}/notebook/data`)).toBe(404);
 });
 
 test('on a phone, and in German', async ({ world }) => {

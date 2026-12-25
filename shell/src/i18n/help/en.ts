@@ -315,6 +315,7 @@ export const helpEn: HelpWriter = (f) => {
         ),
         body: p(
           `You can share each tile of your own. Press ${b(t('Share'))} in its ${b(t('More'))} (…); once a tile is shared, a small badge in its title bar says who sees it. Under ${b(t('People'))} you type a person’s name or handle, choose ${b(t('Can look'))} or ${b(t('Can tick and add'))}, and press ${b(t('Share'))}. The field suggests people you share with already or have on a list; anyone else you name by their exact handle, which they can tell you. Under ${b(t('Lists'))} are your lists and ${b(t('Everyone on this server'))}. A change is saved at once.`,
+          `To write notes together, add ${b('Shared notebook')} from ${b(t('Ready-made'))} and share that one: your own ${b('Notebook')} stays yours. Everyone you share it with sees its notes and the graph of them. What your assistant has noted shows in that graph too, but to you alone.`,
           h('lists', 'Lists'),
           `A list is a group of people, such as your family. Open ${b(at('lists'))}, give a new list a name, press ${b(t('Create list'))} and add people by their handle. Only you see what a list is called and who is on it. There you also see who shares with you by name, and you can ${b(t('Leave'))}.`,
           h('public-link', 'A public link'),

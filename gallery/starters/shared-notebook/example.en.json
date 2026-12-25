@@ -1,0 +1,19 @@
+{
+  "folders": [
+    {"id":"home","name":"Household","icon":"🏡"},
+    {"id":"trip","name":"Lake holiday","icon":"⛵"},
+    {"id":"food","name":"Recipes","icon":"🥞"}
+  ],
+  "notes": [
+    {"id":"h1","folder":"home","title":"Heating","text":"The engineer was here and changed the pump.\n\n- Pressure should stay between **1.5 and 2 bar**\n- Top it up at the tap behind the boiler\n\n- [x] Pay the bill\n- [ ] Book the next service","edited":"@hour-70h"},
+    {"id":"h2","folder":"home","title":"When we are away","text":"For whoever looks after the flat:\n\n- Water the plants twice a week\n- Bins go out on Tuesday evening\n- The spare key is with Grandma\n\nWe are gone during the [[Lake house]] week.","edited":"@hour-20h"},
+    {"id":"t1","folder":"trip","title":"Lake house","text":"We can arrive from 3 pm. The owner leaves the key in the box by the door.\n\nThere is a kitchen, so we cook: [[Pancakes]] on the first morning. What to bring is in [[Packing list]].","edited":"@hour-26h"},
+    {"id":"t2","folder":"trip","title":"Packing list","text":"- [x] Swimming things\n- [ ] Board games\n- [ ] Rain jackets\n- [ ] First-aid kit\n\nBeds are made at the [[Lake house]], so no sheets.","edited":"@hour-5h"},
+    {"id":"f1","folder":"food","title":"Pancakes","text":"For four:\n\n1. Whisk **3 eggs**, 250 g flour, half a litre of milk and a pinch of salt\n2. Leave it for 20 minutes\n3. Fry in a little butter\n\nLeo wants them with apple.","edited":"@hour-120h"},
+    {"id":"f2","folder":"food","title":"Lentil soup","text":"- 300 g red lentils, 2 carrots, 1 onion\n- Lemon and cumin at the end\n\nFreezes well, good for the evening after the trip to the [[Lake house]].","edited":"@hour-145h"}
+  ],
+  "summaries": [
+    {"folder":"trip","kind":"todos","text":"- [ ] Pack board games, rain jackets and the first-aid kit. [[Packing list]]\n- [ ] Buy what the pancakes need for the first morning. [[Lake house]]","at":"@hour-4h","of":["t1","t2"]}
+  ],
+  "wanted": []
+}

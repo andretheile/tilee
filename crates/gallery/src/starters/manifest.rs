@@ -17,6 +17,8 @@ const CONNECT: &str = "connect";
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Manifest {
     pub version: u32,
+    /// The starter whose page and strings it has, where it has none of its own.
+    pub page: Option<String>,
     size: Size,
     data_version: u32,
     /// What the assistant can put into the tile from a file or a picture; in English only.

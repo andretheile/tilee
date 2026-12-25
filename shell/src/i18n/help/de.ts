@@ -317,6 +317,7 @@ export const helpDe: HelpWriter = (f) => {
         ),
         body: p(
           `Du kannst jede deiner eigenen Kacheln teilen. Drück ${b(t('Share'))} in ihrem ${b(t('More'))} (…); ist eine Kachel geteilt, sagt ein kleines Abzeichen in ihrer Titelleiste, wer sie sieht. Unter ${b(t('People'))} gibst du den Namen oder Benutzernamen einer Person ein, wählst ${b(t('Can look'))} oder ${b(t('Can tick and add'))} und drückst ${b(t('Share'))}. Das Feld schlägt Leute vor, mit denen du schon teilst oder die auf einer deiner Listen stehen; alle anderen nennst du mit ihrem genauen Benutzernamen, den sie dir sagen können. Unter ${b(t('Lists'))} stehen deine Listen und ${b(t('Everyone on this server'))}. Eine Änderung wird sofort gespeichert.`,
+          `Für gemeinsame Notizen hol dir unter ${b(t('Ready-made'))} die Kachel ${b('Gemeinsames Notizbuch')} und teil diese: Dein eigenes ${b('Notizbuch')} bleibt deins. Alle, mit denen du sie teilst, sehen ihre Notizen und den Graphen dazu. Was dein Assistent sich notiert hat, steht auch in diesem Graphen, aber nur für dich.`,
           h('lists', 'Listen'),
           `Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Öffne ${b(at('lists'))}, gib einer neuen Liste einen Namen, drück ${b(t('Create list'))} und füg Leute mit ihrem Benutzernamen hinzu. Nur du siehst, wie eine Liste heißt und wer darauf steht. Dort siehst du auch, wer namentlich mit dir teilt, und kannst ${b(t('Leave'))}.`,
           h('public-link', 'Ein öffentlicher Link'),
