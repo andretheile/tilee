@@ -22,7 +22,7 @@ const madeUp = (results) => ({ format: 1, label: 'claude fake', date: '2026-12-1
 describe('the table', () => {
   it('reads the recorded trial: nothing passed, every task failed once, the median of nine runs', () => {
     const [row] = summarize([readResult(RECORDED)], LEVELS);
-    assert.deepEqual(row.builder, { passed: 0, all: 3, offered: 0, levels: [{ level: 1, passed: 0, all: 3 }] });
+    assert.deepEqual(row.builder, { passed: 0, all: 3, offered: 0, looked: 0, levels: [{ level: 1, passed: 0, all: 3 }] });
     assert.deepEqual(row.assistant, { passed: 0, all: 6, levels: [{ level: 1, passed: 0, all: 6 }] });
     assert.equal(row.medianMs, 1007);
     assert.equal(row.medianFirstWordsMs, null);
@@ -34,13 +34,13 @@ describe('the table', () => {
       [
         readResult(RECORDED),
         madeUp([
-          run('countdown-build', 'builder', true, 60_000, { level: 1, firstWordsMs: 4000, offered: ['st_countdown'], firstAnswer: 'I found a ready-made "Countdown" tile.' }),
+          run('countdown-build', 'builder', true, 60_000, { level: 1, firstWordsMs: 4000, look: { ok: true, faults: [{ kind: 'cut' }] }, run: { status: 'done', model: 'claude-fake', looks: 2 }, offered: ['st_countdown'], firstAnswer: 'I found a ready-made "Countdown" tile.' }),
           run('shopping-delete', 'assistant', true, 20_000, { level: 1, firstWordsMs: 3000 }),
           run('todo-nothing', 'assistant', false, 10_000, { level: 1, firstWordsMs: 2000 }),
           run('milk-only', 'assistant', true, 15_000, { level: 2 }),
         ]),
         madeUp([
-          run('countdown-build', 'builder', false, 90_000, { level: 1 }),
+          run('countdown-build', 'builder', false, 90_000, { level: 1, look: { ok: true, faults: [] } }),
           run('routine-birthdays', 'assistant', false, 12_000, { level: 3, firstWordsMs: 5000 }),
           { task: 'shopping-add', job: 'assistant', level: 1, rep: 1, passed: false, failed: 'setup: 409 workspace_offline', notRun: 'setup', ms: null, run: null, answer: '', checks: [] },
         ]),
@@ -49,16 +49,16 @@ describe('the table', () => {
     );
     assert.equal(rows.length, 2);
     assert.deepEqual(rows[1].assistant, { passed: 2, all: 4, levels: [{ level: 1, passed: 1, all: 2 }, { level: 2, passed: 1, all: 1 }, { level: 3, passed: 0, all: 1 }] });
-    assert.deepEqual(rows[1].builder, { passed: 1, all: 2, offered: 1, levels: [{ level: 1, passed: 1, all: 2 }] });
+    assert.deepEqual(rows[1].builder, { passed: 1, all: 2, offered: 1, looked: 1, levels: [{ level: 1, passed: 1, all: 2 }] });
     assert.equal(rows[1].medianMs, 17_500);
     assert.equal(rows[1].medianFirstWordsMs, 3500);
     assert.equal(
       renderTable(rows),
       [
-        '| Label | Agent, model | Builder | Assistant | Median time | First words | Failed tasks |',
-        '| --- | --- | --- | --- | --- | --- | --- |',
-        '| stand-in codex | codex | 0/3 (0 %); L1 0/3 | 0/6 (0 %); L1 0/6 | 1.0 s | – | birthday-shopping, birthdays-next-week, countdown-build, countdown-change, einkauf-loeschen-de, packing-list-build, shopping-add, shopping-delete, todo-nothing |',
-        '| claude fake | claude: claude-fake | 1/2 (50 %); L1 1/2, 1× gallery first | 2/4 (50 %); L1 1/2, L2 1/1, L3 0/1 | 18 s | 3.5 s | countdown-build, routine-birthdays, todo-nothing; 1 not run |',
+        '| Label | Agent, model | Builder | Faults | Assistant | Median time | First words | Failed tasks |',
+        '| --- | --- | --- | --- | --- | --- | --- | --- |',
+        '| stand-in codex | codex | 0/3 (0 %); L1 0/3 | – | 0/6 (0 %); L1 0/6 | 1.0 s | – | birthday-shopping, birthdays-next-week, countdown-build, countdown-change, einkauf-loeschen-de, packing-list-build, shopping-add, shopping-delete, todo-nothing |',
+        '| claude fake | claude: claude-fake | 1/2 (50 %); L1 1/2, 1× gallery first, 1× looked | 0.5 a tile, 1/2 without | 2/4 (50 %); L1 1/2, L2 1/1, L3 0/1 | 18 s | 3.5 s | countdown-build, routine-birthdays, todo-nothing; 1 not run |',
         '',
       ].join('\n'),
     );

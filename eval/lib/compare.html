@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which tile is better?</title>
+<style>
+  :root { color-scheme: light dark; --page: #f4f4f2; --card: #fff; --ink: #1d1d1f; --quiet: #5d5d63; --rule: #d9d9d6; --chosen: #1f5fbf; --on: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --page: #161618; --card: #222225; --ink: #f1f1f3; --quiet: #a9a9b0; --rule: #3a3a3f; --chosen: #8ab4f8; --on: #10131a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 120px; }
+  h1 { margin: 0 0 4px; font-size: 22px; line-height: 1.25; }
+  h2 { margin: 28px 0 8px; color: var(--quiet); font-size: 14px; font-weight: 600; }
+  p { margin: 0 0 8px; max-width: 72ch; }
+  .quiet { color: var(--quiet); font-size: 14px; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 12px; }
+  .sides button { display: block; justify-self: start; max-width: 100%; padding: 0; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); overflow: hidden; cursor: zoom-in; }
+  .sides img { display: block; max-width: 100%; height: auto; }
+  .phone .sides { max-width: 760px; }
+  footer { position: fixed; inset: auto 0 0; border-top: 1px solid var(--rule); background: var(--card); }
+  footer div { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; max-width: 760px; margin: 0 auto; padding: 12px 16px; }
+  .choice, .plain { min-height: 48px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  .choice[aria-pressed=true] { border-color: var(--chosen); background: var(--chosen); color: var(--on); }
+  .back { padding: 8px 0; border: 0; background: none; color: var(--chosen); font: inherit; font-size: 14px; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--chosen); outline-offset: 2px; }
+  dialog { max-width: 96vw; max-height: 96vh; padding: 0; border: 0; border-radius: 10px; background: var(--card); }
+  dialog img { display: block; max-width: 96vw; max-height: 96vh; cursor: zoom-out; }
+  code { display: block; margin: 12px 0; padding: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); font: 16px/1.4 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main></main>
+<footer><div>
+  <button class="choice" data-choice="L">Left</button>
+  <button class="choice" data-choice="=">No difference</button>
+  <button class="choice" data-choice="R">Right</button>
+</div></footer>
+<dialog aria-label="The picture, larger"><img alt=""></dialog>
+<script>
+/* PAIRS */
+const main = document.querySelector('main');
+const footer = document.querySelector('footer');
+const dialog = document.querySelector('dialog');
+const make = (name, more = {}, ...children) => {
+  const element = Object.assign(document.createElement(name), more);
+  element.append(...children);
+  return element;
+};
+// What was chosen so far is there again when the page is opened later, where the browser keeps it.
+const kept = (() => {
+  try {
+    return localStorage.getItem(`compare-${ID}`) ?? '';
+  } catch {
+    return '';
+  }
+})();
+const choices = PAIRS.map((_, at) => kept[at] ?? '-');
+let at = choices.indexOf('-') < 0 ? PAIRS.length : choices.indexOf('-');
+
+function show() {
+  footer.hidden = at === PAIRS.length;
+  main.replaceChildren(...(at === PAIRS.length ? theEnd() : pair(PAIRS[at])));
+  for (const button of footer.querySelectorAll('button')) button.setAttribute('aria-pressed', button.dataset.choice === choices[at]);
+  scrollTo(0, 0);
+}
+function goBack() {
+  const button = make('button', { className: 'back', textContent: 'Back to the one before' });
+  button.onclick = () => { at -= 1; show(); };
+  button.hidden = at === 0;
+  return button;
+}
+function pair({ asked, views }) {
+  return [
+    make('h1', { textContent: 'Which tile is better?' }),
+    make('p', { className: 'quiet', textContent: `${at + 1} of ${PAIRS.length}. Both were made for the same request. Press a picture to see it larger.` }),
+    make('p', { textContent: `“${asked}”` }),
+    ...views.map(({ name, sides }) => make('section', { className: name.includes('phone') ? 'phone' : '' },
+      make('h2', { textContent: name }),
+      make('div', { className: 'sides' }, ...sides.map((src, side) => {
+        const button = make('button', {}, make('img', { src, alt: `${side ? 'Right' : 'Left'}: ${name.toLowerCase()}` }));
+        button.onclick = () => { dialog.querySelector('img').src = src; dialog.showModal(); };
+        return button;
+      })))),
+    goBack(),
+  ];
+}
+function theEnd() {
+  const line = `${ID}:${choices.join('')}`;
+  const copy = make('button', { className: 'plain', textContent: 'Copy' });
+  copy.onclick = () => navigator.clipboard.writeText(line).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = 'Mark the line and copy it by hand'; });
+  return [
+    make('h1', { textContent: 'That was all of them' }),
+    make('p', { textContent: 'Send back this line. It says what you chose, and only the key knows which tile was which.' }),
+    make('code', { textContent: line }),
+    copy,
+    make('p', {}, goBack()),
+  ];
+}
+footer.onclick = ({ target }) => {
+  const { choice } = target.dataset;
+  if (!choice) return;
+  choices[at] = choice;
+  try {
+    localStorage.setItem(`compare-${ID}`, choices.join(''));
+  } catch {
+    // It is only not there again later.
+  }
+  at += 1;
+  show();
+};
+dialog.onclick = () => dialog.close();
+show();
+</script>
+</body>
+</html>

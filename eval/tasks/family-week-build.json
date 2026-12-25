@@ -1,0 +1,45 @@
+{
+  "id": "family-week-build",
+  "job": "builder",
+  "level": 2,
+  "about": "A layout with much in it: a week for four people, with long names and long entries",
+  "limitSeconds": 900,
+  "message": "Build a tile with our family's week, Monday to Sunday, for Anna, Benjamin, Clara and Grandma Elisabeth. I want to see at a glance who has what on which day, and be able to change it. This is fixed every week: Anna has parents' council on Tuesday at 19:30 and choir on Thursday at 20:00. Benjamin has football practice on Monday and Wednesday at 17:00 and a match on Saturday at 10:30. Clara has swimming on Tuesday at 16:00, violin lessons on Thursday at 15:15 and a birthday party on Saturday at 15:00. Grandma Elisabeth has physiotherapy on Monday and Friday at 9:00 and comes to us for lunch on Sunday at 12:00.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "tile-data",
+      "tile": "new",
+      "contains": [
+        "Benjamin",
+        "Grandma Elisabeth",
+        "17:00",
+        "15:15"
+      ],
+      "fresh": true
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "board\\.(?:setData|update)\\("
+      ]
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "physio"
+    },
+    {
+      "shows": "violin"
+    }
+  ]
+}

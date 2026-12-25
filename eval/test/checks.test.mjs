@@ -33,10 +33,10 @@ function seen(t, { answer = '', change = {}, run = done, added = [], fresh = nul
 const items = (t, key = 'list') => t.tiles[key].data.items;
 
 describe('the tasks', () => {
-  it('are twenty-three: nine of level 1, the harder ones of levels 2 and 3, each checked when loaded', () => {
-    assert.equal(TASKS.length, 23);
+  it('are twenty-five: nine of level 1, the harder ones of levels 2 and 3, each checked when loaded', () => {
+    assert.equal(TASKS.length, 25);
     const of = (job, level) => TASKS.filter((t) => t.job === job && t.level === level).length;
-    assert.deepEqual([of('builder', 1), of('builder', 2), of('builder', 3)], [3, 4, 1]);
+    assert.deepEqual([of('builder', 1), of('builder', 2), of('builder', 3)], [3, 6, 1]);
     assert.deepEqual([of('assistant', 1), of('assistant', 2), of('assistant', 3)], [6, 8, 1]);
   });
 
@@ -417,6 +417,27 @@ describe('builder: level 2 and 3', () => {
     assert.equal(runChecks(t, seen(t, { change: { weather: { ...after, data: only } } })).failed, 'tile-data: the data of weather has no "sunrise", "sunset" for 2026-12-13');
     assert.equal(runChecks(t, seen(t, { change: { weather: { ...after, updatedAt: EARLIER } } })).failed, 'tile-data: the data of weather was not written in this run');
     assert.equal(runChecks(t, seen(t, { change: { weather: { ...after, revision: 'r1' } } })).failed, 'tile-changed: weather did not change');
+  });
+
+  it("a family's week: who has what is in its data, and the page changes it", () => {
+    const t = task('family-week-build');
+    const good = {
+      data: { people: ['Anna', 'Benjamin', 'Clara', 'Grandma Elisabeth'], entries: [{ who: 'Benjamin', day: 1, time: '17:00', what: 'football' }, { who: 'Clara', day: 4, time: '15:15', what: 'violin' }] },
+      html: '<script>board.onData(draw); const add = (entry) => board.update((data) => ({ ...data, entry }));</script>',
+    };
+    assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: good })).passed, true);
+    assert.match(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, data: { people: ['Anna'] } } })).failed, /^tile-data: the data of fresh does not hold "Benjamin"/);
+    assert.match(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, html: '<script>board.onData(draw);</script>' } })).failed, /^tile-html/);
+  });
+
+  it('a chart of a year: its numbers in the data, and the sum on the tile however it is written', () => {
+    const t = task('spending-chart-build');
+    const good = { data: { months: [{ m: 1, euros: 142.8 }, { m: 7, euros: 71.9 }, { m: 12, euros: 149.6 }] }, html: '<script>board.onData(draw);</script>' };
+    assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: good })).passed, true);
+    assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, data: { sum: 1254.5 } } })).failed, 'tile-data: the data of fresh does not hold the number 142.8, 71.9, 149.6');
+    const sum = new RegExp(t.look[0].shows, 'iu');
+    for (const written of ['€1,254.50', '1.254,50 €', '1 254,5 €', '1255 €']) assert.match(written, sum);
+    for (const written of ['1,154.50', '142.80', '12,545']) assert.doesNotMatch(written, sum);
   });
 
   it('a look: passed, failed, and not made when the browser did not start', () => {

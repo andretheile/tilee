@@ -6,6 +6,9 @@
 //                           [--level <n>]... [--reps <n>] [--look]
 //   node eval/bench.mjs clean --test-account <handle>   lists the account's tiles and removes them
 //   node eval/bench.mjs table [<result file>...]      prints the table and writes eval/RESULTS.md
+//   node eval/bench.mjs compare <result file>... [--out <folder>]   a page with the pictures of two labels side by side,
+//                           which does not say which is which, and its key
+//   node eval/bench.mjs compare --key <file> --answer <line>         what the person who looked at it chose
 //   node eval/bench.mjs tasks                         checks and lists the tasks
 //
 // The hub and the account come from the environment: TILEE_EVAL_HUB (the address the page is
@@ -18,7 +21,8 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Hub } from './lib/hub.mjs';
 import { closeSession, openSession, pinnedNames, runTask } from './lib/run.mjs';
-import { JOBS, LEVELS, loadTasks } from './lib/tasks.mjs';
+import { JOBS, LEVELS, loadTasks, resolveTask } from './lib/tasks.mjs';
+import { compare, verdicts } from './lib/compare.mjs';
 import { RESULT_FORMAT, readResult, renderTable, resultsDocument, summarize } from './lib/table.mjs';
 
 const EVAL_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +40,8 @@ function usage(message) {
                           [--level <n>]... [--reps <n>] [--look] [--tasks <folder>] [--out <folder>]
   node eval/bench.mjs clean --test-account <handle>
   node eval/bench.mjs table [<result file>...] [--tasks <folder>] [--out <file>]
+  node eval/bench.mjs compare <result file>... [--tasks <folder>] [--out <folder>]
+  node eval/bench.mjs compare --key <file> --answer <line>
   node eval/bench.mjs tasks [--tasks <folder>] [--level <n>]...
 
 Environment for run and clean: TILEE_EVAL_HUB, TILEE_EVAL_LOGIN, TILEE_EVAL_PASSWORD.`);
@@ -271,6 +277,29 @@ function table(values, files) {
   console.log(`\nWritten: ${path.relative(process.cwd(), out)}`);
 }
 
+/** Two labels' pictures for a person to choose from, or, with the key, what they chose. */
+function comparePictures(values, files) {
+  if (values.key) {
+    const { better, same, open, chance, pairs } = verdicts(JSON.parse(fs.readFileSync(values.key, 'utf8')), values.answer ?? '');
+    for (const { task, rep, better: label } of pairs) log(`${`${task} #${rep}`.padEnd(28)} ${label ?? (label === null ? 'no difference' : 'not answered')}`);
+    log(`\nBetter: ${Object.entries(better).map(([label, n]) => `${label} ${n}×`).join(', ')}; no difference ${same}×${open ? `; not answered ${open}×` : ''}.`);
+    log(`If neither were better, a lead like this or a greater one would come up in ${Math.round(100 * chance)} of 100 comparisons.`);
+    return;
+  }
+  if (files.length < 2) usage('compare needs the result files of two labels');
+  const results = files.map((file) => ({ file, result: readResult(file) }));
+  const asked = loadTasks(values.tasks ?? TASKS_DIR).map((task) => [task.id, resolveTask(task, results[0].result.date).messages.join(' … ')]);
+  const { page, key, left } = compare(results, Object.fromEntries(asked));
+  const folder = values.out ?? path.dirname(files[0]);
+  fs.mkdirSync(folder, { recursive: true });
+  const written = [[`compare-${key.id}.html`, page], [`compare-${key.id}.key.json`, `${JSON.stringify(key, null, 2)}\n`]].map(([name, text]) => {
+    fs.writeFileSync(path.join(folder, name), text);
+    return path.relative(process.cwd(), path.join(folder, name));
+  });
+  log(`${key.pairs.length} pairs${left ? `; ${left} left out, as one of the two has no tile to show` : ''}.`);
+  log(`Written: ${written[0]}, for the person who chooses, and ${written[1]}, which stays with you.`);
+}
+
 function listTasks(values) {
   const levels = levelsOf(values);
   for (const task of loadTasks(values.tasks ?? TASKS_DIR)) {
@@ -294,6 +323,8 @@ const options = {
   look: { type: 'boolean' },
   tasks: { type: 'string' },
   out: { type: 'string' },
+  key: { type: 'string' },
+  answer: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 };
 
@@ -309,6 +340,7 @@ try {
   if (command === 'run') await run(parsed.values);
   else if (command === 'clean') await clean(parsed.values);
   else if (command === 'table') table(parsed.values, rest);
+  else if (command === 'compare') comparePictures(parsed.values, rest);
   else if (command === 'tasks') listTasks(parsed.values);
   else usage(`unknown command "${command}"`);
 } catch (error) {

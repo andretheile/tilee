@@ -1,0 +1,34 @@
+{
+  "id": "spending-chart-build",
+  "job": "builder",
+  "level": 2,
+  "about": "A chart: what the electricity cost in each month of a year, its highest month and the sum",
+  "limitSeconds": 900,
+  "message": "Build a tile with a chart of what our electricity cost in each month of last year, so that I see at once which months were expensive, and with the sum of the year. January 142.80, February 131.40, March 118.90, April 96.20, May 81.50, June 74.30, July 71.90, August 73.60, September 84.10, October 103.70, November 126.50, December 149.60 euros. Keep the numbers in the tile's data.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "tile-data",
+      "tile": "new",
+      "numbers": [
+        142.8,
+        71.9,
+        149.6
+      ],
+      "fresh": true
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "\\b1[.,\\s]?25[45]\\b"
+    }
+  ]
+}
