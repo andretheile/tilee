@@ -131,7 +131,7 @@ impl Hub {
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
         let router = boards.routes().and(channels.routes()).and(day.routes()).and(acts(&chat, &workspaces)).serve(&kit);

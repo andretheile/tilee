@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 use tilee_log::Log;
+use tilee_rules::names::TileName;
 use tilee_workspace::refusal::Result;
 use tilee_workspace::repo::Read;
 
@@ -51,6 +52,11 @@ impl Repository {
         let files = Files::new(users.clone(), folder.clone());
         let git = Git::new(users, files.clone(), folder.clone(), home);
         Self { git, files, folder, alone: tokio::sync::Mutex::default(), past: tokio::sync::Mutex::default(), log }
+    }
+
+    /// Where a tile is.
+    pub fn tile(&self, name: &TileName) -> PathBuf {
+        self.folder.join("widgets").join(&**name)
     }
 
     pub fn folder(&self) -> &Path {

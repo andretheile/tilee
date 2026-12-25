@@ -7,7 +7,7 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use serde::Serialize;
 use tilee_history::{History, State};
-use tilee_kit::{Answer, Refusal};
+use tilee_kit::{Answer, Refusal, Time};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_rules::snapshot::{Path, TileFile};
@@ -95,6 +95,21 @@ impl Boards {
         let manifest = [draft, published].iter().find_map(|board| Some(board.tiles.get(&tile)?.manifest.clone()));
         let title = manifest.as_ref().map_or_else(|| tile.to_string(), |manifest| manifest.title_in(language).to_owned());
         Ok(TilePast { widget: tile, title, on_board: true, data_version: manifest.map(|manifest| manifest.data_version).or(last), commits })
+    }
+
+    /// Of these tiles of a workspace those that were changed between two moments, each its own: its earlier version was
+    /// another one, and there is one to go back to.
+    pub async fn changed_between(&self, account: &str, tiles: BTreeMap<TileName, (Time, Time)>) -> Answer<BTreeSet<TileName>> {
+        if tiles.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let Some(ByTile(commits)) = Commits::of(self, account).await?.and_then(|commits| commits.widgets) else { return Ok(BTreeSet::new()) };
+        let is_changed = |(tile, (after, until)): &(TileName, (Time, Time))| {
+            // The last one is the oldest that is known, which changed nothing.
+            let changes = commits.get(tile).and_then(|Few(commits)| commits.split_last()).map(|(_, changes)| changes).unwrap_or_default();
+            changes.iter().filter_map(|commit| commit.at.time()).any(|at| at > *after && at <= *until)
+        };
+        Ok(tiles.into_iter().filter(is_changed).map(|(tile, _)| tile).collect())
     }
 
     /// The commit of a workspace that `asked` names: all of it, or its first seven characters or more where they name one

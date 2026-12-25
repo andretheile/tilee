@@ -8,15 +8,17 @@ mod facts;
 mod record;
 mod routes;
 
+use std::cmp::Reverse;
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
 use tilee_kit::limits::Rate;
-use tilee_kit::{Answer, Caller, Kit, Own, Refusal};
+use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal};
 use tilee_workspaces::{Trigger, Unanswered, Why, Workspaces};
 use tokio::sync::broadcast;
 
+use crate::notices::List;
 use crate::reply::{Failure, Reply};
 use crate::secrets::Secrets;
 use facts::{Facts, Rights, TableName};
@@ -155,4 +157,12 @@ impl Tables {
     fn changes(&self, own: &Own<'_>) {
         crate::has_news(&self.kit, own, &["assistant-grants", "notices"]);
     }
+}
+
+/// The tables that an assistant may write once the person says yes.
+pub(crate) fn lists(own: &Account<'_>, list: &mut List) -> Answer<()> {
+    let mut asked: Vec<_> = Table::all(own)?.iter().filter_map(Table::notice).collect();
+    asked.sort_by_key(|(at, _)| Reverse(*at));
+    list.add(asked.into_iter().map(|(_, notice)| notice));
+    Ok(())
 }

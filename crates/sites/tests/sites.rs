@@ -66,6 +66,7 @@ fn a_site_is_served_as_it_came() {
     assert_eq!(read(&sites, &site("blog"), &index, "index.htm"), None);
     assert_eq!(sites.names("ann", "published").unwrap(), ["blog"]);
     assert_eq!(sites.names("ann", "draft").unwrap(), [""; 0]);
+    assert_eq!((sites.count("ann", "published").unwrap(), sites.count("ann", "draft").unwrap()), (1, 0));
     assert_eq!(names(&home(&data)), ["blog"]);
 }
 

@@ -478,7 +478,7 @@ async fn take_files(State(this): This, caller: Caller, Path(tile): Path<String>,
     }
     let connector = published.tiles.get(&tile).and_then(|tile| tile.manifest.runs_at.as_ref()).map(|at| at.connector.to_string()).unwrap_or_default();
     let of = tile.clone();
-    let lot = this.boards.space().take_in(&account, sent, BODY_MAX, move |body| Lot::of(&of, read_json(body, "invalid_body")?)).await?;
+    let lot = this.boards.space().take_in(&account, sent, BODY_MAX, move |body| Lot::of(&of, read_json(&body, "invalid_body")?)).await?;
     this.boards.space().fits(&account, 0, lot.stored()).await?;
     let (digest, commit, bytes) = (lot.digest.clone(), lot.commit.clone(), lot.bytes);
     this.on_disk(&account, move |folder| folder.keep(&lot)).await?;

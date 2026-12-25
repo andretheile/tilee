@@ -6,6 +6,8 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time};
 use tilee_rules::hash::Sha256;
 use tilee_rules::projects::List;
@@ -128,6 +130,12 @@ impl Table {
         let mut all: Vec<Self> = own.all()?;
         all.sort_by(|a, b| a.table.cmp(&b.table));
         Ok(all)
+    }
+
+    /// What is asked of it, as an entry of the list behind the bell, and since when.
+    pub fn notice(&self) -> Option<(Time, Notice)> {
+        let at = self.question.as_ref()?.at;
+        Some((at, Notice::waiting(format!("table:{}:{at}", &*self.table), &json!({ "kind": "table-grant", "table": self.table })).at(at)))
     }
 
     /// Asks the person for these rights on the table that the workspace describes. `true` when they allowed exactly that

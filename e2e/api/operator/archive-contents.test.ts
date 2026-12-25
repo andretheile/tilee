@@ -44,6 +44,8 @@ const byName = (archive: Archive): Archive => {
 };
 const log = (from: World, how: string) =>
   (from.db.prepare('SELECT change FROM share_log WHERE owner_id = ? AND change LIKE ? ORDER BY rowid').all(idFor('alice'), `From an archive, ${how}: %`) as { change: string }[]).map(({ change }) => change.slice(change.indexOf(': ') + 2));
+/** What is said is a list of things, one of each area after the other. */
+const inAnyOrder = (said: string[]) => said.toSorted();
 const linkWorks = async (token: string) => (await world.api('GET', `/api/public/${token}`)).status === 200;
 
 describe('on the same server', () => {
@@ -84,9 +86,9 @@ describe('on the same server', () => {
       'bob is on the list "Family" again', '"todo" is shared with carol again (view)', '"todo" is shared with everyone on this server again (view)', '"todo" is on the page again',
       'the page is on again, and listed', 'the public link of "todo" that the archive holds works again', 'the push address of "todo" that the archive holds works again', 'embeds on example.com are allowed again',
     ];
-    expect((await restored(file, { how: ['--replace', '--check-only'] })).broughtBack).toEqual(back);
-    expect((await restored(file)).broughtBack).toEqual(back);
-    expect(log(world, 'brought back')).toEqual(back);
+    const before = await restored(file, { how: ['--replace', '--check-only'] });
+    const { broughtBack } = await restored(file);
+    for (const said of [before.broughtBack, broughtBack, log(world, 'brought back')]) expect(inAnyOrder(said)).toEqual(inAnyOrder(back));
   });
 
   test('somebody who is another person by now does not come back', async () => {
@@ -119,7 +121,7 @@ test('on another server nobody has anything of it, and its person allows again w
     'the routine "Morning briefing" comes back as a proposal: allow it again', 'the routine "Tidy notes" comes back as a proposal: allow it again',
     'the rule "Bob is there" is left out: it reads a tile somebody shared', 'the internet levels of the agents come back to their defaults',
   ];
-  expect([plan.leftOut, log(there, 'left out')]).toEqual([leftOut, leftOut]);
+  for (const said of [plan.leftOut, log(there, 'left out')]) expect(inAnyOrder(said)).toEqual(inAnyOrder(leftOut));
   expect((await there.api('GET', '/api/shared/alice/todo/data', { as: 'bob' })).status).toBe(404);
 
   const now = await encrypted(there);

@@ -26,6 +26,14 @@ const SHARES: [usize; 2] = [64, 16];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wait(pub Duration);
 
+impl Wait {
+    /// From one moment to another; none when that is over.
+    #[must_use]
+    pub fn until(then: Time, now: Time) -> Self {
+        Self(Duration::from_millis(u64::try_from(then.0 - now.0).unwrap_or(0)))
+    }
+}
+
 /// Failed tries: whoever failed too often has to wait before the next one.
 pub struct Failures<K> {
     most: usize,
@@ -164,8 +172,7 @@ impl<K: Clone + Eq + Hash> Failures<K> {
     }
 
     fn until_forgotten(&self, counted: Option<Time>, now: Time) -> Wait {
-        let left = counted.map_or(0, |at| at.0.saturating_add(millis(self.window)).saturating_sub(now.0));
-        Wait(Duration::from_millis(u64::try_from(left).unwrap_or(0)))
+        counted.map_or(Wait(Duration::ZERO), |at| Wait::until(at + self.window, now))
     }
 }
 

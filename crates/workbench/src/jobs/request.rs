@@ -1,7 +1,10 @@
 //! What a builder asks its person for: that they start a job.
 
+use crate::notices::List;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tilee_channels::Notice;
 use tilee_kit::{Answer, Own, Refusal, Time, secrets};
 use tilee_storage::Record;
 
@@ -35,6 +38,12 @@ impl Request {
     pub fn with(self, state: State) -> Self {
         Self { state, ..self }
     }
+
+    /// As an entry of the list behind the bell.
+    pub fn notice(&self, list: &List) -> Notice {
+        let facts = json!({ "kind": "job-request", "request": self.id, "tile": list.tile(&self.widget), "job": self.job });
+        Notice::waiting(format!("job-request:{}", self.id), &facts).at(self.created_at)
+    }
 }
 
 /// As it is kept.
@@ -67,10 +76,15 @@ impl Record for Kept {
 }
 
 impl Kept {
+    /// Whether its person can still say something to it. When the job becomes another one, it ends at once.
+    pub fn waits(&self, now: Time) -> bool {
+        self.request.state == State::Waiting && now.0 - self.request.created_at.0 < WAITS
+    }
+
     /// How it stands now, when the job has this digest, or is there no more.
     pub fn stands(&self, digest: Option<&str>, now: Time) -> State {
         match self.request.state {
-            State::Waiting if now.0 - self.request.created_at.0 >= WAITS => State::Expired,
+            State::Waiting if !self.waits(now) => State::Expired,
             State::Waiting if digest != Some(&self.digest) => State::Changed,
             state => state,
         }

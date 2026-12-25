@@ -127,6 +127,55 @@ fn check_name(path: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// The names in an archive that can be unpacked side by side on every system: Windows keeps some for its devices, and there
+/// and on a Mac two are one that differ only in the case or the form of their letters.
+#[derive(Default)]
+pub struct Unpacked {
+    files: HashSet<Vec<String>>,
+    folders: HashSet<Vec<String>>,
+}
+
+/// Why a file cannot be unpacked with the others everywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clash {
+    /// It, or a folder it is in, has the name of a device.
+    Device,
+    /// It, or a folder it is in, has the name of another one.
+    SameName,
+}
+
+impl Unpacked {
+    /// Takes one more file, by its path. One that is refused takes the name from nobody.
+    pub fn add(&mut self, path: &str) -> Result<(), Clash> {
+        if path.split('/').any(is_device) {
+            return Err(Clash::Device);
+        }
+        let name: Vec<_> = path.split('/').map(folded).collect();
+        let folders = || (1..name.len()).map(|depth| &name[..depth]);
+        if self.files.contains(&name) || self.folders.contains(&name) || folders().any(|folder| self.files.contains(folder)) {
+            return Err(Clash::SameName);
+        }
+        self.folders.extend(folders().map(<[String]>::to_vec));
+        self.files.insert(name);
+        Ok(())
+    }
+}
+
+/// Whether Windows takes a file or a folder of this name for a device. It looks only at what is before the first dot, and not
+/// at the spaces there at the end.
+fn is_device(name: &str) -> bool {
+    let name = name.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_lowercase();
+    let port = || name.strip_prefix("com").or_else(|| name.strip_prefix("lpt"));
+    matches!(&*name, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
+        || port().is_some_and(|number| matches!(number, "¹" | "²" | "³") || matches!(number.as_bytes(), [b'0'..=b'9']))
+}
+
+/// A name as a file system has it for which case and form make no difference.
+fn folded(name: &str) -> String {
+    let form = ComposingNormalizerBorrowed::new_nfkc();
+    form.normalize(&form.normalize(name).to_uppercase().to_lowercase()).into_owned()
+}
+
 /// A file for a connector.
 #[derive(Clone, Copy, Debug)]
 pub struct File<'a> {
@@ -237,6 +286,26 @@ mod tests {
             assert_eq!(files.add(&format!("widgets/a/{n}"), 0), Ok(()));
         }
         assert_eq!(files.add("widgets/a/last", 0), Err(Fault::TooMany));
+    }
+
+    #[test]
+    fn an_archive_has_no_two_names_that_are_one_where_it_is_unpacked() {
+        let mut unpacked = Unpacked::default();
+        let mut add = |path: &str| unpacked.add(&format!("widgets/x/{path}"));
+        // Of two that are one, the first has the name; those with a space or a dot before the ending are names to Windows too.
+        for path in ["aσ.txt", "file.js", "Notes", "Dir/a.md", "dir/b.md", "console.txt", "com10", "com", "Straße.md", "console .txt", "lptx"] {
+            assert_eq!(add(path), Ok(()), "{path}");
+        }
+        for path in ["aς.txt", "ﬁle.js", "FILE.JS", "notes/a.md", "dir", "STRASSE.md"] {
+            assert_eq!(add(path), Err(Clash::SameName), "{path}");
+        }
+        for path in ["CON", "nul.js", "AUX.txt", "COM1", "lpt¹.md", "Prn/inner.txt", "con .txt", "NUL .js", "aux  .md", "com3. .txt", "conin$", "a/CONOUT$.log"] {
+            assert_eq!(add(path), Err(Clash::Device), "{path}");
+        }
+        assert_eq!(unpacked.add("widgets/con/index.html"), Err(Clash::Device));
+        // What was refused has taken no name.
+        assert_eq!(unpacked.add("widgets/con2/index.html"), Ok(()));
+        assert_eq!(unpacked.add("board.json"), Ok(()));
     }
 
     #[test]
