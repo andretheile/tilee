@@ -93,7 +93,7 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
   const page = await newPage(browser, sso);
   try {
     await passwordAccount(page, sso, handle, address);
-    await page.goto('/');
+    await page.goto('/login');
     await expect(page.getByRole('button', { name: 'Continue with Example ID' })).toBeVisible();
     await picture(page, 'sign-in-page');
     await page.getByLabel('E-mail address or handle').fill(handle);
@@ -121,7 +121,7 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
     expect((await nthMail(sso.mail.relay, address, 2)).subject).toContain('Example');
 
     await page.context().clearCookies();
-    await page.goto('/');
+    await page.goto('/login');
     await page.getByRole('button', { name: 'Continue with Example ID' }).click();
     await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
     await page.goto('/settings/sign-ins');
@@ -136,14 +136,16 @@ test('a "no" at the provider is said on the sign-in page once, and a reload does
   try {
     // The person says no at the provider.
     await page.route(`${sso.provider.issuer}/authorize**`, (route) => route.continue({ url: `${route.request().url()}&deny=1` }));
-    await page.goto('/');
+    await page.goto('/login');
     await page.getByRole('button', { name: 'Continue with Example ID' }).click();
     const said = page.getByTestId('signin-failure');
     await expect(said).toHaveText('The sign-in with the other service was cancelled there. Nothing changed.');
     await expect(page).toHaveURL(/\/$/);
     expect(new URL(page.url()).search).toBe('');
-    await page.reload();
+    // It is said in place of the front page, which is there again once it was said.
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'Create a board' })).toBeVisible();
     await expect(said).toHaveCount(0);
   } finally {
     await page.context().close();

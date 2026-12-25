@@ -6,6 +6,7 @@ import { ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, PageIcon } from '.
 import { initials } from '../components/people.ts';
 import { loadPage } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { LOGIN_PATH } from '../login-path.ts';
 import type { AccountPage } from '../server/index.ts';
 import { settingsPath } from '../settings-place.ts';
 
@@ -13,7 +14,7 @@ export function PageHeader({ page, full, connection }: { page: AccountPage; full
   const { owner, viewer } = page;
   const action =
     viewer.kind === 'anonymous' ? (
-      <a className="button button-small page-sign-in" href="/" onClick={(event) => (event.preventDefault(), loadPage('/'))}>
+      <a className="button button-small page-sign-in" href={LOGIN_PATH} onClick={(event) => (event.preventDefault(), loadPage(LOGIN_PATH))}>
         {t('Sign in')}
       </a>
     ) : (

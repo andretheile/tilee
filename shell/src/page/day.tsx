@@ -7,6 +7,7 @@ import { underAnswer } from '../components/Chat.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { audienceSentence } from '../components/Tile.tsx';
 import { ArrangeMorning, FitCards, fits, FitsPanel, RoutineCards, routines, RoutinesPanel, SurroundingsProvider, Today, type Surroundings } from '../day/index.ts';
+import { useLanguage } from '../i18n/index.ts';
 import { useKept } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { givenIn, otherServers, shares } from '../sharing/index.ts';
@@ -40,6 +41,8 @@ const DOES: Pick<Surroundings, 'chooseAgent' | 'askAssistant' | 'loadAgents' | '
 function useAround(state: State): Surroundings {
   const { board, workspaceMode, agents, models, channels } = state;
   const [shared, away] = [useKept(shares).value, useKept(otherServers).value];
+  // A tile's title is in the page's language.
+  const language = useLanguage();
   return useMemo(
     () => ({
       ...DOES,
@@ -55,7 +58,7 @@ function useAround(state: State): Surroundings {
         .sort((a, b) => a.title.localeCompare(b.title)),
       audienceOf: (tile) => audienceSentence(shared?.widgets[tile], givenIn(away, tile)),
     }),
-    [board, workspaceMode, agents, models, channels, shared, away],
+    [board, workspaceMode, agents, models, channels, shared, away, language],
   );
 }
 
