@@ -1773,6 +1773,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "tempfile",
  "thiserror",
  "tilee-boards",
@@ -2169,6 +2170,7 @@ name = "tilee-runner"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
+ "axum",
  "base64 0.22.1",
  "futures-util",
  "rustix",
@@ -2403,6 +2405,7 @@ dependencies = [
 name = "tilee-workbench"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "axum",
  "base64 0.22.1",
  "futures-util",
@@ -2420,9 +2423,12 @@ dependencies = [
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
+ "tilee-sites",
  "tilee-storage",
  "tilee-views",
+ "tilee-web",
  "tilee-workspaces",
+ "tilee-zip",
  "tokio",
  "tower-service",
  "url",

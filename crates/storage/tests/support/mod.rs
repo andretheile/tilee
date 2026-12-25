@@ -69,7 +69,7 @@ impl Hub {
 
     /// How many bytes the account's contents take.
     pub fn used(&self, account: &str) -> i64 {
-        self.looks(account, |account| account.contents_size())
+        self.looks(account, |account| account.size_of_contents())
     }
 
     pub fn write(&self, account: &str, tile: &str, contents: impl ToString) {

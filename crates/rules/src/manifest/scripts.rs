@@ -7,7 +7,6 @@ use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::{Reading, button, short, window::Window};
-use crate::clock::Zone;
 use crate::intake::Intake;
 use crate::jobs::Ask;
 use crate::names::ConnectorName;
@@ -99,14 +98,6 @@ impl RunsAt {
     }
 }
 
-impl Refresh {
-    /// When the script runs next after a run that began at `last`; `ended` is when it last ended its window for the day.
-    pub fn next_run(&self, last: i64, zone: &Zone, ended: Option<i64>) -> i64 {
-        let every = self.every.signed();
-        self.window.map_or(last.saturating_add(every), |window| window.next_run(last, every, zone, ended))
-    }
-}
-
 impl Every {
     pub fn ms(&self) -> u64 {
         self.ms
@@ -124,7 +115,7 @@ impl Every {
         Some(Self { text: text.to_owned(), ms: number.parse::<u64>().unwrap_or(u64::MAX).saturating_mul(*unit) })
     }
 
-    fn signed(&self) -> i64 {
+    pub(super) fn signed(&self) -> i64 {
         self.ms.try_into().unwrap_or(i64::MAX)
     }
 }

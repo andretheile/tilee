@@ -19,6 +19,8 @@ export class SearchService {
   refuses: string | null = null;
   /** How long it takes for each request. */
   delayMs = 0;
+  /** It takes texts of tiles and answers for none as long as this is so. */
+  holdsDocuments = false;
   /** What it was asked to turn into vectors, in this order. */
   readonly requests: { task: 'query' | 'document'; texts: string[] }[] = [];
   /** The most requests that it had to work on at once. */
@@ -63,6 +65,7 @@ export class SearchService {
     if (this.refuses !== null && body.texts.some((text) => text.includes(this.refuses!))) return says(413, { error: { code: 'too_large' } });
     this.maxAtOnce = Math.max(this.maxAtOnce, ++this.#atOnce);
     await sleep(this.delayMs, undefined, { ref: false });
+    while (this.holdsDocuments && body.task === 'document') await sleep(5, undefined, { ref: false });
     this.#atOnce--;
     says(200, { model: this.model, dim: DIMENSIONS, vectors: body.texts.map(vectorOf), truncated: body.texts.map(() => false) });
   }

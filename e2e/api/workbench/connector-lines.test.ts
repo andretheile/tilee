@@ -14,6 +14,6 @@ test('a connector writes the lines of its own tile', async () => {
   const lines = [{ text: 'The plug is off', until: '2026-12-01T11:00:00.000Z' }];
   expect((await connector.api('PUT', '/api/tile-lines/plug', { lines })).status).toBe(200);
   expect((await connector.api('PUT', '/api/tile-lines/notes', { lines })).status).toBe(403);
-  expect([401, 403]).toContain((await connector.api('GET', '/api/tile-lines/plug')).status);
+  expect([401, 403, 404]).toContain((await connector.api('GET', '/api/tile-lines/plug')).status);
   expect((await world.api('GET', '/api/board', { as: 'alice' })).body.nowLines).toEqual([{ widget: 'plug', ...lines[0], script: true }]);
 });

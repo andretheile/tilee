@@ -1,11 +1,8 @@
 // What a workspace sends is bounded, in how often it comes and in how much of it is kept, so that nobody's
 // workspace takes the server from the others. What a board's upload must look like is in boards/snapshots.test.ts.
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { boardFiles } from '../support/board.ts';
-import { idFor } from '../support/numbers.ts';
+import { boardFiles, siteUploadBody } from '../support/board.ts';
 import type { BoardView, ChatMessage } from '../support/types.ts';
 import { closeWorlds, createWorld, type World } from '../support/world.ts';
 
@@ -98,12 +95,13 @@ describe('how much, by UPLOADS_LIMIT_MB', () => {
   });
 
   it('what makes it less is always taken; the first that is refused is told on the board, and again after one was taken', async () => {
-    await start({ UPLOADS_LIMIT_MB: '1' });
+    await start({ UPLOADS_LIMIT_MB: '5' });
     expect(await answer(board(sized(700), 'published'))).toBe('taken');
-    // A site from before there was a limit, or of a higher one.
-    const site = path.join(world.dataDir, 'users', idFor('alice'), 'sites', 'published', 'old', 'files');
-    fs.mkdirSync(site, { recursive: true });
-    fs.writeFileSync(path.join(site, 'index.html'), 'x'.repeat(900 * KB));
+    // The site was sent when there was more room.
+    const manifestText = JSON.stringify({ version: 1, title: 'Old', entry: 'index.html' });
+    const raw = siteUploadBody({ commit: 'abc1234', hash: 'a'.repeat(64), manifestText, files: [{ path: 'index.html', bytes: new Uint8Array(900 * KB).fill(120) }] });
+    expect((await world.api('PUT', '/api/workspace/sites/published/old', { token: 'alice', raw, headers: { 'content-type': 'application/octet-stream' } })).status).toBe(200);
+    await world.restart(undefined, { UPLOADS_LIMIT_MB: '1' });
     const told = async () => {
       const { messages } = (await world.api<{ messages: ChatMessage[] }>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
       return messages.filter(({ textSaid }) => textSaid?.code === 'workspace.uploads_full').map(({ text }) => text);

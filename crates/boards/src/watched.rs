@@ -18,10 +18,14 @@ const LOOKS: Duration = Duration::from_millis(500);
 impl Boards {
     pub(crate) fn watch(&self) {
         let (weak, seen) = (Arc::downgrade(&self.0), Arc::new(Mutex::new(None)));
-        self.0.kit.work.every("folder", LOOKS, move || {
+        let looks = move || {
             let (boards, seen) = (weak.upgrade().map(Boards), Arc::clone(&seen));
             async move { if let Some(boards) = boards { boards.look(&seen).await } else { Ok(()) } }
-        });
+        };
+        // What there is now, so that a page also hears of what changes before the first round.
+        let first = looks();
+        self.0.kit.work.stay(async move { _ = first.await });
+        self.0.kit.work.every("folder", LOOKS, looks);
     }
 
     /// Tells the pages what is another one than when it was `seen` last.

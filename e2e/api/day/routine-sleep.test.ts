@@ -69,6 +69,7 @@ test('a routine wakes its workspace a minute before its time, and runs at its ti
   await machine.wake('alice');
   expect(await world.admin('workspaces')).toMatch(/^alice .* woke for routine at /m);
   await world.round('routines');
+  await world.settled();
   expect(asked('agent-run')).toEqual([]);
   await world.pass(MINUTE);
   await world.round('routines');

@@ -63,7 +63,7 @@ fn a_deleted_account_reads_as_empty_and_gets_no_file_by_a_late_write() {
 fn an_id_that_names_no_folder_is_refused() {
     let hub = Hub::new();
     for id in ["", "../anna", "a/b", ".", "Anna", "-anna", "anna\0", &"a".repeat(41)] {
-        assert!(matches!(hub.store.look(id, |account| account.contents_size()).wait(), Err(Error::Account(_))), "{id:?}");
+        assert!(matches!(hub.store.look(id, |account| account.size_of_contents()).wait(), Err(Error::Account(_))), "{id:?}");
     }
     assert_eq!(hub.used("482177305591043"), 0);
 }
@@ -119,7 +119,7 @@ fn a_file_of_another_form_is_refused_and_stays_as_it_is() {
         fs::create_dir_all(hub.file(account).parent().unwrap()).unwrap();
         Connection::open(hub.file(account)).unwrap().execute_batch(form).unwrap();
         let before = fs::read(hub.file(account)).unwrap();
-        let refused = hub.store.look(account, |account| account.contents_size()).wait().unwrap_err();
+        let refused = hub.store.look(account, |account| account.size_of_contents()).wait().unwrap_err();
         assert!(matches!(refused, Error::OtherForm { .. }), "{refused}");
         assert!(refused.to_string().starts_with(&format!("users/{account}/data.sqlite has another form than this hub writes")), "{refused}");
         assert_eq!(fs::read(hub.file(account)).unwrap(), before);
@@ -169,11 +169,11 @@ fn a_panic_ends_what_it_happened_in_and_nothing_else() {
 fn after_its_end_everything_has_an_error_for_an_answer() {
     let hub = Hub::new();
     hub.write("anna", "todo", "[1]");
-    let asked: Vec<_> = (0..50).map(|_| hub.store.look("anna", |account| account.contents_size())).collect();
+    let asked: Vec<_> = (0..50).map(|_| hub.store.look("anna", |account| account.size_of_contents())).collect();
     hub.close();
     // What was asked before the end is answered.
     assert!(asked.into_iter().all(|asked| asked.wait().is_ok()));
-    assert!(matches!(hub.store.look("anna", |account| account.contents_size()).wait(), Err(Error::Closed)));
+    assert!(matches!(hub.store.look("anna", |account| account.size_of_contents()).wait(), Err(Error::Closed)));
     assert!(matches!(hub.store.underway().wait(), Err(Error::Closed)));
     assert!(matches!(hub.sweep(0), Err(Error::Closed)));
     assert!(matches!(hub.forget("bob", &["anna"], false), Err(Error::Closed)));
@@ -186,7 +186,7 @@ async fn an_answer_is_awaited_too() {
     hub.store.change("anna", |own| own.write_contents(&by("todo", "anna"), "[1]")).await.unwrap();
     assert_eq!(hub.store.look("anna", |account| account.contents("todo")).await.unwrap().unwrap().json, "[1]");
     hub.store.close().await.unwrap();
-    assert!(matches!(hub.store.look("anna", |account| account.contents_size()).await, Err(Error::Closed)));
+    assert!(matches!(hub.store.look("anna", |account| account.size_of_contents()).await, Err(Error::Closed)));
 }
 
 #[test]
@@ -205,14 +205,21 @@ fn a_pass_deletes_what_was_kept_for_long_enough_and_tells_who_shows_something() 
     assert_eq!(hub.contents("anna", "todo"), Some("[2]".into()));
 }
 
-/// What was deleted is in the file's log until that is emptied, which cannot be done while the change goes on.
 #[test]
-fn a_copy_that_nobody_sees_any_more_is_gone_to_the_last_byte() {
+fn what_a_change_deletes_is_in_no_file_once_the_change_is_kept() {
     let hub = Hub::new();
-    hub.show("anna", "a red sledge");
-    assert!(hub.has_bytes("anna", "red sledge"));
-    hub.changes("anna", |own| own.set_shown(&[], &[]));
-    assert!(!hub.has_bytes("anna", "red sledge"));
+    hub.write("anna", "todo", r#"["marmalade"]"#);
+    hub.write_as("anna", "todo", "bob", "[2]");
+    let forget = |refuses: bool| {
+        let forgotten = hub.store.change("anna", move |own| {
+            let deleted = own.drop_earlier("todo")?;
+            if refuses { Err(Error::Account("nobody".into())) } else { Ok(deleted) }
+        });
+        forgotten.wait().ok()
+    };
+    assert_eq!((forget(true), hub.has_bytes("anna", "marmalade")), (None, true));
+    assert_eq!((forget(false), hub.has_bytes("anna", "marmalade")), (Some(1), false));
+    assert_eq!(hub.contents("anna", "todo").as_deref(), Some("[2]"));
 }
 
 #[test]

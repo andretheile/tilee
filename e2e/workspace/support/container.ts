@@ -30,8 +30,10 @@ async function makeImage(): Promise<ChildProcess> {
   const ended = endOf(made).then((code) => Promise.reject(new Error(`the image could not be made (${code}): ${said.join('\n')}`)));
   await Promise.race([waitFor(() => said.includes('made'), 20_000), ended]);
   ended.catch(() => {});
-  const rest = `install -m 0755 "$1" /mnt/image/opt/board/bin/tilee-runner; cp -R "$2" /mnt/image/opt/board/workspace-template; install -D -m 0755 "$3" /mnt/image/usr/local/bin/node; chown -R root:root /mnt/image/opt/board; chmod -R go=u-w /mnt/image/opt/board/workspace-template`;
-  await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath]);
+  // bin/board still starts today's helper by its name. With the runner in TypeScript that goes, and bin/board starts the new one.
+  const pipe = "import os, sys; os.execv('/opt/board/runner/exec/board-pipe', ['board-pipe', sys.argv[2]])";
+  const rest = `echo "$4" > /mnt/image/opt/board/runner/exec/board_exec.py; install -m 0755 "$1" /mnt/image/opt/board/bin/tilee-runner; cp -R "$2" /mnt/image/opt/board/workspace-template; install -D -m 0755 "$3" /mnt/image/usr/local/bin/node; chown -R root:root /mnt/image/opt/board; chmod -R go=u-w /mnt/image/opt/board/workspace-template`;
+  await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe]);
   return made;
 }
 

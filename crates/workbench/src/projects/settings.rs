@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
+use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::Language;
 use tilee_rules::projects::Name;
@@ -278,6 +279,16 @@ pub(super) fn put_away(own: &Own<'_>, project: &str, id: &str) -> Answer<()> {
     Ok(own.put(&kept)?)
 }
 
+/// The values that wait for a yes, as entries of the list behind the bell, each with when it was proposed.
+pub(super) fn proposals(own: &Account<'_>, project: &Project) -> Answer<Vec<(Time, Notice)>> {
+    let notice = |ShownProposal { proposal: Proposal { id, by, at, .. }, project, project_title, setting, .. }: ShownProposal| {
+        let of_project =
+            json!({ "kind": "setting-proposal", "proposal": id, "project": project, "projectTitle": project_title, "setting": setting.name, "label": setting.label, "by": by });
+        (at, Notice::waiting(format!("setting-proposal:{id}"), &of_project).at(at))
+    };
+    Ok(Shown::of(own, project, Theirs::unasked())?.proposals.into_iter().map(notice).collect())
+}
+
 /// The settings that a proposal waits in, and the one it is for.
 fn proposal(own: &Account<'_>, project: &str, id: &str) -> Answer<(Kept, String)> {
     let kept: Kept = own.get(project)?.ok_or_else(gone)?;
@@ -322,19 +333,25 @@ pub(super) fn forget(own: &Own<'_>, project: &Name) -> Answer<bool> {
     Ok(!kept.list().is_empty())
 }
 
-/// What the workspace is told of all values, with a new version if they are others. None: the account never had any, and
-/// has no project that could.
-pub(super) fn list(own: &Own<'_>, is_another: bool) -> Answer<Option<Trigger>> {
+/// How many settings of all projects are set to something.
+pub(super) fn count(own: &Account<'_>) -> Answer<usize> {
+    Ok(own.all::<Kept>()?.iter().map(|kept| kept.list().len()).sum())
+}
+
+/// The list for the workspace is another one than the last that it was told.
+pub(super) fn are_others(own: &Own<'_>) -> Answer<()> {
+    let Version { version } = own.get("")?.unwrap_or_default();
+    Ok(own.put(&Version { version: version + 1 })?)
+}
+
+/// What the workspace is told of all values. None: the account never had any, and has no project that could.
+pub(super) fn list(own: &Account<'_>) -> Answer<Option<Trigger>> {
     #[derive(Serialize)]
     struct Values<'a> {
         name: &'a Name,
         values: BTreeMap<&'a str, &'a str>,
     }
-    let mut version = own.get::<Version>("")?;
-    if is_another {
-        version = Some(Version { version: version.unwrap_or_default().version + 1 });
-        own.put(&version.unwrap_or_default())?;
-    }
+    let version = own.get::<Version>("")?;
     if version.is_none() && !own.all::<Project>()?.iter().any(|project| matches!(project.of, Of::Packages(_))) {
         return Ok(None);
     }
@@ -357,6 +374,13 @@ fn package(Packages { packages, .. }: &Packages) -> String {
 pub(super) struct Theirs {
     pub time_zone: String,
     pub language: Language,
+}
+
+impl Theirs {
+    /// For whoever asks nothing that depends on the account: what it gives a project is never missing.
+    pub fn unasked() -> Self {
+        Self { time_zone: String::new(), language: Language::default() }
+    }
 }
 
 /// A project's settings as the page shows them.

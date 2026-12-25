@@ -57,7 +57,7 @@ impl Own<'_> {
 
 impl Account<'_> {
     /// How many bytes all that the tiles hold takes, of the most that an account may keep.
-    pub fn contents_size(&self) -> Result<i64> {
+    pub fn size_of_contents(&self) -> Result<i64> {
         self.file.used()
     }
 
