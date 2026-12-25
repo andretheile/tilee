@@ -65,8 +65,7 @@ impl Link {
 }
 
 /// What became of a change of whom a tile is shared with. Whatever is refused changes nothing.
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub enum Shared {
     Done,
     /// The owner has no such list.

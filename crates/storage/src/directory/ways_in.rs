@@ -2,7 +2,6 @@
 //! they are at the providers that sign them in. Codes and passwords come as their hashes.
 
 use rusqlite::{OptionalExtension, Row, params};
-use serde::Serialize;
 use tilee_clock::Time;
 
 use super::Everyone;
@@ -17,37 +16,33 @@ use crate::time::Text;
 const RESET: i64 = 24 * 60 * 60_000;
 
 /// The address that a person proved is theirs.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Address {
     /// As it is compared.
     pub lookup: String,
     /// As it was typed, which mails go to.
     pub display: String,
-    verified_at: String,
 }
 
 /// Who a person is at a provider that signs them in.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Identity {
     pub id: String,
     pub user_id: String,
     pub provider: String,
     pub issuer: String,
-    subject: String,
     pub created_at: String,
     pub last_used_at: Option<String>,
 }
 
 /// An identity that an account has, and whether it did not have it before.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Added {
     pub identity: Option<Identity>,
     pub added: bool,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct WithoutPassword {
     pub person: String,
     /// The provider and its issuer.
@@ -55,19 +50,17 @@ pub struct WithoutPassword {
 }
 
 /// What a new password ended besides the sessions.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct PasswordSet {
     pub user: Option<Profile>,
     /// The board came back to the hub, as the token of the person's own workspace ended.
-    #[serde(rename = "move")]
     pub moved: Option<Moved>,
     pub passkeys_removed: usize,
     pub identities_removed: usize,
 }
 
 /// How many of each ended.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct SignedOut {
     pub sessions: usize,
     pub devices: usize,
@@ -76,11 +69,11 @@ pub struct SignedOut {
     pub connectors: usize,
 }
 
-const IDENTITY: &str = "SELECT id, user_id, provider, issuer, subject, created_at, last_used_at FROM account_identities";
+const IDENTITY: &str = "SELECT id, user_id, provider, issuer, created_at, last_used_at FROM account_identities";
 
 impl Identity {
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self { id: row.get(0)?, user_id: row.get(1)?, provider: row.get(2)?, issuer: row.get(3)?, subject: row.get(4)?, created_at: row.get(5)?, last_used_at: row.get(6)? })
+        Ok(Self { id: row.get(0)?, user_id: row.get(1)?, provider: row.get(2)?, issuer: row.get(3)?, created_at: row.get(4)?, last_used_at: row.get(5)? })
     }
 }
 
@@ -171,8 +164,8 @@ impl Everyone<'_> {
     }
 
     pub fn address(&self, account: &str) -> Result<Option<Address>> {
-        let mut address = self.db.prepare_cached("SELECT address, display, verified_at FROM account_addresses WHERE user_id = ?")?;
-        Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)?, verified_at: row.get(2)? })).optional()?)
+        let mut address = self.db.prepare_cached("SELECT address, display FROM account_addresses WHERE user_id = ?")?;
+        Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)? })).optional()?)
     }
 
     /// The person whose address this is.

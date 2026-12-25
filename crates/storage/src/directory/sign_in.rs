@@ -4,7 +4,6 @@
 use std::time::Duration;
 
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
 use tilee_clock::Time;
 
 use super::Everyone;
@@ -17,8 +16,7 @@ const HOUR: i64 = 60 * 60_000;
 pub const SESSION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// Whom a session signs in.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SignedIn {
     pub person: Profile,
     /// The page account it acts for, while the person manages it.
@@ -28,15 +26,14 @@ pub struct SignedIn {
 }
 
 /// Whom a session acts for: the ids of the person, and of the account, which is the person's or a page account.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Acts {
     pub person: String,
     pub account: String,
 }
 
 /// Whose a workspace's token is.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TokenOf {
     pub account: String,
     /// It is one that the person made, and this is the first time it is used.

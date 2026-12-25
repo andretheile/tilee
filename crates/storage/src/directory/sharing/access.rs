@@ -38,7 +38,7 @@ pub enum Way {
 }
 
 /// How a visitor may see a tile.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Admission {
     pub via: Vec<Way>,
     pub access: Access,
@@ -72,14 +72,14 @@ fn admit(who: Standing, person: Option<Access>, list: Option<Access>, open: &Ope
 }
 
 /// Whom a tile is shared with, for what is to be told to them.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Viewers {
     pub accounts: Vec<String>,
     /// Everyone who is signed in may see it too.
     pub everyone: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct SharedTile {
     pub owner: String,
     pub tile: String,

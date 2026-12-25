@@ -27,7 +27,7 @@ impl Said {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Line {
     pub at: String,
     pub tile: String,

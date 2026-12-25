@@ -36,20 +36,19 @@ pub struct List {
 }
 
 /// A list that was deleted, and whom and what that concerns.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Deleted {
     pub members: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Left {
     pub owner: String,
     pub removed: bool,
 }
 
 /// What became of a change of a list.
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub enum Changed {
     Done,
     /// The owner has no such list.

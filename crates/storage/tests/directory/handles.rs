@@ -53,7 +53,7 @@ fn a_handle_is_taken_while_anything_goes_by_it() {
 #[test]
 fn a_handle_is_retired_for_a_year() {
     let server = Server::with_people();
-    server.begins("2", &serde_json::json!("all"));
+    server.begins("2");
     server.does("DELETE FROM users WHERE id = ?", &["2"]);
     server.does("DELETE FROM account_deletions WHERE user_id = ?", &["2"]);
     let was_deleted = |handle: &'static str| server.now(move |everyone| everyone.was_deleted(handle));

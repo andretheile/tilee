@@ -23,7 +23,6 @@ use std::fs;
 use std::path::Path;
 
 use rusqlite::{Connection, Params, Transaction, TransactionBehavior, params};
-use serde::Deserialize;
 use tilee_clock::{Clock, Time};
 
 use crate::error::{Error, Result};
@@ -43,20 +42,6 @@ pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
 pub use ways_in::{Address, Identity, PasswordSet, SignedOut, WithoutPassword};
 pub use workspaces::{Back, Moved, Moving, Places, Removal, WorkspaceRequest, WorkspaceToken};
-
-/// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Question {
-    PageAccounts(managers::Question),
-    Deleting(deleting::Question),
-    Overview(overview::Question),
-    /// Two numbers, of which one is another once anything in the file is.
-    Version,
-    /// Deletes what is kept only for a time, once that is over: sessions, invitations, links for a new password and
-    /// retired handles.
-    ForgetEnded,
-}
 
 /// What an answer depends on that is not in the file.
 #[derive(Clone, Copy, Debug)]
@@ -176,19 +161,6 @@ impl Directory {
         })
     }
 
-    /// Has `work` find or change something, after all that was asked before. `done` is called with the answer on
-    /// the directory's thread, in the order of the answers.
-    pub fn with<T: 'static>(&self, now: Time, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static, done: impl FnOnce(Result<T>) + Send + 'static) {
-        let reply = Reply::new(done);
-        let settings = self.settings;
-        self.worker.give(move |db| reply.with(work(&Everyone::at(db, now, settings))));
-    }
-
-    /// Asks in JSON, and is answered in JSON.
-    pub fn ask(&self, now: Time, question: String, done: impl FnOnce(Result<String>) + Send + 'static) {
-        self.with(now, move |everyone| everyone.answer(&question), done);
-    }
-
     /// Has `watch` hear how long each question waited and took.
     pub fn watched(&self, watch: Watch) {
         self.worker.watched(watch);
@@ -238,30 +210,13 @@ impl<'a> Everyone<'a> {
 
     /// Another number once somebody else wrote into the file, such as an operator's command, which is a process of its own.
     pub fn others_changed(&self) -> Result<i64> {
-        Ok(self.version()?.0)
+        Ok(self.db.prepare_cached("SELECT data_version FROM pragma_data_version")?.query_one([], |row| row.get(0))?)
     }
 
     /// Has something happen once what [`Directory::change`] does is kept, such as a mail that is sent or a page that is
     /// told, and not at all when it is not. It is done on the directory's thread, and so has to be quick.
     pub fn after(&self, what: impl FnOnce() + Send + 'static) {
         self.after.add(what);
-    }
-
-    /// Answers in JSON what is asked in JSON.
-    pub fn answer(&self, question: &str) -> Result<String> {
-        match serde_json::from_str(question)? {
-            Question::PageAccounts(question) => self.answer_managers(question),
-            Question::Deleting(question) => self.answer_deleting(question),
-            Question::Overview(question) => self.answer_overview(question),
-            Question::Version => Ok(serde_json::to_string(&self.version()?)?),
-            Question::ForgetEnded => Ok(serde_json::to_string(&self.forget_ended()?)?),
-        }
-    }
-
-    /// What other connections changed counts the first of the two numbers up, and what this one did the second.
-    fn version(&self) -> Result<(i64, i64)> {
-        let mut version = self.db.prepare_cached("SELECT data_version, total_changes() FROM pragma_data_version")?;
-        Ok(version.query_one([], |row| Ok((row.get(0)?, row.get(1)?)))?)
     }
 
     /// Deletes what is kept only for a time, once that is over: sessions, invitations, links for a new password, and the

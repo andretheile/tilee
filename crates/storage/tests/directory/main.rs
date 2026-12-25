@@ -15,7 +15,6 @@ use std::sync::mpsc;
 
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, params};
-use serde_json::Value;
 use tempfile::TempDir;
 use tilee_storage::{Clock, Directory, Error, Everyone, Result, RetiredKey, Settings, Time};
 
@@ -89,12 +88,6 @@ impl Server {
         self.db.execute(sql, params![account, token, own]).unwrap();
     }
 
-    pub fn with<T: Send + 'static>(&self, now: Time, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> Result<T> {
-        let (done, answer) = mpsc::channel();
-        self.directory.with(now, work, move |answer| done.send(answer).unwrap());
-        answer.recv().unwrap()
-    }
-
     /// Finds or changes something, in one step.
     pub fn now<T: Send + 'static>(&self, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> T {
         self.directory.change(work).wait().unwrap()
@@ -111,12 +104,6 @@ impl Server {
     /// Deletes what is over by then.
     pub fn forgets_ended(&self, now: Time) {
         self.at(now, |everyone| everyone.forget_ended());
-    }
-
-    pub fn ask(&self, now: Time, question: &Value) -> Value {
-        let (done, answer) = mpsc::channel();
-        self.directory.ask(now, question.to_string(), move |answer| done.send(answer).unwrap());
-        serde_json::from_str(&answer.recv().unwrap().unwrap()).unwrap()
     }
 }
 

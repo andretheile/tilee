@@ -7,7 +7,6 @@ use std::fmt;
 
 use aws_lc_rs::hmac;
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
 use tilee_rules::addresses::{Handle, RESERVED_HANDLES};
 
 use super::Everyone;
@@ -16,8 +15,7 @@ use crate::error::Result;
 use crate::time::Text;
 
 /// A workspace that is on a machine, as that said last.
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub struct ListedWorkspace {
     pub machine: String,
     pub reported_at: Option<String>,

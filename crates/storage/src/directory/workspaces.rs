@@ -13,8 +13,7 @@ use crate::error::Result;
 use crate::time::Text;
 
 /// How a board came back to the hub.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Back {
     /// From a workspace that had taken it over: what that published is the board now.
     Taken,
@@ -37,7 +36,7 @@ impl Back {
 }
 
 /// What is still to be done with the board of an account that moved.
-#[derive(Debug, Default, PartialEq, Serialize)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Moving {
     /// The id of the hand-over that a workspace is still to take.
     pub handover: Option<String>,
@@ -45,13 +44,13 @@ pub struct Moving {
     pub back: Option<Back>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct BoardBack {
     pub user: String,
     pub back: Back,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct Moved {
     pub from: WorkspaceMode,
     pub to: WorkspaceMode,
@@ -59,8 +58,7 @@ pub struct Moved {
     pub back: Option<Back>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub struct WorkspaceToken {
     pub created_at: String,
     /// The person made it, for a workspace of their own.

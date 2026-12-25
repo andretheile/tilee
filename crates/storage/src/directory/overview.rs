@@ -3,30 +3,16 @@
 use std::collections::HashMap;
 
 use rusqlite::params;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::Everyone;
 use super::accounts::{PROFILE, State};
 use super::people::{Kind, Named, Profile};
 use crate::error::Result;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    /// Every account, by its handle.
-    Accounts,
-    /// The same with what an administrator is told of each, the newest first.
-    Details,
-    /// The persons who are served and did not accept the terms of use whose text has this hash: how many, and the
-    /// first of them by their handles.
-    WithoutTerms { terms: String, first: usize },
-}
-
 /// An account in the list of all.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Listed {
-    #[serde(flatten)]
     pub account: Profile,
     pub has_token: bool,
     /// When its workspace was last there.
@@ -34,10 +20,8 @@ pub struct Listed {
 }
 
 /// An account as an administrator is told of it.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Details {
-    #[serde(flatten)]
     pub account: Profile,
     /// Of a page account, the owner first.
     pub managers: Vec<String>,
@@ -87,14 +71,6 @@ pub struct WithoutTerms {
 }
 
 impl Everyone<'_> {
-    pub(super) fn answer_overview(&self, question: Question) -> Result<String> {
-        Ok(match question {
-            Question::Accounts => serde_json::to_string(&self.accounts()?),
-            Question::Details => serde_json::to_string(&self.details()?),
-            Question::WithoutTerms { terms, first } => serde_json::to_string(&self.without_terms(&terms, first)?),
-        }?)
-    }
-
     /// Every account, by its handle.
     pub fn accounts(&self) -> Result<Vec<Listed>> {
         let mut accounts = self.db.prepare(&format!(

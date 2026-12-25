@@ -1,7 +1,6 @@
 //! Of each account who it is, what it chose, and whether it is served.
 
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
 use tilee_rules::Language;
 
 use super::Everyone;
@@ -11,8 +10,7 @@ use crate::error::Result;
 use crate::time::Text;
 
 /// Whether an account is there, and served.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum State {
     Unknown,
     Served,
@@ -25,15 +23,14 @@ pub enum State {
 }
 
 /// How many accounts there are, without those that are being deleted: their places are free already.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Count {
     /// Persons and page accounts.
     pub accounts: i64,
     pub persons: i64,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub struct Choices {
     pub language: Option<String>,
     pub timezone: Option<String>,
@@ -44,7 +41,7 @@ pub struct Choices {
     pub builder: bool,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct Terms {
     pub hash: String,
     pub at: String,

@@ -97,15 +97,13 @@ pub struct Limits {
     pub again_after_ms: i64,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct HeldBack {
     pub limit: Limit,
     pub retry_after_ms: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Limit {
     Day,
     Client,
@@ -140,7 +138,7 @@ pub enum InvitationState {
 }
 
 /// An invitation that somebody can use.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct OpenInvitation {
     pub id: String,
     /// The only handle that it can be used for.
