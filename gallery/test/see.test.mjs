@@ -39,7 +39,10 @@ async function faultsOf(html, data, frames, { byFinger = false, mode = 'light', 
   }
 }
 
-const page = (style, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>body { margin: 0; padding: 12px; } p { margin: 0; } ${style}</style></head><body>${body}</body></html>`;
+// The size of a fault is measured in letters, so they come from here and not from the machine.
+const LETTERS = readFileSync(new URL('../../shell/src/fonts/plus-jakarta-sans-latin.woff2', import.meta.url)).toString('base64');
+const page = (style, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>@font-face { font-family: Letters; font-weight: 200 800; src: url(data:font/woff2;base64,${LETTERS}); }
+  body { margin: 0; padding: 12px; font-family: Letters; text-rendering: geometricPrecision; } p { margin: 0; } ${style}</style></head><body>${body}</body></html>`;
 const COVER = { width: 300, height: 200, view: 'cover' };
 const OPEN = { width: 300, height: 200, view: 'open' };
 
@@ -55,7 +58,7 @@ describe('what is wrong with a tile', { concurrency: 4 }, () => {
 
   says('text that is cut off at its side, unless dots say so', {
     html: page('div { width: 60px; overflow: hidden; white-space: nowrap; } .dots { text-overflow: ellipsis; }', '<div><b>Done this week</b></div><div class="dots">Done this week</div>'),
-    expected: [{ kind: 'cut', element: 'b', words: 'Done this week', count: 1, size: 37.8 }],
+    expected: [{ kind: 'cut', element: 'b', words: 'Done this week', count: 1, size: 36.2 }],
   });
   says('half a line at the foot of a cover on a computer', {
     html: page('body { padding: 4px; } p { line-height: 30px; }', '<p>One</p><p>Two</p><p>Three</p><p>Four</p><p>Five</p><p>Six</p><p>Seven</p>'),
