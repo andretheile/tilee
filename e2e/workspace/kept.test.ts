@@ -155,7 +155,7 @@ describe.skipIf(!APART)('the originals of a tile', () => {
     const [large, first, second] = await script('watch', 'board file keep /files/large', 'board file keep /files/first', 'board file keep /files/first --name second');
     expect(large).toMatch(/^1 board: the file has 5000000 bytes; at most \d+ can be kept now$/);
     expect(first).toMatch(/^0 Kept/);
-    expect(second).toMatch(/^1 board: (the file has 2000000 bytes; at most \d+ can be kept now|The workspace is over its allowance)/);
+    expect(second).toMatch(/^1 board: (the file has 2000000 bytes; at most \d+ can be kept now|Your space is full)/);
     expect((await kept()).files).toHaveLength(1);
   });
 });

@@ -78,7 +78,7 @@ describe('an idea of a gallery', () => {
       /wrong-hash\/index\.html: This file is not the one the gallery's index names/,
       /breaks-page\/index\.html:\d+: The page opens a connection of its own/,
       /with-address\/index\.html:\d+: An email address is in this line/,
-      /with-key\/index\.html:\d+: Something in this line looks like a key or a token/,
+      /with-key\/index\.html:\d+: Something in this line looks like a key or a password/,
       /with-queries\/widget\.json: A tile with queries cannot be offered/,
       /with-from\/widget\.json: widget\.json says where it was taken from/,
     ]) expect(report).toMatch(why);
