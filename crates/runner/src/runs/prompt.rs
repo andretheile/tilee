@@ -2,7 +2,8 @@
 //! the same form in the workspace's manuals.
 
 use tilee_rules::Language;
-use tilee_workspace::memory::{Read, RunNotes};
+use tilee_rules::names::TileName;
+use tilee_workspace::memory::{Read, RunNotes, folder_of};
 
 use super::asked::Asked;
 
@@ -25,19 +26,22 @@ pub fn of(asked: &Asked, files: &str) -> String {
     format!("{}\n\n{text}", lines.join("\n"))
 }
 
-/// The folder of a set of notes: a tile's or folder's, or the board's.
-pub fn folder(own: Option<&str>) -> String {
-    own.map_or_else(|| "memory/board".to_owned(), |tile| format!("memory/tiles/{tile}"))
-}
-
 fn notes(notes: &RunNotes) -> String {
-    let own = notes.own.as_deref();
+    let own = notes.own.as_ref();
+    let folder = |tile: Option<&TileName>| folder_of(tile.map(|tile| &**tile));
+    let each = folder_of(Some("<tile>"));
+    if notes.only_looks {
+        return format!(
+            "Your notes are in {}/, those of the tiles' chats each in {each}/ by its name. This run only looks through them: it changes, adds and deletes none, and what it changes all the same is put back. What the user should decide you suggest with bin/board notes clash, over and same.",
+            folder(own)
+        );
+    }
     let mine = format!("Your notes for this conversation are in {}/ and nowhere else.", folder(own));
     let others = match &notes.read {
         Read::All(_) => {
-            return format!("{mine} You may read the notes of the tiles' chats too, each in {}/ by its name; write there only when the user asks you to.", folder(Some("<tile>")));
+            return format!("{mine} You may read the notes of the tiles' chats too, each in {each}/ by its name; write there only when the user asks you to.");
         }
-        Read::Of(tiles) => tiles.iter().filter(|tile| Some(tile.as_str()) != own).map(|tile| format!("{}/", folder(Some(tile)))).collect::<Vec<_>>(),
+        Read::Of(tiles) => tiles.iter().filter(|tile| Some(*tile) != own).map(|tile| format!("{}/", folder(Some(tile)))).collect::<Vec<_>>(),
     };
     let also = if others.is_empty() { String::new() } else { format!(" You may read the notes of this folder's tiles too, where there are any: {}.", others.join(", ")) };
     format!("{mine}{also} Other notes are closed to you. When the user misses something you should know, say that they can ask the board's chat to pass it on.")
@@ -78,5 +82,9 @@ mod tests {
             "in memory/tiles/garden/ and nowhere else. You may read the notes of this folder's tiles too, where there are any: memory/tiles/plants/, memory/tiles/weather/. Other"
         ));
         assert!(told(json!({ "notes": { "own": "plants", "read": ["plants"] } }), "").contains("nowhere else. Other notes are closed to you."));
+        assert!(
+            told(json!({ "notes": { "own": null, "read": "all", "look": true } }), "")
+                .contains("\nYour notes are in memory/board/, those of the tiles' chats each in memory/tiles/<tile>/ by its name. This run only looks")
+        );
     }
 }

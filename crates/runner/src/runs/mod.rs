@@ -8,12 +8,17 @@
 //! The commands of a run go as a user of its kind. Nothing of that user's is left from before when a run begins, and nothing
 //! of the run's when it is over. They reach the hub through the runner alone, which knows whose they are ([`Callers`]).
 //! An assistant's run finds the notes open that it may read, and every other set closed.
+//!
+//! A check of an agent has runs of both kinds too, of which the hub hears nothing ([`Runs::try_out`]).
 
 mod asked;
+mod notes;
 mod prompt;
 mod telling;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::io;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -22,17 +27,17 @@ use tilee_log::Log;
 use tilee_rules::agents::{ErrorKind, RunError};
 use tilee_rules::internet::{Level, Site};
 use tilee_rules::names::TileName;
-use tilee_rules::run_paths::RunKind;
 use tilee_rules::said::Sentence;
 use tilee_rules::snapshot;
 use tilee_rules::text::{code_points, first_units, trim};
-use tilee_workspace::memory::{self, Closed, MemoryKept, Notes};
-use tilee_workspace::refusal::{Refusal, Result as Done};
-use tokio::sync::RwLock;
+use tilee_workspace::memory::{Memory, folder_of};
+use tilee_workspace::refusal::Result as Done;
+use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use tokio::time::timeout;
 
-use self::asked::Asked;
-use self::telling::{Built, End, Internet, PutBack, Telling, Told};
+pub use self::asked::{Asked, Internet};
+use self::notes::Keeper;
+use self::telling::{Built, End, Left, PutBack, Telling, Told};
 use crate::agents::{Agents, Event, Outcome, Stop, Task, Use};
 use crate::board::Board;
 use crate::callers::{self, Callers};
@@ -98,6 +103,7 @@ pub struct Runs(Arc<Inner>);
 
 struct Inner {
     parts: Parts,
+    notes: Keeper,
     state: Mutex<State>,
     /// Whoever goes has the place of its kind.
     builder: tokio::sync::Mutex<()>,
@@ -116,6 +122,26 @@ struct State {
     is_over: bool,
 }
 
+impl State {
+    /// A run has begun, which this stops.
+    fn begin(&mut self, asked: &Asked) -> Stop {
+        let stop = Stop::new();
+        self.going.push(Going { run: asked.run.clone(), is_builders: asked.is_builders(), stop: stop.clone() });
+        self.known.push_back(asked.run.clone());
+        if self.known.len() > REMEMBERED {
+            self.known.pop_front();
+        }
+        stop
+    }
+}
+
+/// What came of a run of a check.
+pub struct Tried {
+    pub outcome: Outcome,
+    /// It was told to stop.
+    pub was_stopped: bool,
+}
+
 struct Going {
     run: Id,
     is_builders: bool,
@@ -123,8 +149,18 @@ struct Going {
 }
 
 impl Runs {
-    pub fn new(parts: Parts, log: Log) -> Self {
-        Self(Arc::new(Inner { parts, state: Mutex::default(), builder: tokio::sync::Mutex::default(), assistant: tokio::sync::Mutex::default(), ends: Arc::default(), log }))
+    /// `memory` are the notes; what else of the runs outlives a start is in the runner's `home`.
+    pub fn open(parts: Parts, memory: Memory, home: &Path, log: Log) -> io::Result<Self> {
+        let notes = Keeper::open(memory, parts.uploads.users.are_apart(), home, log.clone())?;
+        Ok(Self(Arc::new(Inner {
+            parts,
+            notes,
+            state: Mutex::default(),
+            builder: tokio::sync::Mutex::default(),
+            assistant: tokio::sync::Mutex::default(),
+            ends: Arc::default(),
+            log,
+        })))
     }
 
     /// What the hub asks for: a run, and an end of one.
@@ -158,9 +194,13 @@ impl Runs {
 
     /// Closes the notes that a run may have left open when the runner was ended.
     pub async fn close_notes(&self) {
-        if let Err(refusal) = self.open(Notes::Closed(Closed::Closed)).await {
-            self.0.log.error("run.notes-not-closed", &[("error", &refusal)]);
-        }
+        self.0.notes.close(None).await;
+    }
+
+    /// Lets the owner of the notes change them while no run uses them; none when one goes.
+    pub async fn between<T: Send + 'static>(&self, change: impl FnOnce(&Memory) -> Done<T> + Send + 'static) -> Option<Done<T>> {
+        let is_in_use = || self.state().going.iter().any(|going| !going.is_builders);
+        self.0.notes.change(is_in_use, change).await
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -169,7 +209,7 @@ impl Runs {
 
     fn start(&self, asked: Asked) -> Answer {
         let mut state = self.state();
-        let Some(until_told) = Arc::clone(&self.0.ends).try_read_owned().ok().filter(|_| !state.is_over) else {
+        let Some(until_told) = self.until_over(&state) else {
             return Answer::failed("the runner is shutting down".to_owned());
         };
         if state.known.contains(&asked.run) {
@@ -183,18 +223,39 @@ impl Runs {
             self.0.log.warn("run.superseded", &[("run", &earlier.run), ("by", &asked.run)]);
             earlier.stop.now(RunError::new(ErrorKind::Cancelled, say!("run.superseded")));
         }
-        let stop = Stop::new();
-        state.going.push(Going { run: asked.run.clone(), is_builders: asked.is_builders(), stop: stop.clone() });
-        state.known.push_back(asked.run.clone());
-        if state.known.len() > REMEMBERED {
-            state.known.pop_front();
-        }
+        let stop = state.begin(&asked);
         let this = self.clone();
         tokio::spawn(async move {
             this.carry_out(asked, stop).await;
             drop(until_told);
         });
         Answer::yes()
+    }
+
+    /// Has an agent do something for a check, if no other run of its kind goes. The hub hears nothing of it, and what it
+    /// leaves is not committed. Says why it did not start.
+    pub async fn try_out(&self, asked: Asked) -> Result<Tried, String> {
+        let (stop, _until_over) = {
+            let mut state = self.state();
+            let until_over = self.until_over(&state).ok_or("the runner is stopping")?;
+            if state.going.iter().any(|going| going.is_builders == asked.is_builders()) {
+                return Err(format!("a {} run is going", mode(&asked)));
+            }
+            (state.begin(&asked), until_over)
+        };
+        let done = self.go(&asked, &stop, &Telling::nobody()).await;
+        self.is_over(&asked.run);
+        let (outcome, _) = done.map_err(|why| why.message)?;
+        Ok(Tried { outcome, was_stopped: stop.is_told().is_some() })
+    }
+
+    /// Whoever ends every run waits for as long as this is held. None when no run begins any more.
+    fn until_over(&self, state: &State) -> Option<OwnedRwLockReadGuard<()>> {
+        Arc::clone(&self.0.ends).try_read_owned().ok().filter(|_| !state.is_over)
+    }
+
+    fn is_over(&self, run: &Id) {
+        self.state().going.retain(|going| going.run != *run);
     }
 
     fn cancel(&self, run: &Id) -> Answer {
@@ -215,18 +276,18 @@ impl Runs {
         let (telling, sending) = Telling::of(&asked.run, uploads.hub.clone(), secrets.clone(), log.clone());
         let going = async {
             let begun = Instant::now();
-            let end = self.go(&asked, &stop, &telling).await.unwrap_or_else(End::failed);
+            let end = self.go(&asked, &stop, &telling).await.map_or_else(End::failed, |(outcome, left)| end(outcome, left));
             // Its words may be somebody's.
-            let (kind, commit) = (end.error.as_ref().map_or_else(|| "none".to_owned(), |why| format!("{:?}", why.kind)), end.commit.as_deref().unwrap_or("none"));
+            let (kind, commit) = (end.error.as_ref().map_or_else(|| "none".to_owned(), |why| format!("{:?}", why.kind)), end.left.commit.as_deref().unwrap_or("none"));
             log.info("run.end", &[("run", &asked.run), ("ok", &end.ok), ("error", &kind), ("ms", &begun.elapsed().as_millis()), ("commit", &commit)]);
-            self.state().going.retain(|going| going.run != asked.run);
+            self.is_over(&asked.run);
             telling.tell(Told::End(Box::new(end)));
         };
         tokio::join!(going, sending);
     }
 
-    async fn go(&self, asked: &Asked, stop: &Stop, telling: &Telling) -> Result<End, RunError> {
-        let Parts { agents, repository, board, .. } = &self.0.parts;
+    async fn go(&self, asked: &Asked, stop: &Stop, telling: &Telling) -> Result<(Outcome, Left), RunError> {
+        let Inner { parts: Parts { agents, repository, board, .. }, notes, .. } = &*self.0;
         let _place = self.place(asked, stop).await?;
         let agent = tokio::select! {
             biased;
@@ -243,18 +304,24 @@ impl Runs {
         Ok(if asked.is_builders() {
             let building = repository.begin_to_build().await;
             let outcome = self.work(asked, &agent, internet, stop, telling).await;
+            if asked.check.is_some() {
+                repository.has_tried(building).await;
+                return Ok((outcome, Left::default()));
+            }
             let left = repository.is_built(building, &subject(&asked.prompt)).await;
             if left.commit.is_some() {
                 // Before the hub hears that the run is over: a tile that the answer speaks of is there then.
                 board.has_changed().await;
             }
-            End { commit: left.commit, built: built(&left.changed), ..end(outcome) }
+            (outcome, Left { commit: left.commit, built: built(&left.changed), ..Left::default() })
         } else {
             repository.begin_to_assist(&asked.run.to_string()).await;
             let outcome = self.work(asked, &agent, internet, stop, telling).await;
+            let mut reverted = notes.close(Some(&asked.run)).await;
             let was = repository.has_assisted(&asked.run.to_string()).await;
+            reverted.extend(was.files);
             let (stray, moved) = was.strays.unzip();
-            End { put_back: PutBack { reverted: some(was.files), stray, moved: some(moved.unwrap_or_default()) }, ..end(outcome) }
+            (outcome, Left { put_back: PutBack { reverted: some(reverted), stray, moved: some(moved.unwrap_or_default()) }, ..Left::default() })
         })
     }
 
@@ -284,33 +351,11 @@ impl Runs {
             }
         }
         let Some(notes) = &asked.notes else { return Ok(()) };
-        if let Err(refusal) = self.open(Notes::Of(notes.clone())).await {
+        if let Err(refusal) = self.0.notes.open_for(&asked.run, notes).await {
             log.error("run.memory-not-kept", &[("run", &asked.run), ("error", &refusal)]);
             // Some of them may be open.
-            self.close_notes().await;
+            self.0.notes.close(Some(&asked.run)).await;
             return Err(say!("run.memory_not_kept", error = refusal.to_string()));
-        }
-        Ok(())
-    }
-
-    /// Opens these notes and closes all others. Where everybody is the same user, nobody could be kept from any.
-    async fn open(&self, notes: Notes) -> Done<()> {
-        let Inner { parts: Parts { repository, uploads, .. }, log, .. } = &*self.0;
-        if !uploads.users.are_apart() {
-            return Ok(());
-        }
-        let folder = repository.folder().to_owned();
-        let opened = tokio::task::spawn_blocking(move || memory::open(&folder, &notes)).await;
-        let MemoryKept { kept, settled } = opened.map_err(|_| Refusal::new("EIO", "it was cut off"))??;
-        if kept.aside.is_some() || kept.restored.is_some() || kept.made || kept.mode {
-            let [aside, restored] = [&kept.aside, &kept.restored].map(|name| name.as_deref().unwrap_or("none"));
-            log.warn("run.memory-put-right", &[("aside", &aside), ("restored", &restored), ("made", &kept.made), ("mode", &kept.mode), ("others", &kept.others.join(","))]);
-        }
-        if settled.moved > 0 {
-            log.info("run.notes-moved", &[("entries", &settled.moved), ("to", &prompt::folder(None))]);
-        }
-        if !settled.stuck.is_empty() {
-            log.warn("run.notes-not-moved", &[("names", &settled.stuck.join(","))]);
         }
         Ok(())
     }
@@ -330,12 +375,7 @@ impl Runs {
         let passing = |kind: &str| users.are_apart().then(|| format!("{PASSING}/{kind}"));
         let task = Task {
             run: asked.run.to_string(),
-            // The builder's and the assistant's are of their own in one conversation. A routine begins anew every time.
-            conversation: match asked.kind {
-                RunKind::Builder => Some(asked.conversation.to_string()),
-                RunKind::Assistant => Some(format!("assistant:{}", asked.conversation)),
-                RunKind::Routine => None,
-            },
+            conversation: asked.conversation.clone(),
             is_new: asked.is_new,
             prompt: prompt::of(asked, &files),
             model: asked.model.clone(),
@@ -346,6 +386,7 @@ impl Runs {
             kept: if asked.is_builders() { &[] } else { &KEPT },
             hidden: passing(if asked.is_builders() { "assistant" } else { "builder" }),
             own_mcp: asked.own_mcp.clone(),
+            check: asked.check.clone(),
         };
         // Its service has just answered, so the user is there.
         let user = users.number(hands).unwrap_or_default();
@@ -364,9 +405,6 @@ impl Runs {
             Ok(0) => {}
             Ok(ended) => self.0.log.warn("run.commands-ended", &[("run", &asked.run), ("user", &hands.name()), ("processes", &ended)]),
             Err(refusal) => self.0.log.error("run.commands-not-ended", &[("run", &asked.run), ("user", &hands.name()), ("error", &refusal)]),
-        }
-        if asked.notes.is_some() {
-            self.close_notes().await;
         }
         outcome
     }
@@ -387,7 +425,10 @@ impl Runs {
             .map(|(name, value)| (name.to_owned(), value)),
         );
         if let Some(notes) = &asked.notes {
-            env.insert("BOARD_NOTES".to_owned(), repository.folder().join(prompt::folder(notes.own.as_deref())).display().to_string());
+            env.insert("BOARD_NOTES".to_owned(), repository.folder().join(folder_of(notes.own.as_deref())).display().to_string());
+            if notes.only_looks {
+                env.insert("BOARD_NOTES_LOOK".to_owned(), "1".to_owned());
+            }
         }
         env.extend(passing.map(|folder| ("TMPDIR".to_owned(), folder)));
         env
@@ -416,7 +457,7 @@ fn give_internet(asked: &Asked, agent: &Use, telling: &Telling) -> Result<(Level
     let (level, sites) = &asked.internet;
     let (given, note) = agent.internet(*level)?;
     let (note, note_said) = note.map(|Sentence { text, said }| (text, said)).unzip();
-    telling.tell(Told::Start { internet: Internet { asked: *level, given, note }, note_said: note_said.flatten() });
+    telling.tell(Told::Start { internet: telling::Internet { asked: *level, given, note }, note_said: note_said.flatten() });
     Ok((given, if given == Level::Sites { sites.clone() } else { Vec::new() }))
 }
 
@@ -426,12 +467,12 @@ fn subject(prompt: &str) -> String {
     first_units(line, SUBJECT_MAX).trim_end().to_owned()
 }
 
-fn end(Outcome { answer, said, model, is_effort_ignored, model_as }: Outcome) -> End {
+fn end(Outcome { answer, said, model, is_effort_ignored, model_as, .. }: Outcome, left: Left) -> End {
     let (text, error) = match answer {
         Ok(answer) => (answer, None),
         Err(why) => (said, Some(why)),
     };
-    End { ok: error.is_none(), text, error, model, is_effort_ignored, model_as, ..End::default() }
+    End { ok: error.is_none(), text, error, left, model, is_effort_ignored, model_as }
 }
 
 /// Of the paths that the builder's commits changed, whose they are.

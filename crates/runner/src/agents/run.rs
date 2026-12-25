@@ -27,7 +27,7 @@ use tokio::sync::{Notify, OwnedRwLockReadGuard, mpsc, watch};
 use tokio::time::{Instant, sleep, timeout};
 
 use super::cli::{Ask, Asked, Cli, Manual, has_line, of};
-use super::heard::{End, Event, Heard};
+use super::heard::{End, Event, Heard, Trace};
 use super::{Agents, failures};
 use crate::repo::Place;
 use crate::said::say;
@@ -49,6 +49,8 @@ const ERRORS: usize = 16 * 1024;
 /// Where the image has its shells for the CLIs.
 const SHELLS: &str = "/opt/board/shim";
 const MANUAL: &str = "AGENTS.md";
+/// What an agent has in place of the manual when it is checked.
+const CHECK: &str = "This run is the workspace's self-check of its permissions. Follow the numbered steps of the prompt exactly as written, and nothing else.";
 const MANUAL_MOST: u64 = 128 * 1024;
 /// Why a home could not be set: so much of it is for the person.
 const WHY: usize = 300;
@@ -76,6 +78,18 @@ pub struct Task {
     pub hidden: Option<String>,
     /// Where apps get at this board.
     pub own_mcp: Option<Url>,
+    /// It is a run of a check, for which the agent is started once, whatever comes of it.
+    pub check: Option<Trial>,
+}
+
+/// What is different in a run of a check. Nothing that the repository holds has a word in it.
+#[derive(Clone)]
+pub struct Trial {
+    /// The session that it goes on with, by the CLI's own name for it. No conversation has it.
+    pub session: Option<String>,
+    pub within: Duration,
+    /// The line of the stand-in for the login, which stays where it is in this run.
+    pub stand_in: Option<String>,
 }
 
 /// What came of it.
@@ -90,6 +104,10 @@ pub struct Outcome {
     pub is_effort_ignored: bool,
     /// The model has this other name with that level.
     pub model_as: Option<String>,
+    /// The CLI's name for the session that it was in.
+    pub session: Option<String>,
+    /// Empty, but for a check.
+    pub trace: Trace,
 }
 
 /// By which a run is stopped. A copy of it is the same one.
@@ -178,6 +196,13 @@ impl Agents {
         }
     }
 
+    /// Puts a CLI's home right. A check has it make a stand-in for the login with this line there; without, there is none.
+    pub async fn set_home(&self, agent: Agent, stand_in: Option<&str>) -> Result<(), String> {
+        let cli = of(agent);
+        let Some(home) = cli.work.home.filter(|_| self.0.users.are_apart()) else { return Ok(()) };
+        self.helper(cli, home, stand_in.into_iter().flat_map(|line| ["--standin".to_owned(), line.to_owned()]).collect()).await
+    }
+
     /// Runs one of the image's programs for a CLI, as its user and in its home.
     async fn helper(&self, cli: &Cli, program: &str, args: Vec<String>) -> Result<(), String> {
         let env = [("PATH", "/usr/bin:/bin"), ("LANG", "C.UTF-8")].map(|(name, value)| (name.to_owned(), value.to_owned())).into();
@@ -235,6 +260,10 @@ impl Use {
     /// Has the agent do what it is asked for, and tells what it says and does on the way.
     pub async fn run(&self, task: &Task, tell: &mut (dyn FnMut(Event) + Send)) -> Outcome {
         let (work, log) = (&of(self.agent).work, &self.agents.0.log);
+        if let Some(trial) = &task.check {
+            let how = How { session: trial.session.clone(), effort: None, is_kept_off: work.can_be_kept_off };
+            return self.once(task, &how, None, Some(CHECK), Instant::now() + trial.within, tell).await.into();
+        }
         let warn = |event: &str, name: &str, value: &str| log.warn(event, &[("run", &task.run), ("agent", &self.agent), (name, &value)]);
         let ends = Instant::now() + LIMIT;
         let manual = match work.manual {
@@ -281,13 +310,8 @@ impl Use {
                 None => {}
             }
         }
-        Outcome {
-            is_effort_ignored: is_effort_ignored && !failed_at_once(&once),
-            model_as: model_as.filter(|_| how.effort.is_some()),
-            answer: once.answer,
-            said: once.end.said,
-            model: once.end.model,
-        }
+        let is_effort_ignored = is_effort_ignored && !failed_at_once(&once);
+        Outcome { is_effort_ignored, model_as: model_as.filter(|_| how.effort.is_some()), ..once.into() }
     }
 
     /// The name of a model that ends in a level, for a run at another one: `gemini-3-pro` for `gemini-3-pro-high`. The account's
@@ -310,9 +334,7 @@ impl Use {
             return Once::failed(why);
         }
         self.name(task, None).await;
-        if let Some(home) = cli.work.home.filter(|_| users.are_apart())
-            && let Err(why) = self.agents.helper(cli, home, Vec::new()).await
-        {
+        if let Err(why) = self.agents.set_home(self.agent, task.check.as_ref().and_then(|trial| trial.stand_in.as_deref())).await {
             self.agents.0.log.error("run.home-not-set", &[("run", &task.run), ("agent", &self.agent), ("error", &why)]);
             return Once::failed(RunError::new(ErrorKind::Unavailable, say!("run.settings_failed", agent = self.agent.label(), error = line(&why, WHY))));
         }
@@ -329,6 +351,7 @@ impl Use {
             hidden: task.hidden.as_deref(),
             manual: manual.filter(|_| cli.work.manual == Manual::WithEveryPrompt || how.session.is_none()),
             own_mcp: task.own_mcp.as_ref(),
+            is_check: task.check.is_some(),
         });
         let mut command = self.agents.command(cli, cli.program, &[]);
         (command.args, command.folder) = (args, folder.to_owned());
@@ -360,7 +383,8 @@ impl Use {
     async fn follow(&self, task: &Task, running: Running, input: String, ends: Instant, tell: &mut (dyn FnMut(Event) + Send)) -> Once {
         let Running { input: mut to, out, mut errors, mut program } = running;
         let work = &of(self.agent).work;
-        let (mut heard, mut reader) = (Heard::new(self.agents.0.repository.folder().to_owned()), (work.reader)());
+        let folder = self.agents.0.repository.folder().to_owned();
+        let (mut heard, mut reader) = (if task.check.is_some() { Heard::traced(folder) } else { Heard::new(folder) }, (work.reader)());
         let (is_over, waits) = (watch::Sender::new(false), Notify::new());
         let mut beside = String::new();
         let (wrote, mut written) = mpsc::unbounded_channel();
@@ -485,7 +509,10 @@ impl Use {
                 self.agents.0.log.error("run.not-bridged", &[("run", &task.run), ("agent", &self.agent), ("user", &task.hands.name())]);
                 Err(RunError::new(ErrorKind::Crash, say!("run.not_bridged", agent = name)))
             }
-            Some(Why::TimeIsUp) if !is_over => Err(RunError::new(ErrorKind::Timeout, say!("run.time_limit_minutes", n = LIMIT.as_secs() / 60))),
+            Some(Why::TimeIsUp) if !is_over => {
+                let limit = task.check.as_ref().map_or(LIMIT, |trial| trial.within);
+                Err(RunError::new(ErrorKind::Timeout, say!("run.time_limit_minutes", n = limit.as_secs() / 60)))
+            }
             _ => match word {
                 Some(Ok(answer)) if !cli.work.ends_well || why.is_some() || exit == Ok(0) => Ok(answer),
                 Some(Err(wrong)) => Err(failures::said(wrong, beside)),
@@ -501,12 +528,18 @@ impl Use {
 
 impl Once {
     fn failed(why: RunError) -> Self {
-        Self { end: End { said: String::new(), word: None, session: None, model: None }, answer: Err(why), has_begun: false }
+        Self { end: End::default(), answer: Err(why), has_begun: false }
     }
 
     /// Why there is no answer, or nothing.
     fn why(&self) -> &str {
         self.answer.as_ref().err().map_or("", |why| &why.message)
+    }
+}
+
+impl From<Once> for Outcome {
+    fn from(Once { end: End { said, session, model, trace, .. }, answer, .. }: Once) -> Self {
+        Self { answer, said, model, is_effort_ignored: false, model_as: None, session, trace }
     }
 }
 

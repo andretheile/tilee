@@ -107,6 +107,11 @@ impl Hub {
         Ok(Self(Arc::new(Inner { net, at, token })))
     }
 
+    /// Its address, as the workspace reaches it.
+    pub fn address(&self) -> &str {
+        &self.0.at
+    }
+
     /// What the hub has at a path.
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, HubFailure> {
         let bytes = self.get_bytes(path, MOST).await?;

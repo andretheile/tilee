@@ -200,7 +200,7 @@ fn the_notes(repo: &Folder, owners: Owners) -> Result<Vec<String>> {
         return Err(Refusal::new("EAGAIN", format!("{MEMORY}/ changed while the notes were being put in order")));
     }
     // Perhaps a run goes on beside this: what is open for it stays open.
-    let settled = memory::settle(&folder, owners, None)?;
+    let settled = memory::settle(&folder, owners, memory::Opens::AsBefore)?;
     if settled.moved > 0 {
         say(format_args!("note: moved what lay in {REPO}/{MEMORY} ({}) into {REPO}/{MEMORY}/board, the notes of the board's chat", settled.moved));
     }

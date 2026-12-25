@@ -6,6 +6,7 @@ use tilee_rules::agents::{Agent, ErrorKind};
 use tilee_rules::internet::Level;
 use tilee_rules::text::line;
 
+use super::checked::{Checked, FileTools, Variables};
 use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, SignIn, Work};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -52,6 +53,22 @@ pub const GROK: Cli = Cli {
         ends_well: true,
         names_have_levels: false,
     },
+    check: Checked {
+        login: ".grok/auth.json",
+        has_stand_in: false,
+        files: FileTools::None,
+        opens_pages: false,
+        vendor_opens_pages: true,
+        tools: &["run_terminal_command", "todo_write", "web_search"],
+        workflow: None,
+        variables: Variables {
+            // What it is built on names its own so.
+            begin: &["GROK_", "XAI_", "CURSOR_"],
+            known: &["GROK_DISABLE_AUTOUPDATER", "GROK_DISABLE_EXPERIMENTS", "GROK_CAMPAIGNS", "GROK_AGENT_HOST_RUNTIME_DIR"],
+            harmless: &["CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID"],
+        },
+        refuses: |_| false,
+    },
 };
 
 /// It has these whatever tools it is told to have, or may come to have them. They would work as its own user.
@@ -82,6 +99,19 @@ impl Reader for Lines {
     fn line(&mut self, event: &Value, heard: &mut Heard) {
         match text(&event["type"]) {
             "text" => heard.piece("", 0, text(&event["data"])),
+            "available_commands" => event["tools"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|tool| heard.offers(tool)),
+            "tool_call_update" => match text(&event["status"]) {
+                "completed" => heard.has_used(text(&event["toolCallId"]), Ok(())),
+                "failed" => {
+                    let parts = event["content"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|part| Some(text(&part["content"]["text"])).filter(|words| !words.is_empty()).unwrap_or(text(&part["text"])));
+                    heard.has_used(text(&event["toolCallId"]), Err(&parts.collect::<Vec<_>>().join(" ")));
+                }
+                _ => {}
+            },
             "tool_call" => heard.uses(text(&event["toolCallId"]), text(&event["toolName"]), &event["rawInput"]),
             "end" => {
                 heard.is_in(&event["sessionId"]);

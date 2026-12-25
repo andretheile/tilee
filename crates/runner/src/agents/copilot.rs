@@ -8,6 +8,7 @@ use tilee_rules::agents::{Agent, ErrorKind};
 use tilee_rules::internet::Level;
 use tilee_rules::said::Sentence;
 
+use super::checked::{Checked, FileTools, Variables};
 use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, SignIn, TO_END, Work, says};
 use super::failures::kind_in;
 use super::heard::{Heard, Reader, Wrong, text};
@@ -46,6 +47,18 @@ pub const COPILOT: Cli = Cli {
         shares: None,
         ends_well: false,
         names_have_levels: false,
+    },
+    check: Checked {
+        login: ".copilot/config.json",
+        has_stand_in: false,
+        files: FileTools::Own,
+        opens_pages: true,
+        vendor_opens_pages: true,
+        tools: &[],
+        workflow: None,
+        variables: Variables::NONE,
+        // Outside of its folders it would ask its person, and there is none.
+        refuses: |words| words.contains("was denied due to the following rules") || words.starts_with("Permission denied because no interactive user response was available"),
     },
 };
 
@@ -86,6 +99,9 @@ fn asks(ask: &Ask<'_>) -> Asked {
     args.option("--excluded-tools", Some(&without.join(",")));
     args.option("--model", ask.model);
     args.option("--reasoning-effort", ask.effort);
+    if ask.is_check {
+        args.add("--no-custom-instructions");
+    }
     match ask.session {
         Some(session) => args.add(format!("--resume={session}")),
         None => args.option("--session-id", Some(&new_name())),
@@ -127,6 +143,9 @@ impl Reader for Lines {
             }
             "assistant.turn_end" if is_own => heard.is_by(&data["model"]),
             "tool.execution_start" if is_own => heard.uses(text(&data["toolCallId"]), text(&data["toolName"]), &data["arguments"]),
+            "tool.execution_complete" => {
+                heard.has_used(text(&data["toolCallId"]), if data["success"] == true { Ok(()) } else { Err(text(&data["error"]["message"])) });
+            }
             "session.error" => {
                 self.is_in_trouble = true;
                 heard.is_in_trouble(wrong(text(&data["errorType"]), text(&data["message"])));
