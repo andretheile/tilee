@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ROOT, freePorts, type ServerHub } from './hub.ts';
 
-const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
+const FAKE_CLI = path.join(ROOT, 'e2e', 'fixtures', 'fake-cli');
 const FIXTURES = path.join(ROOT, 'e2e', 'fixtures', 'containers');
 
 export interface Run {
@@ -75,7 +75,7 @@ export async function build(made: Made, tag: string, args: string[]): Promise<vo
 }
 
 /**
- * The workspace image with the stand-in CLIs (runner/test/fixtures/fake-cli) first on its PATH and
+ * The workspace image with the stand-in CLIs (e2e/fixtures/fake-cli) first on its PATH and
  * the test's files (e2e/fixtures/containers) at /opt/board-e2e; its build folder is named after
  * `tmpPrefix`. With `prepHoldS`, its preparing of the volumes (board-prep) waits that many seconds
  * first, so that a create is still running when a test interrupts one.

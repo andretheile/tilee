@@ -10,7 +10,7 @@
 # nothing that a pull request built reaches another one, dev or a release. No image is built from this.
 #
 # The program for the tests from outside (tilee-trial, e2e/api/README.md) is among them, and so are the
-# workspace's runner in Rust and its helpers (e2e/workspace/README.md).
+# workspace's runner and its helpers (e2e/workspace/README.md).
 name: The hub, built for the tests
 description: Restores tilee-hub, tilee-picture, tilee-provisioner, tilee-gallery, tilee-trial, tilee-runner and tilee-workspace from the cache, or builds and keeps them.
 runs:

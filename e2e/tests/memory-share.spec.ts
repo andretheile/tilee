@@ -9,12 +9,12 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { memoryManifest } from '../../rules/tile-kinds.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { family, notedPage } from '../support/known-pages.ts';
 import { workspaceOffline } from '../support/menu.ts';
 import { api, fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, expect, test, type World } from '../support/server.ts';
+import { memoryManifest } from '../support/tiles.ts';
 
 type Server = Parameters<typeof apiCall>[1];
 

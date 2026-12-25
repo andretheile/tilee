@@ -3,7 +3,7 @@
 // the tile's menu, for the tile that has them and for no other, the text exactly as written, the
 // switch that turns them off and on again through the workspace, and the list of all of them in
 // Settings. Once at phone width. A fake runner (support/fake-runner.ts) plays
-// the workspace as the real runner switches them (runner/src/playbooks.ts).
+// the workspace as the real runner switches them (crates/runner/src/board/changes/playbook.rs).
 //
 // With SHOTS_DIR set, the tests also leave pictures there.
 

@@ -7,14 +7,14 @@ import type { SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { Page } from './support/page.ts';
-import { APART, closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
 
 afterEach(async () => {
   await closeWorkspaces();
   await closeWorlds();
 });
 
-describe.skipIf(!APART)('a secret', () => {
+describe('a secret', () => {
   const FILE = '/home/runner/.board/secrets.json';
   let world: World;
   let workspace: Workspace;

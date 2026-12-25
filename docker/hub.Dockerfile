@@ -46,9 +46,7 @@ RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY shell/package.json shell/
-COPY rules/package.json rules/
-RUN pnpm install --frozen-lockfile --filter @tilee/shell...
-COPY rules/ rules/
+RUN pnpm install --frozen-lockfile --filter @tilee/shell
 COPY shell/ shell/
 RUN pnpm --filter @tilee/shell build
 

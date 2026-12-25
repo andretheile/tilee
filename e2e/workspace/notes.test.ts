@@ -6,14 +6,12 @@ import { waitFor } from './support/wait.ts';
 import { closeWorlds } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
 import { asAlice, atHome, type Home } from './support/home.ts';
-import { APART, closeWorkspaces } from './support/workspace.ts';
+import { closeWorkspaces } from './support/workspace.ts';
 
 let home: Home;
 
 beforeEach(async () => {
   home = await atHome('claude');
-  // Without users of their own nobody makes these folders before a run.
-  if (!APART) await home.workspace.sh('mkdir -p memory/board memory/tiles/plants');
 });
 afterEach(async () => {
   await closeWorkspaces();
@@ -55,8 +53,7 @@ describe('the notes', () => {
     await says(`Note it ${EMIL}`);
     const peeks = await chat.says('Note it [fake:board notes new soil --title Soil --kind topic] [fake:run peek.sh]', 'assistant:plants');
     const { text } = await peeks.answer();
-    // Only where the users are apart are the other notes closed to it.
-    expect(text).toMatch(APART ? /peek\.sh: exit 1: .*Permission denied/ : /peek\.sh: exit 0/);
+    expect(text).toMatch(/peek\.sh: exit 1: .*Permission denied/);
     expect([await pages('plants'), await pages()]).toEqual([[['soil.md', 'Soil', 0]], [['emil.md', 'Emil', 1]]]);
     expect((await outline()).sets).toEqual([{ key: 'plants', files: 1 }]);
     // The board's chat may read all of them.

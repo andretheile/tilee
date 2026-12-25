@@ -2389,11 +2389,13 @@ dependencies = [
  "scrypt",
  "serde",
  "serde_json",
+ "tempfile",
  "tilee-hub",
  "tilee-kit",
  "tilee-net",
  "tilee-rules",
  "tilee-storage",
+ "tilee-workspace",
  "tokio",
 ]
 

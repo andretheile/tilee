@@ -12,12 +12,12 @@
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { Routine, RoutinesResponse } from '../../shell/src/shared/types.ts';
-import { memoryManifest } from '../../rules/tile-kinds.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { family, many, suggested, training } from '../support/known-pages.ts';
 import { tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
+import { memoryManifest } from '../support/tiles.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };

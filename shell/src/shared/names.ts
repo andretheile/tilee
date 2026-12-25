@@ -20,8 +20,6 @@ function tidy(raw: string): string {
 /** An invitation's note has at most this many characters. */
 export const NOTE_MAX = 80;
 
-export type NoteCheck = { ok: true; note: string | null } | { ok: false; message: string };
-
 /** A passkey's name has at most this many characters. */
 export const PASSKEY_NAME_MAX = 40;
 

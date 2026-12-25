@@ -11,10 +11,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser } from '@playwright/test';
 import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
-import { memoryManifest } from '../../rules/tile-kinds.ts';
 import { TEMPLATE_WORKSPACE } from '../support/hub.ts';
 import { family } from '../support/known-pages.ts';
 import { expect, frame, pinned, test } from '../support/server.ts';
+import { memoryManifest } from '../support/tiles.ts';
 import { Film, type Screen } from './film.ts';
 import { answers, board, doing, gate, open, person, rest, tile, type Run } from './people.ts';
 

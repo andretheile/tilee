@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { takenHash } from '../../../rules/taken.ts';
+import { takenHash } from '../support/files.ts';
 import { codeOf } from '../support/asks-world.ts';
 import { Following, idea, type Folder, type Index } from '../support/galleries.ts';
 import { Receiving } from '../support/from-others.ts';

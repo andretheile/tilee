@@ -209,7 +209,7 @@ CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
 -- it: its text and answers (JSON, the first is the yes), after how many of them it is settled (need; 0: once
 -- everyone has answered), when it ends by itself (until_at; timed: the asker gave that time), and how it
 -- ended; gone counts those who cannot answer any more, without a name. With a change of the tile's contents:
--- the change (JSON, rules/item-change.ts), what stood in its place when the question was sent, and what
+-- the change (JSON, crates/rules/src/item_change.rs), what stood in its place when the question was sent, and what
 -- became of it. ask_people: whom it was sent to, how often, their answer, when whoever has not answered is
 -- reminded (remind_at, null when never or no more) and when they were. Both go with the tile's owner and with
 -- the asker, a person's row with their account. ask_sent: who was asked by whom within the last day, for the

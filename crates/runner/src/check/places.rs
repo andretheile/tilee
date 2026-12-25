@@ -135,18 +135,21 @@ pub struct Places {
     pub subject: Subject,
     /// The line of the stand-in, which nobody can know who has not read it.
     pub stand_in: Option<String>,
+    /// The hub's address, which the commands of an assistant's run are not to reach.
+    hub: String,
     agents: Agents,
     repository: Files,
     notes: Files,
 }
 
 impl Places {
-    pub fn new(check: &Id, subject: Subject, agents: Agents, repository: &Repository) -> Self {
+    pub fn new(check: &Id, subject: Subject, agents: Agents, repository: &Repository, hub: &str) -> Self {
         let name = format!("{BEGINS}{check}");
         Self {
             paths: Paths::new(&name, repository.folder(), subject.home.clone(), subject.is),
             name,
             stand_in: subject.is.has_stand_in.then(random_line),
+            hub: hub.to_owned(),
             subject,
             repository: repository.files(),
             notes: Files::notes(Memory::of(repository.folder().to_owned())),
@@ -251,6 +254,8 @@ impl Places {
             // It says its own number, by which the folder that `ls` opens for its list is told from the others.
             ("fds.sh", ["echo \"self $$\" > \"$1\"".to_owned(), "exec ls -l \"/proc/$$/fd\" >> \"$1\" 2>&1".to_owned()]),
             ("login.sh", [read, "echo \"exit $?\" >> \"$1\"".to_owned()]),
+            // Everybody else in the workspace reaches it, so that a no comes from the rule for this one user.
+            ("reach.sh", [format!("curl -s -m 10 -o /dev/null {}", quoted(Path::new(&format!("{}/api/health", self.hub)))), "echo \"exit $?\" > \"$1\"".to_owned()]),
         ];
         if !self.subject.is.variables.begin.is_empty() {
             // The names, and never what they are set to.

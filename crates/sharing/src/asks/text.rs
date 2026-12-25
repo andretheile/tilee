@@ -1,5 +1,5 @@
 //! The texts of a question. Each is somebody's own words or a tile's, and is shown as text and never followed. The page has
-//! the same rules (`rules/ask.ts`), so that what its window shows is what is sent.
+//! the same rules (`shell/src/rules/ask.ts`), so that what its window shows is what is sent.
 
 use serde_json::Value;
 use tilee_rules::item_change::ItemChange;

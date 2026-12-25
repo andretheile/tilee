@@ -257,7 +257,7 @@ const base = 'http://127.0.0.1:4499/control';
     must([
       // As this test's own user, which can read the checkout and the stand-in's folder (mode 0700).
       'run', '-d', '--name', HUB, '--network', HUB_NET, '--user', `${process.getuid!()}:${process.getgid!()}`, '-p', '127.0.0.1::4499',
-      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`,
+      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`,
       '--entrypoint', 'node', IMAGE, '/work/e2e/scripts/support/stand-in-workspace-hub.ts',
     ]);
     const port = must(['port', HUB, '4499']).trim().split('\n')[0]!.split(':').pop();

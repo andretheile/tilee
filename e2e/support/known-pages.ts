@@ -2,7 +2,7 @@
 // many as a test asks for. Their days count back from today, because the tile says what is new this week.
 // And what an assistant suggests about them, for the person to decide.
 
-import { factsOf, MARKS_FILE, marksText, noteHash, parsePage, type NoteMark, type NoteRef } from '../../rules/note-pages.ts';
+import { createHash } from 'node:crypto';
 
 /** The day `ago` days before today, as notes write it. */
 export function day(ago: number): string {
@@ -76,16 +76,16 @@ export function many(count: number, title = (n: number) => `Page ${n}`): Record<
   );
 }
 
-type Suggested = readonly [why: NoteMark['why'], of: readonly string[], says?: string];
+type Suggested = readonly [why: 'clash' | 'over' | 'same', of: readonly string[], says?: string];
 /** These notes with an assistant's suggestions about one set of them: `of` names facts by their ids, and pages by their files. */
 export function suggested(notes: Record<string, string>, set: string, all: readonly Suggested[]): Record<string, string> {
-  const files = Object.entries(notes).filter(([file]) => file.startsWith(`${set}/`));
-  const refOf = (name: string): NoteRef => {
+  const lines = Object.entries(notes).flatMap(([file, text]) => (file.startsWith(`${set}/`) ? text.split('\n') : []));
+  const refOf = (name: string) => {
     if (!name.startsWith('f-')) return { page: name, sha: null };
-    const fact = files.flatMap(([, text]) => factsOf(parsePage(text))).find(({ id }) => id === name);
+    const fact = lines.find((line) => line.includes(`<!-- ${name} `));
     if (!fact) throw new Error(`no fact ${name}`);
-    return { fact: name, sha: noteHash(fact.raw) };
+    return { fact: name, sha: createHash('sha256').update(fact).digest('hex') };
   };
-  const marks = all.map(([why, of, says = ''], n): NoteMark => ({ id: `c-made${String(n).padStart(4, '0')}`, why, of: of.map(refOf), says, kept: false }));
-  return { ...notes, [`${set}/${MARKS_FILE}`]: marksText({ marks, noOffer: false }) };
+  const marks = all.map(([why, of, says = ''], n) => ({ id: `c-made${String(n).padStart(4, '0')}`, why, of: of.map(refOf), says, kept: false }));
+  return { ...notes, [`${set}/.check.json`]: JSON.stringify({ marks }) };
 }

@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { STYLE_LOOKS, tileLook } from '../../shell/src/shared/looks.ts';
 import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
-import { itemChangeOf, makeItemChange } from '../../rules/item-change.ts';
+import { itemChangeOf } from '../../shell/src/rules/item-change.ts';
 import { starters, tileeGallery } from '../starters.mjs';
 
 const SHELL_ORIGIN = 'http://shell.test';
@@ -447,13 +447,21 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
   };
 }
 
-/** What a press on the board's tick for a line of Today leaves in the tile's data: the hub's own change (rules/item-change.ts). */
+/** What a press on the board's tick for a line of Today leaves in the tile's data, as the hub makes it (crates/rules/src/item_change.rs). */
 export function pressed(data, done, day = TODAY) {
   const { change, error } = itemChangeOf(done, ['$today']);
   if (error) throw new Error(error);
-  const made = makeItemChange(data, change, { $today: day });
-  if (typeof made === 'string') throw new Error(`the line's change is ${made}`);
-  return made.data;
+  const { list, id, set, add = {}, once } = change;
+  const filled = (values) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === '$today' ? day : value]));
+  const after = structuredClone(data);
+  const items = after[list].filter((item) => String(item.id) === id);
+  if (items.length !== 1) throw new Error(`the line is about ${items.length} items`);
+  Object.assign(items[0], filled(set ?? {}));
+  for (const [key, entry] of Object.entries(add)) {
+    if (once && items[0][key]?.some((one) => one[once] === entry[once])) throw new Error("the line's change is made already");
+    items[0][key] = [...(items[0][key] ?? []), filled(entry)];
+  }
+  return after;
 }
 
 /** Waits until fn() returns something truthy, or fails after `timeout` ms. */

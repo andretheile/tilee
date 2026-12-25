@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../src/folders.ts';
-import * as rules from '../../rules/board-rules.ts';
 import { allPinnedWidgets, folderTiles, normalizePinnedEntry, type PinnedEntry, type PinnedFolder } from '../src/shared/index.ts';
 
 const tile = (widget: string, x: number, y: number, w = 4, h = 3) => ({ widget, x, y, w, h });
@@ -89,46 +88,17 @@ describe('a tile taken off, put back where it was (shell/src/folders.ts)', () =>
   });
 });
 
-describe('what the shared rules do with folders (rules/board-rules.ts)', () => {
-  const MB = 1024 * 1024;
-  const emptySubs = (bytes: number) => Array(Math.floor(bytes / 3)).fill('{}').join(',');
-  const huge = `{"version":1,"title":"T","pinned":[{"folder":"f","x":0,"y":0,"w":4,"h":3,"subTiles":[${emptySubs(MB - 200)}]}]}`;
-
-  it('the shared rules count the tiles with those of folders before they look at any: a board over the limit is no board to add to or change, and gives the merge nothing', () => {
-    const started = performance.now();
-    expect(rules.withTile(huge, 'new', { w: 4, h: 3 })).toBe(null);
-    expect(rules.withoutTile(huge, 'main')).toBe(null);
-    expect(rules.mergePinned(JSON.parse(huge).pinned, [tile('a', 0, 0)], () => true, () => true).pinned).toEqual([tile('a', 0, 0)]);
-    expect(performance.now() - started).toBeLessThan(2000);
-    expect(rules.countFileTiles(JSON.parse(huge).pinned)).toBeGreaterThan(rules.BOARD_MAX_WIDGETS);
+it('written, a tile is five fields and a folder its own: a cover that is not among its tiles goes', () => {
+  expect(normalizePinnedEntry({ ...tile('a', 0, 0), zz: 1 } as PinnedEntry)).toEqual(tile('a', 0, 0));
+  expect(normalizePinnedEntry({ folder: 'f', groupTitle: ' T ', cover: 'gone', x: 0, y: 0, w: 4, h: 3, subTiles: [{ ...tile('b', 0, 0), zz: 1 } as ReturnType<typeof tile>] })).toEqual({
+    folder: 'f',
+    groupTitle: 'T',
+    x: 0,
+    y: 0,
+    w: 4,
+    h: 3,
+    subTiles: [tile('b', 0, 0)],
   });
-
-  it('the shared rules know folders: no second tile of a tile in a folder; a tile taken out of its folder; the last one out takes the folder', () => {
-    const board = rules.formatJson({
-      version: 1,
-      title: 'T',
-      pinned: [folder('f', 0, 0, [tile('b', 4, 0), tile('a', 0, 0)], { groupTitle: 'F', cover: 'a' }), tile('other', 4, 0)],
-      page: { pinned: [tile('a', 0, 0), tile('other', 4, 0)] },
-    });
-    expect(rules.withTile(board, 'a', { w: 4, h: 3 })).toBe('pinned');
-    const withoutA = JSON.parse(rules.withoutTile(board, 'a')!);
-    expect(withoutA.pinned).toEqual([{ folder: 'f', groupTitle: 'F', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('b', 4, 0)] }, tile('other', 4, 0)]);
-    expect(withoutA.page.pinned).toEqual([tile('other', 4, 0)]);
-    expect(JSON.parse(rules.withoutTile(rules.formatJson(withoutA), 'b')!).pinned).toEqual([tile('other', 4, 0)]);
-  });
-
-  it('written, a tile is five fields and a folder its own: a cover that is not among its tiles goes', () => {
-    expect(normalizePinnedEntry({ ...tile('a', 0, 0), zz: 1 } as PinnedEntry)).toEqual(tile('a', 0, 0));
-    expect(normalizePinnedEntry({ folder: 'f', groupTitle: ' T ', cover: 'gone', x: 0, y: 0, w: 4, h: 3, subTiles: [{ ...tile('b', 0, 0), zz: 1 } as ReturnType<typeof tile>] })).toEqual({
-      folder: 'f',
-      groupTitle: 'T',
-      x: 0,
-      y: 0,
-      w: 4,
-      h: 3,
-      subTiles: [tile('b', 0, 0)],
-    });
-    // The order a person reads a folder in: its cover tile first, then by row and column.
-    expect(folderTiles(folder('f', 0, 0, [tile('c', 4, 3), tile('a', 0, 0), tile('cover', 4, 0), tile('b', 0, 3)], { cover: 'cover' })).map((t) => t.widget)).toEqual(['cover', 'a', 'b', 'c']);
-  });
+  // The order a person reads a folder in: its cover tile first, then by row and column.
+  expect(folderTiles(folder('f', 0, 0, [tile('c', 4, 3), tile('a', 0, 0), tile('cover', 4, 0), tile('b', 0, 3)], { cover: 'cover' })).map((t) => t.widget)).toEqual(['cover', 'a', 'b', 'c']);
 });

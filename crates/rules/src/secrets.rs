@@ -1,7 +1,7 @@
 //! The name a secret may have, and how many and how large a workspace's secrets may be. A name becomes a
 //! variable in the environment of a script, so what it may be is a rule of safety: the hub refuses a name
 //! before anything is stored, the runner refuses it again before a value is kept or given to a script, and
-//! the page says it while the name is typed (`rules/secret-names.ts`).
+//! the page says it while the name is typed (`shell/src/rules/secret-names.ts`).
 //!
 //! `workspace-template/bin/board` has the same names once more. A project's settings are variables too, and
 //! refuse these names and more.

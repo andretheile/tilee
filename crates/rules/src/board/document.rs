@@ -335,16 +335,14 @@ mod tests {
     fn what_the_page_cannot_have_shown_stays_and_makes_room() {
         let broken = json!({ "widget": "draft", "x": "?" });
         let high = |names: &[&str]| with(folder("high", 0, 9, &names.iter().map(|name| tile(name, 0, 0)).collect::<Vec<_>>()), json!({ "h": 49 }));
-        let file = json!({ "pinned": [tile("old", 0, 0), tile("new", 0, 0), broken, folder("made", 4, 0, &[tile("inside", 0, 0), tile("old-too", 4, 0)]), folder("daily", 8, 0, &[tile("put-in", 0, 0)]), high(&["old-one", "too-high", "a"])] });
-        let page = [tile("a", 0, 0), tile("b", 4, 2), folder("daily", 8, 0, &[tile("c", 0, 0)])];
+        let new = |x, y| with(tile("new", x, y), json!({ "phone": 7, "collapsed": false }));
+        let file = json!({ "pinned": [tile("old", 0, 0), new(0, 0), broken, folder("made", 4, 0, &[tile("inside", 0, 0), tile("old-too", 4, 0)]), folder("daily", 8, 0, &[tile("put-in", 0, 0)]), high(&["old-one", "too-high", "a"])] });
+        let page = [with(tile("a", 0, 0), json!({ "phone": 1, "collapsed": true })), tile("b", 4, 2), folder("daily", 8, 0, &[tile("c", 0, 0)])];
         let mut document = document(&file);
         let merged = document.put_layout(layout(&page), |_| true, |name| !name.starts_with("old"));
         assert_eq!(merged.kept, ["new", "draft", "inside", "put-in", "too-high"]);
         let daily = folder("daily", 8, 0, &[tile("c", 0, 0), tile("put-in", 0, 3)]);
-        assert_eq!(
-            after(document).unwrap()["pinned"],
-            json!([page[0], page[1], daily, tile("new", 0, 3), broken, folder("made", 4, 5, &[tile("inside", 0, 0)]), high(&["too-high"])])
-        );
+        assert_eq!(after(document).unwrap()["pinned"], json!([page[0], page[1], daily, new(0, 3), broken, folder("made", 4, 5, &[tile("inside", 0, 0)]), high(&["too-high"])]));
     }
 
     #[test]

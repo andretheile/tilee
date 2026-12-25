@@ -63,17 +63,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_runner_shows_links_on_the_same_hosts() {
-        for agent in Agent::ALL {
-            let adapter = format!("{}/../../runner/src/agents/{agent}.ts", env!("CARGO_MANIFEST_DIR"));
-            let adapter = std::fs::read_to_string(&adapter).unwrap();
-            let hosts = adapter.split_once(" hosts: [").and_then(|(_, rest)| rest.split_once(']'));
-            let hosts: Vec<_> = hosts.iter().flat_map(|(hosts, _)| hosts.split('\'').skip(1).step_by(2)).collect();
-            assert_eq!(agent.sign_in_hosts(), hosts, "{agent}");
-        }
-    }
-
-    #[test]
     fn a_link_is_on_exactly_the_vendors_host() {
         assert!(Agent::Claude.signs_in_at("https://claude.ai/oauth/authorize?code=true"));
         assert!(Agent::Codex.signs_in_at("https://AUTH.openai.com:443/codex/device"));

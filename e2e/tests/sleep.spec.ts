@@ -23,7 +23,6 @@ import path from 'node:path';
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test';
 import { test } from '../support/browser.ts';
 import { StandInProvisioner, type StandInJob } from '../api/support/stand-in-provisioner.ts';
-import { memoryManifest } from '../../rules/tile-kinds.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
@@ -31,6 +30,7 @@ import { G } from '../support/german.ts';
 import { notedPage } from '../support/known-pages.ts';
 import { boardHistory, noticeOf, openNotices, openSetting, readHint, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
+import { memoryManifest } from '../support/tiles.ts';
 
 const MEMORY = 1610612736;
 

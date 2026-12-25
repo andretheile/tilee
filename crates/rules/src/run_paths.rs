@@ -172,9 +172,73 @@ mod tests {
             ("GET", "/api/pages/anna", &[]),
             ("GET", "/api/public/x", &[]),
             ("GET", "/", &[]),
+            // The library is read and offered by the builder; what a person does with it on the page is no run's.
+            ("GET", "/api/library", &[Builder]),
+            ("GET", "/api/library/prepared/clock", &[]),
+            ("POST", "/api/library", &[]),
+            ("POST", "/api/library/7/take", &[]),
+            ("GET", "/api/gallery/ideas", &[]),
+            ("PUT", "/api/workspace/offers/clock", &[]),
+            ("POST", "/api/workspace/runs/run_1/offers", &[Builder]),
+            ("POST", "/api/widgets/search", &[Builder]),
+            // What a run proposes, asks and orders is the assistant's; what becomes of it is the person's.
+            ("POST", "/api/workspace/runs/run_1/undo", &[Assistant]),
+            ("POST", "/api/workspace/runs/run_1/propose", &[Assistant, Routine]),
+            ("POST", "/api/proposed/1/take", &[]),
+            ("POST", "/api/workspace/runs/run_1/asks", &[Assistant, Routine]),
+            ("POST", "/api/asks/prepared/pa_1/send", &[]),
+            ("PUT", "/api/workspace/runs/run_1/arrange", &[Assistant, Routine]),
+            ("DELETE", "/api/arranged", &[]),
+            ("GET", "/api/now", &[Builder, Assistant, Routine]),
+            ("PUT", "/api/tile-lines/todo", &[]),
+            ("POST", "/api/workspace/refresh/todo", &[Builder]),
         ] {
             for kind in [Builder, Assistant, Routine] {
                 assert_eq!(may(kind, method, path), kinds.contains(&kind), "{kind:?} {method} {path}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_needs_no_sign_in_is_no_runs_however_it_is_written() {
+        let public = [
+            "/api/health",
+            "/api/explore",
+            "/api/session",
+            "/api/pages/ann",
+            "/api/pages/ann/data/todo",
+            "/api/public/pl_0123456789abcdef/data",
+            "/api/push/pa_0123456789abcdef",
+            "/api/probe/pr_0123456789abcdef",
+            "/api/invites/abc",
+            "/api/password-resets/abc",
+            "/api/mcp",
+            "/api/oauth/token",
+        ];
+        for path in public {
+            let (folder, last) = path.rsplit_once('/').unwrap();
+            let near = [
+                path.to_owned(),
+                format!("{path}/"),
+                format!("{path}/x"),
+                format!("{path}//"),
+                format!("{path}/.."),
+                format!("{path}?x=1"),
+                format!("{path}#x"),
+                format!("{path}%2F"),
+                format!("{path}\0"),
+                format!(" {path}"),
+                format!("{folder}/%2e%2e/{last}"),
+                format!("{folder}/%{last}"),
+                path.to_uppercase(),
+                path.replace("/api/", "/api//"),
+                path.replace("/api/", "/API/"),
+                path.replace('/', "\\"),
+            ];
+            for (kind, method) in [Builder, Assistant, Routine].into_iter().flat_map(|kind| ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].map(|method| (kind, method))) {
+                for path in &near {
+                    assert!(!may(kind, method, path), "{kind:?} {method} {path:?}");
+                }
             }
         }
     }

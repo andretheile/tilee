@@ -1,5 +1,5 @@
 {
-  "about": "What kind of tile a widget.json makes, as the hub decides it (crates/rules/src/manifest/kind.rs) and as the page and the runner do (rules/tile-kinds.ts). `ownPage`: it has a page of its own, and contents that the hub keeps for it. `refreshes`: the workspace runs its script on a schedule. `reach`: how far it may go.",
+  "about": "What kind of tile a widget.json makes, as the hub decides it (crates/rules/src/manifest/kind.rs) and as the page does (shell/src/rules/tile-kinds.ts). `ownPage`: it has a page of its own, and contents that the hub keeps for it. `refreshes`: the workspace runs its script on a schedule. `reach`: how far it may go.",
   "manifests": [
     {"manifest": {"kind": "widget"}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
     {"manifest": {}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},

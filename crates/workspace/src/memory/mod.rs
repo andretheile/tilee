@@ -6,6 +6,7 @@
 //! the folder, as it was opened, is the runner's. No link is followed.
 
 mod order;
+mod owner;
 mod pages;
 
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ use tilee_rules::notes::{Found, MARKS_FILE, OtherSet, Step};
 
 pub use order::{Kept, Settled};
 pub(crate) use order::{Opens, Owners, is_place, keep, settle};
+pub use owner::{Asked, OwnersNotes};
 pub use pages::Pages;
 
 use crate::folder::Folder;

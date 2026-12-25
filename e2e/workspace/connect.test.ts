@@ -7,9 +7,9 @@ import type { ConnectEvent, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { Page } from './support/page.ts';
-import { APART, closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
 
-describe.skipIf(!APART)('a tile', () => {
+describe('a tile', () => {
   let world: World;
   let workspace: Workspace;
   let page: Page;

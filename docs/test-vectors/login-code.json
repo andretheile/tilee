@@ -1,5 +1,5 @@
 {
-  "description": "TEST VALUES ONLY. A login code encrypted as the page encrypts one for the runner. Every key, id and code here was made up for this file and protects nothing. Made with Web Crypto by runner/scripts/login-code-vector.mjs; the runner decrypts it with node:crypto (runner/src/login-crypto.ts).",
+  "description": "TEST VALUES ONLY. A login code encrypted as the page encrypts one for the runner. Every key, id and code here was made up for this file and protects nothing. Made with Web Crypto, as the page does it (shell/src/login-crypto.ts); the runner opens it with aws-lc-rs (crates/runner/src/sealed.rs).",
   "scheme": {
     "curve": "P-256",
     "sharedSecret": "ECDH(page private key, runner public key), 32 bytes",

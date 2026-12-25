@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { starters } from '../../../gallery/starters.mjs';
-import { takenHash } from '../../../rules/taken.ts';
+import { takenHash } from '../support/files.ts';
 import { boardFiles, boardOf, publish, shownTo } from '../support/board.ts';
 import { manifestConnect, manifestStep, manifestTitle, type LibraryEntry, type PlaybooksResponse, type SearchResponse } from '../support/types.ts';
 import { createWorld, type World } from '../support/world.ts';

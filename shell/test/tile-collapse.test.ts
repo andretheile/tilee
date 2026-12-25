@@ -1,9 +1,8 @@
-// A tile collapsed to its bar (`collapsed` on a tile): what the page's writes and the shared merge do
-// with it, and where the wide grid draws the tiles while some are collapsed (stackedPlaces).
+// A tile collapsed to its bar (`collapsed` on a tile): what the page's writes do with it, and
+// where the wide grid draws the tiles while some are collapsed (stackedPlaces).
 
 import { describe, expect, it } from 'vitest';
 import { dissolved, moveIntoFolder, newFolderWith, takeOutOfFolder, withCollapsed, withFolderTiles } from '../src/folders.ts';
-import * as rules from '../../rules/board-rules.ts';
 import { normalizePinnedEntry, stackedPlaces, type GridLength, type PinnedEntry } from '../src/shared/index.ts';
 
 const t = (widget: string, x: number, y: number, collapsed?: boolean) => ({ widget, x, y, w: 4, h: 2, ...(collapsed === undefined ? {} : { collapsed }) });
@@ -53,15 +52,6 @@ describe("the page's writes keep it", () => {
     expect(dissolved(board, 'f')!.filter((e) => 'widget' in e && e.widget !== 'a')).toMatchObject([{ widget: 'b', collapsed: false }, { widget: 'c' }]);
     expect(dissolved(board, 'f')!.find((e) => 'widget' in e && e.widget === 'c')).not.toHaveProperty('collapsed');
     expect(withFolderTiles(board, 'f', [t('b', 0, 2, false), t('c', 4, 0, true)])[1]).toMatchObject({ subTiles: [t('b', 0, 2, false), t('c', 4, 0, true)] });
-  });
-});
-
-describe('the shared merge keeps it', () => {
-  it("the page's tiles keep theirs, a folder's tiles too; a tile the builder pinned meanwhile keeps the one it wrote when it is true or false, and none else", () => {
-    const page = [t('a', 0, 0, true), { folder: 'f', groupTitle: 'F', x: 4, y: 0, w: 4, h: 3, subTiles: [t('b', 0, 0, false)] }];
-    const file = [...page, t('new', 8, 0, false), { widget: 'odd', x: 0, y: 6, w: 4, h: 2, collapsed: 'x' }];
-    const merged = rules.mergePinned(file, page, (w) => w === 'new' || w === 'odd', () => true);
-    expect(merged.pinned).toEqual([...page, t('new', 8, 0, false), t('odd', 0, 6)]);
   });
 });
 

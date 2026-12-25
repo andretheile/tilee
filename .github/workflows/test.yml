@@ -127,11 +127,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: pnpm typecheck
-      - run: pnpm runner:typecheck
       # What the page works out by itself, without a browser.
       - run: pnpm shell:test
       - run: pnpm --filter @tilee/shell build
-      - run: pnpm runner:build
       # The deployer's: here and not with the scripts', whose job is one of the long ones.
       - run: pnpm deploy:test
       # The runner image has shellcheck.
@@ -169,29 +167,10 @@ jobs:
       - uses: ./.github/actions/native
       - run: pnpm api:test
 
+  # A workspace on a real server (e2e/workspace/README.md), in its container, which needs root; and what
+  # every workspace gets from the template (e2e/template/README.md).
   runner:
     name: Runner suite
-    needs: [tree, native]
-    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      # One of its tests runs a real hub.
-      - uses: ./.github/actions/native
-      # Another loads a tile's page in Chromium.
-      - run: pnpm exec playwright install --only-shell chromium
-      - run: pnpm runner:test
-
-  # A workspace on a real server (e2e/workspace/README.md): the same tests for today's runner and for the
-  # one in Rust, which runs in its container and therefore needs root.
-  workspace:
-    name: A workspace
     needs: [tree, native]
     if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
@@ -204,10 +183,12 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
-      - run: pnpm workspace:test
+      # One of the template's tests loads a tile's page in Chromium.
+      - run: pnpm exec playwright install --only-shell chromium
+      - run: pnpm template:test
       - uses: ./.github/actions/workspace-machine
         if: ${{ !cancelled() }}
-      - run: sudo -E env "PATH=$PATH" "HOME=$HOME" pnpm workspace:new
+      - run: sudo -E env "PATH=$PATH" "HOME=$HOME" pnpm workspace:test
         if: ${{ !cancelled() }}
 
   provisioner-and-gallery:
@@ -390,7 +371,7 @@ jobs:
   # every runner is busy, each job that waits for another one queues once more.
   passed:
     name: All checks
-    needs: [tree, types-and-build, rust, hub, runner, workspace, provisioner-and-gallery, browser-shard, journeys-shard]
+    needs: [tree, types-and-build, rust, hub, runner, provisioner-and-gallery, browser-shard, journeys-shard]
     if: ${{ always() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -401,7 +382,7 @@ jobs:
     steps:
       - name: Every check passed
         run: |
-          [[ "$RESULTS" =~ ^success(\ success){8}$ ]] || { echo "::error::Not every check passed: $RESULTS"; exit 1; }
+          [[ "$RESULTS" =~ ^success(\ success){7}$ ]] || { echo "::error::Not every check passed: $RESULTS"; exit 1; }
           echo "$TREE" > "$RUNNER_TEMP/tree"
       - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.tree.outputs.id != ''
         continue-on-error: true
@@ -421,13 +402,13 @@ jobs:
   # deployer looks for; this job's end is what GitHub shows as deployed or failed.
   deploy-dev:
     name: Deploy to dev
-    needs: [tree, types-and-build, rust, hub, runner, workspace, provisioner-and-gallery, browser-shard]
+    needs: [tree, types-and-build, rust, hub, runner, provisioner-and-gallery, browser-shard]
     # Without a word about the jobs it needs, a skipped one would skip this one too.
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.DEV_HEALTH_URL != ''
       && ((needs.tree.result == 'success' && needs.tree.outputs.passed == 'true') || (
       needs.types-and-build.result == 'success' && needs.rust.result == 'success' && needs.hub.result == 'success'
-      && needs.runner.result == 'success' && needs.workspace.result == 'success' && needs.provisioner-and-gallery.result == 'success'
+      && needs.runner.result == 'success' && needs.provisioner-and-gallery.result == 'success'
       && needs.browser-shard.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -460,7 +441,7 @@ jobs:
 
   deploy-prod:
     name: Deploy to prod
-    needs: [types-and-build, rust, hub, runner, workspace, provisioner-and-gallery, browser-shard]
+    needs: [types-and-build, rust, hub, runner, provisioner-and-gallery, browser-shard]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PROD_HEALTH_URL != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 240

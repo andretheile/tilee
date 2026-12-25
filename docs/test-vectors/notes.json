@@ -1,5 +1,5 @@
 {
-  "about": "An assistant's notes, as the server reads them (crates/rules/src/notes) and bin/board in a workspace, which writes them. `sources`: where a note says that it comes from, whether that is a source, and for one that names a tile its parts (the page reads those too, rules/note-tiles.ts). `far`: somebody else's note, as a link names it. `pages`: files as a model, a person or an older workspace leaves them, each part of a page missing or odd once; what is read of the one in `people/old_notes.md`, and the file after each fact that has an id was given the words \"Other words\" and the source \"corrected\", by no run and nobody else.",
+  "about": "An assistant's notes, as the server reads them (crates/rules/src/notes) and bin/board in a workspace, which writes them. `sources`: where a note says that it comes from, whether that is a source, and for one that names a tile its parts (the page reads those too, shell/src/rules/note-tiles.ts). `far`: somebody else's note, as a link names it. `pages`: files as a model, a person or an older workspace leaves them, each part of a page missing or odd once; what is read of the one in `people/old_notes.md`, and the file after each fact that has an id was given the words \"Other words\" and the source \"corrected\", by no run and nobody else.",
   "sources": [
     ["you",true,null],
     ["corrected",true,null],
