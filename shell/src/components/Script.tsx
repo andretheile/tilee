@@ -22,7 +22,7 @@ import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { Head, useModal } from './FolderDialogs.tsx';
+import { Head, useModal } from '../parts/Dialog.tsx';
 import { firstSentence } from './GalleryCards.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';

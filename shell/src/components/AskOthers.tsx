@@ -38,7 +38,7 @@ import { fullTime, useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { Facts } from './Facts.tsx';
-import { Head, useModal } from './FolderDialogs.tsx';
+import { Head, useModal } from '../parts/Dialog.tsx';
 import { ChevronIcon, CloseIcon, PlusIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
 import { LoadingRows } from './Skeleton.tsx';
