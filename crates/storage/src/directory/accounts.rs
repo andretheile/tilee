@@ -1,7 +1,10 @@
 //! Of each account who it is, what it chose, and whether it is served.
 
+use std::sync::Arc;
+
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 use tilee_rules::Language;
 
 use super::Everyone;
@@ -184,7 +187,8 @@ impl Everyone<'_> {
         Ok(count.query_one([], |row| Ok(Count { accounts: row.get(0)?, persons: row.get(1)? }))?)
     }
 
-    fn rename(&self, account: &str, name: &str) -> Result<()> {
+    /// Calls an account by another name.
+    pub fn rename(&self, account: &str, name: &str) -> Result<()> {
         self.db.prepare_cached("UPDATE users SET name = ? WHERE id = ?")?.execute([name, account])?;
         Ok(())
     }
@@ -220,12 +224,14 @@ impl Everyone<'_> {
         Ok(timezone.flatten().unwrap_or_else(|| "UTC".to_owned()))
     }
 
-    fn set_language(&self, account: &str, language: &str, first: bool) -> Result<()> {
+    /// Chooses the language of an account; with `first` only while it has none.
+    pub fn set_language(&self, account: &str, language: &str, first: bool) -> Result<()> {
         self.db.prepare_cached("UPDATE users SET language = ?2 WHERE id = ?1 AND NOT (?3 AND language IS NOT NULL)")?.execute(params![account, language, first])?;
         Ok(())
     }
 
-    fn set_timezone(&self, account: &str, timezone: &str) -> Result<bool> {
+    /// Chooses the time zone of an account, and says whether it is another one.
+    pub fn set_timezone(&self, account: &str, timezone: &str) -> Result<bool> {
         Ok(self.db.prepare_cached("UPDATE users SET timezone = ?2 WHERE id = ?1 AND timezone IS NOT ?2")?.execute([account, timezone])? > 0)
     }
 
@@ -236,8 +242,8 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    /// False where the account is no person's.
-    fn accept_terms(&self, person: &str, terms: &str) -> Result<bool> {
+    /// Accepts the terms of use whose text has this hash. False where the account is no person's.
+    pub fn accept_terms(&self, person: &str, terms: &str) -> Result<bool> {
         let mut accept = self.db.prepare_cached("UPDATE users SET terms_hash = ?, terms_accepted_at = ? WHERE id = ? AND kind = 'person'")?;
         Ok(accept.execute(params![terms, Text(self.now), person])? > 0)
     }
@@ -276,6 +282,13 @@ impl Everyone<'_> {
             self.nobody_acts_for(account)?;
             Ok(changed)
         })
+    }
+
+    /// The accounts that were suspended at this moment or later and still are, each with when, the last one last.
+    pub fn suspended_since(&self, moment: Time) -> Result<Vec<(Arc<str>, Time)>> {
+        let mut suspended = self.db.prepare_cached("SELECT id, suspended_at FROM users WHERE suspended_at >= ? ORDER BY suspended_at")?;
+        let suspended = suspended.query_map([Text(moment)], |row| Ok((row.get(0)?, row.get::<_, Text>(1)?.0)))?;
+        Ok(suspended.collect::<rusqlite::Result<_>>()?)
     }
 
     pub(super) fn nobody_acts_for(&self, account: &str) -> Result<()> {

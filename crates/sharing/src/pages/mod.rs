@@ -21,9 +21,10 @@ use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
 use tilee_rules::theme::Theme;
 use tilee_storage::{Profile, Visitor, pages};
+use tilee_tiles::Backdrop;
 
 use crate::Sharing;
-use crate::needs::{Look, Picture};
+use crate::others::Look;
 
 pub(crate) use own::{About, HOSTS};
 pub(crate) use visits::Visits;
@@ -84,7 +85,7 @@ struct Sight {
     theme: Theme,
     layout: Vec<board::Tile>,
     tiles: BTreeMap<TileName, OnPage>,
-    picture: Option<Picture>,
+    picture: Option<Backdrop>,
 }
 
 struct OnPage {
@@ -163,7 +164,7 @@ impl Sharing {
         let Some((whose, page, board, mut tiles)) = seen.await? else { return Ok(None) };
         self.complete(&mut tiles.values_mut().map(|tile| &mut tile.look).collect::<Vec<_>>()).await?;
         let has_picture = page.background && board.theme.shows_picture();
-        let picture = if has_picture { self.needs.picture(owner).await? } else { None };
+        let picture = if has_picture { self.tiles.backdrop(owner).await? } else { None };
         // A look without its picture is one without a background.
         let theme = if board.theme.shows_picture() && picture.is_none() { board.theme.without_background() } else { board.theme.clone() };
         let layout = board.layout.on_page(&tiles.iter().map(|(name, tile)| (name.clone(), tile.manifest.size)).collect());

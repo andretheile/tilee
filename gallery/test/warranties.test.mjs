@@ -5,9 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
 import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, starterExample, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -16,7 +15,7 @@ describe('the warranties starter', () => {
   const run = (fn, ...args) => board.frame('w').evaluate(([f, a]) => globalThis[f](...a), [fn, args]);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('warranties', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('warranties', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -60,7 +59,7 @@ describe('the warranties starter', () => {
 
 describe('the warranties starter on a board', () => {
   it('says in Now how many days are left to send something back, one line a day on the last 5 days, and clears them', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('warranties', 'en'), data: starterExample('warranties', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('warranties', 'en'), data: starterExample('warranties', 'en'), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
     try {
@@ -92,7 +91,7 @@ describe('the warranties starter on a board', () => {
 
   it('says its lines in German', async (t) => {
     const data = { items: [{ id: 'a', name: 'Kopfhörer', bought: '2026-11-15', returnDays: 14 }] };
-    const board = await openBoard({ w: { html: renderStarter('warranties', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('warranties', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -107,7 +106,7 @@ describe('the warranties starter on a board', () => {
   });
 
   it('lists open return windows, then warranties by their end, and folds the expired away (German example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('warranties', 'de'), data: starterExample('warranties', 'de', { today: TODAY, now: NOW }), width: 420, height: 800 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('warranties', 'de'), data: starterExample('warranties', 'de'), width: 420, height: 800 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = () => board.frame('w').evaluate(() => ({
@@ -144,7 +143,7 @@ describe('the warranties starter on a board', () => {
   });
 
   it('adds, changes and deletes a purchase with the keyboard alone, each a board.update', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('warranties', 'en'), data: null, width: 390, height: 420 } });
+    const board = await openBoard({ w: { html: starterPage('warranties', 'en'), data: null, width: 390, height: 420 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const type = (text) => board.page.keyboard.type(text);
@@ -198,7 +197,7 @@ describe('the warranties starter on a board', () => {
 
   it('refuses days that are not whole numbers, and keeps what an agent stored beside the items', async (t) => {
     const data = { owner: 'kept', items: [{ id: 'a', name: 'Fahrrad', bought: '2025-06-27', warrantyMonths: 24, serial: 'WTU 1234' }] };
-    const board = await openBoard({ w: { html: renderStarter('warranties', 'de'), data, width: 390, height: 420 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('warranties', 'de'), data, width: 390, height: 420 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await board.locator('w').getByRole('button', { name: /^Fahrrad/ }).click();

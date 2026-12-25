@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tilee_net::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER};
 use tilee_net::{Answer, Ask, Failure, HeaderMap, Method, Net, StatusCode, Url};
+use tokio::sync::watch;
 
 pub use line::{Came, Id, Trigger};
 pub use patience::Patience;
@@ -93,6 +94,18 @@ struct Inner {
     /// Its address, without a slash at its end.
     at: String,
     token: HeaderValue,
+    standing: watch::Sender<Standing>,
+}
+
+/// How the hub takes the workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// It was not asked yet, or is away.
+    Unknown,
+    /// It has the workspace on its line.
+    OnLine,
+    /// It does not take the workspace's token: that has ended, or its account is suspended.
+    Refused,
 }
 
 /// The workspace's token cannot stand in a header.
@@ -104,7 +117,16 @@ impl Hub {
     pub fn new(net: Net, at: String, token: &str) -> Result<Self, NoToken> {
         let mut token = HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| NoToken)?;
         token.set_sensitive(true);
-        Ok(Self(Arc::new(Inner { net, at, token })))
+        Ok(Self(Arc::new(Inner { net, at, token, standing: watch::Sender::new(Standing::Unknown) })))
+    }
+
+    /// Its address, as the workspace reaches it.
+    pub fn address(&self) -> &str {
+        &self.0.at
+    }
+
+    pub fn standing(&self) -> watch::Receiver<Standing> {
+        self.0.standing.subscribe()
     }
 
     /// What the hub has at a path.
@@ -155,7 +177,8 @@ impl Hub {
         self.tell(Method::DELETE, path, Vec::new(), HeaderMap::new()).await
     }
 
-    /// Passes a request on for somebody in the workspace, and gives whatever the hub answers.
+    /// Passes a request on for somebody in the workspace, and gives whatever the hub answers. It goes with the workspace's
+    /// token, unless it brings another one.
     pub async fn pass_on(&self, method: Method, path: &str, headers: HeaderMap, body: Vec<u8>, within: Duration) -> Result<Passed, HubFailure> {
         let asked = format!("{method} {path}");
         let answer = self.ask(method, path, &asked, headers, body, within).await?;
@@ -180,7 +203,7 @@ impl Hub {
         let at = &self.0.at;
         let url = Url::parse(&format!("{at}{path}")).map_err(|_| away(Failure::Address { at: at.clone(), problem: "no address" }))?;
         headers.entry(ACCEPT).or_insert(HeaderValue::from_static("application/json"));
-        headers.insert(AUTHORIZATION, self.0.token.clone());
+        headers.entry(AUTHORIZATION).or_insert_with(|| self.0.token.clone());
         self.0.net.ask_configured(Ask { method, url, headers, body: body.into() }, within).await.map_err(away)
     }
 }

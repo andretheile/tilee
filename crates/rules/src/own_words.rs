@@ -20,14 +20,14 @@ static BRACKETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Ps}\p{Pe}<>
 /// What an account is called, `Anna Berg`: 1 to 40 characters. It always stands beside the account's handle, and so nothing in
 /// it may look like one or like what Tilee itself says there.
 pub fn account(typed: &str) -> Result<String, Unfit> {
-    let name = read(typed, "name", 40)?;
+    let name = one_line(typed);
     if name.contains(['@', '\u{ff20}', '\u{fe6b}']) {
         return Err(Unfit("the name may not contain \"@\": that is how handles are written".into()));
     }
     if BRACKETS.is_match(&name) {
         return Err(Unfit("the name may not contain brackets".into()));
     }
-    Ok(name)
+    read(&name, "name", 40)
 }
 
 /// What an administrator notes about an invitation, for administrators alone: at most 80 characters, or nothing.
@@ -42,9 +42,12 @@ pub fn passkey(typed: &str) -> Result<String, Unfit> {
 }
 
 /// With one space for each run of them, and none around it.
+fn one_line(typed: &str) -> String {
+    text::trim(&SPACES.replace_all(&text::composed(typed), " ")).to_owned()
+}
+
 fn read(typed: &str, what: &str, most: usize) -> Result<String, Unfit> {
-    let composed = text::composed(typed);
-    let words = text::trim(&SPACES.replace_all(&composed, " ")).to_owned();
+    let words = one_line(typed);
     if words.is_empty() {
         return Err(Unfit(format!("the {what} must not be empty")));
     }
@@ -74,7 +77,8 @@ mod tests {
     fn the_name_of_an_account_cannot_be_taken_for_a_handle() {
         assert_eq!(account("  Anna   Berg-O\u{2019}Neill ").as_deref(), Ok("Anna Berg-O\u{2019}Neill"));
         let why = |typed: &str| account(typed).unwrap_err().to_string();
-        for typed in ["Anna @anna", "\u{ff20}anna", "anna\u{fe6b}"] {
+        // It says so first of one that has blanks as well, which push the handle beside it out of sight.
+        for typed in ["Anna @anna", "\u{ff20}anna", "anna\u{fe6b}", &format!("Anna (@anna){}", "\u{2800}".repeat(60))] {
             assert_eq!(why(typed), "the name may not contain \"@\": that is how handles are written");
         }
         for typed in ["Anna (admin)", "Anna [1]", "\u{300c}Anna\u{300d}", "<Anna>", "\u{ab}Anna"] {

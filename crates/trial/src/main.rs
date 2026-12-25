@@ -58,6 +58,9 @@ const OF_MACHINES: [&str; 2] = ["provisioning", "sleep"];
 /// test says for all of them how often, as for one that is called `telegram`.
 const TELEGRAMS: [&str; 4] = ["telegram", "telegram-files", "telegram-inbox", "telegram-topics"];
 
+/// The round that looks for what changed in the folder of a hub without accounts. There a test only writes the files.
+const FOLDER: (&str, Duration) = ("folder", Duration::from_millis(100));
+
 type Told = Result<Json<Value>, Refused>;
 
 /// The hubs here, all by one clock.
@@ -129,7 +132,7 @@ struct Reach {
 
 impl Settings {
     fn into_parts(self, clock: Clock, log: &Lines) -> Parts {
-        let times = |times: HashMap<String, f64>| times.into_iter().map(|(name, ms)| (name, Duration::from_secs_f64(ms / 1000.0))).collect();
+        let times = |times: HashMap<String, f64>| times.into_iter().map(|(name, ms)| (name, Duration::from_secs_f64(ms / 1000.0))).collect::<HashMap<_, _>>();
         let Reach { names, stands, authority } = self.reach.unwrap_or_default();
         // A name that is not there has no address, as with no network.
         let lookup = Lookup::new(move |host, port| {
@@ -138,10 +141,13 @@ impl Settings {
         });
         let authorities = if authority.is_empty() { Vec::new() } else { vec![authority.into_bytes()] };
         let log = log.clone();
-        let mut every: HashMap<String, Duration> = times(self.every);
+        let mut every = HashMap::from([(FOLDER.0.to_owned(), FOLDER.1)]);
+        every.extend(times(self.every));
         let telegram = every.get(TELEGRAMS[0]).copied().unwrap_or(Duration::from_secs(5));
         every.extend(TELEGRAMS.map(|round| (round.to_owned(), telegram)));
-        let (waits, others) = (times(self.waits), tilee_net::Parts::default());
+        let (mut waits, others) = (times(self.waits), tilee_net::Parts::default());
+        // Nobody waits here for the end of a count.
+        waits.entry("events".to_owned()).or_default();
         let patience = waits.get("patience").copied().unwrap_or(others.patience);
         Parts {
             tuning: Tuning::trial(every, waits, self.most),
@@ -246,7 +252,15 @@ async fn round(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Round 
 }
 
 async fn settled(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
-    trial.hub(id)?.0.kit().work.settled().await;
+    let (hub, _) = trial.hub(id)?;
+    let kit = hub.kit();
+    kit.work.settled().await;
+    // What a change between accounts has one of them write is done before anything else is asked of that one. A test that
+    // reads the account's file itself asks nothing.
+    let accounts = kit.look_at_all(|everyone| Ok(everyone.accounts()?)).await?;
+    for account in accounts {
+        kit.look(&account.account.id, |_| Ok(())).await?;
+    }
     Ok(Json(json!({})))
 }
 

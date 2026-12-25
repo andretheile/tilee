@@ -268,7 +268,14 @@ impl Channels {
             Channel::Mail => post.is_set_up(),
             Channel::Device => pushes.is_some(),
         };
-        let ways = Channel::ALL.into_iter().filter(has).collect();
+        let ways: Vec<_> = Channel::ALL.into_iter().filter(has).collect();
+        for way in &ways {
+            match way {
+                Channel::Telegram => kit.offers("telegram"),
+                Channel::Device => kit.offers("devices"),
+                Channel::Mail => {}
+            }
+        }
         let shared = Arc::new(Shared { kit: Arc::clone(kit), ways, notices: Notices::default(), titles: OnceLock::new(), files: OnceLock::new() });
         let telegram = bot.map(|bot| Telegram::begin(&shared, bot));
         let on_devices = pushes.map(|pushes| {
@@ -530,10 +537,11 @@ impl Channels {
 }
 
 impl Shared {
-    /// Tells the account's pages that its channels changed.
+    /// Tells the account's pages that its channels changed, and with them the board: the menu of a tile offers its lines for
+    /// the phone while something reaches that.
     fn changed(&self, everyone: &Everyone<'_>, account: &str) {
         let (live, pages) = (self.kit.live.clone(), Topic::Account(account.into()));
-        everyone.after(move || live.tell(&pages, &Event::changed("channels")));
+        everyone.after(move || ["channels", "board"].into_iter().for_each(|what| live.tell(&pages, &Event::changed(what))));
     }
 
     fn remark(&self, everyone: &Everyone<'_>, remark: Remark) {

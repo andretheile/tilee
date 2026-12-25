@@ -5,11 +5,11 @@ The tests in this folder ask a whole server over HTTP, as the page, a runner, a 
 ```sh
 pnpm api:test                          # the hub in TypeScript; builds what it needs first
 pnpm api:test chat                     # one folder of them, or one file
-TILEE_TRIAL=new pnpm api:test chat     # the hub in Rust: target/release/tilee-trial
-pnpm api:new                           # those that the hub in Rust passes already
+pnpm api:new                           # the hub in Rust: target/release/tilee-trial
+pnpm api:new chat
 ```
 
-`new-hub.txt` names the files that the hub in Rust passes, and every pull request to its branch runs them. Whoever makes another one pass adds it there; none is taken out.
+Both pass all of them, and every pull request to the branch of the hub in Rust runs them on both.
 
 `support/world.ts` is what a test has of a server: people with sessions and workspace tokens, requests, event streams, the admin CLI, the log. `createWorld({ env })` starts one with the settings that an operator writes into `.env`, and `closeWorlds` ends those of a test.
 

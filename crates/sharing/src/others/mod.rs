@@ -12,15 +12,15 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tilee_boards::{Address, Board, TileId};
-use tilee_kit::{Answer, Everyone, Refusal};
+use tilee_boards::{Address, Board, TileId, View};
+use tilee_kit::{Answer, Everyone};
 use tilee_rules::addresses::Tile;
 use tilee_rules::manifest::{Embed, Kind, Manifest};
+use tilee_rules::names::TileName;
 use tilee_rules::text::in_order;
 use tilee_storage::sharing::SharedTile;
 use tilee_storage::{Access, Named, Visitor, Way};
 
-use crate::needs::Look;
 use crate::people::{self, Knows};
 use crate::servers::{OtherServers, Taken};
 use crate::{Sharing, reference};
@@ -32,6 +32,24 @@ pub(crate) use routes::routes;
 /// So many tiles are looked at in one step, so that others have their turn in between: on a large server many are shared
 /// with everybody.
 const AT_ONCE: usize = 50;
+
+/// What others are shown of a tile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Look {
+    pub tile: TileId,
+    /// Another one whenever the tile shows something else.
+    pub revision: String,
+    /// For a tile that shows a site.
+    pub site: Option<Site>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Site {
+    pub name: TileName,
+    /// Where everybody finds it, once it is published.
+    #[serde(rename = "public")]
+    pub address: Option<String>,
+}
 
 /// A tile of somebody else's, for one person who has it.
 pub(crate) struct Theirs {
@@ -115,17 +133,18 @@ impl Sharing {
         Some((servers, servers.read(address)?))
     }
 
-    /// Adds what the tiles' files do not say.
+    /// Adds what the tiles' files do not say: the pictures that a tile was given count in its revision, and a site is
+    /// somewhere.
     pub(crate) async fn complete(&self, looks: &mut [&mut Look]) -> Answer<()> {
-        if looks.is_empty() {
-            return Ok(());
+        let mut asked = Vec::with_capacity(looks.len());
+        for look in &*looks {
+            asked.push((look.tile.clone(), self.boards.board(&look.tile.owner, View::Published).await?));
         }
-        let completed = self.needs.complete(looks.iter().map(|look| (**look).clone()).collect()).await?;
-        if completed.len() != looks.len() {
-            return Err(Refusal::impossible("not every tile was completed"));
-        }
-        for (look, completed) in looks.iter_mut().zip(completed) {
-            **look = completed;
+        for (look, now) in looks.iter_mut().zip(self.tiles.to_others(&asked).await?) {
+            look.revision = now.revision;
+            if let Some(site) = &mut look.site {
+                site.address = now.site;
+            }
         }
         Ok(())
     }
@@ -157,7 +176,7 @@ pub(crate) fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, 
 
 impl Look {
     pub(crate) fn of(tile: TileId, revision: String, manifest: &Manifest) -> Self {
-        let site = manifest.site.clone().filter(|_| manifest.kind == Kind::Site).map(|name| crate::needs::Site { name, address: None });
+        let site = manifest.site.clone().filter(|_| manifest.kind == Kind::Site).map(|name| Site { name, address: None });
         Self { tile, revision, site }
     }
 }

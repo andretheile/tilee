@@ -191,8 +191,15 @@ impl Turn<'_> {
         last: impl FnOnce(&Everyone<'_>, Vec<(View, Arc<Board>)>) -> Answer<Option<T>> + Send + 'static,
     ) -> Answer<Option<T>> {
         let (account, memory, now) = (Arc::clone(&self.account), self.shelf.memory.clone(), kit.clock.now());
-        let written =
-            on(self.views, move |views| new.into_iter().map(|(view, upload)| Ok((view, write(views, &account, view, upload, now, &memory)?))).collect::<anyhow::Result<Vec<_>>>());
+        let written = on(self.views, move |views| {
+            let mut written: Vec<(View, (NewView, Arc<Board>))> = Vec::with_capacity(new.len());
+            for (view, upload) in new {
+                let beside = written.last().map(|(_, (other, _))| other);
+                let new = write(views, &account, (view, upload), beside, now, &memory)?;
+                written.push((view, new));
+            }
+            Ok(written)
+        });
         let written = written.await?;
         let (account, memory) = (Arc::clone(&self.account), self.shelf.memory.clone());
         let step = kit.change_all(move |everyone| {
@@ -223,11 +230,11 @@ impl Turn<'_> {
     }
 }
 
-fn write(views: &Views, account: &str, view: View, upload: Upload, now: Time, memory: &Memory) -> anyhow::Result<(NewView, Arc<Board>)> {
+fn write(views: &Views, account: &str, (view, upload): (View, Upload), beside: Option<&NewView>, now: Time, memory: &Memory) -> anyhow::Result<(NewView, Arc<Board>)> {
     let head = upload.head(now)?;
     let folders = upload.files.keys().filter_map(|path| if let Path::Tile(tile, _) = path { Some(tile.clone()) } else { None }).collect();
     let (paths, files): (Vec<_>, Vec<_>) = upload.files.into_iter().map(|(path, text)| (path.clone(), File { path: path.to_string(), text })).unzip();
-    let new = views.write(account, view, &head, &files)?;
+    let new = views.write(account, view, &head, &files, beside)?;
     let texts = paths.into_iter().zip(files).zip(new.files()).map(|((path, file), (_, recorded))| (path, memory.page(file.text, recorded.sha256.clone())));
     let files = Files { texts: texts.collect(), folders, problems: upload.problems, ..Files::default() };
     Ok((new, read::board(Ok(files), memory)))

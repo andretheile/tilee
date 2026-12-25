@@ -221,7 +221,7 @@ impl Made {
     /// As it is proposed to the person: for this tile of theirs, and from a file that is called `name`.
     pub fn proposal(self, tile: TileRef, name: String) -> Answer<Proposal> {
         let unsure = self.unsure();
-        Ok(Proposal { tile, base: self.base, from: name, data: Data::of(self.data)?, read: Some(Read { file: self.file, unsure }) })
+        Ok(Proposal { tile, base: self.base, from: name, data: Data::of(&self.data)?, read: Some(Read { file: self.file, unsure }) })
     }
 
     /// The names as they can be shown. How many there are the runner says, as it names only the first of them.

@@ -1,7 +1,7 @@
 //! The program: `tilee-hub` runs the hub, and `tilee-hub admin <command>` does what an operator wants of it. Whoever runs its
 //! image asks it `tilee-hub healthy` and `tilee-hub data-versions` ([`tilee_hub::image`]).
 
-use std::io::{self, Read as _};
+use std::io::{self, BufRead as _, Read as _};
 use std::process::{ExitCode, exit};
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,6 +30,12 @@ impl Console for Terminal {
     fn read(&self, most: u64) -> io::Result<Vec<u8>> {
         let mut read = Vec::new();
         io::stdin().take(most + 1).read_to_end(&mut read)?;
+        Ok(read)
+    }
+
+    fn line(&self, most: u64) -> io::Result<Vec<u8>> {
+        let mut read = Vec::new();
+        io::stdin().lock().take(most).read_until(b'\n', &mut read)?;
         Ok(read)
     }
 }

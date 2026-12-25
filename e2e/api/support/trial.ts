@@ -64,6 +64,8 @@ export type Round =
   | 'files'
   /** Accounts marked as deleted, by this process or another. */
   | 'deletions'
+  /** Accounts suspended by another process. */
+  | 'suspensions'
   /** Mail that waits. */
   | 'mail';
 
@@ -118,7 +120,7 @@ export type Wait =
   | 'sleep-stop'
   /** How long the mail relay counts as away. */
   | 'mail-down'
-  /** For an answer of a mail relay, a push service or Telegram: 20 seconds. How long Telegram may hold an answer back, and is left alone after a failure, is less in the same measure. */
+  /** For an answer of a mail relay, a push service, Telegram or the gallery's host: 20 seconds. How long Telegram may hold an answer back, and is left alone after a failure, is less in the same measure. */
   | 'patience'
   /** What waits for a person's devices: gathered, and at the latest. */
   | 'device-waits-gather'
@@ -132,6 +134,8 @@ export type Wait =
   | 'export-send'
   | 'export-grace'
   | 'export-look'
+  /** Sending a proposal to the gallery, in all. */
+  | 'gallery-send'
   /** A request to an identity provider, for an app's document, to the gallery's host, for a library. */
   | 'oidc'
   | 'client-document'

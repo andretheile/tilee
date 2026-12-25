@@ -79,10 +79,11 @@ impl Gallery {
         self.library.as_ref().map(library::routes).unwrap_or_default()
     }
 
-    /// Whether people here can propose a tile to the product's gallery, for everyone.
+    /// Whether an account is taking this entry just now. Only once its workspace says that it has the tile, the hub knows
+    /// whose page that is.
     #[must_use]
-    pub fn takes_proposals(&self) -> bool {
-        self.library.as_ref().is_some_and(|library| library.proposals.is_some())
+    pub fn is_taking(&self, account: &str, entry: &str) -> bool {
+        self.library.as_ref().is_some_and(|library| library.takes.is_taking(account, entry))
     }
 
     /// The page that is shown at the address of a preview, `/l/<sealed>/`, to whoever it was made for. It is judged anew

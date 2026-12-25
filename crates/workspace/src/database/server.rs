@@ -18,7 +18,7 @@ use crate::folder::Folder;
 use crate::refusal::{About as _, Refusal, Result};
 
 /// The server's socket has a fixed name in whichever folder it is.
-const SOCKET: &str = ".s.PGSQL.5432";
+pub const SOCKET: &str = ".s.PGSQL.5432";
 /// The first start after a crash may have much to read again.
 const READY: Duration = Duration::from_secs(300);
 /// The last lines of its log that are kept to say why it did not start.

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rusqlite::{Params, Row, params};
-use tilee_kit::{Answer, Everyone, Kit, Suspended, Time};
+use tilee_kit::{Answer, Everyone, Kit, Time};
 use tilee_rules::hash::Sha256;
 use tilee_scripts::Block;
 
@@ -60,11 +60,7 @@ impl<'a> Marks<'a> {
     pub fn take_down(&self, subject: &Subject, known: Option<&Sha256>) -> Answer<Marked> {
         let now = self.all.now().to_string();
         let changed = match subject {
-            Subject::Account(account) => {
-                let (kit, news) = (Arc::clone(self.kit), Suspended { account: account.as_str().into() });
-                self.all.after(move || kit.tell(&news));
-                self.all.suspend(account, true)?
-            }
+            Subject::Account(account) => self.all.suspend(account, true)?,
             Subject::Shown(Id::Offer(id)) => self.change("UPDATE library_entries SET removed_at = ?2 WHERE id = ?1", [id, &now])?,
             Subject::Shown(Id::Starter(name)) => {
                 let sql = "INSERT INTO library_starters (name, hidden_at) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET hidden_at = excluded.hidden_at";
@@ -81,6 +77,16 @@ impl<'a> Marks<'a> {
             }
         };
         Ok(Marked { changed, ..Marked::default() })
+    }
+
+    /// The operator's command that takes that back.
+    pub fn lifted_by(&self, subject: &Subject) -> Answer<String> {
+        Ok(match subject {
+            Subject::Account(account) => format!("unsuspend {}", self.all.handle(account)?.unwrap_or_default()),
+            Subject::Gallery(gallery) => format!("galleries show {gallery}"),
+            Subject::Shown(id) => format!("library restore {id}"),
+            Subject::Script(path) => format!("mirror unblock {path}"),
+        })
     }
 
     /// Takes that back. What comes back is all that was down until now: nothing, or the thing itself, and with a script

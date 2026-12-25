@@ -96,7 +96,8 @@ describe('one account', () => {
     await fetchedFor('alice', { fetches: OWN.dayFetches - 3 });
     await tiles.stores('alice', pageWith(root));
     expect(fetched(parts)).toHaveLength(2);
-    expect(await why('alice')).toEqual([['warning', 'part_not_fetched', 'day']]);
+    // It may name more than one of the parts.
+    expect([...new Set((await why('alice')).map(String))]).toEqual(['warning,part_not_fetched,day']);
     await tiles.stores('bob', pageWith(root));
     expect(fetched(parts)).toHaveLength(10);
     expect([await tiles.missing('bob'), await tiles.missing('alice')]).toEqual([[], []]);

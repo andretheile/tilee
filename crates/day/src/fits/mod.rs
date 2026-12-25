@@ -234,7 +234,7 @@ impl Rules<'_> {
         let midnight = viewer.midnight(now);
         let sees = self.reads(&board, viewer, &rules.iter().flat_map(Kept::tiles).collect(), now).await?;
         let looks = aside(move || {
-            let sees = sees()?;
+            let sees = sees();
             Ok(rules.iter().map(|rule| (rule.id.clone(), rule.look(&sees))).collect::<Vec<_>>())
         });
         let (looks, day) = (looks.await?, self.day.clone());
@@ -271,7 +271,7 @@ impl Rules<'_> {
 
     /// What these tiles hold, of those that the person sees. It is only read here, and is taken apart by whoever calls what
     /// comes back: that takes as long as they hold much.
-    async fn reads(&self, board: &Board, viewer: Viewer, tiles: &BTreeSet<&TileRef>, now: Time) -> Answer<impl FnOnce() -> Answer<Sees> + Send + 'static> {
+    async fn reads(&self, board: &Board, viewer: Viewer, tiles: &BTreeSet<&TileRef>, now: Time) -> Answer<impl FnOnce() -> Sees + Send + 'static> {
         let mut by_owner: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for tile in viewer.tiles.iter().filter(|tile| tiles.contains(&tile.name)) {
             // What a tile on another server holds is a copy that comes when its person looks at it, and no rule is about that.
@@ -282,7 +282,7 @@ impl Rules<'_> {
         }
         let looks = by_owner.into_iter().map(|(owner, tiles)| {
             self.day.0.kit.look(&owner, move |own| {
-                let held = tiles.into_iter().map(|(reads, name)| Ok((reads, own.contents(&name)?.map(|held| held.json))));
+                let held = tiles.into_iter().map(|(reads, name)| Ok((reads, own.contents(&name)?)));
                 held.collect::<Answer<Vec<_>>>()
             })
         });
@@ -328,7 +328,7 @@ impl Rules<'_> {
             return Err(unchecked(Some(&format!("\"{tile}\" is not on the board; the tiles there are {there}"))));
         }
         let sees = self.reads(&board, viewer, &tiles.iter().collect(), kit.clock.now()).await?;
-        let kept = aside(move || Kept::proposed(rule, run, replaces, sees()?).map_err(|why| unchecked(Some(&why)))).await?;
+        let kept = aside(move || Kept::proposed(rule, run, replaces, sees()).map_err(|why| unchecked(Some(&why)))).await?;
         let day = self.day.clone();
         let keeps = kit.change_as(caller, move |own| {
             let (again, others): (Vec<_>, Vec<_>) =

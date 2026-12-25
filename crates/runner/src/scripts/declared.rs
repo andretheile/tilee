@@ -1,24 +1,35 @@
 //! What the tiles say of their scripts, as their files are in the folder now.
 
 use serde_json::{Map, Value};
-use tilee_rules::manifest::{Refreshing, Script, windows_over_limit};
+use tilee_rules::manifest::{LongScript, Refreshing, Script, uses_database, windows_over_limit};
 use tilee_rules::names::TileName;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
+use tilee_rules::text::first_units;
 use tilee_workspace::find::Found;
 use tilee_workspace::refusal::Result;
 
 use super::schedule::Declared;
 use crate::repo::{Place, Repository};
 
-/// The refresh script of every tile that has one, and the tiles whose file cannot be read right now.
-pub async fn refreshing(repository: &Repository) -> Result<(Declared, Vec<TileName>)> {
+#[derive(Default)]
+pub struct Tiles {
+    /// The refresh script of every tile that has one.
+    pub scripts: Declared,
+    /// Those whose file cannot be read right now.
+    pub unreadable: Vec<TileName>,
+    /// Whether any needs the database, for whatever.
+    pub use_database: bool,
+}
+
+pub async fn tiles(repository: &Repository) -> Result<Tiles> {
     let found = repository.find(Place::Folder, &["widgets/*/widget.json"]).await?;
-    let (mut declared, mut unreadable) = (Declared::new(), Vec::new());
+    let Tiles { scripts: mut declared, mut unreadable, mut use_database } = Tiles::default();
     for (tile, manifest) in manifests(repository, &found).await? {
         let Some(manifest) = manifest else {
             unreadable.push(tile);
             continue;
         };
+        use_database |= uses_database(&manifest);
         if let Some(script) = Refreshing::of(&manifest, &repository.tile(&tile)) {
             declared.insert(tile, script);
         }
@@ -39,22 +50,38 @@ pub async fn refreshing(repository: &Repository) -> Result<(Declared, Vec<TileNa
             script.window = None;
         }
     }
-    Ok((declared, unreadable))
+    Ok(Tiles { scripts: declared, unreadable, use_database })
 }
 
 /// The script that connects a tile to a service, or why it cannot be run.
 pub async fn connecting(repository: &Repository, tile: &TileName) -> Result<Script, String> {
+    let script = Script::connecting(&manifest(repository, tile).await?, &repository.tile(tile));
+    let script = script.ok_or_else(|| format!("Widget \"{tile}\" has no connect script."))?;
+    startable(repository, tile, "connect", script, |script| script).await
+}
+
+/// The script of a tile's job, or why it cannot be run.
+pub async fn job(repository: &Repository, tile: &TileName, name: &str) -> Result<LongScript, String> {
+    let job = LongScript::of(&manifest(repository, tile).await?, name, &repository.tile(tile));
+    let job = job.ok_or_else(|| format!("Widget \"{tile}\" has no job \"{}\".", first_units(name, 40)))?;
+    startable(repository, tile, &format!("job {name}"), job, |job| &job.script).await
+}
+
+async fn manifest(repository: &Repository, tile: &TileName) -> Result<Map<String, Value>, String> {
     let file = format!("widgets/{tile}/widget.json");
     let unreadable = || format!("{file} cannot be read right now.");
     let found = repository.find(Place::Folder, &[&file]).await.map_err(|_| unreadable())?;
     let manifest = manifests(repository, &found).await.map_err(|_| unreadable())?.pop();
-    let (_, manifest) = manifest.ok_or_else(|| format!("There is no widget \"{tile}\" in this workspace."))?;
-    let script = Script::connecting(&manifest.ok_or_else(unreadable)?, &repository.tile(tile));
+    manifest.ok_or_else(|| format!("There is no widget \"{tile}\" in this workspace."))?.1.ok_or_else(unreadable)
+}
+
+/// What a tile says, if its script can be started.
+async fn startable<T>(repository: &Repository, tile: &TileName, what: &str, says: Result<T, String>, script: impl Fn(&T) -> &Script) -> Result<T, String> {
     let wrong = |why: String| format!("Widget \"{tile}\": {why}");
-    let script = script.ok_or_else(|| format!("Widget \"{tile}\" has no connect script."))?.map_err(wrong)?;
-    let programs = path(repository, &script).unwrap_or_default();
+    let says = says.map_err(wrong)?;
+    let programs = path(repository, script(&says)).unwrap_or_default();
     let programs = repository.find(Place::Folder, &[&programs]).await.map_err(|why| wrong(why.to_string()))?;
-    not_startable(repository, "connect", &script, &programs).map_or(Ok(script), |why| Err(wrong(why)))
+    not_startable(repository, what, script(&says), &programs).map_or(Ok(says), |why| Err(wrong(why)))
 }
 
 /// The `widget.json` of each of these tiles; nothing for one that cannot be read, as when somebody writes it just now.
@@ -111,7 +138,7 @@ mod tests {
         symlink("../good/a.sh", workspace.path("widgets/link/a.sh")).unwrap();
         tile("half", "{ \"version\": 1,");
         tile("none", r#"{ "version": 1, "title": "A" }"#);
-        let (declared, unreadable) = refreshing(&workspace.repository).await.unwrap();
+        let Tiles { scripts: declared, unreadable, .. } = tiles(&workspace.repository).await.unwrap();
         assert_eq!(unreadable, ["half".try_into().unwrap()]);
         let said: Vec<_> = declared.iter().map(|(tile, script)| (&**tile, script.as_ref().map(|script| script.script.args.join(" ")).map_err(String::as_str))).collect();
         let wrong = |why| Err::<String, _>(why);
@@ -142,7 +169,7 @@ mod tests {
             refresh(name, &format!(r#", "window": {{ "from": "{from}", "until": "{until}", "every": "5m" }}"#));
         }
         std::fs::set_permissions(workspace.path("widgets/plain/a.sh"), std::fs::Permissions::from_mode(0o775)).unwrap();
-        let (declared, _) = refreshing(&workspace.repository).await.unwrap();
+        let declared = tiles(&workspace.repository).await.unwrap().scripts;
         let has_window = |tile: &str| declared[&TileName::try_from(tile).unwrap()].as_ref().unwrap().window.is_some();
         assert_eq!((has_window("good"), has_window("plain")), (true, false));
     }

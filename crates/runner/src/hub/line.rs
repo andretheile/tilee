@@ -7,18 +7,18 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tilee_log::Log;
 use tilee_net::header::{ACCEPT, HeaderValue};
-use tilee_net::{HeaderMap, Method};
+use tilee_net::{HeaderMap, Method, StatusCode};
 use tilee_rules::abilities::Abilities;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
-use super::{Hub, HubFailure, KNOWS, Patience};
+use super::{Hub, HubFailure, KNOWS, Patience, Standing};
 
 /// The hub says something every 25 seconds, if only that it is there. After so long without a word the line is dead.
 const SILENCE: Duration = Duration::from_secs(60);
@@ -31,7 +31,7 @@ const MOST: usize = 64 << 20;
 const WAITING: usize = 64;
 
 /// An id that the hub gave to something: a trigger, a run, a job. It can stand in a path as it is.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Id(String);
 
@@ -120,16 +120,24 @@ struct Holder {
 
 impl Holder {
     async fn hold(self) {
+        let standing = &self.hub.0.standing;
         let mut failed = 0;
         loop {
             let (failure, broke) = match self.open().await {
                 Ok(answer) => {
                     failed = 0;
                     self.log.info("triggers.connected", &[]);
+                    standing.send_replace(Standing::OnLine);
                     let _ = self.says.send(Came::Connected).await;
-                    (None, self.listen(answer).await)
+                    let broke = self.listen(answer).await;
+                    standing.send_replace(Standing::Unknown);
+                    (None, broke)
                 }
                 Err(failure) => {
+                    // One that is away after that has said nothing else.
+                    if matches!(failure, HubFailure::Refused { status: StatusCode::UNAUTHORIZED, .. }) {
+                        standing.send_replace(Standing::Refused);
+                    }
                     let why = failure.to_string();
                     (Some(failure), why)
                 }

@@ -77,6 +77,7 @@ impl Secrets {
     pub fn open(file: PathBuf, are_safe: bool, news: UnboundedSender<News>, reports: Reports, log: Log) -> io::Result<Self> {
         let key = Key::new().map_err(io::Error::other)?;
         let (file, kept) = OwnFile::<Kept>::open(file, &log)?;
+        let kept = kept.ok().flatten().unwrap_or_default();
         Ok(Self(Arc::new(Inner { key, are_safe, kept: Mutex::new(kept), file, news, reports, log })))
     }
 
@@ -109,6 +110,11 @@ impl Secrets {
         Values::in_files(self.kept().secrets.iter().map(|(name, secret)| (name, secret.value.as_str())))
     }
 
+    /// The same for what an agent says, in which also a short one is looked for.
+    pub fn values_in_speech(&self) -> Values<String> {
+        Values::in_speech(self.kept().secrets.iter().map(|(name, secret)| (&**name, secret.value.as_str())))
+    }
+
     /// Which there are, and the key that the page seals a value with.
     pub fn report(&self) -> impl Report + use<> {
         let this = self.clone();
@@ -120,7 +126,7 @@ impl Secrets {
             if this.0.are_safe {
                 report["protected"] = true.into();
             }
-            report
+            Some(report)
         })
     }
 

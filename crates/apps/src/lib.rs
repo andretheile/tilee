@@ -80,6 +80,7 @@ pub fn tools_at(env: &Env, of_hub: &tilee_kit::settings::Settings) -> Result<Opt
 pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
     let On { kit, net, boards, assistant, is_site, board } = on;
     let Some(settings) = Settings::read(env, &kit.settings)? else { return Ok(Routes::new()) };
+    kit.offers("apps");
     let apps = Arc::new(Apps {
         kit: Arc::clone(kit),
         boards: boards.clone(),

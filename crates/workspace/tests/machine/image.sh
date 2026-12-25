@@ -27,8 +27,9 @@ chmod 0755 "$root/opt" "$root/opt/board" "$root/opt/board/bin" "$root/opt/board/
 install -m 0755 "$1" "$root/opt/board/bin/tilee-workspace"
 install -m 0755 "$2" "$root/opt/board/bin/stand-in"
 for name in bash sh zsh; do ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/shim/$name"; done
-for name in board-codex-env board-command board-db board-intake board-mail board-open board-pipe board-prep board-project board-repo board-start board-upload; do
-  ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/runner/exec/$name"
+for name in agy-home agy-login agy-refuse agy-share codex-env codex-home command copilot-home copilot-login db git grok-home intake mail open opencode opencode-home pipe prep project repo start \
+  terminal upload webfetch; do
+  ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/runner/exec/board-$name"
 done
 ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/shim/git"
 # Codex's environment, as far as the bridge knows it.

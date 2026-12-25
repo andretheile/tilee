@@ -66,14 +66,20 @@ pub(super) struct Asked {
 
 /// All workspaces in a change of what is between the accounts.
 pub(super) struct Now<'a> {
-    pub all: &'a Sleep,
-    pub everyone: &'a Everyone<'a>,
-    pub remembered: MutexGuard<'a, HashMap<Arc<str>, Remembered>>,
+    all: &'a Sleep,
+    everyone: &'a Everyone<'a>,
+    remembered: MutexGuard<'a, HashMap<Arc<str>, Remembered>>,
     /// Those of which something else was kept.
-    pub changed: BTreeSet<Arc<str>>,
+    changed: BTreeSet<Arc<str>>,
+    /// What those hear who waited for it. They may ask at once how it stands, so they hear it when that is kept.
+    answers: Vec<(Says, Result<(), String>)>,
 }
 
-impl Now<'_> {
+impl<'a> Now<'a> {
+    pub fn of(all: &'a Sleep, everyone: &'a Everyone<'a>, remembered: MutexGuard<'a, HashMap<Arc<str>, Remembered>>) -> Self {
+        Self { all, everyone, remembered, changed: BTreeSet::new(), answers: Vec::new() }
+    }
+
     /// Finds again what went on when the hub ended.
     pub fn begin(&mut self) -> Answer<()> {
         self.take_machines();
@@ -135,15 +141,22 @@ impl Now<'_> {
         }
         let wakes = needed.of(&kept.account).iter().filter_map(|need| need.wakes(kept.since, times.refresh));
         let why = wakes.filter(|(at, _)| *at <= now).map(|(_, why)| why).min_by_key(|why| why.is_quiet())?;
+        Some(why).filter(|why| !self.failed_lately(kept, *why))
+    }
+
+    /// Whether it did not wake a while ago, so that what comes by itself waits before it is tried again. The account's own
+    /// failure holds all of that back, that of a refresh only the next one.
+    fn failed_lately(&mut self, kept: &Kept, why: Why) -> bool {
+        let (now, again) = (self.everyone.now(), self.all.0.times.again);
         let memory = self.memory(&kept.account);
         let again_at = if kept.failed.is_some() {
-            memory.again_at.or(kept.woke_at.map(|at| at + times.again))
+            memory.again_at.or(kept.woke_at.map(|at| at + again))
         } else if why.is_quiet() {
             memory.refresh_again_at
         } else {
             None
         };
-        again_at.is_none_or(|at| at <= now).then_some(why)
+        again_at.is_some_and(|at| at > now)
     }
 
     /// Whether the workspace, which nothing uses, is asked whether it can stop now.
@@ -416,11 +429,9 @@ impl Now<'_> {
         (kept.job, kept.failed) = (None, None);
         kept.becomes(SleepState::Awake, self.everyone.now());
         self.keep(&kept)?;
+        self.hears_asleep(&account, &Err(why.to_owned()));
         let memory = self.memory(&account);
         (memory.asked, memory.late) = (None, None);
-        for says in std::mem::take(&mut memory.for_asleep) {
-            _ = says.send(Err(why.to_owned()));
-        }
         let waits_for_room = memory.makes_room_for.take();
         let is_there = if self.is_there(&kept) { Ok(()) } else { Err("its runner is not connected".to_owned()) };
         self.hears_awake(&account, &is_there);
@@ -481,11 +492,9 @@ impl Now<'_> {
         (kept.job, kept.failed) = (None, None);
         kept.becomes(SleepState::Asleep, self.everyone.now());
         self.keep(&kept)?;
+        self.hears_asleep(&account, &Ok(()));
         let memory = self.memory(&account);
         memory.late = None;
-        for says in std::mem::take(&mut memory.for_asleep) {
-            _ = says.send(Ok(()));
-        }
         let (waits_for_room, wanted) = (memory.makes_room_for.take(), memory.wanted.take());
         let is_needed = memory.pages > 0 || !memory.for_awake.is_empty();
         let other = waits_for_room.map(|other| Kept::of(self.everyone, &other)).transpose()?.flatten();
@@ -608,8 +617,11 @@ impl Now<'_> {
     /// Somebody needs the workspace, and waits for it.
     pub fn needed(&mut self, account: &Arc<str>, why: Why, says: Says) -> Answer<()> {
         let Some(mut kept) = Kept::of(self.everyone, account)? else { return Ok(()) };
-        if !self.has_machine(&kept) && kept.state == SleepState::Asleep || !self.may_disturb(&mut kept, why)? {
-            _ = says.send(Err("it sleeps, and is not woken for this now".to_owned()));
+        // What came due is still needed later, and wakes it then.
+        let waits = why == Why::Routine && self.failed_lately(&kept, why);
+        let stays = kept.state == SleepState::Asleep && (waits || !self.has_machine(&kept));
+        if stays || !self.may_disturb(&mut kept, why)? {
+            self.answers.push((says, Err("it sleeps, and is not woken for this now".to_owned())));
             return Ok(());
         }
         self.memory(account).for_awake.push(says);
@@ -661,7 +673,7 @@ impl Now<'_> {
         let window = needed.of(account).iter().find(|need| need.is_open_window(now));
         let no = match kept.state {
             SleepState::Asleep => {
-                _ = says.send(Ok(()));
+                self.answers.push((says, Ok(())));
                 return Ok(());
             }
             SleepState::FallingAsleep => {
@@ -681,7 +693,7 @@ impl Now<'_> {
             },
         };
         if let Some(why) = no {
-            _ = says.send(Err(why));
+            self.answers.push((says, Err(why)));
             return Ok(());
         }
         self.memory(account).for_asleep.push(says);
@@ -694,7 +706,7 @@ impl Now<'_> {
         if kept.state == SleepState::Asleep {
             let no = if self.has_machine(&kept) { self.held(&kept) } else { Some("the provisioner does not start this workspace (PROVISION_SLEEP, allow-sleep)".to_owned()) };
             if let Some(why) = no {
-                _ = says.send(Err(why));
+                self.answers.push((says, Err(why)));
                 return Ok(());
             }
         }
@@ -702,9 +714,13 @@ impl Now<'_> {
     }
 
     fn hears_awake(&mut self, account: &Arc<str>, how: &Result<(), String>) {
-        for says in std::mem::take(&mut self.memory(account).for_awake) {
-            _ = says.send(how.clone());
-        }
+        let waited = std::mem::take(&mut self.memory(account).for_awake);
+        self.answers.extend(waited.into_iter().map(|says| (says, how.clone())));
+    }
+
+    fn hears_asleep(&mut self, account: &Arc<str>, how: &Result<(), String>) {
+        let waited = std::mem::take(&mut self.memory(account).for_asleep);
+        self.answers.extend(waited.into_iter().map(|says| (says, how.clone())));
     }
 
     // --- what is so -----------------------------------------------------------------------------------------------
@@ -739,7 +755,7 @@ impl Now<'_> {
         kept.keep(self.everyone)
     }
 
-    /// Has everybody know what changed, once it is kept.
+    /// Has everybody know what changed, once it is kept, and after that those who waited for it.
     pub fn tell(self) -> Answer<()> {
         for account in &self.changed {
             let Some(kept) = Kept::of(self.everyone, account)? else { continue };
@@ -748,6 +764,8 @@ impl Now<'_> {
             let (all, account) = (self.all.clone(), Arc::clone(account));
             self.everyone.after(move || all.became(account, is, &status));
         }
+        // Whoever gave up meanwhile hears nothing.
+        self.everyone.after(move || self.answers.into_iter().for_each(|(says, how)| _ = says.send(how)));
         Ok(())
     }
 }

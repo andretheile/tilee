@@ -285,6 +285,21 @@ async fn a_workspace_that_does_not_wake() {
 }
 
 #[tokio::test]
+async fn whoever_waited_finds_it_as_they_heard() {
+    let mut place = Place::asleep().await;
+    let waits = |place: &Place| {
+        let workspaces = place.hub.workspaces.clone();
+        tokio::spawn(async move { (workspaces.wake("anna", Why::Chat).await, workspaces.is_waking("anna"), workspaces.sleeps("anna")) })
+    };
+    let waiting = waits(&place);
+    place.is_not_started("anna", "start_failed").await;
+    assert_eq!(waiting.await.unwrap(), (false, false, true));
+    let waiting = waits(&place);
+    place.is_started("anna").await;
+    assert_eq!(waiting.await.unwrap(), (true, false, false));
+}
+
+#[tokio::test]
 async fn a_start_that_takes_too_long_goes_on() {
     let mut place = Place::asleep().await;
     // Its machine is away.
@@ -335,6 +350,28 @@ async fn what_is_due_wakes_it_in_time() {
     place.needs("anna", When::Waits(Why::Chat), "a run waits");
     place.hub.passes(0).await;
     place.is_started("anna").await;
+    assert_eq!(place.woke_for("anna").await, ["routine", "routine", "chat"]);
+}
+
+#[tokio::test]
+async fn what_came_due_after_it_did_not_wake_waits_until_it_is_tried_again() {
+    let mut place = Place::asleep().await;
+    place.needs("anna", When::Due(place.in_minutes(10), Why::Routine), "a routine is due");
+    place.hub.passes(9 * MINUTE).await;
+    place.is_not_started("anna", "start_failed").await;
+    // Its time came, and its run waits.
+    place.hub.passes(MINUTE).await;
+    place.needs_no_more();
+    place.needs("anna", When::Waits(Why::Routine), "a routine's run waits");
+    assert!(!place.hub.workspaces.is_awake_for("anna", Why::Routine).await);
+    place.hub.passes(4 * MINUTE - 1).await;
+    assert_eq!((place.main.is_idle().await, place.is("anna").await), (true, "asleep, start".to_owned()));
+    place.hub.passes(1).await;
+    place.is_not_started("anna", "start_failed").await;
+    // Its person does not wait for that.
+    let needed = place.wakes("anna", Why::Chat);
+    place.is_started("anna").await;
+    assert!(needed.await.unwrap());
     assert_eq!(place.woke_for("anna").await, ["routine", "routine", "chat"]);
 }
 

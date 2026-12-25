@@ -1,8 +1,10 @@
 //! Whether a server has passkeys, and which kinds of signature it accepts.
 
+use serde::Serialize;
 use tilee_kit::settings::{Env, Origin, Wrong};
 
 use super::cose::Algorithm;
+use super::store::Passkey;
 
 pub(super) const ALGORITHMS: &str = "PASSKEY_ALGORITHMS";
 
@@ -23,6 +25,16 @@ pub(super) struct Settings {
     pub algorithms: Vec<Algorithm>,
 }
 
+/// Why a passkey signs nobody in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Problem {
+    /// The server had another address when it was made.
+    Address,
+    /// The server does not accept its kind of signature any more.
+    Algorithm,
+}
+
 impl Settings {
     /// `PASSKEYS` and `PASSKEY_ALGORITHMS` for a server at `origin`. `None` when they are off, whatever else is set.
     ///
@@ -41,6 +53,14 @@ impl Settings {
             return Err(Wrong(format!("{needs}; got {origin}")));
         }
         Ok(Some(Self { site: Site { origin: origin.to_string(), host: host.to_owned() }, algorithms }))
+    }
+
+    pub fn problem(&self, passkey: &Passkey) -> Option<Problem> {
+        if passkey.host != self.site.host {
+            return Some(Problem::Address);
+        }
+        let is_accepted = self.algorithms.iter().any(|algorithm| algorithm.number() == passkey.algorithm);
+        (!is_accepted).then_some(Problem::Algorithm)
     }
 }
 

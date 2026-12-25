@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::client::{Session, literal};
 use super::server::Reach;
@@ -39,7 +39,7 @@ pub struct Watch {
 }
 
 /// How many sessions of a user were there, and how many still are.
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Sessions {
     pub ended: u32,
     pub left: u32,

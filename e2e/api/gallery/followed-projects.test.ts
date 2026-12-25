@@ -158,7 +158,10 @@ describe('who takes it', () => {
     await bob.separates();
     const { hash, project: its } = await library.entry('bob', here.stranger.entry('sync'));
     here.world.db.prepare("UPDATE gallery_projects SET lock = ? WHERE name = 'garmin_sync'").run(NEXT_LOCK);
-    const refused = await library.tryTake('bob', here.stranger.entry('sync'), { script: 'seen', hash, project: its!.digest });
+    const agrees = (project: string) => library.tryTake('bob', here.stranger.entry('sync'), { script: 'seen', hash, project });
+    let refused = await agrees(its!.digest);
+    // A server may first show what it kept as another project than the one that was agreed to.
+    if (codeOf(refused) === 'changed') refused = await agrees(refused.body.entry.project.digest);
     expect([refused.status, codeOf(refused), await bob.names()]).toEqual([422, 'entry_refused', []]);
     expect(await here.names()).toEqual(['tally']);
   });

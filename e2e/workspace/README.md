@@ -13,11 +13,13 @@ sudo -E env "PATH=$PATH" pnpm workspace:new    # the runner in Rust, in its cont
 | | `TILEE_RUNNER=old` | `TILEE_RUNNER=new` |
 | --- | --- | --- |
 | Runs | as one user, with a folder for the repository and one for its home | in the container of `crates/workspace/tests/machine`: the image's users, start, rights and packet filter, without Docker |
-| Needs | Node, git | Linux, root, `tini`, `nft` |
+| Needs | Node, git | Linux, root, `tini`, `nft`, PostgreSQL 17 as the Debian package has it |
 | Keeps secrets | no, since a tile's script could read them | yes |
 
 What only a workspace with separate users does stands under `describe.skipIf(!APART)`.
 
 `support/workspace.ts` is what a test has of a workspace: `start`, `stop` as an update does it, `sh` for what somebody does in the repository, `log` and `logged`. What it keeps stays for its next start. `support/page.ts` is the person's page: `asks` sends something for the workspace to do and waits until the page hears what became of it.
+
+The agents' programs are stand-ins (`runner/test/fixtures/fake-cli`), which stand first on the search path in both. `support/agents.ts` says what one of them does next, and signs in or out as somebody at a terminal would. In the container each runs as its own user, so what a test finds of a login is what that user has. `support/chat.ts` is the chat: `says` has an agent do something, and what comes back tells what the page saw of it on the way and how it ended.
 
 A test waits for what it is about (`waitFor`), never for a time. It names what a person or an agent sees, a commit or a file in the repository, before a line of the log.

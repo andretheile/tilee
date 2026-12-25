@@ -17,16 +17,18 @@ use tilee_rules::Language;
 use tilee_rules::addresses::Server;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::Mail;
+use tilee_rules::text::trim;
 
 use crate::me::Me;
+use crate::texts::Texts;
 
 pub(crate) struct Entry {
     pub kit: Arc<Kit>,
     pub post: Post,
     /// This server, as an address names it.
     pub here: Server,
-    /// The hash of the terms of use that it has now, if it has any.
-    pub terms: Option<String>,
+    /// What its operator has to say to everybody.
+    pub texts: Texts,
 }
 
 /// How somebody came in, as the server's monitoring names it.
@@ -81,9 +83,9 @@ impl IntoResponse for SignedIn {
 }
 
 impl Entry {
-    pub fn new(kit: Arc<Kit>, post: Post, terms: Option<String>) -> Result<Self, Wrong> {
+    pub fn new(kit: Arc<Kit>, post: Post, texts: Texts) -> Result<Self, Wrong> {
         let here = Server::at(kit.settings.origin.as_str()).map_err(|_| Wrong(format!("PUBLIC_ORIGIN has no name that a server can have: {}", kit.settings.origin)))?;
-        Ok(Self { kit, post, here, terms })
+        Ok(Self { kit, post, here, texts })
     }
 
     /// Begins the session of a person who proved who they are. `None` for an account that nobody may sign in to now, such
@@ -121,6 +123,8 @@ impl Entry {
 /// in.
 pub(crate) struct Person {
     pub id: Arc<str>,
+    /// The account that they act for now.
+    pub account: Arc<str>,
     /// The hash of the session's secret.
     pub session: Arc<str>,
     caller: Caller,
@@ -138,9 +142,25 @@ impl<S: Sync> FromRequestParts<S> for Person {
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Answer<Self> {
         match parts.extensions.get::<Caller>() {
-            Some(caller @ Caller { by: By::Session { person, session }, .. }) => Ok(Self { id: Arc::clone(person), session: Arc::clone(session), caller: caller.clone() }),
+            Some(caller @ Caller { by: By::Session { person, session }, account, .. }) => {
+                Ok(Self { id: Arc::clone(person), account: Arc::clone(account), session: Arc::clone(session), caller: caller.clone() })
+            }
             _ => Err(not_signed_in()),
         }
+    }
+}
+
+/// One of those who run the server, on a board of their own: while they act for a page account they are that for everybody
+/// who looks at the screen, and see nothing of all accounts.
+pub(crate) struct Administrator(pub Person);
+
+impl<S: Sync> FromRequestParts<S> for Administrator {
+    type Rejection = Refusal;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Answer<Self> {
+        let person = Person::from_request_parts(parts, state).await?;
+        let is_theirs = person.caller.runs_server() && person.account == person.id;
+        is_theirs.then_some(Self(person)).ok_or_else(|| Refusal::forbidden("not_admin", "only the administrators of this server may do this, from their own board"))
     }
 }
 
@@ -179,10 +199,18 @@ pub(crate) fn address_of(typed: &Value) -> Answer<EmailAddress> {
     typed.as_str().and_then(EmailAddress::read).ok_or_else(|| Refusal::invalid("invalid_address", "that is not an e-mail address"))
 }
 
+/// The handle that somebody means who typed this.
+pub(crate) fn handle_in(typed: &str) -> String {
+    trim(typed).to_lowercase()
+}
+
 /// The language that a body has, if it has one.
 pub(crate) fn language_of(typed: &Value) -> Answer<Option<Language>> {
-    let unknown = || Refusal::invalid("invalid_language", "language must be \"en\" or \"de\"");
-    (!typed.is_null()).then(|| typed.as_str().and_then(|typed| typed.parse().ok()).ok_or_else(unknown)).transpose()
+    (!typed.is_null()).then(|| typed.as_str().and_then(|typed| typed.parse().ok()).ok_or_else(no_language)).transpose()
+}
+
+pub(crate) fn no_language() -> Refusal {
+    Refusal::invalid("invalid_language", "language must be \"en\" or \"de\"")
 }
 
 pub(crate) fn not_signed_in() -> Refusal {

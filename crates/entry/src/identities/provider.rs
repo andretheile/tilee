@@ -293,12 +293,13 @@ mod tests {
     use super::super::flows::Purpose;
     use super::*;
 
+    /// What a provider that does not work answers.
+    type Fault = fn() -> Reply;
+
     const NOW: Time = Time(1_798_099_200_000);
     const MINUTE: Duration = Duration::from_secs(60);
     const DAY: Duration = Duration::from_secs(24 * 60 * 60);
     const TOO_LARGE: Fault = || Reply::ok(format!("{{\"padding\":\"{}\"}}", "x".repeat(70_000)));
-
-    type Fault = fn() -> Reply;
 
     /// A server's one provider.
     struct Bench {

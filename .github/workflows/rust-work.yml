@@ -64,8 +64,8 @@ jobs:
       - run: pnpm runner:typecheck
       - run: pnpm shell:test
 
-  # The server from outside (e2e/api/README.md): the same tests for the hub in TypeScript and, area by
-  # area as it gets there, for the one in Rust.
+  # The server from outside (e2e/api/README.md): the same tests for the hub in TypeScript and
+  # for the one in Rust.
   outside:
     name: From outside
     runs-on: ubuntu-24.04
@@ -78,10 +78,27 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
-      - run: pnpm api:test
-      # Those that the hub in Rust passes already, also when the one in TypeScript failed.
       - run: pnpm api:new
-        if: ${{ !cancelled() }}
+
+  # The one in TypeScript takes 20 minutes for them, so it gets three parts of about seven.
+  outside-old:
+    name: From outside, TypeScript ${{ matrix.shard }} of 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: ./.github/actions/native
+      # The 3 stands here and in the job's name and matrix.
+      - run: pnpm api:test --shard=${{ matrix.shard }}/3
 
   # A workspace on a real server (e2e/workspace/README.md): the same tests for today's runner and for the
   # one in Rust, which runs in its container and therefore needs root.
@@ -98,7 +115,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
       - run: pnpm workspace:test
-      - run: |
-          sudo apt-get install -y --no-install-recommends nftables tini
-          sudo -E env "PATH=$PATH" "HOME=$HOME" pnpm workspace:new
+      - uses: ./.github/actions/workspace-machine
+        if: ${{ !cancelled() }}
+      - run: sudo -E env "PATH=$PATH" "HOME=$HOME" pnpm workspace:new
         if: ${{ !cancelled() }}

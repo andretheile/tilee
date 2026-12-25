@@ -1,10 +1,13 @@
 //! The scripts of tiles: those that fetch a tile's contents again and again, and those that connect it to a service.
 //!
 //! They all run as one user, one after another: that user keeps nothing from one to the next, so none can wait for
-//! another's secrets. Those that run by themselves begin once the hub has said how they were before this start.
+//! another's secrets. Those that run by themselves begin once the hub has said how they were before this start. The long
+//! ones that a person starts, the jobs, run beside them as another user.
 
 mod connect;
 mod declared;
+mod jobs;
+mod lines;
 mod runs;
 mod schedule;
 
@@ -24,15 +27,17 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Notify, oneshot, watch};
 use tokio::time::timeout;
 
+use crate::guided::Guided;
 use crate::hub::{Hub, Patience};
 use crate::person::Said;
 use crate::reports::{Kind, NotSent, Report, Reports};
 use crate::secrets::News;
 use crate::triggers::{Answer, Kinds};
-use connect::Connecting;
+use declared::Tiles;
+pub use jobs::Jobs;
 pub use runs::Starter;
 pub use schedule::NoWindow;
-use schedule::{Schedules, Status};
+use schedule::{Came, Schedules, Status};
 
 const STATUS: &str = "/api/workspace/refresh-status";
 /// The clock may be set, and the machine may have stood still: so when the next one is due is looked at this often.
@@ -43,7 +48,7 @@ const LOOK: Duration = Duration::from_secs(60);
 pub struct Scripts(Arc<Inner>);
 
 struct Inner {
-    starter: Starter,
+    starter: Arc<Starter>,
     schedules: Mutex<Schedules>,
     /// Something changed when the next one is due.
     changed: Notify,
@@ -52,7 +57,7 @@ struct Inner {
     reading: tokio::sync::Mutex<()>,
     /// Whose turn it is to run one. They come in the order in which they ask.
     turn: tokio::sync::Mutex<()>,
-    connecting: Mutex<Option<Connecting>>,
+    connecting: Guided,
     hub: Hub,
     reports: Reports,
     clock: Clock,
@@ -69,7 +74,7 @@ enum Stage {
 }
 
 impl Scripts {
-    pub fn new(starter: Starter, hub: Hub, reports: Reports, log: Log) -> Self {
+    pub fn new(starter: Arc<Starter>, hub: Hub, reports: Reports, log: Log) -> Self {
         Self(Arc::new(Inner {
             starter,
             schedules: Mutex::default(),
@@ -77,7 +82,7 @@ impl Scripts {
             stage: watch::Sender::new(Stage::Begins),
             reading: tokio::sync::Mutex::default(),
             turn: tokio::sync::Mutex::default(),
-            connecting: Mutex::default(),
+            connecting: Guided::new(&connect::CONNECTING, hub.clone(), log.clone()),
             hub,
             reports,
             clock: Clock::new(),
@@ -102,6 +107,8 @@ impl Scripts {
         self.0.reports.tried(Kind::Draft, &mut drafts).await;
         self.recall().await;
         self.read().await;
+        // A script may read the one, and is told of the other.
+        tokio::join!(self.0.starter.database.settled(), self.0.starter.allowance.measured_once());
         self.0.stage.send_if_modified(|stage| *stage == Stage::Begins && std::mem::replace(stage, Stage::Goes) == Stage::Begins);
         self.0.reports.changed(Kind::Scripts);
         tokio::join!(self.keep_reading(drafts), self.hear(news), self.run_what_is_due());
@@ -145,8 +152,9 @@ impl Scripts {
 
     async fn read(&self) {
         let _turn = self.0.reading.lock().await;
-        match declared::refreshing(&self.0.starter.repository).await {
-            Ok((declared, unreadable)) => {
+        match declared::tiles(&self.0.starter.repository).await {
+            Ok(Tiles { scripts: declared, unreadable, use_database }) => {
+                self.0.starter.database.is_declared(use_database);
                 let is_known = declared.keys().all(|tile| self.schedules().has(tile));
                 if !is_known {
                     // The hub takes the data of a tile and the state of its script only when it has the tile.
@@ -186,9 +194,10 @@ impl Scripts {
             let begun = tokio::time::Instant::now();
             let ran = starter.refresh(&tile, &script, self.ending()).await;
             let ms = begun.elapsed().as_millis();
-            match &ran.failure {
-                None => log.info("refresh.done", &[("widget", &tile), ("ms", &ms)]),
-                Some(why) => log.warn("refresh.failed", &[("widget", &tile), ("ms", &ms), ("reason", &why.text.lines().last().unwrap_or_default())]),
+            match &ran.came {
+                Came::Well => log.info("refresh.done", &[("widget", &tile), ("ms", &ms)]),
+                Came::Held(why) => log.warn("refresh.not-started", &[("widget", &tile), ("reason", &why.text)]),
+                Came::Failed(why) => log.warn("refresh.failed", &[("widget", &tile), ("ms", &ms), ("reason", &why.text.lines().last().unwrap_or_default())]),
             }
             self.change(|schedules, now| schedules.ended(&tile, &script, ran, now));
         }
@@ -227,7 +236,7 @@ impl Scripts {
         if *self.0.stage.borrow() == Stage::Begins {
             return Some("the refresh scripts have not started yet");
         }
-        self.is_connecting().then_some("a connection is in progress").or_else(|| self.schedules().is_busy(self.0.clock.now()))
+        self.0.connecting.is_going().then_some("a connection is in progress").or_else(|| self.schedules().is_busy(self.0.clock.now()))
     }
 
     /// None starts by itself until this is dropped.
@@ -245,7 +254,7 @@ impl Scripts {
     /// Ends the one that runs, and waits until it is over. None starts any more.
     pub async fn stop(&self) {
         self.0.stage.send_replace(Stage::Ends);
-        self.end_connecting().await;
+        self.0.connecting.stop().await;
         let _last = self.0.turn.lock().await;
     }
 
@@ -316,22 +325,31 @@ pub mod tests {
 
     /// The scripts of a workspace, none of which runs before they are kept.
     pub fn scripts(workspace: &Workspace, callers: Callers, secrets: Secrets, hub: &Hub, reports: Reports) -> Scripts {
-        let starter = Starter {
+        Scripts::new(starter(workspace, callers, secrets, hub), hub.clone(), reports, Log::new(Box::new(drop)))
+    }
+
+    fn starter(workspace: &Workspace, callers: Callers, secrets: Secrets, hub: &Hub) -> Arc<Starter> {
+        for user in ["script", "job"] {
+            std::fs::create_dir_all(workspace.path(&format!("../{user}-out"))).unwrap();
+        }
+        Arc::new(Starter {
             repository: Arc::clone(&workspace.repository),
             users: Users::together(),
             callers,
             secrets,
+            database: crate::database::tests::none(hub),
+            allowance: crate::allowance::tests::of_nothing(hub),
             person: Person::default(),
             env: [("PATH".into(), std::env::var("PATH").unwrap())].into(),
             writable: workspace.path(".."),
-        };
-        Scripts::new(starter, hub.clone(), reports, Log::new(Box::new(drop)))
+        })
     }
 
     /// A workspace whose scripts run, and what its hub is asked.
     pub struct Stand {
         pub workspace: Workspace,
         pub scripts: Scripts,
+        pub jobs: Jobs,
         pub callers: Callers,
         pub secrets: Secrets,
         pub hub: Hub,
@@ -358,16 +376,19 @@ pub mod tests {
             let (tell, news) = unbounded_channel();
             let secrets = Secrets::open(workspace.path("../secrets.json"), true, tell, reports.clone(), log.clone()).unwrap();
             let callers = Callers::default();
-            let scripts = scripts(&workspace, callers.clone(), secrets.clone(), &hub, reports.clone());
+            let starter = starter(&workspace, callers.clone(), secrets.clone(), &hub);
+            let jobs = Jobs::open(Arc::clone(&starter), workspace.path("../jobs.json"), hub.clone(), log.clone()).unwrap();
+            let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log);
             let mut reporter = Reporter::new(reports.clone(), hub.clone());
             reporter.add(Kind::Scripts, scripts.report());
             reporter.add(Kind::Secrets, secrets.report());
             let mut kinds = Kinds::default();
             scripts.answer(&mut kinds);
+            jobs.answer(&mut kinds);
             secrets.answer(&mut kinds);
             let going = vec![tokio::spawn(reporter.send()).abort_handle(), tokio::spawn(scripts.clone().keep(news)).abort_handle()];
             reports.changed(Kind::Draft);
-            Self { workspace, scripts, callers, secrets, hub, web, kinds, _going: going }
+            Self { workspace, scripts, jobs, callers, secrets, hub, web, kinds, _going: going }
         }
 
         /// What the hub asks for is carried out.

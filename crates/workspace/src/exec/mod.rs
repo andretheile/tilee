@@ -26,8 +26,8 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
-pub use client::ask;
-pub(crate) use client::pipe;
+pub use client::{ask, control};
+pub(crate) use client::{connect, pipe};
 pub(crate) use end::EndUser;
 pub(crate) use fresh::remove_own;
 pub(crate) use hold::{Become, Hold};
@@ -65,7 +65,7 @@ fn standard() -> Vec<i32> {
 /// What the runner alone may ask for beside programs.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "control", rename_all = "kebab-case")]
-pub(crate) enum Control {
+pub enum Control {
     /// The end of every process of the user.
     EndAll,
     /// The processes of an agent's run that is going. Only what descends from them may hand over commands.

@@ -1,8 +1,10 @@
 //! What others share with somebody: the list, what a tile holds, their board, and what their pages hear.
 
 use serde_json::{Value, json};
+use tilee_boards::TileId;
 use tilee_kit::live::Topic;
 use tilee_kit::secrets;
+use tilee_tiles::ShownAnew;
 
 use crate::hub::{Hub, page, poll};
 
@@ -230,13 +232,37 @@ async fn whoever_has_a_tile_hears_when_it_looks_different() {
     let told = || hub.told().into_iter().filter(|line| !line.starts_with("anna: ")).collect::<Vec<_>>();
 
     // Another page. What was given to the tile counts in its revision.
-    hub.others.pictures.lock().unwrap().insert("todo".to_owned(), "+1");
+    let revision = async || hub.does("ben", "GET", "/api/shared", NOTHING).await["widgets"][0]["revision"].as_str().unwrap().to_owned();
     hub.publishes("anna", todo("TODO", "two", json!({}))).await;
-    let revision = hub.does("ben", "GET", "/api/shared", NOTHING).await["widgets"][0]["revision"].as_str().unwrap().to_owned();
-    assert!(revision.ends_with("+1"));
-    let shown = [format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{revision}"}}"#), format!(r#"link: widget {{"revision":"{revision}"}}"#)];
-    assert_eq!(told(), [&*shown[0], &*shown[1], "page: page"]);
+    assert_eq!(told()[0], format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{}"}}"#, revision().await));
+    let bare = revision().await;
+    hub.sql(
+        "INSERT INTO given_files (id, user_id, kind, name, size, picture, type, width, height, frames, widget, pic_key, created_at)
+         VALUES ('one', 'anna', 'widget', 'one.png', 1, 1, 'image/png', 1, 1, 1, 'todo', 'cover', 0)",
+    )
+    .await;
+    assert_ne!(revision().await, bare);
+    hub.publishes("anna", todo("TODO", "one", json!({}))).await;
+    hub.told();
+    hub.publishes("anna", todo("TODO", "two", json!({}))).await;
+    let shown = async || {
+        let revision = revision().await;
+        [format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{revision}"}}"#), format!(r#"link: widget {{"revision":"{revision}"}}"#)]
+    };
+    let before = shown().await;
+    assert_eq!(told(), [&*before[0], &*before[1], "page: page"]);
+    // Another picture, on the same board.
+    hub.sql("UPDATE given_files SET id = 'two'").await;
+    let shown = shown().await;
+    assert_ne!(shown, before);
+    let shown_anew = async |name: &str| {
+        hub.kit.tell(&ShownAnew(TileId { owner: "anna".into(), name: name.to_owned().try_into().unwrap() }));
+        hub.settles().await;
+        told()
+    };
+    assert_eq!(shown_anew("todo").await, shown);
     // The draft is its owner's alone.
+    assert!(shown_anew("draft").await.is_empty());
     hub.sends("anna", "draft", todo("TODO", "three", json!({})), &[]).await;
     assert!(told().is_empty());
 
@@ -390,9 +416,15 @@ async fn a_site_is_shown_where_everybody_finds_it() {
     hub.sql("INSERT INTO pages (user_id, enabled, about, indexing, background, listed, updated_at) VALUES ('anna', 1, '', 0, 0, 0, '')").await;
     hub.does("anna", "PUT", "/api/shares/club", json!({ "lists": [], "instance": false, "page": true })).await;
     hub.works_on("ben", [], &["@anna/club"]).await;
-    let club = &hub.board("ben").await["widgets"]["@anna/club"];
-    let url = "https://tiles.example/sites/anna/club/";
+    let club = async || hub.board("ben").await["widgets"]["@anna/club"].clone();
+    let is_nowhere = club().await;
+    assert_eq!((&is_nowhere["url"], &is_nowhere["site"]), (&json!(""), &json!({ "name": "club", "public": null })));
+    let site = json!({ "version": 1, "commit": "abc1234", "hash": "a".repeat(64), "site": r#"{"version":1,"title":"Club"}"#, "files": [{ "path": "index.html", "size": 3 }] });
+    hub.is_given("bw_anna", "/api/workspace/sites/published/club", format!("{site}\n<p>")).await;
+    let club = club().await;
+    let url = format!("{}/sites/anna/club/", hub.kit.settings.tiles);
     assert_eq!((&club["url"], &club["site"], &club["shared"]["via"]), (&json!(url), &json!({ "name": "club", "public": url }), &json!(["page"])));
+    assert_ne!(club["revision"], is_nowhere["revision"]);
     // What is on somebody's page is not shared with those who look at it.
     assert!(has(&hub, "ben").await.is_empty());
 }

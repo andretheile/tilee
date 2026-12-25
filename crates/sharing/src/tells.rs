@@ -128,8 +128,12 @@ impl Tells {
         everyone.after(move || {
             let kit = &sharing.kit;
             for (tile, persons) in self.unnamed {
-                // It is done before anything that is asked of the account from now on.
-                drop(kit.change(&owner, move |own| Ok(own.forget_writers(&tile, &persons)?)));
+                // It is asked for here, so it is done before anything that is asked of the account from now on.
+                let forgotten = kit.change(&owner, move |own| {
+                    own.forget_writers(&tile, &persons)?;
+                    Ok(())
+                });
+                sharing.aside("data.forget-writers", forgotten);
             }
             for (what, account) in self.again {
                 kit.live.tell(&Topic::Account(account.into()), &what.event());

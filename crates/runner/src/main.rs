@@ -4,13 +4,25 @@
 //! with the hub. What works with files that an agent or a tile may have written runs as other users ([`users`]).
 
 #[cfg(target_os = "linux")]
+mod agents;
+#[cfg(target_os = "linux")]
+mod allowance;
+#[cfg(target_os = "linux")]
 mod board;
 #[cfg(target_os = "linux")]
 mod callers;
 #[cfg(target_os = "linux")]
+mod check;
+#[cfg(target_os = "linux")]
+mod database;
+#[cfg(target_os = "linux")]
 mod guided;
 #[cfg(target_os = "linux")]
 mod hub;
+#[cfg(target_os = "linux")]
+mod kept;
+#[cfg(target_os = "linux")]
+mod notes;
 #[cfg(target_os = "linux")]
 mod own_file;
 #[cfg(target_os = "linux")]
@@ -19,6 +31,8 @@ mod person;
 mod repo;
 #[cfg(target_os = "linux")]
 mod reports;
+#[cfg(target_os = "linux")]
+mod runs;
 #[cfg(target_os = "linux")]
 mod said;
 #[cfg(target_os = "linux")]
@@ -37,6 +51,8 @@ mod socket;
 mod start;
 #[cfg(target_os = "linux")]
 mod triggers;
+#[cfg(target_os = "linux")]
+mod uploads;
 #[cfg(target_os = "linux")]
 mod users;
 #[cfg(target_os = "linux")]

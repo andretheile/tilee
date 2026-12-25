@@ -2,13 +2,16 @@
 
 mod sleeping;
 
+use std::time::Duration;
+
 use serde_json::Value;
-use tilee_kit::{Commands, Failed, Order, Refusal, Time, moment};
+use tilee_kit::{Answer, Commands, Everyone, Failed, Order, Refusal, Time, columns, moment};
 use tilee_rules::text;
 use tilee_storage::WorkspaceMode;
 
 use crate::jobs::{Job, Kind, State, Step};
 use crate::machines::{self, Kept};
+use crate::running::{self, Question};
 use crate::socket;
 use crate::tokens::{self, Whose};
 
@@ -16,6 +19,8 @@ use crate::tokens::{self, Whose};
 const ENDED: u32 = 20;
 /// The machine that is meant when none is named: a server has one, as a rule.
 const MAIN: &str = "main";
+/// How long the running hub may take to hear of something.
+const HEARS: Duration = Duration::from_secs(5);
 
 pub fn commands() -> Commands {
     Commands::new()
@@ -57,12 +62,11 @@ pub fn commands() -> Commands {
 async fn make_token(order: Order) -> Result<(), Failed> {
     let account = order.account().await?;
     let (handle, was) = (&account.handle, account.workspace_mode);
-    let id = account.id;
-    let made = order.kit.change_all(move |everyone| {
-        let before = everyone.workspace_token(&id)?;
-        let token = tokens::make(everyone, &id, Whose::Servers)?;
+    let made = telling(&order, account.id, |everyone, id| {
+        let before = everyone.workspace_token(id)?;
+        let token = tokens::make(everyone, id, Whose::Servers)?;
         // A board on the hub waits then for the workspace to take it over.
-        everyone.move_workspace(&id, WorkspaceMode::Provisioned)?;
+        everyone.move_workspace(id, WorkspaceMode::Provisioned)?;
         Ok((token, before.is_some_and(|before| before.own)))
     });
     let (token, ended_their_own) = made.await?;
@@ -86,16 +90,21 @@ async fn make_token(order: Order) -> Result<(), Failed> {
 async fn revoke_token(order: Order) -> Result<(), Failed> {
     let handle = order.handle()?;
     let of = handle.clone();
-    let revoked = order.kit.change_all(move |everyone| match everyone.called(&of)? {
-        Some(account) => Ok(Some(everyone.end_workspace_token(&account.id, None)?)),
+    let account = order.kit.look_at_all(move |everyone| match everyone.called(&of)? {
+        Some(account) => Ok(Some(account.id)),
         // scripts/remove-workspace revokes the token also of an account that was deleted.
         None if everyone.was_deleted(&of)? => Ok(None),
         None => Err(Refusal::missing("not_found", format!("there is no user \"{of}\""))),
     });
-    order.say(match revoked.await? {
-        Some(true) => format!("Revoked the workspace token of \"{handle}\". A connected runner is disconnected within a few seconds."),
-        Some(false) => format!("\"{handle}\" has no workspace token; nothing to revoke."),
-        None => format!("\"{handle}\" was deleted; its workspace token ended with it, nothing to revoke."),
+    let Some(account) = account.await? else {
+        order.say(format!("\"{handle}\" was deleted; its workspace token ended with it, nothing to revoke."));
+        return Ok(());
+    };
+    let had_one = telling(&order, account, |everyone, id| Ok(everyone.end_workspace_token(id, None)?)).await?;
+    order.say(if had_one {
+        format!("Revoked the workspace token of \"{handle}\". A connected runner is disconnected within a few seconds.")
+    } else {
+        format!("\"{handle}\" has no workspace token; nothing to revoke.")
     });
     Ok(())
 }
@@ -123,14 +132,30 @@ async fn separate_users(order: Order) -> Result<(), Failed> {
         _ => return Err(Failed::Misgiven("it is given a handle, and on or off".into())),
     };
     let account = order.account_of(handle).await?;
-    let changed = order.kit.change_all(move |everyone| tokens::mark(everyone, &account.id, on));
-    order.say(match (on, changed.await?) {
+    let changed = telling(&order, account.id, move |everyone, id| tokens::mark(everyone, id, on)).await?;
+    order.say(match (on, changed) {
         (true, true) => format!("Marked the workspace of \"{handle}\" as running with separate users. Secrets, Connect and Check open once its runner reports the same."),
         (true, false) => format!("The workspace of \"{handle}\" was marked already."),
         (false, true) => format!("Took the mark away from the workspace of \"{handle}\": it offers no secrets, Connect or Check."),
         (false, false) => format!("The workspace of \"{handle}\" was not marked."),
     });
     Ok(())
+}
+
+/// Does this with an account, and tells the running hub if the account's workspace is believed otherwise after it. One that
+/// does not run has nobody to tell.
+async fn telling<T: Send + 'static>(order: &Order, account: String, does: impl FnOnce(&Everyone<'_>, &str) -> Answer<T> + Send + 'static) -> Result<T, Failed> {
+    let id = account.clone();
+    let done = order.kit.change_all(move |everyone| {
+        let before = tokens::believed_since(everyone, &id)?;
+        let done = does(everyone, &id)?;
+        Ok((done, tokens::believed_since(everyone, &id)? != before))
+    });
+    let (done, is_news) = done.await?;
+    if is_news {
+        _ = running::ask(&order.kit, &Question::Trusted { account }, HEARS).await;
+    }
+    Ok(done)
 }
 
 /// The running hub sees the new job within seconds.
@@ -178,11 +203,9 @@ fn list(order: &Order, title: &str, jobs: &[Job], none: &str) {
         return order.out(format!("  {none}"));
     }
     let mut rows = vec![["ID", "TYPE", "HANDLE", "STATE", "STEP", "CODE", "FAILED", "SINCE", "MACHINE"].map(ToOwned::to_owned)];
-    rows.extend(jobs.iter().map(columns));
-    let widths: [usize; 9] = std::array::from_fn(|at| rows.iter().map(|row| row[at].len()).max().unwrap_or_default());
-    for (at, row) in rows.iter().enumerate() {
-        let line: Vec<_> = row.iter().zip(widths).map(|(cell, width)| format!("{cell:width$}")).collect();
-        order.out(format!("  {}", line.join("  ").trim_end()));
+    rows.extend(jobs.iter().map(cells));
+    for (at, line) in columns(&rows).into_iter().enumerate() {
+        order.out(format!("  {line}"));
         let message = at.checked_sub(1).and_then(|at| jobs[at].message.as_deref()).unwrap_or_default();
         // It is safe for a terminal, also if it was kept before the hub saw to that.
         let message = text::spaced(message, text::is_hidden);
@@ -192,7 +215,7 @@ fn list(order: &Order, title: &str, jobs: &[Job], none: &str) {
     }
 }
 
-fn columns(job: &Job) -> [String; 9] {
+fn cells(job: &Job) -> [String; 9] {
     let time = |at: Option<Time>| moment(at.map(|at| at.to_string()).as_deref());
     let state = match job.state {
         State::Done if job.kind == Kind::Create => if job.ready_at.is_some() { "done, ready" } else { "done, waiting for its runner" }.to_owned(),

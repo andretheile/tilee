@@ -8,17 +8,18 @@
 #![cfg(target_os = "linux")]
 
 mod agents;
-mod database;
+pub mod database;
 pub mod exec;
 mod fenced;
 pub mod find;
 mod folder;
 mod follow;
 mod home;
-mod ids;
-mod login;
+pub mod ids;
+pub mod kept;
+pub mod login;
 mod mail;
-mod memory;
+pub mod memory;
 pub mod open;
 mod prepare;
 pub mod processes;
@@ -28,10 +29,11 @@ pub mod refusal;
 pub mod repo;
 mod request;
 mod share;
-mod size;
+pub mod size;
 mod stand_ins;
 pub mod start;
 mod step;
+mod terminal;
 mod upload;
 mod volumes;
 mod wire;

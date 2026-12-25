@@ -28,7 +28,7 @@ const AT = '\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\dZ';
 const NOT_AT_ALL = { code: 0, out: [], err: [] };
 const uses = (...handles: string[]) => world.tryAdmin('busy', ...handles);
 /** What keeps Alice's workspace in use: these lines and no other. */
-const by = async (...lines: string[]) => expect(await uses('alice')).toEqual({ code: 3, err: [], out: lines.map((line) => expect.stringMatching(new RegExp(`^${line.replaceAll('AT', AT)}$`))) });
+const by = async (...lines: string[]) => expect(await uses('alice')).toEqual({ code: 3, err: [], out: lines.map((line) => expect.stringMatching(new RegExp(`^${line.replaceAll(' AT', ` ${AT}`)}$`))) });
 const does = async (path: string, body?: unknown) => {
   const answer = await world.api('POST', path, { as: 'alice', body });
   expect(answer.status, answer.text).toBe(202);

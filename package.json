@@ -17,7 +17,7 @@
     "hub:admin": "node hub/src/admin.ts",
     "test": "pnpm --filter @tilee/hub test",
     "api:test": "pnpm native && vitest run -c e2e/api/vitest.config.ts",
-    "api:new": "TILEE_TRIAL=new pnpm api:test $(cat e2e/api/new-hub.txt)",
+    "api:new": "TILEE_TRIAL=new pnpm api:test",
     "workspace:test": "pnpm native && vitest run -c e2e/workspace/vitest.config.ts",
     "workspace:new": "TILEE_RUNNER=new pnpm workspace:test",
     "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
@@ -33,9 +33,9 @@
     "gallery:check": "cargo run -q --locked -p tilee-gallery -- check",
     "gallery:index": "cargo run -q --locked -p tilee-gallery -- index",
     "gallery:pull": "cargo run -q --locked -p tilee-gallery -- pull",
-    "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
+    "gallery:test": "pnpm native && node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
     "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\"",
-    "eval:test": "node --test \"eval/test/*.test.mjs\""
+    "eval:test": "pnpm native && node --test \"eval/test/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
