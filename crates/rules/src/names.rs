@@ -2,6 +2,7 @@
 //! paths, addresses and commands, so a name that came from outside is made one of these types before anything is done
 //! with it.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::checked::{Not, checked_text};
@@ -58,7 +59,7 @@ impl From<KeptFile> for String {
 }
 
 /// Who published a tile or a site from outside, and in which version: `from` in its manifest.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PublishedFrom {
     /// The source's name, which is of a tile's form.

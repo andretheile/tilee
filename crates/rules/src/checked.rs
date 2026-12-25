@@ -9,8 +9,8 @@ pub struct Not(pub(crate) &'static str);
 /// that text, and reading any other fails; for whoever takes a `&str` it is one.
 macro_rules! checked_text {
     ($(#[$about:meta])* $name:ident, $check:path, $error:ty) => {
-        $(#[$about])*
         #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+        $(#[$about])*
         #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 

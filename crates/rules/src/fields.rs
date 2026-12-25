@@ -1,13 +1,15 @@
 //! The fields of a JSON file that somebody writes by hand or by an agent, and what is said of one that is not right: what
 //! the field must be, for the one who has to mend it.
 
+use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::json;
 
 /// The one version there is of a file's format.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, JsonSchema)]
+#[schemars(inline, with = "u8", extend("const" = 1))]
 pub(crate) struct Version;
 
 impl Serialize for Version {
