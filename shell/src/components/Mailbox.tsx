@@ -11,8 +11,8 @@ import { canReach, mailboxErrorText, type BoardClient, type ClientState } from '
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { settingsPlace } from '../settings-place.ts';
-import { CheckIcon, LockIcon, MailIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { WithHint } from './Hint.tsx';
+import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { useUnsaved } from './settings-foot.tsx';
 
@@ -190,10 +190,6 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
         </p>
       )}
 
-      <p className="field-hint mailbox-when">
-        {t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('agent') })}
-      </p>
-      <p className="field-hint mailbox-calendar">{t('For your calendar, put the Calendar tile from the gallery on your board.')}</p>
     </div>
   );
 }
@@ -251,7 +247,7 @@ function Connected({ server, setAt, refused, now, ready, client, onBusy, onRepla
         <MailIcon size={14} />
         <code className="secret-name">{server}</code>
         <span className="secret-meta" title={fullTime(setAt)}>
-          {t('Connected {when}, port 993 with TLS', { when: relativeTime(setAt, now) })}
+          {t('Connected {when}', { when: relativeTime(setAt, now) })}
         </span>
         {ready && mode === 'idle' && (
           <span className="secret-actions">
@@ -377,7 +373,6 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               {t('Outlook.com: not possible yet')}
             </option>
           </select>
-          <span className="field-hint">{t('Outlook.com is not possible yet: Microsoft takes no passwords for it.')}</span>
         </label>
         {chosen.server === null ? (
           <label className="field" htmlFor={ids.server}>
@@ -396,11 +391,8 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               disabled={busy}
               onChange={(event) => setTyped(event.target.value)}
             />
-            <span className="field-hint">{t('Port 993 with TLS, and no other.')}</span>
           </label>
-        ) : (
-          <p className="field-hint mailbox-server">{t('Server {server}, port 993 with TLS.', { server: chosen.server })}</p>
-        )}
+        ) : null}
         {chosen.first && <p className="field-hint mailbox-first">{chosen.first()}</p>}
         <label className="field" htmlFor={ids.user}>
           <span className="field-label">{t('User name')}</span>
@@ -418,13 +410,25 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
             onChange={(event) => setUser(event.target.value)}
           />
         </label>
-        <label className="field" htmlFor={ids.password}>
-          <span className="field-label">{t('App password')}</span>
+        <div className="field">
+          <WithHint
+            about={t('App password')}
+            hint={
+              <>
+                <p>{t('Your assistant and its routines read your mail with it, in your workspace. Text in a mail can try to talk the assistant into things; it is told never to follow it.')}</p>
+                <p>{t('It goes sealed from this page to your workspace; the hub passes it on and cannot read it, and nobody can see it here again.')}</p>
+              </>
+            }
+          >
+            <label className="field-label" htmlFor={ids.password}>
+              {t('App password')}
+            </label>
+          </WithHint>
           <input
             id={ids.password}
             className="input mailbox-mono"
             type="password"
-            aria-describedby={app ? `${ids.app} ${ids.note}` : ids.note}
+            aria-describedby={app ? `${ids.note} ${ids.app}` : ids.note}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -436,6 +440,9 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               if (outcome?.tone === 'error') setOutcome(null);
             }}
           />
+          <span className="field-hint mailbox-note" id={ids.note}>
+            {t('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read.')}
+          </span>
           {app && (
             <span className="field-hint" id={ids.app}>
               {app.text}{' '}
@@ -444,14 +451,7 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               </a>
             </span>
           )}
-        </label>
-        <p className="secret-note mailbox-note" id={ids.note}>
-          <LockIcon size={12} />
-          <span>
-            {t('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read: by your assistant and its routines, in your workspace. Text in a mail can try to talk the assistant into things; it is told never to follow it.')}{' '}
-            {t('It goes sealed from this page to your workspace; the hub passes it on and cannot read it, and nobody can see it here again.')}
-          </span>
-        </p>
+        </div>
         <div className="secret-add-actions">
           {onCancel && (
             <button type="button" className="button" disabled={busy} onClick={onCancel}>

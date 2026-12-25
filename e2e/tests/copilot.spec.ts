@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { COPILOT_DEVICE_PAGE, COPILOT_POLICY_DENIED, copilotAgent, copilotSignIn, type AgentState } from '../support/fake-runner.ts';
 import { expect, test } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, readHint } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({ installed: true, version: '1.0.0', signedIn: false, method: null, expiresAt: null, detail: '', ...change });
 
@@ -56,7 +56,6 @@ for (const [kind, viewport, touch] of [
     // Its version is behind the page's Details.
     await agents.getByTestId('agents-details').locator('summary').click();
     await expect(agents.locator('[data-checks-agent="copilot"] .agent-version')).toHaveText('1.0.116');
-    await expect(copilot.locator('.agent-mark')).toHaveText('Gi');
     await expect(copilot).toContainText('Not signed in');
     await noSideScroll(page, viewport.width);
     await copilot.getByRole('button', { name: 'Connect' }).click();
@@ -121,7 +120,7 @@ for (const [kind, viewport, touch] of [
     await openSetting(page, 'Look');
     const settings = page.locator('dialog.settings-dialog');
     await openSetting(settings.page(), 'Models and internet');
-    await expect(settings.getByTestId('internet-agent-note')).toHaveText(
+    expect(await readHint(settings, 'Internet')).toContain(
       'GitHub Copilot CLI searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.',
     );
     await noSideScroll(page, viewport.width);

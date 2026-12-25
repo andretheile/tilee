@@ -21,8 +21,9 @@ import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
+import { WithHint } from './Hint.tsx';
 import { BoardHistory } from './History.tsx';
-import { BackIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
+import { BackIcon, ChevronIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
 import { AccountsSettings } from './Accounts.tsx';
 import { LanguageChoice } from './LanguageSwitch.tsx';
 import { NewAccountsSettings } from './NewAccounts.tsx';
@@ -108,6 +109,8 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const ids = { side: useId(), title: useId(), nav: useId() };
   const phone = usePhone();
   const storage = useStorage(client);
+  // "Advanced" opened by hand; a search and an entry in it open it too.
+  const [advanced, setAdvanced] = useState(false);
   const [query, setQuery] = useState('');
   // The title of Routines while a routine is made or changed.
   const [override, setOverride] = useState<string | null>(null);
@@ -116,6 +119,13 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   // After an entry is chosen with the keyboard (or at a phone's width), the focus goes to its content;
   // back at the list, to the entry it came from.
   const focusNext = useRef<'content' | SettingsEntry | null>(null);
+
+  // Whether "Your name in tiles" has anything to show.
+  useEffect(() => {
+    if (state.board?.mode !== 'server') return;
+    void client.loadPeopleAnswers();
+    void client.loadAskStops();
+  }, [client, state.board?.mode]);
 
   // The forms with something typed that is not saved, and what was pressed that would leave them.
   const unsaved = useRef(new Set<string>());
@@ -138,7 +148,8 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     setQuestion(null);
   };
 
-  const offered = offeredEntries(state);
+  const words = searchWords(query);
+  const offered = offeredEntries(state, asked, words.length > 0);
   const shown = offered.filter((entry): entry is ShownEntry => !isLeaving(entry));
   // Some entries depend on what the server offers, which comes a moment after the board: until then
   // an entry the address names waits for them, on an empty right side.
@@ -152,8 +163,9 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (asked !== null && !shown.includes(asked) && state.mailOptions !== null) onChoose(null);
   });
 
-  const words = searchWords(query);
+  const title = entry === null ? '' : entry === 'routines' && override ? override : entryName(entry, state);
   const found = matchingEntries(offered, words, state);
+  const unfolded = advanced || words.length > 0 || (entry !== null && entryHeading(entry) === 'advanced');
   const tabStop = roving !== null && found.includes(roving) ? roving : entry !== null && found.includes(entry) ? entry : (found[0] ?? null);
 
   const entryOf = (each: SettingsEntry | null) => (each ? navRef.current?.querySelector<HTMLElement>(`[data-entry="${each}"]`) : null);
@@ -213,7 +225,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   };
 
   const onNavKey = (event: React.KeyboardEvent<HTMLElement>) => {
-    const links = [...(navRef.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])];
+    const links = [...(navRef.current?.querySelectorAll<HTMLElement>('.settings-entries:not([hidden]) [data-entry]') ?? [])];
     const at = document.activeElement instanceof HTMLElement ? links.indexOf(document.activeElement) : -1;
     const to = event.key === 'ArrowDown' ? Math.min(at + 1, links.length - 1) : event.key === 'ArrowUp' ? Math.max(at - 1, 0) : event.key === 'Home' ? 0 : event.key === 'End' ? links.length - 1 : null;
     if (to === null || links.length === 0) return;
@@ -290,9 +302,16 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
               return (
                 <section key={heading} className="settings-group" aria-labelledby={headingId}>
                   <h3 className="settings-group-name" id={headingId}>
-                    {HEADING_NAMES[heading]()}
+                    {heading === 'advanced' ? (
+                      <button type="button" className="settings-unfold" aria-expanded={unfolded} onClick={() => setAdvanced(!unfolded)}>
+                        {HEADING_NAMES[heading]()}
+                        <ChevronIcon size={12} />
+                      </button>
+                    ) : (
+                      HEADING_NAMES[heading]()
+                    )}
                   </h3>
-                  <ul className="settings-entries" role="list">
+                  <ul className="settings-entries" role="list" hidden={heading === 'advanced' && !unfolded}>
                     {under.map((each) => (
                       <li key={each}>
                         <EntryLink
@@ -325,10 +344,9 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                 <BackIcon size={14} />
               </button>
             )}
-            <div>
-              <h2 id={ids.title}>{entry ? (entry === 'routines' && override ? override : entryName(entry, state)) : ''}</h2>
-              {entry && <p className="dialog-lead">{entryLead(entry, state)}</p>}
-            </div>
+            <WithHint about={title} hint={entry && !override && entryLead(entry, state)}>
+              <h2 id={ids.title}>{title}</h2>
+            </WithHint>
             <button type="button" className="icon-button" aria-label={t('Close')} onClick={close}>
               <CloseIcon size={14} />
             </button>

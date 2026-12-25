@@ -37,7 +37,7 @@ test('a public link shows one tile, live, to anybody who has it, until it is rev
   const field = window.getByRole('textbox', { name: 'Public link' });
   await expect(field).toHaveValue(/\/p\//);
   const link = await field.inputValue();
-  await window.getByRole('button', { name: 'Done' }).click();
+  await window.getByRole('button', { name: 'Close', exact: true }).click();
 
   const stranger = await journey.stranger();
   await stranger.page.goto(link);

@@ -24,7 +24,7 @@ import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, u
 import { hasAssistantHere } from './Knows.tsx';
 import { MemoryCard, memoryFits } from './MemoryCard.tsx';
 import { ScriptCard, scriptFits } from './Script.tsx';
-import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
+import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
@@ -660,9 +660,6 @@ function IdeaCard({ idea, client }: { idea: GalleryIdea; client: BoardClient }) 
   const titleId = useId();
   return (
     <article className="gallery-card gallery-idea" aria-labelledby={titleId} data-idea={idea.id}>
-      <span className="gallery-idea-mark" aria-hidden="true">
-        <SparkIcon size={14} />
-      </span>
       <h3 id={titleId} className="gallery-card-title">
         {idea.title}
       </h3>

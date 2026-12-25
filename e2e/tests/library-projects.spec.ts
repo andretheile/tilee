@@ -64,7 +64,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   await offer.getByTestId('server-consent').getByRole('checkbox').check();
   await offer.getByRole('button', { name: 'Offer it here' }).click();
   await expect(offer.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'done');
-  await offer.getByRole('button', { name: 'Done' }).click();
+  await owner.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   const entries = await api(owner.page, owner.origin, 'GET', '/api/library');
   const entry = (entries.body.entries as Array<{ id: string; title: string; project?: { lockSha256: string } }>).find((e) => e.title === 'Echo')!;
   expect(entry.project?.lockSha256).toBe(LOCK_SHA);

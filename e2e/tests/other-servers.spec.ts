@@ -132,7 +132,7 @@ test('an offer is declined, and a taken tile is given back; Anna sees both', asy
   await expect(row(dialog, address)).toHaveCount(0, COMES);
 
   // She may be offered it again.
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await offer(anna.page, address);
   await offers(mira.page).getByRole('button', { name: 'Take “To-do”' }).click(COMES);
   const tile = mira.page.locator(`article.tile[data-widget="${ref}"]`);

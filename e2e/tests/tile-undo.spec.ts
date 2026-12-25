@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner, FakeRunnerOptions, Trigger } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
-import { tileMenuEntry } from '../support/menu.ts';
+import { readHint, tapArea, tileMenuEntry } from '../support/menu.ts';
 import { api, fitsWidth, openChat } from '../support/page.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
 
@@ -130,7 +130,7 @@ test('an answer says what it changed in a tile, and undoes it; once the tile cha
   await expect(contents.locator('.commit-meta')).toContainText(['you', 'your assistant', 'your assistant', 'you', 'your assistant']);
   await contents.getByRole('button', { name: 'Show 1 more' }).click();
   await expect(contents.locator('.commit')).toHaveCount(6);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(line.getByRole('button', { name: 'History' })).toBeFocused();
 });
 
@@ -150,7 +150,9 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   await expect(contents.locator('.commit')).toHaveCount(2);
   await expect(contents.locator('[data-current]')).toContainText('Removed Flour and Eggs');
   await expect(contents.locator('[data-current]')).toContainText('its script');
-  await expect(contents).toContainText('Kept for 30 days, at most 20 changes. What is in your workspace’s database is not part of this.');
+  expect(await readHint(contents, 'Contents')).toBe(
+    'What was in this tile before. Putting something back is a change of its own, which you can undo here too.\n\nKept for 30 days, at most 20 changes. What is in your workspace’s database is not part of this.',
+  );
   await shot(page, 'history');
   const back = contents.getByRole('button', { name: /^Put this back: / });
   await back.focus();
@@ -247,7 +249,7 @@ test('on a phone, in German: the line and the history fit, and their buttons tak
   );
   for (const button of await contents.getByRole('button').all()) {
     const box = (await button.boundingBox())!;
-    expect(box.height, await button.innerText()).toBeGreaterThanOrEqual(44);
+    expect((await tapArea(button)).height, await button.innerText()).toBeGreaterThanOrEqual(44);
     expect(box.x + box.width).toBeLessThanOrEqual(390.5);
   }
   await fitsWidth(page);

@@ -312,7 +312,7 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   expect((await making).postDataJSON().purpose).toEqual(TYPED_PURPOSE);
   expect((await proposing).postDataJSON().purpose).toEqual(TYPED_PURPOSE);
   await expect(dialog.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
-  await page.locator('dialog.share-dialog .dialog-foot').getByRole('button', { name: 'Done' }).click();
+  await page.locator('dialog.share-dialog .dialog-head').getByRole('button', { name: 'Close', exact: true }).click();
 
   const admin = await chief(browser, server);
   try {

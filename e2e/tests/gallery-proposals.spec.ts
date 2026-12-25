@@ -110,7 +110,7 @@ async function propose(page: Page, entry: string, german = false, name = 'keep-a
   await button.click();
   await expect(stage.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
   await expect(stage).toHaveAttribute('data-state', 'waits');
-  await page.locator('dialog.share-dialog .dialog-foot').getByRole('button', { name: say('Done') }).click();
+  await page.locator('dialog.share-dialog .dialog-head').getByRole('button', { name: say('Close'), exact: true }).click();
 }
 
 /** The administrator's page, signed in. */

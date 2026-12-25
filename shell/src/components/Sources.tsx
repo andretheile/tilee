@@ -10,6 +10,8 @@ import { PUBLISH_LIMITS, WIDGET_NAME_PATTERN, type MadeSourceResponse, type Publ
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
+import { WithHint } from './Hint.tsx';
+import { SwitchRow } from './SwitchRow.tsx';
 import { CheckIcon, CopyIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useUnsaved } from './settings-foot.tsx';
 
@@ -49,7 +51,6 @@ function namesOf(text: string): string[] {
 export function SourcesSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const sources = state.sources;
   const now = useNow(60_000);
-  const headId = useId();
   // The token of the source just made: shown once, here, and gone when this part of the page closes.
   const [made, setMade] = useState<MadeSourceResponse | null>(null);
   useEffect(() => {
@@ -58,25 +59,15 @@ export function SourcesSettings({ state, client }: { state: ClientState; client:
   if (!sources) return <p className="share-hint settings-body">{t('Loading…')}</p>;
   return (
     <div className="settings-body sources-settings">
-      <p className="secret-note">
-        {t('A project in a repository of its own, such as a site with its own build, can publish tiles and sites into this account. Each source gets a token that can do that and nothing else: it reads nothing, and it replaces only what it published itself.')}
-      </p>
       {made && <TokenOnce made={made} onDone={() => setMade(null)} />}
-      <section className="settings-section" aria-labelledby={headId}>
-        <h3 className="settings-heading" id={headId}>
-          {t('Sources')}
-          <span className="settings-value">{t('{used} of {max}', { used: sources.sources.length, max: sources.limits.sourcesPerAccount })}</span>
-        </h3>
-        {sources.sources.length === 0 ? (
-          <p className="field-hint">{t('Nothing may publish here yet.')}</p>
-        ) : (
-          <ul className="secret-rows source-rows">
-            {sources.sources.map((source) => (
-              <SourceRow key={source.id} source={source} now={now} client={client} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {sources.sources.length === 0 && <p className="share-hint">{t('No project publishes here yet.')}</p>}
+      {sources.sources.length > 0 && (
+        <ul className="secret-rows source-rows" aria-label={t('Sources')}>
+          {sources.sources.map((source) => (
+            <SourceRow key={source.id} source={source} now={now} client={client} />
+          ))}
+        </ul>
+      )}
       {sources.sources.length < sources.limits.sourcesPerAccount && <MakeSource client={client} onMade={setMade} />}
     </div>
   );
@@ -140,14 +131,11 @@ function SourceRow({ source, now, client }: { source: PublishSource; now: number
       </div>
       {source.widgets.length > 0 && <p className="secret-meta">{t('Tiles: {names}', { names: source.widgets.join(', ') })}</p>}
       {source.sites.length > 0 && <p className="secret-meta">{t('Sites: {names}', { names: source.sites.join(', ') })}</p>}
-      <p className="secret-meta">
-        {source.place ? t('What it publishes for the first time is placed on the board.') : t('What it publishes stays off the board until you place it.')}{' '}
-        {source.ended && source.ends
-          ? t('Its last day was {day}: it can publish nothing more.', { day: dayText(source.ends) })
-          : source.ends
-            ? t('It may publish until {day}.', { day: dayText(source.ends) })
-            : t('It has no end.')}
-      </p>
+      {source.ends && (
+        <p className="secret-meta">
+          {source.ended ? t('Its last day was {day}: it can publish nothing more.', { day: dayText(source.ends) }) : t('It may publish until {day}.', { day: dayText(source.ends) })}
+        </p>
+      )}
       <p className="secret-meta" data-testid="source-last" title={source.last ? fullTime(source.last.at) : undefined}>
         {source.last ? `${lastText(source.last, now)} ${(OUTCOMES[source.last.outcome] ?? OUTCOMES.failed!)()}` : t('Nothing published yet.')}
       </p>
@@ -180,7 +168,7 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
   const [ends, setEnds] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ids = { name: useId(), widgets: useId(), sites: useId(), ends: useId(), hint: useId() };
+  const ids = { name: useId(), widgets: useId(), sites: useId(), ends: useId() };
   useUnsaved(!busy && open && [name, widgets, sites, ends].some((typed) => typed !== ''));
   if (!open) {
     return (
@@ -224,8 +212,10 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
   };
   return (
     <section className="settings-section">
-      <h3 className="settings-heading">{t('Make a source')}</h3>
-      <form className="secret-add source-add" onSubmit={(event) => void submit(event)} aria-describedby={ids.hint}>
+      <WithHint about={t('Make a source')} hint={t('Names are tile and site names, with commas between them. A source replaces only what it published itself: a name that holds something else stays as it is.')}>
+        <h3 className="settings-heading">{t('Make a source')}</h3>
+      </WithHint>
+      <form className="secret-add source-add" onSubmit={(event) => void submit(event)}>
         <label className="field" htmlFor={ids.name}>
           <span className="field-label">{t('Name')}</span>
           {/* i18n-ignore: an example of a name */}
@@ -241,22 +231,11 @@ function MakeSource({ client, onMade }: { client: BoardClient; onMade: (made: Ma
           {/* i18n-ignore: an example of a name */}
           <input id={ids.sites} className="input" value={sites} onChange={(e) => setSites(e.target.value)} placeholder="simulator" spellCheck={false} autoComplete="off" />
         </label>
-        <label className="page-switch">
-          <span className="switch">
-            <input type="checkbox" aria-label={t('Place on the board what it publishes for the first time')} checked={place} onChange={(e) => setPlace(e.target.checked)} />
-            <span />
-          </span>
-          <span className="page-switch-text">
-            <span className="page-switch-name">{t('Place on the board what it publishes for the first time')}</span>
-          </span>
-        </label>
+        <SwitchRow label={t('Place on the board what it publishes for the first time')} checked={place} onChange={setPlace} />
         <label className="field" htmlFor={ids.ends}>
           <span className="field-label">{t('Last day it may publish (optional)')}</span>
           <input id={ids.ends} className="input" type="date" value={ends} onChange={(e) => setEnds(e.target.value)} />
         </label>
-        <p className="field-hint" id={ids.hint}>
-          {t('Names are tile and site names, with commas between them. A source replaces only what it published itself: a name that holds something else stays as it is.')}
-        </p>
         {problem && (
           <p className="form-error" role="alert">
             {problem}

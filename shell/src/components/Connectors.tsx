@@ -12,6 +12,7 @@ import type { ConnectorInfo, ConnectorTile, ConnectorTokenResponse, TileRunState
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { littleLeft } from './Hint.tsx';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 import { reasonText, TileRunDialog } from './TileRun.tsx';
@@ -49,9 +50,6 @@ export function ConnectorSettings({ state, client }: { state: ClientState; clien
   if (!loaded) return <p className="share-hint settings-body">{t('Loading…')}</p>;
   return (
     <div className="settings-body connector-settings" data-testid="connector-settings">
-      <p className="field-hint">
-        {t('A connector is a small program on a computer in your home, such as a Raspberry Pi, that runs the scripts of the tiles you allow there. Only it reaches your home network, a smart plug for example, and it runs nothing of a tile before you allow that tile on your board.')}
-      </p>
       {loaded.unavailable === 'hub_board' ? (
         <p className="dialog-notice" role="status" data-testid="connector-unavailable">
           {t('Your board runs on the hub, which runs no scripts, so it has no connector: a connector runs the scripts your workspace builds, and you have no workspace yet.')}
@@ -223,7 +221,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
       ? t('Connected since {when}', { when: relativeTime(connector.since, now) })
       : t('Connected')
     : connector.lastSeen
-      ? t('Not connected · last seen {when}', { when: relativeTime(connector.lastSeen, now) })
+      ? t('Not connected, last seen {when}', { when: relativeTime(connector.lastSeen, now) })
       : t('Not connected yet');
 
   const confirm = async (event: React.FormEvent) => {
@@ -248,7 +246,6 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
     <section className="settings-section" aria-labelledby={ids.head} data-testid="connector" data-connector={connector.name} data-online={connector.online ? '' : undefined}>
       <h3 className="settings-heading" id={ids.head}>
         {connector.name}
-        <span className="settings-value">{connector.online ? t('Connected') : t('Not connected')}</span>
       </h3>
       <p className="field-hint" title={connector.lastSeen ? fullTime(connector.lastSeen) : undefined} data-testid="connector-status">
         {status}
@@ -261,7 +258,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
 
       <h4 className="settings-subheading" id={ids.tiles}>
         {t('Tiles that run there')}
-        <span className="settings-value">{t('{used} of {max}', { used: connector.tiles.length, max: maxTiles })}</span>
+        {littleLeft(connector.tiles.length, maxTiles) && <span className="settings-value">{t('{used} of {max}', { used: connector.tiles.length, max: maxTiles })}</span>}
       </h4>
       {connector.tiles.length === 0 ? (
         <p className="field-hint">{t('None yet. Ask your agent for a tile that runs at “{name}”, and allow it on your board.', { name: connector.name })}</p>

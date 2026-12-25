@@ -74,12 +74,12 @@ test('a check: what it costs first, a calm state while messages wait, then three
   const section = await agentChecks(agents, 'claude');
   // Before any check: not checked yet, in a plain sentence per point.
   await expect(section.locator('.separation-point')).toHaveCount(3);
-  await expect(section.locator('[data-point="commands"] .separation-text')).toHaveText('Whether commands this agent runs can read its login: not checked yet.');
+  await expect(section.locator('[data-point="commands"] .separation-text')).toHaveText('Whether commands this agent runs can read its login.');
   await expect(section.locator('[data-state="unconfirmed"]')).toHaveCount(3);
   // Codex's own tools work as a command user now, built and not confirmed yet, like its other points.
   const codexTools = agents.locator('[data-checks-agent="codex"] [data-point="tools"]');
   await expect(codexTools).toHaveAttribute('data-state', 'unconfirmed');
-  await expect(codexTools.locator('.separation-text')).toHaveText('Whether its own file tools can read its login: not checked yet.');
+  await expect(codexTools.locator('.separation-text')).toHaveText('Whether its own file tools can read its login.');
   await expect(agents.locator('[data-checks-agent="codex"] .separation-failed')).toHaveCount(0);
 
   // "Check" says first what it uses; nothing starts before "Start the check".

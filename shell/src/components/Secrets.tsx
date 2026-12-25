@@ -12,11 +12,12 @@ import { useEffect, useId, useState } from 'react';
 import { MAX_SECRETS, type ConnectorInfo, type SecretsResponse } from '@tilee/hub/shared';
 import { canReach, connectorSecretErrorText, secretErrorText, type BoardClient, type ClientState } from '../client.ts';
 import { secretNameText } from '../i18n/errors.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { fullTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { CheckIcon, KeyIcon, LockIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { CheckIcon, KeyIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { useUnsaved } from './settings-foot.tsx';
+import { littleLeft, WithHint } from './Hint.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { shownTitle } from '../tile-names.ts';
 
@@ -70,12 +71,6 @@ export function secretsNotice(secrets: SecretsResponse, wakes: boolean, noWorksp
   return null;
 }
 
-/** "Not set yet. Weather needs it: enter it here." */
-function wantedText(widgets: string, count: number, ready: boolean): string {
-  if (count === 1) return ready ? t('Not set yet. {widgets} needs it: enter it here.', { widgets }) : t('Not set yet. {widgets} needs it.', { widgets });
-  return ready ? t('Not set yet. {widgets} need it: enter it here.', { widgets }) : t('Not set yet. {widgets} need it.', { widgets });
-}
-
 export function SecretsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const secrets = state.secrets;
   const now = useNow(60_000);
@@ -108,43 +103,32 @@ export function SecretsSettings({ state, client }: { state: ClientState; client:
           {notice}
         </p>
       )}
-      {ready && (
-        <p className="secret-note" id={noteId}>
-          <LockIcon size={12} /> {valueNote()}
-        </p>
-      )}
 
       {wanted.length > 0 && (
         <section className="settings-section" aria-labelledby={`${noteId}-wanted`}>
           <h3 className="settings-heading" id={`${noteId}-wanted`}>
             {t('Wanted by your tiles')}
-            <span className="settings-value">{t('{n} not set', { n: wanted.length })}</span>
           </h3>
           <ul className="secret-rows">
             {wanted.map((w) => (
               <li key={w.name} className="secret-row" data-name={w.name} data-state="wanted">
                 <div className="secret-head">
                   <code className="secret-name">{w.name}</code>
-                  <span className="secret-meta">{wantedText(widgetList(w.widgets, titleOf), w.widgets.length, ready)}</span>
+                  <span className="secret-meta">{t('Needed by {widgets}', { widgets: widgetList(w.widgets, titleOf) })}</span>
                 </div>
-                {ready && <ValueForm name={w.name} client={client} noteId={noteId} action="Set" />}
+                {ready && <ValueForm name={w.name} client={client} action="Set" />}
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {secrets.available && (
+      {secrets.available && set.length > 0 && (
         <section className="settings-section" aria-labelledby={`${noteId}-set`}>
           <h3 className="settings-heading" id={`${noteId}-set`}>
             {t('Set in your workspace')}
-            <span className="settings-value">{t('{used} of {max}', { used: set.length, max: MAX_SECRETS })}</span>
+            {littleLeft(set.length, MAX_SECRETS) && <span className="settings-value">{t('{used} of {max}', { used: set.length, max: MAX_SECRETS })}</span>}
           </h3>
-          {set.length === 0 ? (
-            <p className="field-hint">
-              {wanted.length > 0 ? t('None yet.') : t('None yet. When a tile needs a key or a token, its name shows here; you can also add one below.')}
-            </p>
-          ) : (
             <ul className="secret-rows">
               {set.map((secret) => (
                 <SetSecretRow
@@ -155,15 +139,13 @@ export function SecretsSettings({ state, client }: { state: ClientState; client:
                   now={now}
                   ready={ready}
                   client={client}
-                  noteId={noteId}
                 />
               ))}
             </ul>
-          )}
         </section>
       )}
 
-      {ready && set.length < MAX_SECRETS && <AddSecret client={client} taken={new Set([...set.map((s) => s.name), ...wanted.map((w) => w.name)])} noteId={noteId} />}
+      {ready && set.length < MAX_SECRETS && <AddSecret client={client} taken={new Set([...set.map((s) => s.name), ...wanted.map((w) => w.name)])} />}
 
       {own && state.connectors?.connectors.map((connector) => <ConnectorSecrets key={connector.id} connector={connector} client={client} titleOf={titleOf} now={now} />)}
     </div>
@@ -179,31 +161,26 @@ function ConnectorSecrets({ connector, client, titleOf, now }: { connector: Conn
   const wanted = connector.wanted;
   return (
     <section className="settings-section connector-secrets" aria-labelledby={`${ids}-head`} data-testid="connector-secrets" data-connector={connector.name} data-state={ready ? 'ready' : 'offline'}>
-      <h3 className="settings-heading" id={`${ids}-head`}>
-        {t('At home: {name}', { name: connector.name })}
-        <span className="settings-value">{t('{used} of {max}', { used: set.length, max: MAX_SECRETS })}</span>
-      </h3>
+      <WithHint about={t('At home: {name}', { name: connector.name })} hint={valueNote(connector.name)}>
+        <h3 className="settings-heading" id={`${ids}-head`}>
+          {t('At home: {name}', { name: connector.name })}
+          {littleLeft(set.length, MAX_SECRETS) && <span className="settings-value">{t('{used} of {max}', { used: set.length, max: MAX_SECRETS })}</span>}
+        </h3>
+      </WithHint>
       {notice && (
         <p className="dialog-notice" role="status">
           {notice}
         </p>
       )}
-      {ready && (
-        <p className="secret-note" id={`${ids}-note`}>
-          <LockIcon size={12} /> {valueNote(connector.name)}
-        </p>
-      )}
-      {wanted.length === 0 && set.length === 0 ? (
-        <p className="field-hint">{t('None yet. When a tile that runs there needs a key or a token, its name shows here.')}</p>
-      ) : (
+      {wanted.length + set.length > 0 && (
         <ul className="secret-rows">
           {wanted.map((w) => (
             <li key={w.name} className="secret-row" data-name={w.name} data-state="wanted">
               <div className="secret-head">
                 <code className="secret-name">{w.name}</code>
-                <span className="secret-meta">{wantedText(widgetList(w.widgets, titleOf), w.widgets.length, ready)}</span>
+                <span className="secret-meta">{t('Needed by {widgets}', { widgets: widgetList(w.widgets, titleOf) })}</span>
               </div>
-              {ready && <ValueForm name={w.name} client={client} noteId={`${ids}-note`} action="Set" connector={connector} />}
+              {ready && <ValueForm name={w.name} client={client} action="Set" connector={connector} />}
             </li>
           ))}
           {set.map((secret) => (
@@ -215,14 +192,13 @@ function ConnectorSecrets({ connector, client, titleOf, now }: { connector: Conn
               now={now}
               ready={ready}
               client={client}
-              noteId={`${ids}-note`}
               connector={connector}
             />
           ))}
         </ul>
       )}
       {ready && set.length < MAX_SECRETS && (
-        <AddSecret client={client} taken={new Set([...set.map((s) => s.name), ...wanted.map((w) => w.name)])} noteId={`${ids}-note`} connector={connector} />
+        <AddSecret client={client} taken={new Set([...set.map((s) => s.name), ...wanted.map((w) => w.name)])} connector={connector} />
       )}
     </section>
   );
@@ -240,7 +216,8 @@ export function ValueForm({
 }: {
   name: string;
   client: BoardClient;
-  noteId: string;
+  /** The line that says where the value goes, where one stands beside the field. */
+  noteId?: string;
   action: 'Set' | 'Replace';
   onDone?: () => void;
   autoFocus?: boolean;
@@ -295,7 +272,7 @@ export function ValueForm({
             if (outcome?.tone === 'error') setOutcome(null);
           }}
         />
-        <button type="submit" className="button button-primary" disabled={busy || !value.trim()} data-waiting={busy && waking ? '' : undefined}>
+        <button type="submit" className="button" disabled={busy || !value.trim()} data-waiting={busy && waking ? '' : undefined}>
           {busy ? <SpinnerIcon size={12} /> : <KeyIcon size={12} />}
           {busy && waking ? waitingWord() : busy ? t('Sending') : action === 'Set' ? t('Set') : t('Replace')}
         </button>
@@ -317,12 +294,11 @@ interface SetSecretRowProps {
   now: number;
   ready: boolean;
   client: BoardClient;
-  noteId: string;
   /** A secret of this connector, not the workspace's. */
   connector?: ConnectorInfo;
 }
 
-function SetSecretRow({ name, updatedAt, usedBy, now, ready, client, noteId, connector }: SetSecretRowProps) {
+function SetSecretRow({ name, updatedAt, usedBy, now, ready, client, connector }: SetSecretRowProps) {
   const [mode, setMode] = useState<'idle' | 'replace' | 'delete'>('idle');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
@@ -344,10 +320,8 @@ function SetSecretRow({ name, updatedAt, usedBy, now, ready, client, noteId, con
     <li className="secret-row" data-name={name} data-state="set">
       <div className="secret-head">
         <code className="secret-name">{name}</code>
-        <span className="secret-meta" title={fullTime(updatedAt)}>
-          {usedBy === null
-            ? t('Set {when}, used by no tile', { when: relativeTime(updatedAt, now) })
-            : t('Set {when}, used by {widgets}', { when: relativeTime(updatedAt, now), widgets: usedBy })}
+        <span className="secret-meta" title={t('Set {when}', { when: fullTime(updatedAt) })}>
+          {usedBy === null ? t('Used by no tile') : t('Used by {widgets}', { widgets: usedBy })}
         </span>
         {ready && mode === 'idle' && (
           <span className="secret-actions">
@@ -362,7 +336,7 @@ function SetSecretRow({ name, updatedAt, usedBy, now, ready, client, noteId, con
       </div>
       {ready && mode === 'replace' && (
         <div className="secret-replace">
-          <ValueForm name={name} client={client} noteId={noteId} action="Replace" autoFocus onDone={() => setMode('idle')} connector={connector} />
+          <ValueForm name={name} client={client} action="Replace" autoFocus onDone={() => setMode('idle')} connector={connector} />
           <button type="button" className="button button-small" onClick={() => setMode('idle')}>
             {t('Keep the stored one')}
           </button>
@@ -389,7 +363,7 @@ function SetSecretRow({ name, updatedAt, usedBy, now, ready, client, noteId, con
 }
 
 /** A secret no widget asks for yet: a name and a value. */
-function AddSecret({ client, taken, noteId, connector }: { client: BoardClient; taken: ReadonlySet<string>; noteId: string; connector?: ConnectorInfo }) {
+function AddSecret({ client, taken, connector }: { client: BoardClient; taken: ReadonlySet<string>; connector?: ConnectorInfo }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
@@ -439,7 +413,9 @@ function AddSecret({ client, taken, noteId, connector }: { client: BoardClient; 
   };
   return (
     <section className="settings-section">
-      <h3 className="settings-heading">{connector ? t('Add a secret at your connector') : t('Add a secret')}</h3>
+      <WithHint about={connector ? t('Add a secret at your connector') : t('Add a secret')} hint={t('A tile’s script gets a secret only when its widget.json names it. Ask your agent to name it there.')}>
+        <h3 className="settings-heading">{connector ? t('Add a secret at your connector') : t('Add a secret')}</h3>
+      </WithHint>
       <form
         className="secret-add"
         onSubmit={(event) => {
@@ -468,8 +444,6 @@ function AddSecret({ client, taken, noteId, connector }: { client: BoardClient; 
             id={ids.value}
             className="input"
             type="password"
-            aria-describedby={noteId}
-            placeholder={t('Paste the value')}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -494,7 +468,6 @@ function AddSecret({ client, taken, noteId, connector }: { client: BoardClient; 
           {outcome.text()}
         </p>
       )}
-      <p className="field-hint">{t('A tile’s script gets a secret only when its widget.json names it. Ask your agent to name it there.')}</p>
     </section>
   );
 }

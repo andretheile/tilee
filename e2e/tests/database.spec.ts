@@ -481,8 +481,8 @@ test('the settings show the tables with their columns and sizes, and the allowan
   await expect(dialog.getByRole('heading', { name: 'Database' })).toBeVisible();
   const tables = dialog.getByRole('list', { name: 'Tables' });
   await expect(tables.locator('.database-table-name')).toHaveText(['weekly', 'activities', 'wellness_daily']);
-  await expect(dialog.locator('[data-table="activities"] .database-table-size')).toHaveText(/^about 40 rows · /);
-  await expect(dialog.getByRole('list', { name: 'Columns of activities' }).locator('li')).toHaveText(['idint8', 'local_datedate', 'typetext', 'distance_mfloat8', 'avg_hrfloat4']);
+  await expect(dialog.locator('[data-table="activities"] .database-table-size')).toHaveText([/^about 40 rows$/, /./]);
+  await expect(dialog.getByLabel('Columns of activities')).toHaveText('id, local_date, type, distance_m, avg_hr');
   await expect(dialog.getByTestId('allowance')).toContainText('508 MB of 8 GB');
   // Nowhere to type SQL.
   await expect(dialog.locator('.settings-content').locator('textarea, input[type="text"]')).toHaveCount(0);

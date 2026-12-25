@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 import { INTERNET_LEVEL_TEXT } from '../../hub/src/shared/types.ts';
 import { checkSteps, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { apiCall, expect, test, type UserOptions, type World } from '../support/server.ts';
-import { agentChecks, openAgents, openSetting } from '../support/menu.ts';
+import { agentChecks, openAgents, openSetting, readHint } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -82,20 +82,17 @@ async function openRoutines(page: Page) {
 
 const models = async (page: Page) => (await (await page.request.get('/api/agents/models')).json()).internet;
 
-test('the settings: a level per kind with its sentence, the sites only when used, what stays true; the trigger follows', async ({ world }) => {
+test('the settings: a level per kind, the sites only when used, what stays true; the trigger follows', async ({ world }) => {
   const { page, runner } = await ready(world, 'net');
   const dialog = await openAgentSettings(page);
   const section = dialog.getByTestId('internet-settings');
   const assistant = section.getByRole('radiogroup', { name: 'Internet for Assistant' });
   const routines = section.getByRole('radiogroup', { name: 'Internet for Routines' });
-  // The defaults: search for the assistant, off for routines; every level with its sentence.
-  await expect(assistant.getByRole('radio', { name: /^Search\s*default/ })).toBeChecked();
-  await expect(routines.getByRole('radio', { name: /^Off\s*default/ })).toBeChecked();
-  for (const [level, text] of Object.entries(INTERNET_LEVEL_TEXT)) {
-    await expect(assistant.locator(`[data-level="${level}"] .internet-level-meaning`)).toHaveText(text);
-    await expect(routines.locator(`[data-level="${level}"] .internet-level-meaning`)).toHaveText(text);
-  }
-  await expect(section.getByTestId('internet-strangers')).toHaveText(
+  // The defaults: search for the assistant, off for routines.
+  await expect(assistant.getByRole('radio', { name: 'Search', exact: true })).toBeChecked();
+  await expect(routines.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
+  // What stays true at every level is behind the title's "?".
+  expect(await readHint(section, 'Internet')).toContain(
     'Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.',
   );
   // No level uses the list and it is empty: it is not shown.
@@ -260,7 +257,6 @@ test('a routine\'s own level: the panel shows and sets it, and an agent\'s propo
   await expect(select).toHaveValue('open');
   await expect(select.locator('option').first()).toHaveText('Your level for routines (off)');
   await select.selectOption('search');
-  await expect(dialog.locator('.routine-form .field-hint').filter({ hasText: INTERNET_LEVEL_TEXT.search })).toBeVisible();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(row.locator('.routine-internet')).toHaveText('Search');
   await expect(proposal.getByTestId('routine-wants-internet')).toContainText('This routine wants to search the web.');
@@ -297,7 +293,7 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
   });
   let agents = await openAgents(page);
   let section = await agentChecks(agents, 'claude');
-  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it keeps to searching in assistant and routine runs: not checked yet.');
+  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it keeps to searching in assistant and routine runs.');
   await section.getByRole('button', { name: 'Check' }).click();
   await section.getByRole('button', { name: 'Start the check' }).click();
   expect(await runner.waitForTrigger('agent-check')).toMatchObject({ internet: 'search' });
@@ -330,7 +326,7 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
   agents = await openAgents(page);
   section = await agentChecks(agents, 'claude');
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'unconfirmed');
-  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it can reach the internet in assistant and routine runs: not checked yet.');
+  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it can reach the internet in assistant and routine runs.');
   await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'confirmed');
   await agents.getByRole('button', { name: 'Close', exact: true }).click();
 

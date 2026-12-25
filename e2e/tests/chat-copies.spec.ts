@@ -54,7 +54,7 @@ test('a copy for others from the builder’s chat: asked in words, offered under
     await expect(dialog).toBeVisible();
     await moreWays(dialog);
     await look(dialog.getByTestId('share-copies'));
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dialog).toHaveCount(0);
   };
 

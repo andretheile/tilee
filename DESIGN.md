@@ -18,10 +18,10 @@ A board belongs to one person. Its richness is in that person's tiles and what t
 - **Reach.** At least 44 by 44 pixels to touch on a phone; `⌘K` opens the chat on Apple systems, and `Ctrl+K` stays the browser's.
 
 ## What a page shows
-These hold for every page around the tiles, in every style. Whoever adds to a page or changes one follows them, on the pages beside it too.
+These hold for every page around the tiles, in every style. Whoever adds to a page or changes one follows them, on the pages beside it too. `hub/test/page-style.test.ts` checks what a test can see of them.
 
 **Text**
-- Leave out every text a person can act without. What helps now and then goes behind a small "?" or into the help, not under a title or a field. An input has its label, and a line under it only for an error.
+- Leave out every text a person can act without. What helps now and then goes behind a small "?" (`shell/src/components/Hint.tsx`) or into the help, not under a title or a field. An input has its label, and a line under it only for an error.
 - Always said: what cannot be undone or others will see, before it happens; what an input asks for; why a control is off.
 - One word for one thing on every page, in the person's words. The commands, the names of settings of the server and other insides belong in the administrator's guide.
 - Plain sentences. A button names what it does: "Create routine", not "Submit" or "Done".
@@ -30,7 +30,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 **Less of it**
 - A count, a time or a bar stands there only where the person can act on it. A badge marks an exception, never the usual case.
 - As few borders as can be, never one inside another, and no coloured line down the left of a box. Colour carries a meaning. Nothing glows or pulses, and no icon is there for decoration.
-- A part that does not apply is not shown. An empty one is a line and a button, where the person can fill it.
+- A part that does not apply is not shown. What few boards need is folded: "Advanced" in the settings. An empty one is a line and a button, where the person can fill it.
 
 **Place**
 - Each control beside what it changes, what belongs together close together, and one part of a view that leads.
@@ -43,7 +43,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 - **What a page shows is in its address:** the tile, the folder, the entry of the settings, a filter, a search, the open chat. A reload or a link shows the same.
 - A whole row is pressed, and shows that it can be before the pointer is on it. A long list shows its first entries and "Show more".
 - One drawing of what loads, in the shape of what comes, and never an empty state before the answer is there.
-- The logo of a service in place of its name where people know it. The fixed-width font only for what a machine reads.
+- An AI is called by its name, with the program and its maker beside it, and never by a logo: their owners do not allow it (`shell/src/agent-names.ts`). The fixed-width font only for what a machine reads.
 
 ## The standard look
 `day`, called "Calm" on the page, in light, on the `mist` gradient, with its own slate accent (`DEFAULT_THEME`). It is what shows where no look was chosen: the pages before a board, a board whose `theme.json` is missing or names no style, and a new board. The pages around a board (the gallery, the lists, what is shared, the welcome) stand on that board's background, the pages without one (sign-in, Explore, a public tile, an address with no page) on the standard's.

@@ -266,7 +266,7 @@ export class Person extends Visitor {
     await window.getByRole('radio', { name: right }).check({ force: true });
     await window.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(window.locator('.share-told')).toContainText(other.name);
-    await window.getByRole('button', { name: 'Done' }).click();
+    await window.getByRole('button', { name: 'Close', exact: true }).click();
   }
 
   /** Finds a tile that `owner` just shared among the notices and puts it on the board. */
@@ -291,7 +291,7 @@ export class Person extends Visitor {
     await expect(window.getByTestId('far-confirm')).toContainText(`@${other.fullAddress}`);
     await window.getByRole('button', { name: 'Yes, share it' }).click();
     await expect(window.locator('.share-told')).toContainText(`Offered to @${other.fullAddress}`);
-    await window.getByRole('button', { name: 'Done' }).click();
+    await window.getByRole('button', { name: 'Close', exact: true }).click();
   }
 
   /** Finds the offer of `owner`, who is on another server, among the notices, takes the tile and puts it on the board. */

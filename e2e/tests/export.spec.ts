@@ -13,6 +13,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { readZip } from '../../hub/test/read-zip.ts';
 import type { Files } from '../support/fake-runner.ts';
+import { readHint } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, test } from '../support/server.ts';
 import { G } from '../support/german.ts';
 
@@ -79,12 +80,13 @@ test('Download my tiles: one zip of the workspace’s files, made while the page
   await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Download and delete' })).toHaveAttribute('aria-current', 'page');
   await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Download', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('heading', { name: 'Download your tiles' })).toBeVisible();
-  await expect(dialog.getByText('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no secret, no sign-in, no history, and nothing that others share with you.')).toBeVisible();
+  expect(await readHint(dialog, 'Download your tiles')).toBe('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no secret, no sign-in, no history, and nothing that others share with you.');
   const part = dialog.getByTestId('export-settings');
   const deletion = dialog.getByTestId('delete-account');
   await expect(deletion.getByRole('heading', { name: 'Delete your account' })).toBeAttached();
   expect((await part.boundingBox())!.y).toBeLessThan((await deletion.boundingBox())!.y);
-  // The deletion's "What goes" points to it: the link moves to the part above and its button.
+  // Before an account is deleted, "What goes" points to it: the link moves to the part above and its button.
+  await deletion.getByRole('button', { name: 'Delete account' }).click();
   const first = deletion.getByTestId('download-first');
   await expect(first).toHaveText('You can download your tiles first.');
   await first.getByRole('link', { name: 'download your tiles' }).click();
@@ -153,13 +155,17 @@ test('a workspace that cannot give its files: the page says why and gives what t
   await expect(dialog.getByRole('heading', { name: G('Download your tiles') })).toBeVisible();
   // Both parts at a phone's width: nothing of either runs out of the screen.
   const deletion = dialog.getByTestId('delete-account');
-  await expect(deletion.getByTestId('download-first')).toHaveText(`${G('You can {download} first.', { download: G('download your tiles') })}`);
-  for (const shown of [dialog.getByRole('button', { name: G('Download my tiles') }), deletion.getByRole('button', { name: G('Delete account') }), deletion.getByTestId('download-first')]) {
+  const fits = async (shown: Locator) => {
     await shown.scrollIntoViewIfNeeded();
     const box = (await shown.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
-  }
+  };
+  await fits(dialog.getByRole('button', { name: G('Download my tiles') }));
+  await fits(deletion.getByRole('button', { name: G('Delete account') }));
+  await deletion.getByRole('button', { name: G('Delete account') }).click();
+  await expect(deletion.getByTestId('download-first')).toHaveText(`${G('You can {download} first.', { download: G('download your tiles') })}`);
+  await fits(deletion.getByTestId('download-first'));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shotWhole(page, 'account-tab-phone-light-de');
   await page.emulateMedia({ colorScheme: 'dark' });

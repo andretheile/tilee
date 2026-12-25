@@ -6,7 +6,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { adjustLook, openSetting } from '../support/menu.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -95,7 +95,7 @@ test('the reveal plays for a change the person makes in the Look settings, and f
   // The person picks a variant: that one plays.
   await openSetting(page, 'Look');
   const dialog = page.locator('dialog.settings-dialog');
-  await dialog.getByRole('radio', { name: /^Paper/ }).click();
+  await (await adjustLook(dialog, 'Calm')).getByRole('radio', { name: /^Paper/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-variant', 'paper');
   await expect.poll(reveals).toBe(1);
 });

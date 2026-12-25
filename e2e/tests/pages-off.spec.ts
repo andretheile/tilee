@@ -36,7 +36,7 @@ test('with pages off, nothing offers a page, and every page address has none', a
     await expect(dialog.getByRole('checkbox', { name: 'Everyone on this server' })).toBeVisible();
     await expect(dialog.getByText('Your page')).toHaveCount(0);
     await expect(dialog.getByRole('checkbox', { name: /On my page/ })).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
     // The settings have page accounts, and no page.
     await expect(await settingsEntry(page, 'Page accounts')).toBeVisible();

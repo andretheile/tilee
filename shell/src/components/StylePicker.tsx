@@ -126,13 +126,12 @@ export function PatternCards({ theme, boardName, onPick }: { theme: ThemeFile; b
 /** A press on the one that shows changes nothing: what the person adjusted stays. */
 function StyleCard({ name, text, selected, onPick, children }: { name: string; text?: string; selected: boolean; onPick: () => void; children: ReactNode }) {
   return (
-    <button type="button" role="radio" aria-checked={selected} className="style-card" onClick={selected ? undefined : onPick} aria-label={text === undefined ? name : t('{style}: {text}', { style: name, text })}>
+    <button type="button" role="radio" aria-checked={selected} className="style-card" onClick={selected ? undefined : onPick} title={text} aria-label={text === undefined ? name : t('{style}: {text}', { style: name, text })}>
       {children}
       <span className="style-name">
         {selected && <CheckIcon size={11} />}
         {name}
       </span>
-      {text !== undefined && <span className="style-text">{text}</span>}
     </button>
   );
 }

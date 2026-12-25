@@ -9,7 +9,7 @@
 import type { Locator } from '@playwright/test';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
-import { agentChecks, chooseInMenu, openSetting, openSettings, settingsList } from '../support/menu.ts';
+import { agentChecks, chooseInMenu, openSetting, openSettings, settingsList, tapArea } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONES = [
@@ -61,26 +61,6 @@ async function box(locator: Locator) {
   const b = await locator.boundingBox();
   if (!b) throw new Error(`${locator} has no box`);
   return b;
-}
-
-/** The area that takes a tap: the element, or a transparent ::before or ::after placed around it. */
-async function tapArea(locator: Locator): Promise<{ width: number; height: number }> {
-  return locator.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    let width = r.width;
-    let height = r.height;
-    const own = getComputedStyle(el);
-    if (own.position !== 'static') {
-      for (const pseudo of ['::before', '::after']) {
-        const s = getComputedStyle(el, pseudo);
-        if (s.content === 'none' || s.position !== 'absolute') continue;
-        const inner = { w: r.width - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth), h: r.height - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth) };
-        width = Math.max(width, inner.w - parseFloat(s.left) - parseFloat(s.right));
-        height = Math.max(height, inner.h - parseFloat(s.top) - parseFloat(s.bottom));
-      }
-    }
-    return { width, height };
-  });
 }
 
 async function expectTappable(locator: Locator, what: string) {

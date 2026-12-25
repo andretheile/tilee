@@ -14,7 +14,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { accountMenu } from '../support/menu.ts';
+import { accountMenu, readHint } from '../support/menu.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -77,7 +77,7 @@ test('the block says what passes the push service; Allow asks the browser only f
   const part = block(page);
   await expect(part).toHaveAttribute('data-state', 'none');
   await expect(part.getByRole('heading', { name: 'Notifications on this device' })).toBeVisible();
-  await expect(part).toContainText('passes the push service of your phone’s or browser’s maker in encrypted form');
+  expect(await readHint(part, 'Notifications on this device')).toContain('passes the push service of your phone’s or browser’s maker in encrypted form');
   // Nothing was asked of the browser, and no worker registered, before the press.
   expect(await record(page)).toMatchObject({ asked: 0, registered: 0, subscribed: 0 });
   // The worker is served from the board's own origin, without a fetch handler.
@@ -96,7 +96,7 @@ test('the block says what passes the push service; Allow asks the browser only f
   await expect(device).toContainText('This device');
   await expect(part.getByRole('button', { name: 'Allow on this device' })).toHaveCount(0);
   // When something waits: on from the first device, and the person's to switch off and on.
-  const waits = part.getByRole('checkbox', { name: 'When something waits for me' });
+  const waits = part.getByRole('switch', { name: 'When something waits for me' });
   await expect(waits).toBeChecked();
   // A switch the hub answers: it turns once the hub said so.
   await waits.click();
@@ -105,7 +105,7 @@ test('the block says what passes the push service; Allow asks the browser only f
   await waits.click();
   await expect(waits).toBeChecked();
   // Questions from people have a switch of their own.
-  const asks = part.getByRole('checkbox', { name: 'Questions from people I share tiles with' });
+  const asks = part.getByRole('switch', { name: 'Questions from people I share tiles with' });
   await expect(asks).toBeChecked();
   await asks.click();
   await expect(asks).not.toBeChecked();
@@ -175,10 +175,10 @@ test('in German, in German', async ({ world, server }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   const part = block(page);
   await expect(part.getByRole('heading', { name: G('Notifications on this device') })).toBeVisible();
-  await expect(part).toContainText('verschlüsselt über den Push-Dienst des Herstellers');
+  expect(await readHint(part, G('Notifications on this device'), G)).toContain('verschlüsselt über den Push-Dienst des Herstellers');
   await part.getByRole('button', { name: G('Allow on this device') }).click();
   await expect(part.getByTestId('device')).toContainText(G('This device'));
-  const waits = part.getByRole('checkbox', { name: G('When something waits for me') });
+  const waits = part.getByRole('switch', { name: G('When something waits for me') });
   await expect(waits).toBeChecked();
   await waits.click();
   await expect(waits).not.toBeChecked();
