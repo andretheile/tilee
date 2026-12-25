@@ -4,9 +4,7 @@
 //! process of its own; one that forks at that moment does not get away.
 
 use std::io;
-use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use nix::errno::Errno;
@@ -16,14 +14,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::Ids;
 use crate::processes;
-use crate::refusal::{Refusal, Result};
-use crate::step::{self, Started, Step};
+use crate::refusal::{About as _, Refusal, Result};
+use crate::step::{self, Split};
 use crate::wire;
 
 /// How long it may take before it is said what is left.
 const LIMIT: Duration = Duration::from_secs(10);
-/// An ender that nothing keeps from its start is ready long before.
-const START: Duration = Duration::from_secs(10);
+/// What sends the signal answers so long after its time at the latest, or something keeps it from that.
+const LATE: Duration = Duration::from_secs(10);
 
 /// What an end came to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,12 +61,11 @@ fn until_none_is_left(uid: u32, until: Instant, send: impl Fn() -> Result<nix::R
 /// Ends the processes of a user for its service.
 ///
 /// A service with a keeper would reach its keeper's others too, which share its real id. So another process sends the
-/// signal, and it stays beside the service, ready since before the first program of the user ran: a process that starts
-/// can be reached by the user's until it has taken its ids, and one of theirs that sends signals without a pause would
-/// keep every new one from ever ending it.
+/// signal, and it stays beside the service, there since before the first program of the user ran: the user's processes
+/// may be as many as the container can have, and then there is no room for one that ends them.
 pub(super) struct Ender {
     ids: Ids,
-    beside: Option<Started>,
+    beside: Option<Split>,
 }
 
 impl Ender {
@@ -76,13 +73,10 @@ impl Ender {
         Self { ids, beside: None }
     }
 
-    /// Whoever sends the signal is there and out of the user's reach. Without it, nothing of the user's is started.
+    /// Whoever sends the signal is there. Without it, nothing of the user's is started.
     pub fn make_ready(&mut self) -> Result<()> {
         if self.ids.keeper.is_some() && self.beside.is_none() {
-            self.beside = self.start(Instant::now() + START);
-            if self.beside.is_none() {
-                return Err(Refusal::new("EAGAIN", "what ends its processes could not be started"));
-            }
+            self.beside = Some(self.start().about("what ends its processes could not be started")?);
         }
         Ok(())
     }
@@ -99,81 +93,53 @@ impl Ender {
         }
         let until = Instant::now() + LIMIT;
         while Instant::now() < until {
-            if let Some(beside) = self.beside.take().or_else(|| self.start(until)) {
+            if let Some(beside) = self.beside.take().or_else(|| self.start().ok()) {
                 let left = until.saturating_duration_since(Instant::now());
                 if wire::send(&beside.socket, &left, &[]).is_ok()
-                    && let Some(done) = answer(&beside, until + START)
+                    && let Some(done) = answer(&beside, until + LATE)
                 {
                     self.beside = Some(beside);
                     return Ended { ended, ..done };
                 }
-                put_away(beside);
+                beside.end();
             }
             std::thread::sleep(Duration::from_millis(5));
         }
         Ended { ended, left: processes::of_user(user).len(), ..Ended::default() }
     }
 
-    fn start(&self, until: Instant) -> Option<Started> {
-        let started = step::start(&EndUser(self.ids), "", &[]).ok()?;
-        match answer::<()>(&started, until) {
-            Some(()) => Some(started),
-            None => {
-                put_away(started);
-                None
-            }
-        }
+    fn start(&self) -> io::Result<Split> {
+        let ids = self.ids;
+        step::split(c"tilee-end", &[], |_, service| {
+            // Not the first thread of the process does it: a signal to everybody goes by the ids of the first one, which
+            // are never the user's alone.
+            let done = std::thread::scope(|scope| scope.spawn(|| send_when_told(ids, &service)).join());
+            done.unwrap_or_else(|_| Err(Refusal::new("EIO", "it ended in the middle of its work")))
+        })
     }
 }
 
-/// What the process says next. None when it was ended or stopped, or the time is up.
-fn answer<T: serde::de::DeserializeOwned>(of: &Started, until: Instant) -> Option<T> {
-    let pid = i32::try_from(of.child.id()).ok()?;
+/// What it says the end came to. None when a process of the user has ended or stopped it, which reaches it for as long
+/// as it sends the signal, or the time is up.
+fn answer(of: &Split, until: Instant) -> Option<Ended> {
     of.socket.set_read_timeout(Some(Duration::from_millis(20))).ok()?;
     let mut answer = wire::Incoming::default();
     loop {
         match answer.take(&of.socket) {
             Ok(true) => return answer.read().0.ok(),
             Ok(false) => {}
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock && !processes::is_stopped(pid) && Instant::now() < until => {}
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock && !processes::is_stopped(of.pid.as_raw_nonzero().get()) && Instant::now() < until => {}
             Err(_) => return None,
         }
     }
 }
 
-fn put_away(mut started: Started) {
-    let _ = started.child.kill();
-    let _ = started.child.wait();
-}
-
-/// The process that sends the signal, each time it is told how long that may take.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct EndUser(Ids);
-
-impl Step for EndUser {
-    const NAME: &'static str = "end-every-process";
-
-    fn run(self, _files: Vec<OwnedFd>, starter: UnixStream) -> ExitCode {
-        // Not the first thread of the process does it: a signal to everybody goes by the ids of the first one, which
-        // are never the user's alone.
-        let done = std::thread::scope(|scope| scope.spawn(|| self.serve(&starter)).join());
-        if let Ok(Err(refusal)) = done {
-            eprintln!("tilee-workspace {}: {refusal}", Self::NAME);
-        }
-        ExitCode::FAILURE
+/// Sends the signal each time it is told how long that may take. Returns only when it cannot go on, or the service is
+/// gone.
+fn send_when_told(ids: Ids, service: &UnixStream) -> Result<()> {
+    while let Ok((limit, _)) = wire::receive::<Duration>(service) {
+        let send = || ids.as_the_user_alone(|| kill(Pid::from_raw(-1), Signal::SIGKILL));
+        wire::send(service, &until_none_is_left(ids.user, Instant::now() + limit, send)?, &[])?;
     }
-}
-
-impl EndUser {
-    /// Returns only when it cannot go on, or the service is gone.
-    fn serve(&self, starter: &UnixStream) -> Result<()> {
-        let Self(ids) = self;
-        ids.take()?;
-        wire::send(starter, &(), &[])?;
-        while let Ok((limit, _)) = wire::receive::<Duration>(starter) {
-            let send = || ids.as_the_user_alone(|| kill(Pid::from_raw(-1), Signal::SIGKILL));
-            wire::send(starter, &until_none_is_left(ids.user, Instant::now() + limit, send)?, &[])?;
-        }
-        Ok(())
-    }
+    Ok(())
 }

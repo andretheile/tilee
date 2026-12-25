@@ -5,24 +5,24 @@ use std::fmt::Display;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::process::{Child, ExitCode};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use nix::unistd::geteuid;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::net::sockopt::socket_peercred;
+use rustix::net::{RecvFlags, recv};
 use rustix::pipe::{PipeFlags, pipe_with};
 use serde::{Deserialize, Serialize};
 use tilee_log::Log;
 
 use super::end::{Ended, Ender};
-use super::hold::{Hold, READY, RUNS};
+use super::hold::hold;
 use super::{Answer, Control, MAX_FILES, MAX_NUMBER, Program, Reason, Request, environment, fresh};
 use crate::agents;
 use crate::ids::{Account, Ids};
 use crate::processes;
-use crate::refusal::{Refusal, Result};
-use crate::step::{self, Step};
+use crate::refusal::{About as _, Refusal, Result};
+use crate::step::{self, Split, Step};
 use crate::wire::{self, Incoming, borrowed};
 
 /// Codex's environment, which its bridge asks for. The program is the image's, and nothing else counts as it.
@@ -68,10 +68,9 @@ struct Caller {
     request: Incoming,
 }
 
-/// A process that holds a program ([`Hold`]).
+/// A process that holds a program ([`hold`]).
 struct Held {
-    child: Child,
-    socket: UnixStream,
+    process: Split,
     /// The program is Codex's environment.
     is_environment: bool,
     /// The program and all it left have ended; the process itself is about to.
@@ -106,22 +105,26 @@ impl Step for Serve {
     const NAME: &'static str = "serve";
 
     fn run(self, files: Vec<OwnedFd>, starter: UnixStream) -> ExitCode {
-        let Self { user, keeper, rules } = self;
-        let served = (|| {
-            let account = Account::of(&user)?;
-            let ids = if geteuid().is_root() { account.enter(keeper)? } else { Ids { user: account.uid, keeper } };
-            ids.take()?;
-            let listener = files.into_iter().next().ok_or_else(|| Refusal::new("EINVAL", "it was given no socket"))?;
-            let mut service = Service::new(account, ids, rules, listener.into())?;
-            // The start waits for this, and nobody waits for a service that was started again.
-            let _ = rustix::io::write(&starter, b"1");
-            drop(starter);
-            service.listen()
-        })();
-        if let Err::<(), Refusal>(refusal) = served {
-            eprintln!("board-start: the {user} service failed: {refusal}");
+        let served = Account::of(&self.user).and_then(|account| {
+            let ids = account.enter(self.keeper)?;
+            self.serve(account, ids, files, starter)
+        });
+        if let Err(refusal) = served {
+            eprintln!("board-start: the {} service failed: {refusal}", self.user);
         }
         ExitCode::FAILURE
+    }
+}
+
+impl Serve {
+    /// Serves in this process, which has the service's ids already. Returns only when the service cannot go on.
+    pub fn serve(&self, of: Account, ids: Ids, files: Vec<OwnedFd>, starter: UnixStream) -> Result<()> {
+        let listener = files.into_iter().next().ok_or_else(|| Refusal::new("EINVAL", "it was given no socket"))?;
+        let mut service = Service::new(of, ids, self.rules.clone(), listener.into())?;
+        // The start waits for this, and nobody waits for a service that was started again.
+        let _ = rustix::io::write(&starter, b"1");
+        drop(starter);
+        service.listen()
     }
 }
 
@@ -192,7 +195,7 @@ impl Service {
     fn wait(&self) -> Result<()> {
         let mut waits = vec![PollFd::new(&self.listener, PollFlags::IN)];
         waits.extend(self.waiting.iter().map(|caller| PollFd::new(&caller.socket, PollFlags::IN)));
-        waits.extend(self.held.iter().filter(|held| !held.is_over).map(|held| PollFd::new(&held.socket, PollFlags::IN)));
+        waits.extend(self.held.iter().filter(|held| !held.is_over).map(|held| PollFd::new(&held.process.socket, PollFlags::IN)));
         let mut limit = self.waiting.iter().map(|caller| caller.until.saturating_duration_since(Instant::now())).min();
         if self.held.iter().any(|held| held.is_over) {
             limit = Some(Duration::from_millis(5));
@@ -207,18 +210,18 @@ impl Service {
     /// Takes in what the programs' holders have said.
     fn take_notice(&mut self) {
         for held in &mut self.held {
-            let mut said = [0; 8];
             while !held.is_over {
-                match rustix::io::read(&held.socket, &mut said) {
-                    Ok(0) => held.is_over = true,
-                    Ok(got) => self.bridged += usize::from(held.is_environment && said[..got].contains(&RUNS)),
+                match recv(&held.process.socket, &mut [0], RecvFlags::DONTWAIT) {
+                    Ok((0, _)) => held.is_over = true,
+                    // The program runs.
+                    Ok(_) => self.bridged += usize::from(held.is_environment),
                     Err(rustix::io::Errno::INTR) => {}
                     Err(rustix::io::Errno::AGAIN) => break,
                     Err(_) => held.is_over = true,
                 }
             }
         }
-        self.held.retain_mut(|held| !held.is_over || matches!(held.child.try_wait(), Ok(None)));
+        self.held.retain(|held| !held.is_over || !held.process.has_ended());
     }
 
     fn accept(&mut self) {
@@ -331,7 +334,7 @@ impl Service {
         let is_environment = program.argv.iter().map(|arg| arg.0.to_str()).eq(ENVIRONMENT.map(Some));
         self.is_used = true;
         match self.hold(caller, program, files) {
-            Ok((child, socket)) => self.held.push(Held { child, socket, is_environment, is_over: false }),
+            Ok(process) => self.held.push(Held { process, is_environment, is_over: false }),
             Err(Refusal { code, message }) => {
                 self.say("exec.start-failed", &[("uid", &caller.uid), ("error", &message)]);
                 answer(caller, &Answer::Failed { error: code, message });
@@ -377,32 +380,11 @@ impl Service {
         Ok(())
     }
 
-    /// Starts the process that holds the program, and waits until no process of the user can reach it. One that
-    /// was ended or stopped before that is followed by another.
-    fn hold(&self, caller: &Caller, program: Program, files: &[OwnedFd]) -> Result<(Child, UnixStream)> {
+    /// Splits off the process that holds the program.
+    fn hold(&self, caller: &Caller, program: Program, files: &[OwnedFd]) -> Result<Split> {
         let mut all = vec![caller.socket.as_fd(), self.stretch.mark.as_fd()];
         all.extend(borrowed(files));
-        let hold = Hold { ids: self.ids, program };
-        let mut problem = Refusal::new("EAGAIN", format!("the {} service could not start it", self.of.name));
-        for _ in 0..5 {
-            let mut started = match step::start(&hold, &self.of.name, &all) {
-                Ok(started) => started,
-                Err(error) => {
-                    problem = Refusal::from(error).about(format_args!("the {} service could not start it", self.of.name));
-                    std::thread::sleep(Duration::from_millis(50));
-                    continue;
-                }
-            };
-            let mut letter = [0];
-            started.socket.set_read_timeout(Some(Duration::from_secs(5)))?;
-            if matches!(rustix::io::retry_on_intr(|| rustix::io::read(&started.socket, &mut letter)), Ok(1)) && letter == [READY] {
-                started.socket.set_nonblocking(true)?;
-                return Ok((started.child, started.socket));
-            }
-            let _ = started.child.kill();
-            let _ = started.child.wait();
-        }
-        Err(problem)
+        step::split(c"tilee-hold", &all, |files, service| hold(program, files, &service)).about(format_args!("the {} service could not start it", self.of.name))
     }
 
     /// Ends every process of the user, and removes what it left where that is the rule.
