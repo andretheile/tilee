@@ -21,6 +21,8 @@ const [START, PREPARE] = [',+setuid,+setgid,+net_admin', ',+chown,+dac_override,
 
 /** The image's search path, on which each agent's program is the one that stands for it. */
 const PATH = '/opt/board/shim:/opt/fake-cli:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+/** Where the image says that the database and the file space are. */
+const IMAGES = { PGHOST: '/run/board/db', PGDATABASE: 'board', PGREQUIREPEER: 'db', BOARD_FILES: '/files' };
 
 let image: Promise<ChildProcess> | null = null;
 
@@ -39,6 +41,7 @@ async function makeImage(): Promise<ChildProcess> {
   // What the agents' homes are set up from, and Codex by the full path by which its tools work as another user.
   const rest = `cd /mnt/image/opt; echo "$4" > board/runner/exec/board_exec.py; install -m 0755 "$1" board/bin/tilee-runner; cp -R "$2" board/workspace-template; cp -R "$5" fake-cli
     install -D -m 0755 "$3" ../usr/local/bin/node; install -m 0755 "$5/codex-image" ../usr/local/bin/codex
+    ln -sf ../../lib/postgresql/17/bin/psql ../usr/local/bin/psql
     for agent in antigravity codex copilot; do cp -R "$6/$agent" board/; done
     install -d -m 0755 ../etc/claude-code; install -m 0644 "$6/claude-code/managed-mcp.json" ../etc/claude-code/; echo "$7" > ../etc/claude-code/managed-settings.json
     chown -R root:root .; chmod -R go=u-w board/workspace-template board/antigravity board/codex board/copilot fake-cli`;
@@ -59,16 +62,19 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
   const { pid: imagePid } = await (image ??= makeImage());
   const place = await tempDir('tilee-workspace-');
   const volumes = path.join(place, 'volumes');
+  fs.mkdirSync(path.join(volumes, 'database'), { recursive: true });
 
-  return async ({ hub, token }) => {
+  return async ({ hub, token, more }) => {
     const { port } = new URL(hub);
     // As `compose.workspace.yaml` does it before every start: the volumes are prepared without the two folders in them
     // that are mounted on their own then.
     const before = `umount /files/kept; rmdir /files/kept 2> /dev/null || true
       printf %s ${token} | setpriv --no-new-privs --bounding-set=-all${PREPARE} --inh-caps=-all /opt/board/runner/exec/board-prep forward --token-stdin
-      for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done`;
+      for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done
+      install -d -o db -g db -m 0700 /var/lib/board/db`;
+    const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...more }).map(([name, value]) => `${name}=${value}`);
     const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, '/opt/board/bin/tilee-runner'], {
-      env: { PATH: process.env.PATH, BOOT_ENV: `BOARD_HUB_URL=${hub} PATH=${PATH}`, BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
+      env: { PATH: process.env.PATH, BOOT_ENV: env.join(' '), BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const [log, ended] = [linesOf(container), endOf(container)];
@@ -84,15 +90,15 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
 
     const within = [`--target=${init}`, '--mount', '--net', '--pid', '--root', '--wdns=/workspace'];
     const like = (user: string, groups: string) => ['setpriv', `--reuid=${user}`, `--regid=${user}`, groups, '--no-new-privs', '--bounding-set=-all', '--inh-caps=-all'];
-    const env = (user = 'work') => ['env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', `HOME=/home/${user}`, 'LANG=C.UTF-8'];
+    const its = (user = 'work') => ['env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', `HOME=/home/${user}`, 'LANG=C.UTF-8', 'PGHOST=/run/board/db', 'PGDATABASE=board'];
     return {
       log,
       ended,
       // As every command of `work` has it: others who may write in the repository can change what it makes.
-      sh: (script) => run('nsenter', [...within, ...like('work', '--init-groups'), ...env(), 'sh', '-euc', `umask 002; ${script}`]),
-      asRoot: (script) => run('nsenter', [...within, ...env(), 'sh', '-euc', script]),
+      sh: (script) => run('nsenter', [...within, ...like('work', '--init-groups'), ...its(), 'sh', '-euc', `umask 002; ${script}`]),
+      asRoot: (script) => run('nsenter', [...within, ...its(), 'sh', '-euc', script]),
       // Most of them may run no shell, so the one of this script is let in to it.
-      as: (user, script) => unlessEnded(() => run('nsenter', [...within, ...like(user, '--groups=posix-sh'), ...env(user), 'sh', '-euc', `cd; ${script}`])),
+      as: (user, script) => unlessEnded(() => run('nsenter', [...within, ...like(user, '--groups=posix-sh'), ...its(user), 'sh', '-euc', `cd; ${script}`])),
       stop() {
         process.kill(init, 'SIGTERM');
         return ended;

@@ -6,6 +6,9 @@
 use tilee_rules::said::Table;
 
 pub const RUNNER: Table = tilee_rules::table! {
+    // --- The room for the files and the database ----------------------------------------------------
+    "allowance.over": "The workspace is over its allowance: files {files} and database {database} are together more than its allowance of {limit}. Delete files in /files or rows in the database (bin/board files shows the use), or raise the allowance: on a server its administrator can, on your own computer BOARD_WS_ALLOWANCE in .env.workspace sets it.",
+
     // --- The agents, and how each is signed in -------------------------------------------------------
     "agent.not_installed": "{agent} is not installed in this workspace.",
     "agent.no_answer": "{agent} did not answer in time.",
@@ -238,6 +241,7 @@ pub const RUNNER: Table = tilee_rules::table! {
     "secret.too_many": "This workspace keeps at most {n} secrets; delete one first. Nothing was stored.",
 
     // --- The scripts of tiles -----------------------------------------------------------------------
+    "refresh.not_started": "Not started: {reason}",
     "refresh.time_limit": "stopped after the {n} s time limit",
     "refresh.could_not_start": "could not start: {error}",
     "refresh.signal": "ended by {signal}",
@@ -249,6 +253,7 @@ pub const RUNNER: Table = tilee_rules::table! {
     "code.not_decrypted": "The code could not be decrypted.",
     "connect.time_limit_minutes": "The connection took longer than {n} minute and was stopped.|The connection took longer than {n} minutes and was stopped.",
     "connect.launch_failed": "The connect script could not be started ({error}).",
+    "connect.no_database": "The workspace's database is not available: {reason}.",
     "connect.not_executable": "The connect script could not be started: it is not executable (chmod +x).",
     "connect.not_found": "The connect script could not be started: it or its interpreter (#! line) was not found.",
     "connect.no_shebang": "The connect script could not be started: it has no #! line.",

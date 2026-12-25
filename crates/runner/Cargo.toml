@@ -16,7 +16,7 @@ indexmap = { workspace = true, features = ["serde"] }
 regex.workspace = true
 rustix = { workspace = true, features = ["fs", "pipe", "process"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tilee-check.workspace = true
 tilee-clock.workspace = true

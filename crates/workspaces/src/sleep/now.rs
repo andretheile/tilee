@@ -141,15 +141,22 @@ impl<'a> Now<'a> {
         }
         let wakes = needed.of(&kept.account).iter().filter_map(|need| need.wakes(kept.since, times.refresh));
         let why = wakes.filter(|(at, _)| *at <= now).map(|(_, why)| why).min_by_key(|why| why.is_quiet())?;
+        Some(why).filter(|why| !self.failed_lately(kept, *why))
+    }
+
+    /// Whether it did not wake a while ago, so that what comes by itself waits before it is tried again. The account's own
+    /// failure holds all of that back, that of a refresh only the next one.
+    fn failed_lately(&mut self, kept: &Kept, why: Why) -> bool {
+        let (now, again) = (self.everyone.now(), self.all.0.times.again);
         let memory = self.memory(&kept.account);
         let again_at = if kept.failed.is_some() {
-            memory.again_at.or(kept.woke_at.map(|at| at + times.again))
+            memory.again_at.or(kept.woke_at.map(|at| at + again))
         } else if why.is_quiet() {
             memory.refresh_again_at
         } else {
             None
         };
-        again_at.is_none_or(|at| at <= now).then_some(why)
+        again_at.is_some_and(|at| at > now)
     }
 
     /// Whether the workspace, which nothing uses, is asked whether it can stop now.
@@ -610,7 +617,10 @@ impl<'a> Now<'a> {
     /// Somebody needs the workspace, and waits for it.
     pub fn needed(&mut self, account: &Arc<str>, why: Why, says: Says) -> Answer<()> {
         let Some(mut kept) = Kept::of(self.everyone, account)? else { return Ok(()) };
-        if !self.has_machine(&kept) && kept.state == SleepState::Asleep || !self.may_disturb(&mut kept, why)? {
+        // What came due is still needed later, and wakes it then.
+        let waits = why == Why::Routine && self.failed_lately(&kept, why);
+        let stays = kept.state == SleepState::Asleep && (waits || !self.has_machine(&kept));
+        if stays || !self.may_disturb(&mut kept, why)? {
             self.answers.push((says, Err("it sleeps, and is not woken for this now".to_owned())));
             return Ok(());
         }

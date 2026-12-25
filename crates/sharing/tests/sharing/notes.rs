@@ -672,8 +672,8 @@ async fn a_right_without_its_copy_shows_nothing_and_a_copy_without_a_right_goes(
     .await;
     assert_eq!(world.sees("ben").await, ["Christmas in Lindau: Bring the red sledge."]);
     assert_eq!(copies().await.len(), 4);
+    // They are gone when the round is over.
     assert!(world.hub.kit.work.round("files").await);
-    world.hub.settles().await;
     assert!(copies().await.iter().all(|copy| copy.entry != "f-orphan01"));
 }
 
