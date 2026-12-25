@@ -289,11 +289,12 @@ impl Passkeys {
     async fn check(self: &Arc<Self>, cookie: Option<&str>, assertion: &Assertion, from: Client) -> Answer<SignedIn> {
         let kit = &self.entry.kit;
         let now = kit.clock.now();
+        // Whoever comes when there is no room has not tried, and tries again in a moment.
+        let _checking = self.checks.try_acquire().map_err(|_| busy("other passkeys are being checked right now; try again in a moment"))?;
         self.tries.take(from, now).map_err(|wait| too_many(wait, "too many sign-in attempts from your address; try again in 15 minutes"))?;
         let credential = assertion.credential();
         let tried = (hash(&credential), from);
         self.failures.check(&tried, Some(from), now).map_err(|wait| too_many(wait, "too many failed sign-ins; try again in 15 minutes"))?;
-        let _checking = self.checks.try_acquire().map_err(|_| busy("other passkeys are being checked right now; try again in a moment"))?;
 
         // Without a challenge of the server's own there is nothing to check, and nothing is counted.
         let challenge = cookie.and_then(|cookie| self.challenges.read(cookie, now)).ok_or_else(bad_passkey)?;

@@ -36,6 +36,7 @@ const MOST: usize = 64 * 1024 * 1024;
 const PARTLY: (usize, usize) = (5, 600);
 
 /// The ideas that everybody is shown are others than before.
+#[derive(Clone)]
 pub struct IdeasChanged;
 
 pub struct Rounds {
