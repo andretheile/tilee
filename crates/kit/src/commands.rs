@@ -23,6 +23,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use tilee_rules::addresses::Handle;
+use tilee_rules::text::{is_hidden, spaced};
 use tilee_storage::Profile;
 
 use crate::Kit;
@@ -37,6 +38,13 @@ pub trait Console: Send + Sync {
     fn say(&self, line: String);
     /// What comes on standard input, up to `most` bytes and one more, by which it is known that there is more.
     fn read(&self, most: u64) -> io::Result<Vec<u8>>;
+    /// The next line that somebody types there, once they are done with it, up to `most` bytes. A console that says nothing
+    /// else has all of standard input already.
+    fn line(&self, most: u64) -> io::Result<Vec<u8>> {
+        let mut read = self.read(most)?;
+        read.truncate(read.iter().position(|byte| *byte == b'\n').unwrap_or(read.len()));
+        Ok(read)
+    }
 }
 
 /// Why a command did not do what it was given for.
@@ -212,6 +220,12 @@ impl Order {
         Ok((read.len() as u64 <= most).then_some(read))
     }
 
+    /// What somebody answers to a question: the next line on standard input.
+    pub fn line(&self) -> Result<String, Failed> {
+        let line = self.console.line(200).map_err(|error| Failed::Because(format!("standard input cannot be read: {error}")))?;
+        Ok(String::from_utf8_lossy(&line).trim().to_owned())
+    }
+
     /// Whether a switch such as `--anyway` was given. It is taken out of what is left.
     pub fn takes(&mut self, switch: &str) -> bool {
         let before = self.words.len();
@@ -264,6 +278,16 @@ fn handle(word: &str) -> Result<Handle, Failed> {
     Handle::try_from(typed.as_str()).map_err(|_| Failed::Because(format!("\"{word}\" is not a handle")))
 }
 
+/// Rows for whoever gave the command, a line each, in columns that are as wide as the widest cell of each. A terminal does
+/// nothing but show them, whatever stands in them.
+#[must_use]
+pub fn columns<const N: usize>(rows: &[[String; N]]) -> Vec<String> {
+    let rows: Vec<_> = rows.iter().map(|row| row.each_ref().map(|cell| spaced(cell, is_hidden))).collect();
+    let widths: [usize; N] = std::array::from_fn(|at| rows.iter().map(|row| row[at].chars().count()).max().unwrap_or_default());
+    let line = |row: &[String; N]| row.iter().zip(widths).map(|(cell, width)| format!("{cell:width$}")).collect::<Vec<_>>().join("  ").trim_end().to_owned();
+    rows.iter().map(line).collect()
+}
+
 /// A moment as it is stored, for the one who gave the command; `never` without one.
 #[must_use]
 pub fn moment(at: Option<&str>) -> String {
@@ -292,7 +316,8 @@ mod tests {
         }
 
         fn read(&self, most: u64) -> io::Result<Vec<u8>> {
-            Ok(b"12345"[..5.min(most as usize + 1)].to_vec())
+            let input = b" 123\n5";
+            Ok(input[..input.len().min(most as usize + 1)].to_vec())
         }
     }
 
@@ -314,7 +339,11 @@ mod tests {
                 },
             )
             .at("read", "Read what comes in.", async |order: Order| {
-                order.out(format!("{:?} {:?}", order.read(5)?.map(|read| read.len()), order.read(4)?));
+                order.out(format!("{:?} {:?}", order.read(6)?.map(|read| read.len()), order.read(5)?));
+                Ok(())
+            })
+            .at("asks", "Ask something.", async |order: Order| {
+                order.out(format!("{:?}", order.line()?));
                 Ok(())
             })
             .at("who <handle>", "Say who somebody is.", async |order: Order| {
@@ -339,10 +368,17 @@ mod tests {
     async fn a_command_gets_what_it_was_given() {
         assert_eq!(run("server", &["tiles"]).await, (0, "out: todo".into()));
         assert_eq!(run("server", &["tiles", "hide", "--note", "too loud", "todo", "--anyway"]).await, (3, "out: todo true Some(\"too loud\")".into()));
-        assert_eq!(run("server", &["read"]).await, (0, "out: Some(5) None".into()));
+        assert_eq!(run("server", &["read"]).await, (0, "out: Some(6) None".into()));
+        assert_eq!(run("server", &["asks"]).await, (0, "out: \"123\"".into()));
         assert_eq!(run("server", &["who", " @Ann"]).await, (1, "say: Failed: there is no user \"ann\"".into()));
         assert_eq!(run("local", &["tiles"]).await, (1, "say: Failed: a hub without accounts (MODE=local) has nothing to administer".into()));
         assert_eq!(run("cloud", &["tiles"]).await, (1, "say: Configuration error: MODE must be \"local\" or \"server\", got \"cloud\"".into()));
+    }
+
+    #[test]
+    fn rows_stand_in_columns() {
+        let rows = [["ID", "NAME", ""], ["1", "Zoë\u{1b}[2J", ""], ["23", "", "yes"]].map(|row| row.map(str::to_owned));
+        assert_eq!(columns(&rows), ["ID  NAME", "1   Zoë [2J", "23           yes"]);
     }
 
     #[test]
@@ -367,6 +403,7 @@ mod tests {
                                Hide a tile from everybody who has it, at once, and note why it was
                                done for whoever asks for it later on.
   read                         Read what comes in.
+  asks                         Ask something.
   who <handle>                 Say who somebody is.
 
 It reads the settings of the hub. Exit codes: 0 done, 1 failed, 2 not understood.";
