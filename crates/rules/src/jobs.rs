@@ -179,24 +179,35 @@ impl Ask {
         Ok(Self::Date { label, min, max, default })
     }
 
+    /// What it asks, as the page shows it.
+    pub fn label(&self) -> &str {
+        let (Self::Choice { label, .. } | Self::Date { label, .. }) = self;
+        label
+    }
+
+    /// The first and the last day that an answer may be; see [`check_answer`](Self::check_answer).
+    pub fn days(&self, today: Date, slack: i64) -> (Option<Date>, Option<Date>) {
+        let Self::Date { min, max, .. } = self else { return (None, None) };
+        let day = |bound: Bound, slack| match bound {
+            Bound::Day(day) => day,
+            Bound::Today(_) => clock::days_after(today, slack),
+        };
+        (min.map(|min| day(min, -slack)), max.map(|max| day(max, slack)))
+    }
+
     /// Whether `input` answers the question. `today` is the day it is and `slack` how many days either way of it
     /// `today` may mean: [`TODAY_SLACK_DAYS`] for who does not know the person's zone.
     pub fn check_answer(&self, input: Option<&Value>, today: Date, slack: i64) -> Result<(), Refusal> {
         let input = input.filter(|input| *input != "").ok_or(Refusal::Missing)?;
         match self {
             Self::Choice { choices, .. } => choices.iter().any(|choice| *input == choice.value).then_some(()).ok_or(Refusal::NotAChoice),
-            Self::Date { min, max, .. } => {
+            Self::Date { .. } => {
                 let day = read_day(input).ok_or(Refusal::NotADay)?;
-                let of = |bound: &Option<Bound>, slack: i64| {
-                    bound.map(|bound| match bound {
-                        Bound::Day(day) => day,
-                        Bound::Today(_) => clock::days_after(today, slack),
-                    })
-                };
-                if of(min, -slack).is_some_and(|first| day < first) {
+                let (first, last) = self.days(today, slack);
+                if first.is_some_and(|first| day < first) {
                     return Err(Refusal::TooEarly);
                 }
-                if of(max, slack).is_some_and(|last| day > last) {
+                if last.is_some_and(|last| day > last) {
                     return Err(Refusal::TooLate);
                 }
                 Ok(())

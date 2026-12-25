@@ -79,6 +79,13 @@ impl Given {
         Values::in_speech(knows.chain(kept.secrets.iter().map(|(name, secret)| (&**name, secret.value.as_str())))).taken_out_of_end(said)
     }
 
+    /// The same for one that goes on, by what it has written up to now.
+    pub fn taken_out_so_far(&mut self, said: &str) -> String {
+        // What cannot be read now is said when it is over.
+        let _ = self.look();
+        self.taken_out_of(said)
+    }
+
     /// Reads what the run has written, so that its values are taken out of what it said too.
     fn look(&mut self) -> io::Result<Written> {
         let Some(out) = &self.out else { return Ok(Written::default()) };
@@ -93,11 +100,17 @@ impl Given {
                 Some((name, value)) => _ = written.values.insert(name, value),
                 None => written.foreign += 1,
             }
-            self.knows.extend(known);
+            self.learn(known);
         }
-        // What it was writing when it ended is a value too that nobody else is to see.
-        self.knows.extend(parts(cut));
+        // What it is just writing is a value too that nobody else is to see.
+        self.learn(parts(cut));
         Ok(written)
+    }
+
+    fn learn(&mut self, known: Option<(String, String)>) {
+        if let Some(known) = known.filter(|known| !self.knows.contains(known)) {
+            self.knows.push(known);
+        }
     }
 
     /// Takes over what the run wrote, after its end: with `counts`, the new values are kept in the place of the old ones. What

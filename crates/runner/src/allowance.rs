@@ -243,6 +243,12 @@ impl Allowance {
         Usage { files: taken, database, database_present, limit: self.0.limit, over }
     }
 
+    /// So many bytes more may come in now.
+    pub fn left(&self) -> u64 {
+        let Usage { files, database, limit, over, .. } = self.usage();
+        if over { 0 } else { limit - files - database }
+    }
+
     pub fn view(&self) -> View {
         let (usage, now) = (self.usage(), self.0.database.now());
         let Measured { files: Size { unreadable, examples, truncated, .. }, at, .. } = &*self.measured();

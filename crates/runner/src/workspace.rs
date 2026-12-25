@@ -22,25 +22,27 @@ use crate::callers::Callers;
 use crate::check::{self, Checks};
 use crate::database::{Database, Tables};
 use crate::hub::{Came, Hub};
+use crate::kept::Kept;
 use crate::notes::NotesPage;
 use crate::person::Person;
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
 use crate::runs::{self, Runs};
-use crate::scripts::{Scripts, Starter};
+use crate::scripts::{Jobs, Scripts, Starter};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
 use crate::sleep;
-use crate::socket::Socket;
+use crate::socket::{self, Socket};
 use crate::triggers::{Kinds, Triggers};
 use crate::uploads::Uploads;
-use crate::users::Users;
+use crate::users::{User, Users};
 
 const TRIGGERS: &str = "/api/workspace/triggers";
 const SECRETS: &str = ".board/secrets.json";
 const SOCKET: &str = ".board/board.sock";
-/// The start of the container made this folder for it.
-const WRITABLE: &str = "/run/board/script-out";
+const JOBS: &str = ".board-runner/jobs.json";
+/// The start of the container made one here for each user that runs scripts of tiles.
+const WRITABLE: &str = "/run/board";
 
 /// What of it is still to be done when it is told to stop may take so long: the container is killed soon after.
 const ENDING: Duration = Duration::from_secs(5);
@@ -84,7 +86,7 @@ pub async fn run(
     env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
     let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), Arc::clone(&repository), hub.clone(), reports.clone(), log.clone())?;
     let (callers, person) = (Callers::default(), Person::default());
-    let starter = Starter {
+    let starter = Arc::new(Starter {
         repository: Arc::clone(&repository),
         writable: writable(&users, settings)?,
         users: users.clone(),
@@ -94,10 +96,21 @@ pub async fn run(
         allowance: allowance.clone(),
         person: person.clone(),
         env,
-    };
+    });
+    let jobs = Jobs::open(Arc::clone(&starter), settings.home.join(JOBS), hub.clone(), log.clone())?;
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
     let board = Board::new(Arc::clone(&repository), secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
-    let socket = Socket::new(callers.clone(), scripts.clone(), board.clone(), database.clone(), allowance.clone(), hub.clone(), log);
+    let kept = Kept::new(files, users.clone(), allowance.clone(), hub.clone(), log.clone());
+    let socket = Socket::new(socket::Parts {
+        callers: callers.clone(),
+        scripts: scripts.clone(),
+        board: board.clone(),
+        database: database.clone(),
+        allowance: allowance.clone(),
+        kept: kept.clone(),
+        hub: hub.clone(),
+        log: log.clone(),
+    });
     let uploads = Uploads { space: files, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
     let memory = Memory::of(settings.repository.clone());
     let parts =
@@ -120,13 +133,23 @@ pub async fn run(
     reporter.answer(&mut kinds);
     board.answer(&mut kinds);
     scripts.answer(&mut kinds);
+    jobs.answer(&mut kinds);
     agents.answer(&mut kinds);
     runs.answer(&mut kinds);
     notes.answer(&mut kinds);
     checks.answer(&mut kinds);
     database.answer(&mut kinds);
     tables.answer(&mut kinds);
-    let parts = sleep::Parts { board: board.clone(), scripts: scripts.clone(), agents: agents.clone(), checks: checks.clone(), runs: runs.clone(), reports: reports.clone() };
+    kept.answer(&mut kinds);
+    let parts = sleep::Parts {
+        board: board.clone(),
+        scripts: scripts.clone(),
+        jobs: jobs.clone(),
+        agents: agents.clone(),
+        checks: checks.clone(),
+        runs: runs.clone(),
+        reports: reports.clone(),
+    };
     sleep::answer(&mut kinds, parts, log.clone());
 
     // Nothing goes up before the hub has the workspace on its line.
@@ -145,6 +168,8 @@ pub async fn run(
     beside.spawn(database.keep());
     beside.spawn(allowance.keep());
     beside.spawn(tables.keep());
+    beside.spawn(kept.keep_order());
+    beside.spawn(jobs.clone().keep());
     log.info("socket.listening", &[("path", &path.display())]);
     beside.spawn(socket.serve(front));
     loop {
@@ -161,10 +186,10 @@ pub async fn run(
         }
     }
     // Whatever changes the repository now is through then, and nothing changes it any more. The same goes for the script
-    // that runs, and for a sign-in or a sign-out. What a run leaves is still put in order.
+    // that runs, for a job, and for a sign-in or a sign-out. What a run leaves is still put in order.
     let _last = tokio::time::timeout(ENDING, async {
         runs.stop().await;
-        tokio::join!(board.turn(), scripts.stop(), agents.stop(), checks.stop())
+        tokio::join!(board.turn(), scripts.stop(), jobs.stop(), agents.stop(), checks.stop())
     })
     .await;
     Ok(())
@@ -184,12 +209,14 @@ fn listen(front: Option<UnixListener>, settings: &Settings) -> io::Result<(tokio
     Ok((tokio::net::UnixListener::from_std(front)?, path))
 }
 
-/// Where a script can write to a file that the runner makes for it.
+/// The folder with one for each user whose scripts can write there to a file that the runner makes for them.
 fn writable(users: &Users, settings: &Settings) -> io::Result<PathBuf> {
     if users.are_apart() {
         return Ok(WRITABLE.into());
     }
-    let folder = settings.home.join(".board/script-out");
-    std::fs::create_dir_all(&folder)?;
+    let folder = settings.home.join(".board");
+    for user in [User::Script, User::Job] {
+        std::fs::create_dir_all(folder.join(format!("{}-out", user.name())))?;
+    }
     Ok(folder)
 }

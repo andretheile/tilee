@@ -7,8 +7,8 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tilee_log::Log;
 use tilee_net::header::{ACCEPT, HeaderValue};
@@ -31,7 +31,7 @@ const MOST: usize = 64 << 20;
 const WAITING: usize = 64;
 
 /// An id that the hub gave to something: a trigger, a run, a job. It can stand in a path as it is.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Id(String);
 

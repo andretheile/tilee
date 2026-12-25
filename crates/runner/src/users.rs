@@ -5,6 +5,7 @@
 //! user's rights are all that it has.
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,8 @@ const ERRORS: usize = 8 * 1024;
 /// How long a program that is asked to end has for it.
 const GRACE: Duration = Duration::from_secs(3);
 
+/// What opens a file as the user that it runs as.
+const OPEN: &str = "/opt/board/runner/exec/board-open";
 /// What gives a program a terminal of its own, and its size. A link is on one line there, however long it is.
 const TERMINAL: [&str; 3] = ["/opt/board/runner/exec/board-terminal", "1000", "50"];
 
@@ -46,6 +49,8 @@ pub enum User {
     Work,
     /// As whom the scripts of tiles run. It keeps nothing from one to the next.
     Script,
+    /// As whom a job of a tile runs, the only one there is.
+    Job,
     /// As whom the commands of the assistant's runs go. It may change nothing in the repository but some of the notes.
     Quiet,
     /// Whose home has the login of an agent's CLI, which only that CLI itself gets at.
@@ -58,6 +63,7 @@ impl User {
         match self {
             Self::Work => "work",
             Self::Script => "script",
+            Self::Job => "job",
             Self::Quiet => "quiet",
             Self::Agent(Agent::Antigravity) => "agy",
             Self::Agent(agent) => agent.as_str(),
@@ -157,6 +163,18 @@ impl Users {
             command.args.splice(..0, size.into_iter().chain([program]));
         }
         self.start(user, command).await
+    }
+
+    /// Has a file opened by a program that runs as a script's user, so that no more is read than that user may.
+    pub async fn open(&self, user: User, path: &str) -> Result<File> {
+        let (from, says) = UnixStream::pair()?;
+        // Whatever else runs as the user can hold it up.
+        from.set_read_timeout(Some(ANSWER))?;
+        let nothing = || File::options().read(true).write(true).open("/dev/null").map(OwnedFd::from);
+        let command = Command { program: OPEN.to_owned(), args: vec![path.to_owned()], env: BTreeMap::new(), folder: "/".into() };
+        // It ends when this is dropped.
+        let _opens = self.start_with(user, command, [nothing()?, says.into(), nothing()?]).await.about("a file cannot be opened")?;
+        tokio::task::spawn_blocking(move || tilee_workspace::open::receive(&from)).await.map_err(|error| Refusal::new("failed", error.to_string()))?
     }
 
     /// The number of a user, where each is one of their own.
@@ -378,11 +396,16 @@ impl Program {
 
     /// Asks it to end, and ends it when it has not after a while. One that has ended already is as it was.
     pub async fn stop(&mut self) -> Result<i32> {
+        self.stop_within(GRACE).await
+    }
+
+    /// The same for one that has so long for it.
+    pub async fn stop_within(&mut self, grace: Duration) -> Result<i32> {
         if let Some(exit) = self.ended {
             return Ok(exit);
         }
         self.how.signal(Signal::TERM, "SIGTERM").await;
-        if let Ok(ended) = timeout(GRACE, self.end()).await {
+        if let Ok(ended) = timeout(grace, self.end()).await {
             return ended;
         }
         self.how.signal(Signal::KILL, "SIGKILL").await;

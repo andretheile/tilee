@@ -33,6 +33,8 @@ export async function atHomeOn(world: World, ...agents: [AgentName, ...AgentName
   await workspace.start();
   const page = await Page.open(world, 'alice');
   await letAnswer(world, page, agents[0]);
+  // The server hears of the agents first. What needs users of their own, the page offers only from here on.
+  if (APART) await waitFor(async () => (await page.get<AgentsResponse>('/api/agents')).separateUsers, 15_000);
   return { world, workspace, page, chat: new Chat(world, 'alice', page) };
 }
 

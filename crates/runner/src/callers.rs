@@ -19,7 +19,7 @@ use tokio::sync::{Mutex, RwLock};
 use tokio::time::Instant;
 
 use crate::hub::{Id, Passed};
-use crate::users::Running;
+use crate::users::{Running, User};
 
 /// What a tile's script does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -27,6 +27,17 @@ use crate::users::Running;
 pub enum Does {
     Refresh,
     Connect,
+    Job,
+}
+
+impl Does {
+    /// As whom it runs: a job as somebody else, so that the other scripts go on meanwhile.
+    pub const fn user(self) -> User {
+        match self {
+            Self::Refresh | Self::Connect => User::Script,
+            Self::Job => User::Job,
+        }
+    }
 }
 
 /// Whose a program is.
@@ -62,6 +73,7 @@ impl fmt::Display for Caller {
         match self {
             Self::Script(Script { tile, does: Does::Refresh, .. }) => write!(f, "a refresh script of {tile}"),
             Self::Script(Script { tile, does: Does::Connect, .. }) => write!(f, "a connect script of {tile}"),
+            Self::Script(Script { tile, does: Does::Job, .. }) => write!(f, "a job of {tile}"),
             Self::Run(run) => run.fmt(f),
         }
     }

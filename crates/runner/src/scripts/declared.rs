@@ -1,9 +1,10 @@
 //! What the tiles say of their scripts, as their files are in the folder now.
 
 use serde_json::{Map, Value};
-use tilee_rules::manifest::{Refreshing, Script, uses_database, windows_over_limit};
+use tilee_rules::manifest::{LongScript, Refreshing, Script, uses_database, windows_over_limit};
 use tilee_rules::names::TileName;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
+use tilee_rules::text::first_units;
 use tilee_workspace::find::Found;
 use tilee_workspace::refusal::Result;
 
@@ -54,17 +55,33 @@ pub async fn tiles(repository: &Repository) -> Result<Tiles> {
 
 /// The script that connects a tile to a service, or why it cannot be run.
 pub async fn connecting(repository: &Repository, tile: &TileName) -> Result<Script, String> {
+    let script = Script::connecting(&manifest(repository, tile).await?, &repository.tile(tile));
+    let script = script.ok_or_else(|| format!("Widget \"{tile}\" has no connect script."))?;
+    startable(repository, tile, "connect", script, |script| script).await
+}
+
+/// The script of a tile's job, or why it cannot be run.
+pub async fn job(repository: &Repository, tile: &TileName, name: &str) -> Result<LongScript, String> {
+    let job = LongScript::of(&manifest(repository, tile).await?, name, &repository.tile(tile));
+    let job = job.ok_or_else(|| format!("Widget \"{tile}\" has no job \"{}\".", first_units(name, 40)))?;
+    startable(repository, tile, &format!("job {name}"), job, |job| &job.script).await
+}
+
+async fn manifest(repository: &Repository, tile: &TileName) -> Result<Map<String, Value>, String> {
     let file = format!("widgets/{tile}/widget.json");
     let unreadable = || format!("{file} cannot be read right now.");
     let found = repository.find(Place::Folder, &[&file]).await.map_err(|_| unreadable())?;
     let manifest = manifests(repository, &found).await.map_err(|_| unreadable())?.pop();
-    let (_, manifest) = manifest.ok_or_else(|| format!("There is no widget \"{tile}\" in this workspace."))?;
-    let script = Script::connecting(&manifest.ok_or_else(unreadable)?, &repository.tile(tile));
+    manifest.ok_or_else(|| format!("There is no widget \"{tile}\" in this workspace."))?.1.ok_or_else(unreadable)
+}
+
+/// What a tile says, if its script can be started.
+async fn startable<T>(repository: &Repository, tile: &TileName, what: &str, says: Result<T, String>, script: impl Fn(&T) -> &Script) -> Result<T, String> {
     let wrong = |why: String| format!("Widget \"{tile}\": {why}");
-    let script = script.ok_or_else(|| format!("Widget \"{tile}\" has no connect script."))?.map_err(wrong)?;
-    let programs = path(repository, &script).unwrap_or_default();
+    let says = says.map_err(wrong)?;
+    let programs = path(repository, script(&says)).unwrap_or_default();
     let programs = repository.find(Place::Folder, &[&programs]).await.map_err(|why| wrong(why.to_string()))?;
-    not_startable(repository, "connect", &script, &programs).map_or(Ok(script), |why| Err(wrong(why)))
+    not_startable(repository, what, script(&says), &programs).map_or(Ok(says), |why| Err(wrong(why)))
 }
 
 /// The `widget.json` of each of these tiles; nothing for one that cannot be read, as when somebody writes it just now.

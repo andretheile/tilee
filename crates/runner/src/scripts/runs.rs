@@ -14,6 +14,7 @@ use tilee_rules::manifest::{Refreshing, Script};
 use tilee_rules::names::TileName;
 use tilee_rules::own_script::PRINTED_MAX;
 use tilee_rules::said::Sentence;
+use tilee_rules::text::{last_units, trim};
 use tokio::net::unix::pipe::Receiver;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -26,7 +27,7 @@ use crate::person::Person;
 use crate::repo::Repository;
 use crate::said::say;
 use crate::secrets::{Given, Secrets};
-use crate::users::{Command, Running, User, Users, last_of, signal};
+use crate::users::{Command, Running, Users, last_of, signal};
 
 /// A refresh script may run so long.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -48,7 +49,7 @@ pub struct Starter {
     pub person: Person,
     /// What it gets of the environment beside its secrets.
     pub env: BTreeMap<String, String>,
-    /// Where a script can write to a file that is made for it.
+    /// The folder with one for each user whose scripts can write there to a file that is made for them.
     pub writable: PathBuf,
 }
 
@@ -79,13 +80,16 @@ impl fmt::Display for NotStarted {
 }
 
 impl Starter {
-    pub async fn start(&self, tile: &TileName, does: Does, script: &Script) -> Result<Started, NotStarted> {
-        let given = self.secrets.give(&script.secrets, &self.writable);
+    /// `more` is what this one alone gets in its environment.
+    pub async fn start(&self, tile: &TileName, does: Does, script: &Script, more: impl IntoIterator<Item = (&'static str, String)>) -> Result<Started, NotStarted> {
+        let user = does.user();
+        let given = self.secrets.give(&script.secrets, &self.writable.join(format!("{}-out", user.name())));
         let given = given.map_err(|error| NotStarted::Other(format!("its secrets could not be prepared ({error})")))?;
-        let env = self.env.clone().into_iter().chain(self.person.variables()).chain(self.allowance.variables()).chain(given.env.clone()).collect();
+        let more = more.into_iter().map(|(name, value)| (name.to_owned(), value));
+        let env = self.env.clone().into_iter().chain(self.person.variables()).chain(self.allowance.variables()).chain(given.env.clone()).chain(more).collect();
         self.allowance.was_written();
         let command = Command { program: script.program.to_string_lossy().into_owned(), args: script.args.clone(), env, folder: self.repository.tile(tile) };
-        let started = self.callers.start(callers::Script::new(tile.clone(), does), self.users.start(User::Script, command)).await;
+        let started = self.callers.start(callers::Script::new(tile.clone(), does), self.users.start(user, command)).await;
         let (running, known) = started.map_err(|refusal| match refusal.code.as_str() {
             "EACCES" => NotStarted::NotExecutable,
             "ENOENT" => NotStarted::NotFound,
@@ -112,7 +116,7 @@ impl Starter {
                 return could_not(why);
             }
         }
-        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.start(tile, Does::Refresh, &script.script).await {
+        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.start(tile, Does::Refresh, &script.script, []).await {
             Ok(started) => started,
             Err(why) => return could_not(why.to_string()),
         };
@@ -145,11 +149,17 @@ impl Starter {
 }
 
 /// What a program said, once it has ended.
-pub async fn rest(said: JoinHandle<Vec<u8>>) -> Vec<u8> {
+pub async fn rest<T: Default>(said: JoinHandle<T>) -> T {
     let cut = said.abort_handle();
     let said = timeout(REST, said).await;
     cut.abort();
     said.ok().and_then(Result::ok).unwrap_or_default()
+}
+
+/// The end of what a script said is wrong, in one line.
+pub fn last_lines(errors: &str) -> String {
+    let lines: Vec<_> = trim(errors).split('\n').collect();
+    last_units(&lines[lines.len().saturating_sub(3)..].join(" "), 300).to_owned()
 }
 
 /// What a program says is wrong, from now on.
