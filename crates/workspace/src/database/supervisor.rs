@@ -33,9 +33,10 @@ const BY_HAND: &str = ".control.sock";
 /// A start that failed is tried again at most this often, whoever asks.
 const RETRY: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// How the database is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum State {
+pub enum State {
     /// Nothing has needed a database yet.
     Absent,
     Starting,
@@ -47,7 +48,7 @@ enum State {
 }
 
 impl State {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Absent => "absent",
             Self::Starting => "starting",
@@ -80,16 +81,28 @@ pub enum Ask {
     Stop,
 }
 
+/// A line to the supervisor.
 #[derive(Serialize, Deserialize)]
-struct Asked {
-    id: u64,
-    ask: Ask,
+pub struct Asked {
+    /// The answer has it too.
+    pub id: u64,
+    pub ask: Ask,
 }
 
+/// A line of the supervisor's.
 #[derive(Serialize, Deserialize)]
-struct Answered {
-    id: u64,
-    answer: Result<Value>,
+#[serde(untagged)]
+pub enum Said {
+    Answer {
+        id: u64,
+        answer: Result<Value>,
+    },
+    /// The state is another one now.
+    Now {
+        state: State,
+        /// Why, for a person.
+        message: String,
+    },
 }
 
 /// Who asked, and where the answer goes.
@@ -191,22 +204,19 @@ fn hear_by_hand(listener: &UnixListener, heard: &Sender<(Asker, Ask)>) {
 fn answer(asker: &Asker, answer: Result<impl Serialize>) {
     let answer = answer.and_then(|answer| serde_json::to_value(answer).map_err(|error| Refusal::new("EIO", error.to_string())));
     // Whoever asked may be gone.
-    let _ = wire::send(&asker.0, &Answered { id: asker.1, answer }, &[]);
+    let _ = wire::send(&asker.0, &Said::Answer { id: asker.1, answer }, &[]);
 }
 
 /// Asks the supervisor of the running workspace, as `db`.
-pub fn ask(ask: &Ask) -> Result<Value> {
+pub fn ask(ask: Ask) -> Result<Value> {
     let out_of_reach = "cannot reach the database supervisor";
     let stream = UnixStream::connect(format!("{SOCKETS}/{BY_HAND}")).about(out_of_reach)?;
     stream.set_read_timeout(Some(Duration::from_secs(300)))?;
-    /// Its fields are borrowed here.
-    #[derive(Serialize)]
-    struct Asking<'a> {
-        id: u64,
-        ask: &'a Ask,
+    wire::send(&stream, &Asked { id: 0, ask }, &[]).about(out_of_reach)?;
+    match wire::receive(&stream).about(out_of_reach)?.0 {
+        Said::Answer { answer, .. } => answer,
+        Said::Now { .. } => Err(Refusal::new("EPROTO", "the database supervisor answered something else")),
     }
-    wire::send(&stream, &Asking { id: 0, ask }, &[]).about(out_of_reach)?;
-    wire::receive::<Answered>(&stream).about(out_of_reach)?.0.answer
 }
 
 struct Supervisor {
@@ -264,15 +274,10 @@ impl Supervisor {
 
     /// Says how things stand: to the runner, and to everybody who may connect.
     fn set(&mut self, state: State, message: &str) {
-        #[derive(Serialize)]
-        struct Said<'a> {
-            state: State,
-            message: &'a str,
-        }
         (self.state, self.since) = (state, Instant::now());
         message.clone_into(&mut self.message);
         if let Some(runner) = &self.runner {
-            let _ = wire::send(runner, &Said { state, message }, &[]);
+            let _ = wire::send(runner, &Said::Now { state, message: message.to_owned() }, &[]);
         }
         let now = Clock::new().now().to_string();
         let file = spaced(&[("state", state.name()), ("message", message), ("at", &now)]);

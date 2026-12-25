@@ -4490,7 +4490,7 @@ async function dbAssistantMay(args) {
   if (!privs.length) {
     throw usageError('Name at least one right: insert, update or delete (for example: bin/board db assistant-may plans insert update).');
   }
-  const res = await api('POST', '/api/db/assistant-grants', { table, privileges: privs });
+  const res = await api('POST', '/api/db/assistant-grants', JSON.stringify({ table, privileges: privs }));
   if (res && res.alreadyAllowed) {
     console.log(`The assistant may already ${privs.join(', ')} on "${table}".`);
     return 0;

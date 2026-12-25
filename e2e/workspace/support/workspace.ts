@@ -36,12 +36,16 @@ export interface Running {
 export interface Setting {
   hub: string;
   token: string;
+  /** What its administrator says of it beside that, as variables of its environment. */
+  more: Record<string, string>;
 }
 
 export class Workspace {
   readonly #world: World;
   readonly #handle: string;
   readonly #start: (setting: Setting) => Promise<Running>;
+  /** What its next start is told beside where its server is. */
+  readonly settings: Record<string, string> = {};
   #running: Running | null = null;
 
   constructor(world: World, handle: string, start: (setting: Setting) => Promise<Running>) {
@@ -61,7 +65,7 @@ export class Workspace {
   /** The same without waiting for the server. */
   async begin(token?: string): Promise<void> {
     // Where it finds the server is another address than people have.
-    this.#running = await this.#start({ hub: `http://localhost:${this.#world.env.PORT}`, token: token ?? (await this.#world.tokenFor(this.#handle)) });
+    this.#running = await this.#start({ hub: `http://localhost:${this.#world.env.PORT}`, token: token ?? (await this.#world.tokenFor(this.#handle)), more: this.settings });
   }
 
   get log(): string[] {

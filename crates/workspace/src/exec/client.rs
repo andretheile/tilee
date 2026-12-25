@@ -33,7 +33,7 @@ pub(super) enum Outcome {
 
 /// Connects to a socket, and to nothing that somebody put in its place: whoever listens must be the owner of
 /// the folder it is in, which is the start program for every service, and the server for the database.
-fn connect(socket: &Path) -> Result<UnixStream> {
+pub(crate) fn connect(socket: &Path) -> Result<UnixStream> {
     let stream = UnixStream::connect(socket)?;
     let owner = std::fs::metadata(socket.parent().unwrap_or(Path::new("/")))?.uid();
     let listener = socket_peercred(&stream)?.uid.as_raw();
