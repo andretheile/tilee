@@ -8342,6 +8342,40 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   box-shadow: var(--ring-chosen);
 }
 
+/* The looks of the person's own: each card with its Remove under it. */
+.own-looks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own-looks > li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+
+.own-looks .style-card {
+  width: 100%;
+}
+
+.own-looks .style-name {
+  overflow-wrap: anywhere;
+}
+
+.own-looks .link-button {
+  min-height: 28px;
+  padding: 0 9px;
+}
+
+@media (pointer: coarse) {
+  .own-looks .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* A miniature of a board: its type is off the scale, and every colour is the drawn style's own. */
 .style-sample {
   display: grid;

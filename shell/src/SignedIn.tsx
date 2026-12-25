@@ -50,7 +50,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
 
   // Every page of the board stands on the board's own background: the board, a tile's full view, the
   // welcome, the gallery, the lists and what is shared.
-  const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />;
+  const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />;
   // /welcome shows the guided sign-in as a page of its own.
   if (board.mode === 'server' && state.welcome) {
     return (

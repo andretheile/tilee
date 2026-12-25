@@ -37,7 +37,7 @@
 //   account          Konto
 //   administrator    Admin
 //   settings         Einstellungen
-//   Look             Aussehen
+//   Look             Aussehen; ein eigenes, das der Builder macht: Look (your looks: deine Looks)
 //   history          Verlauf
 //   arrange          Anordnen
 //   draft            Entwurf; publish: veröffentlichen
@@ -1731,6 +1731,10 @@ export const de = {
   '{style}: {text}': '{style}: {text}',
   'Adjust “{look}”': '„{look}“ anpassen',
   Version: 'Version',
+  'Your looks': 'Deine Looks',
+  'Remove “{title}”? History can bring it back.': '„{title}“ entfernen? Der Verlauf kann den Look zurückholen.',
+  'Remove “{title}”? Your board then has the look {look}. History can bring yours back.':
+    '„{title}“ entfernen? Dein Board hat dann das Aussehen {look}. Der Verlauf kann deinen Look zurückholen.',
   'As a headline': 'Als Überschrift',
   'On a card': 'Auf einer Karte',
   'Chat button': 'Chat-Knopf',

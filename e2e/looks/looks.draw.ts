@@ -3,7 +3,7 @@
 // `pnpm build`; the pictures and what they were measured for (measure.ts) go to e2e/looks/out/.
 //
 //   pnpm looks                      every look of the picker, without the variants
-//   LOOKS=calm,paper pnpm looks     only these styles
+//   LOOKS=calm,cookbook pnpm looks  only these: styles, or looks of a person's own from own/
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,19 +12,19 @@ import { STYLE_LOOKS } from '../../shell/src/shared/looks.ts';
 import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { THEME_STYLES, type ThemeFile, type ThemeStyle } from '../../shell/src/shared/types.ts';
 import { apiCall, claudeReady, expect, test } from '../support/server.ts';
-import { sampleBoard, type Lang } from './board.ts';
+import { ownLook, ownLooks, sampleBoard, type Lang } from './board.ts';
 import { measure } from './measure.ts';
 import { OUT } from './report.ts';
 
 const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-const styles: readonly ThemeStyle[] = process.env.LOOKS
-  ? process.env.LOOKS.split(',').map((name) => THEME_STYLES.find((style) => style === name.trim()) ?? unknown(name))
+const looks: readonly string[] = process.env.LOOKS
+  ? process.env.LOOKS.split(',').map((name) => [...THEME_STYLES, ...ownLooks].find((look) => look === name.trim()) ?? unknown(name))
   : THEME_STYLES.filter((style) => !STYLE_LOOKS[style].variantOf);
 
 function unknown(name: string): never {
-  throw new Error(`LOOKS: there is no style "${name}"; the styles are ${THEME_STYLES.join(', ')}`);
+  throw new Error(`LOOKS: there is no look "${name}"; the styles are ${THEME_STYLES.join(', ')}, the looks of one's own ${ownLooks.join(', ')}`);
 }
 
 async function draw(page: Page, name: string, touch: boolean): Promise<void> {
@@ -35,13 +35,15 @@ async function draw(page: Page, name: string, touch: boolean): Promise<void> {
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify(await measure(page, touch)));
 }
 
-for (const style of styles) {
+for (const look of looks) {
+  const own = ownLooks.includes(look) ? ownLook(look) : null;
+  const style = own?.base ?? (look as ThemeStyle);
   for (const mode of ['light', 'dark'] as const) {
     for (const lang of ['en', 'de'] as const satisfies readonly Lang[]) {
-      test(`${style}, ${mode}, ${lang}`, async ({ world, server, browser }) => {
-        const theme: ThemeFile = { ...(style === DEFAULT_THEME.style ? DEFAULT_THEME : themeBase(style)), mode };
+      test(`${look}, ${mode}, ${lang}`, async ({ world, server, browser }) => {
+        const theme: ThemeFile = { ...(look === DEFAULT_THEME.style ? DEFAULT_THEME : themeBase(style)), ...(own ? { look } : {}), mode };
         const board = sampleBoard(lang, theme);
-        const { page, runner } = await claudeReady(world, 'look', { files: () => board.files, viewport: DESK });
+        const { page, runner } = await claudeReady(world, 'look', { files: () => ({ ...board.files, ...own?.files }), viewport: DESK });
         for (const [widget, data] of Object.entries(board.data)) await runner.putData(widget, data);
         const put = async (at: string, body: unknown) => expect(await apiCall(page, server, 'PUT', at, body), at).toBe(200);
         await put('/api/me', { language: lang });
@@ -61,7 +63,7 @@ for (const style of styles) {
             const arranged = { order: ['weather'], routine: lang === 'de' ? 'Morgen' : 'Morning', at };
             await route.fulfill({ response, json: { ...((await response.json()) as object), nowNote, arranged } });
           });
-          const name = (scene: string) => `${style}-${mode}-${size}-${scene}${lang === 'de' ? '-de' : ''}`;
+          const name = (scene: string) => `${look}-${mode}-${size}-${scene}${lang === 'de' ? '-de' : ''}`;
           await shown.goto('/');
           await expect(shown.locator('html')).toHaveAttribute('data-style', style);
           await shown.locator('.cell iframe').first().waitFor();

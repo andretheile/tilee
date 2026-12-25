@@ -74,19 +74,21 @@ interface BackdropProps {
   tokens: ThemeTokens;
   /** The user's picture, when there is one. */
   pictureUrl: string | null;
+  /** The board wears a look of the person's own, whose text colours nobody has measured on the gradients: it gets the plates of a picture there too. */
+  ownLook: boolean;
 }
 
 /** The layer behind the page, never in lite nor in a look that brings its own background. It marks the root while it shows, so text on the page gets plates. */
-export function Backdrop({ background, tokens, pictureUrl }: BackdropProps) {
+export function Backdrop({ background, tokens, pictureUrl, ownLook }: BackdropProps) {
   const image = lite || STYLE_LOOKS[tokens.style].own?.includes('background') ? null : backdropImage(background, tokens.mode, pictureUrl);
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (image) root.dataset.backdrop = background.kind;
+    if (image) root.dataset.backdrop = ownLook ? 'image' : background.kind;
     else delete root.dataset.backdrop;
     return () => {
       delete root.dataset.backdrop;
     };
-  }, [image, background.kind]);
+  }, [image, background.kind, ownLook]);
   if (!image || background.kind === 'none') return null;
   const blur = Math.min(24, Math.max(0, background.blur ?? 0));
   const dim = Math.min(0.7, Math.max(0, background.dim ?? 0));
@@ -122,5 +124,5 @@ function StandardLook() {
 
 /** The standard look's background, behind a page that has no board of its own. */
 export function StandardBackdrop({ tokens }: { tokens: ThemeTokens }) {
-  return <Backdrop background={DEFAULT_THEME.background} tokens={tokens} pictureUrl={null} />;
+  return <Backdrop background={DEFAULT_THEME.background} tokens={tokens} pictureUrl={null} ownLook={false} />;
 }

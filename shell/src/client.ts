@@ -217,6 +217,7 @@ import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { askSigninOptions } from './signin-options.ts';
+import { sentTheme } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
@@ -2570,7 +2571,15 @@ export class BoardClient implements DataSource {
 
   /** Sends a theme; the board shows it until the runner has written it, or goes back if it fails. */
   saveTheme(theme: ThemeFile): Promise<void> {
-    return this.#sendEdit('theme', theme, '/api/theme', theme);
+    return this.#sendEdit('theme', theme, '/api/theme', sentTheme(theme));
+  }
+
+  /** Removes a look of the person's own; a board that wears it shows the look below it. Rejects with the reason it was not done. */
+  async removeLook(name: string): Promise<void> {
+    const { trigger, outcome: done } = await this.#call<{ trigger: string; outcome?: TriggerOutcome }>('DELETE', `/api/looks/${encodeURIComponent(name)}`);
+    const outcome = done ?? (await this.#outcomeOf(trigger));
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('It could not be removed.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    await this.refreshBoard();
   }
 
   /** Sends the whole pinned list, as arranged on the page. */

@@ -134,7 +134,7 @@ export function BoardApp({ path }: { path: string }) {
   if (authorizing && board?.mode === 'server') {
     return (
       <>
-        <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />
+        <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />
         <AuthorizePage state={state} client={client} />
       </>
     );

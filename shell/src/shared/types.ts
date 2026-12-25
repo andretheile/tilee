@@ -2847,8 +2847,9 @@ export interface TriggerOutcome {
   sha?: string;
   agent?: AgentName;
   login?: string;
-  /** board-edit: the layout, the theme or the page's arrangement. */
-  edit?: 'layout' | 'theme' | 'page' | 'remove';
+  /** board-edit: the layout, the theme, the page's arrangement, a tile that was removed, or a look of the person's own, by its name in `look`. */
+  edit?: 'layout' | 'theme' | 'page' | 'remove' | 'look';
+  look?: string;
   /** secret-set and secret-delete: the secret's name, never its value. */
   name?: string;
   /** connect-code: the connection it was for. */
