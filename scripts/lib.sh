@@ -438,6 +438,9 @@ mark_separate_users() {
 }
 
 container_running() { [[ "$(docker_ container inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == "true" ]]; }
+# Whether its program ended and Docker is about to start it again. Such a container counts as running too, but
+# Docker neither pauses it nor starts a command in it.
+container_restarting() { [[ "$(docker_ container inspect -f '{{.State.Restarting}}' "$1" 2>/dev/null)" == "true" ]]; }
 
 # Stops the script, before anything changes, where Docker cannot limit a container's memory: with
 # the kernel's memory controller off (Raspberry Pi OS's kernels, for one, until cgroup_enable=memory)

@@ -1213,7 +1213,7 @@ It writes a folder named after the UTC time with:
 
 With `--files` it also brings a copy of every file space up to date in `/srv/backups/board/files/board-ws-<handle>-files/`: what is new or changed is copied, and what was deleted stays in the copy (delete the copy now and then to drop it).
 
-- Each container is paused for the few seconds its volume is read.
+- Each container is paused for the few seconds its volume is read. One whose program keeps ending, so that Docker starts it again and again, cannot be paused: its volumes are read as they are, the database's too, and the backup says so.
 - The `board-ws-*-home` volumes are never included: they hold the agents' sign-ins and the secrets for tiles' scripts. Losing one means signing in and entering secrets again. Nor are the tiles' Python environments (`.board/venvs`), which `bin/board venv` makes again.
 - The target folder, each dated folder and every file are readable only by you, also when the folder existed with wider rights; a target folder you do not own is refused.
 - The archives hold everyone's tile data and history: store them as carefully as the server itself. The hub's data can also hold a mail that waits to be sent, for at most 5 minutes, with its address and text (for a code mail, the code; such a code is of no use later).
