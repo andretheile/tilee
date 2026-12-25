@@ -51,6 +51,7 @@ mod spans;
 mod tests;
 
 use jiff::civil::Date;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -62,8 +63,9 @@ pub use said::listed;
 
 /// What must fit, in its one form: what is read from the JSON of somebody else ([`TryFrom`], whose error is a sentence
 /// for the agent that wrote it) is written back in this form.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "Value")]
+#[schemars(rename = "FitRule")]
 pub struct Rule {
     say: String,
     each: form::Each,
@@ -83,7 +85,8 @@ pub struct Checked {
 }
 
 /// What a check found, as it is kept and as the page has it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "FitFound")]
 pub struct Found {
     /// How many entries it looked at: those the rule is about, in its days; with `every`, a day without one counts too.
     pub looked: usize,
@@ -98,25 +101,30 @@ pub struct Found {
     pub days: Option<Days>,
     /// Both lists name somebody, and never the same one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub alone: bool,
 }
 
 /// An entry that does not fit, or with `every` a day that has none.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "FitGap")]
 pub struct Gap {
     /// What the entry is called; empty when it has no name.
     pub name: String,
     /// Its day, today for one that began earlier and goes on; none for a rule without days.
+    #[schemars(with = "Option<String>")]
     pub day: Option<Date>,
     /// The rule's line for it.
     pub text: String,
     /// There is no entry on this day.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub missing: bool,
 }
 
 /// What `every` came to: the days it asked for, how many of them have no entry, and how many are left out besides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "FitDays")]
 pub struct Days {
     pub asked: usize,
     pub missing: usize,
@@ -134,6 +142,7 @@ pub struct Cannot {
 
 words! {
     /// What a rule cannot be checked for.
+    #[schemars(rename = "FitWhy")]
     Why, "a reason why a rule cannot be checked" {
         /// The contents have no such list of entries.
         List = "list",

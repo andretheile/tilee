@@ -1,14 +1,16 @@
 //! When a routine runs. The times are those of the clock on its person's wall.
 
 use jiff::civil;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::Time;
 use tilee_rules::clock::{Weekday, Zone, time_of_day};
 
 const MINUTE: i64 = 60_000;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+#[schemars(rename = "RoutineSchedule")]
 pub(crate) enum Schedule {
     /// So many minutes after it was made or last changed, and again and again.
     Every { minutes: u32 },
@@ -27,8 +29,9 @@ pub(crate) enum Schedule {
 }
 
 /// A time of the day, `07:30`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(inline)]
 pub(crate) struct At(civil::Time);
 
 impl At {

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::try_join_all;
-use serde_json::{Value, json};
+use serde_json::json;
 use tilee_boards::{Board, Reshared, Stored, View, Written};
 use tilee_channels::{Channels, Notice};
 use tilee_kit::{Account, Answer, Caller, Deleted, Kit, Own, Refusal, Suspended, Time, Turn, Turns, aside};
@@ -26,7 +26,7 @@ use tilee_rules::fits::{Rule, listed};
 use crate::lines::Shown;
 use crate::viewer::{Viewer, ids_of, midnight, zone};
 use crate::{Day, phone, tiles_on};
-use kept::{Reads, Sees};
+use kept::{Reads, Sees, ShownRule};
 use times::{Times, What};
 
 pub(crate) use archived::Rules as Archived;
@@ -291,16 +291,16 @@ impl Rules<'_> {
     }
 
     /// All of them as they are now, as somebody asks for them.
-    async fn list(&self) -> Answer<Vec<Value>> {
+    async fn list(&self) -> Answer<Vec<ShownRule>> {
         let is_fresh = self.day.0.fits.times().is_fresh(&self.person, self.day.0.kit.clock.now());
         if !is_fresh {
             self.look(true).await;
         }
-        self.day.0.kit.look(&self.person, |own| Ok(own.all::<Kept>()?.iter().map(Kept::shown).collect())).await
+        self.day.0.kit.look(&self.person, |own| Ok(own.all::<Kept>()?.into_iter().map(Kept::shown).collect())).await
     }
 
     /// An assistant proposes one in a run. Said again in the same run, it takes the place of the one before.
-    async fn propose(&self, caller: &Caller, rule: Rule, run: String, replaces: Option<String>) -> Answer<Value> {
+    async fn propose(&self, caller: &Caller, rule: Rule, run: String, replaces: Option<String>) -> Answer<ShownRule> {
         let kit = &self.day.0.kit;
         let (says, instead_of) = (rule.clone(), replaces.clone());
         let may_be = kit.look(&self.person, move |own| {
@@ -347,7 +347,7 @@ impl Rules<'_> {
     }
 
     /// The person watches one that was proposed.
-    async fn watch(&self, caller: &Caller, id: String) -> Answer<Value> {
+    async fn watch(&self, caller: &Caller, id: String) -> Answer<ShownRule> {
         // As the tiles are at this moment.
         self.look(true).await;
         let day = self.day.clone();
@@ -378,7 +378,7 @@ impl Rules<'_> {
     }
 
     /// The person switches one that they watch. One that is on again is looked at at once.
-    async fn switch(&self, caller: &Caller, id: String, on: bool) -> Answer<Value> {
+    async fn switch(&self, caller: &Caller, id: String, on: bool) -> Answer<ShownRule> {
         let (day, of) = (self.day.clone(), id.clone());
         let switches = self.day.0.kit.change_as(caller, move |own| {
             let mut rule = own.get::<Kept>(&of)?.filter(|rule| rule.watched).ok_or_else(unknown)?;

@@ -1,6 +1,7 @@
 //! What a person switched on for a channel, in `channel_links`, and how much went there today, in `channel_days`.
 
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::Everyone;
 use tilee_rules::clock::Zone;
@@ -10,8 +11,9 @@ use tilee_storage::{Result, Text};
 pub const A_DAY: i64 = 40;
 
 /// A way to reach a person. Several are always named in this order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ChannelName")]
 pub enum Channel {
     Telegram,
     Mail,

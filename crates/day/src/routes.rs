@@ -5,12 +5,14 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{TileId, View};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{self, Body, Nothing, delete, post};
+use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
 use tilee_rules::board::TileRef;
 use tilee_workbench::RefreshFailed;
 
@@ -30,8 +32,9 @@ pub(crate) fn routes(day: &Day) -> Routes {
     Routes::new()
         .at("/api/now", agents, get(today).put(set_entries).with_state(on()))
         .at("/api/now/{*tile}", agents, delete(remove_entry).with_state(on()))
-        .at("/api/now-note", agents, put(set_note).delete(remove_note).with_state(on()))
-        .at("/api/now-lines", Who::PERSON | Who::WORKSPACE, put(page_says).with_state(on()))
+        .at("/api/now-note", agents, put(set_note).with_state(on()))
+        .at("/api/now-note", agents, delete(remove_note).with_state(on()))
+        .at("/api/now-lines", Who::PERSON | Who::WORKSPACE, typed::put(page_says).with_state(on()))
         .at("/api/now-lines/dismiss", Who::PERSON | Who::WORKSPACE, post(hide).with_state(on()))
         .at("/api/now-lines/done", Who::PERSON | Who::WORKSPACE, post(finish).with_state(on()))
         .at("/api/now-lines/undo", Who::PERSON | Who::WORKSPACE, post(take_back).with_state(on()))
@@ -61,7 +64,8 @@ async fn today(State(day): State<Day>, caller: Caller) -> Answer<Json<Today>> {
     Ok(Json(Today { entries, note, lines }))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NowEntries")]
 struct Entries {
     entries: Vec<Entry>,
 }
@@ -117,7 +121,7 @@ async fn set_note(State(day): State<Day>, caller: Caller, headers: HeaderMap, se
     Ok(Json(json!({ "note": set.await? })))
 }
 
-async fn remove_note(State(day): State<Day>, caller: Caller, headers: HeaderMap) -> Answer<Json<Value>> {
+async fn remove_note(State(day): State<Day>, caller: Caller, headers: HeaderMap) -> Answer<Json<Nothing>> {
     let by = Actor::of(&caller, &headers, &day.0.kit);
     if by != Actor::User && !by.is_assistant() {
         return Err(Refusal::forbidden("assistant_only", "the note is taken away by the person, or by a run of the assistant"));
@@ -129,25 +133,29 @@ async fn remove_note(State(day): State<Day>, caller: Caller, headers: HeaderMap)
         Ok(())
     });
     remove.await?;
-    Ok(Json(json!({})))
+    Ok(Json(Nothing {}))
 }
 
 /// What a tile says. Who names the tile depends on the route.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "SaidByTile")]
 struct Say {
     #[serde(default)]
+    #[schemars(!default)]
     widget: String,
     #[serde(default)]
+    #[schemars(!default, with = "Vec<Line>")]
     lines: Value,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "SaidLines")]
 struct Kept {
     lines: Vec<Line>,
 }
 
 /// The page passes on what a tile says to the person who has it open. The owner of a shared one learns nothing of that.
-async fn page_says(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Sent) -> Answer<Json<Kept>> {
+async fn page_says(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Body<Say>) -> Answer<Json<Kept>> {
     on_the_page(&day, &caller, &headers)?;
     let Say { widget, lines } = sent.json(LARGE).await?;
     let tile = named(&widget)?;
@@ -191,40 +199,56 @@ async fn script_says(State(day): State<Day>, caller: Caller, Path(tile): Path<St
 }
 
 /// Which line somebody pressed something at.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "PressedLine")]
 struct Pressed {
     widget: String,
     text: String,
 }
 
-async fn hide(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Sent) -> Answer<Json<Value>> {
+async fn hide(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Body<Pressed>) -> Answer<Json<Nothing>> {
     on_the_page(&day, &caller, &headers)?;
     let Pressed { widget, text } = sent.json(SMALL).await?;
     day.hide(&caller, named(&widget)?, &text).await?;
-    Ok(Json(json!({})))
+    Ok(Json(Nothing {}))
 }
 
-async fn finish(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Sent) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "FinishedLine")]
+struct Finished {
+    /// What takes it back for some minutes; null when somebody else had just done it.
+    undo: Option<String>,
+}
+
+async fn finish(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Body<Pressed>) -> Answer<Json<Finished>> {
     on_the_page(&day, &caller, &headers)?;
     let Pressed { widget, text } = sent.json(SMALL).await?;
-    Ok(Json(json!({ "undo": day.finish(&caller, &widget, &text).await? })))
+    Ok(Json(Finished { undo: day.finish(&caller, &widget, &text).await? }))
 }
 
-async fn take_back(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Sent) -> Answer<Json<Value>> {
-    #[derive(Deserialize)]
-    struct Undo {
-        undo: String,
-    }
+/// One that was finished, by what its answer gave for that.
+#[derive(Deserialize, JsonSchema)]
+struct Undo {
+    undo: String,
+}
+
+async fn take_back(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Body<Undo>) -> Answer<Json<Nothing>> {
     on_the_page(&day, &caller, &headers)?;
     let Undo { undo } = sent.json(SMALL).await?;
     day.take_back(&caller, &undo).await?;
-    Ok(Json(json!({})))
+    Ok(Json(Nothing {}))
 }
 
-async fn put_off(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Sent) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "LineForLater")]
+struct PutOff {
+    until: Time,
+}
+
+async fn put_off(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Body<Pressed>) -> Answer<Json<PutOff>> {
     on_the_page(&day, &caller, &headers)?;
     let Pressed { widget, text } = sent.json(SMALL).await?;
-    Ok(Json(json!({ "until": day.put_off(&caller, &widget, &text).await? })))
+    Ok(Json(PutOff { until: day.put_off(&caller, &widget, &text).await? }))
 }
 
 impl Day {

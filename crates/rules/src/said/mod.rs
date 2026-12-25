@@ -15,7 +15,10 @@
 
 mod hub;
 
+use std::collections::BTreeMap;
+
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
@@ -25,17 +28,19 @@ use crate::text::units;
 pub use hub::HUB;
 
 /// A sentence as a code and its named values: what the page makes its own sentence from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Said {
     pub code: String,
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    #[schemars(with = "BTreeMap<String, SaidValue>")]
     pub values: IndexMap<String, SaidValue>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum SaidValue {
     Text(String),
+    #[schemars(with = "f64")]
     Number(Number),
     Said(Said),
 }

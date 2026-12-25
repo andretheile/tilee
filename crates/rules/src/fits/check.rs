@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
-use super::form::{End, Entries, Field, Must, Other, PLACE, Pair};
+use super::form::{End, Entries, Field, Must, Other, PLACE, Pair, Plain};
 use super::spans::{AskedDays, Booked, Moment, Span, is_empty};
 use super::{Cannot, Checked, Contents, Days, Found, Gap, Rule, Why};
 use crate::clock::{self, Date, Zone};
@@ -139,7 +139,7 @@ impl<'c> List<'c> {
     /// The list, some entry of which has each field that the rule asks for.
     fn read<'v: 'c>(entries: &'c Entries, needs: &[&'c Field], contents: Contents<'_, 'v>, zone: &'c Zone) -> Result<Self, Cannot> {
         // A thing not ticked yet often has no such field at all, which `where` counts as false.
-        let only = entries.only.iter().filter(|Pair(_, value)| !matches!(value, Value::Null | Value::Bool(false))).map(|Pair(field, _)| field);
+        let only = entries.only.iter().filter(|Pair(_, Plain(value))| !matches!(value, Value::Null | Value::Bool(false))).map(|Pair(field, _)| field);
         Self::with_fields(entries, &only.chain(needs.iter().copied()).collect::<Vec<_>>(), contents, zone)
     }
 
@@ -185,7 +185,7 @@ impl<'c> List<'c> {
     /// The entries that `where` keeps, with their places; none for something in the list that is no entry.
     fn matching(&self) -> impl Iterator<Item = (usize, Option<&'c Entry>)> {
         let only = self.entries.only.as_ref();
-        let keeps = move |entry: &Entry| only.is_none_or(|Pair(field, wanted)| is_value(entry.get(field.as_str()), wanted));
+        let keeps = move |entry: &Entry| only.is_none_or(|Pair(field, Plain(wanted))| is_value(entry.get(field.as_str()), wanted));
         self.items.iter().map(Value::as_object).enumerate().filter(move |(_, entry)| entry.is_none_or(keeps))
     }
 
