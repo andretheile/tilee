@@ -9,7 +9,8 @@
 // written with what the agent is doing, stop, new conversation, and a clear state when there is no
 // workspace yet, the workspace is offline, no agent is connected, or the agent's login has expired.
 //
-// Under the answer of a run stand the cards of what it proposed; those of other areas come from there (underAnswer).
+// Under the answer of a run stand the cards of what it proposed; those of other areas come from there (underAnswer,
+// underMessage).
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import {
@@ -62,7 +63,6 @@ import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { ChatLook } from './TryLook.tsx';
 import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
-import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
@@ -102,6 +102,9 @@ export const underAnswer = offers<{
   load: () => void;
   Card: ComponentType<{ run: string; titleOf: (tile: string) => string }>;
 }>();
+
+/** What other areas show under a message of the assistant or the builder, from what the message itself tells. */
+export const underMessage = offers<ComponentType<{ message: ChatMessage; titleOf: (tile: string) => string }>>();
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -1687,7 +1690,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                       libraryStamp={state.libraryStamp}
                     />
                   )}
-                  {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
+                  {message.role === 'agent' && underMessage.all().map((Card, i) => <Card key={i} message={message} titleOf={titleOf} />)}
                   {looks && looks.length > 0 && (
                     <div className="chat-proposals" data-run={message.run}>
                       {looks.map((look) => (

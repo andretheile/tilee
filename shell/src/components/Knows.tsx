@@ -45,6 +45,7 @@ import {
 } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
+import { PlaybookBody, usePlaybooks } from '../day/index.ts';
 import { t } from '../i18n/index.ts';
 import type { NotesNews } from '../notes-reader.ts';
 import { pageOfOthers, useOthersNotes, type FromOthers } from '../others-notes.ts';
@@ -56,7 +57,6 @@ import { Facts } from './Facts.tsx';
 import { BackIcon, ChatIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { askAssistant, changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, pageName, sourceText, thingText, tilesOnBoard, type Done, type SetKey } from './NoteParts.tsx';
 import { NotesOfDialog } from './OthersNotes.tsx';
-import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';
 import { FactReaders, factsOf, PageReaders, savedText, ShowDialog, type ShownPage } from './ShowNotes.tsx';
 import { checksCount, checksOf, offersTidying, TidyOffer, ToCheck } from './ToCheck.tsx';
 import { useWaking, WaitingForWorkspace } from './Waking.tsx';
@@ -179,7 +179,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
               )}
             </section>
             <Noted set={set} read={outlines.current} wishes={wishes ?? []} state={state} client={client} onOpen={(to) => go({ path: to })} onSet={(to) => go({ set: to })} onDone={setDone} onChat={close} />
-            {set !== null && <BuilderWrote set={set} state={state} client={client} />}
+            {set !== null && <BuilderWrote set={set} board={state.board} />}
           </div>
         ) : (
           <NotePage
@@ -1058,10 +1058,10 @@ function Edit({ label, text, now, hint, rows, max, busy, onText, onCancel, onSav
 }
 
 /** The instructions the builder wrote for the assistant's tile, or for the tiles of its folder, each with its switch. */
-function BuilderWrote({ set, state, client }: { set: string; state: ClientState; client: BoardClient }) {
-  const { playbooks, error } = usePlaybooks(client, state);
+function BuilderWrote({ set, board }: { set: string; board: BoardResponse | null }) {
+  const { playbooks, error } = usePlaybooks();
   const headingId = useId();
-  const folder = state.board ? folderByKey(state.board.board.pinned, set) : null;
+  const folder = board && folderByKey(board.board.pinned, set);
   const tiles = folder ? folder.subTiles.map((sub) => sub.widget) : [set];
   const theirs = playbooks?.filter((p) => tiles.includes(p.widget)) ?? [];
   return (
@@ -1081,7 +1081,7 @@ function BuilderWrote({ set, state, client }: { set: string; state: ClientState;
         theirs.map((playbook) => (
           <div key={playbook.widget} className="knows-instructions">
             {folder && <h4>{playbook.title}</h4>}
-            <PlaybookBody playbook={playbook} state={state} client={client} />
+            <PlaybookBody playbook={playbook} />
           </div>
         ))
       )}

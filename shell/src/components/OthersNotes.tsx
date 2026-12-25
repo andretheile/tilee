@@ -1,5 +1,5 @@
 // What others show the person of their notes, as they look at it: the window with somebody's pages, which
-// the bell's "Look" opens (NoticesPanel.tsx), a page among the person's own (Memory.tsx, `TheirPage`), and
+// the bell's "Look" opens (page/notices/sharing.tsx), a page among the person's own (Memory.tsx, `TheirPage`), and
 // its part of the page "Shared with me" (Sharing.tsx), with what the person shows others. That page needs
 // no workspace, so whoever has none sees what is shown to them all the same.
 //

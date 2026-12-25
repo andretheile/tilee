@@ -1330,11 +1330,11 @@ export const de = {
   'Propose it for everyone': 'Für alle vorschlagen',
   'Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.':
     'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Ihre Prüfung zeigt, was daran nicht stimmt.',
-  // The notebook came onto a board that was there before it (NoticesPanel).
+  // The notebook came onto a board that was there before it (page/notices/gallery.tsx).
   'New on your board: {title}': 'Neu auf deinem Board: {title}',
   'For your own notes, which you can link with each other. It is the last one on the board. If you do not need it, take it off, and it stays off.':
     'Für deine eigenen Notizen, die du miteinander verknüpfen kannst. Es steht als Letztes auf dem Board. Brauchst du es nicht, nimm es vom Board, und es bleibt weg.',
-  // A copy for others is ready (NoticesPanel).
+  // A copy for others is ready (page/notices/gallery.tsx).
   'Your copy of “{title}” is ready': 'Deine Kopie von „{title}“ ist fertig',
   'With made-up data in place of yours. Look at it, then say who may take it.': 'Mit ausgedachten Daten statt deiner. Sieh sie dir an und sag dann, wer sie nehmen darf.',
 
@@ -5275,7 +5275,7 @@ export const de = {
     'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
     'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
-  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, SettingsCards.tsx, NoticesPanel.tsx).
+  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, SettingsCards.tsx, page/notices/chat.tsx).
   'Proposed change of your settings': 'Vorgeschlagene Änderung deiner Einstellungen',
   'A change of your settings waits for your yes': 'Eine Änderung deiner Einstellungen wartet auf dein Ja',
   'Model of the builder': 'Modell des Builders',
@@ -5302,7 +5302,7 @@ export const de = {
   'Proposed change of the routine “{title}”': 'Vorgeschlagene Änderung der Routine „{title}“',
   'The routine {title} would change:': 'Die Routine {title} würde sich ändern:',
   'The routine goes on as it is until then.': 'Bis dahin läuft die Routine weiter wie bisher.',
-  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, NoticesPanel.tsx).
+  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, page/notices/workbench.tsx).
   'The assistant suggests for “{setting}” of {project}: {old} → {new}': 'Der Assistent schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The builder suggests for “{setting}” of {project}: {old} → {new}': 'Der Builder schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The assistant suggests a value for “{setting}”': 'Der Assistent schlägt einen Wert für „{setting}“ vor',
