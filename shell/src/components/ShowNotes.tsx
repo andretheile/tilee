@@ -17,7 +17,7 @@ import { aboutHealth } from '../health-words.ts';
 import { t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { Facts } from './Facts.tsx';
-import { Head, useModal } from './FolderDialogs.tsx';
+import { Head, useModal } from '../parts/Dialog.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { dayText, Loading, pageKind, sourceText, type SetKey } from './NoteParts.tsx';
 import { initials } from './people.ts';
