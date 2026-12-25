@@ -12,7 +12,7 @@ use crate::Sharing;
 use crate::tells::{Again, Tells};
 use tilee_boards::Board;
 
-pub(crate) use lists::{ListName, done};
+pub(crate) use lists::ListName;
 
 pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
     lists::routes(sharing).and(audiences::routes(sharing))

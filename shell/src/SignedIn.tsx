@@ -20,7 +20,7 @@ import { GALLERY_ROUTE } from './gallery.ts';
 import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
 import { today, WithDay } from './page/day.tsx';
-import './page/notes.tsx';
+import { WithNotes } from './page/notes.tsx';
 import './page/workbench.tsx';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { boardTitle, shownTitle } from './tile-names.ts';
@@ -74,14 +74,16 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   const reading = !wall && board.mode === 'server' && state.fileReading ? <FileReadingWindow key={state.fileReading.n} asked={state.fileReading} client={client} state={state} /> : null;
   return (
     <WithDay state={state}>
-      {backdrop}
-      {!wall && <TryingLook state={state} client={client} />}
-      <LookInUse value={lookOf(board.theme)}>
-        <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
-      </LookInUse>
-      {signIn}
-      {connect}
-      {reading}
+      <WithNotes state={state}>
+        {backdrop}
+        {!wall && <TryingLook state={state} client={client} />}
+        <LookInUse value={lookOf(board.theme)}>
+          <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+        </LookInUse>
+        {signIn}
+        {connect}
+        {reading}
+      </WithNotes>
     </WithDay>
   );
 }

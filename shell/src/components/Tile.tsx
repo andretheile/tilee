@@ -60,9 +60,6 @@ import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
-import { KnowsDialog } from './Knows.tsx';
-import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
-import { graphHere, graphShown, NotebookGraph } from './NotebookGraph.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
@@ -72,7 +69,9 @@ import { TileAsks } from './AskOthers.tsx';
 import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
 import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasAssistantHere, notesOfTile } from '../rules/assistants.ts';
-import { openTile, setSheetGraph } from '../sheet.ts';
+import { KnowsWindow } from '../parts/knows-window.ts';
+import { place } from '../parts/offers.ts';
+import { graphHere, graphShown, openTile, setSheetGraph } from '../sheet.ts';
 import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
@@ -409,8 +408,14 @@ function phoneSwitch(board: BoardResponse, key: string, client: BoardClient, noL
   return { on, held: phone.held.includes(key), toggle: () => void client.setPhone(key, !on).catch(() => {}) };
 }
 
+/** What the tile Memory holds, which the notes have (page/notes.tsx): at rest, opened, and in one line. */
+export const MemoryBody = place<{ as: 'rest' | 'opened' | 'line'; onOpen?: () => void }>();
+
+/** The graph of a tile's notes in its place, begun at one of them or with all; both ways back lead to the tile, one to a note of it. */
+export const TileGraph = place<{ tile: string; at: string | null; onClose: () => void; onOpen: (note: string) => void }>();
+
 /**
- * What the assistant knows, drawn by the page (Memory.tsx) and for the person alone. So nothing is
+ * What the assistant knows, drawn by the page (`MemoryBody`) and for the person alone. So nothing is
  * offered here that would hand a tile on, put something into it or tell somebody else of it; and a
  * wall, which has taken it off its board already (Board.tsx), draws nothing of it either.
  */
@@ -439,11 +444,11 @@ function MemoryTile({ name, board, client, zone, onClose, titleId, folder = null
       />
       {folderCover?.news}
       <div className="tile-body" data-fit={zone === 'pinned' ? 'full' : undefined} inert={collapsed}>
-        {zone === 'full' ? <MemoryOpen client={client} board={board} state={state} /> : <MemoryRest client={client} board={board} state={state} onOpen={opener} />}
+        <MemoryBody as={zone === 'full' ? 'opened' : 'rest'} onOpen={opener} />
       </div>
-      {line !== undefined && <MemoryLine client={client} board={board} state={state} />}
+      {line !== undefined && <MemoryBody as="line" />}
       {folderCover?.foot}
-      {knowsOpen && <KnowsDialog set={null} client={client} onClose={() => setKnowsOpen(false)} />}
+      {knowsOpen && <KnowsWindow set={null} onClose={() => setKnowsOpen(false)} />}
     </article>
   );
 }
@@ -521,9 +526,9 @@ function OwnTile({
   const frameAsks = useFrameAsks(asks, mayAsk);
   const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
-  // The graph of its notes in the opened tile's place, which its page asked for (NotebookGraph.tsx).
-  const hasGraph = zone === 'full' && graphHere(board, client.getState());
-  const graph = graphShown(useSearch(), board, client.getState(), name) && zone === 'full' && framed;
+  // The graph of its notes in the opened tile's place, which its page asked for.
+  const hasGraph = zone === 'full' && graphHere(board, client.getState().actor !== null);
+  const graph = graphShown(useSearch(), board, client.getState().actor !== null, name) && zone === 'full' && framed;
   const [graphAt, setGraphAt] = useState<string | null>(null);
   const [openNote, setOpenNote] = useState<{ id: string } | null>(null);
   const closeGraph = (note: string | null) => {
@@ -782,7 +787,7 @@ function OwnTile({
               }}
             />
           )}
-          {graph && <NotebookGraph client={client} board={board} tile={name} at={graphAt} onClose={() => closeGraph(null)} onOpen={closeGraph} />}
+          {graph && <TileGraph tile={name} at={graphAt} onClose={() => closeGraph(null)} onOpen={closeGraph} />}
       </div>
       <LineWords line={line} />
       {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}
@@ -791,7 +796,7 @@ function OwnTile({
       {historyOpen && (
         <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={added.onPush} contents={hasOwnPage(info.manifest)} />
       )}
-      {knowsOpen && <KnowsDialog set={notesOfTile(board, name)} client={client} onClose={() => setKnowsOpen(false)} />}
+      {knowsOpen && <KnowsWindow set={notesOfTile(board, name)} onClose={() => setKnowsOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
       {added.windows.map((windows, i) => (
         <Fragment key={i}>{windows}</Fragment>

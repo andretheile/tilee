@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Account, Answer, Time};
 
@@ -15,7 +16,8 @@ use crate::run::{Kept, Run, Underway};
 const MARK: usize = 8;
 
 /// The run that wrote something in the notes of an account.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "NoteRun")]
 pub struct Writer {
     pub conversation: Conversation,
     /// Its answer, while the chat still shows that.

@@ -3,6 +3,7 @@
 //! These are lists of entries, never files: whoever answers can leave one out, and then nothing says that it did.
 
 use jiff::civil::Date;
+use schemars::JsonSchema;
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -12,7 +13,7 @@ use super::source::{FactId, Far, PageId, Source, Stamp};
 use super::{ABOUT_MAX, DEPTH_MAX, FACT_MAX, FILE_BYTES_MAX, PATH_MAX, SAYS_MAX, WHY_MAX};
 use crate::checked::{Not, checked_text, words};
 use crate::hash::Sha256;
-use crate::json;
+use crate::json::{self, OrNull, said};
 use crate::text::{code_points, units};
 
 words! {
@@ -32,18 +33,21 @@ checked_text! {
 }
 
 /// Which fact a change is about: its line as it was read, by its hash, and its id where it had one.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NoteFactRef")]
 pub struct FactRef {
     #[serde(deserialize_with = "said")]
+    #[schemars(with = "OrNull<FactId>")]
     pub id: Option<FactId>,
     pub sha: Sha256,
 }
 
 /// What the person does with their notes. A change names what it was made from: when that is another one by now, nothing
 /// is changed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
+#[schemars(rename = "NoteChange")]
 pub enum Change {
     /// Another text for a fact.
     Change {
@@ -58,6 +62,7 @@ pub enum Change {
     Text {
         path: NotePath,
         #[serde(deserialize_with = "said")]
+        #[schemars(with = "OrNull<Sha256>")]
         sha: Option<Sha256>,
         #[serde(deserialize_with = "file_text")]
         text: String,
@@ -67,6 +72,7 @@ pub enum Change {
         #[serde(deserialize_with = "any_path")]
         path: String,
         #[serde(deserialize_with = "said")]
+        #[schemars(with = "OrNull<Sha256>")]
         sha: Option<Sha256>,
     },
     /// Everything in the set deleted.
@@ -83,6 +89,7 @@ pub enum Change {
         path: NotePath,
         fact: FactRef,
         #[serde(deserialize_with = "said")]
+        #[schemars(with = "OrNull<Stamp>")]
         stamp: Option<Stamp>,
     },
     /// A page is put into its form, so that all of it has lasting ids: what has none cannot be shown to anybody.
@@ -153,7 +160,7 @@ pub struct Why {
 }
 
 /// One set of notes: every entry, and what cannot be shown.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Outline {
     pub entries: Vec<Listed>,
     pub left: Vec<Left>,
@@ -164,7 +171,8 @@ pub struct Outline {
     pub check: Checks,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NotesSet")]
 pub struct OtherSet {
     /// The name of the tile or folder whose chat it belongs to.
     pub key: String,
@@ -172,7 +180,8 @@ pub struct OtherSet {
 }
 
 /// A file of the notes that is not shown.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteLeft")]
 pub struct Left {
     pub path: String,
     pub why: LeftWhy,
@@ -180,6 +189,7 @@ pub struct Left {
 
 words! {
     /// Why a file of the notes is not shown.
+    #[schemars(rename = "NoteLeftWhy")]
     LeftWhy, "a reason to leave a file out" {
         /// It is a link.
         Link = "link",
@@ -198,7 +208,7 @@ words! {
 }
 
 /// A page, or an older note.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Entry {
     /// Its file in the set's folder: what a question or a change names it by.
     pub path: String,
@@ -211,11 +221,13 @@ pub struct Entry {
     /// How many of its facts somebody else wrote.
     pub others: u32,
     /// The day of its newest fact.
+    #[schemars(with = "Option<String>")]
     pub newest: Option<Date>,
 }
 
 /// An entry of the outline.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteListed")]
 pub struct Listed {
     #[serde(flatten)]
     pub entry: Entry,
@@ -226,7 +238,8 @@ pub struct Listed {
     pub tiles: Vec<FromTile>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteLinkListed")]
 pub struct LinkListed {
     pub fact: Option<FactId>,
     #[serde(flatten)]
@@ -235,7 +248,8 @@ pub struct LinkListed {
     pub page: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NotesFromTile")]
 pub struct FromTile {
     /// The tile's name, or `@owner/name`.
     pub tile: String,
@@ -244,9 +258,9 @@ pub struct FromTile {
 }
 
 /// A link of a fact.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Link {
-    /// A page's file name without `.md`, a page's or a fact's id, [`Far`] as a text, or `tile:<name>`.
+    /// A page's file name without `.md`, a page's or a fact's id, the same of somebody else ([`Far`]), or `tile:<name>`.
     pub to: String,
     pub why: String,
     /// The fact depends on it.
@@ -254,7 +268,8 @@ pub struct Link {
 }
 
 /// One page or older note, whole.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NotePageShown")]
 pub struct PageShown {
     #[serde(flatten)]
     pub entry: Entry,
@@ -267,18 +282,21 @@ pub struct PageShown {
     pub from: Vec<LinkFrom>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
+#[schemars(rename = "NotePart")]
 pub enum PartShown {
     Fact { fact: FactShown },
     Text { text: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteFactShown")]
 pub struct FactShown {
     pub id: Option<FactId>,
     /// The hash of its line: a change names it.
     pub sha: Sha256,
+    #[schemars(with = "Option<String>")]
     pub date: Option<Date>,
     pub text: String,
     pub links: Vec<LinkShown>,
@@ -293,7 +311,8 @@ pub struct FactShown {
 }
 
 /// A link with the page of this set that it leads to, by its file; none when there is none to reach.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteLinkShown")]
 pub struct LinkShown {
     #[serde(flatten)]
     pub link: Link,
@@ -302,7 +321,8 @@ pub struct LinkShown {
 }
 
 /// A link that leads to a page.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteLinkFrom")]
 pub struct LinkFrom {
     /// The page it is on, by its file.
     pub page: String,
@@ -312,8 +332,9 @@ pub struct LinkFrom {
 }
 
 /// What only the person can decide about their notes.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "NoteChecks")]
 pub struct Checks {
     pub items: Vec<Check>,
     /// How many more there are.
@@ -322,7 +343,8 @@ pub struct Checks {
     pub no_offer: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteCheck")]
 pub struct Check {
     pub why: Reason,
     /// The assistant's suggestion; none for what somebody else wrote.
@@ -335,6 +357,7 @@ pub struct Check {
 
 words! {
     /// Why the person is asked about a note. They are asked in this order.
+    #[schemars(rename = "NoteCheckReason")]
     Reason, "a reason to look at a note" {
         /// Two disagree.
         Clash = "clash",
@@ -348,7 +371,7 @@ words! {
 }
 
 /// A fact, or a page as a whole, that the person is asked about.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckedNote {
     pub path: String,
     pub title: String,
@@ -358,10 +381,11 @@ pub struct CheckedNote {
     pub fact: Option<CheckedFact>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckedFact {
     pub id: Option<FactId>,
     pub text: String,
+    #[schemars(with = "Option<String>")]
     pub date: Option<Date>,
     pub source: Option<Source>,
 }
@@ -380,7 +404,8 @@ pub struct PageEntries {
 }
 
 /// What goes along with the first fact of a page that somebody sees.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteHead")]
 pub struct Head {
     pub title: String,
     pub kind: PageKind,
@@ -402,7 +427,8 @@ pub struct EntryFact {
     pub links_sha: Sha256,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ShownNoteLink")]
 pub struct EntryLink {
     pub to: PageId,
     pub why: String,
@@ -466,11 +492,6 @@ impl From<Refused> for Answer {
 }
 
 const ANY_PATH_MAX: usize = 2000;
-
-/// Reads what may be `null`, but has to be there.
-fn said<'de, D: Deserializer<'de>, T: Deserialize<'de>>(from: D) -> Result<Option<T>, D::Error> {
-    Option::deserialize(from)
-}
 
 /// Reads the new words of a fact, which are cut to their length only once they are one line.
 fn fact_text<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {

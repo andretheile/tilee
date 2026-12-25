@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as inPage from '../../shell/src/rules/note-tiles.ts';
-import type { NoteFact, NoteLink, PageKind } from '../../shell/src/rules/note-types.ts';
+import type { NoteFact, NoteLink, PageKind } from './support/note-forms.ts';
 import { ofTemplate } from './support/repository.ts';
 
 /** A page as it was read: its head, the lines of the head that are none of it, and everything below it in its order. */

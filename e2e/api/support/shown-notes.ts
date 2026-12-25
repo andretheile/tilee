@@ -2,10 +2,9 @@
 // doctor, and shows some of what is on them; Nora and Ben look. Every note that somebody must not see holds
 // a word of its own, which is looked for in everything that the server answers and tells them.
 
-import type { NoteFactShown } from '../../../shell/src/rules/note-types.ts';
 import { boardFiles, haveClaude } from './board.ts';
 import { notePage, notesWorkspace, type NotesWorkspace } from './notes-workspace.ts';
-import type { NotePageResponse, NoteReader, NotesFromOthersResponse, ShownNotesResponse } from './types.ts';
+import type { NoteFactShown, NotePageResponse, NoteReader, NotesFromOthersResponse, ShownNotesResponse } from './types.ts';
 import { waitFor } from './wait.ts';
 import type { EventStream } from './wire.ts';
 import type { Answer, World } from './world.ts';
