@@ -9,10 +9,10 @@ use tilee_kit::{Answer, Everyone, Refusal, Routes};
 use tilee_rules::manifest::Reach;
 
 use crate::Sharing;
-use crate::tells::Tells;
+use crate::tells::{Again, Tells};
 use tilee_boards::Board;
 
-pub(crate) use lists::done;
+pub(crate) use lists::{ListName, done};
 
 pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
     lists::routes(sharing).and(audiences::routes(sharing))
@@ -25,7 +25,7 @@ pub(crate) fn follow(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, bo
     let gone: Vec<String> = everyone.audiences(owner)?.into_keys().filter(|name| !may_be_shared(name)).collect();
     if !gone.is_empty() {
         tells.shared(sharing.viewers_of(everyone, owner, gone.iter().map(String::as_str))?);
-        tells.again("shares", [owner]);
+        tells.again(Again::Shares, [owner]);
         tells.page();
     }
     for tile in gone {

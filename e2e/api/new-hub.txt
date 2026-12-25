@@ -14,11 +14,13 @@ boards/first.test.ts
 boards/given-files-limits.test.ts
 boards/given-pictures.test.ts
 boards/history.test.ts
+boards/local-folder-changes.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
 boards/tile-documents.test.ts
 boards/tile-libraries-named.test.ts
+boards/tile-libraries.test.ts
 boards/tile-readers.test.ts
 boards/tile-takes.test.ts
 boards/too-many-tiles.test.ts
@@ -83,9 +85,12 @@ operator/archive.test.ts
 operator/monitoring.test.ts
 operator/starts.test.ts
 search/words.test.ts
+sharing/audiences.test.ts
 sharing/links.test.ts
 sharing/lists.test.ts
 sharing/notes-owner.test.ts
+sharing/other-servers-rogue.test.ts
+sharing/other-servers.test.ts
 sharing/page-owner.test.ts
 sharing/pages.test.ts
 sharing/people.test.ts

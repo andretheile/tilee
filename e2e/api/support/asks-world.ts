@@ -139,7 +139,7 @@ export class Asking extends Sharing {
 /** With `phones` there is Telegram, and these people have paired their chat with it. */
 export async function createAsking({ phones, ...options }: WorldOptions & { phones?: WithChat[] } = {}): Promise<Asking> {
   const telegram = phones ? await TelegramStandIn.start() : null;
-  const world = await createWorld(telegram ? { ...options, env: { ...(await telegramEnv(telegram)), ...options.env } } : options);
+  const world = await createWorld(telegram ? { ...options, every: { telegram: 100, ...options.every }, env: { ...(await telegramEnv(telegram)), ...options.env } } : options);
   const asking = await Asking.on(world, undefined, telegram);
   for (const person of phones ?? []) await asking.pair(person);
   return asking;

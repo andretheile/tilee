@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::Access;
 use crate::directory::Everyone;
 use crate::error::Result;
+use crate::{Text, Time};
 
 /// Who looks at somebody else's tile.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -179,6 +180,24 @@ impl Everyone<'_> {
              UNION SELECT widget FROM instance_shares WHERE owner_id = ?1 AND access = 'edit'",
             [owner],
         )
+    }
+
+    /// The tiles that others began to share with an account since then, the newest first, each with when that was: the first
+    /// time that the account had it in any way. Not one of which that is not known, nor one that everybody had already when
+    /// the account was made.
+    pub fn newly_shared(&self, account: &str, since: Time, most: u32) -> Result<Vec<(SharedTile, Time)>> {
+        let mut shared = self.db.prepare_cached(
+            "WITH ways (owner_id, widget, at) AS (
+               SELECT owner_id, widget, shared_at FROM person_shares WHERE person_id = ?1
+               UNION ALL SELECT a.owner_id, a.widget, max(a.shared_at, m.added_at) FROM list_members m JOIN audience_lists a ON a.list_id = m.list_id
+                 WHERE m.user_id = ?1 AND a.owner_id <> ?1
+               UNION ALL SELECT s.owner_id, s.widget, CASE WHEN s.shared_at > u.created_at THEN s.shared_at END FROM instance_shares s JOIN users u ON u.id = ?1
+                 WHERE s.owner_id <> ?1)
+             SELECT owner_id, widget, min(at) AS first FROM ways GROUP BY owner_id, widget
+             HAVING count(*) = count(at) AND first >= ?2 ORDER BY first DESC, owner_id, widget LIMIT ?3",
+        )?;
+        let shared = shared.query_map(params![account, Text(since), most], |row| Ok((SharedTile { owner: row.get(0)?, tile: row.get(1)? }, row.get::<_, Text>(2)?.0)))?;
+        Ok(shared.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Every tile that is shared with an account in another way than on a page.

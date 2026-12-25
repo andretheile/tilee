@@ -1,10 +1,12 @@
 //! What the hub's Rust reads and changes with functions of its own, one step for each.
 
+use std::fs;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
+use tilee_storage::tiles::NoteCopy;
 use tilee_storage::{Clock, Directory, DueRecord, Error, Options, Record, Result, RetiredKey, Settings, Store, Time};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -189,4 +191,19 @@ async fn an_answer_is_awaited_and_a_closed_store_has_none() {
     hub.store.close(move |answer| done.send(answer).unwrap());
     closed.recv().unwrap().unwrap();
     assert!(matches!(hub.store.look("anna", |own| own.all::<Wish>()).await, Err(Error::Closed)));
+}
+
+/// What was deleted is in the file's log until that is emptied, which cannot be done while the change goes on.
+#[test]
+fn a_copy_that_nobody_sees_any_more_is_gone_to_the_last_byte() {
+    let hub = hub();
+    let copy = NoteCopy { entry: "gift".into(), sha: "1".into(), set: None, page: "People".into(), words: "a red sledge".into() };
+    hub.store.change("anna", move |own| own.set_shown(&[copy], &["gift 1".into()])).wait().unwrap();
+    let has = || {
+        let files = fs::read_dir(hub.folder.path().join("users/anna")).unwrap();
+        files.flatten().any(|file| fs::read(file.path()).unwrap().windows(10).any(|bytes| bytes == b"red sledge"))
+    };
+    assert!(has());
+    hub.store.change("anna", |own| own.set_shown(&[], &[])).wait().unwrap();
+    assert!(!has());
 }
