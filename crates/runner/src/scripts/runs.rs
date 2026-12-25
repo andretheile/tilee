@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rustix::process::Signal;
 use tilee_rules::manifest::{Refreshing, Script};
 use tilee_rules::names::TileName;
 use tilee_rules::own_script::PRINTED_MAX;
@@ -19,12 +18,12 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use super::schedule::{Ran, told};
-use crate::callers::{Caller, Callers, Does};
+use crate::callers::{self, Callers, Does, Going};
 use crate::person::Person;
 use crate::repo::Repository;
 use crate::said::say;
 use crate::secrets::{Given, Secrets};
-use crate::users::{Command, Running, User, Users, last_of};
+use crate::users::{Command, Running, User, Users, last_of, signal};
 
 /// A refresh script may run so long.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -52,7 +51,7 @@ pub struct Starter {
 pub struct Started {
     pub running: Running,
     pub given: Given,
-    pub caller: Arc<Caller>,
+    pub known: Going,
 }
 
 /// Why a script did not start.
@@ -80,19 +79,19 @@ impl Starter {
         let given = given.map_err(|error| NotStarted::Other(format!("its secrets could not be prepared ({error})")))?;
         let env = self.env.clone().into_iter().chain(self.person.variables()).chain(given.env.clone()).collect();
         let command = Command { program: script.program.to_string_lossy().into_owned(), args: script.args.clone(), env, folder: self.repository.tile(tile) };
-        let started = self.callers.start(tile.clone(), does, self.users.start(User::Script, command)).await;
-        let (running, caller) = started.map_err(|refusal| match refusal.code.as_str() {
+        let started = self.callers.start(callers::Script::new(tile.clone(), does), self.users.start(User::Script, command)).await;
+        let (running, known) = started.map_err(|refusal| match refusal.code.as_str() {
             "EACCES" => NotStarted::NotExecutable,
             "ENOENT" => NotStarted::NotFound,
             "ENOEXEC" => NotStarted::NoFirstLine,
             _ => NotStarted::Other(refusal.message),
         })?;
-        Ok(Started { running, given, caller })
+        Ok(Started { running, given, known })
     }
 
     /// Runs the script that fetches a tile's contents to its end, or until its time is over, or `stop`.
     pub async fn refresh(&self, tile: &TileName, script: &Refreshing, stop: impl Future<Output = ()>) -> Ran {
-        let Started { running: Running { input, out, errors, mut program }, mut given, caller: _caller } = match self.start(tile, Does::Refresh, &script.script).await {
+        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known } = match self.start(tile, Does::Refresh, &script.script).await {
             Ok(started) => started,
             Err(why) => return Ran { failure: Some(say!("refresh.could_not_start", error = why.to_string())), printed: None, missing: Vec::new() },
         };
@@ -135,30 +134,4 @@ pub async fn rest(said: JoinHandle<Vec<u8>>) -> Vec<u8> {
 /// What a program says is wrong, from now on.
 pub fn errors_of(errors: Receiver) -> JoinHandle<Vec<u8>> {
     tokio::spawn(last_of(errors, ERRORS))
-}
-
-/// The name of the signal that ended a program, from its exit code as [`crate::users`] has it.
-pub fn signal(exit: i32) -> String {
-    let names = [
-        (Signal::HUP, "SIGHUP"),
-        (Signal::INT, "SIGINT"),
-        (Signal::QUIT, "SIGQUIT"),
-        (Signal::ILL, "SIGILL"),
-        (Signal::TRAP, "SIGTRAP"),
-        (Signal::ABORT, "SIGABRT"),
-        (Signal::BUS, "SIGBUS"),
-        (Signal::FPE, "SIGFPE"),
-        (Signal::KILL, "SIGKILL"),
-        (Signal::USR1, "SIGUSR1"),
-        (Signal::SEGV, "SIGSEGV"),
-        (Signal::USR2, "SIGUSR2"),
-        (Signal::PIPE, "SIGPIPE"),
-        (Signal::ALARM, "SIGALRM"),
-        (Signal::TERM, "SIGTERM"),
-        (Signal::XCPU, "SIGXCPU"),
-        (Signal::XFSZ, "SIGXFSZ"),
-        (Signal::SYS, "SIGSYS"),
-    ];
-    let name = names.iter().find(|(signal, _)| signal.as_raw() == -exit);
-    name.map_or_else(|| format!("signal {}", -exit), |(_, name)| (*name).to_owned())
 }

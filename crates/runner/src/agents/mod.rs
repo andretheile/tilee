@@ -4,15 +4,20 @@
 //! Each is a CLI of its vendor that runs as a user of its own, whose home has its login. The runner never reads a login, and
 //! passes on nothing that a CLI prints: only words of its own, and the link and the code that the person needs.
 
+mod activity;
 mod antigravity;
 mod claude;
 mod cli;
 mod codex;
 mod copilot;
+mod failures;
 mod grok;
+mod heard;
 mod looks;
 mod opencode;
+mod run;
 mod screen;
+mod sessions;
 mod signing_in;
 mod signing_out;
 mod times;
@@ -33,20 +38,26 @@ use tilee_clock::Clock;
 use tilee_log::Log;
 use tilee_rules::agents::Agent;
 use tilee_rules::text::one_line;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, RwLock};
 use tokio::time::timeout;
 
 use self::cli::{Call, Cli, of};
 use self::looks::{Looked, State};
-use self::times::Times;
+use self::sessions::Sessions;
+use self::times::{NotNow, Times};
 use crate::guided::{Guided, Over};
 use crate::hub::{Hub, Id, Patience};
+use crate::repo::Repository;
 use crate::reports::{Kind, Report, Reports, Whole};
 use crate::said::say;
 use crate::triggers::{Answer, Kinds};
 use crate::users::{Command, Output, User, Users};
 
+pub use heard::Event;
+pub use run::{Outcome, Stop, Task, Use};
+
 const RECORD: &str = ".board/agent-access.json";
+const SESSIONS: &str = ".board-runner/sessions.json";
 /// How often each CLI is asked anew how it is. Whatever the runner does itself, it looks at right after.
 const LOOK: Duration = Duration::from_secs(60 * 60);
 /// While somebody's time runs, the clock is looked at so often: it may be set.
@@ -61,8 +72,11 @@ struct Inner {
     env: BTreeMap<String, String>,
     /// The runner's own home.
     home: PathBuf,
+    /// Where they work.
+    repository: Arc<Repository>,
     each: BTreeMap<Agent, Each>,
     times: Mutex<Times>,
+    sessions: Mutex<Sessions>,
     /// How long somebody may stay signed in is another time now.
     changed: Notify,
     /// The hub is there again, and may say other times.
@@ -83,6 +97,10 @@ struct Each {
     looking: tokio::sync::Mutex<Looked>,
     /// Held while it is signed out.
     signing_out: tokio::sync::Mutex<()>,
+    /// Held by each run of it, and by whoever signs it out.
+    in_use: Arc<RwLock<()>>,
+    /// What stops these runs.
+    runs: Mutex<Vec<Stop>>,
 }
 
 /// Why a command of a CLI has said nothing.
@@ -95,13 +113,15 @@ enum Silent {
 }
 
 impl Agents {
-    pub fn open(users: Users, env: BTreeMap<String, String>, home: PathBuf, hub: Hub, reports: Reports, log: Log) -> io::Result<Self> {
+    pub fn open(users: Users, env: BTreeMap<String, String>, home: PathBuf, repository: Arc<Repository>, hub: Hub, reports: Reports, log: Log) -> io::Result<Self> {
         Ok(Self(Arc::new(Inner {
             users,
             env,
             each: Agent::ALL.into_iter().map(|agent| (agent, Each::default())).collect(),
             times: Mutex::new(Times::open(home.join(RECORD), Clock::new(), log.clone())?),
+            sessions: Mutex::new(Sessions::open(home.join(SESSIONS), log.clone())?),
             home,
+            repository,
             changed: Notify::new(),
             connected: Notify::new(),
             asking: tokio::sync::Mutex::default(),
@@ -232,6 +252,10 @@ impl Agents {
         self.0.times.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn sessions(&self) -> MutexGuard<'_, Sessions> {
+        self.0.sessions.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// They are not as they were, for the hub and for whoever watches the time.
     fn changed(&self) {
         self.0.changed.notify_one();
@@ -251,6 +275,12 @@ impl Agents {
         let could_run = Agent::ALL.map(|agent| self.times().may_run(agent));
         self.times().told(&agents);
         self.changed();
+        for agent in Agent::ALL {
+            let refusal = self.times().refuses(agent);
+            if let Some(NotNow::Paused(_)) = refusal {
+                self.stop_runs(agent, &say!("access.stopped_paused", agent = agent.label()));
+            }
+        }
         // One that is asked for its models only while it may run could not be asked before.
         for (agent, could_run) in Agent::ALL.into_iter().zip(could_run) {
             if of(agent).models.is_some() && !could_run && self.times().may_run(agent) {
@@ -323,7 +353,8 @@ esac
             let (web, hub) = crate::hub::tests::hub(async |_| Reply::ok("{}")).await;
             let log = Log::new(Box::new(drop));
             let env = BTreeMap::from([("PATH".to_owned(), format!("{}:/usr/bin:/bin", folder.path().display()))]);
-            let agents = Agents::open(Users::together(), env, folder.path().to_owned(), hub, Reports::new(log.clone()), log).unwrap();
+            let repository = Arc::new(Repository::new(Users::together(), folder.path().join("repo"), folder.path(), log.clone()));
+            let agents = Agents::open(Users::together(), env, folder.path().to_owned(), repository, hub, Reports::new(log.clone()), log).unwrap();
             let mut kinds = Kinds::default();
             agents.answer(&mut kinds);
             Self { folder, agents, kinds, web }

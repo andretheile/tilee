@@ -183,6 +183,7 @@ impl Board {
         let part = edit.part();
         let turn = self.repository.turn().await;
         let made = self.put(&turn, edit).await;
+        let builds = turn.is_being_built();
         drop(turn);
         match made {
             Ok((is_changed, notes)) => {
@@ -190,7 +191,8 @@ impl Board {
                     self.edits.add(part);
                     self.reports.sent(Kind::Draft).await;
                 }
-                Answer::yes_with(notes)
+                let builder = (is_changed && builds).then(|| say!("edit.builder_commits"));
+                Answer::yes_with(Sentence::joined([notes].into_iter().chain(builder)))
             }
             Err(why) => why.answer(Sentence::plain),
         }
@@ -235,8 +237,12 @@ impl Board {
     }
 
     /// Commits the edits that are due by then, or all that wait. One that cannot be committed stays in the folder, where the
-    /// next commit of everything takes it.
+    /// next commit of everything takes it. While an agent works in the folder, nobody knows whose what is in the file is:
+    /// they wait.
     pub(super) async fn commit_edits(&self, turn: &Turn<'_>, by: Option<Instant>) {
+        if turn.has_run() {
+            return;
+        }
         for (file, message) in self.edits.take(by) {
             match turn.commit_file(file, message).await {
                 Ok(Some(_)) => self.committed(),
@@ -250,6 +256,7 @@ impl Board {
     pub async fn keep_edits(self) -> Infallible {
         loop {
             self.edits.due().await;
+            self.repository.is_quiet().await;
             let turn = self.repository.turn().await;
             self.commit_edits(&turn, Some(Instant::now())).await;
         }

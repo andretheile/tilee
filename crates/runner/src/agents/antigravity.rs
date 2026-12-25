@@ -2,13 +2,16 @@
 
 use std::time::Duration;
 
-use tilee_rules::agents::Agent;
+use serde_json::{Value, json};
+use tilee_rules::agents::{Agent, ErrorKind};
 use tilee_rules::internet::Level;
 use tilee_rules::private_text::looks_private;
 use tilee_rules::said::Sentence;
 use tilee_rules::text::units;
 
-use super::cli::{By, Call, Cli, Login, SignIn, has_line};
+use super::activity::names_file;
+use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, SignIn, Work, has_line};
+use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
 use crate::users::Output;
 
@@ -44,7 +47,99 @@ pub const ANTIGRAVITY: Cli = Cli {
         hint: None,
     }),
     sign_out: Some(Call::new("/opt/board/runner/exec/board-agy-login", &["sign-out"], 30)),
+    work: Work {
+        asks,
+        reader: || Box::new(Lines),
+        home: Some("/opt/board/runner/exec/board-agy-home"),
+        // It reads these also in a folder that nobody has told it to trust.
+        refuses: &[".agents/hooks.json", ".agents/mcp_config.json", ".agents/plugins.json", ".agents/plugins", ".agents/agents", ".agents/sidecars"],
+        manual: Manual::Never,
+        can_be_kept_off: true,
+        is_bridged: false,
+        waits_for_login: Some("Authentication required. Please visit the URL to log in"),
+        shares: Some("/opt/board/runner/exec/board-agy-share"),
+        ends_well: false,
+        names_have_levels: true,
+    },
 };
+
+/// Its own tools must not read these, whoever runs it.
+const HIDDEN: [&str; 4] = ["/home", "/root", "/proc", "/run/board"];
+/// Its tools that write a file, by all the names that it has for them.
+const WRITES: [&str; 6] = ["write_file", "edit_file", "multi_replace_file_content", "write_to_file", "replace_file_content", "notebook_edit"];
+
+fn asks(ask: &Ask<'_>) -> Asked {
+    // The image defines an agent for each level, with the tools that it has there.
+    let (agent, has_pages) = match ask.level() {
+        Level::Off => ("board-off", false),
+        Level::Search | Level::Sites => ("board-search", false),
+        Level::Open => ("board-open", true),
+    };
+    let mut args = Args::of(&["--output-format", "stream-json", "--dangerously-skip-permissions", "--agent", agent]);
+    let git = format!("{}/.git", ask.folder.display());
+    let hidden = HIDDEN.into_iter().chain([git.as_str()]).chain(ask.hidden).map(|folder| format!("read_file({folder})"));
+    let kept = ask.kept.iter().map(|path| format!("write_file({path})"));
+    let pages = ["read_url(*)", "execute_url(*)"].into_iter().filter(|_| !has_pages).map(str::to_owned);
+    let denied: Vec<_> = hidden.chain(kept).chain(pages).collect();
+    // They take the place of the rules in its own file of settings, so all of them are here.
+    args.option("--settings", Some(&json!({ "permissions": { "deny": denied } }).to_string()));
+    args.option("--model", ask.model);
+    args.option("--effort", ask.effort);
+    args.option("--conversation", ask.session);
+    args.option("-p", Some(ask.prompt));
+    Asked { args: args.0, input: String::new(), env: Vec::new() }
+}
+
+/// The lines of its `stream-json`.
+struct Lines;
+
+impl Reader for Lines {
+    fn line(&mut self, line: &Value, heard: &mut Heard) {
+        heard.is_in(&line["conversation_id"]);
+        match text(&line["event"]) {
+            "init" => heard.is_by(&line["init"]["model"]),
+            "step_update" => {
+                let step = &line["step_update"];
+                heard.is_in(&step["conversation_id"]);
+                match text(&step["step_type"]) {
+                    "agent_response" => heard.piece("", step["step_index"].as_u64().unwrap_or_default(), text(&step["text_delta"])),
+                    "tool" => tool(step, heard),
+                    _ => {}
+                }
+            }
+            "result" => {
+                let result = &line["result"];
+                heard.is_in(&result["conversation_id"]);
+                match text(&result["status"]) {
+                    "SUCCESS" => heard.has_answered(text(&result["response"])),
+                    status => {
+                        let said = [&result["error"], &result["error"]["message"]].into_iter().filter_map(Value::as_str).find(|said| !said.is_empty());
+                        let message = said.map_or_else(|| format!("Antigravity ended with status {}", if status.is_empty() { "unknown" } else { status }), str::to_owned);
+                        heard.has_failed(Wrong { kind: matches!(status, "CANCELED" | "INTERRUPTED").then_some(ErrorKind::Cancelled), message });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// It speaks of each use of a tool several times, by the number of its step.
+fn tool(step: &Value, heard: &mut Heard) {
+    let (name, about) = (text(&step["tool_name"]), &step["tool_info"]);
+    if name.is_empty() {
+        return;
+    }
+    let given = ["parameters", "args", "input"].map(|part| &about[part]).into_iter().find(|given| given.as_object().is_some_and(|given| !given.is_empty()));
+    let given = given.unwrap_or(&Value::Null);
+    if step["state"] == "DONE"
+        && WRITES.contains(&name)
+        && let Some(file) = names_file(given)
+    {
+        heard.wrote(file);
+    }
+    heard.uses(&step["step_index"].to_string(), name, given);
+}
 
 fn unknown(why: &str) -> Sentence {
     match why {
@@ -70,6 +165,8 @@ fn models(said: &Output) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::cli::tests::ask;
+    use crate::agents::heard::{Event, hear};
     use crate::agents::tests::said;
 
     #[test]
@@ -89,5 +186,35 @@ mod tests {
         let detail = |why: &str| read(0, &format!(r#"{{ "state": "unknown", "why": "{why}" }}"#)).unwrap().detail.unwrap().said.unwrap().code;
         assert_eq!([detail("link"), detail("no-json")], ["agent.antigravity.link", "agent.antigravity.unknown"]);
         assert_eq!([read(1, r#"{ "state": "signed-out", "why": "no-file" }"#), read(0, "{}")], [None, None]);
+    }
+
+    #[test]
+    fn its_lines_are_its_words_and_what_it_does() {
+        let step = |step: Value| json!({ "event": "step_update", "conversation_id": "c-1", "step_update": step });
+        let says = |index: u64, text: &str| step(json!({ "step_index": index, "step_type": "agent_response", "text_delta": text }));
+        let writes = |state: &str| {
+            step(json!({ "step_index": 2, "step_type": "tool", "state": state, "tool_name": "write_file", "tool_info": { "parameters": { "Path": "/repo/a.txt" } } }))
+        };
+        let lines = [says(1, "I "), says(1, "will."), writes("ACTIVE"), writes("DONE"), says(3, "Done.")];
+        let (events, end) = hear(Box::new(Lines), &[lines.as_slice(), &[json!({ "event": "result", "result": { "status": "SUCCESS", "response": "Done." } })]].concat());
+        assert_eq!(events[2], Event::Does(say!("activity.editing", file = "a.txt")));
+        assert_eq!((events.len(), end.said.as_str(), end.word, end.session.as_deref()), (4, "I will.\n\nDone.", Some(Ok("Done.".into())), Some("c-1")));
+
+        let failed = |result: Value| hear(Box::new(Lines), &[json!({ "event": "result", "result": result })]).1.word.unwrap().unwrap_err();
+        assert_eq!(failed(json!({ "status": "ERROR", "error": { "message": "no" } })), Wrong::new("no"));
+        assert_eq!(failed(json!({ "status": "CANCELED" })), Wrong { kind: Some(ErrorKind::Cancelled), message: "Antigravity ended with status CANCELED".into() });
+    }
+
+    #[test]
+    fn what_a_run_may_do_is_in_its_arguments() {
+        let builder = asks(&ask());
+        let denied = r#"{"permissions":{"deny":["read_file(/home)","read_file(/root)","read_file(/proc)","read_file(/run/board)","read_file(/repo/.git)"]}}"#;
+        assert_eq!(builder.args, ["--output-format", "stream-json", "--dangerously-skip-permissions", "--agent", "board-open", "--settings", denied, "-p", "Hello"]);
+        assert!(builder.input.is_empty());
+        let kept = ["/repo/widgets/".to_owned()];
+        let assistant = asks(&Ask { internet: Some((Level::Off, &[])), kept: &kept, hidden: Some("/tmp/board/builder"), session: Some("c-1"), ..ask() });
+        assert_eq!(assistant.args[4], "board-off");
+        assert!(assistant.args[6].contains(r#""read_file(/tmp/board/builder)","write_file(/repo/widgets/)","read_url(*)","execute_url(*)""#));
+        assert_eq!(assistant.args[7..9], ["--conversation", "c-1"]);
     }
 }
