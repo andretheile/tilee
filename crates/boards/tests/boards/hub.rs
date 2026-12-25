@@ -96,7 +96,7 @@ impl Hub {
         let hears = Arc::clone(&news);
         kit.on(move |written: &Written| {
             let run = written.run.as_ref().map(|run| format!(" in {} of {}", run.id, run.account)).unwrap_or_default();
-            let line = format!("{}/{} by {:?}{run}: {}", written.tile.owner, written.tile.name, written.kind, json!(written.data));
+            let line = format!("{}/{} by {:?}{run}: {}", written.tile.owner, written.tile.name, written.kind, serde_json::to_string(&written.data).unwrap());
             hears.lock().unwrap().push(line);
         });
         let hears = Arc::clone(&news);

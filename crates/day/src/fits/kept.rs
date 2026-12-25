@@ -10,10 +10,11 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
-use tilee_kit::{Answer, Record, Time, secrets};
+use tilee_kit::{Record, Time, secrets};
 use tilee_rules::board::TileRef;
 use tilee_rules::clock::{Zone, days_after};
 use tilee_rules::fits::{Checked, Found, Rule, Why};
+use tilee_storage::tiles::Contents;
 
 use crate::lines::Shown;
 use crate::said::{LINE_MOST, Line};
@@ -148,13 +149,10 @@ impl Record for Kept {
 }
 
 impl Sees {
-    /// Of tiles with the texts that they hold.
-    pub fn read(now: Time, zone: Zone, held: Vec<(Reads, Option<String>)>) -> Answer<Self> {
-        let read = held.into_iter().map(|(reads, text)| {
-            let holds = text.map(|text| tilee_rules::json::parse(&text)).transpose()?;
-            Ok((reads.tile.clone(), (reads, holds)))
-        });
-        Ok(Self { now, zone, tiles: read.collect::<Answer<_>>()? })
+    /// Of tiles with what is kept for them.
+    pub fn read(now: Time, zone: Zone, held: Vec<(Reads, Option<Contents>)>) -> Self {
+        let tiles = held.into_iter().map(|(reads, held)| (reads.tile.clone(), (reads, held.and_then(|held| held.value()))));
+        Self { now, zone, tiles: tiles.collect() }
     }
 
     fn holds(&self, tile: &str) -> Option<&Value> {

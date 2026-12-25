@@ -6,11 +6,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use axum::body::Body;
 use futures_util::stream;
 use serde_json::{Value, json};
-use tilee_boards::{Attempt, Base, Data, NotChanged, View, Writer};
+use tilee_boards::{Attempt, Base, Data, NotChanged, Proposal, Proposer, View, Writer};
 use tilee_kit::{By, Caller, Refusal, RunKind};
 use tilee_rules::item_change::{ItemChange, NotMade, Words};
 
-use crate::hub::{Hub, code, session, tile};
+use crate::hub::{Hub, TODO, code, hears, run, session, tile};
 
 #[tokio::test]
 async fn is_kept_for_a_tile_with_who_wrote_it() {
@@ -49,6 +49,41 @@ async fn is_replaced_only_when_it_is_what_the_change_was_made_from() {
         assert_eq!(Value::from(body), json!({ "data": 2, "updatedAt": second, "by": { "id": "anna", "name": "Anna" } }));
     }
     assert_eq!(code(&put("yesterday", "3").await), (400, "invalid_base"));
+}
+
+#[tokio::test]
+async fn may_be_nested_deeper_than_anybody_looks() {
+    let hub = Hub::with_people().await;
+    hub.has_tiles("anna", &["todo"]);
+    let deep = |inner: &str| format!("{}{inner}{}", "[".repeat(2000), "]".repeat(2000));
+    let mut page = hub.answers("anna", "GET", "/api/events", "").await;
+    let first = hub.asks("anna", "PUT", TODO, deep(" 1 ")).await.1["updatedAt"].clone();
+    assert!(hears(&mut page, "event: data").await.contains(&deep("1")));
+    let holds = async |inner: &str| hub.asks("anna", "GET", TODO, "").await.1.as_str().unwrap().contains(&format!("\"data\":{},", deep(inner)));
+    assert!(holds("1").await);
+    let (status, answer) = hub.asks("anna", "PUT", &format!("{TODO}?base="), "2").await;
+    assert!(status == 409 && answer.as_str().unwrap().contains(&deep("1")), "somebody else's change is shown beside the refusal");
+
+    // What changed is not known, and that is no reason to say that nothing did.
+    let anna = Writer::of(&session("anna"));
+    let new =
+        Proposal { tile: "todo".try_into().unwrap(), base: Some(first.as_str().unwrap().parse().unwrap()), from: "a".into(), data: Data::read(&deep("2")).unwrap(), read: None };
+    let by = Proposer { run: "r1".into(), routine: None, conversation: "assistant".into() };
+    let made = hub.boards.propose(&run("br_chat"), by, new).await.unwrap();
+    assert!(made.changes.is_none());
+    let (status, seen) = hub.asks("anna", "GET", &format!("/api/proposed/{}", made.id), "").await;
+    assert!(status == 200 && seen.as_str().unwrap().contains(&deep("2")));
+    assert_eq!(hub.asks("anna", "POST", &format!("/api/proposed/{}/take", made.id), "").await.0, 200);
+    assert!(holds("2").await);
+
+    let earlier = hub.asks("anna", "GET", "/api/widgets/todo/contents", "").await.1;
+    assert_eq!(earlier["earlier"][0]["change"]["changes"], Value::Null);
+    let restore = format!("/api/widgets/todo/contents/{}/restore", earlier["earlier"][0]["id"]);
+    assert_eq!(hub.asks("anna", "POST", &restore, json!({ "base": earlier["updatedAt"] }).to_string()).await.0, 200);
+    assert!(holds("1").await);
+    // There is no thing in it that somebody could change.
+    let change = hub.boards.change_in(&anna, &tile("anna", "todo"), |_| Ok(())).await;
+    assert!(matches!(change, Err(NotChanged::Item(NotMade::Gone))));
 }
 
 #[tokio::test]
@@ -102,7 +137,7 @@ async fn is_changed_by_those_it_is_shared_with_to_change() {
     let hub = Hub::with_people().await;
     hub.has_tiles("anna", &["todo", "plan", "own"]);
     hub.has_tiles("ben", &["todo"]);
-    let (ben, one) = (Writer::of(&session("ben")), || Data::of(json!(1)).unwrap());
+    let (ben, one) = (Writer::of(&session("ben")), || Data::of(&json!(1)).unwrap());
     let written = hub.boards.write(&ben, &tile("anna", "todo"), Base::Nothing, one()).await.unwrap();
     assert_eq!((written.writer.kept.as_deref(), written.person.as_deref()), (Some("ben"), Some("ben")));
     assert_eq!(hub.asks("anna", "GET", "/api/data/todo", "").await.1["by"], json!({ "id": "ben", "name": "Ben" }));
@@ -176,7 +211,7 @@ async fn comes_from_outside_while_the_address_holds() {
     let holds = Arc::new(AtomicBool::new(true));
     let still = Arc::clone(&holds);
     let push = Writer::push(move |_| if still.load(Ordering::Relaxed) { Ok(()) } else { Err(Refusal::missing("not_found", "no")) });
-    let write = async |name, data: Value| hub.boards.write(&push, &tile("anna", name), Base::Any, Data::of(data)?).await;
+    let write = async |name, data: Value| hub.boards.write(&push, &tile("anna", name), Base::Any, Data::of(&data)?).await;
     assert_eq!(write("todo", json!(1)).await.unwrap().writer.kept, None);
     // Whoever has the address learns no name, nor that a tile is there.
     assert_eq!(write("plan", json!(1)).await.unwrap_err().code(), "not_found");

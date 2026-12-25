@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, Row, ToSql, params};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use serde_json::value::RawValue;
 use tilee_clock::Time;
+use tilee_rules::json;
 
 use super::earlier::RunChanges;
 use crate::error::Result;
@@ -118,6 +120,14 @@ pub struct Contents {
     pub updated_at: Time,
     /// The person who wrote it, by their id, where the tile may name them.
     pub by: Option<String>,
+}
+
+impl Contents {
+    /// What is in it, for whoever looks for something there. Nothing is found in one that is nested too deep to be a value.
+    #[must_use]
+    pub fn value(&self) -> Option<Value> {
+        json::parse(&self.json).ok()
+    }
 }
 
 /// What became of a write.

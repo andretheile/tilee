@@ -241,9 +241,14 @@ async fn all_proposed(boards: &Boards, caller: &Caller) -> Answer<Json<Value>> {
     Ok(Json(json!({ "proposed": boards.proposed(&caller.account).await? })))
 }
 
-async fn proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+async fn proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<impl Serialize>> {
+    #[derive(Serialize)]
+    struct WithData<P> {
+        proposed: P,
+        data: Data,
+    }
     let (proposed, data) = boards.proposal(&caller.account, number(&id)).await?;
-    Ok(Json(json!({ "proposed": proposed, "data": data.value() })))
+    Ok(Json(WithData { proposed, data }))
 }
 
 async fn take_over(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
@@ -289,7 +294,7 @@ async fn reading(State(boards): State<Boards>, caller: Caller, Path(id): Path<St
 }
 
 async fn was_read(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
-    let ended = Data::sent(sent, READ_BESIDE).await?;
+    let ended = Data::around(sent, READ_BESIDE).await?;
     let ended = Ended::deserialize(ended).map_err(|error| Refusal::invalid("invalid_body", error.to_string()))?;
     boards.was_read(&caller, &id, ended).await?;
     Ok(Json(json!({ "ok": true })))
