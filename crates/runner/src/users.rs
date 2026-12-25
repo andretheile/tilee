@@ -105,6 +105,8 @@ pub enum User {
     Mail,
     /// As whom the reader of a tile reads a file. It reaches no network.
     Reader,
+    /// As whom a browser draws a tile for whoever builds it. It reaches no network and nothing of the workspace.
+    Browser,
     /// As whom the script of a tile runs at a connector. It reaches what that tile's person let it reach there.
     Home(HomeUser),
 }
@@ -126,6 +128,7 @@ impl User {
             Self::Command(slot) => COMMANDS[slot.0 as usize - 1],
             Self::Mail => "imap",
             Self::Reader => "intake",
+            Self::Browser => "browser",
             Self::Home(user) => user.name(),
         }
     }
@@ -222,17 +225,12 @@ impl Users {
     /// Asks a helper of the image that takes one request and gives one answer (`tilee_workspace::request`). One that says
     /// nothing `within` that time is ended.
     pub async fn ask_helper<T: DeserializeOwned>(&self, user: User, command: Command, request: &impl Serialize, within: Duration) -> Result<T, Failure> {
-        let no_answer = |code: &str, why: String| Failure { code: code.to_owned(), message: why, log: String::new() };
-        let request = serde_json::to_vec(request).map_err(|error| no_answer("bad_request", error.to_string()))?;
+        let request = serde_json::to_vec(request).map_err(|error| no_answer("bad_request", error))?;
         let said = match timeout(within, self.run(user, command, request)).await {
             Ok(said) => said?.out,
             Err(_) => return Err(no_answer("timeout", format!("the helper did not answer within {} seconds", within.as_secs()))),
         };
-        let unreadable = |error: serde_json::Error| no_answer("no_answer", format!("the helper gave no answer that can be read ({error})"));
-        let mut answer: Map<String, Value> = serde_json::from_slice(&said).map_err(unreadable)?;
-        // Beside this word it is all what was asked for, or all why not.
-        let is_done = answer.remove("ok") == Some(Value::Bool(true));
-        if is_done { T::deserialize(Value::Object(answer)).map_err(unreadable) } else { Err(Failure::deserialize(Value::Object(answer)).map_err(unreadable)?) }
+        read_answer(serde_json::from_slice(&said).map_err(unreadable)?)
     }
 
     /// Starts a program that wants a terminal. What it says is all in `out` then; only when it could not be started,
@@ -537,6 +535,20 @@ impl Runs {
             Self::Child { session, .. } => _ = kill_process_group(*session, signal),
         }
     }
+}
+
+/// What a helper of the image answers in the end: beside the word `ok` it is all what was asked for, or all why not.
+pub fn read_answer<T: DeserializeOwned>(mut answer: Map<String, Value>) -> Result<T, Failure> {
+    let is_done = answer.remove("ok") == Some(Value::Bool(true));
+    if is_done { T::deserialize(Value::Object(answer)).map_err(unreadable) } else { Err(Failure::deserialize(Value::Object(answer)).map_err(unreadable)?) }
+}
+
+pub fn unreadable(error: serde_json::Error) -> Failure {
+    no_answer("no_answer", format!("the helper gave no answer that can be read ({error})"))
+}
+
+pub fn no_answer(code: &str, why: impl fmt::Display) -> Failure {
+    Failure { code: code.to_owned(), message: why.to_string(), log: String::new() }
 }
 
 /// The end of what a program says, at most so many bytes of it.

@@ -23,7 +23,7 @@ runs:
         path: |
           target/release/tilee-*
           !target/release/tilee-*.d
-        key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/**', '.github/actions/native/action.yml') }}
+        key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/**', 'shell/src/looks/fonts/**', '.github/actions/native/action.yml') }}
     # The crates of others, compiled: what is left to build then is ours. Only a push keeps them.
     - id: crates
       if: steps.built.outputs.cache-hit != 'true'

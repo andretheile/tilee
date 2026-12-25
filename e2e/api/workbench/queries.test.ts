@@ -49,9 +49,10 @@ describe('what never reaches a workspace', () => {
     expect(database.asked()).toEqual([]);
   });
 
-  test('what is asked without a session of the page', async () => {
+  test('what is asked by nobody, from another site, or by a workspace for a tile of somebody else', async () => {
     const asks = (init: object) => world.api('POST', '/api/queries/runs/all', { body: {}, ...init });
-    expect((await asks({ token: 'alice' })).status).toBe(403);
+    expect((await world.api('POST', '/api/shared/alice/runs/queries/all', { token: 'bob', body: {} })).status).toBe(403);
+    expect(refusal(await asks({ token: 'bob' }))).toEqual([404, 'unknown_query']);
     expect((await asks({})).status).toBe(401);
     expect((await asks({ as: 'alice', noOrigin: true })).status).toBe(403);
     expect(database.asked()).toEqual([]);
@@ -85,6 +86,12 @@ describe('a question', () => {
     // The draft is what is looked at when nothing else is said.
     expect((await database.answers(() => own('draftonly'))).status).toBe(200);
     expect(refusal(await own('draftonly', [], { view: 'published' }))).toEqual([404, 'unknown_query']);
+  });
+
+  // Its runner draws the tile for whoever builds it (`bin/board see`).
+  test('is answered for the workspace itself as for its owner', async () => {
+    const answer = await database.answers(() => own('weeks', ['2026-11-01'], { as: undefined, token: 'alice' }));
+    expect([answer.status, answer.body.rows]).toEqual([200, ROWS.rows]);
   });
 
   test('without a body has no values', async () => {

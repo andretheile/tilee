@@ -12,7 +12,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::Rate;
-use tilee_kit::{Answer, Kit, Routes, Who};
+use tilee_kit::{Answer, Kit, Refusal, Routes, Who};
 use tilee_scripts::{Found, Scripts};
 use tilee_web::{ForAnybody, Loads};
 
@@ -20,6 +20,8 @@ use crate::instead::TOO_OFTEN;
 
 /// So many scripts a client asks for in a minute.
 const A_MINUTE: usize = 1200;
+
+const TO_WORKSPACES: &str = "/api/workspace/scripts";
 
 struct Mirror {
     kit: Arc<Kit>,
@@ -33,6 +35,20 @@ pub(crate) fn routes(kit: &Arc<Kit>, scripts: &Scripts) -> Routes {
     let mirror = Arc::new(Mirror { kit: Arc::clone(kit), scripts: scripts.clone(), asked, sends: ForAnybody::default() });
     let paths = ["/npm/{*path}", "/gh/{*path}", "/ajax/libs/{*path}"];
     paths.into_iter().fold(Routes::new(), |routes, path| routes.at(path, Who::SERVICE, get(script).with_state(Arc::clone(&mirror))))
+}
+
+/// The same for the runner of a workspace, which has a tile drawn for whoever builds it and does not get to the tiles'
+/// address. No more is fetched for it than for a browser.
+pub(crate) fn for_workspaces(scripts: &Scripts) -> Routes {
+    Routes::new().at(&format!("{TO_WORKSPACES}/{{*path}}"), Who::WORKSPACE, get(script_for_a_workspace).with_state(scripts.clone()))
+}
+
+async fn script_for_a_workspace(State(scripts): State<Scripts>, uri: Uri, asked: HeaderMap) -> Answer<Response> {
+    match scripts.find(uri.path().strip_prefix(TO_WORKSPACES).unwrap_or_default()).await? {
+        Found::Script(script) => tilee_web::send(&asked, &script.file, [(header::CONTENT_TYPE, HeaderValue::from_static(tilee_scripts::TYPE))].into_iter().collect()).await,
+        Found::Nothing => Err(Refusal::missing("not_found", "the hub has no such script")),
+        Found::Busy => Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "the script is being fetched; try again in a moment")),
+    }
 }
 
 async fn script(State(mirror): State<Arc<Mirror>>, client: Client, uri: Uri, asked: HeaderMap, loads: Loads) -> Answer<Response> {

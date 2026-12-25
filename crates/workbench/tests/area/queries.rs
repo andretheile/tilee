@@ -77,6 +77,17 @@ async fn whoever_sees_a_tile_has_its_questions_answered_until_they_do_not() {
     }
 }
 
+/// Its runner has a tile drawn for whoever builds it, with what the draft's questions answer.
+#[tokio::test]
+async fn a_workspace_asks_as_its_owner_does() {
+    let (world, mut runner) = World::with_database().await;
+    let own = (WORKSPACE, OWN.1);
+    let given = tokio::join!(world.query(own, "all", json!([])), world.answers(&mut runner, rows(), "")).0.ok();
+    assert_eq!(given["rows"], json!([[42.5]]));
+    assert_eq!(world.query(own, "none", json!([])).await.code(), (404, "unknown_query"));
+    assert_eq!(world.query((WORKSPACE, SHARED.1), "all", json!([])).await.status, 403);
+}
+
 #[tokio::test]
 async fn why_a_query_fails_is_its_owners_business() {
     let (world, mut runner) = World::with_database().await;

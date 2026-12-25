@@ -51,6 +51,7 @@ tilee-log = { path = "crates/log" }
 tilee-mail = { path = "crates/mail" }
 tilee-meaning = { path = "crates/meaning" }
 tilee-net = { path = "crates/net" }
+tilee-pictures = { path = "crates/pictures" }
 tilee-rules = { path = "crates/rules" }
 tilee-scripts = { path = "crates/scripts" }
 tilee-search = { path = "crates/search" }

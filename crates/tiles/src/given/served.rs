@@ -157,7 +157,7 @@ async fn file(State(given): State<Arc<Given>>, client: Client, uri: Uri, asked: 
     }
 }
 
-fn headers(file: &File) -> HeaderMap {
+pub(super) fn headers(file: &File) -> HeaderMap {
     let mut headers = if file.is_picture {
         // An address has one picture for good, so a tile that shows it again costs nothing.
         let mut headers = file_headers("default-src 'none'; sandbox");

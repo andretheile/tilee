@@ -27,7 +27,7 @@ type This = State<Arc<Queries>>;
 pub(crate) fn routes(this: &Arc<Queries>) -> Routes {
     let state = || Arc::clone(this);
     Routes::new()
-        .at("/api/queries/{tile}/{query}", Who::PERSON, post(owners).with_state(state()))
+        .at("/api/queries/{tile}/{query}", Who::PERSON | Who::WORKSPACE, post(owners).with_state(state()))
         .at("/api/shared/{owner}/{tile}/queries/{query}", Who::PERSON, post(shared).with_state(state()))
         .at("/api/pages/{owner}/queries/{tile}/{query}", Who::STRANGERS, post(on_a_page).with_state(state()))
         .at("/api/public/{token}/queries/{query}", Who::STRANGERS, post(by_a_link).with_state(state()))

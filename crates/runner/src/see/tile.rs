@@ -1,0 +1,180 @@
+//! A tile as its files are in the folder now, with the look of the board and its place there.
+
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use serde_json::{Value, json};
+use tilee_document::{Documents, ScriptsFrom};
+use tilee_rules::Language;
+use tilee_rules::board::Board;
+use tilee_rules::manifest::{Manifest, Size};
+use tilee_rules::names::TileName;
+use tilee_rules::problems::Problems;
+use tilee_rules::snapshot::{FILE_MAX_BYTES, Path, TileFile};
+use tilee_rules::theme::{Looks, Theme, Tokens};
+use tilee_workspace::fenced::{Colours, Shows, View};
+use tilee_workspace::request::Failure;
+
+use super::{BOARD, TILES, fonts, frames};
+use crate::repo::{Place, Repository};
+use crate::secrets::Values;
+use crate::users::no_answer;
+
+static DOCUMENTS: LazyLock<Documents> = LazyLock::new(|| Documents::new(BOARD, TILES, ScriptsFrom::Hub));
+
+pub struct Tile {
+    name: TileName,
+    manifest: Manifest,
+    page: String,
+    size: Size,
+    tokens: Tokens,
+    /// The tokens of the one side that is shown, as the tile is told them.
+    pub theme: Value,
+}
+
+/// The files that say what a tile is and how it looks, as they are in the folder now.
+async fn files_of(repository: &Repository, name: &TileName) -> Result<BTreeMap<Path, String>, Failure> {
+    let (manifest, page) = (format!("widgets/{name}/widget.json"), format!("widgets/{name}/index.html"));
+    let found = repository.find(Place::Folder, &["board.json", "theme.json", "looks/*.json", &manifest, &page]).await?;
+    let read = repository.read(Place::Folder, &found, FILE_MAX_BYTES as u64).await?;
+    Ok(read.into_iter().filter_map(|(path, bytes)| Some((Path::read(&path)?, String::from_utf8_lossy(&bytes).into_owned()))).collect())
+}
+
+impl Tile {
+    /// Reads it, or says why there is nothing to be drawn. `secrets`: a page with one of them never leaves the folder.
+    pub async fn read(repository: &Repository, secrets: &Values, name: &TileName) -> Result<Self, Failure> {
+        let mut files = files_of(repository, name).await?;
+        let (manifest_file, page_file) = (Path::Tile(name.clone(), TileFile::Manifest), Path::Tile(name.clone(), TileFile::Page));
+        let mut problems = Problems::default();
+        let manifest = files.remove(&manifest_file).ok_or_else(|| no_answer("no_tile", format!("there is no {manifest_file}, so there is no such tile")))?;
+        let manifest = Manifest::read(&manifest, &manifest_file.to_string(), &mut problems).ok_or_else(|| {
+            let why = std::mem::take(&mut problems).list().into_iter().next().map_or_else(|| "it cannot be read".to_owned(), |problem| problem.message);
+            no_answer("bad_tile", format!("{manifest_file} makes no tile: {why}"))
+        })?;
+        if !manifest.kind.has_own_page() {
+            return Err(no_answer("no_page", format!("{name} has no page of its own: what it shows comes from elsewhere, so there is nothing to draw here")));
+        }
+        let page = files.remove(&page_file).ok_or_else(|| no_answer("no_page", format!("there is no {page_file} of at most 1 MB, so the tile shows nothing")))?;
+        if let Some(secret) = secrets.first_in(&page) {
+            let why = format!("{page_file} contains the value of the secret {secret}, so it does not go to the board; a secret never goes into a widget file");
+            return Err(no_answer("secret_in_page", why));
+        }
+
+        // What is wrong in these is for `bin/board check` to say, and the board shows the tile all the same.
+        let mut problems = Problems::default();
+        let looks = files.iter().filter_map(|(path, text)| if let Path::Look(name) = path { Some((name, text.as_str())) } else { None });
+        let looks = Looks::read(looks, &mut problems);
+        let theme = files.get(&Path::Theme).map(|text| Theme::read(text, &looks, &mut problems)).unwrap_or_default();
+        let board = files.get(&Path::Board).map(|text| Board::read(text, |_| true, &mut problems)).unwrap_or_default();
+        let place = board.tiles().find(|tile| *tile.name == **name).map(|tile| Size { w: tile.place.w, h: tile.place.h });
+        let tokens = theme.tokens();
+        let mut sides = serde_json::to_value(&tokens).unwrap_or_default();
+        // A board that is always dark has the same on both sides, and one that follows the device is shown in light.
+        Ok(Self { name: name.clone(), size: place.unwrap_or(manifest.size), manifest, page, tokens, theme: sides["light"].take() })
+    }
+
+    pub fn is_dark(&self) -> bool {
+        self.word("mode") == "dark"
+    }
+
+    pub fn title(&self, language: Language) -> &str {
+        self.manifest.title_in(language)
+    }
+
+    /// The fonts of the look, as the tile is told them.
+    pub fn fonts(&self) -> Option<Value> {
+        fonts::told(self.word("style"))
+    }
+
+    fn word(&self, name: &str) -> &str {
+        self.theme[name].as_str().unwrap_or_default()
+    }
+
+    pub fn css(&self) -> String {
+        self.tokens.tile_css()
+    }
+
+    pub fn colours(&self) -> Colours {
+        let colour = |name: &str| self.word(name).to_owned();
+        Colours { page: colour("bg"), card: colour("surface"), text: colour("fg"), quiet: colour("muted") }
+    }
+
+    /// The document of its frame and the headers that go with it, as the hub makes them. `pictures`: where each that was
+    /// given to the tile is found.
+    pub fn document(&self, language: Language, pictures: &BTreeMap<String, String>) -> (Vec<(String, String)>, String) {
+        let look = self.css();
+        let tile = tilee_document::Tile { name: &self.name, page: &self.page, language: Some(language), theme: &self.tokens, look: &look, pictures, lacks_scripts: false };
+        let headers = DOCUMENTS.headers().iter().map(|(name, value)| ((*name).to_owned(), value.clone()));
+        let document = DOCUMENTS.answer("", None, &tile, |_| false).document;
+        (headers.chain([("content-type".to_owned(), "text/html; charset=utf-8".to_owned())]).collect(), document.unwrap_or_default())
+    }
+
+    /// The frames in which its person meets it.
+    pub fn views(&self) -> Vec<View> {
+        let mut views = frames::views(self.word("style"), self.word("density") == "compact", self.size);
+        for view in views.iter_mut().filter(|view| view.shows == Shows::Line) {
+            view.says.push(self.theme_on_a_line());
+        }
+        views
+    }
+
+    /// One line of the list is on the page's own colour, and has no room at its sides, as the page has it (`lineTokens` in
+    /// shell/src/shared/looks/tones.ts).
+    fn theme_on_a_line(&self) -> Value {
+        let mut theme = self.theme.clone();
+        theme["surface"] = theme["bg"].clone();
+        theme["gap"] = 0.into();
+        json!({ "type": "board:theme", "theme": theme, "look": self.css() })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::repo::tests::Workspace;
+    use crate::secrets::tests::{secrets, set};
+
+    #[tokio::test]
+    async fn it_is_as_its_files_are_now_on_the_board_that_there_is() {
+        let folder = tempfile::tempdir().unwrap();
+        let secrets = secrets(folder.path());
+        set(&secrets, "API_KEY", "sesame-93ab");
+        let workspace = Workspace::new();
+        let read = async |name: &str| Tile::read(&workspace.repository, &secrets.values(), &name.try_into().unwrap()).await;
+        let refused = async |name: &str| read(name).await.err().unwrap().code;
+
+        assert_eq!(refused("seen").await, "no_tile");
+        workspace.write("widgets/seen/widget.json", "{");
+        assert_eq!(refused("seen").await, "bad_tile");
+        workspace.write("widgets/seen/widget.json", &json!({ "title": "Seen", "de": { "title": "Gesehen" }, "size": { "w": 3, "h": 2 } }).to_string());
+        assert_eq!(refused("seen").await, "no_page");
+        workspace.write("widgets/seen/index.html", "<p>sesame-93ab</p>");
+        assert_eq!(refused("seen").await, "secret_in_page");
+        workspace.write("widgets/page/widget.json", &json!({ "title": "Page", "kind": "embed", "embed": { "url": "https://example.org" } }).to_string());
+        assert_eq!(refused("page").await, "no_page");
+
+        // Without a board of its own it stands on the first one, at its own size.
+        workspace.write("widgets/seen/index.html", "<p>Hi</p>");
+        let tile = read("seen").await.unwrap();
+        assert_eq!((tile.title(Language::En), tile.title(Language::De), tile.is_dark(), tile.fonts()), ("Seen", "Gesehen", false, None));
+        let frames = |tile: &Tile| tile.views().iter().map(|view| (view.width, view.height)).collect::<Vec<_>>();
+        let before = frames(&tile);
+        assert_eq!(before.len(), 4);
+        let (headers, document) = tile.document(Language::De, &BTreeMap::new());
+        assert!(headers.iter().any(|(name, value)| name == "content-security-policy" && value.contains(&format!("frame-ancestors {BOARD}"))));
+        assert!(document.contains("<p>Hi</p>") && document.contains("board"));
+
+        workspace.write("theme.json", &json!({ "version": 1, "mode": "dark", "style": "terminal" }).to_string());
+        let folder = json!({ "folder": "f", "x": 0, "y": 0, "w": 3, "h": 3, "subTiles": [{ "widget": "seen", "x": 0, "y": 0, "w": 6, "h": 4 }] });
+        workspace.write("board.json", &json!({ "version": 1, "title": "B", "pinned": [folder] }).to_string());
+        let tile = read("seen").await.unwrap();
+        assert!(tile.is_dark() && tile.fonts().is_some() && frames(&tile) != before);
+        assert!([tile.colours().page, tile.colours().text].iter().all(|colour| colour.starts_with('#')));
+        // A look that is all in one line for each tile shows that line too.
+        workspace.write("theme.json", &json!({ "version": 1, "style": "lines" }).to_string());
+        let tile = read("seen").await.unwrap();
+        assert_eq!(frames(&tile).len(), 6);
+        let on_lines: Vec<_> = tile.views().into_iter().flat_map(|view| view.says).map(|says| (says["theme"]["surface"].clone(), says["theme"]["gap"].clone())).collect();
+        assert_eq!(on_lines, [(json!(tile.colours().page), json!(0)), (json!(tile.colours().page), json!(0))]);
+    }
+}

@@ -32,6 +32,7 @@ use crate::reports::{Kind, Reporter, Reports};
 use crate::runs::{self, Runs};
 use crate::scripts::{Jobs, Launcher, ReaderParts, Readers, Scripts, Starter, Writable};
 use crate::secrets::Secrets;
+use crate::see::{self, Sees};
 use crate::settings::Settings;
 use crate::sleep;
 use crate::socket::{self, Door, Socket};
@@ -144,6 +145,15 @@ pub async fn run(
         hub: hub.clone(),
         log: log.clone(),
     });
+    let sees = Sees::new(see::Parts {
+        repository: Arc::clone(&repository),
+        secrets: secrets.clone(),
+        users: users.clone(),
+        person: person.clone(),
+        reports: reports.clone(),
+        hub: hub.clone(),
+        log: log.clone(),
+    });
     let socket = Socket::new(socket::Parts {
         door: Door::new(callers.clone(), scripts.refreshes().clone(), hub.clone(), log),
         board: board.clone(),
@@ -153,6 +163,7 @@ pub async fn run(
         kept: kept.clone(),
         mail: mail.clone(),
         readers: readers.clone(),
+        sees,
         users: users.clone(),
     });
     let memory = Memory::of(settings.repository.clone());

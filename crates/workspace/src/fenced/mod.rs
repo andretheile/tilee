@@ -39,7 +39,7 @@ pub(crate) use command::command;
 pub use intake::Reading;
 pub(crate) use intake::intake;
 pub(crate) use see::see;
-pub use see::{Colours, Load, Loaded, ScriptError, Seen, Showing, View};
+pub use see::{Colours, Load, Loaded, ScriptError, Seen, Showing, Shows, View};
 
 const MIB: u64 = 1024 * 1024;
 /// What each program may take, beside its time. Its memory is what it writes to: Node sets a large part of its

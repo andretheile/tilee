@@ -27,7 +27,7 @@ fn document(page: &str) -> Value {
 
 fn request(data: &Value) -> Value {
     let tokens = serde_json::to_value(Theme::default().tokens()).unwrap();
-    let view = |caption: &str, width: u32, height: u32, is_open: bool, by_finger: bool| json!({ "caption": caption, "width": width, "height": height, "is_open": is_open, "by_finger": by_finger });
+    let view = |caption: &str, width: u32, height: u32, is_open: bool, by_finger: bool| json!({ "caption": caption, "width": width, "height": height, "is_open": is_open, "by_finger": by_finger, "shows": if by_finger { "band" } else { "whole" }, "says": [] });
     json!({
         "board": BOARD,
         "tile": format!("{TILES}/w/seen/?locale=de-DE"),
@@ -58,19 +58,21 @@ fn drawn(container: &Container, page: &str, data: &Value) -> (Value, RgbaImage) 
     (seen, picture)
 }
 
-/// Where the views begin on the sheet: beside its edge, and below a caption and the tile's name.
-const PHONE: (u32, u32) = (16, 73);
-const COMPUTER: (u32, u32) = (16 + 300 + 20, 73);
+/// Where the views begin on the sheet: beside its edge, and below a caption and the tile's name, which has more room for a
+/// finger, and over an opened tile.
+const PHONE: (u32, u32) = (16, 81);
+const COMPUTER: (u32, u32) = (16 + 300 + 20, 89);
 
 #[test]
 #[ignore = "needs root"]
 fn a_tile_is_drawn_as_on_a_phone_and_as_on_a_computer() {
     let container = Container::workspace();
-    // A square in each corner of its frame says what the tile is told: its data, the view, the finger, and whose day it is.
+    // A square in each corner of its frame says what the tile is told: its data, the view, a finger or a mouse, and whose day it is.
     let page = r#"<!doctype html><style>
           body { margin: 0; height: 100vh; position: relative; }
           i { position: absolute; width: 40px; height: 40px; background: #ff0000; }
-          @media (pointer: coarse) { #finger { background: #00ff00; } }
+          @media (pointer: coarse) and (hover: none) { #finger { background: #00ff00; } }
+          @media (pointer: fine) and (hover: hover) { #finger { background: #0000ff; } }
         </style><i id=data style="left:0;top:0"></i><i id=view style="right:0;top:0"></i><i id=finger style="left:0;bottom:0"></i><i id=time style="right:0;bottom:0"></i>
         <script>
           board.onData((data) => {
@@ -88,7 +90,7 @@ fn a_tile_is_drawn_as_on_a_phone_and_as_on_a_computer() {
         [(20, 20), (width - 20, 20), (20, height - 20), (width - 20, height - 20), (width / 2, height / 2)].map(|(right, down)| *sheet.get_pixel(x + right, y + down))
     };
     assert_eq!(corners(PHONE, 300, 200), [blue, red, green, green, white]);
-    assert_eq!(corners(COMPUTER, 700, 400), [blue, green, red, green, white]);
+    assert_eq!(corners(COMPUTER, 700, 400), [blue, green, blue, green, white]);
     assert_eq!(*sheet.get_pixel(4, 4), Rgba([128, 128, 128, 255]));
     assert_eq!(sheet.width(), 16 + 300 + 20 + 700 + 16);
 }
@@ -120,7 +122,59 @@ fn what_a_tile_loads_is_asked_of_the_runner_and_nobody_else() {
     let asked: Vec<&str> = heard.iter().filter_map(|line| line["load"].as_str()).collect();
     assert_eq!(asked, [format!("{TILES}/w/seen/?locale=de-DE"), format!("{TILES}/npm/paint@1.0.0/paint.js"), format!("{TILES}/npm/none@1.0.0/none.js")]);
     let sheet = image::load_from_memory(&STANDARD.decode(heard.last().unwrap()["picture"].as_str().unwrap()).unwrap()).unwrap().into_rgba8();
-    assert_eq!(*sheet.get_pixel(PHONE.0 + 150, PHONE.1 + 100), Rgba([0, 255, 0, 255]));
+    assert_eq!(*sheet.get_pixel(COMPUTER.0 + 150, COMPUTER.1 + 100), Rgba([0, 255, 0, 255]));
+}
+
+#[test]
+#[ignore = "needs root"]
+fn a_tile_hears_what_the_board_tells_it_and_a_phone_shows_the_band_it_draws_in() {
+    let container = Container::workspace();
+    // Green once it has the answers of two queries, one after the other, and a font that came from the board.
+    let page = r#"<!doctype html><style>body { margin: 0; } p { margin: 60px 0 0; height: 50px; background: #ff0000; }</style><p></p>
+        <script>
+          board.onData(async () => {
+            const { rows } = await board.query('first', [1, 'a&b']);
+            const [answer] = await Promise.allSettled([board.query('second', [rows[0][0]])]);
+            const has = () => [...document.fonts].some((font) => font.family.includes('Seen') && font.status === 'loaded');
+            for (let tries = 0; !has() && tries < 50; tries += 1) await new Promise((done) => setTimeout(done, 20));
+            if (answer.reason?.code === 'no_database' && has()) document.querySelector('p').style.background = '#00ff00';
+          });
+        </script>"#;
+    let font = include_bytes!("../../../../shell/src/looks/fonts/tilee-blocks.woff2");
+    let mut request = request(&Value::Null);
+    let says = request["says"].as_array_mut().unwrap();
+    says.push(json!({ "type": "board:fonts", "fonts": [{ "family": "Seen", "weight": "400", "data": STANDARD.encode(font) }] }));
+    let answer = |said: Value| json!({ "headers": [["content-type", "application/json"]], "body": STANDARD.encode(said.to_string()) });
+    let first = answer(json!({ "ok": true, "result": { "columns": [{ "name": "n", "type": "integer" }], "rows": [[7]], "more": false } }));
+    let second = answer(json!({ "ok": false, "code": "no_database", "error": "There is none." }));
+    let mut heard = asks(&container, &[request, document(page), first, second]);
+    let seen = heard.pop().unwrap();
+    assert_eq!((&seen["ok"], &seen["errors"]), (&json!(true), &json!([])));
+    let asked: Vec<&str> = heard.iter().filter_map(|line| line["load"].as_str()).collect();
+    assert_eq!(asked[1..], [format!("{BOARD}/query/first?params=%5B1%2C%22a%26b%22%5D"), format!("{BOARD}/query/second?params=%5B7%5D")]);
+    let sheet = image::load_from_memory(&STANDARD.decode(seen["picture"].as_str().unwrap()).unwrap()).unwrap().into_rgba8();
+    let green = Rgba([0, 255, 0, 255]);
+    // On a phone the tile begins and ends with what it draws. On a computer it has its whole frame.
+    assert_eq!([4, 45].map(|down| *sheet.get_pixel(PHONE.0 + 150, PHONE.1 + down)), [green, green]);
+    assert_eq!(*sheet.get_pixel(PHONE.0 + 150, PHONE.1 + 60), Rgba([128, 128, 128, 255]));
+    assert_eq!([30, 85].map(|down| *sheet.get_pixel(COMPUTER.0 + 150, COMPUTER.1 + down)), [Rgba([255, 255, 255, 255]), green]);
+}
+
+#[test]
+#[ignore = "needs root"]
+fn a_line_of_a_list_is_on_the_page_with_what_the_tile_draws_in_its_middle() {
+    let container = Container::workspace();
+    let mut request = request(&Value::Null);
+    let mut theme = request["says"][0]["theme"].clone();
+    theme["surface"] = "#0000ff".into();
+    let says = json!([{ "type": "board:theme", "theme": theme, "look": "" }]);
+    request["views"] = json!([{ "caption": "As a line", "width": 300, "height": 52, "is_open": false, "by_finger": false, "shows": "line", "says": says }]);
+    let page = "<!doctype html><style>body { margin: 0; background: none; } p { margin: 0; height: 20px; background: var(--board-surface); }</style><p></p>";
+    let seen = asks(&container, &[request, document(page)]).pop().unwrap();
+    let sheet = image::load_from_memory(&STANDARD.decode(seen["picture"].as_str().unwrap()).unwrap()).unwrap().into_rgba8();
+    // Its name is before it, and a caption above.
+    let [gray, blue] = [[128, 128, 128, 255], [0, 0, 255, 255]].map(Rgba);
+    assert_eq!([5, 26, 46].map(|down| *sheet.get_pixel(sheet.width() - 100, 37 + down)), [gray, blue, gray]);
 }
 
 #[test]
