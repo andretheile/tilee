@@ -6,22 +6,23 @@
 //! has the paths of its kind ([`run_paths`]), with its own token, which it never sees. Whatever else either asks for is
 //! refused here and never reaches the hub.
 
+mod at_home;
+mod door;
 mod mail;
 mod projects;
 mod readers;
 
 use std::convert::Infallible;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::{Body, Bytes, to_bytes};
-use axum::extract::connect_info::{ConnectInfo, Connected};
-use axum::extract::{Query, Request, State};
-use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER};
+use axum::Json;
+use axum::extract::{Query, Request};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::serve::IncomingStream;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_clock::Time;
@@ -35,21 +36,20 @@ use tokio::time::Instant;
 
 use crate::allowance::Allowance;
 use crate::board::Board;
-use crate::callers::{Caller, Callers, Does, Place, Run, Script};
+use crate::callers::{Caller, Does, Run, Script};
 use crate::database::Database;
-use crate::hub::{Hub, HubFailure, Passed};
+use crate::hub::Passed;
 use crate::kept::{Kept, NotKept, Span};
 use crate::mail::Mail;
 use crate::projects::Projects;
-use crate::scripts::{Readers, Scripts};
+use crate::scripts::Readers;
 use crate::users::Users;
+use at_home::AtHome;
+pub use door::Door;
+use door::{Answers, No, Peer, WITHIN, body, forbidden, is, is_of_script, no};
 
-/// How long the hub has for what is asked of it, and how long for a file.
-const WITHIN: Duration = Duration::from_secs(30);
+/// How long the hub has for a file.
 const FILE_WITHIN: Duration = Duration::from_secs(120);
-/// The builder waits for a script that it has the hub run.
-const SCRIPT_WITHIN: Duration = Duration::from_secs(170);
-const BODY_MAX: usize = 2 * 1024 * 1024;
 /// A key and a note, or a path and a name.
 const ASKING_MAX: usize = 8 * 1024;
 /// So many files are held on their way to the hub at once.
@@ -59,8 +59,6 @@ const GAP: Duration = Duration::from_secs(10);
 /// So long a "may not" holds, which names no time.
 const NOT_ALLOWED: Duration = Duration::from_secs(60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-/// More lines a minute than this about what programs in the workspace do are left out of the log.
-const LINES: u32 = 60;
 
 const NAME: HeaderName = HeaderName::from_static("x-file-name");
 const TILE: HeaderName = HeaderName::from_static("x-file-widget");
@@ -69,8 +67,7 @@ const KEY: HeaderName = HeaderName::from_static("x-file-key");
 /// What does what is asked for there.
 #[derive(Clone)]
 pub struct Parts {
-    pub callers: Callers,
-    pub scripts: Scripts,
+    pub door: Door,
     pub board: Board,
     pub database: Database,
     pub allowance: Allowance,
@@ -79,8 +76,6 @@ pub struct Parts {
     pub mail: Mail,
     pub readers: Readers,
     pub users: Users,
-    pub hub: Hub,
-    pub log: Log,
 }
 
 /// A copy of it is the same one.
@@ -88,52 +83,6 @@ pub struct Parts {
 pub struct Socket {
     parts: Parts,
     giving: Arc<Semaphore>,
-}
-
-/// Who is at the other end of a connection, as the kernel says.
-#[derive(Clone)]
-struct Peer {
-    user: u32,
-    process: i32,
-    place: Place,
-}
-
-impl Connected<IncomingStream<'_, UnixListener>> for Peer {
-    fn connect_info(stream: IncomingStream<'_, UnixListener>) -> Self {
-        let who = stream.io().peer_cred().ok();
-        let (user, process) = (who.map_or(u32::MAX, |who| who.uid()), who.and_then(|who| who.pid()).unwrap_or_default());
-        Self { user, process, place: Place::of(user, process) }
-    }
-}
-
-/// Why something is not done: a word for programs and a sentence for whoever wrote the script.
-#[derive(Debug)]
-struct No {
-    status: StatusCode,
-    code: &'static str,
-    said: String,
-    /// The caller may not do this, and why, for the log.
-    is_forbidden: Option<String>,
-}
-
-fn no(status: StatusCode, code: &'static str, said: impl Into<String>) -> No {
-    No { status, code, said: said.into(), is_forbidden: None }
-}
-
-fn forbidden(code: &'static str, why: impl Into<String>, said: String) -> No {
-    No { is_forbidden: Some(why.into()), ..no(StatusCode::FORBIDDEN, code, said) }
-}
-
-impl IntoResponse for No {
-    fn into_response(self) -> Response {
-        (self.status, Json(json!({ "error": { "code": self.code, "message": self.said } }))).into_response()
-    }
-}
-
-impl From<HubFailure> for No {
-    fn from(_: HubFailure) -> Self {
-        no(StatusCode::BAD_GATEWAY, "hub_unreachable", "The runner cannot reach the hub right now.")
-    }
 }
 
 impl IntoResponse for NotKept {
@@ -151,29 +100,33 @@ impl IntoResponse for NotKept {
     }
 }
 
-impl IntoResponse for Passed {
-    fn into_response(self) -> Response {
-        let kind = self.content_type.unwrap_or(HeaderValue::from_static("application/json"));
-        (self.status, [(CONTENT_TYPE, kind)], self.body).into_response()
+impl Socket {
+    pub fn new(parts: Parts) -> Self {
+        Self { parts, giving: Arc::new(Semaphore::new(GIVING)) }
     }
 }
 
-impl Socket {
-    pub fn new(parts: Parts) -> Self {
-        let log = parts.log.limited(LINES);
-        Self { parts: Parts { log, ..parts }, giving: Arc::new(Semaphore::new(GIVING)) }
-    }
+/// The socket as it is to be served, and where programs find it.
+pub fn ready(front: std::os::unix::net::UnixListener) -> io::Result<(UnixListener, PathBuf)> {
+    let path = front.local_addr()?.as_pathname().map(Path::to_owned).ok_or_else(|| io::Error::other("the socket of bin/board has no path"))?;
+    front.set_nonblocking(true)?;
+    Ok((UnixListener::from_std(front)?, path))
+}
 
-    /// Answers there for as long as this is held.
-    pub async fn serve(self, listener: UnixListener) -> Infallible {
-        let answers = Router::new().fallback(answer).with_state(self);
-        // It has no end, and each connection has its own faults.
-        let _ = axum::serve(listener, answers.into_make_service_with_connect_info::<Peer>()).await;
-        std::future::pending().await
-    }
+/// Answers there for as long as this is held.
+pub async fn serve(socket: Socket, listener: UnixListener) -> Infallible {
+    door::serve(socket, listener).await
+}
 
+/// The same at a connector.
+pub async fn serve_at_home(door: Door, listener: UnixListener) -> Infallible {
+    door::serve(AtHome(door), listener).await
+}
+
+impl Answers for Socket {
     async fn answer(&self, peer: &Peer, path: &str, request: Request) -> Result<Response, No> {
-        let caller = self.parts.callers.at(&peer.place).await.ok_or_else(|| {
+        let door = &self.parts.door;
+        let caller = door.caller(peer).await.ok_or_else(|| {
             let why = "this process does not belong to a run or a script that is going";
             let said = format!(
                 "The runner did not pass this on: {why}. bin/board works only from the commands of a run of the board's chat or a routine, and from a widget's refresh or connect script or job."
@@ -184,7 +137,7 @@ impl Socket {
             return self.check_offer(&caller, tile, request.method()).await;
         }
         match path {
-            "/runner/window-end" => self.end_window(&caller, request.method()),
+            "/runner/window-end" => door.end_window(&caller, request.method()),
             "/runner/routine-run" => self.ask_for_routine(&caller, request).await,
             "/runner/files/give" => self.give(&caller, request).await,
             "/runner/files/keep" => self.keep(&caller, request).await,
@@ -203,20 +156,21 @@ impl Socket {
                     Caller::Script(script) => Self::may_script(&caller, script, request.method(), path)?,
                     Caller::Run(run) => Self::may_run(run, request.method(), path)?,
                 };
-                self.pass_on(&caller, path, with, request).await
+                door.pass_on(&caller, path, with, request).await
             }
             _ => Err(no(StatusCode::NOT_FOUND, "not_found", "the runner passes on /api/ paths only")),
         }
     }
 
+    fn log(&self) -> &Log {
+        &self.parts.door.log
+    }
+}
+
+impl Socket {
     /// A script's own tile, and nothing else of the hub.
     fn may_script(caller: &Caller, Script { tile, .. }: &Script, method: &Method, path: &str) -> Result<HeaderMap, No> {
-        let may = if path == format!("/api/data/{tile}") {
-            matches!(*method, Method::GET | Method::HEAD | Method::PUT)
-        } else {
-            path == format!("/api/tile-lines/{tile}") && method == Method::PUT
-        };
-        if !may {
+        if !is_of_script(tile, method, path) {
             let said = format!(
                 "A refresh or connect script or a job may read and write the data of its own widget ({tile}) and say its lines in Today (bin/board now say {tile}), and nothing else."
             );
@@ -239,20 +193,6 @@ impl Socket {
         Ok([(AUTHORIZATION, token)].into_iter().collect())
     }
 
-    async fn pass_on(&self, caller: &Caller, path: &str, mut with: HeaderMap, request: Request) -> Result<Response, No> {
-        let method = request.method().clone();
-        let is_script_run =
-            path.starts_with("/api/workspace/refresh/") && request.uri().query().is_some_and(|query| query.split('&').any(|part| part.split('=').next() == Some("wait")));
-        let within = if is_script_run { SCRIPT_WITHIN } else { WITHIN };
-        let whole = request.uri().path_and_query().map_or(path, |whole| whole.as_str()).to_owned();
-        let kind = request.headers().get(CONTENT_TYPE).cloned();
-        let body = body(request, BODY_MAX, || no(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "the request is larger than 2 MB")).await?;
-        if !body.is_empty() {
-            with.insert(CONTENT_TYPE, kind.unwrap_or(HeaderValue::from_static("application/json")));
-        }
-        Ok(self.to_hub(caller, method, &whole, with, body, within).await?.into_response())
-    }
-
     /// Has the hub judge the copy of a tile that the builder prepared for the library, as it is in the folder now.
     async fn check_offer(&self, caller: &Caller, tile: &str, method: &Method) -> Result<Response, No> {
         let Caller::Run(run @ Run { kind: RunKind::Builder, .. }) = caller else {
@@ -262,7 +202,7 @@ impl Socket {
         let bad_name = |_| no(StatusCode::BAD_REQUEST, "invalid_widget_name", "widget names are lowercase letters, digits and hyphens, at most 40 characters");
         let tile = TileName::try_from(tile).map_err(bad_name)?;
         let copy = self.parts.board.prepared(&tile).await.map_err(|refusal| {
-            self.parts.log.warn("socket.offer-check-failed", &[("run", &run.id), ("widget", &tile), ("error", &refusal)]);
+            self.parts.door.log.warn("socket.offer-check-failed", &[("run", &run.id), ("widget", &tile), ("error", &refusal)]);
             no(StatusCode::BAD_GATEWAY, "forward_failed", "The runner could not check the prepared copy.")
         })?;
         let not_there = || no(StatusCode::NOT_FOUND, "not_prepared", format!("offers/{tile}/ does not exist: run bin/board library prepare {tile} first"));
@@ -270,7 +210,7 @@ impl Socket {
         const PATH: &str = "/api/library/check";
         let mut with = Self::may_run(run, method, PATH)?;
         with.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        Ok(self.to_hub(caller, Method::POST, PATH, with, body.into(), WITHIN).await?.into_response())
+        Ok(self.parts.door.to_hub(caller, Method::POST, PATH, with, body.into(), WITHIN).await?.into_response())
     }
 
     /// Something is about to use the database for the first time. Whoever only reads in it has nothing to read then.
@@ -289,25 +229,6 @@ impl Socket {
         let error = self.parts.database.ensure().await.err();
         let status = if error.is_none() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
         Ok((status, Json(Made { ok: error.is_none(), error })).into_response())
-    }
-
-    /// The refresh window of the script's own tile is over for the day.
-    fn end_window(&self, caller: &Caller, method: &Method) -> Result<Response, No> {
-        #[derive(Serialize)]
-        struct Ended {
-            ended: bool,
-            already: bool,
-            until: Time,
-        }
-        let Caller::Script(Script { tile, does: Does::Refresh, .. }) = caller else {
-            let said = format!(
-                "Only a widget's refresh script ends that widget's refresh window, and this request came from {caller}. To try it, run the script with bin/board refresh <widget>."
-            );
-            return Err(forbidden("not_a_refresh_script", format!("window end: {caller}"), said));
-        };
-        is(method, &Method::POST)?;
-        let (until, already) = self.parts.scripts.end_window(tile).map_err(|why| no(StatusCode::CONFLICT, why.code, why.message))?;
-        Ok(Json(Ended { ended: true, already, until }).into_response())
     }
 
     /// Asks the hub for a run of the routine of the script's own tile.
@@ -345,14 +266,14 @@ impl Socket {
         if let Some((answer, until)) = asked.as_ref()
             && let Some(left) = until.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())
         {
-            self.parts.log.seldom("socket.routine-run-held", &[("widget", tile)]);
+            self.parts.door.log.seldom("socket.routine-run-held", &[("widget", tile)]);
             // What was started once is not said to be started again: another key would be taken for done.
             return Ok(if answer.status.is_success() { lately(left) } else { answer.clone().into_response() });
         }
         let body = serde_json::to_vec(&Asks { widget: tile, by: *by, asking }).unwrap_or_default();
         let json = [(CONTENT_TYPE, HeaderValue::from_static("application/json"))];
-        let answer = self.to_hub(caller, Method::POST, "/api/workspace/routines/run", json.into_iter().collect(), body.into(), WITHIN).await?;
-        self.parts.log.info("socket.routine-run", &[("caller", caller), ("status", &answer.status.as_u16())]);
+        let answer = self.parts.door.to_hub(caller, Method::POST, "/api/workspace/routines/run", json.into_iter().collect(), body.into(), WITHIN).await?;
+        self.parts.door.log.info("socket.routine-run", &[("caller", caller), ("status", &answer.status.as_u16())]);
         *asked = Some((answer.clone(), Instant::now() + holds(&answer)));
         Ok(answer.into_response())
     }
@@ -384,7 +305,7 @@ impl Socket {
         with.insert(CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
         let too_large = || no(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large", "the file is larger than 20 MB");
         let file = body(request, GIVEN_MAX_BYTES as usize, too_large).await?;
-        Ok(self.to_hub(caller, Method::POST, "/api/workspace/files", with, file, FILE_WITHIN).await?.into_response())
+        Ok(self.parts.door.to_hub(caller, Method::POST, "/api/workspace/files", with, file, FILE_WITHIN).await?.into_response())
     }
 
     /// Keeps a file as it is, for the script's own tile and as far as the script may read it. Whoever goes away meanwhile
@@ -412,38 +333,6 @@ impl Socket {
         let Query(span) = Query::<Span>::try_from_uri(request.uri()).map_err(|_| no(StatusCode::BAD_REQUEST, "invalid", "offset and limit are whole numbers"))?;
         Ok(self.parts.kept.look(span).await.map(Json).into_response())
     }
-
-    async fn to_hub(&self, caller: &Caller, method: Method, path: &str, headers: HeaderMap, body: Bytes, within: Duration) -> Result<Passed, No> {
-        let passed = self.parts.hub.pass_on(method, path, headers, body.into(), within).await;
-        passed.map_err(|failure| {
-            self.parts.log.warn("socket.forward-failed", &[("caller", caller), ("error", &failure)]);
-            failure.into()
-        })
-    }
-}
-
-async fn answer(State(socket): State<Socket>, ConnectInfo(peer): ConnectInfo<Peer>, request: Request) -> Response {
-    let (method, path) = (request.method().clone(), request.uri().path().to_owned());
-    socket.answer(&peer, &path, request).await.unwrap_or_else(|no| {
-        if let Some(why) = &no.is_forbidden {
-            let path: String = path.chars().take(120).collect();
-            socket.parts.log.warn("socket.refused", &[("uid", &peer.user), ("pid", &peer.process), ("method", &method), ("path", &path), ("reason", why)]);
-        }
-        no.into_response()
-    })
-}
-
-fn is(method: &Method, only: &Method) -> Result<(), No> {
-    if method == only { Ok(()) } else { Err(no(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed", format!("{only} only"))) }
-}
-
-/// What is sent, which is not read when it says that it is too large. Whoever breaks off reads no answer.
-async fn body(request: Request<Body>, most: usize, too_large: impl Fn() -> No) -> Result<Bytes, No> {
-    let says = request.headers().get(CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse::<u64>().ok());
-    if says.is_some_and(|says| says > most as u64) {
-        return Err(too_large());
-    }
-    to_bytes(request.into_body(), most).await.map_err(|_| too_large())
 }
 
 /// How long an answer of the hub's to a script that asks for a routine is given again without asking.
@@ -500,7 +389,7 @@ mod tests {
     async fn stand(script: &str) -> Stand {
         let stand = Stand::with(&[("clock", refresh(&[]), "#!/bin/sh\n")], json!({})).await;
         let listener = UnixListener::bind(stand.workspace.path("../board.sock")).unwrap();
-        tokio::spawn(socket(&stand).serve(listener));
+        tokio::spawn(serve(socket(&stand), listener));
         run(&stand, script).await;
         stand
     }
@@ -532,8 +421,8 @@ mod tests {
         };
         let mail = Mail::open(of_mail, workspace.path("../mail.json")).unwrap();
         let readers = Readers::new(ReaderParts { repository, users: users.clone(), uploads, person: Person::default(), hub: hub.clone(), log: log.clone() });
-        let (callers, scripts) = (callers.clone(), scripts.clone());
-        Socket::new(Parts { callers, scripts, board, database, allowance, projects, kept, mail, readers, users, hub: hub.clone(), log })
+        let door = Door::new(callers.clone(), scripts.refreshes().clone(), hub.clone(), &log);
+        Socket::new(Parts { door, board, database, allowance, projects, kept, mail, readers, users })
     }
 
     async fn run(stand: &Stand, script: &str) {
@@ -666,7 +555,7 @@ mod tests {
         .await;
         let stand = stand("true").await;
         let mut socket = socket(&stand);
-        socket.parts.hub = hub;
+        socket.parts.door.hub = hub;
         let caller = Arc::new(Caller::Script(Script::new("clock".try_into().unwrap(), Does::Refresh, User::Script)));
         let give = || {
             let (socket, caller) = (socket.clone(), Arc::clone(&caller));

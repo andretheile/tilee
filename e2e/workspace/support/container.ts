@@ -70,7 +70,7 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
   const volumes = path.join(place, 'volumes');
   fs.mkdirSync(path.join(volumes, 'database'), { recursive: true });
 
-  return async ({ hub, token, more, outThere, mailServer }) => {
+  return async ({ hub, token, more, outThere, mailServer, home }) => {
     const { port } = new URL(hub);
     const projects = outThere && {
       BOARD_PROJECTS_TEST_HOSTS: `${HOST}=127.0.0.1:${outThere.port}`,
@@ -79,15 +79,22 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
     };
     const mail = mailServer && { BOARD_MAIL_TEST_HOSTS: `${SERVER}=${MAIL}:993`, BOARD_MAIL_TEST_CA: '/opt/mail-server.pem' };
     // As `compose.workspace.yaml` does it before every start: the volumes are prepared without the two folders in them
-    // that are mounted on their own then.
-    const before = `umount /files/kept; rmdir /files/kept 2> /dev/null || true
-      printf %s ${token} | setpriv --no-new-privs --bounding-set=-all${PREPARE} --inh-caps=-all /opt/board/runner/exec/board-prep forward --token-stdin
-      for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done
+    // that are mounted on their own then. A box at home has a volume for its homes alone (`compose.connector.yaml`), but Docker
+    // keeps the rest of its container too when it starts that again, as it is.
+    const prepare = (how: string) => `printf %s ${token} | setpriv --no-new-privs --bounding-set=-all${PREPARE} --inh-caps=-all /opt/board/runner/exec/board-prep forward ${how}--token-stdin`;
+    const volumesReady = `umount /files/kept; rmdir /files/kept 2> /dev/null || true
+      ${prepare('')}
+      for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done`;
+    // Python's packages come from the stand-in there too.
+    const pip = home && outThere && `[global]\nindex-url = https://${HOST}:${outThere.port}/simple/\ncert = /opt/out-there.pem`;
+    const homeReady = `mkdir /aside; mount --move /workspace /aside; ${prepare('--connector ')}; mount --move /aside /workspace`;
+    const before = `${home ? homeReady : volumesReady}
+      ${pip ? `echo '127.0.0.1 ${HOST}' >> /etc/hosts; echo '${pip}' > /etc/pip.conf` : ''}
       install -d -o db -g db -m 0700 /var/lib/board/db
       echo '${outThere?.authority ?? ''}' > /opt/out-there.pem; echo '${mailServer?.authority ?? ''}' > /opt/mail-server.pem`;
     const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...projects, ...mail, ...more }).map(([name, value]) => `${name}=${value}`);
-    const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, '/opt/board/bin/tilee-runner'], {
-      env: { PATH: process.env.PATH, BOOT_ENV: env.join(' '), BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
+    const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, ...(home ? ['--connector'] : []), '/opt/board/bin/tilee-runner'], {
+      env: { PATH: process.env.PATH, BOOT_ENV: env.join(' '), BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes, ...(home && { BOOT_MOUNTS: 'home workspace tmp' }) },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const [log, ended] = [linesOf(container), endOf(container)];
@@ -98,10 +105,16 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
     // Below run.sh, the container's first process is the child of `unshare`.
     const childOf = async (pid: number | undefined) => Number(await run('pgrep', ['-f', '-P', String(pid), 'unshare|tini']));
     const init = await childOf(await childOf(container.pid));
-    if (mailServer) await run('nsenter', [`--target=${init}`, '--net', 'ip', 'address', 'add', `${MAIL}/32`, 'dev', 'lo']);
-    const here = [Number(port), ...(outThere ? [outThere.port] : [])].map((there) => ({ there, at: ['127.0.0.1', there] as const }));
-    for (const { there, at } of [...here, ...(mailServer ? [{ there: mailServer.port, at: [MAIL, 993] as const }] : [])]) {
-      const door = await openDoor(init, there, at, place);
+    const doors: [address: string, at: number, there: number][] = [
+      ...(mailServer ? [[MAIL, 993, mailServer.port] as [string, number, number]] : []),
+      ...Object.entries(home ?? {}).map(([address, there]): [string, number, number] => [address, 80, there]),
+      ...(outThere ? [outThere.port] : []).map((there): [string, number, number] => ['127.0.0.1', there, there]),
+      // The runner goes on as soon as it finds the server, so that is the last.
+      ['127.0.0.1', Number(port), Number(port)],
+    ];
+    for (const [address, at, there] of doors) {
+      if (address !== '127.0.0.1') await run('nsenter', [`--target=${init}`, '--net', 'ip', 'address', 'add', `${address}/32`, 'dev', 'lo']);
+      const door = await openDoor(init, there, [address, at], place);
       void ended.then(() => door.close());
     }
 

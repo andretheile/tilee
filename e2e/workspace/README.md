@@ -24,4 +24,6 @@ The agents' programs are stand-ins (`runner/test/fixtures/fake-cli`), which stan
 
 `support/out-there.ts` stands in for the host of repositories and the index of Python's packages that a project comes from: `commit` and `publish` put something there, `asked` says what a workspace wanted of it. `support/mail-server.ts` stands in for the server of a person's mailbox: `logins` and `changes` say what was wanted there.
 
+`support/box.ts` is the box at a person's home that runs some of their tiles (a connector): `Box.turnOn` starts it with its token, and it starts again whenever it ends, as Docker has it. `device` is something at that home that answers, such as a lamp.
+
 A test waits for what it is about (`waitFor`), never for a time. It names what a person or an agent sees, a commit or a file in the repository, before a line of the log.
