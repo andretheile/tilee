@@ -12,6 +12,7 @@ use tilee_rules::say;
 use tilee_rules::snapshot::{Path, TileFile};
 
 use super::kept::{Kept, Says, Which};
+use crate::others::revision_with;
 
 /// What the page is told of it besides where it is.
 #[derive(Serialize)]
@@ -48,7 +49,7 @@ impl Part for Kept {
                 }
                 fields.set("url", url);
                 // The tile looks different as soon as its site does.
-                fields.set("revision", &tilee_disk::sha256(format!("{}\n{version}", about.revision).as_bytes())[..12]);
+                fields.set("revision", revision_with(&about.revision, version));
                 fields.set("site", Site { name, public: public.as_deref(), from });
             }
             Ok(())

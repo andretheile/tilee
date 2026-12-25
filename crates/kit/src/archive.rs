@@ -14,6 +14,7 @@
 //! `#[serde(deny_unknown_fields)]`, the types of `tilee_rules`, and [`Archived::is_right`] for what a form cannot say.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
@@ -128,6 +129,7 @@ pub struct How {
     pub said: Says,
     told: Mutex<Vec<(&'static str, Value)>>,
     then: Mutex<Vec<Then>>,
+    removes: Mutex<Vec<PathBuf>>,
     ids: Key,
 }
 
@@ -137,7 +139,7 @@ impl How {
     #[must_use]
     pub fn new(kit: &crate::Kit, account: Arc<str>, is_restore: bool, with: With, keep_since: Option<Time>) -> Self {
         let (now, data_limit, ids) = (kit.clock.now(), kit.settings.data_limit, Key::of(random::<32>().as_bytes()));
-        Self { account, is_restore, with, keep_since, now, data_limit, said: Says::default(), told: Mutex::default(), then: Mutex::default(), ids }
+        Self { account, is_restore, with, keep_since, now, data_limit, said: Says::default(), told: Mutex::default(), then: Mutex::default(), removes: Mutex::default(), ids }
     }
 
     /// Has the script that reads the archive be told how something went while it was put into the account.
@@ -149,6 +151,11 @@ impl How {
     /// follows there from something that only [`Archived::put_own`] sees.
     pub fn then(&self, what: impl FnOnce(&Everyone<'_>) -> Answer<()> + Send + 'static) {
         self.then.lock().unwrap_or_else(PoisonError::into_inner).push(Box::new(what));
+    }
+
+    /// Has a file in the account's folder removed once all of it is kept, for what an area has there besides.
+    pub fn removes(&self, path: impl Into<PathBuf>) {
+        self.removes.lock().unwrap_or_else(PoisonError::into_inner).push(path.into());
     }
 
     /// The id that something gets here: what the archive names by an id is a new thing on this server. It is the same one
@@ -251,17 +258,31 @@ impl Read {
         let change = kit.change_all(move |everyone| {
             self.0.iter().try_for_each(|fields| fields.put_between(everyone, &how))?;
             let account = Arc::clone(&how.account);
+            let folder = store.settings.data_dir.join("users").join(&*account);
             // Nothing on an account's thread ever waits for this one.
             let own = store.change(&account, move |own| {
                 self.0.iter().try_for_each(|fields| fields.put_own(own, &how))?;
-                Ok((how.told.into_inner().unwrap_or_else(PoisonError::into_inner), how.then.into_inner().unwrap_or_else(PoisonError::into_inner)))
+                Ok(how)
             });
-            let (told, then) = own.wait()?;
+            let How { told, then, removes, .. } = own.wait()?;
+            let (told, then, removes) = (all_of(told), all_of(then), all_of(removes));
             then.into_iter().try_for_each(|then| then(everyone))?;
+            everyone.after(move || {
+                for path in removes {
+                    // It is in no table any more, so one that stays is of no use to anybody.
+                    if let Err(error) = std::fs::remove_file(folder.join(&path)) {
+                        store.log.warn("import.file-left", &[("file", &path.display()), ("error", &error)]);
+                    }
+                }
+            });
             Ok(told)
         });
         change.await
     }
+}
+
+fn all_of<T>(list: Mutex<Vec<T>>) -> Vec<T> {
+    list.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// [`Archived`] of whatever type.

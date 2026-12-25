@@ -330,7 +330,8 @@ async fn a_server_is_open_only_with_what_that_needs() {
     for (settings, why) in [
         (NO_MAIL.to_vec(), "REGISTRATION=open needs mail: set MAIL_FROM"),
         (vec![("PRIVACY_FILE", "")], "REGISTRATION=open needs a privacy notice: set PRIVACY_FILE"),
-        (vec![("WORKSPACE_MODE", "")], "REGISTRATION=open never gives a stranger a workspace that the server makes: set WORKSPACE_MODE=hybrid"),
+        (vec![("WORKSPACE_MODE", "")], "REGISTRATION=open never gives a new account a workspace made by the server: set WORKSPACE_MODE=byo"),
+        (vec![("WORKSPACE_MODE", ""), ("PROVISIONER_SOCKET", "/run/provisioner.sock")], "REGISTRATION=open never gives a stranger a container by itself"),
         (vec![("MAX_PEOPLE", "3"), ("MAX_ACCOUNTS", "2")], "MAX_PEOPLE (3) must not be larger than MAX_ACCOUNTS (2)"),
         (vec![("MAX_ACCOUNTS", "0")], "MAX_ACCOUNTS"),
         (vec![("MAX_SIGNUPS_PER_DAY", "many")], "MAX_SIGNUPS_PER_DAY"),
