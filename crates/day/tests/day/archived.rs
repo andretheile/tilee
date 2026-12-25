@@ -166,7 +166,7 @@ fn what_no_hub_has_written_is_refused() {
     for change in
         [|rule: &mut Value| rule["watched"] = json!(true), |rule: &mut Value| rule["rule"]["then"] = json!("mail"), |rule: &mut Value| rule["tiles"][0]["by"] = json!("x")]
     {
-        assert!(with(change).starts_with("rules: "));
+        assert!(with(change).starts_with("rules.1"), "{}", with(change));
     }
     assert_eq!(why(file(&vec![rule("On", "plan"); 21])), "rules: more than 20");
     let entries = |text: &str| why(serde_json::from_value(json!({ "nowZone": { "entries": text, "updatedAt": NOON }, "routines": [], "rules": [] })).unwrap());

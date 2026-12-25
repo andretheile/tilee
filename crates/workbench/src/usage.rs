@@ -66,6 +66,7 @@ impl Record for Usage {
 }
 
 /// News: the workspace has a database for the first time, or none any more.
+#[derive(Clone)]
 pub(crate) struct OtherDatabase {
     pub account: Arc<str>,
 }

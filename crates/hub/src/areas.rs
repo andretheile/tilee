@@ -62,6 +62,9 @@ impl Areas {
         Meaning::new(env, tilee_meaning::On { kit, net, boards: &boards }, NoLibrary)?;
         let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
+        if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
+            chat.keeps_from(tools);
+        }
         let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
