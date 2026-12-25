@@ -1,4 +1,5 @@
-// In the tile's frame: done once its fonts and pictures are there and nothing in it has changed for a moment.
+// In the tile's frame: done once its fonts and pictures are there and nothing in it has changed for a moment. Answers
+// whether it came to that: not when it still changes after some seconds.
 (async () => {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const until = performance.now() + 3000;
@@ -12,5 +13,5 @@
     else animation.finish();
   }
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  return true;
+  return isLoading() || performance.now() < until;
 })()

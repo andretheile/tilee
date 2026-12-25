@@ -52,13 +52,13 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
   test('shows the tile with the data of now and the files of now', async () => {
     const empty = await hears('bin/board see paint');
     expect(empty).toContain('/tmp/board/builder/see/paint.png shows "paint" on a phone and on a computer, on the board and opened. It has no data yet');
-    expect(empty).toContain('exit 0');
+    expect(empty).toMatch(/Computer, opened: nothing is drawn\n[^]*exit 1/);
     const { tile, width } = await picture();
     expect(tile).toEqual([255, 255, 255]);
     expect(width).toBeGreaterThan(1500);
 
     await asAlice(world, 'PUT', '/api/data/paint', { colour: '#2060c0' });
-    expect(await hears('bin/board see paint')).toContain('with its data of now');
+    expect(await hears('bin/board see paint')).toMatch(/with its data of now[^]*Nothing on it was found that a person could not read or reach\.\nexit 0/);
     expect((await picture()).tile).toEqual([0x20, 0x60, 0xc0]);
     // Its agent opens the file as a user of its own.
     expect(await workspace.asRoot('setpriv --reuid=claude --regid=claude --init-groups head -c 4 /tmp/board/builder/see/paint.png | tail -c 3')).toBe('PNG');
@@ -87,6 +87,40 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
     await writes('widget.json', manifest({ kind: 'embed', embed: { url: 'https://example.org' } }));
     expect(await hears('bin/board see paint')).toContain('"paint" was not drawn: paint has no page of its own');
     expect(await hears('bin/board see nothing')).toContain('there is no widgets/nothing/widget.json');
+  });
+
+  test('names what a person could not read, also in the dark and in the other language', async () => {
+    await workspace.sh(`echo '{ "version": 1, "mode": "auto" }' > theme.json`);
+    await writes('widget.json', manifest({ en: { title: 'Paint' }, de: { title: 'Farbe' } }));
+    await writes('index.html', `<!doctype html><style>.pale { color: #bbb; } .dark { color: #111; } .short { width: 90px; overflow: hidden; white-space: nowrap; }</style>
+<p class="pale">4 open</p><p class="dark">Bins out</p><p class="short"></p>
+<script>board.onData((data) => { document.querySelector('.short').textContent = data?.name ?? (board.lang === 'de' ? 'Donnerstag, Restmüll' : 'Thursday'); });</script>`);
+    const said = await hears('bin/board see paint');
+    expect(said).toMatch(/could not read or reach, also in the dark and in German/);
+    expect(said).toMatch(/ {2}Phone, on the board; Phone, opened; .*: "4 open" has a contrast of 1\.9:1 and needs 4\.5:1 \("p\.pale"\)\n/);
+    expect(said).toMatch(/ {2}Phone, on the board, in the dark; .*: "Bins out" has a contrast of [\d.]+:1/);
+    expect(said).toMatch(/ {2}Phone, on the board, in German; .*: "Donnerstag, Restmüll" is cut off at its side by \d/);
+    expect(said).not.toContain('"Thursday"');
+    expect(said).toContain('exit 1');
+
+    // Data that nobody stores.
+    await workspace.sh(`echo '{ "name": "Wastepaper and cardboard" }' > /files/long.json`);
+    const long = await hears('bin/board see paint --with /files/long.json');
+    expect(long).toContain('with your data, which is not stored');
+    expect(long).toMatch(/Phone, on the board; .*: "Wastepaper and cardboard" is cut off/);
+    expect(await hears('bin/board see paint --empty')).toContain('without data, as a new one is');
+    expect((await page.get('/api/data/paint')).data).toBeNull();
+  });
+
+  test('is asked for by the check until the tile was looked at', async () => {
+    const asksFor = 'You have not looked at this widget since you changed it: bin/board see paint';
+    expect(await hears('bin/board check; bin/board see paint; bin/board check')).toMatch(new RegExp(`^[^]*${asksFor}[^]*paint\\.png shows(?![^]*${asksFor})`));
+    const again = await hears('bin/board see paint > /dev/null; bin/board check');
+    expect(again).not.toContain(asksFor);
+    await writes('index.html', PAINT.replace('100vh', '50vh'));
+    // The next run has a temporary folder of its own.
+    expect(await hears('bin/board check')).toContain(asksFor);
+    expect(await hears('bin/board check', 'assistant')).not.toContain('You have not looked');
   });
 
   test('is for whoever builds', async () => {

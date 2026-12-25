@@ -58,6 +58,8 @@ const TERMINAL: Grid = Grid {
 const LIST_ROW: f64 = 54.0;
 const LIST_BAR: u32 = 48;
 const LINE: u32 = 52;
+/// A tile's line on the cover of its folder.
+const IN_A_FOLDER: (u32, u32) = (300, 32);
 
 /// The rest of the looks: one grid, but for how thick a tile's edge is and how high its bar.
 fn plain(style: &str, compact: bool) -> Grid {
@@ -85,7 +87,16 @@ fn plain(style: &str, compact: bool) -> Grid {
 
 /// The frames in which a person meets a tile of this size.
 pub fn views(style: &str, compact: bool, Size { w, h }: Size) -> Vec<View> {
-    let view = |caption: &str, (width, height), is_open, by_finger, shows| View { caption: caption.to_owned(), width, height, is_open, by_finger, shows, says: Vec::new() };
+    let view = |caption: &str, (width, height), is_open, by_finger, shows| View {
+        caption: caption.to_owned(),
+        width,
+        height,
+        is_open,
+        by_finger,
+        shows,
+        is_pictured: true,
+        says: Vec::new(),
+    };
     if style == "lines" {
         let height = f64::from(h) * 104.0 - 16.0;
         let rows = (height * 1.2 / LIST_ROW).ceil();
@@ -111,6 +122,8 @@ pub fn views(style: &str, compact: bool, Size { w, h }: Size) -> Vec<View> {
         view("Phone, opened", grid.opened_on_a_phone, true, true, Shows::Whole),
         view("Computer, on the board", (whole(f64::from(w.min(12)) * grid.column - grid.sides), height(grid.row, grid.above)), false, false, Shows::Whole),
         view("Computer, opened", grid.opened, true, false, Shows::Whole),
+        // The picture has no room for it, and one line is soon measured.
+        View { is_pictured: false, ..view("One line on a folder's cover", IN_A_FOLDER, false, true, Shows::Whole) },
     ]
 }
 

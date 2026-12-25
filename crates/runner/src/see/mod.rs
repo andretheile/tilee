@@ -13,24 +13,25 @@ mod tile;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use tilee_clock::Time;
 use tilee_log::Log;
 use tilee_pictures::{Bounds, Kind};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
-use tilee_workspace::fenced::{Load, ScriptError, Seen, Showing};
+use tilee_workspace::fenced::{Around, Fault, FaultAt, FaultKind, Load, ScriptError, Seen, Showing};
 use tilee_workspace::request::Failure;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::sync::{Mutex, Semaphore};
 use tokio::time::{Instant, timeout};
 
 use self::loads::{Loads, Missing};
-use self::tile::Tile;
+use self::tile::{Board, Tile};
 use crate::hub::{Hub, HubFailure};
 use crate::person::Person;
 use crate::repo::{Files, Repository, Write};
@@ -54,6 +55,8 @@ const ERRORS: usize = 8 * 1024;
 const WAITING: usize = 4;
 /// Four frames beside each other, of the largest that a tile has.
 const BOUNDS: Bounds = Bounds { frame_pixels: 16_000_000, frames: 1, total_pixels: 16_000_000, bytes: 8 << 20 };
+/// So many faults are told at once. Whoever mends those looks again.
+const FAULTS: usize = 20;
 /// Where the commands of a builder's run and its agent both have their files.
 const PASSING: &str = "/tmp/board/builder";
 
@@ -93,6 +96,28 @@ pub struct Look {
     pub errors: Vec<ScriptError>,
     /// What it asked for and did not get.
     pub missing: Vec<Missing>,
+    /// What of it a person cannot read or reach.
+    pub faults: Vec<Found>,
+    /// Where it was looked for beside the board of its person, such as `in the dark`.
+    pub also: Vec<&'static str>,
+}
+
+/// A fault of a tile, once for all the frames in which it is the same.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Found {
+    #[serde(flatten)]
+    pub fault: Fault,
+    /// The frames, as the picture names them.
+    pub places: Vec<String>,
+}
+
+/// What a tile is drawn with.
+#[derive(Debug)]
+pub enum With {
+    /// What the hub has in it.
+    Own,
+    /// This, which nobody stores. Null is what a new tile has.
+    Other(Value),
 }
 
 /// What the hub has in a tile.
@@ -109,15 +134,15 @@ impl Sees {
     }
 
     /// Has a tile drawn, and says where the picture is.
-    pub async fn look(&self, name: &TileName) -> Result<Look, Failure> {
+    pub async fn look(&self, name: &TileName, with: With) -> Result<Look, Failure> {
         let begun = Instant::now();
-        let looked = self.draw(name).await;
+        let looked = self.draw(name, with).await;
         let how = looked.as_ref().map_or_else(|failure| failure.code.as_str(), |look| if look.errors.is_empty() { "drawn" } else { "drawn, with errors" });
         self.0.parts.log.info("see.looked", &[("widget", name), ("how", &how), ("ms", &begun.elapsed().as_millis())]);
         looked
     }
 
-    async fn draw(&self, name: &TileName) -> Result<Look, Failure> {
+    async fn draw(&self, name: &TileName, with: With) -> Result<Look, Failure> {
         let Parts { repository, secrets, users, person, reports, hub, .. } = &self.0.parts;
         if !users.are_apart() {
             return Err(no_answer("no_fence", "this workspace has no fenced user for a browser, so it draws no tile; it needs an update by the administrator"));
@@ -129,15 +154,23 @@ impl Sees {
         reports.sent(reports::Kind::Draft).await;
         let away = |failure: HubFailure| no_answer("hub_away", format!("what is in the tile could not be read from the hub: {failure}"));
         let path = format!("/api/data/{name}");
-        let (holds, pictures) = tokio::join!(hub.get::<Holds>(&path), loads::pictures(hub, name));
+        let own = async {
+            match with {
+                With::Own => hub.get::<Holds>(&path).await,
+                With::Other(data) => Ok(Holds { updated_at: (!data.is_null()).then(|| Time::from(SystemTime::now()).to_string()), data }),
+            }
+        };
+        let (holds, pictures) = tokio::join!(own, loads::pictures(hub, name));
         let (holds, pictures) = (holds.map_err(away)?, pictures.map_err(away)?);
 
-        let language = person.language();
-        let showing = showing(&tile, name, &holds, language, person.zone().name());
-        let (headers, document) = tile.document(language, &pictures);
-        let document = (showing.tile.clone(), loads::loaded(&headers, document.as_bytes()));
-        let mut loads = Loads { hub, tile: name, document, until: Instant::now() + Duration::from_secs(LIMIT / 2), missing: Vec::new() };
-        let Seen { picture, errors, .. } = self.ask_helper(&showing, &mut loads).await?;
+        let boards = tile.boards(person.language());
+        let showing = showing(&tile, name, &holds, &boards, person.zone().name());
+        let documents = boards.iter().zip(&showing.boards).map(|(board, around)| {
+            let (headers, document) = tile.document(board.language, &pictures);
+            (around.tile.clone(), loads::loaded(&headers, document.as_bytes()))
+        });
+        let mut loads = Loads { hub, tile: name, documents: documents.collect(), until: Instant::now() + Duration::from_secs(LIMIT / 2), missing: Vec::new() };
+        let Seen { picture, errors, faults, measured, .. } = self.ask_helper(&showing, &mut loads).await?;
 
         let not_drawn = |why: String| no_answer("no_picture", format!("the browser gave no picture that can be used ({why})"));
         let picture = STANDARD.decode(picture).map_err(|error| not_drawn(error.to_string()))?;
@@ -146,7 +179,17 @@ impl Sees {
         let file = format!("see/{name}.png");
         Files::in_home(users.clone(), User::Work, PASSING.into()).write(&[Write::shared(&*file, drawn.bytes)]).await?;
         let picture = format!("{PASSING}/{file}");
-        Ok(Look { picture, width: drawn.width, height: drawn.height, has_data: !holds.data.is_null(), errors, missing: loads.missing })
+        let also = boards.iter().take(measured).map(|board| board.differs).filter(|differs| !differs.is_empty()).collect();
+        Ok(Look {
+            picture,
+            width: drawn.width,
+            height: drawn.height,
+            has_data: !holds.data.is_null(),
+            errors,
+            missing: loads.missing,
+            faults: gathered(&showing, &boards, faults),
+            also,
+        })
     }
 
     /// Tells the helper what is to be seen, and gives it what the page asks for until it has seen it.
@@ -193,30 +236,62 @@ fn json_line(said: &impl Serialize) -> Vec<u8> {
 }
 
 /// All that the helper is told: what the board tells a tile on it, and how the board looks around it.
-fn showing(tile: &Tile, name: &TileName, Holds { data, updated_at }: &Holds, language: Language, zone: &str) -> Showing {
-    let locale = if language == Language::De { "de-DE" } else { "en-GB" };
-    let told = json!({
-        "type": "board:init", "name": name, "theme": tile.theme, "look": tile.css(), "readOnly": false,
-        "data": data, "updatedAt": updated_at, "by": null, "byMe": false,
-    });
+fn showing(tile: &Tile, name: &TileName, Holds { data, updated_at }: &Holds, boards: &[Board<'_>], zone: &str) -> Showing {
+    let around = |board: &Board<'_>| {
+        let locale = if board.language == Language::De { "de-DE" } else { "en-GB" };
+        let told = json!({
+            "type": "board:init", "name": name, "theme": board.theme, "look": tile.css(), "readOnly": false,
+            "data": data, "updatedAt": updated_at, "by": null, "byMe": false,
+        });
+        Around {
+            tile: format!("{TILES}/w/{name}/?locale={locale}"),
+            says: vec![told],
+            colours: board.colours(),
+            is_dark: board.is_dark(),
+            locale: locale.to_owned(),
+            views: tile.views(board),
+        }
+    };
     Showing {
         board: BOARD.to_owned(),
-        tile: format!("{TILES}/w/{name}/?locale={locale}"),
-        title: tile.title(language).to_owned(),
-        says: [told].into_iter().chain(tile.fonts()).collect(),
-        colours: tile.colours(),
-        is_dark: tile.is_dark(),
-        locale: locale.to_owned(),
+        title: tile.title(boards[0].language).to_owned(),
         time_zone: zone.to_owned(),
-        views: tile.views(),
+        says: tile.fonts().into_iter().collect(),
+        boards: boards.iter().map(around).collect(),
         limit: LIMIT,
     }
+}
+
+/// Each fault once, with the frames in which it is. One that is on the first board already is not told again of another.
+fn gathered(showing: &Showing, boards: &[Board<'_>], faults: Vec<FaultAt>) -> Vec<Found> {
+    // What is as bad in several frames is one fault: the same part of the page, or for a contrast the same two colours.
+    let is_same = |one: &Fault, other: &Fault| one.kind == other.kind && if one.kind == FaultKind::Contrast { one.size == other.size } else { one.element == other.element };
+    let mut found: Vec<(usize, Found)> = Vec::new();
+    for FaultAt { board, view, mut fault } in faults {
+        let (Some(around), Some(Board { differs, .. })) = (showing.boards.get(board), boards.get(board)) else { continue };
+        let Some(place) = around.views.get(view).map(|view| view.caption.as_str()) else { continue };
+        let place = if differs.is_empty() { place.to_owned() } else { format!("{place}, {differs}") };
+        if let Some((first, known)) = found.iter_mut().find(|(_, known)| is_same(&known.fault, &fault)) {
+            if *first == board {
+                known.places.push(place);
+            }
+            continue;
+        }
+        if found.len() < FAULTS {
+            // The browser says these, in which a stranger's script may have run.
+            for said in [Some(&mut fault.words), Some(&mut fault.element), fault.other.as_mut()].into_iter().flatten() {
+                *said = said.chars().take(60).collect();
+            }
+            found.push((board, Found { fault, places: vec![place] }));
+        }
+    }
+    found.into_iter().map(|(_, found)| found).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use tilee_stand_ins::Reply;
-    use tilee_workspace::fenced::{Colours, Loaded};
+    use tilee_workspace::fenced::{Colours, Loaded, Shows, View};
 
     use super::*;
     use crate::hub::tests::hub;
@@ -225,21 +300,9 @@ mod tests {
     async fn talked(script: &str) -> Result<Seen, Failure> {
         let (_web, hub) = hub(async |_| Reply::status(404)).await;
         let tile = TileName::try_from("seen").unwrap();
-        let document = ("https://it".to_owned(), Loaded { headers: Vec::new(), body: "PHA+".to_owned() });
-        let mut loads = Loads { hub: &hub, tile: &tile, document, until: Instant::now(), missing: Vec::new() };
-        let colours = Colours { page: String::new(), card: String::new(), text: String::new(), quiet: String::new() };
-        let showing = Showing {
-            board: BOARD.to_owned(),
-            tile: "https://it".to_owned(),
-            title: "Seen".to_owned(),
-            says: Vec::new(),
-            colours,
-            is_dark: false,
-            locale: "en-GB".to_owned(),
-            time_zone: "UTC".to_owned(),
-            views: Vec::new(),
-            limit: LIMIT,
-        };
+        let documents = [("https://it".to_owned(), Loaded { headers: Vec::new(), body: "PHA+".to_owned() })].into();
+        let mut loads = Loads { hub: &hub, tile: &tile, documents, until: Instant::now(), missing: Vec::new() };
+        let showing = Showing { board: BOARD.to_owned(), title: "Seen".to_owned(), time_zone: "UTC".to_owned(), says: Vec::new(), boards: Vec::new(), limit: LIMIT };
         let env = BTreeMap::from([("PATH".to_owned(), "/usr/bin:/bin".to_owned())]);
         let helper = Command { program: "/bin/sh".to_owned(), args: vec!["-c".to_owned(), script.to_owned()], env, folder: "/".into() };
         talk(&Users::together(), helper, &showing, &mut loads).await
@@ -250,13 +313,49 @@ mod tests {
         let asks = r#"read showing
             echo '{"load":"https://it"}'; read page; echo '{"load":"https://tiles.tilee.invalid/none"}'; read none
             case "$showing/$page/$none" in *'"title":"Seen"'*'"body":"PHA+"'*/null) picture=right;; *) picture=wrong;; esac
-            echo '{"ok":true,"picture":"'$picture'","errors":[],"ms":1}'"#;
+            echo '{"ok":true,"picture":"'$picture'","errors":[],"faults":[],"measured":1,"ms":1}'"#;
         assert_eq!(talked(asks).await.unwrap().picture, "right");
         let code = async |script: &str| talked(script).await.unwrap_err().code;
         assert_eq!(code(r#"echo '{"ok":false,"code":"no_browser","error":"there is none"}'; exit 1"#).await, "no_browser");
         assert_eq!(code("exit 1").await, "no_answer");
         assert_eq!(code("echo what").await, "no_answer");
         assert_eq!(code(r#"echo '{"more":1}'"#).await, "no_answer");
+    }
+
+    #[test]
+    fn a_fault_is_told_once_with_all_its_places() {
+        let view =
+            |caption: &str| View { caption: caption.to_owned(), width: 1, height: 1, is_open: false, by_finger: true, shows: Shows::Whole, is_pictured: true, says: Vec::new() };
+        let around = || Around {
+            tile: String::new(),
+            says: Vec::new(),
+            colours: Colours { page: String::new(), card: String::new(), text: String::new(), quiet: String::new() },
+            is_dark: false,
+            locale: "en-GB".to_owned(),
+            views: vec![view("Phone"), view("Computer")],
+        };
+        let showing = Showing { board: String::new(), title: String::new(), time_zone: String::new(), says: Vec::new(), boards: vec![around(), around()], limit: LIMIT };
+        let boards = ["", "in the dark"].map(|differs| Board { language: Language::En, theme: &Value::Null, differs });
+        let fault = |kind, element: &str, size| Fault { kind, element: element.to_owned(), words: "w".repeat(80), other: None, count: 1, size, needs: None };
+        let at = |board, view, fault| FaultAt { board, view, fault };
+        let (cut, pale) = (|size| fault(FaultKind::Cut, "p.due", size), |size| fault(FaultKind::Contrast, "p", size));
+        let found = gathered(
+            &showing,
+            &boards,
+            vec![at(0, 0, cut(9.0)), at(0, 1, cut(4.0)), at(0, 1, pale(2.1)), at(1, 0, cut(9.0)), at(1, 0, pale(2.1)), at(1, 1, pale(1.2)), at(7, 0, cut(1.0))],
+        );
+        let told: Vec<_> = found.iter().map(|found| (found.fault.kind, found.fault.size, found.places.join("; "))).collect();
+        assert_eq!(
+            told,
+            [
+                (FaultKind::Cut, 9.0, "Phone; Computer".to_owned()),
+                (FaultKind::Contrast, 2.1, "Computer".to_owned()),
+                (FaultKind::Contrast, 1.2, "Computer, in the dark".to_owned())
+            ]
+        );
+        assert_eq!(found[0].fault.words.len(), 60);
+        let said = serde_json::to_value(&found[0]).unwrap();
+        assert_eq!((&said["kind"], &said["places"]), (&json!("cut"), &json!(["Phone", "Computer"])));
     }
 
     #[test]
