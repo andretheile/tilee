@@ -25,9 +25,11 @@ import { etagFor, matchesIfNoneMatch } from './etag.ts';
 import type { HubConfig } from './config.ts';
 import type { HubContext } from './context.ts';
 import type { ShellFiles } from './front.ts';
+import { escapeHtml } from './http.ts';
 import { pageBuildOf, withPageBuild } from './page-build.ts';
 import { pageVisitor } from './pages-api.ts';
 import { publicTarget } from './public-api.ts';
+import { findablePage, withFindablePage, withLeave, type FindablePage } from './search-engines.ts';
 import { boardFrameHosts, embedInfo, pageFor } from './shares.ts';
 import { EMBED_HOST_PATTERN, isReservedHandle } from './shared/types.ts';
 
@@ -60,11 +62,7 @@ const APP_TITLE_META = /(\s*<meta name="apple-mobile-web-app-title" content=")[^
  */
 export function withHomeScreen(html: string, appName: string, publicDocument: boolean): string {
   if (publicDocument) return html.replace(MANIFEST_LINK, '').replace(APP_TITLE_META, '');
-  return html.replace(APP_TITLE_META, (_, before: string, after: string) => `${before}${escapeAttribute(appName)}${after}`);
-}
-
-function escapeAttribute(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return html.replace(APP_TITLE_META, (_, before: string, after: string) => `${before}${escapeHtml(appName)}${after}`);
 }
 
 /** The address of the web app manifest (for Android and desktop browsers), linked by shell/index.html. */
@@ -141,8 +139,11 @@ async function readFileIfExists(file: string): Promise<Buffer | null> {
   }
 }
 
-/** What one load of the shell at `pathname` may frame, and whether search engines may index it. */
-async function loadScope(ctx: HubContext, c: Context, pathname: string): Promise<{ frames: string[]; indexing: boolean }> {
+/**
+ * What one load of the shell at `pathname` may frame, and whether search engines may index it: `indexing` a
+ * person's page whose owner says so, `own` one of the hub's own pages (search-engines.ts).
+ */
+async function loadScope(ctx: HubContext, c: Context, pathname: string): Promise<{ frames: string[]; indexing: boolean; own?: FindablePage | null }> {
   const server = ctx.server;
   if (!server) return { frames: [], indexing: false };
   const session = sessionUser(ctx, c);
@@ -161,7 +162,9 @@ async function loadScope(ctx: HubContext, c: Context, pathname: string): Promise
     const embed = target ? embedInfo(server, target.link.owner, target.manifest) : null;
     return { frames: embed?.allowed ? [embed.host] : [], indexing: false };
   }
-  return { frames: session ? await boardFrameHosts(ctx, session.user) : [], indexing: false };
+  // Signed in, `/` is a board and `/gallery` the person's own.
+  if (!session) return { frames: [], indexing: false, own: findablePage(ctx.config, pathname) };
+  return { frames: await boardFrameHosts(ctx, session.user), indexing: false };
 }
 
 /** What every answer for the shell carries, a file of the build as well as the document and a refusal. */
@@ -170,7 +173,7 @@ function shellHeaders(config: HubConfig): Record<string, string> {
     'Content-Security-Policy': shellCsp(config),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
-    // No page of a board is for search engines, unless its owner says so.
+    // No page is for search engines, unless its owner says so, or whoever runs the hub for the hub's own.
     'X-Robots-Tag': ROBOTS_NONE,
   };
 }
@@ -210,9 +213,9 @@ export function serveShell(ctx: HubContext) {
     let html = withPageBuild(index.toString('utf8'), pageBuildOf(index));
     html = withHomeScreen(html, config.appName, isPublicDocument(pathname));
     html = html.replace('<head>', `<head>\n    <meta name="board-frame-hosts" content="${scope.frames.join(' ')}" />`);
-    if (scope.indexing) {
+    if (scope.indexing || scope.own) {
       delete headers['X-Robots-Tag'];
-      html = html.replace(/<meta name="robots" content="[^"]*"\s*\/?>/, '<meta name="robots" content="all" />');
+      html = scope.own ? withFindablePage(html, scope.own, config) : withLeave(html);
     }
     headers['Content-Type'] = 'text/html; charset=utf-8';
     // Made for this visitor (its policy's frame sources), and so never compressed.

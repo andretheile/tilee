@@ -7,6 +7,11 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
 import type { ChangedResponse } from './shared/types.ts';
 
+/** A text as it stands in a document the hub writes into, between tags and in an attribute alike. */
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 /** Errors are `{ "error": { "code", "message" } }`. */
 export function apiError(c: Context, status: ContentfulStatusCode, code: string, message: string): Response {
   return c.json({ error: { code, message } }, status);
