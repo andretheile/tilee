@@ -57,6 +57,8 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Decided then (24 December):** the rest moves at once. A new hub grows on a branch until the same tests pass on both. Then one pull request puts it in the old one's place.
 
+**Done** on 25 December 2026. The runner of the workspaces goes the same way after it.
+
 **Why the change.** What was left asks each other all the time. Moved route by route, the rule of who may do what would have existed in two languages for as long as it took. And a request that passes through both gains little.
 
 **What stays the same** is what is on the disk and what goes over the wire. So the page and the runners work with either hub, and going back is starting the old one.
@@ -149,7 +151,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Decided.** Beside the tests of each crate there are tests that know only what goes over the wire (`e2e/api/`), only what a person sees (`e2e/tests/`), and whole Tilees with real containers (`e2e/journeys/`). They come first and not last.
 
-**Why.** A test that knows the inside has to be rewritten with it, and so says nothing about a rewrite. These run against the old hub and the new one.
+**Why.** A test that knows the inside has to be rewritten with it, and so says nothing about a rewrite. These ran against the old hub and the new one until both passed them.
 
 **It costs** time on every pull request, and care that they do not depend on how fast a machine is.
 
