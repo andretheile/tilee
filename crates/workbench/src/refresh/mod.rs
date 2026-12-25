@@ -17,6 +17,7 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{Board, Boards, Part, Shown, Stored, To, View};
+use tilee_channels::Notice;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who};
@@ -26,6 +27,7 @@ use tilee_storage::Everyone;
 use tilee_workspaces::{Trigger, Why, Workspaces};
 
 use crate::connectors::{Connectors, itself};
+use crate::notices::List;
 use crate::stands::Refreshed;
 use status::{Report, Statuses};
 use waking::Wakers;
@@ -271,6 +273,31 @@ impl Part for OnBoard {
 }
 
 impl Refreshes {
+    /// The scripts that failed, or lack a secret, for the list behind the bell.
+    pub async fn lists(&self, account: &Arc<str>, list: &mut List) -> Answer<()> {
+        let statuses = self.kit.look(account, status::all).await?;
+        let refresh = |tile: &TileName| list.draft.tiles.get(tile)?.manifest.refresh.as_ref();
+        let troubled: Vec<_> = statuses.iter().filter(|(_, status)| status.is_trouble()).filter_map(|(tile, status)| Some((tile, status, refresh(tile)?))).collect();
+        let suspects: BTreeMap<_, _> = troubled.iter().filter_map(|(tile, status, refresh)| Some(((*tile).clone(), status.broken_between(&refresh.every)?))).collect();
+        let broken = self.boards.changed_between(account, suspects).await?;
+        let notices: Vec<_> = troubled
+            .into_iter()
+            .map(|(tile, status, _)| {
+                let mut facts = json!({ "kind": "refresh-failed", "tile": list.tile(tile), "failed": status.ok == Some(false), "missingSecrets": status.missing_secrets });
+                if broken.contains(tile) {
+                    facts["changed"] = true.into();
+                }
+                let notice = Notice::problem(format!("refresh:{tile}:{}", status.names_trouble()), &facts);
+                match status.last_run {
+                    Some(at) => notice.at(at),
+                    None => notice,
+                }
+            })
+            .collect();
+        list.add(notices);
+        Ok(())
+    }
+
     async fn adds(&self, shown: &mut Shown) -> Answer<()> {
         let account = &shown.caller.account;
         let mut statuses = self.kit.look(account, status::all).await?;

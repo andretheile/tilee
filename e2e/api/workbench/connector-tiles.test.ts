@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { Connector, PASSWORD, PLUG, plugFiles, publish, runsPlug, SCRIPT, sendFiles, triggers } from '../support/connector-world.ts';
-import type { ConnectorsResponse, TileRunResponse } from '../support/types.ts';
+import type { ConnectorsResponse, NoticesResponse, TileRunResponse } from '../support/types.ts';
 import { closeWorlds, createWorld, type World } from '../support/world.ts';
 
 let world: World;
@@ -98,6 +98,20 @@ describe('the yes', () => {
       expect(await connector.tiles()).toEqual([{ widget: 'plug', digest, reaches: { plug } }]);
       expect((await look(connector)).body.approved).toMatchObject({ digest, reaches: { plug } });
     }
+  });
+
+  test('is among what waits for the person, until they gave it, and again when the files are others', async () => {
+    const waiting = async () => (await world.api<NoticesResponse>('GET', '/api/notices', { as: 'alice' })).body.notices.filter(({ kind }) => kind === 'tile-run');
+    await publish(world, 'alice');
+    const connector = await Connector.of(world, 'alice');
+    expect(await waiting()).toEqual([]);
+    const entry = (state: string) => ({ key: `tile-run:plug:${state}`, kind: 'tile-run', group: 'waiting', at: null, dismissable: false, tile: { widget: 'plug', title: 'Plug' }, connector: 'home', state });
+    const { digest } = (await sendFiles(world, 'alice')).body;
+    expect(await waiting()).toEqual([entry('waits')]);
+    expect((await connector.approve('alice', digest)).status).toBe(200);
+    expect(await waiting()).toEqual([]);
+    await sendFiles(world, 'alice', `${SCRIPT}// Another one.\n`);
+    expect(await waiting()).toEqual([entry('changed')]);
   });
 
   test('ends with the files it was for, and holds again when they come back', async () => {

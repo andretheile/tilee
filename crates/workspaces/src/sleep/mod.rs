@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::Serialize;
+use tilee_kit::limits::Wait;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Everyone, Kit, Time, moment};
 use tilee_mail::Post;
@@ -34,7 +35,7 @@ use tokio::time::{sleep, timeout};
 
 use crate::jobs::{self, Jobs};
 use crate::needs::{Needs, SOON};
-use crate::{Lines, Trigger};
+use crate::{Lines, Reachable, Trigger};
 
 pub use kept::{SleepState, Trouble, Why};
 use now::{Asked, Now, Remembered};
@@ -167,6 +168,25 @@ impl Sleep {
     pub async fn wake(&self, account: &str, why: Why) -> Result<(), String> {
         let said = self.is_needed(account, why).await?;
         timeout(self.0.times.wake, said).await.map_or_else(|_| away(), |said| said.unwrap_or_else(|_| away()))
+    }
+
+    /// Whether [`Self::wake`] would bring the workspace now.
+    pub fn reachable(&self, everyone: &Everyone<'_>, account: &str, why: Why) -> Answer<Reachable> {
+        const LEAST: Duration = Duration::from_secs(60);
+        let Some(mut kept) = kept::Kept::of(everyone, account)? else { return Ok(Reachable::No) };
+        let is_stuck = match kept.state {
+            SleepState::Awake => return Ok(if self.0.lines.is_open(account) { Reachable::Now } else { Reachable::No }),
+            SleepState::Waking => kept.failed.is_some(),
+            SleepState::Asleep | SleepState::FallingAsleep => {
+                let again = kept.disturbed_at(why).and_then(|last| *last).map(|last| last + self.0.times.others);
+                if let Some(again) = again.filter(|again| *again > everyone.now()) {
+                    let Wait(left) = Wait::until(again, everyone.now());
+                    return Ok(Reachable::After(Wait(left.max(LEAST))));
+                }
+                kept.state == SleepState::Asleep && !self.0.known.machines().contains_key(account)
+            }
+        };
+        Ok(if is_stuck { Reachable::After(Wait(LEAST)) } else { Reachable::Woken })
     }
 
     /// The same for whoever does not wait for it: whether it is there already, as one is that was about to sleep.

@@ -134,7 +134,7 @@ async fn take(State(sites): State<Arc<Sites>>, caller: Caller, Path((view, name)
     sites.sent.take(Arc::clone(&caller.account), sites.kit.clock.now()).map_err(too_often)?;
     let space = sites.boards.space();
     let (kept, of) = (sites.kept.clone(), which.clone());
-    let writes = space.take_in(&caller.account, sent, upload::MOST, move |body| kept.write(&of, &Upload::read(body)?));
+    let writes = space.take_in(&caller.account, sent, upload::MOST, move |body| kept.write(&of, &Upload::read(&body)?));
     let new = writes.await.map_err(|refusal| if refusal.code() == "payload_too_large" { too_large() } else { refusal })?;
     let (version, bytes) = (new.index().version.clone(), new.index().bytes);
     let replaced = sites.kept.find(&which).await?.map_or(0, |index| index.bytes);

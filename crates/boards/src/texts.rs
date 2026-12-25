@@ -16,8 +16,8 @@ use tilee_rules::snapshot::{Path, TILES_MAX, TileFile};
 use tilee_rules::theme::Theme;
 use tilee_views::{View, Views};
 
-use crate::Both;
 use crate::upload::too_large;
+use crate::{BoardFiles, Both};
 
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct Texts {
@@ -84,6 +84,10 @@ impl Texts {
     /// Other files, whole, such as those of an earlier state.
     pub fn of(files: BTreeMap<Path, Arc<str>>) -> Self {
         Self { files, lost: BTreeSet::new() }
+    }
+
+    pub fn into_files(self) -> BoardFiles {
+        BoardFiles { files: self.files, damaged: self.lost }
     }
 
     pub fn files(&self) -> &BTreeMap<Path, Arc<str>> {

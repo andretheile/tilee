@@ -9,6 +9,7 @@ use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
 use tilee_sharing::{Later, Look, Picture};
 use tilee_tiles::{Backdrop, Tiles};
+use tilee_workbench::Workbench;
 
 use crate::page::SaysBuild;
 
@@ -18,15 +19,16 @@ pub(crate) struct ForSharing {
     pub boards: Boards,
     pub tiles: Arc<Tiles>,
     pub day: Day,
+    pub workbench: Arc<Workbench>,
 }
 
 impl tilee_sharing::Needs for ForSharing {
-    fn is_arriving(&self, _: &Everyone<'_>, _: &str, _: &str) -> Answer<bool> {
-        Ok(false)
+    fn is_arriving(&self, _: &Everyone<'_>, owner: &str, name: &str) -> Answer<bool> {
+        Ok(self.workbench.is_arriving(owner, name))
     }
 
-    fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
-        Ok(Vec::new())
+    fn pushed(&self, everyone: &Everyone<'_>, owner: &str) -> Answer<Vec<String>> {
+        Workbench::pushed(everyone, owner)
     }
 
     fn complete(&self, looks: Vec<Look>) -> Later<Vec<Look>> {

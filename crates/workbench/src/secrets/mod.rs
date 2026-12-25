@@ -15,7 +15,7 @@ use tilee_workspaces::Trigger;
 
 use crate::sealed::{Limit, PublicKey, Sealed};
 
-pub(crate) use workspace::{Secrets, routes};
+pub(crate) use workspace::{Archived, Secrets, routes};
 
 /// A secret that is set: its name and since when, and never its value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
