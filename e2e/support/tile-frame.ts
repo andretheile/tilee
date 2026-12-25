@@ -48,7 +48,7 @@ export class TileFrame {
   }
 
   /** Shows a tile whose page is `html` on this page, and waits until it asked its board for its data. */
-  static async open(page: Page, html = BARE, { name = 'todo', language, theme = TOKENS, look, view, query = '', width = 400, height = 300, answer }: TileOptions = {}): Promise<TileFrame> {
+  static async open(page: Page, html = BARE, { name = 'todo', language, theme = TOKENS, look = '', view, query = '', width = 400, height = 300, answer }: TileOptions = {}): Promise<TileFrame> {
     const tile = { boardOrigin: BOARD, tilesOrigin: TILES, name, page: html, language, theme, look, pictures: {} };
     const { document, headers } = JSON.parse(tileeGallery(['document'], JSON.stringify(tile)));
     const address = `${TILES}/w/${name}`;

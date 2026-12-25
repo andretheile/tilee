@@ -46,7 +46,9 @@ async function openSecrets(page: Page) {
 
 /** Every file under `dir`. */
 function allFiles(dir: string): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? allFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  const all = fs.readdirSync(dir, { withFileTypes: true, recursive: true });
+  // Beside them is the socket at which a running server is asked.
+  return all.filter((entry) => entry.isFile()).map(({ parentPath, name }) => path.join(parentPath, name));
 }
 
 /** Records what the page sends and receives: request bodies, answers, and every event of its stream. */
