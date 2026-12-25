@@ -3,7 +3,7 @@
 mod sleeping;
 
 use serde_json::Value;
-use tilee_kit::{Commands, Failed, Order, Refusal, Time, moment};
+use tilee_kit::{Commands, Failed, Order, Refusal, Time, columns, moment};
 use tilee_rules::text;
 use tilee_storage::WorkspaceMode;
 
@@ -178,11 +178,9 @@ fn list(order: &Order, title: &str, jobs: &[Job], none: &str) {
         return order.out(format!("  {none}"));
     }
     let mut rows = vec![["ID", "TYPE", "HANDLE", "STATE", "STEP", "CODE", "FAILED", "SINCE", "MACHINE"].map(ToOwned::to_owned)];
-    rows.extend(jobs.iter().map(columns));
-    let widths: [usize; 9] = std::array::from_fn(|at| rows.iter().map(|row| row[at].len()).max().unwrap_or_default());
-    for (at, row) in rows.iter().enumerate() {
-        let line: Vec<_> = row.iter().zip(widths).map(|(cell, width)| format!("{cell:width$}")).collect();
-        order.out(format!("  {}", line.join("  ").trim_end()));
+    rows.extend(jobs.iter().map(cells));
+    for (at, line) in columns(&rows).into_iter().enumerate() {
+        order.out(format!("  {line}"));
         let message = at.checked_sub(1).and_then(|at| jobs[at].message.as_deref()).unwrap_or_default();
         // It is safe for a terminal, also if it was kept before the hub saw to that.
         let message = text::spaced(message, text::is_hidden);
@@ -192,7 +190,7 @@ fn list(order: &Order, title: &str, jobs: &[Job], none: &str) {
     }
 }
 
-fn columns(job: &Job) -> [String; 9] {
+fn cells(job: &Job) -> [String; 9] {
     let time = |at: Option<Time>| moment(at.map(|at| at.to_string()).as_deref());
     let state = match job.state {
         State::Done if job.kind == Kind::Create => if job.ready_at.is_some() { "done, ready" } else { "done, waiting for its runner" }.to_owned(),

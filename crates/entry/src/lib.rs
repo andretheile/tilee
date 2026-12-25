@@ -2,27 +2,37 @@
 //! (`Entry::begin_session`).
 
 mod address;
+mod administration;
 mod codes;
 mod confirmations;
+mod deletion;
 mod entry;
+mod first_visit;
 mod identities;
 mod invitations;
 mod joining;
 mod keys;
 mod me;
 mod new_password;
+mod notices;
 mod once;
+mod operating;
+mod options;
+mod page_accounts;
 mod passkeys;
 mod passwords;
 mod sign_up;
+mod start;
 mod texts;
 
 use std::sync::Arc;
 
-use axum::routing::get;
 use tilee_boards::Boards;
+use tilee_channels::Channels;
+use tilee_chat::Chat;
+use tilee_day::Day;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Commands, Kit, Routes, Who};
+use tilee_kit::{Kit, Routes};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_workspaces::Workspaces;
@@ -33,13 +43,30 @@ use entry::Entry;
 use joining::Joining;
 use passwords::Passwords;
 
+pub use operating::commands;
+
+/// What a hub has that an account needs.
+#[derive(Clone, Copy)]
+pub struct On<'a> {
+    pub kit: &'a Arc<Kit>,
+    /// The way out to other machines.
+    pub net: &'a Net,
+    pub post: &'a Post,
+    pub channels: &'a Channels,
+    pub workspaces: &'a Workspaces,
+    pub boards: &'a Boards,
+    pub chat: &'a Chat,
+    pub day: &'a Day,
+}
+
 /// Everything that a hub has for who is signed in, and for getting in. A hub without accounts has the first alone.
 ///
 /// This is called in the hub's runtime, as some of its work begins at once.
-pub fn routes(kit: &Arc<Kit>, env: &Env, net: &Net, post: &Post, workspaces: &Workspaces, boards: &Boards) -> Result<Routes, Wrong> {
-    let (texts, terms) = if kit.settings.is_local() { (Routes::new(), None) } else { texts::read(env)? };
-    let entry = Arc::new(Entry::new(Arc::clone(kit), post.clone(), terms)?);
-    let me = Routes::new().at("/api/me", Who::PERSON, get(Entry::show_me).with_state(Arc::clone(&entry)));
+pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
+    let On { kit, net, post, channels, workspaces, boards, chat, day } = on;
+    let (shown, texts) = if kit.settings.is_local() { Default::default() } else { texts::read(env)? };
+    let entry = Arc::new(Entry::new(Arc::clone(kit), post.clone(), texts)?);
+    let me = me::routes(&entry, day);
     if kit.settings.is_local() {
         return Ok(me);
     }
@@ -48,7 +75,7 @@ pub fn routes(kit: &Arc<Kit>, env: &Env, net: &Net, post: &Post, workspaces: &Wo
     let (identities, with_providers) = identities::routes(&entry, &joining, &confirmations, env, net)?;
     let codes = Codes::new(&entry, &joining);
     let routes = me
-        .and(texts)
+        .and(shown)
         .and(passwords.routes())
         .and(passkeys::routes(&entry, env)?)
         .and(with_providers)
@@ -56,19 +83,14 @@ pub fn routes(kit: &Arc<Kit>, env: &Env, net: &Net, post: &Post, workspaces: &Wo
         .and(new_password::routes(&entry, &passwords, &codes))
         .and(address::routes(&entry, &codes))
         .and(sign_up::routes(&entry, &passwords, &codes, &identities, &joining, boards))
-        .and(invitations::routes(&entry, &codes, &joining, workspaces));
+        .and(invitations::routes(&entry, &codes, &joining, workspaces))
+        .and(options::routes(&entry, &joining, &identities, workspaces))
+        .and(first_visit::routes(&entry, workspaces, chat))
+        .and(page_accounts::routes(&entry, &joining, env)?)
+        .and(administration::routes(&entry, &joining, workspaces, chat));
+    start::begin(&entry, joining.registration);
+    notices::begin(&entry, channels);
+    deletion::begin(&entry, workspaces, chat);
     kit.confirms_with(move |asks, password, place| Arc::clone(&passwords).confirm(asks, password, place));
     Ok(routes)
-}
-
-/// What an operator can do about accounts on the server itself.
-pub fn commands() -> Commands {
-    Commands::new().at(
-        "invite [--handle <handle> [--take-listed]] [--note <text>]",
-        "Print a one-time invite link, valid for 7 days. With --handle the invited person gets exactly that handle; --note says whom it is for, for the \
-         administrators' list in the page. Needs a place left (MAX_WORKSPACES); refused while REGISTRATION=closed. A handle that a provisioner's report lists as a \
-         workspace, and nothing else holds, is taken only with --take-listed: when that workspace is this person's (after restoring the hub's data from a backup \
-         older than it).",
-        invitations::command,
-    )
 }

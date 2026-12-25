@@ -290,10 +290,7 @@ async fn an_account_that_is_not_in_use_is_not_signed_in() {
     assert_eq!(server.arrives(&server.browser(), "subject-of-anna").await, "/?signin=oidc_suspended");
     server.does("UPDATE users SET suspended_at = NULL WHERE id = '1'");
     assert_eq!(server.becomes("subject-of-anna").await.as_deref(), Some("anna"));
-    server.does(
-        "INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at)
-         SELECT id, handle, kind, workspace_mode, 'person', created_at, 'started', created_at FROM users WHERE handle = 'anna'",
-    );
+    server.is_being_deleted("1");
     assert_eq!(server.arrives(&server.browser(), "subject-of-anna").await, "/?signin=oidc_unknown");
 }
 
@@ -339,12 +336,11 @@ async fn a_server_without_a_provider_says_so_and_who_cannot_get_in() {
     let server = Offering::new().await;
     server.knows("1", "subject-of-anna");
     server.knows("4", "subject-of-carl");
-    let stranded = |world: &World| world.log().into_iter().filter(|line| line.starts_with("oidc.")).collect::<Vec<_>>();
     let both = server.again_with("both").await;
-    assert_eq!(stranded(&both), Vec::<String>::new());
+    assert_eq!(both.said_at_start("oidc."), [""; 0]);
     // One that is not in the file any more signs nobody in, and is called by its id.
     let one = server.again_with("one").await;
-    assert_eq!(stranded(&one), ["oidc.stranded accounts=1"]);
+    assert_eq!(one.said_at_start("oidc."), ["oidc.stranded accounts=1"]);
     let anna = one.browser_of("anna");
     let [identity] = anna.identities().await.try_into().unwrap();
     assert_eq!((&identity["name"], &identity["available"]), (&json!("example"), &json!(false)));
@@ -357,7 +353,7 @@ async fn a_server_without_a_provider_says_so_and_who_cannot_get_in() {
     assert_eq!(one.browser_of("carl").removes(&json!({ "id": "oi_4" })).await.status, 200);
 
     let none = server.again_with("none").await;
-    assert_eq!(stranded(&none), ["oidc.stranded accounts=1"]);
+    assert_eq!(none.said_at_start("oidc."), ["oidc.stranded accounts=1"]);
     let anna = none.browser_of("anna");
     for (method, path) in [
         ("POST", "/api/signin/oidc/example"),
@@ -443,7 +439,7 @@ async fn a_provider_that_does_not_answer_holds_up_nobody_else() {
     came.sort();
     assert_eq!((&*came[0], &*came[1], &*came[8]), ("/?signin=oidc_busy", "/?signin=oidc_unreachable", "/?signin=oidc_unreachable"));
     let log = server.log();
-    let said: Vec<_> = log.iter().filter(|line| line.starts_with("oidc.") && !line.contains("stranded")).collect();
+    let said: Vec<_> = log.iter().filter(|line| line.starts_with("oidc.")).collect();
     assert_eq!(said, ["oidc.unreachable provider=example reason=status", "oidc.ready provider=example", "oidc.unreachable provider=example reason=timeout"]);
 }
 

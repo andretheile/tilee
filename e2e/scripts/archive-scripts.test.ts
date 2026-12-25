@@ -94,10 +94,15 @@ async function workspace(m: Machine, handle: string, db: 'cluster' | 'none' | 'd
   if (db === 'cluster') write(path.join(v('db'), '17/PG_VERSION'), '17\n');
   if (db === 'damaged') write(path.join(v('db'), '17/base/1'), 'half a cluster');
   write(path.join(v('files'), 'garmin/2026-12-01.fit'), 'fit file');
-  await done(m.world.api('PUT', '/api/workspace/snapshot/published', { token: handle, body: { commit: 'abc1234', files: BOARD } }));
+  await publishes(m, handle);
   await done(m.world.api('PUT', '/api/data/runs', { token: handle, body: { km: [5, 10] } }));
   await m.world.separateUsers(handle);
   await done(m.world.api('PUT', '/api/workspace/secrets', { token: handle, body: { secrets: [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], publicKey: runnerKey().publicJwk, protected: true } }));
+}
+
+/** The workspace shows the server its board, as each does when it starts. */
+async function publishes(m: Machine, handle: string): Promise<void> {
+  await done(m.world.api('PUT', '/api/workspace/snapshot/published', { token: handle, body: { commit: 'abc1234', files: BOARD } }));
 }
 
 async function done(asked: Promise<{ status: number; text: string }>): Promise<void> {
@@ -398,6 +403,7 @@ describe('scripts/import-workspace', () => {
     expect(start).toBeGreaterThan(0);
     expect(rows).toBeGreaterThan(start);
     // The server that ran all the while has the rows at once.
+    await publishes(m, 'bob');
     expect((await m.world.api('GET', '/api/data/runs', { token: 'bob' })).body.data).toEqual({ km: [5, 10] });
     expect(await isHeld(m, 'bob')).toBe(false);
     expect(r.out.trim().split('\n').at(-1)).toBe('Imported the archive of "alice" into "bob".');
@@ -426,7 +432,7 @@ describe('scripts/import-workspace', () => {
     expect(m.log().some((c) => c.includes('import-account') && c.includes('victim') && !c.includes('--check-only'))).toBe(false);
     for (const k of ['repo', 'home', 'db', 'files']) expect(fs.existsSync(m.vol(`board-ws-victim-${k}`))).toBe(false);
     expect(m.world.db.prepare('SELECT COUNT(*) AS n FROM pages WHERE user_id = ?').get(idFor('victim'))).toEqual({ n: 0 });
-    expect((await m.world.api('GET', '/api/data/runs', { token: 'victim' })).body.data).toBeNull();
+    expect((await m.world.api('GET', '/api/me/storage', { as: 'victim' })).body).toMatchObject({ used: 0 });
     m.setState({ networkCreateFails: false });
     const again = run(m, 'import-workspace', [archive, '--as', 'victim'], 'victim\n');
     expect(again.status, again.out).toBe(0);

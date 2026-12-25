@@ -79,12 +79,6 @@ impl Gallery {
         self.library.as_ref().map(library::routes).unwrap_or_default()
     }
 
-    /// Whether people here can propose a tile to the product's gallery, for everyone.
-    #[must_use]
-    pub fn takes_proposals(&self) -> bool {
-        self.library.as_ref().is_some_and(|library| library.proposals.is_some())
-    }
-
     /// The page that is shown at the address of a preview, `/l/<sealed>/`, to whoever it was made for. It is judged anew
     /// each time: what is there may be another version by now, and the person may have signed out.
     pub async fn previewed(&self, sealed: &str) -> Answer<Result<Previewed, NotShown>> {

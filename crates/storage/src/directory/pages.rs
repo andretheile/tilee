@@ -2,6 +2,7 @@
 //! tiles may show.
 
 use rusqlite::{OptionalExtension, params};
+use serde::Serialize;
 
 use super::Everyone;
 use super::people::{Kind, Named};
@@ -9,7 +10,7 @@ use crate::error::Result;
 use crate::time::Text;
 
 /// What an account chose for its page; nothing of it without a choice.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Page {
     pub enabled: bool,
     pub about: String,
@@ -21,8 +22,9 @@ pub struct Page {
     pub listed: bool,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct ListedPage {
+    #[serde(flatten)]
     pub whose: Named,
     pub kind: Kind,
     pub about: String,

@@ -187,7 +187,8 @@ impl Shard {
         self.due.iter().flat_map(of).collect()
     }
 
-    fn passing<T>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> Result<T>) -> Result<Option<T>> {
+    /// Has `work` look at an account's file, if there is one, without keeping it open.
+    pub fn passing<T>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> Result<T>) -> Result<Option<T>> {
         let file;
         let file = match self.open.get(id) {
             Some((_, open)) => open,

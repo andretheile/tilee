@@ -2,13 +2,13 @@
 //! `hub.sqlite`, as much of it changes for several accounts at once.
 
 mod accounts;
-mod deleting;
+pub mod deleting;
 mod handles;
 #[cfg(feature = "heard")]
 mod heard;
 pub mod joining;
-mod managers;
-mod overview;
+pub mod managers;
+pub mod overview;
 pub mod pages;
 mod people;
 mod refusal;
@@ -27,6 +27,7 @@ use serde::Deserialize;
 use tilee_clock::{Clock, Time};
 
 use crate::error::{Error, Result};
+use crate::file::empty_log;
 use crate::pending::{After, Pending};
 use crate::time::Text;
 use crate::worker::{Reply, Watch, Worker};
@@ -229,6 +230,12 @@ impl<'a> Everyone<'a> {
         self.now
     }
 
+    /// Writes the file's log back and empties it, as it holds what was deleted: at once, or `false` while another process
+    /// reads the file. Not within a change.
+    pub fn empty_log(&self) -> Result<bool> {
+        empty_log(self.db)
+    }
+
     /// Another number once somebody else wrote into the file, such as an operator's command, which is a process of its own.
     pub fn others_changed(&self) -> Result<i64> {
         Ok(self.version()?.0)
@@ -257,8 +264,8 @@ impl<'a> Everyone<'a> {
         Ok(version.query_one([], |row| Ok((row.get(0)?, row.get(1)?)))?)
     }
 
-    /// Deletes what is kept only for a time, once that is over: sessions, invitations, links for a new password and retired
-    /// handles.
+    /// Deletes what is kept only for a time, once that is over: sessions, invitations, links for a new password, and the
+    /// handles of deleted accounts.
     pub fn forget_ended(&self) -> Result<()> {
         self.forget_sessions()?;
         self.forget_invitations()?;

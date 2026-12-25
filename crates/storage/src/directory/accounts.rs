@@ -99,6 +99,7 @@ impl Everyone<'_> {
         Ok(count.query_one([], |row| Ok(Count { accounts: row.get(0)?, persons: row.get(1)? }))?)
     }
 
+    /// Calls an account by another name.
     pub fn rename(&self, account: &str, name: &str) -> Result<()> {
         self.db.prepare_cached("UPDATE users SET name = ? WHERE id = ?")?.execute([name, account])?;
         Ok(())
@@ -135,11 +136,13 @@ impl Everyone<'_> {
         Ok(timezone.flatten().unwrap_or_else(|| "UTC".to_owned()))
     }
 
+    /// Chooses the language of an account; with `first` only while it has none.
     pub fn set_language(&self, account: &str, language: &str, first: bool) -> Result<()> {
         self.db.prepare_cached("UPDATE users SET language = ?2 WHERE id = ?1 AND NOT (?3 AND language IS NOT NULL)")?.execute(params![account, language, first])?;
         Ok(())
     }
 
+    /// Chooses the time zone of an account, and says whether it is another one.
     pub fn set_timezone(&self, account: &str, timezone: &str) -> Result<bool> {
         Ok(self.db.prepare_cached("UPDATE users SET timezone = ?2 WHERE id = ?1 AND timezone IS NOT ?2")?.execute([account, timezone])? > 0)
     }
@@ -151,7 +154,7 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    /// False where the account is no person's.
+    /// Accepts the terms of use whose text has this hash. False where the account is no person's.
     pub fn accept_terms(&self, person: &str, terms: &str) -> Result<bool> {
         let mut accept = self.db.prepare_cached("UPDATE users SET terms_hash = ?, terms_accepted_at = ? WHERE id = ? AND kind = 'person'")?;
         Ok(accept.execute(params![terms, Text(self.now), person])? > 0)

@@ -22,7 +22,7 @@ pub use chat::{ArchivedChat, ArchivedSession, Placed, Posted, Session, Taken, Un
 pub use directory::{
     Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Identity, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, NewAddress, Outcome,
     PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, SignedOut, State, Tables, Terms, TokenOf, Visitor, Way, WithoutPassword,
-    WorkspaceMode, WorkspaceRequest, WorkspaceToken, is_account, joining, open as open_directory, pages, sharing,
+    WorkspaceMode, WorkspaceRequest, WorkspaceToken, deleting, is_account, joining, managers, open as open_directory, overview, pages, sharing,
 };
 pub use error::{Error, Result};
 pub use file::Scrubbed;

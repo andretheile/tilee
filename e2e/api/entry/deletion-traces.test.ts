@@ -33,7 +33,7 @@ const says = (what: () => boolean, ms = 20_000) =>
     return what();
   }, ms);
 /** The database's log is written back and emptied, after the last account went and the last mail. */
-const emptied = () => says(() => world.log.findLastIndex((line) => line.startsWith('account.checkpoint:')) > world.log.findLastIndex((line) => line.startsWith('account.deleted ')));
+const emptied = () => says(() => world.log.findLastIndex((line) => /^account\.checkpoint[: ]/.test(line)) > world.log.findLastIndex((line) => line.startsWith('account.deleted ')));
 
 /** Every row that names `who` and not `not`, by table. */
 function rowsNaming(who: string, not: string): Record<string, string[]> {
