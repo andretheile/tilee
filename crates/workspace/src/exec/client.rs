@@ -1,6 +1,8 @@
 //! The way to a service, for a process that stands in for the program it asks for.
 
-use std::io::{self, Read as _, Write as _};
+use std::fs::File;
+use std::io::{self, Read as _};
+use std::net::Shutdown;
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
@@ -122,6 +124,9 @@ pub(super) fn end_as(exit: i32) -> ExitCode {
 }
 
 /// `bin/board`'s way to the runner's socket: this process's input goes there, and what it answers comes out.
+///
+/// The runner may answer before it was told everything. `bin/board` writes on until it has read that answer, so its
+/// input is read to its end: a write that fails would be all it hears of.
 pub(crate) fn pipe(socket: &Path) -> ExitCode {
     /// An answer may take its time, but not this long without a word.
     const SILENCE: Duration = Duration::from_secs(300);
@@ -134,14 +139,21 @@ pub(crate) fn pipe(socket: &Path) -> ExitCode {
         }
     };
     let copied = stream.set_read_timeout(Some(SILENCE)).and_then(|()| stream.try_clone()).and_then(|mut there| {
-        // It ends with this process, whatever still comes in.
-        std::thread::spawn(move || {
-            let _ = io::copy(&mut io::stdin().lock(), &mut there);
-            let _ = there.shutdown(std::net::Shutdown::Write);
+        // Every word goes out as it comes, and the answer has its end when this does, not with this process.
+        let mut out = File::from(io::stdout().as_fd().try_clone_to_owned()?);
+        rustix::stdio::dup2_stdout(File::open("/dev/null")?)?;
+        let input = std::thread::spawn(move || {
+            let mut input = io::stdin().lock();
+            if io::copy(&mut input, &mut there).is_err() {
+                let _ = io::copy(&mut input, &mut io::sink());
+            }
+            let _ = there.shutdown(Shutdown::Write);
         });
-        let mut out = io::stdout().lock();
-        io::copy(&mut stream, &mut out)?;
-        out.flush()
+        let answered = io::copy(&mut stream, &mut out);
+        let _ = stream.shutdown(Shutdown::Both);
+        drop(out);
+        let _ = input.join();
+        answered
     });
     if copied.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
