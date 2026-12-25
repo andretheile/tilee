@@ -58,6 +58,8 @@ mod socket;
 #[cfg(target_os = "linux")]
 mod start;
 #[cfg(target_os = "linux")]
+mod tidy;
+#[cfg(target_os = "linux")]
 mod triggers;
 #[cfg(target_os = "linux")]
 mod uploads;

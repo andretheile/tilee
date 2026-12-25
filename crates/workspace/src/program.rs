@@ -17,7 +17,7 @@ use crate::refusal::{Refusal, Result};
 use crate::start::{AsRunner, Keep};
 use crate::step::{self, Step as _};
 use crate::terminal::{self, Within};
-use crate::{agents, database, exec, fenced, mail, open, prepare, projects, repo, share, stand_ins, start, upload};
+use crate::{agents, database, exec, fenced, mail, open, prepare, projects, repo, request, share, stand_ins, start, tidy, upload};
 
 /// An argument that a program does not take.
 const USAGE: u8 = 2;
@@ -54,6 +54,7 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
         "board-project" => projects::run(),
         "board-intake" => fenced::intake(),
         "board-see" => fenced::see(),
+        "board-tidy" => request::answer(tidy::MAX_REQUEST, tidy::answer),
         Serve::NAME => step::run::<Serve>(),
         Keep::NAME => step::run::<Keep>(),
         Becoming::NAME => step::run::<Becoming>(),

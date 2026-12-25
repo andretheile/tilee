@@ -161,6 +161,7 @@ describe("a check's run tokens (refusals first)", () => {
         ['POST', `/api/workspace/checks/${check}`, goodReport()],
         ['PUT', '/api/workspace/agents', signedIn()],
         ['GET', '/api/workspace/agent-access'],
+        ['GET', '/api/workspace/conversations'],
         ['GET', '/api/workspace/triggers'],
         ['PUT', '/api/workspace/snapshot/draft', { commit: 'abc1234', files: boardFiles() }],
         ['GET', '/api/agents'],

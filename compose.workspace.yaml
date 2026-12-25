@@ -56,6 +56,11 @@ services:
     # the start program moves there.
     working_dir: /
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     stop_grace_period: 30s
     depends_on:
       workspace-prep:

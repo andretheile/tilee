@@ -6,7 +6,7 @@ use tilee_rules::agents::{Agent, ErrorKind};
 use tilee_rules::internet::Level;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, Call, Cli, Login, Manual, Method, Work};
+use super::cli::{Args, Ask, Asked, Call, Cli, Login, Manual, Method, Records, Work};
 use super::failures::kind_of_status;
 use super::heard::{Heard, Reader, Wrong, text};
 use super::screen::Screen;
@@ -37,6 +37,8 @@ pub const OPENCODE: Cli = Cli {
         ends_well: true,
         names_have_levels: false,
     },
+    // Seen with 1.19.6: it has all of its sessions in one database, which no sweep takes apart.
+    records: Records { of_sessions: &[], removes_old_ones: false, of_starts: &[] },
     check: Checked {
         login: ".local/share/opencode/auth.json",
         has_stand_in: false,
