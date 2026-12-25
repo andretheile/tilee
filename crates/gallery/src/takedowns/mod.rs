@@ -151,7 +151,7 @@ fn take_down_again(kit: &Kit, starters: &Starters, marks: &Marks<'_>) -> Answer<
                 Err(error) => kit.log.warn("takedown.failed", &[("kind", &kind), ("subject", &named), ("error", &error)]),
             },
             (false, true) => {
-                let remedy = "the database is from before it was lifted: lift it again, with unsuspend, library restore, galleries show or mirror unblock";
+                let remedy = format!("the database is from before it was lifted: lift it again, with {}", marks.lifted_by(subject)?);
                 kit.log.warn("takedown.lifted-but-down", &[("kind", &kind), ("subject", &named), ("since", &since), ("remedy", &remedy)]);
             }
             _ => {}
