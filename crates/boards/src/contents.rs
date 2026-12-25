@@ -39,6 +39,11 @@ impl Data {
         Ok(Self { value, json: RawValue::from_string(json)? })
     }
 
+    /// What a request sends, whoever sends it.
+    pub async fn read(sent: Sent) -> Answer<Self> {
+        Self::of(Self::sent(sent, 0).await?)
+    }
+
     #[must_use]
     pub fn value(&self) -> &Value {
         &self.value
@@ -170,7 +175,7 @@ impl Writer {
 
 /// A tile holds something else now. Boards tells the owner's own pages; whoever else has the tile before them is told by
 /// `sharing`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Written {
     pub tile: TileId,
     pub data: Data,
@@ -189,7 +194,7 @@ pub struct Written {
     pub replaced: Option<i64>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct WritingRun {
     pub account: Arc<str>,
     pub id: Arc<str>,
@@ -283,8 +288,7 @@ impl Boards {
     /// Reads what a request wants to write. What a workspace, a connector or an app writes is counted.
     pub async fn sent(&self, caller: &Caller, sent: Sent) -> Answer<Data> {
         self.count(caller)?;
-        let value = Data::sent(sent, 0).await?;
-        Data::of(value)
+        Data::read(sent).await
     }
 
     /// Counts a write of what is not a person at the board, and refuses one too many.

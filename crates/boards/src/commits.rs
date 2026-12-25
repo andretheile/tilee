@@ -5,14 +5,14 @@ use indexmap::IndexMap;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Refusal};
+use tilee_kit::{Answer, Caller, Refusal, Time};
 use tilee_rules::json;
 use tilee_rules::names::TileName;
 use tilee_rules::text::first_units;
 
-use crate::Boards;
 use crate::files::File;
 use crate::upload::is_commit;
+use crate::{Boards, TileId};
 
 /// What is sent of them may be so many bytes.
 pub(crate) const MOST: usize = 8 * 1024 * 1024;
@@ -76,6 +76,12 @@ impl<'de> Deserialize<'de> for Sha {
 /// A date and time as git gives it, with its time zone.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct When(pub String);
+
+impl When {
+    pub fn time(&self) -> Option<Time> {
+        Some(Time(self.0.parse::<jiff::Timestamp>().ok()?.as_millisecond()))
+    }
+}
 
 impl<'de> Deserialize<'de> for When {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -151,6 +157,12 @@ impl Commits {
 }
 
 impl Boards {
+    /// When something in a tile's folder changed last, as its workspace says it. None when that is not known.
+    pub async fn changed_at(&self, tile: &TileId) -> Answer<Option<String>> {
+        let commits = Commits::of(self, &tile.owner).await?;
+        Ok(commits.and_then(|commits| commits.of_tile(&tile.name).0.into_iter().next()).map(|commit| commit.at.0))
+    }
+
     /// Keeps what a workspace says of its commits in the place of what it said before.
     pub(crate) async fn keep_commits(&self, caller: &Caller, commits: Commits) -> Answer<()> {
         let kit = &self.0.kit;

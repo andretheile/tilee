@@ -8,7 +8,6 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Caller};
-use tilee_rules::addresses;
 use tilee_rules::manifest::Kind;
 use tilee_rules::problems::{Problem, Problems};
 
@@ -25,13 +24,6 @@ pub trait Part: Send + Sync + 'static {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         _ = shown;
         Box::pin(async { Ok(()) })
-    }
-
-    /// Whether somebody on another server shares this tile with the account, which may put it on its board then. Of the
-    /// tiles of this server boards knows that itself.
-    fn is_shared<'a>(&'a self, caller: &'a Caller, tile: &'a addresses::Tile) -> BoxFuture<'a, Answer<bool>> {
-        _ = (caller, tile);
-        Box::pin(async { Ok(false) })
     }
 
     /// Adds to the live connection of a page that was opened, such as what it hears besides, or what it is told at once

@@ -7,10 +7,11 @@
 //! What a tile holds is kept by the hub, for both views at once. It changes in one way alone, [`Boards::write`], whoever
 //! writes: this is where it is decided whether they may, what was there before is kept, and everybody hears of it.
 //!
-//! The areas further down take part in three ways:
+//! The areas further down take part in four ways:
 //!
 //! - [`Boards::adds`]: what they add to a board that is shown, and to the live connection of its pages.
 //! - [`Boards::judges`]: what they know that forbids a request the contents of a tile.
+//! - [`Boards::brings`]: the tiles that people on other servers share with somebody here.
 //! - The news [`Written`], and [`Stored`] for a whole board.
 
 mod addresses;
@@ -21,6 +22,7 @@ mod commits;
 mod contents;
 mod earlier;
 mod edit;
+mod elsewhere;
 mod faults;
 mod files;
 mod handover;
@@ -41,7 +43,8 @@ mod texts;
 mod upload;
 mod watched;
 
-use std::sync::{Arc, PoisonError, RwLock};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -50,6 +53,7 @@ use tilee_kit::limits::Rate;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Caller, Deleted, Everyone, Kit, Own, Refusal, Routes, aside};
 use tilee_rules::names::TileName;
+use tilee_rules::snapshot::Path;
 use tilee_workspaces::{MovedToHub, Workspaces};
 
 pub use addresses::Address;
@@ -59,6 +63,7 @@ pub use commands::commands;
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
 pub use earlier::Standing;
 pub use edit::{Edit, Take};
+pub use elsewhere::{Elsewhere, Far, FarPage};
 pub use own::Changed;
 pub use proposed::{Proposal, Proposed, Proposer, Read, Waiting};
 pub use reading::{Attached, Made, Reading, Source};
@@ -67,6 +72,8 @@ pub use shown::{Fields, Part, Shown, To};
 pub use space::{Notice, Space};
 pub use stored::{Reshared, Stored};
 pub use tilee_views::View;
+
+use texts::Texts;
 
 /// What is not a person at the board writes at most this often into the tiles of an account.
 const WRITES_A_MINUTE: usize = 120;
@@ -101,6 +108,16 @@ struct Inner {
     writes: Rate<Arc<str>>,
     parts: RwLock<Vec<Arc<dyn Part>>>,
     judges: RwLock<Vec<contents::Judge>>,
+    elsewhere: OnceLock<Box<dyn Elsewhere>>,
+}
+
+/// The files of a board, for whoever takes them along: those of the board itself, and of each tile its page and its
+/// description. A workspace has more of a tile.
+#[derive(Debug, Default)]
+pub struct BoardFiles {
+    pub files: BTreeMap<Path, Arc<str>>,
+    /// Those that are damaged, and of which there is no other copy.
+    pub damaged: BTreeSet<String>,
 }
 
 /// Something of each of the two views of a board.
@@ -156,6 +173,7 @@ impl Boards {
             writes: Rate::new(WRITES_A_MINUTE, Duration::from_secs(60)).forgetting(),
             parts: RwLock::default(),
             judges: RwLock::default(),
+            elsewhere: OnceLock::new(),
         }));
         // The kit has what is told here, so this must not have the kit.
         let weak = Arc::downgrade(&boards.0);
@@ -202,6 +220,13 @@ impl Boards {
     #[must_use]
     pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
         self.0.shelf.here(account, view)
+    }
+
+    /// The files that the hub has of an account's board, as it is published; those of the draft while nothing is. One that is
+    /// damaged on the disk is taken from wherever the hub has it too.
+    pub async fn files(&self, account: &Arc<str>) -> Answer<BoardFiles> {
+        let Both { draft, published } = self.0.shelf.turn(account).await?.texts(&self.0.history).await?;
+        Ok(published.filter(|texts| !texts.files().is_empty()).or(draft).map(Texts::into_files).unwrap_or_default())
     }
 
     /// The tile of this name that is an account's own, in either view of its board; refused when there is none.

@@ -1,11 +1,21 @@
 //! What is asked of the agents goes to the workspace, and comes back as an answer.
 
+use std::convert::Infallible;
+use std::pin::pin;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, header};
+use futures_util::future::select;
+use futures_util::stream::once;
 use serde_json::{Value, json};
 use tilee_chat::{Conversation, Notice, OfferCard, Routine, Standing, Status};
 use tilee_kit::{By, Caller, RunKind};
 use tilee_rules::internet::Level;
 use tilee_rules::say;
 use tilee_storage::Json;
+use tokio::sync::oneshot;
+use tokio::time::timeout;
 
 use crate::hub::{Agents, Chosen, Hub, Internet, NOW, Page, Settings, access, routine, said};
 
@@ -97,20 +107,23 @@ async fn what_a_workspace_says_is_checked_and_is_of_its_own_runs() {
     let _runner = hub.runner().await;
     let run = hub.run("builder", "Hi").await;
     let too_many = vec![json!({ "type": "text", "text": "" }); 1001];
-    for events in [
-        json!("nope"),
-        json!([{ "type": "shout", "text": "x" }]),
-        json!([{ "type": "text", "text": 3 }]),
-        json!([{ "type": "end" }]),
-        json!([{ "type": "end", "ok": false, "error": { "kind": "oops" } }]),
-        json!([{ "type": "end", "ok": true, "stray": "../elsewhere" }]),
-        json!([{ "type": "end", "ok": true, "playbooks": ["No Tile"] }]),
+    for (events, place) in [
+        (json!("nope"), "events"),
+        (json!([{ "type": "shout", "text": "x" }]), "events.0"),
+        (json!([null]), "events.0"),
+        (json!([{ "type": "text", "text": 3 }]), "events.0.text"),
+        (json!([{ "type": "end" }]), "events.0.ok"),
+        (json!([{ "type": "end", "ok": false, "error": { "kind": "oops" } }]), "events.0.error.kind"),
+        (json!([{ "type": "end", "ok": true, "stray": "../elsewhere" }]), "events.0.stray"),
+        (json!([{ "type": "end", "ok": true, "commit": "HEAD" }]), "events.0.commit"),
+        (json!([{ "type": "end", "ok": true, "playbooks": ["No Tile"] }]), "events.0.playbooks.0"),
         // Nothing of what is refused is taken.
-        json!([{ "type": "text", "text": "Hello" }, { "type": "start", "internet": { "asked": "off", "given": "all" } }]),
-        json!(too_many),
+        (json!([{ "type": "text", "text": "Hello" }, { "type": "start", "internet": { "asked": "off", "given": "all" } }]), "events.1.internet.given"),
+        (json!(too_many), "events"),
     ] {
         let (status, body) = hub.says(&run, events).await;
         assert_eq!((status, &body["error"]["code"]), (400, &json!("invalid_body")), "{body}");
+        assert_eq!(body["error"]["message"].as_str().unwrap().split_once(": ").unwrap().0, place, "{body}");
     }
     let path = format!("/api/workspace/runs/{run}/events");
     assert_eq!(hub.posts("bw_club", &path, json!({ "events": done("hijacked") })).await.1["error"]["code"], "unknown_run");
@@ -123,6 +136,7 @@ async fn what_a_workspace_says_is_checked_and_is_of_its_own_runs() {
 #[tokio::test]
 async fn one_goes_after_the_other_and_the_builder_beside_the_assistant() {
     let hub = Hub::new().await;
+    hub.chat.keeps_from("https://tilee.example/api/mcp".into());
     let mut runner = hub.runner().await;
     let first = hub.run("assistant", "one").await;
     let builds = hub.run("builder", "a clock").await;
@@ -141,6 +155,7 @@ async fn one_goes_after_the_other_and_the_builder_beside_the_assistant() {
     let is = json!({
         "id": goes["id"], "runToken": goes["runToken"], "type": "agent-run", "run": does.id, "agent": "claude", "prompt": "Which plants need water?",
         "conversation": "routine:r1", "newConversation": true, "mode": "assistant", "origin": "routine", "model": "haiku", "effort": null, "internet": "off",
+        "ownMcp": "https://tilee.example/api/mcp",
         "notes": { "own": null, "read": "all", "make": [] }, "routine": { "id": "r1", "title": "Plants", "quiet": false }
     });
     assert_eq!(goes, is);
@@ -257,6 +272,25 @@ async fn an_answer_says_which_changed_tiles_are_in_the_gallery() {
     let answer = state["messages"].as_array().unwrap().last().unwrap();
     // Not the tile whose copy for others was made anew.
     assert_eq!((&answer["prepared"], &answer["changedOffered"]), (&json!(["todo"]), &json!(["a", "b", "c"])));
+}
+
+#[tokio::test]
+async fn what_a_workspace_says_is_taken_in_its_order_also_when_it_arrives_slowly() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    let run = hub.run("assistant", "Hi").await;
+    let (arrives, arrived) = oneshot::channel::<()>();
+    let slow = async move {
+        arrived.await.unwrap();
+        Ok::<_, Infallible>(json!({ "events": [{ "type": "text", "text": "One, " }] }).to_string())
+    };
+    let slow = Request::post(format!("/api/workspace/runs/{run}/events")).header(header::AUTHORIZATION, "Bearer bw_anna").body(Body::from_stream(once(slow)));
+    let (mut first, mut second) = (pin!(hub.call(slow.unwrap())), pin!(hub.says(&run, json!([{ "type": "text", "text": "two." }]))));
+    // The second is here in whole, and waits for the first.
+    assert!(timeout(Duration::from_millis(100), select(&mut first, &mut second)).await.is_err());
+    arrives.send(()).unwrap();
+    assert_eq!((first.await.0, second.await.0), (200, 200));
+    assert_eq!(hub.reads("assistant").await["run"]["text"], "One, two.");
 }
 
 #[tokio::test]
@@ -456,6 +490,29 @@ async fn an_agent_that_is_offered_no_more_does_nothing_nor_another_in_its_place(
     hub.ends(&first, "Fine.").await;
     assert!(runner.heard().await.is_empty());
     assert_eq!(hub.reads("assistant").await["messages"][3]["textSaid"], json!({ "code": "chat.agent_not_offered", "values": { "agent": "Cursor" } }));
+}
+
+#[tokio::test]
+async fn a_run_that_cannot_be_read_holds_up_no_other() {
+    let hub = Hub::new().await;
+    let mut runner = hub.runner().await;
+    let run = hub.run("assistant", "one").await;
+    let token = next_run(&mut runner).await["runToken"].as_str().unwrap().to_owned();
+    let of = run.clone();
+    let strange = hub.change(move |_, own| {
+        let mut other: Value = own.run(&of)?.unwrap().read()?;
+        (other["id"], other["conversation"]) = (json!("run_strange"), json!("something"));
+        Ok(own.keep_run(Some(&Json::of(&other)?), &[])?)
+    });
+    strange.await;
+    // The hub starts with it.
+    let hub = hub.again().await;
+    let _runner = hub.runner().await;
+    let next = hub.posts(&token, &format!("/api/workspace/runs/{run}/next"), json!({ "texts": ["Go on"] })).await;
+    assert_eq!(next, (200, json!({ "shown": true })));
+    hub.ends(&run, "Fine.").await;
+    assert_eq!(said(&hub.reads("assistant").await), [("user", "one"), ("agent", "Fine.")]);
+    assert_eq!(hub.log().iter().filter(|line| line.contains("runs-unread") && line.contains("count=1")).count(), 1, "{:?}", hub.log());
 }
 
 #[tokio::test]

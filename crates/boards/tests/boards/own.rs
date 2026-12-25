@@ -1,9 +1,17 @@
 //! Boards that the hub keeps itself, and what can be done to them.
 
+use std::sync::Arc;
+
+use futures_util::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tilee_boards::origins::{self, Author, Origin};
-use tilee_boards::{Changed, Edit, Take, View};
+use tilee_boards::{Changed, Edit, Elsewhere, Far, FarPage, Take, View};
+use tilee_kit::Answer;
+use tilee_rules::addresses::Tile;
+use tilee_rules::manifest::Manifest;
+use tilee_rules::problems::Problems;
 use tilee_rules::taken::File;
+use tilee_storage::Named;
 
 use crate::hub::{Hub, code, hears, session, tile};
 
@@ -11,9 +19,26 @@ fn file(path: &str, content: &str) -> File {
     File { path: path.into(), content: content.into() }
 }
 
+/// Dora on another server, who shares `todo` with Cara.
+struct Dora;
+
+impl Elsewhere for Dora {
+    fn tile<'a>(&'a self, viewer: &'a Arc<str>, tile: &'a Tile) -> BoxFuture<'a, Answer<Option<Far>>> {
+        let is_there = **viewer == *"cara" && tile.to_string() == "@dora@far.example/todo";
+        let manifest = || Manifest::of(&json!({ "version": 1, "title": "To do" }), "", &mut Problems::default()).unwrap();
+        let far = is_there.then(|| Far { owner: Named { handle: tile.owner.to_string(), name: "Dora".into() }, manifest: manifest(), revision: "1".into() });
+        Box::pin(ready(Ok(far)))
+    }
+
+    fn page<'a>(&'a self, _: &'a Arc<str>, _: &'a Tile) -> BoxFuture<'a, Answer<Option<FarPage>>> {
+        Box::pin(ready(Ok(None)))
+    }
+}
+
 /// A copy of somebody's tile, as a gallery would have it taken.
 fn copy(name: &str) -> Take {
     Take {
+        id: "take-1".into(),
         origin: Origin::Entry { entry: "le_abcdefghijkl".into(), by: Some("Ben".into()), account: Some("ben".into()) },
         version: 1,
         title: "Todo".into(),
@@ -138,10 +163,14 @@ async fn an_arrangement_has_to_be_right_in_everything() {
     // Once it is there it may stay, also when it is not shared any more.
     hub.sql("DELETE FROM person_shares").await;
     assert_eq!(put("/api/layout", at("@anna/todo").replace(r#""y":0"#, r#""y":2"#)).await.0, 202);
+    // One on another server is asked for where those come from.
+    hub.boards.brings(Dora);
+    assert_eq!(code(&put("/api/layout", at("@dora@far.example/plan")).await), (400, "invalid_layout"));
+    assert_eq!(put("/api/layout", at("@dora@far.example/todo")).await.0, 202);
     for body in ["", r#"{ "version": 1, "mode": "loud" }"#, r#"{ "version": 1, "css": "x" }"#] {
         assert_eq!(code(&put("/api/theme", body.into()).await), (400, "invalid_theme"), "{body}");
     }
-    assert_eq!(messages(&hub).await.len(), 2);
+    assert_eq!(messages(&hub).await.len(), 3);
 
     let hub = Hub::with_people().await;
     assert_eq!(code(&hub.asks("cara", "PUT", "/api/layout", r#"{ "page": null }"#).await), (409, "pages_off"));
@@ -287,6 +316,7 @@ async fn a_file_that_cannot_be_changed_stays_as_it_is() {
     // The copy is there, though nobody can say where on the board.
     let taken = answer(hub.boards.change(&session("cara"), Edit::Take(copy("new"))).await.unwrap()).await;
     assert_eq!((&taken["outcome"]["ok"], &taken["outcome"]["messageSaid"]["code"], &taken["outcome"]["widget"]), (&json!(true), &json!("hubboard.unplaced"), &json!("new")));
+    assert_eq!(taken["widget"], "new");
     assert_eq!(hub.asks("cara", "DELETE", "/api/widgets/todo", "").await.1["outcome"]["ok"], true);
 }
 
@@ -308,6 +338,7 @@ async fn a_damaged_file_comes_back_from_a_copy_or_keeps_the_board_as_it_is() {
     let hub = hub.again();
     hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "mode": "dark" }"#).await;
     assert_eq!(whole(&hub, "published")[2..], before[2..]);
+    assert_eq!((hub.boards.files(&"cara".into()).await.unwrap().files.len(), hub.boards.files(&"ben".into()).await.unwrap().files.len()), (4, 0));
     let log = hub.log();
     let found = log.iter().filter(|line| line.starts_with("warn  boards.damaged account=@cara") && line.contains("found=1 lost=\"\"")).count();
     assert_eq!((found, log.len()), (2, 4), "{log:?}");
@@ -322,6 +353,10 @@ async fn a_damaged_file_comes_back_from_a_copy_or_keeps_the_board_as_it_is() {
     let hub = hub.again();
     let refused = hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "mode": "light" }"#).await;
     assert_eq!(code(&refused), (409, "board_damaged"));
+    // Whoever takes the board along gets the rest, and learns which is missing.
+    let along = hub.boards.files(&"cara".into()).await.unwrap();
+    assert_eq!(along.files.keys().map(ToString::to_string).collect::<Vec<_>>(), ["board.json", "theme.json"]);
+    assert_eq!(along.damaged.iter().collect::<Vec<_>>(), ["widgets/todo/index.html", "widgets/todo/widget.json"]);
     assert!(refused.1["error"]["message"].as_str().unwrap().contains("widgets/todo/index.html, widgets/todo/widget.json"), "{refused:?}");
     assert_eq!(hub.asks("cara", "DELETE", "/api/widgets/todo", "").await.0, 202);
     assert_eq!(hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "mode": "light" }"#).await.0, 202);

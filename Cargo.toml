@@ -44,6 +44,7 @@ tilee-disk = { path = "crates/disk" }
 tilee-document = { path = "crates/document" }
 tilee-entry = { path = "crates/entry" }
 tilee-events = { path = "crates/events" }
+tilee-gallery = { path = "crates/gallery" }
 tilee-hub = { path = "crates/hub" }
 tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
@@ -65,6 +66,7 @@ tilee-web = { path = "crates/web" }
 tilee-workbench = { path = "crates/workbench" }
 tilee-workspace = { path = "crates/workspace" }
 tilee-workspaces = { path = "crates/workspaces" }
+tilee-zip = { path = "crates/zip" }
 tokio = "1"
 url = "2"
 webpki-roots = "1"
@@ -86,4 +88,8 @@ strip = true
 opt-level = 3
 
 [profile.dev.package.salsa20]
+opt-level = 3
+
+# As an archive of many megabytes would.
+[profile.dev.package.zlib-rs]
 opt-level = 3

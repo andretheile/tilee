@@ -11,6 +11,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
+use tilee_channels::Channels;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Confirmed, Kit, Log, Refusal, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
@@ -71,9 +72,10 @@ impl World {
         let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on"), ("MAILBOXES", "on")]
             .into_iter()
             .collect();
+        let waits = [("trigger", 200), ("publish-answer", 200), ("device-waits-gather", 1)];
         let kit = Kit::open(
             &env,
-            Tuning::trial(HashMap::new(), HashMap::from([("trigger".to_owned(), Duration::from_millis(200))]), HashMap::new()),
+            Tuning::trial(HashMap::new(), waits.map(|(wait, millis)| (wait.to_owned(), Duration::from_millis(millis))).into(), HashMap::new()),
             Clock::new(),
             Log::new(Box::new(|line| eprintln!("{line}"))),
         )
@@ -83,11 +85,13 @@ impl World {
             Some(_) => Err(Refusal::unknown("bad_credentials", "the password is wrong")),
             None => Err(Refusal::invalid("password_required", "enter your current password to continue")),
         });
-        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let net = Net::new(Parts::default()).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let workbench = Workbench::new(&kit, &workspaces, &boards);
-        let router = workspaces.routes().and(boards.routes()).and(workbench.routes()).takes("br_", agents).serve(&kit);
+        let workbench = Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap();
+        let router = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).takes("br_", agents).serve(&kit);
         let world = Self { kit, workbench, boards, router, data };
         let [anna, ben, club, annas, bens, clubs] = ["anna", "ben", "club", "bw_anna", "bw_ben", "bw_club"].map(secrets::hash);
         world
@@ -138,6 +142,16 @@ impl World {
         self.asks(As::Workspace(account), "PUT", &format!("/api/workspace/snapshot/{view}"), json!({ "files": files })).await.ok();
     }
 
+    /// The disk damages every copy of a file of Anna's board.
+    pub fn loses(&self, file: &str) {
+        for view in ["draft", "published"] {
+            let file = self.data.path().join("users/anna/snapshots").join(view).join(file);
+            std::fs::remove_file(&file).unwrap();
+            std::fs::write(file, "damaged").unwrap();
+        }
+        _ = std::fs::remove_dir_all(self.data.path().join("snapshots"));
+    }
+
     /// The account's workspace has so much on the hub already, of the one megabyte that it may have here.
     pub fn has_used(&self, account: &str, bytes: u64) {
         std::fs::File::create(self.data.path().join("users").join(account).join("history.json")).unwrap().set_len(bytes).unwrap();
@@ -154,7 +168,7 @@ impl World {
         self.asks(who, "GET", path, Value::Null).await
     }
 
-    async fn sends(&self, who: As<'_>, method: &str, path: &str, body: Vec<u8>) -> axum::response::Response {
+    pub async fn sends(&self, who: As<'_>, method: &str, path: &str, body: Vec<u8>) -> axum::response::Response {
         let request = Request::builder().method(method).uri(path);
         let request = match who {
             As::Person(name) => request.header(header::COOKIE, format!("__Host-board_session={name}")).header(header::ORIGIN, PAGE),

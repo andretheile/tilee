@@ -21,7 +21,7 @@ use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Under
 use crate::settings::{Kind, internet, setting};
 use crate::told::notes::Notes;
 use crate::told::{self, Around, Prompt};
-use crate::{Asks, Chat, Settled, SettledSince};
+use crate::{Chat, Settled, SettledSince};
 
 /// The run whose turn it is, and what has to be asked elsewhere before it goes.
 struct Ahead {
@@ -94,12 +94,16 @@ impl Chat {
         let board = self.boards.board(account, View::Draft).await?;
         let (chat, of) = (self.clone(), Arc::clone(&board));
         let Some(ahead) = self.kit.look(account, move |own| chat.ahead(own, mode, &of)).await? else { return Ok(false) };
+        let settled = match (&ahead.settled, self.asks.settled.get()) {
+            (Some(which), Some(asks)) => asks(Arc::clone(account), which.clone()).await?,
+            _ => Vec::new(),
+        };
         let (of, asks, chat) = (Arc::clone(account), self.clone(), self.clone());
         let begins = self.kit.change_if(
             account,
             move |everyone| {
                 let may = mode == Mode::Builder || asks.follows_what_it_may(everyone, &of)?;
-                if may { Between::of(everyone, &of, ahead, &asks.asks) } else { Ok(None) }
+                if may { Between::of(everyone, &of, ahead, settled) } else { Ok(None) }
             },
             move |own, between| match between {
                 Some(between) => chat.begin(own, mode, &board, &between),
@@ -192,6 +196,9 @@ impl Chat {
         }
         if kept.raw {
             agent_run = agent_run.with("raw", true);
+        }
+        if let Some(tools) = self.asks.apps_tools.get() {
+            agent_run = agent_run.with("ownMcp", tools);
         }
         let brought = message.map(|message| message.attachments).unwrap_or_default();
         let files = self.files.waiting(own, &brought)?;
@@ -327,16 +334,12 @@ fn introduced(own: &Own<'_>, conversation: &Conversation, session: Option<&str>)
 
 impl Between {
     /// Nothing for an account that is not served, whose runs do not begin.
-    fn of(everyone: &Everyone<'_>, account: &str, Ahead { run, person, settled }: Ahead, asks: &Asks) -> Answer<Option<Self>> {
+    fn of(everyone: &Everyone<'_>, account: &str, Ahead { run, person, .. }: Ahead, settled: Vec<Settled>) -> Answer<Option<Self>> {
         if everyone.state(account)? != State::Served {
             return Ok(None);
         }
         let language = everyone.choices(account)?.and_then(|choices| choices.language);
         let has_builder = everyone.choices(&person)?.is_some_and(|choices| choices.builder);
-        let settled = match (settled, asks.settled.get()) {
-            (Some(which), Some(asks)) => asks(everyone, account, &which)?,
-            _ => Vec::new(),
-        };
         Ok(Some(Self { run, has_builder, language, settled }))
     }
 }

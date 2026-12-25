@@ -6,9 +6,15 @@
 #[cfg(target_os = "linux")]
 mod board;
 #[cfg(target_os = "linux")]
+mod callers;
+#[cfg(target_os = "linux")]
+mod guided;
+#[cfg(target_os = "linux")]
 mod hub;
 #[cfg(target_os = "linux")]
 mod own_file;
+#[cfg(target_os = "linux")]
+mod person;
 #[cfg(target_os = "linux")]
 mod repo;
 #[cfg(target_os = "linux")]
@@ -16,9 +22,17 @@ mod reports;
 #[cfg(target_os = "linux")]
 mod said;
 #[cfg(target_os = "linux")]
+mod scripts;
+#[cfg(target_os = "linux")]
+mod sealed;
+#[cfg(target_os = "linux")]
 mod secrets;
 #[cfg(target_os = "linux")]
 mod settings;
+#[cfg(target_os = "linux")]
+mod sleep;
+#[cfg(target_os = "linux")]
+mod socket;
 #[cfg(target_os = "linux")]
 mod start;
 #[cfg(target_os = "linux")]

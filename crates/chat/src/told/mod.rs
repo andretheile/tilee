@@ -8,6 +8,7 @@ mod said;
 use tilee_boards::Board;
 use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Own, Time};
+use tilee_workbench::Wish;
 
 use crate::conversation::Conversation;
 use crate::message::Message;
@@ -71,8 +72,9 @@ impl Chat {
             _ => words,
         };
         let introduction = if kept.run.routine.is_none() { introduction(own, kept, around.board)? } else { None };
+        let wish = around.notes.map(|notes| Wish::told(own, notes.own.as_ref())).transpose()?.flatten();
         let app = message.and_then(|message| message.app.as_deref()).map(by_app);
-        for line in [&introduction, &app, &(!around.has_builder).then(|| NO_BUILDER.to_owned())].into_iter().flatten() {
+        for line in [&introduction, &wish, &app, &(!around.has_builder).then(|| NO_BUILDER.to_owned())].into_iter().flatten() {
             text = format!("{line}\n\n{text}");
         }
         Ok(Prompt { text, introduces: introduction.is_some() })

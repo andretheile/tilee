@@ -1,13 +1,12 @@
 //! What sharing needs of areas that are built at the same time. Each function goes from here once the crate that has the
 //! answer is there.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::pin::Pin;
 
 use serde::Serialize;
 use tilee_boards::TileId;
 use tilee_kit::live::Stream;
-use tilee_kit::{Answer, Everyone, Time};
+use tilee_kit::{Answer, Everyone};
 use tilee_rules::names::TileName;
 
 /// An answer that comes later.
@@ -30,19 +29,6 @@ pub trait Needs: Send + Sync {
 
     /// Has a live connection of the page say what every one of them says first.
     fn greets(&self, stream: Stream) -> Stream;
-
-    /// Has a question go to a person's phone, where they have one: [`crate::Sharing::in_telegram`] says what it says then.
-    fn asks_on_phone(&self, person: &str, question: &str);
-
-    /// Tells a person something about a tile, on their phone.
-    fn tells(&self, person: &str, line: Line);
-
-    /// The runs of an account that wrote its notes, by the marks that the notes have: the first eight characters of a run's
-    /// id. One that is gone, or that two runs could be, is left out.
-    fn writers(&self, account: &str, marks: BTreeSet<String>) -> Later<BTreeMap<String, Writer>>;
-
-    /// Whether this run answers its person in the chat of the board itself: not in that of a tile, nor to an app.
-    fn is_for_the_board(&self, account: &str, run: &str) -> Later<bool>;
 
     /// The title of a person's routine.
     fn routine(&self, person: &str, routine: &str) -> Later<Option<String>>;
@@ -72,26 +58,4 @@ pub struct Picture {
     pub version: String,
     /// Where a page finds it.
     pub address: String,
-}
-
-/// The run that wrote a note.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Writer {
-    pub conversation: String,
-    /// Its answer, while the chat still shows that.
-    pub message: Option<String>,
-    pub at: Time,
-    /// The title of the routine that it did.
-    pub routine: Option<String>,
-}
-
-/// Something that a person is told about a tile.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Line {
-    /// The tile as their board names it.
-    pub tile: String,
-    pub title: String,
-    /// The name of its owner, for somebody else's.
-    pub owner: Option<String>,
-    pub text: String,
 }

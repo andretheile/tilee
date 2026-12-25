@@ -34,6 +34,8 @@ const SOON: Duration = Duration::from_secs(10);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Draft,
+    /// How the scripts of its tiles are.
+    Scripts,
     Published,
     /// What the connectors get.
     TileRuns,
@@ -47,6 +49,7 @@ impl Kind {
     const fn name(self) -> &'static str {
         match self {
             Self::Draft => "draft",
+            Self::Scripts => "refresh-status",
             Self::Published => "published",
             Self::TileRuns => "tile-runs",
             Self::Sites => "sites",
@@ -143,6 +146,8 @@ struct State {
     failed: BTreeMap<Kind, String>,
     /// Why nothing goes up, until something is tried again.
     away: Option<String>,
+    /// How often each was tried.
+    tried: BTreeMap<Kind, u64>,
 }
 
 impl Reports {
@@ -163,6 +168,14 @@ impl Reports {
         let _ = tokio::time::timeout(SOON, self.settled(Some(kind))).await;
     }
 
+    /// Waits until something was sent, or failed to be, once more than the `seen` times that somebody knows of.
+    pub async fn tried(&self, kind: Kind, seen: &mut u64) {
+        let times = |state: &State| state.tried.get(&kind).copied().unwrap_or_default();
+        if let Ok(state) = self.state.subscribe().wait_for(|state| times(state) > *seen).await {
+            *seen = times(&state);
+        }
+    }
+
     /// Everything is sent again at once: the hub may have started anew, from an older copy of what it keeps.
     pub fn anew(&self, kinds: impl IntoIterator<Item = Kind>) {
         self.state.send_modify(|state| {
@@ -174,7 +187,7 @@ impl Reports {
     }
 
     /// Waits until what is due, or this one alone, has gone up or failed to, and says what failed.
-    async fn settled(&self, of: Option<Kind>) -> Result<(), String> {
+    pub async fn settled(&self, of: Option<Kind>) -> Result<(), String> {
         let mut state = self.state.subscribe();
         let is_asked = |kind: &Kind| of.is_none_or(|of| of == *kind);
         let is_settled = |state: &State| {
@@ -254,6 +267,7 @@ impl Reporter {
             let failure = sent.as_ref().err();
             let name = kind.name();
             shared.send_modify(|state| {
+                *state.tried.entry(kind).or_default() += 1;
                 state.sending = None;
                 state.failed.remove(&kind);
                 let Some(failure) = failure else { return };

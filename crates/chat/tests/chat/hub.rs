@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::future::ready;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -171,17 +172,17 @@ impl Hub {
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let routines = Arc::<Mutex<HashMap<&'static str, Standing>>>::default();
         let stand = Arc::clone(&routines);
         chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));
         let settled = Arc::<Mutex<(Vec<Settled>, Vec<SettledSince>)>>::default();
         let asked = Arc::clone(&settled);
-        chat.asks_settled(move |_, _, which| {
+        chat.asks_settled(move |_, which| {
             let (settled, asked) = &mut *asked.lock().unwrap();
             asked.push(which.clone());
-            Ok(settled.iter().filter(|settled| settled.at > which.since).take(which.most).cloned().collect())
+            ready(Ok(settled.iter().filter(|settled| settled.at > which.since).take(which.most).cloned().collect()))
         });
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);

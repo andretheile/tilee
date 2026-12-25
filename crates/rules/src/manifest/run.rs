@@ -1,0 +1,235 @@
+//! A tile's scripts for whoever runs them.
+//!
+//! A board shows a tile as far as its file is right ([`super::Manifest`]). A script is not run like that: without a secret
+//! that it asked for, or at other hours, it would do something else than the file says. So here anything that is wrong is a
+//! reason not to run it, and the reason is for whoever builds the tile.
+
+use std::path::{Component, Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use super::window::Window;
+use super::{Every, Kind, project};
+use crate::clock::Zone;
+use crate::json;
+use crate::secrets::{MAX, SecretName};
+use crate::text::{first_units, trim};
+
+type Object = Map<String, Value>;
+
+/// A script to start: a file in its tile's folder, without a shell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Script {
+    /// As the file has it. With another one it is another script.
+    pub command: String,
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    /// What it gets of the workspace's secrets.
+    pub secrets: Vec<SecretName>,
+}
+
+/// The script that fetches a tile's contents again and again, where the workspace runs it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refreshing {
+    pub script: Script,
+    every: Every,
+    /// The hours in which it runs every few minutes.
+    pub window: Option<Window>,
+    /// Its tile shows what it prints.
+    pub is_shown: bool,
+}
+
+impl Refreshing {
+    /// What the `widget.json` of the tile in this folder says of it; `None` when it has none that runs here.
+    pub fn of(manifest: &Object, folder: &Path) -> Option<Result<Self, String>> {
+        let refresh = manifest.get("refresh").filter(|refresh| !refresh.is_null())?;
+        // It runs at a connector, or nowhere.
+        if manifest.contains_key("runsAt") {
+            return None;
+        }
+        Some(Self::read(refresh, manifest, folder))
+    }
+
+    fn read(refresh: &Value, manifest: &Object, folder: &Path) -> Result<Self, String> {
+        let kind = Kind::of(manifest);
+        match kind {
+            Kind::Embed => return Err("an embed has no data, so it has no refresh script; remove \"refresh\"".into()),
+            Kind::Site => return Err("a site has no data, so it has no refresh script; remove \"refresh\" (a job of another widget can build its files)".into()),
+            Kind::Memory => return Err("this tile shows what the assistant knows and has no data, so it has no refresh script; remove \"refresh\"".into()),
+            Kind::Widget | Kind::Script => {}
+        }
+        let declared = Declared { what: "refresh", script: refresh.as_object(), manifest };
+        let command = declared.command()?;
+        let every = declared.get("every").and_then(Value::as_str).and_then(|every| Every::read(every).ok());
+        let every = every.ok_or("\"refresh.every\" must be a number followed by m, h or d, at least \"1m\"")?;
+        let secrets = declared.secrets()?;
+        declared.yes_or_no("files", "the script writes the file space")?;
+        declared.yes_or_no("database", "the script uses the workspace database")?;
+        declared.yes_or_no("whileAsleep", "the script also runs while nobody looks, waking a sleeping workspace for it")?;
+        let window = declared.get("window").map(|window| Window::read(window, every.signed())).transpose()?;
+        Ok(Self { script: declared.script(command, secrets, folder)?, every, window, is_shown: kind == Kind::Script })
+    }
+
+    /// When it runs next after a run that began at `last`; `ended` is when it last ended its window for the day.
+    pub fn next_run(&self, last: i64, zone: &Zone, ended: Option<i64>) -> i64 {
+        let every = self.every.signed();
+        self.window.map_or(last.saturating_add(every), |window| window.next_run(last, every, zone, ended))
+    }
+}
+
+impl Script {
+    /// The one that connects the tile in this folder to a service, which only the person starts; `None` when it has none.
+    pub fn connecting(manifest: &Object, folder: &Path) -> Option<Result<Self, String>> {
+        let connect = manifest.get("connect").filter(|connect| !connect.is_null())?;
+        let declared = Declared { what: "connect", script: connect.as_object(), manifest };
+        Some((|| {
+            let (command, secrets) = (declared.command()?, declared.secrets()?);
+            declared.yes_or_no("database", "the script uses the workspace database")?;
+            declared.script(command, secrets, folder)
+        })())
+    }
+}
+
+/// A script as a widget.json has it: `what` it is there, and what is said of it.
+struct Declared<'a> {
+    what: &'static str,
+    script: Option<&'a Object>,
+    manifest: &'a Object,
+}
+
+impl Declared<'_> {
+    fn get(&self, field: &str) -> Option<&Value> {
+        self.script?.get(field)
+    }
+
+    fn command(&self) -> Result<&str, String> {
+        let command = self.get("command").and_then(Value::as_str).map(trim).filter(|command| !command.is_empty());
+        command.ok_or_else(|| format!("\"{}.command\" must be a non-empty string", self.what))
+    }
+
+    fn secrets(&self) -> Result<Vec<SecretName>, String> {
+        let what = self.what;
+        let Some(value) = self.get("secrets") else { return Ok(Vec::new()) };
+        let list = value.as_array().filter(|list| list.len() <= MAX).ok_or_else(|| format!("\"{what}.secrets\" must be a list of at most {MAX} secret names"))?;
+        let mut names = Vec::new();
+        for value in list {
+            let text = value.as_str().map_or_else(|| json::stringify(value), str::to_owned);
+            let name = SecretName::try_from(if value.is_string() { text.as_str() } else { "" });
+            let name = name.map_err(|why| format!("\"{what}.secrets\": \"{}\" is not usable: {why}", first_units(&text, 64)))?;
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+
+    fn yes_or_no(&self, field: &str, yes: &str) -> Result<(), String> {
+        let is_right = self.get(field).is_none_or(Value::is_boolean);
+        is_right.then_some(()).ok_or_else(|| format!("\"{}.{field}\" is true ({yes}) or false", self.what))
+    }
+
+    fn script(&self, command: &str, secrets: Vec<SecretName>, folder: &Path) -> Result<Script, String> {
+        if let Some(name) = self.manifest.get("project") {
+            project(name).map_err(|why| format!("\"project\": {why}"))?;
+        }
+        let mut words = command.split_whitespace().map(str::to_owned);
+        let program = below(folder, &words.next().unwrap_or_default()).ok_or_else(|| {
+            let (what, tile) = (self.what, folder.file_name().unwrap_or_default().display());
+            format!("the {what} script must be inside widgets/{tile}/, such as ./{what}.mjs")
+        })?;
+        Ok(Script { command: command.to_owned(), program, args: words.collect(), secrets })
+    }
+}
+
+/// Where a path leads from a folder, if that is into it.
+fn below(folder: &Path, path: &str) -> Option<PathBuf> {
+    let mut at = folder.to_owned();
+    for part in Path::new(path).components() {
+        match part {
+            Component::ParentDir => _ = at.pop(),
+            part => at.push(part),
+        }
+    }
+    // A folder is not in itself, and `.` as the last part would say that it is.
+    let at: PathBuf = at.components().collect();
+    (at != folder && at.starts_with(folder)).then_some(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn object(value: Value) -> Object {
+        value.as_object().unwrap().clone()
+    }
+
+    fn refreshing(refresh: Value, more: Value) -> Option<Result<Refreshing, String>> {
+        let mut manifest = object(json!({ "title": "A", "refresh": { "command": " ./refresh.py  --all\t7 ", "every": "6h" } }));
+        if let Some(refresh) = refresh.as_object() {
+            manifest["refresh"].as_object_mut().unwrap().extend(refresh.clone());
+        } else {
+            manifest.insert("refresh".into(), refresh);
+        }
+        manifest.extend(object(more));
+        Refreshing::of(&manifest, Path::new("/workspace/widgets/a"))
+    }
+
+    #[test]
+    fn a_script_is_a_file_of_its_tile_and_what_it_gets() {
+        let read = refreshing(json!({ "secrets": ["KEY", "TOKEN", "KEY"], "window": { "from": "05:00", "until": "07:00", "every": "5m" }, "database": true }), json!({}));
+        let read = read.unwrap().unwrap();
+        let (key, token) = ("KEY".try_into().unwrap(), "TOKEN".try_into().unwrap());
+        let script = Script {
+            command: "./refresh.py  --all\t7".into(),
+            program: "/workspace/widgets/a/refresh.py".into(),
+            args: vec!["--all".into(), "7".into()],
+            secrets: vec![key, token],
+        };
+        assert_eq!((&read.script, read.window.is_some(), read.is_shown), (&script, true, false));
+        assert!(refreshing(json!({}), json!({ "kind": "script" })).unwrap().unwrap().is_shown);
+        assert_eq!(refreshing(json!(null), json!({})), None);
+        assert_eq!(refreshing(json!({}), json!({ "runsAt": "home" })), None);
+
+        let manifest = object(json!({ "connect": { "command": "bin/connect.sh", "secrets": ["KEY"], "title": 5 } }));
+        let connect = Script::connecting(&manifest, Path::new("/w/widgets/a")).unwrap().unwrap();
+        assert_eq!((connect.program, connect.args.len(), connect.secrets.len()), ("/w/widgets/a/bin/connect.sh".into(), 0, 1));
+        assert_eq!(Script::connecting(&object(json!({ "title": "A" })), Path::new("/w")), None);
+    }
+
+    #[test]
+    fn it_leads_nowhere_else() {
+        let at = |path: &str| below(Path::new("/w/widgets/a"), path);
+        for (path, leads) in [("./x.sh", "x.sh"), ("x/../y//z.sh", "y/z.sh"), ("../a/x.sh", "x.sh"), ("/w/widgets/a/x.sh", "x.sh")] {
+            assert_eq!(at(path), Some(Path::new("/w/widgets/a").join(leads)), "{path}");
+        }
+        for path in ["", ".", "./", "..", "../b/x.sh", "/bin/sh", "../../../../../bin/sh", "../ab/x.sh", "x/.."] {
+            assert_eq!(at(path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn anything_wrong_is_why_it_does_not_run() {
+        let wrong = [
+            (json!({ "command": " " }), json!({}), "\"refresh.command\" must be a non-empty string"),
+            (json!("./refresh.py"), json!({}), "\"refresh.command\" must be a non-empty string"),
+            (json!({ "every": "5s" }), json!({}), "\"refresh.every\" must be a number followed by m, h or d, at least \"1m\""),
+            (json!({ "secrets": "KEY" }), json!({}), "\"refresh.secrets\" must be a list of at most 50 secret names"),
+            (json!({ "secrets": ["KEY", "BOARD_X"] }), json!({}), "\"refresh.secrets\": \"BOARD_X\" is not usable: A secret name may not start with BOARD_"),
+            (json!({ "secrets": [5] }), json!({}), "\"refresh.secrets\": \"5\" is not usable: A secret name is"),
+            (json!({ "database": 1 }), json!({}), "\"refresh.database\" is true (the script uses the workspace database) or false"),
+            (json!({ "window": {} }), json!({}), "\"refresh.window.from\" is a time of day"),
+            (json!({ "command": "../b/x.sh" }), json!({}), "the refresh script must be inside widgets/a/, such as ./refresh.mjs"),
+            (json!({}), json!({ "project": "public" }), "\"project\": must be the name of a project"),
+            (json!({}), json!({ "kind": "embed" }), "an embed has no data"),
+            (json!({}), json!({ "kind": "site" }), "a site has no data"),
+            (json!({}), json!({ "kind": "memory" }), "this tile shows what the assistant knows"),
+        ];
+        for (refresh, more, why) in wrong {
+            let said = refreshing(refresh, more).unwrap().unwrap_err();
+            assert!(said.starts_with(why), "{said}");
+        }
+        let connect = Script::connecting(&object(json!({ "connect": { "command": "./c.sh", "database": "yes" } })), Path::new("/w/widgets/a"));
+        assert_eq!(connect, Some(Err("\"connect.database\" is true (the script uses the workspace database) or false".into())));
+    }
+}

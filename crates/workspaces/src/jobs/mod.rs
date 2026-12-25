@@ -45,11 +45,13 @@ const LONG: Duration = Duration::from_secs(2 * 60);
 const REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// News: a start or a stop of the workspace of `handle` is further than before, or over.
+#[derive(Clone)]
 pub(crate) struct Moved {
     pub handle: String,
 }
 
 /// News: a machine said what it has.
+#[derive(Clone)]
 pub(crate) struct Listed {
     pub machine: String,
 }

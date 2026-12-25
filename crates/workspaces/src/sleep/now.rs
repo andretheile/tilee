@@ -629,15 +629,12 @@ impl<'a> Now<'a> {
 
     /// Whether the workspace is woken for this now: for others than its account, only every so often.
     fn may_disturb(&self, kept: &mut Kept, why: Why) -> Answer<bool> {
-        let last = match why {
-            Why::Viewer => &mut kept.viewer_wake_at,
-            Why::Publish => &mut kept.publish_wake_at,
-            _ => return Ok(true),
-        };
-        match kept.state {
+        let (state, failed) = (kept.state, kept.failed);
+        let Some(last) = kept.disturbed_at(why) else { return Ok(true) };
+        match state {
             SleepState::Awake => return Ok(true),
             // One that is on its way costs nothing more.
-            SleepState::Waking => return Ok(kept.failed.is_none()),
+            SleepState::Waking => return Ok(failed.is_none()),
             SleepState::Asleep | SleepState::FallingAsleep => {}
         }
         let now = self.everyone.now();

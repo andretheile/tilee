@@ -15,10 +15,11 @@
 //! - Whoever no longer wants the answer drops the future, which ends the connection.
 //!
 //! On it stand the outside services that Tilee speaks to: mail through a relay ([`Relay`]), the server's
-//! Telegram bot ([`Bot`]) and notifications on a person's devices ([`Pushes`]).
+//! Telegram bot ([`Bot`]), notifications on a person's devices ([`Pushes`]) and a repository at GitHub ([`Repository`]).
 
 mod connect;
 mod file;
+mod github;
 mod guard;
 mod push;
 mod request;
@@ -27,6 +28,7 @@ mod telegram;
 
 pub use connect::{Lookup, Net, NotAnAuthority, Parts};
 pub use file::{File, file_problem};
+pub use github::{AppSettings, AppStanding, Change, Folder, Main, NoKey, Pull, Repository, RepositoryFailure};
 pub use guard::{Reach, is_public};
 pub use hyper::header;
 pub use hyper::{HeaderMap, Method, StatusCode};
