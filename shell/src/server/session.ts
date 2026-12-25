@@ -25,3 +25,15 @@ export function whenSignedOut(forget: () => void): void {
 export function signedOut(): void {
   for (const forget of forgets) forget();
 }
+
+const leaves: (() => Promise<unknown>)[] = [];
+
+/** `part` runs when the person signs out, while the hub still knows who asks: what is to be over there before they go. */
+export function whenLeaving(part: () => Promise<unknown>): void {
+  leaves.push(part);
+}
+
+/** The person wants to sign out. Nothing that goes wrong here keeps them. */
+export async function leaving(): Promise<void> {
+  for (const part of leaves) await part().catch(() => {});
+}

@@ -8,8 +8,8 @@ export type * from './api.ts';
 export { ask, askLeaving, type Answer } from './ask.ts';
 export { kept, useKept, type Kept, type Seen } from './kept.ts';
 export { hear } from './stream.ts';
-export { whenSignedOut } from './session.ts';
+export { whenLeaving, whenSignedOut } from './session.ts';
 
 // For client.ts alone, which has the session until the last area has left it.
-export { sendsBy, signedOut } from './session.ts';
+export { leaving, sendsBy, signedOut } from './session.ts';
 export { closeStream, openStream, streamOpen, type StreamHolder } from './stream.ts';
