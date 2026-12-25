@@ -127,7 +127,7 @@ export function notesLine({ own, read, look }: RunNotes): string {
  * `offers/` is the builder's prepared copies for the library; `opencode.json`, `opencode.jsonc` and
  * `.opencode/` are OpenCode's files, which would configure it.
  */
-export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.json', 'board.json', 'theme.json', 'bin/', 'examples/', 'manual/', 'AGENTS.md', 'ASSISTANT.md', 'CLAUDE.md', '.gitignore', '.git/', '.board/', '.claude/', 'opencode.json', 'opencode.jsonc', '.opencode/', '.grok/', '.cursor/', '.mcp.json'] as const;
+export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.json', 'board.json', 'theme.json', 'looks/', 'bin/', 'examples/', 'manual/', 'AGENTS.md', 'ASSISTANT.md', 'CLAUDE.md', '.gitignore', '.git/', '.board/', '.claude/', 'opencode.json', 'opencode.jsonc', '.opencode/', '.grok/', '.cursor/', '.mcp.json'] as const;
 
 const COMMIT_SUBJECT_MAX = 72;
 /** The most of AGENTS.md that goes to a CLI with `passesManual`. */

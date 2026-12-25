@@ -62,13 +62,14 @@ const SUBJECT_MAX: usize = 72;
 const NAMED: usize = 50;
 const PATH_MAX: usize = 300;
 /// What the assistant changes in no run. The files of the CLIs are among it, which would set them up.
-const KEPT: [&str; 22] = [
+const KEPT: [&str; 23] = [
     "widgets/",
     "offers/",
     "playbooks/",
     "projects.json",
     "board.json",
     "theme.json",
+    "looks/",
     "bin/",
     "examples/",
     "manual/",
