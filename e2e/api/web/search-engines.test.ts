@@ -71,7 +71,7 @@ it('gives them a title, a description and words that need no script', async () =
     expect(html, at).toContain(`<meta property="og:description" content="${description}" />`);
     expect(html, at).toContain(`<body>\n    <noscript><h1>${title}</h1><p>${description}</p><p><a href="/gallery">Gallery</a> · <a href="/help">Help</a></p></noscript>`);
   }
-  expect([...titles]).toEqual(['Example · Small apps for you and the people around you, built by your own AI', 'Gallery · Example', 'Help · Example']);
+  expect([...titles]).toEqual(['Example · Personal apps you can change until they fit', 'Gallery · Example', 'Help · Example']);
   // A part of the help has no description: a search engine takes one from its text.
   expect((await load('/help/tiles')).html).not.toContain('name="description"');
 });
