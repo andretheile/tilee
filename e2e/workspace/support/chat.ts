@@ -5,8 +5,8 @@ import { waitFor } from '../../api/support/wait.ts';
 import type { World } from '../../api/support/world.ts';
 import type { Page } from './page.ts';
 
-/** Two chats have an assistant of their own: the board's, and the builder's. */
-type Which = Extract<Conversation, 'builder' | 'assistant'>;
+/** The board's assistant and the builder have a chat each, and so may a tile (`assistant:<tile>`). */
+type Which = Conversation;
 
 export class Chat {
   readonly #world: World;
@@ -32,7 +32,7 @@ export class Chat {
 
   /** What is in the chat now. */
   async messages(conversation: Which = 'builder'): Promise<ChatMessage[]> {
-    return (await this.#page.get<ChatResponse>(`/api/chat?conversation=${conversation}`)).messages;
+    return (await this.#page.get<ChatResponse>(`/api/chat?conversation=${encodeURIComponent(conversation)}`)).messages;
   }
 
   /** A run that was started in another way, such as a routine's. */
@@ -91,7 +91,7 @@ export class Run {
   async over(within = 30_000): Promise<Over> {
     const isOver = ({ status }: ChatRun) => status !== 'queued' && status !== 'running';
     const { run } = await this.#page.hears<{ run: ChatRun }>('chat', ({ run }) => typeof run === 'object' && run.id === this.id && isOver(run), within);
-    const { messages } = await this.#page.get<ChatResponse>(`/api/chat?conversation=${this.#conversation}`);
+    const { messages } = await this.#page.get<ChatResponse>(`/api/chat?conversation=${encodeURIComponent(this.#conversation)}`);
     return { run, told: messages.filter((message) => message.run === this.id && message.role !== 'user') };
   }
 

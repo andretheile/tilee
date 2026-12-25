@@ -1,5 +1,5 @@
-//! What an agent does now, in a few words for its person, from the tool that it uses. The agents name their tools and what
-//! they give them differently; all these names are here.
+//! What an agent does by a tool that it uses, also in a few words for its person. The agents name their tools and what they
+//! give them differently; all these names are here.
 
 use std::path::Path;
 
@@ -16,6 +16,42 @@ const FILE: [&str; 8] = ["file_path", "path", "Path", "notebook_path", "filePath
 const COMMAND: [&str; 3] = ["command", "cmd", "CommandLine"];
 const WANTED: [&str; 3] = ["pattern", "query", "glob"];
 
+/// What a tool is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    Edit,
+    Read,
+    Command,
+    Search,
+    WebSearch,
+    /// It opens a page.
+    Page,
+    Helper,
+    Plan,
+    Other,
+}
+
+impl Does {
+    pub fn by(tool: &str) -> Self {
+        match tool.to_ascii_lowercase().as_str() {
+            "edit" | "multiedit" | "write" | "notebookedit" | "str_replace" | "search_replace" | "apply_patch" | "edit_file" | "write_file" => Self::Edit,
+            "read" | "read_file" | "view" => Self::Read,
+            "bash" | "shell" | "run_command" | "run_terminal_command" | "terminal" | "exec" => Self::Command,
+            "grep" | "glob" | "search" | "ls" | "list_dir" | "find" => Self::Search,
+            "websearch" | "web_search" | "search_web" => Self::WebSearch,
+            "webfetch" | "web_fetch" | "fetch" | "read_url_content" => Self::Page,
+            "task" | "agent" => Self::Helper,
+            "todowrite" | "todo_write" => Self::Plan,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// The command that a tool is given.
+pub fn command(input: &Value) -> Option<&str> {
+    COMMAND.iter().find_map(|name| input[name].as_str())
+}
+
 /// What the use of a tool is, with what it was given.
 pub fn of(tool: &str, input: &Value, folder: &Path) -> Sentence {
     let given = |names: &[&str]| names.iter().filter_map(|name| input[name].as_str()).find(|value| !value.is_empty()).map(|value| line(value, NAMED));
@@ -26,37 +62,37 @@ pub fn of(tool: &str, input: &Value, folder: &Path) -> Sentence {
         let server = if server.is_empty() { "mcp" } else { &server };
         return say!("activity.using_connector", connector = line(server, NAMED), tool = line(tool, NAMED));
     }
-    match tool.to_ascii_lowercase().as_str() {
-        "edit" | "multiedit" | "write" | "notebookedit" | "str_replace" | "search_replace" | "apply_patch" | "edit_file" | "write_file" => match file() {
+    match Does::by(tool) {
+        Does::Edit => match file() {
             Some(file) => say!("activity.editing", file = file),
             None => say!("activity.editing_files"),
         },
-        "read" | "read_file" | "view" => match file() {
+        Does::Read => match file() {
             Some(file) => say!("activity.reading", what = file),
             None => say!("activity.reading_files"),
         },
-        "bash" | "shell" | "run_command" | "run_terminal_command" | "terminal" | "exec" => match given(&COMMAND) {
+        Does::Command => match given(&COMMAND) {
             Some(command) => say!("activity.running", command = command),
             None => say!("activity.running_command"),
         },
-        "grep" | "glob" | "search" | "ls" | "list_dir" | "find" => match given(&WANTED).or_else(file) {
+        Does::Search => match given(&WANTED).or_else(file) {
             Some(what) => say!("activity.searching", what = what),
             None => say!("activity.searching_workspace"),
         },
-        "websearch" | "web_search" => match given(&["query"]) {
+        Does::WebSearch => match given(&["query"]) {
             Some(query) => say!("activity.searching_web_for", query = query),
             None => say!("activity.searching_web"),
         },
-        "webfetch" | "web_fetch" | "fetch" => match given(&["url", "Url"]) {
+        Does::Page => match given(&["url", "Url"]) {
             Some(address) => say!("activity.reading", what = address),
             None => say!("activity.reading_page"),
         },
-        "task" | "agent" => match given(&["description"]) {
+        Does::Helper => match given(&["description"]) {
             Some(task) => say!("activity.delegating", task = task),
             None => say!("activity.delegating_helper"),
         },
-        "todowrite" | "todo_write" => say!("activity.plan"),
-        _ => say!("activity.using", tool = line(if tool.is_empty() { "a tool" } else { tool }, NAMED)),
+        Does::Plan => say!("activity.plan"),
+        Does::Other => say!("activity.using", tool = line(if tool.is_empty() { "a tool" } else { tool }, NAMED)),
     }
 }
 
@@ -120,7 +156,9 @@ mod tests {
             ("list_dir", json!({ "target_file": "/repo/widgets" }), "Searching for widgets"),
             ("Glob", json!(null), "Searching the workspace"),
             ("web_search", json!({ "query": "rain" }), "Searching the web for rain"),
+            ("search_web", json!({ "query": "rain" }), "Searching the web for rain"),
             ("WebFetch", json!({ "url": "https://example.org/" }), "Reading https://example.org/"),
+            ("read_url_content", json!({ "Url": "https://example.org/" }), "Reading https://example.org/"),
             ("Task", json!({ "description": "Look it up" }), "Delegating: Look it up"),
             ("TodoWrite", json!({ "todos": [] }), "Updating its plan"),
             ("mcp__claude_ai_Google_Calendar__list_events", json!({}), "Using Google Calendar (list_events)"),

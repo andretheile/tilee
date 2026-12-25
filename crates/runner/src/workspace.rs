@@ -10,6 +10,7 @@ use std::time::Duration;
 use tilee_log::Log;
 use tilee_net::{Net, Parts};
 use tilee_rules::abilities::{Abilities, Ability};
+use tilee_workspace::memory::Memory;
 use tilee_workspace::start::FileSpace;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
@@ -17,7 +18,9 @@ use tokio::task::JoinSet;
 use crate::agents::Agents;
 use crate::board::{Awaited, Board};
 use crate::callers::Callers;
+use crate::check::{self, Checks};
 use crate::hub::{Came, Hub};
+use crate::notes::NotesPage;
 use crate::person::Person;
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
@@ -83,9 +86,14 @@ pub async fn run(
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
     let board = Board::new(Arc::clone(&repository), secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
     let socket = Socket::new(callers.clone(), scripts.clone(), board.clone(), hub.clone(), log);
-    let uploads = Uploads { space: files, hub: hub.clone(), users, log: log.clone() };
-    let runs = Runs::new(runs::Parts { agents: agents.clone(), repository, board: board.clone(), uploads, callers, secrets: secrets.clone(), person }, log.clone());
+    let uploads = Uploads { space: files, hub: hub.clone(), users: users.clone(), log: log.clone() };
+    let memory = Memory::of(settings.repository.clone());
+    let parts =
+        runs::Parts { agents: agents.clone(), repository: Arc::clone(&repository), board: board.clone(), uploads, callers, secrets: secrets.clone(), person: person.clone() };
+    let runs = Runs::open(parts, memory.clone(), &settings.home, log.clone())?;
     runs.close_notes().await;
+    let checks = Checks::new(check::Parts { agents: agents.clone(), runs: runs.clone(), repository, users, hub: hub.clone(), log: log.clone() });
+    let notes = NotesPage::new(memory, runs.clone(), person, hub.clone(), log.clone());
 
     let mut reporter = Reporter::new(reports.clone(), hub.clone());
     board.report(&mut reporter);
@@ -100,7 +108,10 @@ pub async fn run(
     scripts.answer(&mut kinds);
     agents.answer(&mut kinds);
     runs.answer(&mut kinds);
-    sleep::answer(&mut kinds, sleep::Parts { board: board.clone(), scripts: scripts.clone(), agents: agents.clone(), runs: runs.clone(), reports: reports.clone() }, log.clone());
+    notes.answer(&mut kinds);
+    checks.answer(&mut kinds);
+    let parts = sleep::Parts { board: board.clone(), scripts: scripts.clone(), agents: agents.clone(), checks: checks.clone(), runs: runs.clone(), reports: reports.clone() };
+    sleep::answer(&mut kinds, parts, log.clone());
 
     // Nothing goes up before the hub has the workspace on its line.
     let watch = board.clone().watch().await;
@@ -134,7 +145,7 @@ pub async fn run(
     // that runs, and for a sign-in or a sign-out. What a run leaves is still put in order.
     let _last = tokio::time::timeout(ENDING, async {
         runs.stop().await;
-        tokio::join!(board.turn(), scripts.stop(), agents.stop())
+        tokio::join!(board.turn(), scripts.stop(), agents.stop(), checks.stop())
     })
     .await;
     Ok(())

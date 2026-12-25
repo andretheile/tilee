@@ -9,6 +9,7 @@ use tilee_rules::agents::{Agent, ErrorKind};
 use tilee_rules::internet::Level;
 use tilee_rules::text::trim;
 
+use super::checked::{Checked, FileTools, Variables};
 use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, SignIn, TO_END, Work, says};
 use super::failures::{kind_in, kind_of_status};
 use super::heard::{Heard, Reader, Wrong, text};
@@ -49,6 +50,17 @@ pub const CLAUDE: Cli = Cli {
         ends_well: false,
         names_have_levels: false,
     },
+    check: Checked {
+        login: ".claude/.credentials.json",
+        has_stand_in: false,
+        files: FileTools::Own,
+        opens_pages: true,
+        vendor_opens_pages: false,
+        tools: &[],
+        workflow: None,
+        variables: Variables::NONE,
+        refuses,
+    },
 };
 
 /// They reach out of the workspace without being a search or a page: to an address that the agent chooses, to another
@@ -84,6 +96,13 @@ fn asks(ask: &Ask<'_>) -> Asked {
     args.option("--resume", ask.session);
     // It would keep a memory of its own, where one kind of run leaves text for the other.
     Asked { args: args.0, input: ask.prompt.to_owned(), env: vec![("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1".to_owned())] }
+}
+
+/// A command that names a file which it must not read is refused before it runs, in the same words.
+fn refuses(words: &str) -> bool {
+    let words = words.to_ascii_lowercase();
+    words.starts_with("permission to use ") && words.contains(" has been denied")
+        || ["denied by your permission settings", "covered by a read deny rule", "was blocked by a deny rule"].iter().any(|said| words.contains(said))
 }
 
 /// The lines of its `stream-json`.
@@ -137,6 +156,13 @@ impl Reader for Lines {
                 }
             }
             "assistant" => self.message(line, heard),
+            "user" => {
+                for block in blocks(&line["message"]).iter().filter(|block| block["type"] == "tool_result") {
+                    let words = blocks(block).iter().map(|part| text(&part["text"])).collect::<Vec<_>>().join("\n");
+                    let words = block["content"].as_str().unwrap_or(&words);
+                    heard.has_used(text(&block["tool_use_id"]), if block["is_error"] == true { Err(words) } else { Ok(()) });
+                }
+            }
             "rate_limit_event" if line["rate_limit_info"]["status"] == "rejected" => {
                 self.used_up = Some(time(&line["rate_limit_info"]["resetsAt"]).or(self.used_up.flatten()));
             }
@@ -156,7 +182,7 @@ impl Reader for Lines {
 impl Lines {
     fn message(&mut self, line: &Value, heard: &mut Heard) {
         let message = &line["message"];
-        let blocks = message["content"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let blocks = blocks(message);
         if !line["error"].is_null() {
             // It is made by Claude Code, and says what the interface did.
             let words = blocks.iter().map(|block| text(&block["text"])).collect::<Vec<_>>().join("\n");
@@ -188,6 +214,11 @@ impl Lines {
         }
         Wrong { kind, message }
     }
+}
+
+/// What a message, or a part of one, consists of.
+fn blocks(message: &Value) -> &[Value] {
+    message["content"].as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
 /// The codes of the interface, and Claude Code's own.

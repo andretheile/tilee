@@ -9,11 +9,13 @@ mod agents;
 mod board;
 #[cfg(target_os = "linux")]
 mod callers;
+mod check;
 #[cfg(target_os = "linux")]
 mod guided;
 #[cfg(target_os = "linux")]
 mod hub;
 #[cfg(target_os = "linux")]
+mod notes;
 mod own_file;
 #[cfg(target_os = "linux")]
 mod person;
