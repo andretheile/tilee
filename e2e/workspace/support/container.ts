@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
 import { waitFor } from '../../api/support/wait.ts';
@@ -123,13 +124,14 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
   };
 }
 
-/** When the last program of an agent is over, whatever else its user runs is ended too, a script of a test among it. That one runs again then. */
+/** When the last program of an agent is over, whatever else its user runs is ended too, for as long as anything is there, a script of a test among it. That one runs again then. */
 async function unlessEnded(script: () => Promise<string>): Promise<string> {
-  for (let left = 5; ; left -= 1) {
+  for (let left = 20; ; left -= 1) {
     try {
       return await script();
     } catch (error) {
       if (left === 0 || !(error instanceof Failed && error.wasEnded)) throw error;
+      await sleep(100);
     }
   }
 }
