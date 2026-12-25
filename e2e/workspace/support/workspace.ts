@@ -92,7 +92,7 @@ export class Workspace {
 
   /** The processes of one of its users, beside the ones that are there to start and end them. */
   runningAs(user: string): Promise<string> {
-    return this.asRoot(`pgrep -u ${user} -a | grep -vE ' (serve|keep) ${user}$| end-every-process$' || true`);
+    return this.asRoot(`pgrep -u ${user} -a | grep -vE ' (serve|keep) ${user}$' || true`);
   }
 
   as(user: WorkspaceUser, script: string): Promise<string> {

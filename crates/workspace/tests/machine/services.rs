@@ -224,7 +224,8 @@ fn an_end_reaches_every_process_of_the_user_and_what_is_about_to_start() {
 #[ignore = "needs root"]
 fn the_programs_of_a_user_do_not_reach_its_service_or_what_holds_them() {
     let container = Container::workspace();
-    let pid = container.sh("pgrep -f '[s]erve script'").trim().to_owned();
+    let service = || container.sh("pgrep -of '[s]erve script'").trim().to_owned();
+    let pid = service();
     // By name, by number, and everything at once.
     let script = format!(
         "kill -9 {pid} && echo reached; for of in environ mem fd/0 maps; do cat /proc/{pid}/$of >/dev/null 2>&1 && echo read $of; done; holder=$(ps -o ppid= $$ | tr -d ' '); \
@@ -233,7 +234,7 @@ fn the_programs_of_a_user_do_not_reach_its_service_or_what_holds_them() {
     let ran = container.script("script", &script);
     assert!(!ran.out.contains("reached") && !ran.out.contains("read ") && !ran.out.contains("stopped") && ran.out.contains("still here"), "{ran:?}");
     assert_eq!(ran.code, 4);
-    assert_eq!(container.sh("pgrep -f '[s]erve script'").trim(), pid);
+    assert_eq!(service(), pid);
     assert_eq!(container.script("script", "echo again").out, "again\n");
 }
 
@@ -279,7 +280,7 @@ fn the_service_of_a_project_starts_again_when_it_goes() {
     let container = Container::workspace();
     let asked = container.ask("runner", "project2", &sh("echo runs; sleep 1000"));
     asked.wait_for("runs");
-    container.sh("pkill -9 -f '[s]erve project2'");
+    container.sh("pkill -9 -x tilee-serve -u project2");
     container.wait_for("start.service-restarted user=project2");
     // Whoever asks meanwhile waits on the same socket.
     assert_eq!(container.script("project2", "echo again").out, "again\n");
