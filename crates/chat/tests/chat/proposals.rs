@@ -91,9 +91,11 @@ async fn only_the_newest_proposal_of_a_setting_waits() {
     let hub = Hub::new().await;
     let mut runner = hub.runner().await;
     let mut runs = Vec::new();
-    for (conversation, settings) in
-        [("assistant", json!({ "language": "de" })), ("builder", json!({ "timezone": "Europe/Berlin" })), ("assistant", json!({ "language": "de", "model.builder": "sonnet" }))]
-    {
+    for (conversation, settings) in [
+        ("assistant", json!({ "language": "de" })),
+        ("builder", json!({ "timezone": "Europe/Berlin", "model.builder": "haiku" })),
+        ("assistant", json!({ "language": "de", "model.builder": "sonnet" })),
+    ] {
         let run = hub.begins(&mut runner, conversation).await;
         assert_eq!(hub.wants(&run, json!({ "set": settings })).await.0, 201);
         hub.ends(&run.id, "See below.").await;
@@ -101,6 +103,8 @@ async fn only_the_newest_proposal_of_a_setting_waits() {
     }
     let became = |all: Vec<Value>| runs.iter().map(|run| all.iter().find(|one| one["run"] == **run).unwrap()["became"].clone()).collect::<Vec<_>>();
     assert_eq!(became(hub.proposed().await), [json!("replaced"), Value::Null, Value::Null]);
+    // What the newer one says nothing about still waits in the older.
+    assert_eq!(hub.rings().await.into_iter().filter(|names| *names == json!(["timezone"])).count(), 1);
     let (status, answer) = hub.asks("POST", &format!("/api/chat/settings/{}", runs[1]), json!({ "set": false })).await;
     assert_eq!((status, &answer["became"]), (200, &json!("no")));
     assert_eq!(hub.rings().await, [json!(["language", "model.builder"])]);

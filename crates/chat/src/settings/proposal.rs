@@ -444,10 +444,19 @@ impl Chat {
         for (at, one) in all.iter_mut().enumerate() {
             if at + 1 >= KEPT {
                 own.delete::<Proposal>(&one.run)?;
-            } else if one.became.is_none() && one.changes.iter().any(|old| by.changes.iter().any(|new| new.name == old.name)) {
-                one.became = Some(Became::Replaced);
-                own.put(one)?;
+                continue;
             }
+            let is_new = |old: &Change| by.changes.iter().any(|new| new.name == old.name);
+            if one.became.is_some() || !one.changes.iter().any(is_new) {
+                continue;
+            }
+            // What else it is about still waits.
+            if one.changes.iter().all(is_new) {
+                one.became = Some(Became::Replaced);
+            } else {
+                one.changes.retain(|old| !is_new(old));
+            }
+            own.put(one)?;
         }
         Ok(())
     }

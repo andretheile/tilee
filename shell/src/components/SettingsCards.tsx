@@ -185,7 +185,7 @@ export function AskedPages({ pages, state }: { pages: readonly string[]; state: 
   });
   if (offered.length === 0) return null;
   return (
-    <div className="chat-next" data-testid="asked-pages">
+    <div className="chat-next asked-pages" data-testid="asked-pages">
       {offered.map((entry) => (
         <button key={entry} type="button" className="button button-small" data-entry={entry} onClick={() => openSettingsFrom(entry)}>
           <SettingsIcon size={12} />

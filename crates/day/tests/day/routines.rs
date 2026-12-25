@@ -96,7 +96,8 @@ async fn a_routine_goes_on_as_it_is_until_its_person_says_yes_to_a_change() {
         notices.iter().filter(|notice| notice["kind"] == "routine-change").map(|notice| notice["routine"]["title"].clone()).collect::<Vec<_>>()
     };
     let changed = hub.does("bw_anna", "POST", &to_change, json!({ "prompt": "Do Water, and the herbs." })).await;
-    let does = json!({ "title": "Water", "prompt": "Do Water, and the herbs.", "schedule": { "kind": "daily", "times": ["13:00"] }, "quiet": false, "widget": null, "internet": null });
+    let does =
+        json!({ "title": "Water", "prompt": "Do Water, and the herbs.", "schedule": { "kind": "daily", "times": ["13:00"] }, "quiet": false, "widget": null, "internet": null });
     assert_eq!((&changed["change"]["does"], &changed["prompt"], &changed["approved"], &changed["writes"]), (&does, &json!("Do Water."), &json!(true), &json!(["todo"])));
     assert_eq!(rings().await, ["Water"]);
     hub.passes_with_a_look(60).await;

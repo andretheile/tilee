@@ -60,13 +60,15 @@ test('changes of the settings wait for a press, which sets exactly what the card
   const first = panel.getByTestId('asked-settings').first();
   await expect(first.locator('[data-field="thinking.assistant"]')).toHaveText('Thinking level of the assistantDefault → high');
   await expect(first.locator('[data-field="timezone"] dd')).toContainText('→ Vienna');
-  // A newer one about the same setting takes its place, and a no is a no.
+  // A newer one takes its place where it is about the same setting, and a no is a no.
   await say(page, 'No, think less');
-  await expect(first).toHaveAttribute('data-became', 'replaced');
-  await expect(first.getByRole('button')).toHaveCount(0);
+  await expect(first.locator('[data-field]')).toHaveCount(1);
+  await expect(first.locator('[data-field="timezone"]')).toBeVisible();
   const second = panel.getByTestId('asked-settings').nth(1);
   await second.getByRole('button', { name: 'No' }).click();
   await expect(second).toHaveText('Not changed: Thinking level of the assistant');
+  await first.getByRole('button', { name: 'No' }).click();
+  await expect(first).toHaveText('Not changed: Time zone');
 
   await say(page, 'Speak German, and use a faster model');
   const card = panel.getByTestId('asked-settings').nth(2);
@@ -87,7 +89,7 @@ test('changes of the settings wait for a press, which sets exactly what the card
   await expect(card).toHaveText('Sprache: Deutsch und Modell des Assistenten: sonnet');
   await expect(card.getByRole('button')).toHaveCount(0);
   expect(await models()).toEqual({ model: 'sonnet', effort: null });
-  expect(await get(page, '/api/me')).toMatchObject({ user: { language: 'de' } });
+  expect(await get(page, '/api/me')).toMatchObject({ language: 'de' });
   expect((await get(page, '/api/me')).timezone).not.toBe('Europe/Vienna');
   // It stays so after a reload, and the bell is quiet.
   await page.reload();
