@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "page": "notebook",
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "takes": "A document or a photo of notes that everyone the tile is shared with may read: one note with a title and its text in Markdown, in its subject",
+  "tags": ["notes", "notebook", "shared", "family", "flatshare", "markdown"],
+  "en": {
+    "title": "Shared notebook",
+    "description": "Notes for a family, a flatshare or a team, beside your own notebook. Share it, to look or to edit: everyone finds the same notes in it, in a folder for each subject and linked with [[links]], with a graph of how they hang together. What your assistant has noted shows in the graph to you alone."
+  },
+  "de": {
+    "title": "Gemeinsames Notizbuch",
+    "description": "Notizen für die Familie, eine WG oder ein Team, neben deinem eigenen Notizbuch. Teil es zum Ansehen oder zum Bearbeiten: Alle finden darin dieselben Notizen, nach Themen geordnet und mit [[Links]] verbunden, und einen Graphen, der zeigt, wie sie zusammenhängen. Was dein Assistent sich notiert hat, siehst darin nur du."
+  }
+}

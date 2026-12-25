@@ -233,11 +233,8 @@ export function controlsInPage() {
   return [...document.querySelectorAll(selector)]
     .filter((el) => {
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) return false;
-      for (let e = el; e; e = e.parentElement) {
-        const cs = getComputedStyle(e);
-        if (cs.visibility === 'hidden' || cs.display === 'none') return false;
-      }
+      // What stands in a closed <details> has a size too, and is not shown.
+      if (r.width === 0 || r.height === 0 || !el.checkVisibility({ visibilityProperty: true })) return false;
       return !el.disabled && el.getAttribute('tabindex') !== '-1' && !(el.tagName === 'INPUT' && el.type === 'hidden');
     })
     .map((el, i) => {
