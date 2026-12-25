@@ -1,15 +1,19 @@
 //! How the runner starts, and how it ends.
 
-use std::os::unix::net::UnixListener;
+use std::error::Error;
 use std::process::ExitCode;
 
 use tilee_log::Log;
-use tilee_workspace::start::FileSpace;
+use tilee_net::{Net, Parts};
+use tilee_workspace::start::{FileSpace, Handed};
+use tokio::net::UnixStream;
 use tokio::signal::unix::{SignalKind, signal};
 
+use crate::database::Database;
+use crate::hub::Hub;
 use crate::settings::{Env, Settings, TOGETHER};
 use crate::users::Users;
-use crate::workspace;
+use crate::workspace::{self, Place};
 
 const REFUSED_ALONE: &str = "the runner starts only inside the workspace image, whose start program keeps the agents, the scripts and the runner apart as users of their own; \
      run on its own, everything it starts would run as you, with your files, keys and logins in reach. Start the workspace with compose.workspace.yaml instead \
@@ -29,11 +33,9 @@ pub fn run() -> ExitCode {
     let env = Env::of(std::env::vars_os());
     // On a developer's machine nothing was handed over.
     let handed = tilee_workspace::start::handed().ok();
-    let users = match &handed {
-        Some(_) => Users::apart(),
-        None if env.get(TOGETHER) == Some("1") => Users::together(),
-        None => return refused(REFUSED_ALONE),
-    };
+    if handed.is_none() && env.get(TOGETHER) != Some("1") {
+        return refused(REFUSED_ALONE);
+    }
     let settings = match Settings::read(&env, handed.as_ref().map(|handed| handed.token.as_path())) {
         Ok(settings) => settings,
         Err(wrong) => {
@@ -41,33 +43,42 @@ pub fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let (front, files) = handed.map_or((None, FileSpace::Missing), |handed| (Some(handed.front), handed.files));
-    let ended = tokio::runtime::Runtime::new().map(|runtime| runtime.block_on(until_an_end(&settings, users, front, files, &log)));
+    let ended = tokio::runtime::Runtime::new().map_err(Into::into).and_then(|runtime| runtime.block_on(until_an_end(&settings, handed, &log)));
     ended.unwrap_or_else(|error| {
         log.warn("runner.start-failed", &[("error", &error)]);
         ExitCode::FAILURE
     })
 }
 
-async fn until_an_end(settings: &Settings, users: Users, front: Option<UnixListener>, files: FileSpace, log: &Log) -> ExitCode {
+async fn until_an_end(settings: &Settings, handed: Option<Handed>, log: &Log) -> Result<ExitCode, Box<dyn Error>> {
+    const RESTARTS: &str = "the runner stops, and the container restarts";
+    let hub = Hub::new(Net::new(Parts::default())?, settings.hub.clone(), &settings.token)?;
+    let (is_apart, mut place) = (handed.is_some(), Place { front: None, files: FileSpace::Missing });
+    let mut supervisor = None;
+    if let Some(Handed { front, files, database, .. }) = handed {
+        place = Place { front: Some(front), files };
+        supervisor = database.map(|stream| stream.set_nonblocking(true).and_then(|()| UnixStream::from_std(stream))).transpose()?;
+    }
+    let database = Database::open(supervisor, hub.clone(), log.clone());
+    let users = if is_apart { Users::apart(database.clone()) } else { Users::together() };
     let stop = async {
         let signal = told_to_stop().await;
         log.info("runner.stopped", &[("signal", &signal)]);
     };
-    tokio::select! {
-        ended = workspace::run(settings, users.clone(), front, files, log, stop) => match ended {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                log.warn("runner.start-failed", &[("error", &error)]);
-                ExitCode::FAILURE
-            }
-        },
-        // Nothing in the container can start the service again.
+    let ended = tokio::select! {
+        ended = workspace::run(settings, hub, users.clone(), database.clone(), place, log, stop) => ended.map(|()| ExitCode::SUCCESS),
+        // Nothing in the container can start the service again, nor the database.
         service = users.gone() => {
-            log.warn("exec.service-gone", &[("service", &service), ("effect", &"the runner stops, and the container restarts")]);
-            ExitCode::FAILURE
+            log.warn("exec.service-gone", &[("service", &service), ("effect", &RESTARTS)]);
+            Ok(ExitCode::FAILURE)
         }
-    }
+        reason = database.ended() => {
+            log.error("db.server-ended", &[("reason", &reason), ("effect", &RESTARTS)]);
+            Ok(ExitCode::FAILURE)
+        }
+    };
+    database.stop().await;
+    ended
 }
 
 async fn told_to_stop() -> &'static str {

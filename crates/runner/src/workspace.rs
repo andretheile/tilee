@@ -1,5 +1,6 @@
 //! A workspace's runner: its parts, put together, for as long as the workspace runs.
 
+use std::error::Error;
 use std::io;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
@@ -8,7 +9,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tilee_log::Log;
-use tilee_net::{Net, Parts};
 use tilee_rules::abilities::{Abilities, Ability};
 use tilee_workspace::memory::Memory;
 use tilee_workspace::start::FileSpace;
@@ -16,9 +16,11 @@ use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
 
 use crate::agents::Agents;
+use crate::allowance::Allowance;
 use crate::board::{Awaited, Board};
 use crate::callers::Callers;
 use crate::check::{self, Checks};
+use crate::database::{Database, Tables};
 use crate::hub::{Came, Hub};
 use crate::notes::NotesPage;
 use crate::person::Person;
@@ -43,18 +45,24 @@ const WRITABLE: &str = "/run/board/script-out";
 /// What of it is still to be done when it is told to stop may take so long: the container is killed soon after.
 const ENDING: Duration = Duration::from_secs(5);
 
+/// What the start of the container prepared.
+pub struct Place {
+    /// Where `bin/board` finds the runner. Without one, as on a developer's machine, the runner makes its own.
+    pub front: Option<UnixListener>,
+    pub files: FileSpace,
+}
+
 /// Prepares the workspace, and then does what the hub asks for until `stop`. It ends by itself only when it cannot go on.
-/// `front` is where `bin/board` finds it; without one, as on a developer's machine, it makes its own.
 pub async fn run(
     settings: &Settings,
+    hub: Hub,
     users: Users,
-    front: Option<UnixListener>,
-    files: FileSpace,
+    database: Database,
+    Place { front, files }: Place,
     log: &Log,
     stop: impl Future<Output = ()>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn Error>> {
     let mut stop = pin!(stop);
-    let hub = Hub::new(Net::new(Parts::default())?, settings.hub.clone(), &settings.token)?;
     let repository = Arc::new(Repository::new(users.clone(), settings.repository.clone(), &settings.home, log.clone()));
     let prepared = async {
         let held = Held::on(&hub, log).await;
@@ -67,6 +75,8 @@ pub async fn run(
     };
 
     let reports = Reports::new(log.clone());
+    let allowance = Allowance::new(settings.allowance.as_deref(), files, database.clone(), reports.clone(), log.clone());
+    let tables = Tables::new(database.clone(), allowance.clone(), reports.clone(), log.clone());
     let (tell, news) = unbounded_channel();
     let secrets = Secrets::open(settings.home.join(SECRETS), users.are_apart(), tell, reports.clone(), log.clone())?;
     let (front, path) = listen(front, settings)?;
@@ -80,13 +90,15 @@ pub async fn run(
         users: users.clone(),
         callers: callers.clone(),
         secrets: secrets.clone(),
+        database: database.clone(),
+        allowance: allowance.clone(),
         person: person.clone(),
         env,
     };
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
     let board = Board::new(Arc::clone(&repository), secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
-    let socket = Socket::new(callers.clone(), scripts.clone(), board.clone(), hub.clone(), log);
-    let uploads = Uploads { space: files, hub: hub.clone(), users: users.clone(), log: log.clone() };
+    let socket = Socket::new(callers.clone(), scripts.clone(), board.clone(), database.clone(), allowance.clone(), hub.clone(), log);
+    let uploads = Uploads { space: files, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
     let memory = Memory::of(settings.repository.clone());
     let parts =
         runs::Parts { agents: agents.clone(), repository: Arc::clone(&repository), board: board.clone(), uploads, callers, secrets: secrets.clone(), person: person.clone() };
@@ -100,6 +112,8 @@ pub async fn run(
     reporter.add(Kind::Agents, agents.report());
     reporter.add(Kind::Secrets, secrets.report());
     reporter.add(Kind::Scripts, scripts.report());
+    reporter.add(Kind::Usage, allowance.report());
+    reporter.add(Kind::AssistantTables, tables.report());
 
     let mut kinds = Kinds::default();
     secrets.answer(&mut kinds);
@@ -110,6 +124,8 @@ pub async fn run(
     runs.answer(&mut kinds);
     notes.answer(&mut kinds);
     checks.answer(&mut kinds);
+    database.answer(&mut kinds);
+    tables.answer(&mut kinds);
     let parts = sleep::Parts { board: board.clone(), scripts: scripts.clone(), agents: agents.clone(), checks: checks.clone(), runs: runs.clone(), reports: reports.clone() };
     sleep::answer(&mut kinds, parts, log.clone());
 
@@ -126,6 +142,9 @@ pub async fn run(
     beside.spawn(board.clone().keep_edits());
     beside.spawn(scripts.clone().keep(news));
     beside.spawn(agents.clone().keep());
+    beside.spawn(database.keep());
+    beside.spawn(allowance.keep());
+    beside.spawn(tables.keep());
     log.info("socket.listening", &[("path", &path.display())]);
     beside.spawn(socket.serve(front));
     loop {

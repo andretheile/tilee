@@ -13,7 +13,7 @@ sudo -E env "PATH=$PATH" pnpm workspace:new    # the runner in Rust, in its cont
 | | `TILEE_RUNNER=old` | `TILEE_RUNNER=new` |
 | --- | --- | --- |
 | Runs | as one user, with a folder for the repository and one for its home | in the container of `crates/workspace/tests/machine`: the image's users, start, rights and packet filter, without Docker |
-| Needs | Node, git | Linux, root, `tini`, `nft` |
+| Needs | Node, git | Linux, root, `tini`, `nft`, PostgreSQL 17 as the Debian package has it |
 | Keeps secrets | no, since a tile's script could read them | yes |
 
 What only a workspace with separate users does stands under `describe.skipIf(!APART)`.

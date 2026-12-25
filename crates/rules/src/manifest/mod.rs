@@ -31,7 +31,7 @@ use crate::{Language, json, say};
 
 pub use kind::{Kind, Reach};
 pub use queries::{Parameter, Query};
-pub use run::{Refreshing, Script};
+pub use run::{Refreshing, Script, uses_database};
 pub use scripts::{Connect, Every, Job, Place, Refresh, RunsAt};
 pub use setup::{Does, Step};
 pub use window::{Window, windows_over_limit};

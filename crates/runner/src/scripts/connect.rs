@@ -84,6 +84,15 @@ impl Scripts {
     }
 
     async fn run_to_its_end(&self, tile: &TileName, script: &Script, guide: &mut Guide) -> Over {
+        if script.uses_database {
+            let made = tokio::select! {
+                made = self.0.starter.database.ensure() => made,
+                Err(over) = guide.hears() => return over,
+            };
+            if let Err(reason) = made {
+                return Over::no("no-database", say!("connect.no_database", reason = reason));
+            }
+        }
         // A script that runs now ends first.
         let _turn = tokio::select! {
             turn = self.0.turn.lock() => turn,

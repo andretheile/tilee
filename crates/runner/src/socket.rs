@@ -29,8 +29,10 @@ use tokio::net::UnixListener;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
+use crate::allowance::Allowance;
 use crate::board::Board;
 use crate::callers::{Caller, Callers, Does, Place, Run, Script};
+use crate::database::Database;
 use crate::hub::{Hub, HubFailure, Passed};
 use crate::scripts::Scripts;
 
@@ -62,6 +64,8 @@ pub struct Socket {
     callers: Callers,
     scripts: Scripts,
     board: Board,
+    database: Database,
+    allowance: Allowance,
     hub: Hub,
     giving: Arc<Semaphore>,
     log: Log,
@@ -121,8 +125,8 @@ impl IntoResponse for Passed {
 }
 
 impl Socket {
-    pub fn new(callers: Callers, scripts: Scripts, board: Board, hub: Hub, log: &Log) -> Self {
-        Self { callers, scripts, board, hub, giving: Arc::new(Semaphore::new(GIVING)), log: log.limited(LINES) }
+    pub fn new(callers: Callers, scripts: Scripts, board: Board, database: Database, allowance: Allowance, hub: Hub, log: &Log) -> Self {
+        Self { callers, scripts, board, database, allowance, hub, giving: Arc::new(Semaphore::new(GIVING)), log: log.limited(LINES) }
     }
 
     /// Answers there for as long as this is held.
@@ -148,6 +152,11 @@ impl Socket {
             "/runner/window-end" => self.end_window(&caller, request.method()),
             "/runner/routine-run" => self.ask_for_routine(&caller, request).await,
             "/runner/files/give" => self.give(&caller, request).await,
+            "/runner/usage" => {
+                is(request.method(), &Method::GET)?;
+                Ok(Json(self.allowance.view()).into_response())
+            }
+            "/runner/db/ensure" => self.make_database(&caller, request.method()).await,
             path if path.starts_with("/api/") => {
                 let with = match &*caller {
                     Caller::Script(script) => Self::may_script(&caller, script, request.method(), path)?,
@@ -221,6 +230,24 @@ impl Socket {
         let mut with = Self::may_run(run, method, PATH)?;
         with.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         Ok(self.to_hub(caller, Method::POST, PATH, with, body.into(), WITHIN).await?.into_response())
+    }
+
+    /// Something is about to use the database for the first time. Whoever only reads in it has nothing to read then.
+    async fn make_database(&self, caller: &Caller, method: &Method) -> Result<Response, No> {
+        #[derive(Serialize)]
+        struct Made {
+            ok: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            error: Option<String>,
+        }
+        if matches!(caller, Caller::Run(run) if run.kind != RunKind::Builder) {
+            let said = "An assistant or routine run reads the database only and does not create one.";
+            return Err(forbidden("token_not_allowed", format!("would make the database: {caller}"), said.to_owned()));
+        }
+        is(method, &Method::POST)?;
+        let error = self.database.ensure().await.err();
+        let status = if error.is_none() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
+        Ok((status, Json(Made { ok: error.is_none(), error })).into_response())
     }
 
     /// The refresh window of the script's own tile is over for the day.
@@ -410,7 +437,7 @@ mod tests {
         let Stand { workspace, scripts, callers, secrets, hub, .. } = stand;
         let awaited = Awaited::new(None, None);
         let board = Board::new(Arc::clone(&workspace.repository), secrets.clone(), scripts.clone(), Reports::new(log.clone()), hub.clone(), awaited, log.clone());
-        Socket::new(callers.clone(), scripts.clone(), board, hub.clone(), &log)
+        Socket::new(callers.clone(), scripts.clone(), board, crate::database::tests::none(hub), crate::allowance::tests::of_nothing(hub), hub.clone(), &log)
     }
 
     async fn run(stand: &Stand, script: &str) {
