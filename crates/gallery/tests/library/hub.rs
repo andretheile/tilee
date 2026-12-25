@@ -155,7 +155,7 @@ impl Hub {
         let post = Post::open(&kit, &env, &net).unwrap();
         let (channels, workspaces) = (Channels::open(&kit, &env, &net, &post).unwrap(), Workspaces::new(&kit, &env, &post).unwrap());
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let gallery = Gallery::new(&env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat }).unwrap();
         let areas = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).and(chat.routes()).and(gallery.routes());

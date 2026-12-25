@@ -80,7 +80,7 @@ use numbers::Numbers;
 use secrets::ServerSecret;
 use settings::{Env, Settings, Wrong};
 
-pub use access::{Inside, Routes, Token, Who};
+pub use access::{Inside, Routes, Token, Who, bearer};
 pub use caller::{By, Caller, Run, RunKind};
 pub use commands::{Commands, Console, Failed, Order, moment};
 pub use confirm::{Asks, Confirmed, Password, Place};

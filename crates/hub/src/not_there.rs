@@ -5,6 +5,7 @@ use tilee_day::Day;
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
 use tilee_sharing::Later;
+use tilee_workbench::Workbench;
 
 use crate::page::SaysBuild;
 
@@ -12,15 +13,16 @@ use crate::page::SaysBuild;
 pub(crate) struct ForSharing {
     pub says_build: SaysBuild,
     pub day: Day,
+    pub workbench: Arc<Workbench>,
 }
 
 impl tilee_sharing::Needs for ForSharing {
-    fn is_arriving(&self, _: &Everyone<'_>, _: &str, _: &str) -> Answer<bool> {
-        Ok(false)
+    fn is_arriving(&self, _: &Everyone<'_>, owner: &str, name: &str) -> Answer<bool> {
+        Ok(self.workbench.is_arriving(owner, name))
     }
 
-    fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
-        Ok(Vec::new())
+    fn pushed(&self, everyone: &Everyone<'_>, owner: &str) -> Answer<Vec<String>> {
+        Workbench::pushed(everyone, owner)
     }
 
     fn greets(&self, stream: Stream) -> Stream {

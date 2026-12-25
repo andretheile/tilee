@@ -3,10 +3,12 @@
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_kit::{Answer, Own, Refusal, Sent};
+use tilee_rules::manifest::Every;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::Problems;
 use tilee_rules::said::Said;
@@ -53,6 +55,9 @@ pub(super) struct Failing {
 /// Of a message and of an output, the end is what helps.
 const MESSAGE: usize = 500;
 const OUTPUT: usize = 4000;
+const SELDOM: u64 = 6 * 60 * 60 * 1000;
+/// The builder commits a change when it is done with it, and the script may run before: its run has at most so long.
+const COMMITTED: Duration = Duration::from_secs(20 * 60);
 /// How many tiles a board has at most.
 const TILES: usize = 200;
 
@@ -125,8 +130,28 @@ impl From<Run> for Status {
 
 impl Status {
     /// Whether its person has to look at it: it failed, or a secret is missing.
-    fn is_trouble(&self) -> bool {
+    pub fn is_trouble(&self) -> bool {
         self.ok == Some(false) || !self.missing_secrets.is_empty()
+    }
+
+    /// Names this trouble. A script that fails run after run is one, until it worked once in between.
+    pub fn names_trouble(&self) -> String {
+        if self.ok == Some(false) {
+            return format!("since:{}", self.last_success.map(|at| at.to_string()).unwrap_or_default());
+        }
+        let mut missing: Vec<_> = self.missing_secrets.iter().map(|secret| &**secret).collect();
+        missing.sort_unstable();
+        format!("secrets:{}", missing.join(","))
+    }
+
+    /// Between when a change of the tile was made that may have broken its script; `None` while it did not fail often
+    /// enough in a row for the page to offer a repair.
+    pub fn broken_between(&self, every: &Every) -> Option<(Time, Time)> {
+        let Failing { times, since } = self.failing.as_ref()?;
+        // Of one that runs seldom, a third failure would be a day or more away.
+        let often = if every.ms() > SELDOM { 2 } else { 3 };
+        let worked = self.last_success?;
+        (times.get() >= often).then_some((worked, *since + COMMITTED))
     }
 
     /// Says to whoever builds the tile that its script failed, with the end of what it said. That often quotes the service

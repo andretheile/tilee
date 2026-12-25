@@ -197,6 +197,11 @@ impl Account<'_> {
         Ok(rows.query_map([NAMED], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// What all contents take together, in bytes, also those left behind.
+    pub fn size_of_contents(&self) -> Result<i64> {
+        self.file.used()
+    }
+
     pub(super) fn write(&self, new: &NewContents, json: &str) -> Result<Written> {
         self.file.change(|| {
             let before = self.present(&new.tile)?;
