@@ -106,10 +106,22 @@ describe('the vectors of the library', () => {
     await world.round('index');
     expect([entries("entry_id LIKE 'le_%'"), service.documents('Bees').length]).toEqual([[id], 1]);
     await library.withdraw('bob', id);
-    await world.admin('library', 'remove', 'st_weather');
     await world.round('index');
-    expect(entries("entry_id LIKE 'le_%' OR entry_id = 'st_weather'")).toEqual([]);
-    expect(entries()).toContain('st_todo en');
+    expect(entries("entry_id LIKE 'le_%'")).toEqual([]);
+  });
+
+  it('of what an operator removed, or what went while the server was away, are gone once it has started', async () => {
+    const { id } = await new Library(world).offer('bob', 'hives', tally({}, HIVES));
+    await world.round('index');
+    await world.admin('library', 'remove', 'st_weather');
+    await world.restart(() => {
+      world.db.prepare('UPDATE library_entries SET removed_at = ? WHERE id = ?').run('2026-12-10T10:00:00.000Z', id);
+      // A tile that the server came with once, and has no more.
+      world.db.prepare("UPDATE library_vectors SET entry_id = 'st_nothing' WHERE entry_id = 'st_todo' AND lang = 'de'").run();
+    });
+    await world.round('index');
+    expect(entries("entry_id LIKE 'le_%' OR entry_id IN ('st_weather', 'st_nothing')")).toEqual([]);
+    expect(entries("entry_id = 'st_todo'")).toEqual(['st_todo de', 'st_todo en']);
   });
 });
 
@@ -122,10 +134,10 @@ describe('the service', () => {
       expect(has('alice'), state).toEqual([]);
     }
     service.state = 'ready';
-    service.delayMs = 60_000;
+    service.holdsDocuments = true;
     await publish(world, 'alice', tiles({ hives: HIVES }));
-    expect([has('alice'), service.requests]).toEqual([[], []]);
-    service.delayMs = 0;
+    expect(has('alice')).toEqual([]);
+    service.holdsDocuments = false;
     await world.round('index');
     expect(has('alice')).toEqual(['hives']);
   });

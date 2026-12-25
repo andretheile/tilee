@@ -16,9 +16,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{Instant, sleep, timeout};
 
-/// More than the buffers of a connection hold.
-const LARGE: usize = 40 << 20;
-
 struct Hub {
     page: u16,
     tiles: u16,
@@ -59,7 +56,7 @@ async fn hub_behind(proxy: &str) -> Hub {
     let (page, tiles) = (free_port().await, free_port().await);
     let (kit, ports) = read(page, tiles, proxy, &data).await;
     let large = data.path().join("large");
-    std::fs::write(&large, vec![b'x'; LARGE]).unwrap();
+    std::fs::write(&large, vec![b'x'; 40 << 20]).unwrap();
     let loads = ForAnybody::default();
     let the_page = Router::new()
         .route("/api/client", get(async |client: Client| format!("{client:?}")))
@@ -69,9 +66,8 @@ async fn hub_behind(proxy: &str) -> Hub {
         .route("/api/slow", get(async || sleep(Duration::from_secs(20)).await))
         .route("/api/soon", get(async || sleep(Duration::from_millis(300)).await))
         .fallback(async || "the page");
-    let the_tiles = Router::new()
-        .route("/large", get(async move |to: Loads| loads.send(to, &large, LARGE as u64, HeaderMap::new()).await))
-        .route("/{tile}", get(async |Path(tile): Path<String>| tile));
+    let the_tiles =
+        Router::new().route("/large", get(async move |to: Loads| loads.send(to, &large, HeaderMap::new()).await)).route("/{tile}", get(async |Path(tile): Path<String>| tile));
     let serving = ports.listen().await.unwrap().serve(&kit, the_page, the_tiles, |name| name == "ann.example");
     Hub { page, tiles, serving, _kit: kit, _data: data }
 }

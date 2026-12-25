@@ -4,9 +4,9 @@
 //! the person pastes, which it reads from its standard input, and `done` when it is over. The new secrets that it wrote
 //! count only when it said that it went well and then ended well: a connection that failed changes nothing.
 
-use std::sync::PoisonError;
 use std::time::Duration;
 
+use futures_util::FutureExt as _;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tilee_net::Url;
@@ -16,24 +16,36 @@ use tilee_rules::said::Sentence;
 use tilee_rules::text::{first_units, last_units, trim};
 use tokio::io::AsyncReadExt as _;
 use tokio::net::unix::pipe::{Receiver, Sender};
-use tokio::sync::{mpsc, oneshot};
-use tokio::task::JoinHandle;
-use tokio::time::{sleep, timeout};
+use tokio::time::timeout;
 
 use super::runs::{NotStarted, Started, errors_of, rest, signal};
 use super::{Scripts, declared};
 use crate::callers::Does;
-use crate::guided::{Guide, NoCode, TRIES};
+use crate::guided::{Guide, Moment, Over, Way};
 use crate::hub::Id;
 use crate::reports::Kind;
 use crate::said::say;
-use crate::sealed::Sealed;
 use crate::secrets::Given;
 use crate::triggers::{Answer, Kinds};
 use crate::users::Running;
 
-/// In minutes, for all of it, with the time that the person needs.
-const LIMIT: u64 = 10;
+pub static CONNECTING: Way = Way {
+    name: "connect",
+    code: "connect-code",
+    cancel: "connect-cancel",
+    says: |moment| match moment {
+        Moment::Busy => say!("connect.busy"),
+        Moment::Ending => say!("connect.workspace_restarting"),
+        Moment::NotThere => say!("connect.no_such_connection"),
+        Moment::NotAsked => say!("connect.not_waiting"),
+        Moment::Again(reason) => say!("connect.code_again", reason = reason),
+        Moment::LastTry(reason, n) => say!("connect.code_exhausted", reason = reason, n = n),
+        Moment::Cancelled => say!("connect.stopped_cancelled"),
+        Moment::TooLong(n) => say!("connect.time_limit_minutes", n = n),
+        Moment::Interrupted => say!("connect.restarting"),
+    },
+};
+
 /// A longer line is no step.
 const LINE_MAX: usize = 16 * 1024;
 const ADDRESS_MAX: usize = 4096;
@@ -43,34 +55,6 @@ const MESSAGE_MAX: usize = 500;
 /// What it said last is there soon after its end.
 const LAST_LINES: Duration = Duration::from_secs(1);
 
-/// A connection that is made now.
-pub struct Connecting {
-    id: Id,
-    /// Closed once its script has ended, whatever is still to be sent of it.
-    tell: mpsc::Sender<Told>,
-    task: JoinHandle<()>,
-}
-
-/// What the person does at the page meanwhile.
-enum Told {
-    Pasted(Sealed, oneshot::Sender<Answer>),
-    Cancel,
-}
-
-/// How it ended.
-struct Over {
-    ok: bool,
-    /// For the log.
-    reason: &'static str,
-    said: Sentence,
-}
-
-impl Over {
-    fn no(reason: &'static str, said: Sentence) -> Self {
-        Self { ok: false, reason, said }
-    }
-}
-
 impl Scripts {
     pub(super) fn answer_connecting(&self, kinds: &mut Kinds) {
         #[derive(Deserialize)]
@@ -78,132 +62,49 @@ impl Scripts {
             connect: Id,
             widget: TileName,
         }
-        #[derive(Deserialize)]
-        struct Code {
-            connect: Id,
-            #[serde(flatten)]
-            code: Sealed,
-        }
-        #[derive(Deserialize)]
-        struct Cancel {
-            connect: Id,
-        }
+        self.0.connecting.answer(kinds);
         let this = self.clone();
         kinds.add("connect-start", move |Start { connect, widget }: Start| {
-            this.connect(connect, widget);
+            let scripts = this.clone();
+            this.0.connecting.begin(connect, ("widget", widget.to_string()), move |guide| scripts.connect(widget, guide).boxed());
             std::future::ready(Answer::yes())
         });
-        let this = self.clone();
-        kinds.add("connect-code", move |Code { connect, code }: Code| {
-            let tell = this.told_of(&connect);
-            async move {
-                let (answer, heard) = oneshot::channel();
-                let gone = || Answer::no(say!("connect.no_such_connection"));
-                let Some(tell) = tell else { return gone() };
-                let _ = tell.send(Told::Pasted(code, answer)).await;
-                heard.await.unwrap_or_else(|_| gone())
-            }
-        });
-        let this = self.clone();
-        kinds.add("connect-cancel", move |Cancel { connect }: Cancel| {
-            let tell = this.told_of(&connect);
-            async move {
-                let Some(tell) = tell else { return Answer::yes_with(Sentence::plain("the connection had already ended")) };
-                let _ = tell.send(Told::Cancel).await;
-                tell.closed().await;
-                Answer::yes()
-            }
-        });
     }
 
-    fn told_of(&self, connection: &Id) -> Option<mpsc::Sender<Told>> {
-        let connecting = self.0.connecting.lock().unwrap_or_else(PoisonError::into_inner);
-        connecting.as_ref().filter(|connecting| connecting.id == *connection && !connecting.tell.is_closed()).map(|connecting| connecting.tell.clone())
-    }
-
-    pub(super) fn is_connecting(&self) -> bool {
-        self.0.connecting.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|connecting| !connecting.tell.is_closed())
-    }
-
-    /// Waits for the end of the one that is made, and until its person knows of it.
-    pub(super) async fn end_connecting(&self) {
-        let connecting = self.0.connecting.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(Connecting { task, .. }) = connecting {
-            let _ = task.await;
-        }
-    }
-
-    /// Begins to connect a tile. All that comes of it is said in its steps.
-    fn connect(&self, id: Id, tile: TileName) {
-        let guide = Guide::new("connect", id.clone(), self.0.hub.clone(), self.0.log.clone());
-        let mut connecting = self.0.connecting.lock().unwrap_or_else(PoisonError::into_inner);
-        let refused = if self.is_ending() {
-            Some(say!("connect.workspace_restarting"))
-        } else {
-            connecting.as_ref().is_some_and(|connecting| !connecting.tell.is_closed()).then(|| say!("connect.busy"))
-        };
-        if let Some(why) = refused {
-            self.0.log.warn("connect.refused", &[("connect", &id), ("widget", &tile), ("reason", &why.text)]);
-            tokio::spawn(guide.end(Answer::no(why)));
-            return;
-        }
-        let (tell, told) = mpsc::channel(1);
-        let task = tokio::spawn(self.clone().lead(id.clone(), tile, guide, told));
-        *connecting = Some(Connecting { id, tell, task });
-    }
-
-    async fn lead(self, id: Id, tile: TileName, mut guide: Guide, mut told: mpsc::Receiver<Told>) {
-        let log = &self.0.log;
+    async fn connect(self, tile: TileName, guide: &mut Guide) -> Over {
         let over = match declared::connecting(&self.0.starter.repository, &tile).await {
-            Ok(script) => {
-                log.info("connect.start", &[("connect", &id), ("widget", &tile)]);
-                self.run_to_its_end(&id, &tile, &script, &mut guide, &mut told).await
-            }
+            Ok(script) => self.run_to_its_end(&tile, &script, guide).await,
             Err(why) => Over::no("no-script", Sentence::plain(why)),
         };
-        drop(told);
-        log.info("connect.end", &[("connect", &id), ("widget", &tile), ("ok", &over.ok), ("reason", &over.reason)]);
         if over.ok {
             // So that a page that looks at them now sees the new ones.
             self.0.reports.sent(Kind::Secrets).await;
         }
-        guide.end(if over.ok { Answer::yes_with(over.said) } else { Answer::no(over.said) }).await;
+        over
     }
 
-    async fn run_to_its_end(&self, id: &Id, tile: &TileName, script: &Script, guide: &mut Guide, told: &mut mpsc::Receiver<Told>) -> Over {
-        let too_long = async {
-            sleep(Duration::from_secs(LIMIT * 60)).await;
-            Over::no("time-limit", say!("connect.time_limit_minutes", n = LIMIT))
-        };
-        let restarting = async {
-            self.ending().await;
-            Over::no("runner-stopping", say!("connect.restarting"))
-        };
-        tokio::pin!(too_long, restarting);
+    async fn run_to_its_end(&self, tile: &TileName, script: &Script, guide: &mut Guide) -> Over {
         // A script that runs now ends first.
-        let mut no_script = Talk { id, guide, input: None, log: &self.0.log };
         let _turn = tokio::select! {
             turn = self.0.turn.lock() => turn,
-            over = no_script.hear_until_over(told) => return over,
-            over = &mut too_long => return over,
-            over = &mut restarting => return over,
+            Err(over) = guide.hears() => return over,
         };
         let Started { running: Running { input, out, errors, mut program }, mut given, caller: _caller } = match self.0.starter.start(tile, Does::Connect, script).await {
             Ok(started) => started,
             Err(why) => return Over::no("could-not-start", not_started(why)),
         };
         let errors = errors_of(errors);
-        let (mut talk, mut lines) = (Talk { input: Some(input), ..no_script }, Lines::of(out));
-        let mut result = None;
+        let (mut talk, mut lines) = (Talk { guide, input: Some(input), done: None }, Lines::of(out));
         let exit = loop {
             let over = tokio::select! {
                 // What it said before its end is heard before it.
                 biased;
-                Some(line) = lines.next() => talk.step(&line, &given, &mut result),
+                Some(line) = lines.next() => talk.step(&line, &given),
                 exit = program.end() => break exit,
-                Some(asked) = told.recv() => talk.hear(asked),
-                over = &mut too_long => Some(over),
-                over = &mut restarting => Some(over),
+                heard = talk.guide.hears() => match heard {
+                    Ok(line) => talk.pass_on(&line),
+                    Err(over) => Some(over),
+                },
             };
             if let Some(over) = over {
                 let _ = program.stop().await;
@@ -211,7 +112,7 @@ impl Scripts {
             }
         };
         while let Ok(Some(line)) = timeout(LAST_LINES, lines.next()).await {
-            if let Some(over) = talk.step(&line, &given, &mut result) {
+            if let Some(over) = talk.step(&line, &given) {
                 return over;
             }
         }
@@ -219,10 +120,11 @@ impl Scripts {
             Ok(exit) => exit,
             Err(error) => return Over::no("could-not-start", say!("connect.launch_failed", error = error.to_string())),
         };
-        let ok = exit == 0 && matches!(result, Some(Done { ok: true, .. }));
+        let done = talk.done;
+        let ok = exit == 0 && matches!(done, Some(Done { ok: true, .. }));
         // What it wrote is known from here on, and taken out of what it says of itself.
         given.keep(ok, tile);
-        self.ended(result, exit, &given, &rest(errors).await)
+        self.ended(done, exit, &given, &rest(errors).await)
     }
 
     /// What there is to say of a script that ended by itself.
@@ -270,54 +172,26 @@ struct Done {
     message: Option<String>,
 }
 
-/// Between the script, once it runs, and the person.
+/// Between the script and the person.
 struct Talk<'a> {
-    id: &'a Id,
     guide: &'a mut Guide,
     input: Option<Sender>,
-    log: &'a tilee_log::Log,
+    done: Option<Done>,
 }
 
 impl Talk<'_> {
-    async fn hear_until_over(&mut self, told: &mut mpsc::Receiver<Told>) -> Over {
-        while let Some(asked) = told.recv().await {
-            if let Some(over) = self.hear(asked) {
-                return over;
-            }
+    fn pass_on(&self, line: &str) -> Option<Over> {
+        if let Some(input) = &self.input {
+            // It is asked for one line at a time, so there is room for it.
+            let _ = input.try_write(format!("{line}\n").as_bytes());
         }
-        // The runner forgot it.
-        std::future::pending().await
-    }
-
-    /// The person did something; an end when that was the end of it.
-    fn hear(&mut self, told: Told) -> Option<Over> {
-        let (sealed, answer) = match told {
-            Told::Pasted(sealed, answer) => (sealed, answer),
-            Told::Cancel => return Some(Over::no("cancelled", say!("connect.stopped_cancelled"))),
-        };
-        let (came, over) = match self.guide.read(&sealed) {
-            Ok(line) => {
-                if let Some(input) = &self.input {
-                    // It is asked for one line at a time, so there is room for it.
-                    let _ = input.try_write(format!("{line}\n").as_bytes());
-                }
-                (Answer::yes(), None)
-            }
-            Err(NoCode::NotAsked) => (Answer::no(say!("connect.not_waiting")), None),
-            Err(NoCode::Unreadable(why)) => {
-                self.guide.ask_again();
-                (Answer::no(say!("connect.code_again", reason = why)), None)
-            }
-            Err(NoCode::Over(why)) => (Answer::no(why.clone()), Some(Over::no("code-unreadable", say!("connect.code_exhausted", reason = why, n = TRIES)))),
-        };
-        let _ = answer.send(came);
-        over
+        None
     }
 
     /// The script said a line; an end when it said something that nobody may be shown.
-    fn step(&mut self, line: &str, given: &Given, result: &mut Option<Done>) -> Option<Over> {
+    fn step(&mut self, line: &str, given: &Given) -> Option<Over> {
         // A script may print other things too.
-        let step = serde_json::from_str::<Map<String, Value>>(line).ok().filter(|_| result.is_none())?;
+        let step = serde_json::from_str::<Map<String, Value>>(line).ok().filter(|_| self.done.is_none())?;
         let text = |name: &str| step.get(name).and_then(Value::as_str).map(trim).filter(|text| !text.is_empty());
         let short = |name: &str, most: usize| text(name).map(|text| first_units(&given.taken_out_of(text), most).to_owned());
         match step.get("step").and_then(Value::as_str)? {
@@ -325,12 +199,11 @@ impl Talk<'_> {
                 let address = step.get("url").and_then(Value::as_str).filter(|address| address.len() <= ADDRESS_MAX).and_then(|address| Url::parse(address).ok());
                 let address = address.filter(|address| address.scheme() == "https" && address.username().is_empty() && address.password().is_none());
                 let Some(address) = address else { return Some(Over::no("not-https", say!("connect.not_https"))) };
-                self.log.info("connect.link", &[("connect", self.id), ("host", &address.host_str().unwrap_or_default())]);
                 self.guide.show(json!({ "step": "link", "url": address.as_str(), "note": short("note", NOTE_MAX) }));
             }
             "need-code" => self.guide.ask(short("label", LABEL_MAX)),
             "done" => {
-                *result = Some(Done { ok: step.get("ok") == Some(&Value::Bool(true)), message: text("message").map(str::to_owned) });
+                self.done = Some(Done { ok: step.get("ok") == Some(&Value::Bool(true)), message: text("message").map(str::to_owned) });
                 self.guide.ask_no_more();
                 self.input = None;
             }
@@ -439,7 +312,7 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         assert_eq!(step(&stand, "done").await, json!({ "step": "done", "ok": true, "message": "Connected as [secret TOKEN]" }));
         assert_eq!((stand.secrets.values().first_in("token-of-4711").is_some(), stand.workspace.read("widgets/mail/rest")), (true, String::new()));
         assert_eq!(paste(&stand, &asked["publicKey"], "4711").await["message"], "No such connection is waiting for a code.");
-        assert_eq!(stand.asks("connect-cancel", json!({ "connect": "cn_1" })).await["message"], "the connection had already ended");
+        assert_eq!(stand.asks("connect-cancel", json!({ "connect": "cn_1" })).await["message"], "it had already ended");
         // Another one can begin at once.
         write(&stand.workspace, "mail", &json!({}), "");
         start(&stand, "cn_3").await;

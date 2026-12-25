@@ -90,7 +90,7 @@ export default {
         await sleep(waitMs);
       }
     });
-    const stage = meter.finish();
+    const stage = await meter.finish();
     const lastInS = inAt.length ? Math.round(Math.max(...inAt) * 10) / 10 : null;
     const inCount = outcomes.filter((x) => x === 'in').length;
     const why = {};

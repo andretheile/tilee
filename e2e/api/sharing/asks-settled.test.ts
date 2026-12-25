@@ -216,6 +216,9 @@ describe('the first yes entered in the tile', () => {
     });
     await look();
     await look();
+    // The board is read from the disk first, which the server that started again has not read yet.
+    await waitFor(async () => (await asking.seen('alice', id))!.entered !== undefined);
+    await world.settled();
     expect((await asking.seen('alice', id))!.entered).toBe('made');
     expect((await asking.inRides()).data).toMatchObject({ days: [{ who: 'Carol' }, {}] });
     expect(await asking.phone()).toHaveLength(1);

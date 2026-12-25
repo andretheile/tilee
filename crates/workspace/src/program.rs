@@ -16,6 +16,7 @@ use crate::login::Login;
 use crate::refusal::{Refusal, Result};
 use crate::start::{AsRunner, Keep};
 use crate::step::{self, Step as _};
+use crate::terminal::{self, Within};
 use crate::{agents, database, exec, fenced, mail, open, prepare, projects, repo, share, stand_ins, start, upload};
 
 /// An argument that a program does not take.
@@ -43,6 +44,7 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
             [socket] => exec::pipe(Path::new(socket)),
             _ => Args::of(name, args).wrong("it takes the path of a socket"),
         },
+        "board-terminal" => terminal(name, args),
         "board-start" => start::run(args),
         "board-prep" => prepare::run(args),
         "board-db" => database::run(args),
@@ -59,6 +61,7 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
         EndUser::NAME => step::run::<EndUser>(),
         AsRunner::NAME => step::run::<AsRunner>(),
         Supervise::NAME => step::run::<Supervise>(),
+        Within::NAME => step::run::<Within>(),
         "board-git" => stand_ins::git(),
         "board-agy-refuse" => stand_ins::refuse(),
         "board-opencode" => stand_ins::opencode(args),
@@ -160,6 +163,21 @@ fn sign_in(program: &str, login: &Login, args: &[OsString]) -> ExitCode {
         Some("status") => answer(program, home.and_then(|home| login.status(&home))),
         Some("sign-out") => answer(program, home.and_then(|home| login.sign_out(&home))),
         _ => args.wrong("status or sign-out, please"),
+    }
+}
+
+/// `board-terminal <columns> <rows> <program> [argument ...]`
+fn terminal(program: &str, args: &[OsString]) -> ExitCode {
+    let number = |arg: Option<&OsString>| arg?.to_str()?.parse().ok();
+    let (Some(columns), Some(rows), argv @ [_, ..]) = (number(args.first()), number(args.get(1)), args.get(2..).unwrap_or_default()) else {
+        return Args::of(program, args).wrong("it takes a width, a height, and a program with its arguments");
+    };
+    match terminal::run(columns, rows, argv) {
+        Ok(exit) => ExitCode::from(exit),
+        Err(refusal) => {
+            eprintln!("{program}: {refusal}");
+            ExitCode::FAILURE
+        }
     }
 }
 
