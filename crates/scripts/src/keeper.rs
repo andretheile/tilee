@@ -167,10 +167,10 @@ impl Keeper {
         Ok(held.is_some_and(|held| scripts.iter().any(|script| held.left.contains(script))))
     }
 
-    /// Looks at what an account's names reach, and sends for what is missing as far as the bounds let it. The names of one
-    /// that is not served hold nothing, also when its board is only read after it was suspended.
+    /// Looks at what an account's names reach, and sends for what is missing as far as the bounds let it.
     pub fn look(self: &Arc<Self>, all: &Everyone<'_>, account: &Arc<str>, whose: Whose) -> Answer<Option<Held>> {
         let tables = Tables::of(all);
+        // Nothing is fetched or kept for such an account.
         if !tables.is_served(account)? {
             return Ok(None);
         }
