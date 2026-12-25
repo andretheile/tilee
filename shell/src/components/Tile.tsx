@@ -61,7 +61,7 @@ import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { ScriptBody, ScriptDialog } from './Script.tsx';
-import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
+import { KnowsDialog } from './Knows.tsx';
 import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
 import { graphHere, graphShown, NotebookGraph } from './NotebookGraph.tsx';
 import { waitingWord } from './Waking.tsx';
@@ -75,11 +75,12 @@ import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } fro
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
+import { hasAssistantHere, notesOfTile } from '../rules/assistants.ts';
 import { openTile, setSheetGraph } from '../sheet.ts';
 import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
-import { endedSentence, endedText, endedTitle, joinAnd, shownConnect, shownTitle } from '../tile-names.ts';
+import { assistantName, endedSentence, endedText, endedTitle, joinAnd, shownConnect, shownTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 
 /**
@@ -450,7 +451,7 @@ function MemoryTile({ name, board, client, zone, onClose, titleId, folder = null
         onFull={fuller}
         full={full}
         collapse={collapse}
-        menu={folderCover ? folderCover.menu : <TileMenu title={title} onKnows={hasAssistantHere(board, state) ? { label: t('What your assistant knows'), open: () => setKnowsOpen(true) } : undefined} places={places} />}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} onKnows={hasAssistantHere(board, state.workspaceMode === 'hub') ? { label: t('What your assistant knows'), open: () => setKnowsOpen(true) } : undefined} places={places} />}
       />
       {folderCover?.news}
       <div className="tile-body" data-fit={zone === 'pinned' ? 'full' : undefined} inert={collapsed}>
@@ -744,7 +745,7 @@ function OwnTile({
               // Only when what it was taken from has a newer version.
               onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
               // Only on the owner's draft board, for a tile of their own: a tile in a folder has the folder's assistant.
-              onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState()) ? { label: t('What “{title}” knows', { title: assistantName(board, name, title) }), open: () => setKnowsOpen(true) } : undefined}
+              onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState().workspaceMode === 'hub') ? { label: t('What “{title}” knows', { title: assistantName(board, name, title) }), open: () => setKnowsOpen(true) } : undefined}
               onHistory={() => setHistoryOpen(true)}
               places={places}
             />
