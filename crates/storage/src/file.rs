@@ -338,30 +338,35 @@ impl File {
             self.empties.set(true);
             return Ok(false);
         }
-        self.without_waiting(|db| Ok(db.query_one("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, i64>(0))? == 0))
+        empty_log(&self.db)
     }
 
     /// Writes the file anew without what it freed, and empties its log.
     pub fn scrub(&self) -> Result<Scrubbed> {
         let bytes = self.path.as_ref().map(std::fs::metadata).transpose()?.map_or(0, |file| file.len());
         let large = bytes > REWRITTEN_BYTES;
-        let done = large || self.without_waiting(|db| db.execute_batch("VACUUM").map(|()| true))?;
+        let done = large || without_waiting(&self.db, |db| db.execute_batch("VACUUM").map(|()| true))?;
         Ok(match done && self.empty_log()? {
             false => Scrubbed::Busy,
             true if large => Scrubbed::Large(bytes),
             true => Scrubbed::Done,
         })
     }
+}
 
-    /// Does `work`, which answers whether it was done, at once or not at all.
-    fn without_waiting(&self, work: impl FnOnce(&Connection) -> rusqlite::Result<bool>) -> Result<bool> {
-        self.db.busy_timeout(Duration::ZERO)?;
-        let done = work(&self.db);
-        self.db.busy_timeout(BUSY)?;
-        match done {
-            Err(error) if matches!(error.sqlite_error_code(), Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) => Ok(false),
-            done => Ok(done?),
-        }
+/// Writes a file's log back and empties it, at once or not at all.
+pub fn empty_log(db: &Connection) -> Result<bool> {
+    without_waiting(db, |db| Ok(db.query_one("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, i64>(0))? == 0))
+}
+
+/// Does `work`, which answers whether it was done, at once or not at all.
+fn without_waiting(db: &Connection, work: impl FnOnce(&Connection) -> rusqlite::Result<bool>) -> Result<bool> {
+    db.busy_timeout(Duration::ZERO)?;
+    let done = work(db);
+    db.busy_timeout(BUSY)?;
+    match done {
+        Err(error) if matches!(error.sqlite_error_code(), Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) => Ok(false),
+        done => Ok(done?),
     }
 }
 

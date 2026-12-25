@@ -16,13 +16,19 @@ scrypt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tilee-boards.workspace = true
+tilee-channels.workspace = true
+tilee-chat.workspace = true
+tilee-day.workspace = true
+tilee-disk.workspace = true
+tilee-gallery.workspace = true
 tilee-kit.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
+tilee-workbench.workspace = true
 tilee-workspaces.workspace = true
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 url.workspace = true
 
 [dev-dependencies]

@@ -139,11 +139,11 @@ pub struct PasswordSet {
 /// How many of each ended.
 #[derive(Debug, Serialize)]
 pub struct SignedOut {
-    sessions: usize,
-    devices: usize,
-    resets: usize,
-    apps: usize,
-    connectors: usize,
+    pub sessions: usize,
+    pub devices: usize,
+    pub resets: usize,
+    pub apps: usize,
+    pub connectors: usize,
 }
 
 const IDENTITY: &str = "SELECT id, user_id, provider, issuer, subject, created_at, last_used_at FROM account_identities";
@@ -165,9 +165,9 @@ impl Everyone<'_> {
             FinishReset { code, password } => serde_json::to_string(&self.finish_reset(&code, &password)?),
             Address { account } => serde_json::to_string(&self.address(&account)?),
             PersonAt { address } => serde_json::to_string(&self.person_at(&address)?),
-            AnyAddress => serde_json::to_string(&self.db.prepare_cached("SELECT 1 FROM account_addresses")?.exists([])?),
+            AnyAddress => serde_json::to_string(&self.any_address()?),
             SetAddress { person, address } => serde_json::to_string(&self.set_address(&person, &address)?),
-            RemoveAddress { account } => serde_json::to_string(&(self.db.execute("DELETE FROM account_addresses WHERE user_id = ?", [account])? > 0)),
+            RemoveAddress { account } => serde_json::to_string(&self.remove_address(&account)?),
             Identities { person } => serde_json::to_string(&self.identities(&person)?),
             Identity { issuer, subject } => serde_json::to_string(&self.identity(&issuer, &subject)?),
             AddIdentity { person, identity } => serde_json::to_string(&self.add_identity(&person, &identity)?),
@@ -224,7 +224,9 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn start_reset(&self, person: &str, code: &str) -> Result<bool> {
+    /// Lets a person set a new password with the link of this code, and with no earlier one. False for an account that is no
+    /// person's.
+    pub fn start_reset(&self, person: &str, code: &str) -> Result<bool> {
         self.change(|| {
             if self.person(person)?.is_none() {
                 return Ok(false);
@@ -257,6 +259,11 @@ impl Everyone<'_> {
         Ok(())
     }
 
+    /// Whether anybody here has an e-mail address.
+    pub fn any_address(&self) -> Result<bool> {
+        Ok(self.db.prepare_cached("SELECT 1 FROM account_addresses")?.exists([])?)
+    }
+
     pub fn address(&self, account: &str) -> Result<Option<Address>> {
         let mut address = self.db.prepare_cached("SELECT address, display, verified_at FROM account_addresses WHERE user_id = ?")?;
         Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)?, verified_at: row.get(2)? })).optional()?)
@@ -281,6 +288,11 @@ impl Everyone<'_> {
             self.put_address(person, address)?;
             Ok(Ok(before))
         })
+    }
+
+    /// False where they have none.
+    pub fn remove_address(&self, account: &str) -> Result<bool> {
+        Ok(self.db.execute("DELETE FROM account_addresses WHERE user_id = ?", [account])? > 0)
     }
 
     pub(super) fn put_address(&self, person: &str, address: &NewAddress) -> Result<()> {
@@ -356,7 +368,7 @@ impl Everyone<'_> {
     /// For a server whose data was brought back from an older backup, and with it what was ended since: everything
     /// that a new password ends for one person, except what they need to come back in and the tokens of the
     /// workspaces, whose runners go on. What people share stays too.
-    fn sign_out_everyone(&self) -> Result<SignedOut> {
+    pub fn sign_out_everyone(&self) -> Result<SignedOut> {
         self.change(|| {
             let sessions = self.db.execute("DELETE FROM sessions", [])?;
             let devices = self.db.execute("DELETE FROM devices", [])?;

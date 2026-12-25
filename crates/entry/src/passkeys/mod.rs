@@ -11,6 +11,7 @@
 mod ceremony;
 mod challenges;
 mod cose;
+mod operating;
 mod settings;
 mod store;
 
@@ -36,8 +37,9 @@ use tokio::sync::Semaphore;
 use crate::entry::{Entry, FromPage, Person, SignedIn, Way, busy, too_many};
 use ceremony::{Assertion, Claim, Made, Refused};
 use challenges::{Challenges, LIFE};
-use cose::{Algorithm, PublicKey};
-use settings::Settings;
+use cose::PublicKey;
+pub(crate) use operating::commands;
+use settings::{Problem, Settings};
 use store::{Passkey, Transport};
 
 const WINDOW: Duration = Duration::from_secs(15 * 60);
@@ -81,15 +83,6 @@ struct Info {
     problem: Option<Problem>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Problem {
-    /// The server had another address when it was made.
-    Address,
-    /// The server does not accept its kind of signature any more.
-    Algorithm,
-}
-
 #[derive(Deserialize)]
 struct Proof {
     #[serde(default)]
@@ -129,6 +122,7 @@ pub(crate) fn routes(entry: &Arc<Entry>, env: &Env) -> Result<Routes, Wrong> {
         let paths = own.into_iter().chain([ASK_TO_SIGN_IN, SIGN_IN].map(|path| (path, Who::ANYBODY)));
         return Ok(paths.fold(Routes::new(), |routes, (path, who)| routes.at(path, who, any(off))));
     };
+    kit.offers("passkeys");
     let passkeys = Arc::new(Passkeys {
         entry: Arc::clone(entry),
         challenges: Challenges::new(&kit.secret),
@@ -328,22 +322,14 @@ impl Passkeys {
 
     /// The passkey, if it fits this server and the claim is signed with it. One signature is checked in any case.
     fn whose(&self, passkey: Option<Passkey>, claim: &Claim) -> Option<Passkey> {
-        let fitting = passkey.filter(|passkey| self.problem(passkey).is_none());
+        let fitting = passkey.filter(|passkey| self.settings.problem(passkey).is_none());
         let key = fitting.as_ref().and_then(|passkey| PublicKey::read(&passkey.key).ok());
         let holds = claim.holds(key.as_ref().unwrap_or(&self.stand_in));
         fitting.filter(|_| holds && key.is_some())
     }
 
-    fn problem(&self, passkey: &Passkey) -> Option<Problem> {
-        if passkey.host != self.settings.site.host {
-            return Some(Problem::Address);
-        }
-        let is_accepted = self.settings.algorithms.iter().any(|algorithm| algorithm.number() == passkey.algorithm);
-        (!is_accepted).then_some(Problem::Algorithm)
-    }
-
     fn info(&self, passkey: Passkey) -> Info {
-        let problem = self.problem(&passkey);
+        let (problem, algorithm) = (self.settings.problem(&passkey), passkey.algorithm_name());
         Info {
             id: passkey.id,
             name: passkey.name,
@@ -351,7 +337,7 @@ impl Passkeys {
             last_used_at: passkey.last_used_at,
             synced: passkey.synced,
             made_for: passkey.host,
-            algorithm: Algorithm::of(passkey.algorithm).map_or_else(|| format!("COSE {}", passkey.algorithm), |algorithm| algorithm.name().to_owned()),
+            algorithm,
             fits: problem.is_none(),
             problem,
         }

@@ -57,6 +57,7 @@ impl Proposals {
     /// None when the operator did not set the app up.
     pub fn new(env: &Env, on: &On<'_>) -> Result<Option<Arc<Self>>, Wrong> {
         let Some(repository) = settings::open(env, on.net, &on.kit.clock)? else { return Ok(None) };
+        on.kit.offers("galleryProposals");
         let made = Rate::new(FOLDERS_AN_HOUR, Duration::from_hours(1)).forgetting();
         let proposals = Arc::new(Self { kit: Arc::clone(on.kit), repository, made, asking: Mutex::default() });
         notices::begin(&proposals, on);

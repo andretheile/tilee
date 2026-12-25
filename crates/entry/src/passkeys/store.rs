@@ -8,6 +8,7 @@ use tilee_kit::secrets::random;
 use tilee_storage::{Everyone, Result, Text, Time};
 
 use super::ceremony::NewPasskey;
+use super::cose::Algorithm;
 
 /// How many a person may have.
 pub(super) const MOST: usize = 10;
@@ -41,6 +42,17 @@ pub(super) struct Passkey {
     pub synced: bool,
     pub created_at: Time,
     pub last_used_at: Option<Time>,
+}
+
+impl Passkey {
+    pub fn algorithm_name(&self) -> String {
+        Algorithm::of(self.algorithm).map_or_else(|| format!("COSE {}", self.algorithm), |algorithm| algorithm.name().to_owned())
+    }
+}
+
+/// Whether a passkey may have this id: `pk_` and 16 characters.
+pub(super) fn is_id(text: &str) -> bool {
+    text.strip_prefix("pk_").is_some_and(|id| id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')))
 }
 
 const COLUMNS: &str = "id, user_id, public_key, algorithm, rp_id, name, backed_up, created_at, last_used_at";
@@ -121,6 +133,18 @@ pub(super) fn rename(everyone: &Everyone<'_>, person: &str, id: &str, name: &str
 
 pub(super) fn remove(everyone: &Everyone<'_>, person: &str, id: &str) -> Result<bool> {
     Ok(everyone.db().execute("DELETE FROM passkeys WHERE id = ? AND user_id = ?", [id, person])? > 0)
+}
+
+/// How many there were.
+pub(super) fn remove_all(everyone: &Everyone<'_>, person: &str) -> Result<usize> {
+    Ok(everyone.db().execute("DELETE FROM passkeys WHERE user_id = ?", [person])?)
+}
+
+/// Of each account that has any its handle, how many they are, and when one was last used.
+pub(super) fn of_each(everyone: &Everyone<'_>) -> Result<Vec<(String, u32, Option<String>)>> {
+    let mut each = everyone.db().prepare("SELECT u.handle, COUNT(*), MAX(p.last_used_at) FROM passkeys p JOIN users u ON u.id = p.user_id GROUP BY u.id ORDER BY u.id")?;
+    let each = each.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    Ok(each.collect::<rusqlite::Result<_>>()?)
 }
 
 /// The counter that the device sent last. `None` for a passkey that is gone.
