@@ -277,7 +277,7 @@ pub fn store(data: &Path, account: &str, view: View, files: &[(&str, &str)], pro
     let head = Head { commit: None, uploaded_at: "2026-01-01T00:00:00.000Z".into(), problems: problems.into() };
     let files: Vec<_> = files.iter().map(|(path, text)| File { path: (*path).into(), text: (*text).into() }).collect();
     std::fs::create_dir_all(data.join("users")).unwrap();
-    Views::new(data).write(account, view, &head, &files).unwrap().put_in_place().unwrap().remove().unwrap();
+    Views::new(data).write(account, view, &head, &files, None).unwrap().put_in_place().unwrap().remove().unwrap();
 }
 
 /// What acts for Anna besides herself and her workspace, and a chat of Ben's.
