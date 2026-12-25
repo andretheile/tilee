@@ -285,7 +285,8 @@ export async function twoPeople(world: MailWorld): Promise<TwoPeople> {
   }
   const host = (name: string, handle: string, site: string) => ({ host: name, user: idFor(handle), site, since: new Date().toISOString() });
   fs.writeFileSync(path.join(world.dataDir, 'site-hosts.json'), JSON.stringify({ version: 1, hosts: [host('blog.example.net', 'quentin', 'blog'), host('rosa.example.net', 'rosa', 'notes')] }));
-  // A mail that waits for his address.
+  // The mails that tell of all this are out, and one waits for his address.
+  await world.settled();
   world.db.prepare("INSERT INTO mail_waiting (kind, code, recipient, ref, subject, body, queued_at, tries, delivering) VALUES ('told', 0, 'Quentin.Gone@example.org', 'abcd1234', 's', 'b', ?, 0, 0)").run(Date.now());
   return { tap: tap.id, quentin, rosa };
 }

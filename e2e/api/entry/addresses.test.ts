@@ -12,7 +12,7 @@ const start = async (options?: MailWorldOptions) => (world = await createMailWor
 
 const signIn = (login: string, password = PASSWORD, browser: Browser = world.browser()) => browser.api('POST', '/api/session', { login, password });
 const status = async (...how: Parameters<typeof signIn>) => (await signIn(...how)).status;
-const newestCode = async (address: string) => codeIn((await world.mailsTo(address)).at(-1));
+const newestCode = (address: string) => world.codeTo(address);
 
 describe('the page to sign in', () => {
   it('asks for an address once somebody has one', async () => {

@@ -63,6 +63,8 @@ export interface MailWorld extends World {
   signedIn(handle: string, login?: string): Promise<Browser>;
   /** Waits until the server has decided and sent what it queued, and returns the relay's mails to `address`. */
   mailsTo(address: string): Promise<ReceivedMail[]>;
+  /** The 8 digits of the newest code mail to an address. */
+  codeTo(address: string): Promise<string>;
 }
 
 export interface MailWorldOptions extends WorldOptions {
@@ -125,6 +127,8 @@ export async function createMailWorld({ relay: how, through, env, reach, ...opti
       await world.settled();
       return relay.to(address);
     },
+    // Mails go out side by side, so another one may have come after it.
+    codeTo: async (address: string) => codeIn((await extended.mailsTo(address)).findLast(({ subject }) => CODE.test(subject))),
     async close() {
       try {
         for (const { subject, text } of relay.mails) world.noNumberIn(`${subject}\n${text}`, 'a mail');
@@ -138,9 +142,10 @@ export async function createMailWorld({ relay: how, through, env, reach, ...opti
   return extended;
 }
 
+const CODE = /^(\d{4}) (\d{4}) /;
 /** The 8 digits of a code mail's subject. */
 export function codeIn(mail: ReceivedMail | undefined): string {
-  const match = /^(\d{4}) (\d{4}) /.exec(mail?.subject ?? '');
+  const match = CODE.exec(mail?.subject ?? '');
   if (!match) throw new Error(`not a code mail: ${mail?.subject}`);
   return `${match[1]}${match[2]}`;
 }
