@@ -26,6 +26,7 @@ use crate::intake::Intake;
 use crate::names::{PublishedFrom, TileName};
 use crate::problems::Problems;
 use crate::said::Sentence;
+use crate::secrets::SecretName;
 use crate::text::{code_points, first_units, is_control_or_bidi, trim, units};
 use crate::{Language, json, projects, say};
 
@@ -186,6 +187,12 @@ impl Manifest {
 
     pub fn description_in(&self, language: Language) -> Option<&str> {
         self.words(language).and_then(|words| words.description.as_deref()).or(self.description.as_deref())
+    }
+
+    /// The keys that its scripts get, by their names; one that several get is there for each.
+    pub fn secrets(&self) -> impl Iterator<Item = &SecretName> {
+        let scripts = self.refresh.iter().flat_map(|refresh| &refresh.secrets).chain(self.connect.iter().flat_map(|connect| &connect.secrets));
+        scripts.chain(self.jobs.values().flat_map(|job| &job.secrets))
     }
 
     /// What of it is told to anybody but its owner: what the tile shows, and nothing of how it is made.

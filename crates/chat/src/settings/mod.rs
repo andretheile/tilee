@@ -1,5 +1,6 @@
 //! What a person chose for the runs of their agents: the model, how hard it thinks, and how much of the internet it has.
 
+mod proposal;
 mod routes;
 
 use std::collections::BTreeMap;
@@ -7,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_kit::live::Event;
-use tilee_kit::{Account, Answer, Own, Record};
+use tilee_kit::{Account, Answer, Own, Record, Routes};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::{Level, Site};
 
@@ -16,7 +17,10 @@ use crate::agents::Report;
 use crate::conversation::Mode;
 use crate::run::{Origin, Run};
 
-pub(crate) use routes::of as routes;
+/// What the settings are asked for, by their person and by an agent.
+pub(crate) fn routes(chat: &Chat) -> Routes {
+    routes::of(chat).and(proposal::of(chat))
+}
 
 /// The model and the thinking level of a run; the agent's own where there is none.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -14,7 +14,7 @@ use tilee_rules::names::TileName;
 use super::asked::{Ask, Asked, asked_on};
 use super::routine::{Cause, Routine};
 use super::turns::{Around, runs_of_day, today};
-use super::wanted::{Wants, read_change, read_new};
+use super::wanted::{Wants, read_change, read_new, read_proposal};
 use super::{A_DAY, MOST, Routines, gone};
 
 const LARGE: usize = 32 * 1024;
@@ -28,6 +28,8 @@ pub(crate) fn of(routines: &Arc<Routines>) -> Routes {
     Routes::new()
         .at("/api/routines", agents, get(list).post(make).with_state(on()))
         .at("/api/routines/{id}", Who::PERSON | Who::WORKSPACE, patch(change).delete(delete).with_state(on()))
+        .at("/api/routines/{id}/change", Who::WORKSPACE, post(propose).with_state(on()))
+        .at("/api/routines/{id}/change", Who::PERSON, axum::routing::delete(refuse).with_state(on()))
         .at("/api/routines/{id}/run", Who::PERSON, post(run_now).with_state(on()))
         .at("/api/workspace/routines/run", Who::WORKSPACE, post(asked).with_state(on()))
 }
@@ -85,6 +87,41 @@ async fn change(State(routines): State<Arc<Routines>>, caller: Caller, Path(id):
         let wanted = wanted.allowed(Wants::of(&by, &on.chat, own)?, Some(&now))?;
         are_there(&around, wanted.tiles(), Some(&now))?;
         let routine = now.with(wanted, own.now(), &around.zone);
+        on.put(own, &routine)?;
+        shown(own, &routine, today(own.now(), &around.zone), &by)
+    });
+    Ok(Json(change.await?))
+}
+
+/// An agent would have a routine do something else. One that its person allowed goes on as it is until they say yes, which
+/// their page does with [`change`]. One that waits for them anyway is changed as it stands.
+async fn propose(State(routines): State<Arc<Routines>>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+    let wanted = read_proposal(&sent.json(LARGE).await?).map_err(|why| Refusal::invalid("invalid_body", why))?;
+    let around = routines.around(&caller.account).await?;
+    let (on, by) = (Arc::clone(&routines), caller.clone());
+    let change = routines.kit.change_as(&caller, move |own| {
+        let now = own.get::<Routine>(&id)?.ok_or_else(gone)?;
+        let who = Wants::of(&by, &on.chat, own)?;
+        let routine = if now.approved {
+            let Wants::Agent { run, .. } = who else { return Err(Refusal::forbidden("token_not_allowed", "an agent proposes a change of a routine")) };
+            let same = || Refusal::conflict("same_routine", "the routine does all of that already");
+            now.with_change(wanted, run, own.now()).ok_or_else(same)?
+        } else {
+            now.clone().with(wanted.allowed(who, Some(&now))?, own.now(), &around.zone)
+        };
+        on.put(own, &routine)?;
+        shown(own, &routine, today(own.now(), &around.zone), &by)
+    });
+    Ok(Json(change.await?))
+}
+
+/// The person would have a routine go on as it is.
+async fn refuse(State(routines): State<Arc<Routines>>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+    let around = routines.around(&caller.account).await?;
+    let (on, by) = (Arc::clone(&routines), caller.clone());
+    let change = routines.kit.change_as(&caller, move |own| {
+        let mut routine = own.get::<Routine>(&id)?.ok_or_else(gone)?;
+        routine.change = None;
         on.put(own, &routine)?;
         shown(own, &routine, today(own.now(), &around.zone), &by)
     });

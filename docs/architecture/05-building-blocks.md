@@ -298,6 +298,8 @@ What happens to a person's workspace, their connectors and their board stands in
 
 What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere. What a tile's own script read in a file for a run is proposed the same way, but by the workspace and not by the run, so that no agent can say that a script read something.
 
+An agent can propose a change of its person's settings, ask for a key by its name, and hand over a page of the settings (`settings/proposal.rs`). The chat checks such a proposal and keeps it, and changes nothing: a person's yes is their page setting exactly what it showed, by the routes that the settings themselves use, and then telling the chat. So a proposal can never do more than the person could, and each setting has one way to be changed. Of several proposals about one setting only the newest waits.
+
 | Offers | Hides |
 |---|---|
 | `start`: has the assistant do a routine, or says why no agent can now | Whose turn it is, which agent and with which model and how much internet, in which chat it answers, a run's token, a workspace that is away |

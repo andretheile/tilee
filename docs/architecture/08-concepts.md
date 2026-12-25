@@ -139,7 +139,9 @@ flowchart LR
 - **A route says who may use it, where it is defined** (`Routes::at` in the [kit](05-building-blocks.md#kit)). No route can be made without saying so, and there is no central list to forget it in. Only the table of what an agent's run may is in the rules crate, because the runner applies it as well.
 - **Who may see a tile is one function** (`admit` in `access.rs`), for one person and for thousands. What is refused looks like what does not exist.
 - **Only a person in the page, with a session, changes who sees something**, allows a routine, lets an app in or makes a token. No agent, script or app reaches those routes.
-- **What an agent proposes waits for a yes**: a routine, a package, contents for a tile, a question to others.
+- **What an agent proposes waits for a yes**: a routine or a change of one, a package, contents for a tile, a question to others, a change of the person's settings.
+- **What decides who may do what cannot be proposed at all**: sharing, how much of the internet an agent has, signing in, apps with access. An agent can hand over the page of the settings where that is decided, and no more.
+- **An agent asks for a key by its name.** The page draws the field, outside any tile and only for a key that a tile of the person's names. The value goes from there to the workspace or the connector as from the settings, and nothing about it passes the chat.
 
 ## Texts and languages
 

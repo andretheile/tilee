@@ -49,6 +49,14 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   POST            /api/workspace/runs/:run/propose      its own run, new contents for a tile that wait for the
  *                                                         person's yes (bin/board data propose; a
  *                                                         routine's for the person's own tiles only)
+ * An assistant's run in a chat, and a builder's (no routine's):
+ *   GET, HEAD       /api/workspace/settings               the settings it may ask its user to change, as they stand
+ *                                                         (bin/board settings)
+ *   POST            /api/workspace/runs/:run/settings     its own run asks its user to change some, asks for a key
+ *                                                         by its name, or hands over a page of the settings
+ *                                                         (bin/board settings set, key, open); it changes nothing
+ *   POST            /api/routines/:id/change              a change of an approved routine, which goes on as it is
+ *                                                         until its user takes that over (bin/board routine change)
  * An assistant's run in a chat only (no routine's):
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
  *                                                         user; writing needs the share's `edit`
@@ -97,6 +105,8 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (pathname === '/api/workspace/files') return read;
   if (/^\/api\/workspace\/files\/[^/]+$/.test(pathname)) return method === 'DELETE';
   if (/^\/api\/shared\/[^/]+\/[^/]+\/data$/.test(pathname)) return kind === 'assistant' && (read || method === 'PUT');
+  if (pathname === '/api/workspace/settings') return kind !== 'routine' && read;
+  if (/^\/api\/workspace\/runs\/[^/]+\/settings$/.test(pathname) || /^\/api\/routines\/[^/]+\/change$/.test(pathname)) return kind !== 'routine' && method === 'POST';
   if (pathname === '/api/workspace/shown-notes') return kind === 'assistant' && read;
   if (/^\/api\/workspace\/runs\/[^/]+\/undo$/.test(pathname)) return kind === 'assistant' && method === 'POST';
   if (mode !== 'builder') return false;

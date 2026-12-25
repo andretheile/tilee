@@ -4,12 +4,12 @@
 // unless a test says it is a runner without separate users.
 
 import fs from 'node:fs';
-import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { breakableStreams } from '../support/stream.ts';
 import { noticeOf, openNotices, openSetting, readHint, tileMenuEntry } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
+import { allFiles, recordTraffic } from '../support/traffic.ts';
 
 const WEATHER = JSON.stringify({ version: 1, title: 'Weather', size: { w: 4, h: 2 }, refresh: { command: './refresh.mjs', every: '15m', secrets: ['WEATHER_API_KEY'] } });
 const STRAVA_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><p>Strava</p></body></html>';
@@ -42,41 +42,6 @@ async function openSecrets(page: Page) {
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: 'Keys and passwords' })).toBeVisible();
   return dialog;
-}
-
-/** Every file under `dir`. */
-function allFiles(dir: string): string[] {
-  const all = fs.readdirSync(dir, { withFileTypes: true, recursive: true });
-  // Beside them is the socket at which a running server is asked.
-  return all.filter((entry) => entry.isFile()).map(({ parentPath, name }) => path.join(parentPath, name));
-}
-
-/** Records what the page sends and receives: request bodies, answers, and every event of its stream. */
-async function recordTraffic(page: Page) {
-  const requests: { method: string; url: string; body: string }[] = [];
-  const responses: string[] = [];
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    (window as unknown as { __events: string[] }).__events = seen;
-    const Original = window.EventSource;
-    window.EventSource = class extends Original {
-      constructor(url: string | URL, init?: EventSourceInit) {
-        super(url, init);
-        const add = this.addEventListener.bind(this);
-        this.addEventListener = ((type: string, listener: (event: MessageEvent) => void, options?: boolean | AddEventListenerOptions) =>
-          add(type, (event: Event) => {
-            seen.push(`${type}:${(event as MessageEvent).data}`);
-            listener(event as MessageEvent);
-          }, options)) as typeof this.addEventListener;
-      }
-    } as typeof EventSource;
-  });
-  page.on('request', (request) => requests.push({ method: request.method(), url: request.url(), body: request.postData() ?? '' }));
-  page.on('response', (response) => {
-    if (/text\/event-stream/.test(response.headers()['content-type'] ?? '')) return;
-    void response.text().then((text) => responses.push(text), () => {});
-  });
-  return { requests, responses, events: () => page.evaluate(() => (window as unknown as { __events: string[] }).__events) };
 }
 
 test.describe('secrets', () => {

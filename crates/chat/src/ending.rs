@@ -247,6 +247,12 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
         say!("chat.suggestion_only")
     } else if !under.proposed.is_empty() {
         say!("chat.proposed_only")
+    } else if under.settings {
+        say!("chat.settings_only")
+    } else if !under.keys.is_empty() {
+        say!("chat.key_only")
+    } else if !under.pages.is_empty() {
+        say!("chat.page_only")
     } else if !under.contents.is_empty() && kept.run.routine.is_none() {
         say!("chat.contents_only")
     } else {

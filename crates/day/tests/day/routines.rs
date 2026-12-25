@@ -87,6 +87,65 @@ async fn what_an_agent_makes_of_a_routine_waits_for_its_person() {
 }
 
 #[tokio::test]
+async fn a_routine_goes_on_as_it_is_until_its_person_says_yes_to_a_change() {
+    let (hub, mut workspace) = Hub::with_workspace().await;
+    let water = hub.has("anna", with(daily("Water", "13:00"), json!({ "writes": ["todo"], "tell": [] }))).await;
+    let to_change = format!("{water}/change");
+    let rings = async || {
+        let notices = hub.does("anna", "GET", "/api/notices", Value::Null).await["notices"].as_array().unwrap().clone();
+        notices.iter().filter(|notice| notice["kind"] == "routine-change").map(|notice| notice["routine"]["title"].clone()).collect::<Vec<_>>()
+    };
+    let changed = hub.does("bw_anna", "POST", &to_change, json!({ "prompt": "Do Water, and the herbs." })).await;
+    let does =
+        json!({ "title": "Water", "prompt": "Do Water, and the herbs.", "schedule": { "kind": "daily", "times": ["13:00"] }, "quiet": false, "widget": null, "internet": null });
+    assert_eq!((&changed["change"]["does"], &changed["prompt"], &changed["approved"], &changed["writes"]), (&does, &json!("Do Water."), &json!(true), &json!(["todo"])));
+    assert_eq!(rings().await, ["Water"]);
+    hub.passes_with_a_look(60).await;
+    let run = workspace.run().await;
+    assert!(run["prompt"].as_str().unwrap().contains("Do Water.") && !run["prompt"].as_str().unwrap().contains("herbs"));
+    hub.ends(&run).await;
+
+    // The person takes over what their page showed, and what they let it do stays.
+    let taken = hub.does("anna", "PATCH", &water, json!({ "prompt": "Do Water, and the herbs." })).await;
+    assert_eq!((taken.get("change"), &taken["prompt"], &taken["approved"], &taken["writes"]), (None, &does["prompt"], &json!(true), &json!(["todo"])));
+    assert!(rings().await.is_empty());
+
+    // Or they do not.
+    hub.does("bw_anna", "POST", &to_change, json!({ "schedule": { "kind": "daily", "times": ["07:00"] }, "quiet": true })).await;
+    assert_eq!(hub.refuses("bw_anna", "DELETE", &to_change, Value::Null).await, "403 token_not_allowed");
+    let refused = hub.does("anna", "DELETE", &to_change, Value::Null).await;
+    assert_eq!((refused.get("change"), &refused["schedule"]["times"], &refused["quiet"]), (None, &json!(["13:00"]), &json!(false)));
+
+    // What it is to do instead was said of what it did before its person changed that. Switching it off changes nothing of it.
+    hub.does("bw_anna", "POST", &to_change, json!({ "title": "Herbs" })).await;
+    assert_eq!(hub.does("anna", "PATCH", &water, json!({ "enabled": false })).await["change"]["does"]["title"], "Herbs");
+    assert_eq!(hub.does("anna", "PATCH", &water, json!({ "title": "Garden", "enabled": true })).await.get("change"), None);
+}
+
+#[tokio::test]
+async fn a_change_of_a_routine_is_of_when_it_runs_and_what_it_does_then() {
+    let (hub, _workspace) = Hub::with_workspace().await;
+    let water = format!("{}/change", hub.has("anna", daily("Water", "13:00")).await);
+    for what in [
+        json!({}),
+        json!({ "internet": "open" }),
+        json!({ "approved": true, "title": "Herbs" }),
+        json!({ "writes": ["todo"] }),
+        json!({ "tell": ["mail"] }),
+        json!({ "widget": "todo" }),
+    ] {
+        assert_eq!(hub.refuses("bw_anna", "POST", &water, what.clone()).await, "400 invalid_body", "{what}");
+    }
+    assert_eq!(hub.refuses("bw_anna", "POST", &water, json!({ "title": "Water" })).await, "409 same_routine");
+    assert_eq!(hub.refuses("bw_anna", "POST", "/api/routines/r_none/change", json!({ "title": "Herbs" })).await, "404 unknown_routine");
+    assert_eq!(hub.refuses("anna", "POST", &water, json!({ "title": "Herbs" })).await, "403 token_required");
+    // One that waits for the person anyway is another one at once.
+    let plants = hub.has("bw_anna", daily("Plants", "13:00")).await;
+    let changed = hub.does("bw_anna", "POST", &format!("{plants}/change"), json!({ "title": "Herbs" })).await;
+    assert_eq!((&changed["title"], &changed["approved"], changed.get("change")), (&json!("Herbs"), &json!(false), None));
+}
+
+#[tokio::test]
 async fn a_script_has_the_routine_of_its_tile_run_once_for_a_thing() {
     let (hub, mut workspace) = Hub::with_workspace().await;
     let asks =

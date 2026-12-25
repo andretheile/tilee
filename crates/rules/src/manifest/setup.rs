@@ -50,15 +50,11 @@ impl Does {
 
     /// Why a tile that says this has no such thing.
     fn missing(&self, tile: &Manifest) -> Option<String> {
-        let secrets = || {
-            let scripts = tile.refresh.iter().flat_map(|refresh| &refresh.secrets).chain(tile.connect.iter().flat_map(|connect| &connect.secrets));
-            scripts.chain(tile.jobs.values().flat_map(|job| &job.secrets))
-        };
         match self {
             Self::Connect if tile.connect.is_none() => Some("is \"connect\", but widget.json declares no connect script".into()),
             Self::Job(job) if !tile.jobs.contains_key(job) => Some(format!("names the job \"{}\", which widget.json does not declare", first_units(job, 40))),
             Self::Settings if tile.project.is_none() => Some("is \"settings\", but widget.json names no project (the settings are those of the project it names)".into()),
-            Self::Secret(name) if !secrets().any(|secret| **secret == **name) => {
+            Self::Secret(name) if !tile.secrets().any(|secret| **secret == **name) => {
                 Some(format!("names the secret {}, which no script of widget.json declares", first_units(name, 64)))
             }
             _ => None,

@@ -9705,6 +9705,48 @@ pre.routine-change-before {
   }
 }
 
+/* A change that waits for the person's yes: each thing as it is, then as it would be. */
+.change-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.change-rows dt {
+  color: var(--board-muted);
+}
+
+.change-rows dd {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.change-rows dd:not(:has(pre)) {
+  display: block;
+}
+
+.routine-proposal[data-state='declined'] {
+  border-color: var(--board-border);
+  background: var(--subtle);
+  color: var(--board-muted);
+}
+
+.routine-proposal[data-state='declined'] .routine-proposal-head svg {
+  color: var(--board-muted);
+}
+
+.key-card .routine-proposal-head > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.key-card .field-hint {
+  margin: 0;
+}
+
 .chat-proposals {
   display: grid;
   gap: 6px;
@@ -11569,6 +11611,7 @@ pre.routine-change-before {
 @media (pointer: coarse) {
   .ask-answers .button,
   .chat-proposals .button,
+  .asked-pages .button,
   .tile-ask-line {
     min-height: 44px;
   }

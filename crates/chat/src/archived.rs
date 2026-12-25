@@ -43,8 +43,9 @@ struct Talk {
     wishes: Vec<Wish>,
 }
 
-/// What of a message is not in an archive: its id, which is another one here, its run, and what that did to tiles.
-const STAYS: [&str; 4] = ["id", "run", "contents", "proposed"];
+/// What of a message is not in an archive: its id, which is another one here, its run, what that did to tiles, and what it
+/// asked its person for.
+const STAYS: [&str; 7] = ["id", "run", "contents", "proposed", "settings", "keys", "pages"];
 
 /// A message, without [`STAYS`].
 #[derive(Deserialize)]

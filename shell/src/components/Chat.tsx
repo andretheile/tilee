@@ -58,9 +58,10 @@ import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { useVoice } from '../voice/use-voice.ts';
 import { PreparedAskCard } from './AskPrepared.tsx';
 import { FitProposal } from './Fits.tsx';
-import { RoutineProposal } from './Routines.tsx';
+import { RoutineChangeCard, RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
+import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { ChatLook } from './TryLook.tsx';
@@ -1364,6 +1365,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   for (const routine of state.routines?.routines ?? []) {
     if (routine.proposedRun) proposals.set(routine.proposedRun, [...(proposals.get(routine.proposedRun) ?? []), routine]);
   }
+  // The routines a run proposed another time or text for, which go on as they are until the person says yes.
+  const routineChanges = new Map<string, Routine[]>();
+  for (const routine of state.routines?.routines ?? []) {
+    if (routine.change?.run) routineChanges.set(routine.change.run, [...(routineChanges.get(routine.change.run) ?? []), routine]);
+  }
   // The rules a run proposed, in the same way.
   const fitProposals = new Map<string, FitRuleInfo[]>();
   for (const rule of state.fits?.rules ?? []) {
@@ -1422,6 +1428,9 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     for (const name of message.changedOffered ?? []) lastChange.set(name, message.id);
     for (const name of message.looks ?? []) lastLook.set(name, message.id);
   }
+  // The latest answer that asks for a key has its field.
+  const lastKey = new Map<string, string>();
+  for (const message of chat?.messages ?? []) if (message.role === 'agent') for (const key of message.keys ?? []) lastKey.set(key, message.id);
   // The agent's next steps stand under the newest answer only, while nothing newer was said there
   // (a notice is not said) and no message is on its way or running.
   const newest = chat?.messages.filter((m) => m.role !== 'notice').at(-1);
@@ -1608,6 +1617,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             chat.messages.map((message) => {
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
+              const changing = last && message.run ? routineChanges.get(message.run) : undefined;
               const fits = last && message.run ? fitProposals.get(message.run) : undefined;
               const looks = message.role === 'agent' ? board.looks?.filter(({ name }) => lastLook.get(name) === message.id) : undefined;
               const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
@@ -1642,6 +1652,26 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                       ))}
                     </div>
                   )}
+                  {changing && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {changing.map((routine) => (
+                        <RoutineChangeCard key={routine.id} routine={routine} client={client} />
+                      ))}
+                    </div>
+                  )}
+                  {message.role === 'agent' && message.run && message.settings && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      <AskedSettingsCard run={message.run} client={client} state={state} />
+                    </div>
+                  )}
+                  {message.role === 'agent' && message.keys && message.keys.length > 0 && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {message.keys.map((key) => (
+                        <AskedKey key={key} name={key} at={message.at} newest={lastKey.get(key) === message.id} client={client} state={state} titleOf={titleOf} />
+                      ))}
+                    </div>
+                  )}
+                  {message.role === 'agent' && message.pages && message.pages.length > 0 && <AskedPages pages={message.pages} state={state} />}
                   {fits && (
                     <div className="chat-proposals" data-run={message.run}>
                       {fits.map((info) => (

@@ -8,7 +8,7 @@
 //! At the workspace's socket a routine's run is the assistant's, as the two cannot be told apart there: a routine's
 //! request for what only a chat may use is passed on, and the hub refuses it.
 
-use Kinds::{Assistant, Builder, Chat, Every};
+use Kinds::{Assistant, Builder, Chat, Every, NoRoutine};
 
 /// What an agent runs for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,8 @@ pub enum RunKind {
 #[derive(Clone, Copy)]
 enum Kinds {
     Every,
+    /// Those that answer their person in a chat: the builder's, and the assistant's but for a routine.
+    NoRoutine,
     /// The assistant's, for a routine too.
     Assistant,
     /// The assistant's in a chat alone.
@@ -52,6 +54,11 @@ const TABLE: &[(Kinds, &str, &str)] = &[
     // What was given to the person. Giving is the runner's own.
     (Every, "GET", "/api/workspace/files"),
     (Every, "DELETE", "/api/workspace/files/*"),
+    // What it asks its person to change in the settings, the keys it asks them for, and the pages it hands them.
+    (NoRoutine, "GET", "/api/workspace/settings"),
+    (NoRoutine, "POST", "/api/workspace/runs/*/settings"),
+    // A change of a routine that goes on as it is until its person takes that over.
+    (NoRoutine, "POST", "/api/routines/*/change"),
     (Assistant, "PUT DELETE", "/api/now-note"),
     (Assistant, "GET", "/api/rules"),
     (Assistant, "POST", "/api/workspace/runs/*/suggestion"),
@@ -95,6 +102,7 @@ impl Kinds {
     fn have(self, kind: RunKind) -> bool {
         match self {
             Every => true,
+            NoRoutine => kind != RunKind::Routine,
             Assistant => kind != RunKind::Builder,
             Chat => kind == RunKind::Assistant,
             Builder => kind == RunKind::Builder,
@@ -139,6 +147,19 @@ mod tests {
             ("GET", "/api/db/assistant-grants", &[Builder, Assistant, Routine]),
             ("POST", "/api/db/assistant-grants", &[Builder]),
             ("PUT", "/api/shared/anna/todo/data", &[Assistant]),
+            ("GET", "/api/workspace/settings", &[Builder, Assistant]),
+            ("POST", "/api/workspace/runs/run_1/settings", &[Builder, Assistant]),
+            ("POST", "/api/routines/r1/change", &[Builder, Assistant]),
+            ("DELETE", "/api/routines/r1/change", &[]),
+            // What only a person does there.
+            ("GET", "/api/chat/settings", &[]),
+            ("POST", "/api/chat/settings/run_1", &[]),
+            ("PUT", "/api/me", &[]),
+            ("PUT", "/api/agents/models", &[]),
+            ("PATCH", "/api/account", &[]),
+            ("PATCH", "/api/channels/mail", &[]),
+            ("GET", "/api/secrets", &[]),
+            ("PUT", "/api/secrets/WEATHER_KEY", &[]),
             ("GET", "/api/workspace/asks/people/anna/todo", &[Assistant, Routine]),
             ("GET", "/api/workspace/asks/people", &[]),
             ("POST", "/api/library/check", &[Builder]),
