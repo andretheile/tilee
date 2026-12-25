@@ -33,6 +33,7 @@ boards/probe.test.ts
 boards/proposed-api.test.ts
 boards/said-stored.test.ts
 boards/sites.test.ts
+boards/snapshots.test.ts
 boards/storage.test.ts
 boards/tile-collapse.test.ts
 boards/tile-documents.test.ts
@@ -99,6 +100,7 @@ entry/codes-limits.test.ts
 entry/codes-many.test.ts
 entry/codes.test.ts
 entry/deletion-restarts.test.ts
+entry/deletion-traces.test.ts
 entry/deletion-workspaces.test.ts
 entry/first-visit.test.ts
 entry/first.test.ts
@@ -234,6 +236,7 @@ workspaces/machine-times.test.ts
 workspaces/making-mails.test.ts
 workspaces/making.test.ts
 workspaces/needed-meanwhile.test.ts
+workspaces/own.test.ts
 workspaces/provisioner.test.ts
 workspaces/runner.test.ts
 workspaces/setup.test.ts
@@ -243,4 +246,5 @@ workspaces/sleep-visitors.test.ts
 workspaces/sleeping.test.ts
 workspaces/staying-awake.test.ts
 workspaces/stopping.test.ts
+workspaces/uploads.test.ts
 workspaces/waking.test.ts

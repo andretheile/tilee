@@ -9,8 +9,7 @@ use tilee_storage::{Text, WorkspaceMode};
 use crate::Lines;
 
 /// News: what [`Workspaces::believed_since`](crate::Workspaces::believed_since) says of the account may be something else
-/// now: its workspace has another token or none, or whoever made it said that it can be believed. An operator's command,
-/// which is another process, tells nothing.
+/// now: its workspace has another token or none, or whoever made it said that it can be believed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trusted {
     pub account: Arc<str>,

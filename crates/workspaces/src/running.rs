@@ -31,6 +31,10 @@ pub(crate) enum Question {
     Wake {
         account: String,
     },
+    /// No question: an operator changed who is believed, so [`Trusted`](crate::Trusted) is news.
+    Trusted {
+        account: String,
+    },
 }
 
 /// Lines, or why it is not so.

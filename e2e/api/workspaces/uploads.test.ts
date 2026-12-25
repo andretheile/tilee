@@ -1,11 +1,8 @@
 // What a workspace sends is bounded, in how often it comes and in how much of it is kept, so that nobody's
 // workspace takes the server from the others. What a board's upload must look like is in boards/snapshots.test.ts.
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { boardFiles } from '../support/board.ts';
-import { idFor } from '../support/numbers.ts';
+import { boardFiles, siteUploadBody } from '../support/board.ts';
 import type { BoardView, ChatMessage } from '../support/types.ts';
 import { closeWorlds, createWorld, type World } from '../support/world.ts';
 
@@ -80,6 +77,7 @@ it('how scripts ran is kept for the tiles of the draft only', async () => {
   const kept = () => world.file('alice').records('refreshed').map(({ widget }) => widget).sort();
   expect(kept()).toEqual(['notes', 'todo']);
   await board(Object.fromEntries(Object.entries(boardFiles()).filter(([file]) => !file.startsWith('widgets/notes/'))));
+  await world.settled();
   expect(kept()).toEqual(['todo']);
 });
 
@@ -98,12 +96,14 @@ describe('how much, by UPLOADS_LIMIT_MB', () => {
   });
 
   it('what makes it less is always taken; the first that is refused is told on the board, and again after one was taken', async () => {
-    await start({ UPLOADS_LIMIT_MB: '1' });
+    await start({ UPLOADS_LIMIT_MB: '2' });
     expect(await answer(board(sized(700), 'published'))).toBe('taken');
-    // A site from before there was a limit, or of a higher one.
-    const site = path.join(world.dataDir, 'users', idFor('alice'), 'sites', 'published', 'old', 'files');
-    fs.mkdirSync(site, { recursive: true });
-    fs.writeFileSync(path.join(site, 'index.html'), 'x'.repeat(900 * KB));
+    const files = [{ path: 'index.html', bytes: Buffer.alloc(900 * KB, 'x') }];
+    const manifestText = JSON.stringify({ version: 1, title: 'Large', entry: 'index.html' });
+    const site = siteUploadBody({ commit: 'abc1234', hash: 'a'.repeat(64), manifestText, files });
+    expect((await world.api('PUT', '/api/workspace/sites/published/large', { token: 'alice', raw: site, headers: { 'content-type': 'application/octet-stream' } })).status).toBe(200);
+    // Less is allowed from now on than is there.
+    await world.restart(undefined, { UPLOADS_LIMIT_MB: '1' });
     const told = async () => {
       const { messages } = (await world.api<{ messages: ChatMessage[] }>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
       return messages.filter(({ textSaid }) => textSaid?.code === 'workspace.uploads_full').map(({ text }) => text);
