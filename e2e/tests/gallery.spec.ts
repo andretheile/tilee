@@ -139,10 +139,10 @@ for (const lang of ['en', 'de'] as const) {
     await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.example.org' }));
     await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toBeVisible();
 
-    // The page's own two tiles first, then 18 starters, in the page's language, which their heading calls so; the To-do shows its example.
+    // The page's own tile first, then 19 starters, in the page's language, which their heading calls so; the To-do shows its example.
     const starters = page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card');
     await expect(starters).toHaveCount(20);
-    await expect(starters.first().locator('.gallery-card-title')).toHaveText(say(lang, 'Memory'));
+    await expect(starters.first().locator('.gallery-card-title')).toHaveText(say(lang, 'A script of your own'));
     const todo = card(page, 'st_todo');
     await expect(todo.locator('.gallery-facts')).toHaveCount(0);
     await expect(todo.locator('.gallery-card-title')).toHaveText(lang === 'de' ? 'Aufgaben' : 'To-do');
@@ -167,7 +167,7 @@ test('at most 12 previews are live, only near the visible part; a card further a
   const page = viewer.page;
   await page.goto('/gallery');
   const cards = page.locator('article.gallery-card[data-entry]');
-  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(18);
+  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(19);
   const total = await cards.count();
   await expect.poll(() => liveFrames(page).count()).toBeGreaterThan(0);
   const first = await liveFrames(page).count();
@@ -223,8 +223,8 @@ test('the filters show starters, entries of people here or ideas; the search ask
   await expect(card(page, tally)).toBeVisible();
   const filters = page.getByRole('radiogroup', { name: 'Show' });
   await filters.getByText('Starters', { exact: true }).click();
-  await expect(page.locator('article.gallery-card[data-entry]')).toHaveCount(18);
-  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(18);
+  await expect(page.locator('article.gallery-card[data-entry]')).toHaveCount(19);
+  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(19);
   await expect(card(page, tally)).toHaveCount(0);
   await expect(page.locator('article.gallery-idea')).toHaveCount(0);
   await filters.getByText('From people here', { exact: true }).click();
@@ -259,7 +259,7 @@ test('the filters show starters, entries of people here or ideas; the search ask
   await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('qqqzzz nothing like it');
   await expect(page.getByText('No tile here fits “qqqzzz nothing like it”.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('');
-  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(18);
+  await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(19);
   await expect(card(page, tally)).toBeVisible();
 });
 
@@ -823,7 +823,7 @@ test('on a phone the gallery is one column, nothing scrolls sideways, and its co
   const page = viewer.page;
   await page.goto('/gallery');
   const cards = page.locator('article.gallery-card[data-starter]');
-  await expect(cards).toHaveCount(18);
+  await expect(cards).toHaveCount(19);
   const xs = new Set<number>();
   for (const each of (await cards.all()).slice(0, 4)) xs.add(Math.round((await box(each)).x));
   expect(xs.size).toBe(1);

@@ -110,7 +110,6 @@ import {
   type NoteChange,
   type NotePageResponse,
   type NoteReadersResponse,
-  type MemoryTileResponse,
   type ScriptWrittenResponse,
   type ShownScript,
   type TileScript,
@@ -4253,15 +4252,6 @@ export class BoardClient implements DataSource {
     const now = await this.#call<NotesFromOthersResponse>('PUT', `/api/shown-notes/${encodeURIComponent(owner)}`, { answer });
     void this.loadNotices();
     return now;
-  }
-
-  /** Puts the tile of what the assistant knows on the board: the name it got, once the workspace wrote it. */
-  async addMemoryTile(): Promise<string> {
-    const { trigger } = await this.#call<MemoryTileResponse>('POST', '/api/notes/tile', {});
-    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'memory-tile', ok: false, message: t('There was no answer. Look at the board: the tile may be there in a moment.') }));
-    if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The tile could not be added.'), outcome.message ? (outcome.messageSaid ?? null) : null);
-    await this.refreshBoard();
-    return outcome.widget;
   }
 
   /** Puts a script of the person's own on the board: the name of its tile, once the workspace wrote it. */

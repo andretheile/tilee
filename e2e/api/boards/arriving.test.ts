@@ -23,15 +23,15 @@ describe('the design’s worked results, on the hub’s own library', () => {
   }
   const titles = (list: LibraryEntry[]) => list.map((e) => e.title);
 
-  it('just me, money: Budget, Contracts, Meter readings and Warranties; a flatshare, everyday: Chores, Shared to-dos, Shopping list and To-do', async () => {
+  it('the notebook first; just me, money: Budget, Contracts and Meter readings; a flatshare, everyday: Chores, Shared to-dos and Shopping list', async () => {
     const entries = await library();
-    expect(titles(suggest(entries, ask('me', 'money'), en))).toEqual(['Budget', 'Contracts', 'Meter readings', 'Warranties']);
-    expect(titles(suggest(entries, ask('flatshare', 'everyday'), en))).toEqual(['Chores', 'Shared to-dos', 'Shopping list', 'To-do']);
+    expect(titles(suggest(entries, ask('me', 'money'), en))).toEqual(['Notebook', 'Budget', 'Contracts', 'Meter readings']);
+    expect(titles(suggest(entries, ask('flatshare', 'everyday'), en))).toEqual(['Notebook', 'Chores', 'Shared to-dos', 'Shopping list']);
   });
 
   it('Weather, with its script, only on a board whose workspace is ready', async () => {
     const entries = await library();
     expect(titles(suggest(entries, ask('me', 'everyday'), en))).not.toContain('Weather');
-    expect(titles(suggest(entries, ask('me', 'everyday'), { workspaceReady: true, lang: 'en' }))).toEqual(['Shopping list', 'To-do', 'Weather']);
+    expect(titles(suggest(entries, ask('me', 'everyday'), { workspaceReady: true, lang: 'en' }))).toEqual(['Notebook', 'Shopping list', 'To-do', 'Weather']);
   });
 });

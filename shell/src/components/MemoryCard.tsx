@@ -1,7 +1,7 @@
-// The card in the gallery that puts the tile of what the assistant knows on the board (Memory.tsx). It
-// stands among the tiles that come ready-made, for a board with an assistant, and is drawn by the page:
-// the tile is for its owner alone, so it is no entry of the library, which others take from. A board has
-// one: where it is on the board the card leads there, and one that was taken off goes back.
+// The card in the gallery for whoever has the tile of what the assistant knows (Memory.tsx) and took it off
+// the board: it goes back from here. Nobody else is offered one, because the notebook's graph shows the same,
+// with the person's own notes (NotebookGraph.tsx). It stands among the tiles that come ready-made and is drawn
+// by the page: the tile is for its owner alone, so it is no entry of the library, which others take from.
 
 import { useId, useState } from 'react';
 import { EMPTY_OUTLINE, hasPinnedWidget, type BoardResponse, type PageKind } from '../shared/index.ts';
@@ -34,21 +34,22 @@ function example() {
   return around(pages, [...pages.values()][0]!, 4);
 }
 
-export function MemoryCard({ board, client }: { board: BoardResponse; client: BoardClient }) {
+/** The tile Memory of this board, on it or taken off. */
+export const memoryTile = (board: BoardResponse): string | undefined => Object.keys(board.widgets).find((name) => board.widgets[name]!.manifest.kind === 'memory');
+
+export function MemoryCard({ board, client, there }: { board: BoardResponse; client: BoardClient; there: string }) {
   const titleId = useId();
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waking = useWaking(client);
-  const there = Object.keys(board.widgets).find((name) => board.widgets[name]!.manifest.kind === 'memory');
-  const onBoard = there !== undefined && hasPinnedWidget(board.board.pinned, there);
+  const onBoard = hasPinnedWidget(board.board.pinned, there);
   const reachable = canReach(board.workspace);
   const add = async () => {
     setAdding(true);
     setError(null);
     try {
-      if (there === undefined) await client.addMemoryTile();
-      else await client.putOnBoard(there, board.widgets[there]!.manifest.size);
+      await client.putOnBoard(there, board.widgets[there]!.manifest.size);
       setAdded(true);
     } catch (failure) {
       setError(errorSentence(failure));
@@ -70,7 +71,7 @@ export function MemoryCard({ board, client }: { board: BoardResponse; client: Bo
         </div>
       </div>
       <div className="gallery-actions">
-        {onBoard && there !== undefined ? (
+        {onBoard ? (
           <p className="gallery-added" role={added ? 'status' : undefined}>
             <CheckIcon size={13} />
             <span>{added ? t('Added.') : t('On your board.')}</span>
@@ -87,7 +88,7 @@ export function MemoryCard({ board, client }: { board: BoardResponse; client: Bo
           </p>
         ) : (
           <button type="button" className="button" aria-describedby={titleId} disabled={adding || !reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => void add()}>
-            {adding && <SpinnerIcon size={12} />} {adding && waking ? waitingWord() : there === undefined ? t('Add to my board') : t('Put back#tile')}
+            {adding && <SpinnerIcon size={12} />} {adding && waking ? waitingWord() : t('Put back#tile')}
           </button>
         )}
       </div>
