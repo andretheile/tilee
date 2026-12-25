@@ -292,7 +292,10 @@ async fn an_agent_is_told_how_many_people_and_never_who() {
     hub.does("anna", "PUT", "/api/shares/todo/people/ben", json!({ "access": "edit" })).await;
     hub.does("anna", "PUT", "/api/shares/todo/people/carl", json!({ "access": "view" })).await;
     hub.does("anna", "POST", "/api/shares/plan/public-link", NOTHING).await;
-    *hub.others.pushed.lock().unwrap() = vec!["plan".into(), "weather".into()];
+    hub.publishes("anna", ["todo", "plan", "weather"].map(|name| (name, page(name)))).await;
+    for tile in ["plan", "weather"] {
+        hub.does("anna", "POST", &format!("/api/widgets/{tile}/push-address"), NOTHING).await;
+    }
     assert_eq!(
         hub.does("bw_anna", "GET", "/api/workspace/shares", NOTHING).await,
         json!({ "widgets": {

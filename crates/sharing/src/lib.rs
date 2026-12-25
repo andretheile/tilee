@@ -12,7 +12,6 @@
 mod archived;
 mod asks;
 mod naming;
-mod needs;
 mod news;
 mod notes;
 mod notices;
@@ -30,10 +29,15 @@ use futures_util::future::try_join_all;
 use tilee_boards::{Board, Boards, Reshared, TileId, View};
 use tilee_channels::Channels;
 use tilee_chat::Chat;
+use tilee_day::Day;
+use tilee_gallery::Gallery;
+use tilee_kit::live::Stream;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
 use tilee_net::Net;
 use tilee_storage::Admission;
+use tilee_tiles::Tiles;
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 use naming::Naming;
@@ -42,9 +46,11 @@ use servers::OtherServers;
 use tells::Tells;
 
 pub use archived::archive;
-pub use needs::{Later, Look, Needs, Picture, Site};
 pub use pages::Document;
 pub use servers::commands;
+
+/// Has a live connection of a page say what every one of them says first.
+pub type Greets = Box<dyn Fn(Stream) -> Stream + Send + Sync>;
 
 /// What sharing builds on.
 pub struct On<'a> {
@@ -54,8 +60,12 @@ pub struct On<'a> {
     pub workspaces: &'a Workspaces,
     pub boards: &'a Boards,
     pub channels: &'a Channels,
+    pub workbench: &'a Arc<Workbench>,
     pub chat: &'a Chat,
-    pub needs: Arc<dyn Needs>,
+    pub gallery: &'a Gallery,
+    pub tiles: &'a Arc<Tiles>,
+    pub day: &'a Day,
+    pub greets: Greets,
 }
 
 /// This area. The hub has it once.
@@ -64,8 +74,12 @@ pub struct Sharing {
     workspaces: Workspaces,
     boards: Boards,
     channels: Channels,
+    workbench: Arc<Workbench>,
     chat: Chat,
-    needs: Arc<dyn Needs>,
+    gallery: Gallery,
+    tiles: Arc<Tiles>,
+    day: Day,
+    greets: Greets,
     naming: Naming,
     marking: Marking,
     asking: asks::Asking,
@@ -109,14 +123,18 @@ impl From<&Caller> for Actor {
 
 impl Sharing {
     pub fn new(env: &Env, on: On<'_>) -> Result<Arc<Self>, Wrong> {
-        let On { kit, net, workspaces, boards, channels, chat, needs } = on;
+        let On { kit, net, workspaces, boards, channels, workbench, chat, gallery, tiles, day, greets } = on;
         let this = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             channels: channels.clone(),
+            workbench: Arc::clone(workbench),
             chat: chat.clone(),
-            needs,
+            gallery: gallery.clone(),
+            tiles: Arc::clone(tiles),
+            day: day.clone(),
+            greets,
             naming: Naming::new(&kit.settings.origin),
             marking: Marking::default(),
             asking: asks::Asking::default(),
