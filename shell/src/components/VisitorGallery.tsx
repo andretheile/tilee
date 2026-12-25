@@ -14,6 +14,7 @@ import { keepChosenTile } from '../chosen-tile.ts';
 import { entriesFor, entryMatches, needsWorkspace, type GalleryFilter } from '../gallery.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { LOGIN_PATH } from '../login-path.ts';
 import { SignInPage } from './Account.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
@@ -94,7 +95,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
           <HelpMark />
         </div>
         <div className="topbar-actions">
-          <a className="button" href="/" onClick={linkTo('/')}>
+          <a className="button" href={LOGIN_PATH} onClick={linkTo(LOGIN_PATH)}>
             {t('Sign in')}
           </a>
           {!full && (
@@ -107,7 +108,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
       <main className="sub-main">
         <div className="sub-intro">
           <h1 className="sub-title">{title}</h1>
-          <p className="sub-lead">{t('Small apps for you and the people around you, built by your own AI.')}</p>
+          <p className="sub-lead">{t('Personal apps you can change until they fit.')}</p>
           <p className="sub-lead">{t('All tiles here show example data.')}</p>
           {full && (
             <p className="sub-lead" data-testid="accounts-left">

@@ -27,6 +27,7 @@ import { hubGet } from '../reach.ts';
 import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { askQuery } from '../request.ts';
 import { t } from '../i18n/index.ts';
+import { LOGIN_PATH } from '../login-path.ts';
 import { Backdrop } from './Backdrop.tsx';
 import { ConnectionIndicator } from './Connection.tsx';
 import { EmbedBody, EmbedNote } from './Embed.tsx';
@@ -328,7 +329,7 @@ function PageHeader({ page, full, connection }: { page: PageResponse; full: bool
   const { owner, viewer } = page;
   const action =
     viewer.kind === 'anonymous' ? (
-      <a className="button button-small page-sign-in" href="/" onClick={(event) => (event.preventDefault(), loadPage('/'))}>
+      <a className="button button-small page-sign-in" href={LOGIN_PATH} onClick={(event) => (event.preventDefault(), loadPage(LOGIN_PATH))}>
         {t('Sign in')}
       </a>
     ) : (
