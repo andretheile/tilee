@@ -58,6 +58,9 @@ const OF_MACHINES: [&str; 2] = ["provisioning", "sleep"];
 /// test says for all of them how often, as for one that is called `telegram`.
 const TELEGRAMS: [&str; 4] = ["telegram", "telegram-files", "telegram-inbox", "telegram-topics"];
 
+/// The round that looks for what changed in the folder of a hub without accounts. There a test only writes the files.
+const FOLDER: (&str, Duration) = ("folder", Duration::from_millis(100));
+
 type Told = Result<Json<Value>, Refused>;
 
 /// The hubs here, all by one clock.
@@ -129,7 +132,7 @@ struct Reach {
 
 impl Settings {
     fn into_parts(self, clock: Clock, log: &Lines) -> Parts {
-        let times = |times: HashMap<String, f64>| times.into_iter().map(|(name, ms)| (name, Duration::from_secs_f64(ms / 1000.0))).collect();
+        let times = |times: HashMap<String, f64>| times.into_iter().map(|(name, ms)| (name, Duration::from_secs_f64(ms / 1000.0))).collect::<HashMap<_, _>>();
         let Reach { names, stands, authority } = self.reach.unwrap_or_default();
         // A name that is not there has no address, as with no network.
         let lookup = Lookup::new(move |host, port| {
@@ -138,7 +141,8 @@ impl Settings {
         });
         let authorities = if authority.is_empty() { Vec::new() } else { vec![authority.into_bytes()] };
         let log = log.clone();
-        let mut every: HashMap<String, Duration> = times(self.every);
+        let mut every = HashMap::from([(FOLDER.0.to_owned(), FOLDER.1)]);
+        every.extend(times(self.every));
         let telegram = every.get(TELEGRAMS[0]).copied().unwrap_or(Duration::from_secs(5));
         every.extend(TELEGRAMS.map(|round| (round.to_owned(), telegram)));
         let (mut waits, others) = (times(self.waits), tilee_net::Parts::default());

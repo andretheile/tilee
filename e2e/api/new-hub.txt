@@ -10,6 +10,7 @@ apps/vendors.test.ts
 boards/api.test.ts
 boards/arriving.test.ts
 boards/assets.test.ts
+boards/caching-routes.test.ts
 boards/compression-caching.test.ts
 boards/contents-api.test.ts
 boards/documents-hub-board.test.ts
@@ -20,12 +21,14 @@ boards/embeds.test.ts
 boards/first.test.ts
 boards/folders.test.ts
 boards/given-files-limits.test.ts
+boards/given-files-merge.test.ts
 boards/given-pictures.test.ts
 boards/handover-end.test.ts
 boards/history.test.ts
 boards/hub-boards.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts
+boards/probe.test.ts
 boards/proposed-api.test.ts
 boards/said-stored.test.ts
 boards/sites.test.ts
@@ -127,6 +130,7 @@ gallery/builder.test.ts
 gallery/covers.test.ts
 gallery/for-everyone.test.ts
 gallery/instructions.test.ts
+gallery/previews.test.ts
 gallery/proposals-projects.test.ts
 gallery/starters.test.ts
 gallery/taking.test.ts

@@ -35,6 +35,7 @@ mod conversation;
 mod elsewhere;
 mod ending;
 mod files;
+mod given;
 mod going;
 mod happened;
 mod heard;
@@ -85,6 +86,7 @@ pub use archived::archive;
 pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
 pub use conversation::{Conversation, NoConversation};
+pub use given::{FileShown, HasFiles};
 pub use message::{Notice, OfferCard};
 pub use playbooks::{Came, FromIdea, Idea, Playbook};
 pub use run::{ErrorKind, Internet, Origin, RoutineRef, Run, RunError, Status};
@@ -119,6 +121,7 @@ struct Asks {
     offered: OnceLock<Box<AsksOffered>>,
     /// Where the tools for apps from outside are.
     apps_tools: OnceLock<String>,
+    files: OnceLock<Arc<dyn HasFiles>>,
 }
 
 type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
@@ -514,7 +517,7 @@ impl Chat {
         let stands = own.new_session(&new_session(), Json::of(&divider)?)?;
         // Asked for twice, there is one.
         if stands.read::<Message>()?.id == divider.id {
-            self.show(own, &json!({ "conversation": divider.conversation, "message": divider }));
+            self.show_message(own, &divider);
         }
         Ok(stands)
     }
@@ -524,7 +527,7 @@ impl Chat {
         let texts = messages.iter().map(Json::of).collect::<Result<Vec<_>, _>>()?;
         own.keep_run(kept.map(Json::of).transpose()?.as_ref(), &texts)?;
         for message in messages {
-            self.show(own, &json!({ "conversation": message.conversation, "message": message }));
+            self.show_message(own, message);
         }
         Ok(())
     }

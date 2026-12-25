@@ -53,7 +53,7 @@ export default {
     world.log(`  ${runs.size} runners went; the restarted ones are back after ${AWAY_S} s; waiting for every run to end, at most ${RUN_END_S} s`);
     const ended = (page, run) => page.runs.get(run)?.ends > 0;
     await until(() => [...runs].every(([page, { run }]) => ended(page, run)), RUN_END_S * 1000, 1000);
-    const stage = meter.finish();
+    const stage = await meter.finish();
     // None stays running at the hub; and no message was carried out twice.
     let stillRunning = 0;
     await Promise.all(

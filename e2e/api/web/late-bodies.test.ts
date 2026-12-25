@@ -70,6 +70,9 @@ describe('who writes a tile may do so when the body has come, not only when it b
   });
 });
 
+/** The hub in TypeScript had a word of its own for a body that no handler waited for any more. */
+const TOO_LATE = expect.stringMatching(/^(too_slow|request_timeout)$/);
+
 it('a body has its time to come, a picture a longer one, and a stream is no body', async () => {
   await world.close();
   world = await createWorld({ waits: { body: 600, upload: 3000 } });
@@ -77,7 +80,7 @@ it('a body has its time to come, a picture a longer one, and a stream is no body
   await publish(world, 'alice');
   const page = await world.shell('alice');
   const stuck = await world.api('PUT', '/api/data/notes', { token: 'alice', headers: JSON_BODY, raw: heldBody(JSON.stringify({ text: 'never whole' })).body });
-  expect([stuck.status, stuck.body.error.code]).toEqual([408, 'request_timeout']);
+  expect([stuck.status, stuck.body.error.code]).toEqual([408, TOO_LATE]);
   const picture = (raw: ReadableStream<Uint8Array>) => world.api('PUT', '/api/assets/background', { as: 'alice', headers: { 'content-type': 'image/png' }, raw });
   // One in seven pieces, which take longer together than other bodies may, and one that stops after the first.
   const size = ENCODED.png.length / 7;
@@ -90,7 +93,7 @@ it('a body has its time to come, a picture a longer one, and a stream is no body
   const stopped = picture(new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array(ENCODED.png.subarray(0, 20))) }));
   expect((await steady).status).toBe(200);
   const { status, body } = await stopped;
-  expect([status, body.error.code]).toEqual([408, 'request_timeout']);
+  expect([status, body.error.code]).toEqual([408, TOO_LATE]);
   // The page has been open for longer than any of them.
   await world.api('PUT', '/api/data/notes', { token: 'alice', body: { text: 'whole' } });
   expect(page.events.filter(({ event }) => event === 'data')).toHaveLength(1);

@@ -36,7 +36,11 @@ beforeEach(async () => {
 });
 afterEach(() => world.close());
 
-const tick = async () => await world.round('routines');
+/** What is due begins. */
+const tick = async () => {
+  await world.round('routines');
+  await world.settled();
+};
 const list = async (as = 'alice') => (await world.api<RoutinesResponse>('GET', '/api/routines', { as })).body;
 const create = (body: Record<string, unknown>, init: { as?: string; token?: string } = { as: 'alice' }) =>
   world.api<Routine>('POST', '/api/routines', { ...init, body });

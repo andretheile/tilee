@@ -398,6 +398,7 @@ describe('what a script asks for does not push out what the person scheduled', (
     // A tick while it is still in the way changes nothing; the run's end gives it its turn at once.
     clock = await world.pass(3 * MINUTE);
     await world.round('routines');
+    await world.settled();
     expect(agentRuns().filter((r) => r.routine?.id === morning.id)).toEqual([]);
     await world.answer('alice', (await triggerOf(asked.body.run!)).id, true);
     await end(asked.body.run!);

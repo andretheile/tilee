@@ -59,7 +59,10 @@ async fn script(State(mirror): State<Arc<Mirror>>, client: Client, uri: Uri, ask
     if let Ok(etag) = HeaderValue::try_from(format!("\"{}\"", script.sha256)) {
         headers.insert(header::ETAG, etag);
     }
-    mirror.sends.send(loads, &script.file, headers).await
+    let sent = mirror.sends.send(loads, &script.file, headers).await?;
+    // What was cut short on the disk is no script.
+    let is_whole = sent.headers().get(header::CONTENT_LENGTH).is_none_or(|length| *length == HeaderValue::from(script.bytes));
+    if is_whole { Ok(sent) } else { nothing() }
 }
 
 /// What every answer carries. Any page may load it, as a tile's frame has no origin that could be named; there is nothing
