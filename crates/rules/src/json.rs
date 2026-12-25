@@ -4,16 +4,35 @@
 //! come first, in their order.
 //!
 //! Two things JavaScript keeps are not kept: half of a character of two UTF-16 units, which a text cut in its
-//! middle has and Rust's text may not, becomes U+FFFD; and what is nested deeper than 128 is an error.
+//! middle has and Rust's text may not, becomes U+FFFD; and what is nested 128 deep or deeper is no [`Value`]. What nobody
+//! looks into, such as what a tile holds, stays a text then: see [`normal`].
 
 use std::borrow::Cow;
 use std::fmt::Write;
 
+use serde::de::IgnoredAny;
 use serde_json::{Map, Number, Value};
+
+/// What is nested so deep is not read into a [`Value`].
+const DEEPEST: usize = 128;
 
 /// A JSON text read as `JSON.parse` does.
 pub fn parse(text: &str) -> serde_json::Result<Value> {
     serde_json::from_str(&with_whole_characters(text))
+}
+
+/// A text as `JSON.stringify(JSON.parse(text))` writes it. One that is nested too deep for a [`Value`] only loses its
+/// spaces.
+pub fn normal(text: &str) -> serde_json::Result<String> {
+    parse(text).map(|value| stringify(&value)).or_else(|error| {
+        let (tight, depth) = without_spaces(&with_whole_characters(text));
+        if depth >= DEEPEST && is_json(text) { Ok(tight) } else { Err(error) }
+    })
+}
+
+/// Whether it is JSON, however deep it is nested.
+pub fn is_json(text: &str) -> bool {
+    serde_json::from_str::<IgnoredAny>(text).is_ok()
 }
 
 /// A value as `JSON.stringify(value)` writes it.
@@ -174,6 +193,26 @@ fn float(number: &Number) -> f64 {
     number.as_f64().unwrap_or_default()
 }
 
+/// A JSON text without the spaces between its parts, and how deep it is nested.
+fn without_spaces(json: &str) -> (String, usize) {
+    let (mut is_text, mut is_escaped, mut depth, mut deepest) = (false, false, 0_usize, 0);
+    let is_part = |&char: &char| {
+        match char {
+            _ if is_escaped => is_escaped = false,
+            '\\' => is_escaped = true,
+            '"' => is_text = !is_text,
+            _ if is_text => {}
+            ' ' | '\t' | '\n' | '\r' => return false,
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        deepest = deepest.max(depth);
+        true
+    };
+    (json.chars().filter(is_part).collect(), deepest)
+}
+
 /// A JSON text in which half of a character (`\ud83d` without its other half) is a replacement character.
 fn with_whole_characters(json: &str) -> Cow<'_, str> {
     if !json.contains("\\ud") && !json.contains("\\uD") {
@@ -209,6 +248,25 @@ mod tests {
 
     fn rewritten(text: &str) -> String {
         stringify(&parse(text).unwrap())
+    }
+
+    #[test]
+    fn what_is_too_deep_for_a_value_is_kept_as_a_text() {
+        let deep = |depth: usize, inner: &str| format!("{}{inner}{}", "[".repeat(depth), "]".repeat(depth));
+        assert_eq!(normal(&deep(127, " 1.0 ")).unwrap(), deep(127, "1"));
+        let inner = r#" { "a b" : "c\\" , "\"]" : [ 1.0,
+	2 ], "\ud83d": "\ud83d\ude00" } "#;
+        let kept = r#"{"a b":"c\\","\"]":[1.0,2],"\ufffd":"\ud83d\ude00"}"#;
+        for depth in [128, 100_000] {
+            assert!(parse(&deep(depth, inner)).is_err());
+            assert!(normal(&deep(depth, inner)).unwrap() == deep(depth, kept), "{depth}");
+            for broken in ["1 2", "nul", "\"", "[1,]", "[}"] {
+                assert!(normal(&deep(depth, broken)).is_err(), "{broken}");
+            }
+            assert!(normal(&(deep(depth, "") + "]")).is_err());
+        }
+        // Not everything that is no value is too deep.
+        assert!(is_json("1e999") && normal("1e999").is_err() && normal("").is_err());
     }
 
     #[test]

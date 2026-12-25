@@ -1,6 +1,7 @@
 //! What the hub answers when it does not do what it was asked.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::error::Error as StdError;
 use std::fmt;
 use std::sync::Arc;
@@ -8,6 +9,7 @@ use std::sync::Arc;
 use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use serde::Serialize;
+use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Map, Value, json};
 
 use crate::limits::Wait;
@@ -31,8 +33,9 @@ enum Why {
 struct Said {
     status: StatusCode,
     error: Map<String, Value>,
-    /// What stands beside `error` in the answer.
-    beside: Map<String, Value>,
+    /// What stands beside `error` in the answer, each as it is written there: contents of a tile can be nested too deep
+    /// for a value.
+    beside: BTreeMap<String, Box<RawValue>>,
     headers: Vec<(HeaderName, HeaderValue)>,
 }
 
@@ -45,7 +48,7 @@ impl Refusal {
     pub fn new(status: StatusCode, code: &str, message: impl Into<Cow<'static, str>>) -> Self {
         let message: Cow<'static, str> = message.into();
         let error = Map::from_iter([("code".to_owned(), code.into()), ("message".to_owned(), message.into())]);
-        Self(Box::new(Why::Said(Said { status, error, beside: Map::new(), headers: Vec::new() })))
+        Self(Box::new(Why::Said(Said { status, error, beside: BTreeMap::new(), headers: Vec::new() })))
     }
 
     /// 400: the request itself is wrong.
@@ -118,14 +121,20 @@ impl Refusal {
 
     /// Adds something to the error itself, beside its code.
     #[must_use]
-    pub fn with(self, name: &str, what: impl Serialize) -> Self {
-        self.with_in(|this| &mut this.error, name, what)
+    pub fn with(mut self, name: &str, what: impl Serialize) -> Self {
+        if let Why::Said(said) = &mut *self.0 {
+            said.error.insert(name.to_owned(), json!(what));
+        }
+        self
     }
 
     /// Adds something to the answer, beside `error`.
     #[must_use]
-    pub fn beside(self, name: &str, what: impl Serialize) -> Self {
-        self.with_in(|this| &mut this.beside, name, what)
+    pub fn beside(mut self, name: &str, what: impl Serialize) -> Self {
+        if let Why::Said(said) = &mut *self.0 {
+            said.beside.insert(name.to_owned(), written(what));
+        }
+        self
     }
 
     /// `Retry-After`, in whole seconds and at least one.
@@ -139,13 +148,6 @@ impl Refusal {
     pub fn header(mut self, name: HeaderName, value: HeaderValue) -> Self {
         if let Why::Said(said) = &mut *self.0 {
             said.headers.push((name, value));
-        }
-        self
-    }
-
-    fn with_in(mut self, place: impl FnOnce(&mut Said) -> &mut Map<String, Value>, name: &str, what: impl Serialize) -> Self {
-        if let Why::Said(said) = &mut *self.0 {
-            place(said).insert(name.to_owned(), json!(what));
         }
         self
     }
@@ -168,6 +170,10 @@ impl Refusal {
     }
 }
 
+fn written(what: impl Serialize) -> Box<RawValue> {
+    to_raw_value(&what).expect("what an answer says has texts for keys")
+}
+
 /// As the log has it; `{:#}` without the code.
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -188,7 +194,7 @@ impl IntoResponse for Refusal {
         let status = self.status();
         match *self.0 {
             Why::Said(Said { error, mut beside, headers, .. }) => {
-                beside.insert("error".to_owned(), error.into());
+                beside.insert("error".to_owned(), written(error));
                 let mut response = (status, Json(beside)).into_response();
                 response.headers_mut().extend(headers);
                 response

@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use axum::response::Json;
 use axum::routing::{get, post};
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use tilee_boards::{Data, Made, Proposal, Proposer};
 use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Time, Token, Who, secrets};
@@ -338,7 +339,7 @@ struct Proposes {
     #[serde(deserialize_with = "Option::deserialize")]
     base: Option<Time>,
     from: String,
-    data: Value,
+    data: Box<RawValue>,
 }
 
 /// New contents for a tile, for the person to take over.
@@ -347,7 +348,7 @@ async fn propose(State(chat): State<Chat>, caller: Caller, Path(run): Path<Strin
     let what = async {
         let Proposes { widget, base, from, data } = sent.json(Data::MOST + 16 * 1024).await?;
         let tile = widget.as_str().try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
-        Ok(Proposal { tile, base, from, data: Data::of(data)?, read: None })
+        Ok(Proposal { tile, base, from, data: Data::parse(data.get())?, read: None })
     };
     chat.proposes(&caller, run, what).await
 }

@@ -15,7 +15,7 @@ use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Own, Refusal, Time};
 use tilee_rules::board::TileRef;
 use tilee_rules::intake::Unsure;
-use tilee_rules::{json, text};
+use tilee_rules::text;
 use tilee_storage::Json;
 use tilee_storage::tiles::{self, NewProposal, ProposalAnswer, Proposed as Made, Taken};
 
@@ -245,7 +245,7 @@ impl Boards {
 
     async fn waits(&self, account: &Arc<str>, id: i64) -> Answer<(tiles::Proposal, Data)> {
         let (made, contents) = self.0.kit.look(account, move |own| Ok(own.proposal(id)?)).await?.ok_or_else(not_kept)?;
-        Ok((made, Data::of(json::parse(&contents.ok_or_else(answered)?)?)?))
+        Ok((made, Data::kept(contents.ok_or_else(answered)?)?))
     }
 
     /// `None` when the tile is gone, or no longer the person's to change.

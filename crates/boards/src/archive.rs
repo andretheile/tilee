@@ -49,7 +49,7 @@ impl Archived for Contents {
             if tile.json.len() > Data::MOST {
                 return wrong("json", &format!("longer than {} bytes", Data::MOST));
             }
-            if json::parse(&tile.json).is_err() {
+            if !json::is_json(&tile.json) {
                 return wrong("json", "not JSON");
             }
             if !seen.insert(&tile.widget) {
