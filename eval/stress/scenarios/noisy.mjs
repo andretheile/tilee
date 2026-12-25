@@ -25,7 +25,7 @@ const CHATS_PER_PAGE_MINUTE = 0.1;
  * messages that may wait): a flood beyond it is to be refused.
  */
 const PAGE_LIMITS = {
-  // SEARCHES_PER_MINUTE, hub/src/embed-api.ts
+  // A_MINUTE, crates/gallery/src/library/search.rs
   'page.search': { perMinute: 30 },
   // Limits, crates/workbench/src/queries/mod.rs (answers kept for 10 s are not counted)
   'page.query': { perMinute: 300 },
