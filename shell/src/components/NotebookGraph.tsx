@@ -19,7 +19,7 @@ import { isGraphSearch } from '../sheet.ts';
 import { wall } from '../wall.ts';
 import { Facts } from './Facts.tsx';
 import { Markdown } from './Markdown.tsx';
-import { MemoryOpen } from './Memory.tsx';
+import { forgetPlace, MemoryOpen } from './Memory.tsx';
 
 /** What the picture has of the notebook it stands in. */
 export interface Notebook {
@@ -61,9 +61,17 @@ export function NotebookGraph({ client, board, tile, at, onClose, onOpen }: Omit
     if (root.current) focusByPage(root.current, { preventScroll: true });
   }, []);
   const notes = useMemo(() => notesIn(entry?.data), [entry]);
+  const close = () => {
+    forgetPlace(client);
+    onClose();
+  };
+  const open = (id: string) => {
+    forgetPlace(client);
+    onOpen(id);
+  };
   return (
     <div className="notebook-graph" ref={root} tabIndex={-1} role="group" aria-label={t('Graph of your notes')}>
-      {entry && <MemoryOpen client={client} board={board} state={state} notebook={{ tile, notes, at, onClose, onOpen }} />}
+      {entry && <MemoryOpen client={client} board={board} state={state} notebook={{ tile, notes, at, onClose: close, onOpen: open }} />}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { starters } from '../../gallery/starters.mjs';
 import { G } from '../support/german.ts';
-import { family } from '../support/known-pages.ts';
+import { family, notedPage } from '../support/known-pages.ts';
 import { workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { putToUse } from '../support/press.ts';
@@ -37,13 +37,13 @@ const NOTES = () => ({
 
 type Options = { width?: number; mode?: string; style?: string; language?: 'de'; notes?: Record<string, string> | null; data?: unknown };
 
-const files = ({ mode = 'light', style = 'day' }: Options) => () => {
+const files = ({ mode = 'light', style = 'day', language }: Options) => () => {
   const all = boardFiles(1) as Record<string, string>;
   return {
     ...all,
-    'board.json': JSON.stringify({ ...(JSON.parse(all['board.json']!) as object), pinned: [{ widget: 'notebook', x: 0, y: 0, w: 4, h: 4 }] }),
+    'board.json': JSON.stringify({ ...(JSON.parse(all['board.json']!) as object), pinned: [{ widget: 'notebook', x: 0, y: 0, w: 4, h: 4 }, { widget: 'echo', x: 4, y: 0, w: 4, h: 2 }] }),
     'theme.json': JSON.stringify({ version: 1, mode, style }),
-    'widgets/notebook/index.html': starters().notebook!.pages.en,
+    'widgets/notebook/index.html': starters().notebook!.pages[language ?? 'en'],
     'widgets/notebook/widget.json': JSON.stringify({ version: 1, title: 'Notebook', de: { title: 'Notizbuch' }, size: { w: 4, h: 4 }, dataVersion: 1 }),
   };
 };
@@ -156,6 +156,21 @@ test('from a note it begins at that note; a reload keeps the graph, and its way 
   // Closing the tile leads to the board, however often the graph was opened.
   await page.goBack();
   await expect(sheet(page)).toHaveCount(0);
+});
+
+test('a tile in the picture opens, and Back leads to the picture as it was; closed, it begins anew', async ({ world }) => {
+  const notes = { 'memory/board/bath.md': notedPage('bath00', 'Bathroom', 'plan', 'New tiles in spring.', [{ text: 'Costs as much as the tile says.', ago: 1, from: 'tile:echo' }]) };
+  const { page } = await board(world, 'nbtile', { notes });
+  await openGraph(page);
+  await graph(page).locator('.memory-sky .memory-dot[aria-label^="Bathroom"]').click();
+  await picture(page).locator('.memory-dot[aria-label$="Tile"]').click();
+  await expect(page).toHaveURL(/\/widget\/echo$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/widget\/notebook\?graph/);
+  await expect(centre(page)).toHaveAccessibleName('Bathroom, Plan');
+  await graph(page).getByRole('button', { name: 'Notes', exact: true }).click();
+  await press(page, (notebook) => notebook.locator('#open-graph'));
+  await expect(graph(page)).toHaveAttribute('data-view', 'all');
 });
 
 test('without an assistant it is the graph of the notes', async ({ world }) => {

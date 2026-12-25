@@ -267,6 +267,11 @@ function placeLeft(client: BoardClient): Place | null {
   return kept && state?.[PLACE_ENTRY] === kept.entry ? kept.place : null;
 }
 
+/** The person closed the picture themselves: it begins anew the next time. */
+export function forgetPlace(client: BoardClient): void {
+  left.delete(client);
+}
+
 /** The notes of the person's own as a choice among whose notes are shown; no set has such a key. */
 const NOTEBOOK = '#notebook';
 
