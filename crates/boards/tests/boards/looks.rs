@@ -145,3 +145,26 @@ async fn only_the_person_at_the_board_takes_a_look_away() {
     folder.has("looks/cookbook.json", &cookbook().to_string().replace("#1c130d", "#100c08"));
     assert_eq!(board(&hub, "").await["theme"]["wears"]["dark"]["bg"], "#100c08");
 }
+
+#[tokio::test]
+async fn a_workspace_hears_what_a_look_would_show_before_the_board_has_it() {
+    let hub = Hub::with_people().await;
+    let mut look = cookbook();
+    look["accent"] = json!({ "light": "#e4572e", "dark": "#ffd9cc" });
+    let judged = async |text: String| hub.asks("bw_1", "POST", "/api/workspace/look", text).await;
+    let (status, said) = judged(look.to_string()).await;
+    assert_eq!((status, &said["look"]["title"], &said["look"]["base"]), (200, &json!("Old cookbook"), &json!("day")));
+    let moved: Vec<_> = said["moved"].as_array().unwrap().iter().map(|moved| [&moved["field"], &moved["from"], &moved["to"]].map(|part| part.as_str().unwrap())).collect();
+    assert_eq!(moved, [["light.muted", "#5a4332", "#553e2e"], ["accent.light", "#e4572e", "#7f2100"], ["dark.muted", "#cbb69c", "#cdb89d"]]);
+    look["light"]["surface"] = json!("#3a2a1a");
+    let (status, said) = judged(look.to_string()).await;
+    assert_eq!((status, said.get("look")), (200, None));
+    assert!(said["problems"][0].as_str().unwrap().starts_with("light.surface (#3a2a1a) is too dark: "), "{said}");
+    assert!(judged("{".into()).await.1["problems"][0].as_str().unwrap().starts_with("is not valid JSON: "));
+    // The one that the builder's manual shows needs no help.
+    let manual = include_str!("../../../../workspace-template/manual/look.md");
+    let example = manual.split("```json").nth(1).and_then(|rest| rest.split("```").next()).unwrap();
+    assert_eq!(judged(example.into()).await.1["moved"], json!([]));
+    // Only a workspace asks.
+    assert_eq!(hub.asks("cara", "POST", "/api/workspace/look", look.to_string()).await.0, 403);
+}

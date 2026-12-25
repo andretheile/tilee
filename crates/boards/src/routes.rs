@@ -56,7 +56,8 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()))
         .at("/api/widgets/{tile}/contents", Who::PERSON, get(earlier).delete(forget_earlier).with_state(on()))
         .at("/api/widgets/{tile}/contents/undo", Who::PERSON, post(undo).with_state(on()))
-        .at("/api/widgets/{tile}/contents/{id}/restore", Who::PERSON, post(put_back).with_state(on()));
+        .at("/api/widgets/{tile}/contents/{id}/restore", Who::PERSON, post(put_back).with_state(on()))
+        .at("/api/workspace/look", Who::WORKSPACE, post(judge_look));
     if boards.0.kit.settings.is_local() {
         // Its board is a folder, which is changed there.
         return routes;
@@ -481,6 +482,15 @@ async fn remove_look(State(boards): State<Boards>, caller: Caller, Path(name): P
     let draft = boards.board(&caller.account, View::Draft).await?;
     let name = name.filter(|name| draft.looks.has(name)).ok_or_else(|| Refusal::missing("unknown_look", "there is no such look on the board"))?;
     Ok(boards.change(&caller, Edit::Look { name, text: None }).await?.answer())
+}
+
+/// The text of a look's file, before it is on the board: what the board would show of it, or everything that is wrong.
+async fn judge_look(sent: Sent) -> Answer<Json<Value>> {
+    let text = sent.bytes(EDIT_MOST).await?;
+    Ok(Json(match OwnLook::read(&String::from_utf8_lossy(&text)) {
+        Ok(look) => json!({ "look": look, "moved": look.moved() }),
+        Err(faults) => json!({ "problems": faults }),
+    }))
 }
 
 async fn remove(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>) -> Answer<Response> {

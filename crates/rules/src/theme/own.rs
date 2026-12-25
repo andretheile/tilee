@@ -51,6 +51,15 @@ pub struct OwnLook {
 #[derive(Clone, Debug, Default)]
 pub struct Looks(BTreeMap<TileName, Option<Arc<OwnLook>>>);
 
+/// A colour of a look's file that the board shows in another shade, because nobody could read this one.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Moved {
+    /// `accent.light`
+    field: String,
+    from: Colour,
+    to: Colour,
+}
+
 /// How a tile stands out from the page.
 #[derive(Clone, Copy)]
 enum Shadow {
@@ -108,6 +117,25 @@ impl OwnLook {
         let Some(look) = read.filter(|_| faults.is_empty()) else { return Err(faults) };
         let faults: Vec<_> = [Scheme::Light, Scheme::Dark].into_iter().filter_map(|scheme| unreadable(&look, scheme)).collect();
         if faults.is_empty() { Ok(look) } else { Err(faults) }
+    }
+
+    /// What the board shows otherwise than the file says it, on solid tiles.
+    pub fn moved(&self) -> Vec<Moved> {
+        let of = |scheme: Scheme| {
+            let (name, palette, accent) = (scheme.name(), self.preset.palette.get(scheme), *self.preset.accent.get(scheme));
+            let text = self.text(scheme, 1.0);
+            let moved = |field: String, from: Colour, to: Colour| (from != to).then_some(Moved { field, from, to });
+            // An accent that is the ink is said with the ink.
+            let accent = if accent == palette.fg { None } else { moved(format!("accent.{name}"), accent, text.accent) };
+            [moved(format!("{name}.fg"), palette.fg, text.fg), moved(format!("{name}.muted"), palette.muted, text.muted), accent]
+        };
+        [Scheme::Light, Scheme::Dark].into_iter().flat_map(of).flatten().collect()
+    }
+
+    /// Its text in one of the two, on tiles that are this solid.
+    fn text(&self, scheme: Scheme, opacity: f64) -> Text {
+        let palette = self.preset.palette.get(scheme);
+        Text::on(tokens::grounds(palette, opacity, scheme), palette, *self.preset.accent.get(scheme), CONTRAST, scheme.toward_ink(), true)
     }
 
     pub(super) fn base(&self) -> Style {
@@ -254,9 +282,9 @@ fn unreadable(look: &OwnLook, scheme: Scheme) -> Option<String> {
     let (palette, accent) = (look.preset.palette.get(scheme), *look.preset.accent.get(scheme));
     let least = if look.base.look().brings.contains(&Setting::Background) { 1.0 } else { OPACITY_MIN };
     let grounds = tokens::grounds(palette, least, scheme);
-    let text = Text::on(grounds.clone(), palette, accent, CONTRAST, scheme.toward_ink(), true);
+    let text = look.text(scheme, least);
     // Text is the darker of the two in light, and the lighter one in the dark.
-    let (name, too) = if scheme == Scheme::Light { ("light", "dark") } else { ("dark", "light") };
+    let (name, too) = (scheme.name(), if scheme == Scheme::Light { Scheme::Dark } else { Scheme::Light }.name());
     let reads = |text: Colour, ground: Colour| text.contrast(ground) >= CONTRAST && ground.is_lighter_than(text) == (scheme == Scheme::Light);
     let own = |part: &str| format!("{name}.{part}");
     let of_base = |state: &str| format!("the base's colour for {state}");
@@ -347,6 +375,23 @@ mod tests {
             }
         }
         assert!(worn > 80 && refused > 80, "{worn} worn, {refused} refused");
+    }
+
+    #[test]
+    fn a_colour_that_shows_in_another_shade_is_named_with_both() {
+        let read = |accent: &str| {
+            let light = json!({ "bg": "#cfe6e6", "surface": "#f7fdfc", "fg": "#06282b", "muted": "#7f9a9c", "border": "#a9cfce" });
+            let dark = json!({ "bg": "#04181c", "surface": "#0c2b31", "fg": "#e3fbf8", "muted": "#d3eceb", "border": "#1d474e" });
+            let file = json!({ "title": "Harbour", "base": "day", "light": light, "dark": dark, "accent": { "light": accent, "dark": "#ffd5c6" } });
+            OwnLook::read(&file.to_string()).unwrap()
+        };
+        let moved = read("#e4572e").moved();
+        assert_eq!(moved.iter().map(|moved| (moved.field.as_str(), moved.from)).collect::<Vec<_>>(), [("light.muted", Colour(0x7f9a9c)), ("accent.light", Colour(0xe4572e))]);
+        let look = read("#e4572e");
+        let grounds = [look.preset.palette.light.bg, look.preset.palette.light.surface];
+        assert!(moved.iter().all(|moved| grounds.iter().all(|ground| moved.to.contrast(*ground) >= CONTRAST)), "{moved:?}");
+        // An accent that nobody chose is the ink, and is not said again.
+        assert!(read("#06282b").moved().iter().all(|moved| moved.field == "light.muted"));
     }
 
     #[test]

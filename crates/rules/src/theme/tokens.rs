@@ -222,6 +222,14 @@ impl Text {
 }
 
 impl Scheme {
+    /// As the files say it.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
     /// Text moves away from the page: darker on a light one.
     pub(super) fn toward_ink(self) -> Toward {
         match self {

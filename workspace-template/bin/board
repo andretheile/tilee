@@ -136,6 +136,9 @@ const USAGE = `Usage: bin/board <command>
                                In a builder run: show the user up to three entries of the library as
                                cards under your answer, each with your sentence, instead of building
   check                        Validate this workspace and list widget runtime errors
+  look <name>                  Try looks/<name>.json, a look of the user's own, before you answer: which of
+                               its colours the board shows in another shade so that they can be read, or
+                               why it cannot be worn (manual/look.md)
   new <widget>                 Create widgets/<widget>/ with a starter index.html and widget.json
   new <widget> --embed <url>   Create an embed: a tile that shows an existing https page
   new <widget> --site <name>   Create a site's tile, and sites/<name>/ with site.json and a page when
@@ -1743,6 +1746,7 @@ async function check(extra) {
   problems.push(...local.lint);
   problems.push(...await settingNotes(local.widgets));
   problems.push(...checkPlaybooks());
+  problems.push(...checkLooks());
   problems.push(...notShown(local, report ? await nowNames() : null));
   if (hubWidgets) {
     for (const name of local.widgets) {
@@ -1801,6 +1805,61 @@ async function check(extra) {
 }
 
 function pad(s, n) { return String(s).padEnd(n); }
+
+// ---------------------------------------------------------------- look
+
+const LOOKS_MAX = 12;
+const LOOK_MAX_BYTES = 4096;
+
+/**
+ * `look <name>`: what the hub makes of looks/<name>.json. Only the hub judges a look, so that what is
+ * said here is what the board does.
+ */
+async function look(name, extra) {
+  if (!name) throw usageError('Missing name: bin/board look <name>, for the file looks/<name>.json.');
+  if (extra.length) throw usageError(`Unexpected argument "${extra[0]}".`);
+  if (!NAME_RE.test(name)) throw usageError(`"${name}" cannot be a look's name: lowercase letters, digits and hyphens, at most 40 characters.`);
+  const rel = `looks/${name}.json`;
+  let text;
+  try { text = fs.readFileSync(path.join(ROOT, rel), 'utf8'); } catch (err) {
+    throw new CliError(err.code === 'ENOENT' ? `There is no ${rel}. Write it first (manual/look.md, "A look of the user's own").` : `${rel} cannot be read (${err.code || err.message}).`);
+  }
+  let judged;
+  try {
+    judged = await api('POST', '/api/workspace/look', text);
+  } catch (err) {
+    if (err.status !== 404) throw err;
+    throw new CliError(`The board's server is older than this workspace and knows no looks of the user's own yet, so ${rel} would not show. Tell the user; whoever runs the server can update it.`);
+  }
+  if (!isObj(judged.look)) {
+    console.log(`${rel} cannot be worn:`);
+    for (const problem of Array.isArray(judged.problems) ? judged.problems : []) console.log(`  ${problem}`);
+    return 1;
+  }
+  console.log(`${rel} can be worn: "${judged.look.title}", made from ${judged.look.base}.`);
+  const moved = Array.isArray(judged.moved) ? judged.moved : [];
+  if (!moved.length) console.log('Every colour shows as it is written.');
+  else {
+    console.log('These colours show in another shade, so that every text has 7:1 on the page and on the tiles:');
+    for (const { field, from, to } of moved) console.log(`  ${pad(field, 12)} ${from} shows as ${to}`);
+  }
+  return 0;
+}
+
+/** What nobody would say of the files in looks/: one that no board takes, or too many. What is in one is judged by the hub. */
+function checkLooks() {
+  const problems = [];
+  const warn = (file, message) => problems.push({ level: 'warning', file, message });
+  let names;
+  try { names = fs.readdirSync(path.join(ROOT, 'looks')).filter((file) => !file.startsWith('.')); } catch { return problems; }
+  const looks = names.filter((file) => file.endsWith('.json') && NAME_RE.test(file.slice(0, -5)));
+  for (const file of names) {
+    if (!looks.includes(file)) warn(`looks/${file}`, 'is no look: looks/ holds only files <name>.json, the name in lowercase letters, digits and hyphens');
+    else if (fs.statSync(path.join(ROOT, 'looks', file)).size > LOOK_MAX_BYTES) warn(`looks/${file}`, `is left out: a look has at most ${LOOK_MAX_BYTES} bytes`);
+  }
+  if (looks.length > LOOKS_MAX) warn('looks', `holds ${looks.length} looks, and a board has at most ${LOOKS_MAX}: ask the user which of them may go`);
+  return problems;
+}
 
 // ---------------------------------------------------------------- new
 
@@ -6388,6 +6447,7 @@ async function main(argv) {
       throw usageError(sub ? `Unknown data command "${sub}".` : 'data needs "set", "get", "propose" or "undo".');
     }
     case 'check': return check(rest);
+    case 'look': return look(rest[0], rest.slice(1));
     case 'widgets': return widgets(rest);
     case 'now': return now(rest);
     case 'rule': case 'rules': return ruleCommand(rest);
