@@ -12,12 +12,10 @@ use serde_json::{Value, json};
 use tilee_kit::live::Event;
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::agents::{Agent, StaySignedIn};
-use tilee_workbench::{Limit, Sealed};
 use tilee_workspaces::{Trigger, Why};
 
 use super::access::Access;
 use super::report::{Report, Reported};
-use super::signing::Step;
 use super::{Chosen, ChosenBy, names};
 use crate::Chat;
 
@@ -26,15 +24,13 @@ const PAUSE_HOURS: f64 = 24.0 * 30.0;
 
 pub(crate) fn of(chat: &Chat) -> Routes {
     super::checks::routes(chat)
+        .and(chat.signing.routes("/api/agents/logins", "/api/workspace/logins"))
         .at("/api/workspace/agents", Who::WORKSPACE, put(report).with_state(chat.clone()))
         .at("/api/workspace/agent-access", Who::WORKSPACE, get(access_there).with_state(chat.clone()))
         .at("/api/agents", Who::PERSON, get(all).with_state(chat.clone()))
         .at("/api/agents/active", Who::PERSON, put(choose).with_state(chat.clone()))
         .at("/api/agents/{agent}/login", Who::PERSON, post(sign_in).with_state(chat.clone()))
         .at("/api/agents/{agent}/logout", Who::PERSON, post(sign_out).with_state(chat.clone()))
-        .at("/api/agents/logins/{login}/code", Who::PERSON, post(code).with_state(chat.clone()))
-        .at("/api/agents/logins/{login}/cancel", Who::PERSON, post(cancel).with_state(chat.clone()))
-        .at("/api/workspace/logins/{login}/steps", Who::WORKSPACE, post(step).with_state(chat.clone()))
         .at("/api/agents/{agent}/access", Who::PERSON, put(stay).with_state(chat.clone()))
         .at("/api/agents/{agent}/pause", Who::PERSON, post(pause).with_state(chat.clone()))
         .at("/api/agents/{agent}/resume", Who::PERSON, post(resume).with_state(chat.clone()))
@@ -61,8 +57,8 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
     let (workspaces, account) = (chat.workspaces.clone(), caller.account.clone());
     let workspace = chat.kit.look_at_all(move |everyone| workspaces.status(everyone, &account)).await?;
     let is_protected = chat.workbench.is_protected(&caller.account).await?;
-    let going = chat.signing.going(&caller.account);
-    let ended = chat.signing.last_end(&caller.account, chat.kit.clock.now());
+    let going = chat.signing.now(&caller.account);
+    let ended = chat.signing.last_end(&caller.account);
     let kit = chat.kit.clone();
     let look = kit.look(&caller.account, move |own| {
         let mut agents = BTreeMap::new();
@@ -76,7 +72,7 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
         let mut answer = json!({ "separateUsers": is_protected, "agents": agents, "active": active, "activeChosenBy": by, "workspace": workspace, "login": going });
         // A page may not have heard it.
         if let Some(ended) = ended {
-            answer["loginEnded"] = json!(ended);
+            answer["loginEnded"] = ended;
         }
         Ok(Json(answer))
     });
@@ -187,7 +183,8 @@ async fn sign_in(State(chat): State<Chat>, caller: Caller, Path(agent): Path<Str
     if is_missing.await? {
         return Err(Refusal::conflict("not_installed", format!("{} is not installed in your workspace", agent.label())));
     }
-    let id = chat.begins_sign_in(&caller.account, agent).await?;
+    let signs = chat.clone();
+    let id = chat.signing.begin(&caller.account, agent, move |own| signs.is_signed_in(own, agent)).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "login": id }))))
 }
 
@@ -195,30 +192,6 @@ async fn sign_out(State(chat): State<Chat>, caller: Caller, Path(agent): Path<St
     let agent = known(&agent)?;
     let asked = chat.workspaces.ask(&caller.account, Trigger::new("logout").with("agent", agent).for_pages(json!({ "agent": agent })).wakes(Why::SignOut)).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
-}
-
-async fn step(State(chat): State<Chat>, caller: Caller, Path(login): Path<String>, sent: Sent) -> Answer<Json<Value>> {
-    let step: Step = sent.json(16 * 1024).await?;
-    let kit = chat.kit.clone();
-    kit.change_as(&caller, move |own| chat.goes_on_signing(own, &login, step)).await?;
-    Ok(Json(json!({ "ok": true })))
-}
-
-const CODE: Limit = Limit { most: 2048, too_large: ("code_too_large", "the encrypted code may have at most 2048 bytes"), invalid: "invalid_code" };
-
-async fn code(State(chat): State<Chat>, caller: Caller, Path(login): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
-    let code = Sealed::read(sent, &CODE).await?;
-    let asked = chat.hands_code(&caller.account, &login, |trigger| code.on(trigger)).await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked }))))
-}
-
-async fn cancel(State(chat): State<Chat>, caller: Caller, Path(login): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
-    match chat.cancels_sign_in(&caller.account, &login).await {
-        Ok(asked) => Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked })))),
-        // It is as the person wants it.
-        Err(refusal) if refusal.code() == "login_ended" => Ok((StatusCode::OK, Json(json!({ "ok": true })))),
-        Err(refusal) => Err(refusal),
-    }
 }
 
 pub(super) fn known(agent: &str) -> Answer<Agent> {

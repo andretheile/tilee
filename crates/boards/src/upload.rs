@@ -10,7 +10,7 @@ use serde_json::value::RawValue;
 use tilee_kit::{Answer, Refusal, Time};
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
-use tilee_rules::snapshot::{FILE_MAX_BYTES, MAX_BYTES, Path};
+use tilee_rules::snapshot::{FILE_MAX_BYTES, MAX_BYTES, NOT_TAKEN_MAX, PROBLEMS_MAX, Path, TILES_MAX};
 use tilee_rules::text::one_line;
 use tilee_rules::{json, playbook};
 use tilee_views::{Head, size_on_disk};
@@ -20,10 +20,6 @@ use crate::texts::Texts;
 
 /// What an upload may be with everything around its files. In JSON a text can be longer than it is.
 pub(crate) const MOST: usize = 2 * MAX_BYTES + 1024 * 1024;
-/// A board has at most so many tiles.
-pub(crate) const TILES: usize = 200;
-const PROBLEMS: usize = 50;
-const NOT_TAKEN: usize = 500;
 
 /// A board to be kept.
 #[derive(Clone, Default)]
@@ -73,7 +69,7 @@ impl Upload {
     /// A board that the hub changed itself, as the state `id` of its history.
     pub fn of(texts: &Texts, id: &str) -> Answer<Self> {
         let files = texts.files().iter().map(|(path, text)| (path.clone(), String::from(&**text))).collect();
-        if texts.tiles().len() > TILES {
+        if texts.tiles().len() > TILES_MAX {
             return Err(too_many_tiles());
         }
         fits(&files)?;
@@ -133,7 +129,7 @@ impl<'de> Deserialize<'de> for Files {
                         break;
                     };
                     tiles.extend(path.tile().cloned());
-                    if tiles.len() > TILES {
+                    if tiles.len() > TILES_MAX {
                         files.refused = Some(Unfit::TooManyTiles);
                         break;
                     }
@@ -179,7 +175,7 @@ pub(crate) fn too_large(code: &str, message: String) -> Refusal {
 }
 
 fn too_many_tiles() -> Refusal {
-    too_large("too_many_widgets", format!("the snapshot has more than {TILES} widgets; at most {TILES} are allowed"))
+    too_large("too_many_widgets", format!("the snapshot has more than {TILES_MAX} widgets; at most {TILES_MAX} are allowed"))
 }
 
 fn fits(texts: &BTreeMap<Path, String>) -> Answer<()> {
@@ -218,8 +214,8 @@ fn problems(said: Option<&RawValue>) -> Answer<Vec<Problem>> {
     let refused = |message: String| Refusal::invalid("invalid_body", message);
     let Some(said) = said else { return Ok(Vec::new()) };
     let said: Vec<&RawValue> = serde_json::from_str(said.get()).map_err(|_| refused(r#"problems must be an array of { "level", "file", "message" }"#.into()))?;
-    if said.len() > PROBLEMS {
-        return Err(refused(format!("problems may have at most {PROBLEMS} entries")));
+    if said.len() > PROBLEMS_MAX {
+        return Err(refused(format!("problems may have at most {PROBLEMS_MAX} entries")));
     }
     let read = |(n, said): (usize, &RawValue)| {
         let form = || refused(format!(r#"problems[{n}] must be {{ "level": "error" or "warning", "file": "...", "message": "..." }}"#));
@@ -251,8 +247,8 @@ fn not_taken(said: Option<&RawValue>) -> Answer<BTreeMap<Path, String>> {
     let Some(said) = said else { return Ok(BTreeMap::new()) };
     let said: Vec<&RawValue> = serde_json::from_str(said.get())
         .ok()
-        .filter(|said: &Vec<_>| said.len() <= NOT_TAKEN)
-        .ok_or_else(|| Refusal::invalid("invalid_body", format!(r#"notTaken must be a list of at most {NOT_TAKEN} {{ "path", "reason" }}"#)))?;
+        .filter(|said: &Vec<_>| said.len() <= NOT_TAKEN_MAX)
+        .ok_or_else(|| Refusal::invalid("invalid_body", format!(r#"notTaken must be a list of at most {NOT_TAKEN_MAX} {{ "path", "reason" }}"#)))?;
     let read = |(n, said): (usize, &RawValue)| {
         let said: Option<NotTaken> = serde_json::from_str(said.get()).ok();
         let said = said.and_then(|said| Some((Path::read(&said.path).filter(|path| !matches!(path, Path::Playbook(_)))?, one_line(&said.reason, 300))));

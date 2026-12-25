@@ -34,8 +34,14 @@ pub(crate) struct Entry {
 pub(crate) enum Way {
     Password,
     Passkey,
+    /// Through an identity provider.
+    Provider,
     /// With a new password, after a code by mail or by an administrator's link.
     Code,
+    /// With the account that they just made with an invitation.
+    Invitation,
+    /// With the one that they just made without any.
+    Open,
 }
 
 impl Way {
@@ -43,7 +49,18 @@ impl Way {
         match self {
             Self::Password => "password",
             Self::Passkey => "passkey",
+            Self::Provider => "provider",
             Self::Code => "code",
+            Self::Invitation => "invitation",
+            Self::Open => "open",
+        }
+    }
+
+    /// What happened when somebody came in this way.
+    const fn event(self) -> &'static str {
+        match self {
+            Self::Password | Self::Passkey | Self::Provider | Self::Code => "signin.done",
+            Self::Invitation | Self::Open => "account.made",
         }
     }
 }
@@ -52,7 +69,8 @@ impl Way {
 /// hash alone, and who is signed in.
 #[derive(Debug)]
 pub(crate) struct SignedIn {
-    cookie: HeaderValue,
+    pub person: Arc<str>,
+    pub cookie: HeaderValue,
     me: Me,
 }
 
@@ -76,8 +94,8 @@ impl Entry {
             return Ok(None);
         }
         let (kit, account) = (Arc::clone(&self.kit), person.to_owned());
-        everyone.after(move || kit.happened("signin.done", [("account", account.into()), ("how", way.name().into())]));
-        Ok(Some(SignedIn { cookie: self.kit.session.keep(&secret), me: self.me(everyone, person, person)? }))
+        everyone.after(move || kit.happened(way.event(), [("account", account.into()), ("how", way.name().into())]));
+        Ok(Some(SignedIn { person: person.into(), cookie: self.kit.session.keep(&secret), me: self.me(everyone, person, person)? }))
     }
 
     /// Tells the monitoring that somebody was not who they said. `person` is the account they meant, where that is known.
@@ -121,7 +139,7 @@ impl<S: Sync> FromRequestParts<S> for Person {
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Answer<Self> {
         match parts.extensions.get::<Caller>() {
             Some(caller @ Caller { by: By::Session { person, session }, .. }) => Ok(Self { id: Arc::clone(person), session: Arc::clone(session), caller: caller.clone() }),
-            _ => Err(Refusal::unknown("not_signed_in", "sign in first")),
+            _ => Err(not_signed_in()),
         }
     }
 }
@@ -167,6 +185,10 @@ pub(crate) fn language_of(typed: &Value) -> Answer<Option<Language>> {
     (!typed.is_null()).then(|| typed.as_str().and_then(|typed| typed.parse().ok()).ok_or_else(unknown)).transpose()
 }
 
+pub(crate) fn not_signed_in() -> Refusal {
+    Refusal::unknown("not_signed_in", "sign in first")
+}
+
 /// For whoever proved that it is their account, and may not sign in to it now.
 pub(crate) fn suspended() -> Refusal {
     Refusal::forbidden("account_suspended", "this account is suspended by the administrator of this server")
@@ -175,6 +197,11 @@ pub(crate) fn suspended() -> Refusal {
 /// Somebody tried too often.
 pub(crate) fn too_many(wait: Wait, message: &'static str) -> Refusal {
     Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts", message).retry_after(wait)
+}
+
+/// So many codes went out already: to the address, for the account or the invitation, or of this one.
+pub(crate) fn too_many_codes(limit: &'static str) -> Refusal {
+    Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_codes", "as many codes went out as may for now; use the newest mail, or wait").beside("limit", limit)
 }
 
 /// The server does as much of this as it can already.

@@ -323,7 +323,7 @@ async fn a_passkey_signs_its_person_in() {
     let options = browser.asks_to_sign_in().await;
     assert_eq!(signed_in(&browser, &anna.sign_in_with(&options, |sent| sent.user_handle = None)).await.as_deref(), Some("anna"));
     assert!(browser.own().await[0]["lastUsedAt"].is_string());
-    assert_eq!(world.events(), ["signin.done 1 passkey", "signin.done 2 passkey", "signin.done 1 passkey", "signin.done 1 passkey"]);
+    assert_eq!(world.events(), ["signin.done anna passkey", "signin.done berta passkey", "signin.done anna passkey", "signin.done anna passkey"]);
 }
 
 #[tokio::test]
@@ -474,7 +474,13 @@ async fn four_are_checked_at_once() {
         asked.push((browser, answer));
     }
     let one = |at: usize| asked[at].0.signs_in(&asked[at].1);
-    let (a, b, c, d, e) = tokio::join!(one(0), one(1), one(2), one(3), one(4));
+    let stopped = world.stops();
+    let refused = async {
+        let refused = one(4).await;
+        drop(stopped);
+        refused
+    };
+    let (a, b, c, d, e) = tokio::join!(one(0), one(1), one(2), one(3), refused);
     assert!([a, b, c, d].iter().all(|answered| answered.status == 200));
     assert_eq!((e.status, e.code(), e.wait()), (429, "busy", 1));
     assert_eq!(one(4).await.status, 200);
@@ -485,13 +491,14 @@ async fn a_passkey_that_does_not_fit_any_more_is_listed_with_why() {
     let world = World::new().await;
     let device = world.browser_of("anna").device().await;
     let again = world.again(&[]).await;
-    assert_eq!((again.mails().await, again.log()), (vec![], vec![]));
+    let log = |world: &World| world.log().into_iter().filter(|line| line.starts_with("passkeys.")).collect::<Vec<_>>();
+    assert_eq!((again.mails().await, log(&again)), (vec![], vec![]));
 
     for is_first in [true, false] {
         let moved = world.again(&[("PUBLIC_ORIGIN", "https://board.example")]).await;
         let still = "passkeys.other-address address=tilee.example passkeys=1 accounts=1 signing-in-under=board.example".to_owned();
         let changed = is_first.then(|| "passkeys.address-changed from=tilee.example to=board.example".to_owned());
-        assert_eq!(moved.log(), changed.into_iter().chain([still]).collect::<Vec<_>>());
+        assert_eq!(log(&moved), changed.into_iter().chain([still]).collect::<Vec<_>>());
         let mail = "operator@example.org: Tilee: passkeys made for tilee.example no longer work";
         assert_eq!(moved.mails().await, if is_first { vec![mail] } else { vec![] });
     }

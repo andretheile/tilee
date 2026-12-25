@@ -1,0 +1,170 @@
+//! What goes to the hub of a board, against a hub that takes everything.
+
+use serde_json::{Value, json};
+use tilee_stand_ins::{Asked, Reply, Web};
+
+use super::*;
+use crate::hub::Hub;
+use crate::repo::tests::{Workspace, held};
+use crate::reports::Report;
+
+struct Stand {
+    workspace: Workspace,
+    board: Board,
+    hub: Hub,
+    web: Web,
+    /// The requests before were looked at.
+    seen: usize,
+}
+
+impl Stand {
+    async fn new() -> Self {
+        let answer = async |asked: Asked| {
+            let has = match (asked.method.as_str(), asked.path.as_str()) {
+                ("GET", "/api/workspace/sites") => json!({ "draft": { "gone": "a" }, "published": { "gone": "a" } }),
+                ("GET", "/api/workspace/tile-runs") => json!({ "tiles": {} }),
+                _ => json!({}),
+            };
+            Reply::ok(has.to_string())
+        };
+        let (web, hub) = crate::hub::tests::hub(answer).await;
+        let workspace = Workspace::new();
+        workspace.prepare(None).await;
+        let log = Log::new(Box::new(drop));
+        let reports = Reports::new(log.clone());
+        let secrets = Secrets::open(workspace.path("../secrets.json"), false, reports.clone(), log.clone()).unwrap();
+        let board = Board::new(Arc::clone(&workspace.repository), secrets, reports, hub.clone(), None, None, log);
+        Self { workspace, board, hub, web, seen: 0 }
+    }
+
+    /// Sends a report, and gives what the hub was asked to change.
+    async fn send(&mut self, report: &mut impl Report) -> Vec<(String, Value)> {
+        report.send(&self.hub, false).await.unwrap();
+        let asked = self.web.asked().split_off(self.seen);
+        self.seen += asked.len();
+        let changes = asked.into_iter().filter(|asked| asked.method != "GET").map(|asked| {
+            let line = asked.body.split(|&byte| byte == b'\n').next().unwrap_or_default();
+            (format!("{} {}", asked.method, asked.path.trim_start_matches("/api/workspace/")), serde_json::from_slice(line).unwrap_or_default())
+        });
+        changes.collect()
+    }
+
+    fn head(&self) -> Value {
+        self.workspace.git(&["rev-parse", "HEAD"]).trim().into()
+    }
+
+    fn tile(&self, name: &str, manifest: &Value) {
+        self.workspace.write(&format!("widgets/{name}/widget.json"), &manifest.to_string());
+        self.workspace.write(&format!("widgets/{name}/index.html"), "<p>");
+    }
+}
+
+/// The names of the requests alone.
+fn asked(changes: &[(String, Value)]) -> Vec<&str> {
+    changes.iter().map(|(asked, _)| asked.as_str()).collect()
+}
+
+#[tokio::test]
+async fn a_view_goes_when_it_is_another() {
+    let mut stand = Stand::new().await;
+    let (mut draft, mut published) = (Shown::draft(stand.board.clone()), Shown::published(stand.board.clone()));
+    assert_eq!(asked(&stand.send(&mut draft).await), ["PUT snapshot/draft"]);
+    assert_eq!(asked(&stand.send(&mut published).await), ["PUT snapshot/published"]);
+    assert_eq!((stand.send(&mut draft).await, stand.send(&mut published).await), (vec![], vec![]));
+
+    stand.tile("clock", &json!({ "title": "Clock" }));
+    stand.workspace.write("widgets/clock/notes.txt", "never sent");
+    stand.workspace.write("playbooks/clock.md", "# Clock\n");
+    stand.workspace.write("playbooks/nothing.md", "of no tile");
+    let sent = stand.send(&mut draft).await;
+    let files: Vec<_> = sent[0].1["files"].as_object().unwrap().keys().filter(|path| path.contains("clock") || path.contains("nothing")).cloned().collect();
+    assert_eq!(files, ["widgets/clock/widget.json", "widgets/clock/index.html", "playbooks/clock.md"]);
+    assert_eq!(stand.send(&mut published).await, []);
+    stand.workspace.commit("Clock");
+    let sent = stand.send(&mut published).await;
+    assert_eq!((&sent[0].1["commit"], sent[0].1["files"].get("playbooks/clock.md")), (&stand.head(), None));
+}
+
+#[tokio::test]
+async fn after_a_hand_over_the_commit_that_took_it_goes_first() {
+    let mut stand = Stand::new().await;
+    let page = |text: &str| json!({ "widgets/a/widget.json": "{\"title\":\"A\"}", "widgets/a/index.html": text });
+    let held = held('a', page("the hub's")).await;
+    let taken = stand.workspace.repository.turn().await.take_over(&held).await.unwrap();
+    let at_first = stand.head();
+    stand.board.awaited = Arc::new(Awaited::new(Some(held), taken));
+    stand.workspace.write("widgets/a/index.html", "newer");
+    stand.workspace.commit("Newer");
+    let mut published = Shown::published(stand.board.clone());
+    let first = stand.send(&mut published).await;
+    assert_eq!((&first[0].1["commit"], &first[0].1["files"]["widgets/a/index.html"]), (&at_first, &json!("the hub's")));
+    assert_eq!(first[0].1.get("notTaken"), None);
+    let then = stand.send(&mut published).await;
+    assert_eq!((&then[0].1["commit"], &then[0].1["files"]["widgets/a/index.html"]), (&stand.head(), &json!("newer")));
+}
+
+#[tokio::test]
+async fn a_tile_that_runs_elsewhere_goes_once_the_hub_shows_its_commit() {
+    let mut stand = Stand::new().await;
+    let (mut published, mut elsewhere) = (Shown::published(stand.board.clone()), elsewhere::Elsewhere::new(stand.board.clone()));
+    assert_eq!(stand.send(&mut elsewhere).await, []);
+    stand.send(&mut published).await;
+    stand
+        .tile("plug", &json!({ "title": "Plug", "refresh": { "command": "./refresh.sh", "every": "5m" }, "runsAt": "home", "reaches": [{ "name": "plug", "label": "The plug" }] }));
+    stand.workspace.write("widgets/plug/refresh.sh", "date\n");
+    stand.workspace.commit("Plug");
+    // Everybody still sees the commit before, and the hub would refuse the tile.
+    assert_eq!(stand.send(&mut elsewhere).await, []);
+    stand.send(&mut published).await;
+    let sent = stand.send(&mut elsewhere).await;
+    let paths: Vec<_> = sent[0].1["files"].as_array().unwrap().iter().map(|file| file["path"].clone()).collect();
+    assert_eq!((asked(&sent), &sent[0].1["commit"], paths), (vec!["PUT tile-runs/plug"], &stand.head(), vec![json!("refresh.sh"), json!("widget.json")]));
+    assert_eq!(stand.send(&mut elsewhere).await, []);
+    stand.workspace.git(&["rm", "--quiet", "-r", "widgets/plug"]);
+    stand.workspace.commit("No plug");
+    stand.send(&mut published).await;
+    assert_eq!(asked(&stand.send(&mut elsewhere).await), ["DELETE tile-runs/plug"]);
+}
+
+#[tokio::test]
+async fn a_site_that_breaks_a_rule_stays_as_it_was_for_others() {
+    let mut stand = Stand::new().await;
+    let mut sites = sites::Sites::new(stand.board.clone());
+    stand.workspace.write("sites/blog/site.json", r#"{"version":1,"title":"Blog"}"#);
+    stand.workspace.write("sites/blog/index.html", "<h1>");
+    assert_eq!(asked(&stand.send(&mut sites).await), ["PUT sites/draft/blog", "DELETE sites/draft/gone", "DELETE sites/published/gone"]);
+    stand.workspace.commit("Blog");
+    let sent = stand.send(&mut sites).await;
+    assert_eq!((asked(&sent), &sent[0].1["files"]), (vec!["PUT sites/published/blog"], &json!([{ "path": "index.html", "size": 4 }])));
+    assert_eq!(stand.send(&mut sites).await, []);
+
+    stand.workspace.write("sites/blog/film.mp4", "");
+    stand.workspace.write("sites/Not a name/index.html", "");
+    stand.workspace.commit("A film");
+    assert_eq!(asked(&stand.send(&mut sites).await), ["DELETE sites/draft/blog"]);
+    let problems: Vec<_> = stand.board.unsent.list().into_iter().map(|problem| (problem.file, problem.message.split([':', '(']).next().unwrap().trim().to_owned())).collect();
+    let withheld = format!("Commit {} was not published for this site because of this file", &stand.head().as_str().unwrap()[..7]);
+    let both = ["Not uploaded".to_owned(), withheld].map(|why| ["sites/Not a name", "sites/blog/film.mp4"].map(|file| (file.to_owned(), why.clone())));
+    assert_eq!(problems, both.concat());
+    stand.workspace.git(&["rm", "--quiet", "-r", "sites"]);
+    stand.workspace.commit("No sites");
+    assert_eq!(asked(&stand.send(&mut sites).await), ["DELETE sites/published/blog"]);
+}
+
+#[tokio::test]
+async fn the_history_has_each_tiles_versions_and_those_that_are_gone() {
+    let mut stand = Stand::new().await;
+    let mut history = history::History::new(stand.board.clone());
+    stand.tile("clock", &json!({ "title": "Clock", "dataVersion": 3 }));
+    stand.workspace.commit("Clock");
+    let with = stand.head();
+    stand.workspace.git(&["rm", "--quiet", "-r", "widgets/clock"]);
+    stand.workspace.commit("No clock");
+    let sent = stand.send(&mut history).await;
+    let body = &sent[0].1;
+    assert_eq!((asked(&sent), &body["head"], &body["commits"][0]["widgets"]), (vec!["PUT history"], &stand.head(), &json!(["clock"])));
+    let versions: Vec<_> = body["widgets"]["clock"].as_array().unwrap().iter().map(|version| [&version["message"], &version["sha"], &version["dataVersion"]]).collect();
+    assert_eq!(versions, [[&json!("No clock"), &stand.head(), &Value::Null], [&json!("Clock"), &with, &json!(3)]]);
+    assert_eq!(body["removedWidgets"], json!({ "clock": { "removed": stand.head(), "title": "Clock" } }));
+    assert_eq!(stand.send(&mut history).await, []);
+}

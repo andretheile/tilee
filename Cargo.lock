@@ -1782,6 +1782,7 @@ dependencies = [
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
+ "tilee-stand-ins",
  "tilee-storage",
  "tilee-web",
  "tilee-workbench",
@@ -1868,6 +1869,7 @@ dependencies = [
  "aws-lc-rs",
  "axum",
  "base64 0.22.1",
+ "futures-util",
  "http-body-util",
  "minicbor",
  "rusqlite",
@@ -1875,14 +1877,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-boards",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
  "tilee-storage",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]
@@ -1949,6 +1954,7 @@ dependencies = [
  "tilee-events",
  "tilee-kit",
  "tilee-mail",
+ "tilee-meaning",
  "tilee-net",
  "tilee-rules",
  "tilee-scripts",
@@ -2024,6 +2030,30 @@ dependencies = [
  "tilee-stand-ins",
  "tilee-storage",
  "tokio",
+]
+
+[[package]]
+name = "tilee-meaning"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-boards",
+ "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-search",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tilee-workspaces",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
@@ -2125,6 +2155,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-check",
  "tilee-clock",
  "tilee-disk",
  "tilee-log",
@@ -2233,6 +2264,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-rustls",
+ "url",
 ]
 
 [[package]]
@@ -2259,12 +2291,17 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "crc32fast",
+ "futures-util",
+ "percent-encoding",
  "regex",
+ "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-channels",
  "tilee-disk",
  "tilee-document",
  "tilee-kit",
@@ -2272,6 +2309,8 @@ dependencies = [
  "tilee-net",
  "tilee-rules",
  "tilee-scripts",
+ "tilee-sites",
+ "tilee-stand-ins",
  "tilee-storage",
  "tilee-views",
  "tilee-web",
@@ -2348,6 +2387,8 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-channels",
+ "tilee-check",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
@@ -2358,6 +2399,7 @@ dependencies = [
  "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]

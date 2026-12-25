@@ -49,7 +49,13 @@ impl Changed {
     #[must_use]
     pub fn answer(&self) -> Response {
         let said = match &self.0 {
-            Made::Here { outcome, revision, .. } => json!({ "trigger": outcome.id, "outcome": outcome, "applied": "hub", "revision": revision }),
+            Made::Here { outcome, revision, tile } => {
+                let mut said = json!({ "trigger": outcome.id, "outcome": outcome, "applied": "hub", "revision": revision });
+                if let Some(taken) = tile {
+                    said["widget"] = json!(taken);
+                }
+                said
+            }
             Made::Asked { trigger, .. } => json!({ "trigger": trigger }),
         };
         (StatusCode::ACCEPTED, Json(said)).into_response()

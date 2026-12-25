@@ -6,10 +6,10 @@ use axum::extract::State;
 use axum::response::Json;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
-use tilee_kit::{Answer, By, Caller, Everyone, Refusal};
+use tilee_kit::{Answer, By, Caller, Everyone};
 use tilee_storage::{Kind, LOCAL, Profile, WorkspaceMode};
 
-use crate::entry::Entry;
+use crate::entry::{Entry, not_signed_in};
 
 /// The account that a session acts for, and what the page needs to know of it and of its person.
 #[derive(Debug, Serialize)]
@@ -105,10 +105,9 @@ impl Entry {
 
     /// What `person` is told while their session acts for `account`, which is mostly themselves.
     pub fn me(&self, everyone: &Everyone<'_>, account: &str, person: &str) -> Answer<Me> {
-        let gone = || Refusal::unknown("not_signed_in", "sign in first");
-        let user = everyone.account(account)?.ok_or_else(gone)?;
-        let actor = everyone.account(person)?.ok_or_else(gone)?;
-        let choices = everyone.choices(person)?.ok_or_else(gone)?;
+        let user = everyone.account(account)?.ok_or_else(not_signed_in)?;
+        let actor = everyone.account(person)?.ok_or_else(not_signed_in)?;
+        let choices = everyone.choices(person)?.ok_or_else(not_signed_in)?;
         let timezone = everyone.choices(account)?.and_then(|choices| choices.timezone);
         let terms = match (&self.terms, &choices.terms) {
             (Some(now), Some(accepted)) if accepted.hash == *now => None,
@@ -119,7 +118,7 @@ impl Entry {
         let first_visit = "SELECT 1 FROM onboarding WHERE user_id = ? AND state = 'agent'";
         let is_first_visit = everyone.db().prepare_cached(first_visit)?.query_one([account], |_| Ok(())).optional()?.is_some();
         let on_server = OnServer {
-            admin: self.kit.settings.admins.contains(&actor.handle),
+            admin: self.kit.settings.is_run_by(&actor.handle),
             onboarding: if is_first_visit { Onboarding::Agent } else { Onboarding::Done },
             address: everyone.address(person)?.map(|address| address.display),
             server: self.here.to_string(),

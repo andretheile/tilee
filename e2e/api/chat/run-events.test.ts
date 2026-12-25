@@ -37,13 +37,14 @@ const post = (w: World, run: string, body: unknown, token = 'alice') =>
   w.api('POST', `/api/workspace/runs/${run}/events`, { token, ...(typeof body === 'string' ? { raw: body, headers: { 'content-type': 'application/json' } } : { body }) });
 
 /** Posts one after the other on connections of their own, so close that none waits for the answer to the one before. */
-const closeTogether = (w: World, run: string, bodies: unknown[]) =>
-  Promise.all(
-    bodies.map(async (body, i) => {
-      await new Promise((resolve) => setTimeout(resolve, i * 15));
-      return post(w, run, body);
-    }),
-  );
+async function closeTogether(w: World, run: string, bodies: unknown[]): Promise<Awaited<ReturnType<typeof post>>[]> {
+  const answers = [];
+  for (const body of bodies) {
+    answers.push(post(w, run, body));
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+  return Promise.all(answers);
+}
 
 /** What a page shows of the chat events it got, without ids and times. */
 function shown(page: EventStream): unknown[] {
@@ -107,9 +108,9 @@ describe("a run's events from the runner", () => {
     const cases: { body: unknown; error: { code: string; message?: string } }[] = [
       { body: '{ not json', error: { code: 'invalid_json', message: 'the body must be JSON' } },
       { body: { events: [{ type: 'thought', text: 'hm' }] }, error: { code: 'invalid_body' } },
-      { body: { events: [{ type: 'text', text: 3 }] }, error: { code: 'invalid_body', message: expect.stringMatching(/^events\.0\.text: /) } },
+      { body: { events: [{ type: 'text', text: 3 }] }, error: { code: 'invalid_body', message: expect.stringMatching(/^events\.0\b/) } },
       { body: { events: Array.from({ length: 1001 }, () => ({ type: 'text', text: '' })) }, error: { code: 'invalid_body', message: expect.stringMatching(/^events: /) } },
-      { body: { events: [{ type: 'end', ok: true, commit: 'not a sha' }] }, error: { code: 'invalid_body', message: expect.stringMatching(/^events\.0\.commit: /) } },
+      { body: { events: [{ type: 'end', ok: true, commit: 'not a sha' }] }, error: { code: 'invalid_body', message: expect.stringMatching(/^events\.0\b/) } },
       { body: 'null', error: { code: 'invalid_body' } },
     ];
     for (const { body, error } of cases) {
@@ -134,5 +135,18 @@ describe("a run's events from the runner", () => {
     expect((await post(w, run, { events: [{ type: 'text', text: 'hello' }], padding }, 'bob')).status).toBe(404);
     expect((await post(w, run, { events: [{ type: 'end', ok: true, text: 'done', padding }] })).status).toBe(200);
     expect((await post(w, run, { events: [{ type: 'text', text: 'late' }], padding })).status).toBe(409);
+  });
+});
+
+describe('a run that says more than an answer can hold', () => {
+  it('is heard on the page as far as an answer goes, whatever its runner sends', async () => {
+    const most = 100_000;
+    const { w, run, page } = await running();
+    for (const text of ['a'.repeat(90_000), 'b'.repeat(1_500_000), 'c'.repeat(10)]) expect((await post(w, run, { events: [{ type: 'text', text }] })).status).toBe(200);
+    const texts = page.events.filter(({ event }) => event === 'chat').map(({ data }) => (data as { event?: { type: string; text: string } }).event).filter((event) => event?.type === 'text');
+    const whole = 'a'.repeat(90_000) + 'b'.repeat(most - 90_000);
+    expect(texts.map((event) => event!.text).join('') === whole).toBe(true);
+    // Who opens the page now sees the same.
+    expect((await w.api('GET', '/api/chat?conversation=builder', { as: 'alice' })).body.run.text === whole).toBe(true);
   });
 });

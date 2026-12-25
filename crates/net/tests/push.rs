@@ -4,11 +4,11 @@
 use std::fs;
 use std::net::SocketAddr;
 use std::os::unix::fs::PermissionsExt as _;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tempfile::TempDir;
 use tilee_net::{Lookup, Net, Notice, Parts, Pushed, Pushes, Reach, Subscription};
-use tilee_stand_ins::{Certificate, Device, PushStandIn};
+use tilee_stand_ins::{Certificate, Device, PushStandIn, good_until};
 
 const ORIGIN: &str = "https://board.example.org";
 const NOTICE: Notice<'static> = Notice { title: "Plan", body: "Leave at 8", opens: "https://board.example.org/", badge: 2, language: "en", topic: "abcDEF_-123" };
@@ -41,8 +41,8 @@ fn subscribed(device: &Device) -> Subscription {
 async fn a_notification_is_read_by_its_device_and_by_nobody_else() {
     let world = world().await;
     let (phone, laptop) = (Device::new("phone"), Device::new("laptop"));
-    assert_eq!(world.pushes.send(&subscribed(&phone), &NOTICE).await, Pushed::Taken);
-    assert_eq!(world.pushes.send(&subscribed(&phone), &NOTICE).await, Pushed::Taken);
+    assert_eq!(world.pushes.send(&subscribed(&phone), &NOTICE, SystemTime::now()).await, Pushed::Taken);
+    assert_eq!(world.pushes.send(&subscribed(&phone), &NOTICE, SystemTime::now()).await, Pushed::Taken);
 
     let [one, two] = &world.service.taken_for(&phone, ORIGIN)[..] else { panic!("two messages") };
     let read = phone.read(&one.body).unwrap();
@@ -52,6 +52,9 @@ async fn a_notification_is_read_by_its_device_and_by_nobody_else() {
     for (name, value) in [("ttl", "86400"), ("urgency", "normal"), ("topic", "abcDEF_-123"), ("content-encoding", "aes128gcm"), ("content-type", "application/octet-stream")] {
         assert_eq!(one.header(name), Some(value));
     }
+    // A push service takes one for a day at most.
+    let left = good_until(one) - SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    assert!((60 * 60..=24 * 60 * 60).contains(&left), "{left}");
     // The same token within the hour, as Apple asks for.
     assert_eq!(one.header("authorization"), two.header("authorization"));
     assert!(one.header("authorization").unwrap().ends_with(&format!(", k={}", world.pushes.public_key())));
@@ -75,7 +78,7 @@ async fn each_answer_says_what_to_do_next() {
         (302, None, Pushed::Refused { why: said(302) }),
     ] {
         world.service.answer(&device, status, retry_after);
-        assert_eq!(world.pushes.send(&subscribed(&device), &NOTICE).await, expected);
+        assert_eq!(world.pushes.send(&subscribed(&device), &NOTICE, SystemTime::now()).await, expected);
     }
 }
 
@@ -84,7 +87,7 @@ async fn a_push_service_that_is_not_there_or_inside_gets_nothing() {
     let World { service, folder, .. } = world().await;
     let certificate = PushStandIn::certificate();
     let device = subscribed(&Device::new("phone"));
-    let through = async |net| Pushes::open(folder.path(), ORIGIN, net).unwrap().send(&device, &NOTICE).await;
+    let through = async |net| Pushes::open(folder.path(), ORIGIN, net).unwrap().send(&device, &NOTICE, SystemTime::now()).await;
     assert_eq!(through(leading_to(service.address(), &certificate, Reach::public())).await, Pushed::Refused { why: "not_public".into() });
     // This one's certificate is none that is trusted.
     assert_eq!(through(leading_to(service.address(), &certificate, Reach::only(|_| true))).await, Pushed::Later { after: None, why: "tls".into() });

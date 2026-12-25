@@ -20,7 +20,7 @@ use tilee_boards::Boards;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Clock, Console, Kit, Log, Tuning};
 use tilee_net::Net;
-use tilee_web::{Ports, Serving};
+use tilee_web::{Door, Ports, Serving};
 use tilee_workspaces::Printed;
 use tokio::time::sleep;
 
@@ -67,23 +67,25 @@ impl Hub {
         let kit = Kit::open(env, parts.tuning, parts.clock, parts.log)?;
         let net = way_out(env, parts.net)?;
         let ports = Ports::read(env, &kit.settings)?;
-        let monitoring = Monitoring::read(env)?;
+        let monitoring = Monitoring::read(env, ports.numbers())?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles, boards, sharing, workspaces } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, is_site, boards, sharing, workspaces } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
-        let serving = listening.serve(&kit, page.around(routes, &boards, &sharing, &kit), tiles, |_| false);
+        let serving = listening.serve(&kit, page.around(routes, &boards, &sharing, &kit), tiles, is_site);
         monitoring.begin(&kit, &serving, for_monitoring);
         let (env, clock) = (env.clone(), kit.clock.clone());
         // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.
         let commands = move |words: Vec<String>| {
-            let (env, clock, printer) = (env.clone(), clock.clone(), Arc::new(Printer::default()));
+            let (env, clock, net, printer) = (env.clone(), clock.clone(), net.clone(), Arc::new(Printer::default()));
             async move {
-                let code = admin(&env, &words, clock, Arc::<Printer>::clone(&printer)).await;
+                let code = command(&env, &words, clock, &net, Arc::<Printer>::clone(&printer)).await;
                 Printed { code, ..std::mem::take(&mut *printer.printed()) }
             }
         };
-        workspaces.listen(commands).await?;
+        if let Some((socket, provisioners)) = workspaces.listen(commands).await? {
+            serving.also(Door::Socket(socket), provisioners);
+        }
         look_who_may(&kit);
         Ok(Self { kit, boards, serving, ports: of_ports })
     }
@@ -172,16 +174,19 @@ fn way_out(env: &Env, mut parts: tilee_net::Parts) -> Result<Net, Wrong> {
 }
 
 /// Has an operator's command done, whether a hub runs beside it or not, and gives the exit code. `words` are the command
-/// and what it was given.
-pub async fn admin(env: &Env, words: &[String], clock: Clock, console: Arc<dyn Console>) -> u8 {
-    let says = Arc::clone(&console);
-    let log = Log::new(Box::new(move |line| says.say(line)));
-    let net = match way_out(env, tilee_net::Parts::default()) {
-        Ok(net) => net,
+/// and what it was given, `net` its way out to other machines.
+pub async fn admin(env: &Env, words: &[String], clock: Clock, net: tilee_net::Parts, console: Arc<dyn Console>) -> u8 {
+    match way_out(env, net) {
+        Ok(net) => command(env, words, clock, &net, console).await,
         Err(wrong) => {
             console.say(format!("Configuration error: {wrong}"));
-            return 1;
+            1
         }
-    };
-    areas::commands(&net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
+    }
+}
+
+async fn command(env: &Env, words: &[String], clock: Clock, net: &Net, console: Arc<dyn Console>) -> u8 {
+    let says = Arc::clone(&console);
+    let log = Log::new(Box::new(move |line| says.say(line)));
+    areas::commands(net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
 }

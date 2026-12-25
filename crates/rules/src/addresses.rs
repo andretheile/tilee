@@ -47,6 +47,12 @@ checked_text! {
     MailServer, check_mail_server, Not
 }
 
+checked_text! {
+    /// The host of a web address, in lower case, with `:port` where it has one that is not the usual. It can stand in a
+    /// page's policy as it is.
+    WebHost, check_web_host, Not
+}
+
 /// A person: their handle, and the server they are on unless it is this one. Written as `anna@tilee.example`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Person {
@@ -284,6 +290,13 @@ pub(crate) fn is_host_label(text: &str) -> bool {
     (1..=63).contains(&text.len()) && text.bytes().all(is_part) && !text.starts_with('-') && !text.ends_with('-')
 }
 
+fn check_web_host(host: &str) -> Result<(), Not> {
+    let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
+    let is_port = |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit());
+    let is_host = name.len() <= Server::HOST_MAX && name.split('.').all(is_host_label) && port.is_none_or(is_port);
+    is_host.then_some(()).ok_or(Not("the host of a web address"))
+}
+
 /// A port as it is written: from 1 on, with no zeros in front.
 fn read_port(text: &str) -> Option<u16> {
     text.starts_with(|c: char| matches!(c, '1'..='9')).then(|| text.parse().ok())?
@@ -392,6 +405,36 @@ mod tests {
             "@anna/a_b",
         ] {
             assert!(!Tile::is_written(not), "{not}");
+        }
+    }
+
+    #[test]
+    fn a_host_of_the_web_can_stand_in_a_policy() {
+        let label = "a".repeat(63);
+        for host in ["notes.example.org", "example.org:8443", "localhost", "192.0.2.1:80", "a:00080", &format!("{label}.example")] {
+            assert_eq!(&*WebHost::try_from(host).unwrap(), host);
+        }
+        let long = ["a"; 128].join(".");
+        for host in [
+            "",
+            "Notes.example",
+            "a..b",
+            "-a.example",
+            "a-.example",
+            "a_b",
+            "a:",
+            "a:123456",
+            "a:b",
+            "a:1:2",
+            "[::1]",
+            "a b",
+            "a;b",
+            "*.example",
+            "example.org.",
+            &long,
+            &format!("a{label}"),
+        ] {
+            assert!(WebHost::try_from(host).is_err(), "{host}");
         }
     }
 

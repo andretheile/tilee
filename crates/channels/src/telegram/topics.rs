@@ -145,7 +145,8 @@ impl Telegram {
             };
             let again = again.filter(|_| now.0 - end.asked_at.0 <= LATE).map(|after| now + after);
             if let (Err(failure), None) = (&ended, again) {
-                kit.log.warn("telegram.topic-not-ended", &[("account", &format_args!("@{}", end.account)), ("reason", failure)]);
+                let what = if end.name.is_some() { "telegram.topic-not-renamed" } else { "telegram.topic-not-deleted" };
+                kit.log.warn(what, &[("account", &format_args!("@{}", end.account)), ("reason", failure)]);
             }
             let keep = kit.change_all(move |everyone| {
                 match again {

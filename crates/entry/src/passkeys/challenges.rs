@@ -4,12 +4,14 @@
 //! for a million of them takes no room that a person needs. It is remembered only once it signed somebody in, until it
 //! ends. One to add a passkey with is kept here for its session, as only a person who gave their password gets one.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tilee_kit::secrets::{Key, ServerSecret, is_same, random_secret};
 use tilee_storage::Time;
+
+use crate::once::Once;
 
 /// How long a person has to answer the device.
 pub(super) const LIFE: Duration = Duration::from_secs(5 * 60);
@@ -19,17 +21,14 @@ const LEFT: Duration = Duration::from_secs(60);
 
 pub(super) struct Challenges {
     key: Key,
-    kept: Mutex<Kept>,
-}
-
-struct Kept {
-    /// Those that signed somebody in, by their ends.
-    used: BTreeSet<(Time, String)>,
-    /// By session.
-    adding: HashMap<String, (Time, String)>,
-    most_used: usize,
+    /// Those that signed somebody in.
+    used: Once,
+    adding: Mutex<Adding>,
     most_adding: usize,
 }
+
+/// Those to add a passkey with, by session.
+type Adding = HashMap<String, (Time, String)>;
 
 /// One to sign in with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,8 +40,7 @@ pub(super) struct Challenge {
 
 impl Challenges {
     pub fn new(secret: &ServerSecret) -> Self {
-        let kept = Kept { used: BTreeSet::new(), adding: HashMap::new(), most_used: 100_000, most_adding: 10_000 };
-        Self { key: secret.key("passkey sign-in challenges v1"), kept: Mutex::new(kept) }
+        Self { key: secret.key("passkey sign-in challenges v1"), used: Once::new(100_000), adding: Mutex::default(), most_adding: 10_000 }
     }
 
     /// The one that the browser has, or a new one.
@@ -68,42 +66,38 @@ impl Challenges {
             return None;
         }
         let challenge = Challenge { text: text.to_owned(), ends: Time(end.checked_mul(1000)?) };
-        let is_open = challenge.ends > now && !self.kept().used.contains(&(challenge.ends, challenge.text.clone()));
+        let is_open = challenge.ends > now && !self.used.is_used(&challenge.text, challenge.ends);
         is_open.then_some(challenge)
     }
 
     /// Lets it sign somebody in. False if it already did.
     pub fn use_up(&self, Challenge { text, ends }: &Challenge, now: Time) -> bool {
-        let mut kept = self.kept();
-        while kept.used.first().is_some_and(|(ends, _)| *ends <= now) || kept.used.len() >= kept.most_used {
-            kept.used.pop_first();
-        }
-        kept.used.insert((*ends, text.clone()))
+        self.used.use_up(text, *ends, now)
     }
 
     /// One to add a passkey with, in place of any that the session had. `None` when too many people are adding some.
     pub fn to_add(&self, session: &str, now: Time) -> Option<String> {
-        let mut kept = self.kept();
-        kept.adding.retain(|of, (ends, _)| *ends > now && of != session);
-        if kept.adding.len() >= kept.most_adding {
+        let mut adding = self.adding();
+        adding.retain(|of, (ends, _)| *ends > now && of != session);
+        if adding.len() >= self.most_adding {
             return None;
         }
         let text = random_secret();
-        kept.adding.insert(session.to_owned(), (now + LIFE, text.clone()));
+        adding.insert(session.to_owned(), (now + LIFE, text.clone()));
         Some(text)
     }
 
     /// The session's, which it then has no more.
     pub fn take(&self, session: &str, now: Time) -> Option<String> {
-        self.kept().adding.remove(session).filter(|(ends, _)| *ends > now).map(|(_, text)| text)
+        self.adding().remove(session).filter(|(ends, _)| *ends > now).map(|(_, text)| text)
     }
 
     fn sign(&self, end: i64, text: &str) -> String {
         self.key.sign_text(&format!("passkey sign-in\n{end}\n{text}"))
     }
 
-    fn kept(&self) -> MutexGuard<'_, Kept> {
-        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    fn adding(&self) -> MutexGuard<'_, Adding> {
+        self.adding.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -177,20 +171,6 @@ mod tests {
     }
 
     #[test]
-    fn those_that_signed_somebody_in_are_forgotten_when_they_end_or_take_too_much_room() {
-        let challenges = challenges();
-        challenges.kept().most_used = 3;
-        let used = |now| challenges.use_up(&challenges.to_sign_in(None, now), now);
-        assert!((0..3).all(|minute| used(NOW + minute * MINUTE)));
-        let first = challenges.kept().used.first().cloned();
-        assert!(used(NOW + 3 * MINUTE));
-        assert_eq!(challenges.kept().used.len(), 3);
-        assert_ne!(challenges.kept().used.first().cloned(), first);
-        assert!(used(NOW + 10 * MINUTE));
-        assert_eq!(challenges.kept().used.len(), 1);
-    }
-
-    #[test]
     fn a_session_adds_with_its_latest_and_only_once() {
         let challenges = challenges();
         let first = challenges.to_add("a", NOW);
@@ -205,8 +185,7 @@ mod tests {
 
     #[test]
     fn whoever_is_adding_one_is_not_pushed_out_by_others() {
-        let challenges = challenges();
-        challenges.kept().most_adding = 2;
+        let challenges = Challenges { most_adding: 2, ..challenges() };
         let first = challenges.to_add("a", NOW);
         challenges.to_add("b", NOW + MINUTE).unwrap();
         assert_eq!(challenges.to_add("c", NOW + MINUTE), None);

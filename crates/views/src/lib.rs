@@ -66,7 +66,8 @@ impl View {
         }
     }
 
-    fn name(self) -> &'static str {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Draft => "draft",
             Self::Published => "published",
@@ -129,12 +130,16 @@ impl Views {
     }
 
     /// Writes a view beside the one in use. Nobody sees it before [`NewView::put_in_place`]; dropped
-    /// without that, it is gone. A file that the account has already, in either view, is not written again.
-    pub fn write(&self, account: &str, view: View, head: &Head, files: &[File]) -> Result<NewView> {
+    /// without that, it is gone. A file that the account has already, in either view, is not written again, nor is one of
+    /// `beside`: the account's other view, when both are to be put in place in one step.
+    pub fn write(&self, account: &str, view: View, head: &Head, files: &[File], beside: Option<&NewView>) -> Result<NewView> {
         let home = self.home(account)?;
         make_real_dirs(&self.data, &home)?;
         let folder = Place::new(&home, view.name()).begin()?;
         let mut copies = self.own_files(&home);
+        if let Some(NewView { folder, files, .. }) = beside {
+            copies.extend(files.iter().map(|(path, file)| (file.sha256.clone(), folder.path().join(path))));
+        }
         let mut recorded = Vec::with_capacity(files.len());
         let mut wrote = false;
         for File { path, text } in files {

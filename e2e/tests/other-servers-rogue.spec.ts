@@ -1,7 +1,7 @@
 // A server that misbehaves (evil.test and others, played by e2e/api/support/server-by-hand.ts, which has none of Tilee's
 // code) against whole Tilee servers and the people in front of them: what it calls itself is text, what
 // it sends stays in its frame, what it may not do is refused in words a person understands. What it gets
-// by its messages alone is in e2e/api/sharing.
+// by its messages alone is in e2e/api/sharing/other-servers-rogue.test.ts.
 
 import type { Locator, Page } from '@playwright/test';
 import { makeKey, randomId, ServerByHand } from '../api/support/server-by-hand.ts';

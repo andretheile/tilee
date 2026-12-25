@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use tilee_kit::clients::{Client, PastProxies};
 use tilee_kit::numbers::{Count, Numbers};
@@ -19,6 +19,7 @@ use tokio_util::task::TaskTracker;
 use tower_service::Service as _;
 
 use crate::address::Proxies;
+use crate::apart::refused;
 use crate::connection::{self, Connection, Stopping};
 
 const LOOPBACK: &str = "127.0.0.1";
@@ -64,6 +65,12 @@ impl Ports {
             proxies: Proxies::read(env)?,
             more_names: more_names.collect::<Result<_, _>>()?,
         })
+    }
+
+    /// The numbers of both.
+    #[must_use]
+    pub fn numbers(&self) -> [u16; 2] {
+        [self.page.number, self.tiles.number]
     }
 
     /// What the operator set of it, for the lines that the hub begins with.
@@ -132,10 +139,14 @@ impl Listening {
         let Self { ports, page: page_port, tiles: tiles_port } = self;
         let (page_here, tiles_here) = (ports.names_here(&ports.page), ports.names_here(&ports.tiles));
         let Ports { page: Port { origin, .. }, tiles: Port { origin: tiles_origin, .. }, proxies, more_names, .. } = ports;
+        let refused = refused(&origin);
         let is_more = Box::new(move |name: &str| more_names.iter().any(|more| more == name));
         let sites = [
-            (page_port, Site { origin, here: page_here, more: is_more, is_page: true, router: page, answers: Answers::among(&kit.numbers, "shell") }),
-            (tiles_port, Site { origin: tiles_origin, here: tiles_here, more: Box::new(is_site), is_page: false, router: tiles, answers: Answers::among(&kit.numbers, "widget") }),
+            (page_port, Site { origin, here: page_here, more: is_more, refused: refused.clone(), is_page: true, router: page, answers: Answers::among(&kit.numbers, "shell") }),
+            (
+                tiles_port,
+                Site { origin: tiles_origin, here: tiles_here, more: Box::new(is_site), refused, is_page: false, router: tiles, answers: Answers::among(&kit.numbers, "widget") },
+            ),
         ];
         let headers = kit.tuning.wait("body", HEADERS);
         let serving = Serving { stopping: Stopping::default(), connections: TaskTracker::new(), headers, log: kit.log.clone() };
@@ -242,6 +253,8 @@ struct Site {
     origin: Origin,
     here: Vec<String>,
     more: Box<dyn Fn(&str) -> bool + Send + Sync>,
+    /// The headers for whoever asks under another name.
+    refused: HeaderMap,
     is_page: bool,
     router: Router,
     answers: Answers,
@@ -298,7 +311,7 @@ impl Site {
             return Ok(());
         }
         if !self.here.contains(&name) {
-            return Err((StatusCode::MISDIRECTED_REQUEST, format!("Unknown host \"{name}\"")).into_response());
+            return Err((StatusCode::MISDIRECTED_REQUEST, self.refused.clone(), format!("Unknown host \"{name}\"")).into_response());
         }
         // The page is only whole at its own address, as only there it may frame tiles.
         let path = request.uri().path();

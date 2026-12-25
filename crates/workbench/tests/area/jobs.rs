@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::world::{As, Hears, Said, World, key};
+use crate::world::{As, Hears, Said, World};
 
 const ANNA: As = As::Person("anna");
 const WORKSPACE: As = As::Workspace("anna");
@@ -17,14 +17,9 @@ fn runs(jobs: Value) -> Value {
 }
 
 impl World {
-    /// Anna's workspace runs jobs, and its runner is there. Her tile `runs` has the jobs `sync` and `all`.
+    /// Anna's tile `runs` has the jobs `sync` and `all`.
     async fn with_jobs() -> (Self, Hears) {
-        let world = Self::new().await;
-        world.does("INSERT INTO separate_users (user_id, marked_at) VALUES ('anna', '2026-01-01T00:00:00.000Z')").await;
-        world.asks(WORKSPACE, "PUT", "/api/workspace/secrets", json!({ "secrets": [], "publicKey": key("a"), "protected": true })).await.ok();
-        world.has_tiles("anna", &[("runs", runs(json!({ "sync": sync(), "all": sync() })))]).await;
-        let runner = world.hears(WORKSPACE, "/api/workspace/triggers").await;
-        (world, runner)
+        Self::with_runner(&[("runs", runs(json!({ "sync": sync(), "all": sync() })))]).await
     }
 
     async fn starts(&self, job: &str) -> Said {

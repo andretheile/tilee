@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use serde_json::json;
+use tilee_channels::Channel;
 use tilee_kit::{Answer, Own, Refusal};
 use tilee_rules::names::TileName;
 use tilee_storage::{Json, Taken};
@@ -44,6 +45,8 @@ pub struct Coming {
 pub enum Through {
     /// An app that the person let in, by its name.
     App(String),
+    /// The person's chat with the server's bot, or another way to them.
+    Channel(Channel),
 }
 
 /// What came of it.
@@ -142,11 +145,15 @@ impl Chat {
         self.is_news(own, Wrote { account: own.id().into() });
         let command = Command::of(&text);
         if command.is_some() && !attachments.is_empty() {
-            return Err(Refusal::invalid("command_with_attachments", "a command of the board takes no files; send the files in a message of their own"));
+            return Err(Command::takes_no_files());
         }
         let of = |conversation, text, run: Option<&str>| {
             let mut message = Message::by_person(conversation, text, run.map(str::to_owned), own.now());
-            message.app = through.map(|Through::App(name)| name);
+            match through {
+                Some(Through::App(name)) => message.app = Some(name),
+                Some(Through::Channel(channel)) => message.channel = Some(channel),
+                None => {}
+            }
             message.attachments = attachments;
             message
         };

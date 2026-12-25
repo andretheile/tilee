@@ -113,15 +113,10 @@ export type Wait =
   | 'sleep-young'
   | 'sleep-viewer'
   | 'sleep-stop'
-  /** Mail: how long the relay counts as away, and each step with it. */
+  /** How long the mail relay counts as away. */
   | 'mail-down'
-  | 'mail-step'
-  /** Telegram: the long poll, after a failure, after a refused token, after another poller, and each request. */
-  | 'telegram-poll'
-  | 'telegram-again'
-  | 'telegram-refused'
-  | 'telegram-conflict'
-  | 'telegram-request'
+  /** For an answer of a mail relay, a push service or Telegram: 20 seconds. How long Telegram may hold an answer back, and is left alone after a failure, is less in the same measure. */
+  | 'patience'
   /** What waits for a person's devices: gathered, and at the latest. */
   | 'device-waits-gather'
   | 'device-waits-most'
@@ -134,10 +129,9 @@ export type Wait =
   | 'export-send'
   | 'export-grace'
   | 'export-look'
-  /** A request to an identity provider, for an app's document, to a push service, to the gallery's host, for a library. */
+  /** A request to an identity provider, for an app's document, to the gallery's host, for a library. */
   | 'oidc'
   | 'client-document'
-  | 'push'
   | 'gallery-host'
   | 'library';
 
@@ -154,8 +148,11 @@ export type Most =
   | 'gallery-host-answer-bytes';
 
 export interface TrialSettings {
-  /** Rounds that go by themselves, every so many milliseconds. The others wait to be asked for. */
-  every?: Partial<Record<Round, number>>;
+  /**
+   * Rounds that go by themselves, every so many milliseconds. The others wait to be asked for, but for what goes to
+   * Telegram and comes from there: that is looked at in any case, every 5 seconds or as often as `telegram` says.
+   */
+  every?: Partial<Record<Round | 'telegram', number>>;
   waits?: Partial<Record<Wait, number>>;
   most?: Partial<Record<Most, number>>;
   /** Where the hub's own requests go. Without it they fail as with no network. */
@@ -294,9 +291,9 @@ export class Trial {
     return new TrialHub(this, id);
   }
 
-  /** The admin CLI, for the data folder that `env` names and in the network of `reach`; `input` is what stands on its standard input. */
-  admin(env: Record<string, string>, args: readonly string[], input = '', reach?: Reach): Promise<AdminRun> {
-    return this.ask('/admin', { env, args, input, reach });
+  /** The admin CLI, for the data folder that `env` names, in the network of `settings`; `input` is what stands on its standard input. */
+  admin(env: Record<string, string>, settings: TrialSettings, args: readonly string[], input = ''): Promise<AdminRun> {
+    return this.ask('/admin', { env, settings, args, input });
   }
 
   /**

@@ -19,9 +19,9 @@ mod worker;
 
 pub use chat::{ArchivedChat, ArchivedSession, Placed, Posted, Session, Taken, Underway};
 pub use directory::{
-    Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, NewAddress, Outcome,
+    Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Identity, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, NewAddress, Outcome,
     PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode, WorkspaceRequest, is_account,
-    open as open_directory, pages, sharing,
+    joining, open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};
 pub use json::Json;

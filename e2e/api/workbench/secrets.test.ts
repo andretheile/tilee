@@ -1,5 +1,5 @@
 // The secrets of a workspace's scripts. The page encrypts a value for the runner's key, the server hands it
-// on, and keeps names and times alone. Those of an agent's run are in secrets-runs.test.ts, those of a
+// on, and keeps names and times alone. What of them an agent's run reaches is in run-tokens.test.ts, those of a
 // connector in connector-secrets.test.ts.
 
 import fs from 'node:fs';

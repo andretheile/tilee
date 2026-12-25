@@ -1,5 +1,5 @@
 //! Passwords: signing in with one, and asking a person who is signed in for theirs again. Both count together, so that
-//! neither way gives more tries than there are.
+//! neither way gives more tries than there are. Whoever has none confirms in another way ([`Confirmations`]).
 //!
 //! Whoever fails learns nothing of why. A login that nobody has, an account that is being deleted and one without a
 //! password cost the same time as a wrong password and get the same answer.
@@ -13,7 +13,7 @@ use aws_lc_rs::rand;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::header::SET_COOKIE;
-use axum::response::{IntoResponse, Json};
+use axum::response::{AppendHeaders, IntoResponse, Json};
 use axum::routing::post;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -23,7 +23,7 @@ use serde_json::json;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::secrets::{hash, random_secret};
-use tilee_kit::{Answer, Asks, Confirmed, Everyone, Password, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::{Answer, Asks, By, Confirmed, Everyone, Password, Place, Refusal, Routes, Sent, Who};
 use tilee_rules::addresses::{Handle, Person as Named, Server};
 use tilee_rules::email::EmailAddress;
 use tilee_rules::text;
@@ -31,7 +31,8 @@ use tilee_storage::State as Standing;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::task::spawn_blocking;
 
-use crate::entry::{Entry, SignedIn, Way, busy, suspended, too_many};
+use crate::confirmations::Confirmations;
+use crate::entry::{Entry, SignedIn, Way, busy, not_signed_in, suspended, too_many};
 
 /// How long a new password is, as JavaScript counts it.
 const LENGTHS: RangeInclusive<usize> = 10..=LONGEST;
@@ -49,6 +50,7 @@ const AT_ONCE: usize = 2;
 
 pub(crate) struct Passwords {
     entry: Arc<Entry>,
+    confirmations: Arc<Confirmations>,
     tries: Rate<Client>,
     /// By login, as [`Login::counted`] has it.
     failures: Failures<(String, Client)>,
@@ -60,6 +62,16 @@ struct Credentials {
     /// A handle, a person's address on this server or, with an `@`, an e-mail address.
     login: String,
     password: String,
+}
+
+/// A new password, which somebody may have for theirs.
+pub(crate) struct Chosen(String);
+
+impl Chosen {
+    pub fn read(typed: &Password) -> Answer<Self> {
+        let long_enough = typed.as_str().filter(|password| LENGTHS.contains(&text::units(password)));
+        long_enough.map(|password| Self(password.to_owned())).ok_or_else(|| Refusal::invalid("invalid_password", "the password must have 10 to 1024 characters"))
+    }
 }
 
 /// One of the few that may hash a password now.
@@ -130,9 +142,10 @@ impl Kept {
 }
 
 impl Passwords {
-    pub fn new(entry: &Arc<Entry>) -> Arc<Self> {
+    pub fn new(entry: &Arc<Entry>, confirmations: &Arc<Confirmations>) -> Arc<Self> {
         Arc::new(Self {
             entry: Arc::clone(entry),
+            confirmations: Arc::clone(confirmations),
             tries: Rate::new(TRIES, WINDOW),
             failures: Failures::new(FAILURES, WINDOW).room_for(50_000),
             hashing: Arc::new(Semaphore::new(AT_ONCE)),
@@ -164,10 +177,12 @@ impl Passwords {
         begin.await
     }
 
-    /// Ends the session that the browser has, if any, and has it forget the cookie.
+    /// Ends the session that the browser has, if any, and has it forget what it kept for that.
     async fn sign_out(State(this): State<Arc<Self>>, headers: HeaderMap) -> Answer<impl IntoResponse> {
         let kit = &this.entry.kit;
+        let mut cookies = vec![(SET_COOKIE, kit.session.forget())];
         if let Some(session) = kit.session.of(&headers).map(hash) {
+            cookies.extend(this.confirmations.forget(&session, &headers).map(|cookie| (SET_COOKIE, cookie)));
             let end = kit.change_all(move |everyone| {
                 let person = everyone.acts(&session)?.map(|acts| acts.person);
                 everyone.end_session(&session)?;
@@ -177,17 +192,19 @@ impl Passwords {
                 kit.end_those_who_may_not(Some(&person)).await;
             }
         }
-        Ok(([(SET_COOKIE, kit.session.forget())], Json(json!({ "ok": true }))))
+        Ok((AppendHeaders(cookies), Json(json!({ "ok": true }))))
     }
 
     /// Whether somebody who is signed in is the person, whose password it is: what [`tilee_kit::Kit::confirm`] asks.
-    pub async fn confirm(self: Arc<Self>, Asks { caller, client, .. }: Asks, password: Password, _: Place) -> Answer<Confirmed> {
-        let id = caller.person().ok_or_else(|| Refusal::unknown("not_signed_in", "sign in first"))?.to_string();
-        let find = self.entry.kit.look_at_all(move |everyone| Ok((everyone.account(&id)?, Kept::of(everyone, id)?)));
-        let (Some(account), kept) = find.await? else { return Err(Refusal::unknown("not_signed_in", "sign in first")) };
+    pub async fn confirm(self: Arc<Self>, Asks { caller, client, headers }: Asks, password: Password, place: Place) -> Answer<Confirmed> {
+        let By::Session { person, session } = caller.by else { return Err(not_signed_in()) };
+        let (kit, id) = (&self.entry.kit, person.to_string());
+        let find = kit.look_at_all(move |everyone| Ok((everyone.account(&id)?, Kept::of(everyone, id)?)));
+        let (Some(account), kept) = find.await? else { return Err(not_signed_in()) };
         let Some(kept) = kept else {
             let message = "this account has no password: confirm that it is you by signing in with the service you use for it, then try again";
-            return Err(Refusal::unknown("confirmation_required", message));
+            let confirmed = self.confirmations.take(&session, place, &headers, kit.clock.now());
+            return confirmed.ok_or_else(|| Refusal::unknown("confirmation_required", message));
         };
         let given = password.as_str().filter(|password| text::units(password) <= LONGEST);
         let password = given.ok_or_else(|| Refusal::invalid("password_required", "enter your current password to continue"))?;
@@ -196,10 +213,8 @@ impl Passwords {
         right.map(|_| Confirmed::default()).ok_or_else(|| Refusal::unknown("bad_credentials", "the password is wrong"))
     }
 
-    /// What is kept of a new password, if somebody may have it for theirs.
-    pub async fn hash(&self, password: &Password) -> Answer<String> {
-        let long_enough = password.as_str().filter(|password| LENGTHS.contains(&text::units(password)));
-        let password = long_enough.ok_or_else(|| Refusal::invalid("invalid_password", "the password must have 10 to 1024 characters"))?.to_owned();
+    /// What is kept of a new password.
+    pub async fn hash(&self, Chosen(password): Chosen) -> Answer<String> {
         self.turn()?.used_to(move || hash_of(&password)).await
     }
 
@@ -208,14 +223,15 @@ impl Passwords {
         place.map(|place| Turn { _place: place }).map_err(|_| busy("other passwords are being checked right now; try again in a moment"))
     }
 
-    /// Whose password it is, if it is the one of whom `find` finds. The limits come first, before anybody is looked up.
+    /// Whose password it is, if it is the one of whom `find` finds. The limits come before anybody is looked up.
     async fn check(&self, login: String, password: String, from: Client, find: impl FnOnce(&Everyone<'_>) -> Answer<Option<Kept>> + Send + 'static) -> Answer<Option<Kept>> {
         let kit = &self.entry.kit;
         let now = kit.clock.now();
+        // Whoever comes when there is no room has not tried, and tries again in a moment.
+        let turn = self.turn()?;
         self.tries.take(from, now).map_err(|wait| too_many(wait, "too many sign-in attempts from your address; try again in 15 minutes"))?;
         let tried = (login, from);
         self.failures.check(&tried, Some(from), now).map_err(|wait| too_many(wait, "too many failed sign-ins; try again in 15 minutes"))?;
-        let turn = self.turn()?;
 
         let kept = kit.look_at_all(find).await?;
         let against = kept.as_ref().map(|kept| kept.hash.clone());

@@ -10,8 +10,9 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tilee_workspace::find::Found;
 use tilee_workspace::refusal::{About as _, Refusal, Result};
-use tilee_workspace::repo::{self, Data, List, Look, Named, Op, Read, Request, Results};
+use tilee_workspace::repo::{self, Data, FoundAll, List, Look, Named, Op, Read, Request, Results};
 
 use crate::users::{Command, User, Users};
 
@@ -61,6 +62,24 @@ impl Files {
             Read::File { data, .. } => Some(data.0),
             _ => None,
         })
+    }
+
+    /// What is at these paths ([`tilee_workspace::find`]), at most so much of each.
+    pub async fn find(&self, paths: &[&str], most: usize) -> Result<Vec<Found>> {
+        let paths = paths.iter().map(|&path| path.to_owned()).collect();
+        self.one(Op::Find { paths, most }).await.map(|FoundAll { found }| found)
+    }
+
+    /// The bytes of these files, but for one that is none any more, or has more than `most` of them now.
+    pub async fn contents(&self, paths: &[&str], most: u64) -> Result<Vec<Option<Vec<u8>>>> {
+        let ops = paths.iter().map(|&path| Op::Read { path: path.to_owned(), max: Some(most) }).collect();
+        let read = self.each(ops).await?.into_iter().map(|read| if let Ok(Read::File { data, .. }) = read { Some(data.0) } else { None });
+        Ok(read.collect())
+    }
+
+    /// Removes whatever is at a path.
+    pub async fn remove(&self, path: &str) -> Result<()> {
+        self.one::<Value>(Op::Remove { path: path.to_owned(), recursive: true }).await.map(drop)
     }
 
     /// Reads several at once, each with what is there or why it cannot be read.

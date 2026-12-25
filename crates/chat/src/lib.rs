@@ -32,6 +32,7 @@ mod asked;
 mod coming;
 mod commands;
 mod conversation;
+mod elsewhere;
 mod ending;
 mod files;
 mod going;
@@ -55,7 +56,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tilee_boards::{Board, Boards, Stored};
-use tilee_channels::Channels;
+use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time};
 use tilee_rules::agents::Agent;
@@ -65,7 +66,7 @@ use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_storage::{Json, Outcome};
 use tilee_workbench::Workbench;
-use tilee_workspaces::{Arrived, Left, Workspaces};
+use tilee_workspaces::{Arrived, Workspaces};
 use tokio::sync::OnceCell;
 use tokio::sync::oneshot::{self, Receiver};
 use tokio::time::sleep;
@@ -130,6 +131,8 @@ pub struct Standing {
     pub tidies: bool,
     /// The level of internet that its person allowed it; `None` for the one that all routines have.
     pub internet: Option<Level>,
+    /// Where its person lets it tell them what it says, besides the chat.
+    pub tells: Vec<Channel>,
 }
 
 /// Which questions to other people are asked for: of those that were settled after a moment, the newest.
@@ -161,6 +164,9 @@ pub struct Ended {
     pub answer: Option<String>,
     /// What stands there of why it did not end well.
     pub failure: Option<String>,
+    /// The channels on which its person hears of it, as they wrote there, or let the routine tell them there. What it left
+    /// goes there before anything that is said once this is heard.
+    pub told_on: Vec<Channel>,
 }
 
 /// News: an agent of the account is signed in.
@@ -196,7 +202,7 @@ impl Chat {
             asks: Arc::default(),
             going: Arc::default(),
             taken_up: Arc::default(),
-            signing: Arc::default(),
+            signing: SignIns::new(kit, workspaces),
             checks: Arc::default(),
             switches: Arc::default(),
         };
@@ -216,12 +222,9 @@ impl Chat {
             let chat = has.clone();
             async move { Ok([chat.ending_sign_ins(&asker).await?, chat.waiting_proposals(&asker).await?, chat.stopped_playbooks(&asker).await?].concat()) }
         });
-        let loses = chat.clone();
-        kit.on(move |Left { account }: &Left| loses.loses_sign_in(account));
-        let (going, signing, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.signing), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
+        let (going, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
         kit.on(move |Deleting { account }: &Deleting| {
             going.forget(account);
-            signing.forget(account);
             checks.forget(account);
             switches.forget(account);
         });
@@ -242,6 +245,7 @@ impl Chat {
             let chat = looks.clone();
             async move { chat.switches_off_what_is_gone().await }
         });
+        chat.listens();
         chat
     }
 

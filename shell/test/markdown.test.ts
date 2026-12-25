@@ -123,6 +123,23 @@ describe('hostile answers', () => {
     expect(render('Mail me: mailto:ada@example.com').elements.filter((e) => e.type === 'a')[0]?.props.href).toBe('mailto:ada@example.com');
   });
 
+  it('words that look like an address are no link unless it is that very place', () => {
+    /** The address that each link goes to, what it says, and the words beside it. */
+    const shown = (text: string) => {
+      const found = render(text);
+      expectHarmless(found);
+      return [found.text, links(found)[0]?.props.href];
+    };
+    const evil = 'https://evil.example/login';
+    expect(shown(`[www.bank.example/login?evil.example](${evil})`)).toEqual([`www.bank.example/login?evil.example ${evil}evil.example`, evil]);
+    expect(shown('[paypal.com](https://xn--pypal-4ve.com/)')).toEqual(['paypal.com https://xn--pypal-4ve.com/xn--pypal-4ve.com', 'https://xn--pypal-4ve.com/']);
+    expect(shown('[support@bank.example](mailto:x@evil.example)')).toEqual(['support@bank.example x@evil.examplex@evil.example', 'mailto:x@evil.example']);
+    // The same place, and words that name none: the words are the link, with its host beside them.
+    expect(shown('[bank.example](https://www.bank.example/x)')).toEqual(['bank.examplewww.bank.example', 'https://www.bank.example/x']);
+    expect(shown(`[the bank](${evil})`)).toEqual(['the bankevil.example', evil]);
+    expect(shown('[write to ada@example.com](mailto:ada@example.com)')).toEqual(['write to ada@example.comada@example.com', 'mailto:ada@example.com']);
+  });
+
   it('decodes entities into text, never into markup', () => {
     const found = render('&lt;b&gt;bold&lt;/b&gt; &amp; &#x3C;script&#x3E;x&#60;/script&#62; &#0; &#xD800; &bogus; &#1114112;');
     expectHarmless(found);

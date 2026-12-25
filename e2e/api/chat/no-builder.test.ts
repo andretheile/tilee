@@ -98,6 +98,9 @@ describe('a person without the builder', () => {
     expect(await world.api('POST', '/api/chat/new', { as: 'alice', body: { conversation: 'builder' } })).toMatchObject(REFUSED);
     expect((await world.api('POST', '/api/chat/new', { as: 'alice', body: { conversation: 'assistant' } })).status).toBe(200);
     expect((await world.api('GET', '/api/chat?conversation=builder', { as: 'alice' })).status).toBe(200);
+    // Neither do they write a script themselves, which runs with what the board's others have.
+    const script = { title: 'Files', language: 'python', code: 'print(1)', every: '1h', whileAsleep: false, secrets: [] };
+    expect(await world.api('POST', '/api/scripts', { as: 'alice', body: { script } })).toMatchObject({ status: 403, body: { error: { code: 'builder_off' } } });
     // Bob's workspace is not connected: the refusal comes first, nothing is woken.
     await switchBuilder('bob', false);
     expect(await send('Add a widget', 'builder', 'bob')).toMatchObject(REFUSED);

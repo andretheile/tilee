@@ -1,5 +1,5 @@
 // Two Tilees on servers of their own, as anybody runs one, and what their people do together. Every rule
-// between servers is in crates/servers and e2e/api/sharing, and every corner of the page
+// between servers is in crates/servers and e2e/api/sharing/other-servers*.test.ts, and every corner of the page
 // in e2e/tests/other-servers*.spec.ts.
 
 import { expect, test } from '../support/journey.ts';

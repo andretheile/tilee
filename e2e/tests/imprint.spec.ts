@@ -6,7 +6,7 @@
 // end, clear of its dock and "Back to the top", and the privacy notice's link beside it where there is a notice and
 // absent where there is none; the text as written, with markup in it shown as text and a link in it
 // opening apart from the page, at /imprint and at /impressum; and no link inside a tile's frame or a
-// site. The hub's side (the setting, the start, the reserved handles) is e2e/api/operator.
+// site. The hub's side (the setting, the start, the reserved handles) is e2e/api/entry/operator-texts.test.ts.
 
 import fs from 'node:fs';
 import os from 'node:os';

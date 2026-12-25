@@ -1,6 +1,5 @@
 //! The documents that show the tiles, each in its frame.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,21 +7,19 @@ use axum::extract::State;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
-use tilee_boards::{Address, Board, Boards, View};
+use tilee_boards::{Address, Boards, TileId};
 use tilee_document::Documents;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::Rate;
-use tilee_kit::{Answer, Deleted, Kit, Routes, Who};
+use tilee_kit::{Deleted, Kit, Routes, Who};
 use tilee_rules::Language;
-use tilee_rules::names::TileName;
-use tilee_rules::theme::Theme;
 use tilee_scripts::Scripts;
-use tilee_storage::{State as Stands, Visitor};
 use tilee_web::{Compressed, Version};
 use url::form_urlencoded;
 
-use crate::background::Background;
+use crate::given::Given;
 use crate::instead::{Instead, TOO_OFTEN};
+use crate::sight::Sight;
 
 const MINUTE: Duration = Duration::from_secs(60);
 /// So many documents an account asks for in a minute: six loads of a board at its largest. One that did not change costs
@@ -39,23 +36,15 @@ pub(crate) struct Frames {
     scripts: Scripts,
     documents: Documents,
     compressed: Compressed,
-    background: Background,
+    sight: Sight,
+    given: Option<Arc<Given>>,
     headers: HeaderMap,
     accounts: Rate<Arc<str>>,
     strangers: Rate<Client>,
 }
 
-/// A tile's page as somebody may see it at this moment.
-struct Page {
-    owner: Arc<str>,
-    name: TileName,
-    board: Arc<Board>,
-    /// The look of where it is shown.
-    theme: Theme,
-}
-
 impl Frames {
-    pub fn new(kit: &Arc<Kit>, boards: &Boards, scripts: &Scripts, background: &Background) -> Arc<Self> {
+    pub fn new(kit: &Arc<Kit>, boards: &Boards, scripts: &Scripts, sight: &Sight, given: Option<&Arc<Given>>) -> Arc<Self> {
         let documents = Documents::new(kit.settings.origin.as_str(), kit.settings.tiles.as_str(), scripts.from());
         let mut headers = HeaderMap::new();
         for (name, value) in documents.headers() {
@@ -69,7 +58,8 @@ impl Frames {
             scripts: scripts.clone(),
             documents,
             compressed: Compressed::default(),
-            background: background.clone(),
+            sight: sight.clone(),
+            given: given.cloned(),
             headers,
             accounts: Rate::new(OF_AN_ACCOUNT, MINUTE).forgetting(),
             strangers: Rate::new(OF_A_STRANGER, MINUTE).forgetting(),
@@ -115,7 +105,7 @@ impl Frames {
         } else if let Address::Shared { viewer, .. } = &address {
             self.count(viewer)?;
         }
-        let page = self.page(&address).await?.ok_or(Instead::Nothing)?;
+        let page = self.sight.page(&address).await?.ok_or(Instead::Nothing)?;
         let (html, revision) = page.board.page(&page.name).ok_or(Instead::Nothing)?;
         if is_local {
             // The folder is edited while its board is open: what its pages name now is fetched.
@@ -123,7 +113,9 @@ impl Frames {
         }
         let tokens = page.theme.tokens();
         let look = tokens.tile_css();
-        let (pictures, source) = (BTreeMap::new(), format!("{}\n{revision}", page.owner));
+        let tile = TileId { owner: Arc::clone(&page.owner), name: page.name.clone() };
+        let pictures = if let Some(given) = &self.given { given.addresses(&address, tile).await? } else { Default::default() };
+        let source = format!("{}\n{revision}", page.owner);
         let tile = tilee_document::Tile { name: &page.name, page: html, language: language(uri.query()), theme: &tokens, look: &look, pictures: &pictures, lacks_scripts: false };
         let headers = HeaderMap::from_iter([(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"))]);
         let make = |is_there: &mut dyn FnMut(&str) -> bool| {
@@ -137,57 +129,6 @@ impl Frames {
         // This is shown in the place of the tile, whose frame does not load again by itself.
         let too_often = "This board asked for its tiles too often in the last minute. Reload the page in a minute to see this one.";
         self.accounts.take(Arc::clone(account), self.kit.clock.now()).map_err(|_| Instead::TooOften(too_often))
-    }
-
-    /// What an address leads to now: nothing once the one it was made for may not see it any more.
-    async fn page(&self, address: &Address) -> Answer<Option<Page>> {
-        match address {
-            Address::Own { tile, view } => {
-                if !self.is_served(&tile.owner).await? {
-                    return Ok(None);
-                }
-                let board = self.boards.board(&tile.owner, *view).await?;
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme: board.theme.clone(), board }))
-            }
-            Address::Shared { tile, viewer } => {
-                let Some(seen) = self.boards.seen(Visitor::User { id: viewer.to_string() }, tile).await? else { return Ok(None) };
-                // So that it goes with the board it is on. A tile can tell its owner what it is given, so it is no more than that.
-                let theme = self.boards.board(viewer, View::Draft).await?.theme.for_another_account();
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme, board: Arc::clone(seen.board()) }))
-            }
-            Address::OnPage { tile, visitor } => {
-                let owner = Arc::clone(&tile.owner);
-                let page = self.kit.look_at_all(move |everyone| Ok(if everyone.page_is_shown(&owner)? { Some(everyone.page(&owner)?) } else { None }));
-                let Some(page) = page.await? else { return Ok(None) };
-                let Some(seen) = self.boards.seen(visitor.clone(), tile).await? else { return Ok(None) };
-                let board = Arc::clone(seen.board());
-                let has_picture = !board.theme.shows_picture() || page.background && self.background.of(&tile.owner).await?.is_some();
-                let theme = if has_picture { board.theme.clone() } else { board.theme.without_background() };
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme, board }))
-            }
-            Address::Linked { link } => {
-                let link = link.clone();
-                let Some(link) = self.kit.look_at_all(move |everyone| Ok(everyone.link(&link)?)).await? else { return Ok(None) };
-                let (owner, Ok(name)) = (Arc::from(link.owner), TileName::try_from(link.tile.as_str())) else { return Ok(None) };
-                if !self.is_served(&owner).await? {
-                    return Ok(None);
-                }
-                let board = self.boards.board(&owner, View::Published).await?;
-                if !board.tiles.contains_key(&name) {
-                    return Ok(None);
-                }
-                Ok(Some(Page { owner, name, theme: board.theme.without_background(), board }))
-            }
-        }
-    }
-
-    /// A suspended or a deleted account has nothing here, whatever is still kept of it.
-    async fn is_served(&self, account: &Arc<str>) -> Answer<bool> {
-        if self.kit.settings.is_local() {
-            return Ok(true);
-        }
-        let account = Arc::clone(account);
-        self.kit.look_at_all(move |everyone| Ok(everyone.state(&account)? == Stands::Served)).await
     }
 }
 

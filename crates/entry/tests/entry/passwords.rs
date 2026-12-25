@@ -91,7 +91,7 @@ async fn the_cookie_is_the_sessions_and_the_server_keeps_no_secret() {
     let sibling = world.browser();
     sibling.cookies.lock().unwrap().insert("board_session".into(), secret);
     assert_eq!(sibling.who().await, None);
-    assert_eq!(world.events(), ["signin.done 1 password"]);
+    assert_eq!(world.events(), ["signin.done anna password"]);
 }
 
 #[tokio::test]
@@ -187,7 +187,7 @@ async fn a_password_that_is_asked_for_again_counts_with_signing_in() {
     assert_eq!(anna.becomes("anna", PASSWORD).await, "too_many_attempts");
     assert_eq!(anna.confirms(PASSWORD).await.code(), "too_many_attempts");
     assert_eq!(anna.from(2).confirms(PASSWORD).await.status, 200);
-    assert_eq!(world.events(), ["signin.refused 1 password, 5 times"]);
+    assert_eq!(world.events(), ["signin.refused anna password, 5 times"]);
 }
 
 #[tokio::test]
@@ -195,7 +195,17 @@ async fn two_are_hashed_at_once() {
     let world = World::new().await;
     let browsers = [world.browser(), world.browser(), world.browser()];
     let [one, two, three] = &browsers;
-    let (one, two, third) = tokio::join!(one.signs_in_as("anna", PASSWORD), two.signs_in_as("berta", PASSWORD), three.signs_in_as("nobody", PASSWORD));
+    let stopped = world.stops();
+    let refused = async {
+        // However often: that there is no room is no try of theirs.
+        for _ in 0..40 {
+            assert_eq!(three.signs_in_as("anna", PASSWORD).await.code(), "busy");
+        }
+        let refused = three.signs_in_as("nobody", PASSWORD).await;
+        drop(stopped);
+        refused
+    };
+    let (one, two, third) = tokio::join!(one.signs_in_as("anna", PASSWORD), two.signs_in_as("berta", PASSWORD), refused);
     assert_eq!((one.status, two.status), (200, 200));
     assert_eq!((third.status, third.code(), third.wait()), (429, "busy", 1));
     assert_eq!(three.becomes("anna", PASSWORD).await, "anna");
