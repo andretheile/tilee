@@ -20,6 +20,7 @@ mod writer;
 
 use rusqlite::ToSql;
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ValueRef};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use access::{Admission, SharedTile, Viewers, Visitor, Way};
@@ -30,8 +31,9 @@ pub use titles::Ended;
 pub use writer::{Told, Writer};
 
 /// What somebody may do with the data of a tile that is shared with them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ShareAccess")]
 pub enum Access {
     View,
     Edit,

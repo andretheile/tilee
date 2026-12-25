@@ -1477,6 +1477,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
 dependencies = [
  "dyn-clone",
+ "indexmap",
  "ref-cast",
  "schemars_derive",
  "serde",
@@ -1791,6 +1792,7 @@ dependencies = [
  "indexmap",
  "jiff",
  "rusqlite",
+ "schemars",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -2310,6 +2312,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
  "rusqlite",
+ "schemars",
  "serde",
  "serde_json",
  "tempfile",

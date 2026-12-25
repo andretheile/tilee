@@ -26,6 +26,7 @@ pub const MAX: usize = 4;
 checked_text! {
     /// A project's name, which is also its schema's in the workspace's database: 1 to 32 small letters, digits and
     /// `_`, the first a letter, and none that the database keeps for itself.
+    #[schemars(rename = "ProjectName")]
     Name, check_name, NoName
 }
 
