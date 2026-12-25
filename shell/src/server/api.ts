@@ -521,14 +521,6 @@ export type HandoverWhy = 'missing' | 'different';
 /** Where a tile's script may go in the home network: one address, or a network such as `192.168.1.0/24`, that lies wholly in the ranges of home networks. Never a name, as whoever answers for it could lead the script anywhere. */
 export type HomeAddress = string;
 
-/** A place in a home's network. */
-export type HomePlace = {
-  /** The script finds the address in `BOARD_REACH_<NAME>`. */
-  name: string;
-  /** What the person is asked for. */
-  label: string;
-};
-
 /** A host that a project may reach, in small letters, or `*.` and a name, for that name and every one below it. Its last part starts with a letter, so an address of a machine is none. */
 export type Host = string;
 
@@ -564,7 +556,7 @@ export type Job = {
 export type JobAsk = {
   type: 'choice';
   label: string;
-  choices: Array<JobChoice>;
+  choices: Array<JobAskChoice>;
   default?: string;
 } | {
   type: 'date';
@@ -576,14 +568,14 @@ export type JobAsk = {
   default?: string;
 };
 
-export type JobChanged = {
-  run: JobRun;
-};
-
-export type JobChoice = {
+export type JobAskChoice = {
   /** What the script gets, as it is. */
   value: string;
   label: string;
+};
+
+export type JobChanged = {
+  run: JobRun;
 };
 
 /** What a person is shown of a job before they start it. */
@@ -1542,7 +1534,7 @@ export type TileRun = {
   files: Array<TileRunFile>;
   refresh: TileRunRefresh | null;
   /** The places that the tile names. The person gives the address of each. */
-  reaches: Array<HomePlace>;
+  reaches: Array<WidgetReach>;
   /** Their last yes. */
   approved: TileRunApproved | null;
   reason?: TileRunReason;
@@ -1611,6 +1603,14 @@ export type WantedSecret = {
 
 /** A day of the week, in JSON as `mon` to `sun`. */
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** A place in a home's network. */
+export type WidgetReach = {
+  /** The script finds the address in `BOARD_REACH_<NAME>`. */
+  name: string;
+  /** What the person is asked for. */
+  label: string;
+};
 
 /** The body of a route that takes nothing but their password, if the server wants it. */
 export type WithPassword = {
