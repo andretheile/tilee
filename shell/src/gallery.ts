@@ -253,27 +253,6 @@ export function changeRequest(widget: string): string {
 }
 
 /**
- * Characters that hide text or change its direction, which a view of a file shows as their code
- * points: controls but the tab and line ends, the soft hyphen, the bidi marks,
- * embeddings, overrides and isolates, the zero-width ones, the separators of lines and paragraphs,
- * invisible operators, fillers that look like nothing, the byte order mark and the tag characters.
- */
-const HIDING = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]|\uDB40[\uDC00-\uDC7F]/g;
-
-/** Text as it is, cut where such a character stands; each of those as `U+XXXX`. */
-export function visibleSegments(text: string): (string | { code: string })[] {
-  const out: (string | { code: string })[] = [];
-  let last = 0;
-  for (const match of text.matchAll(HIDING)) {
-    if (match.index > last) out.push(text.slice(last, match.index));
-    out.push({ code: `U+${match[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}` });
-    last = match.index + match[0].length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
-
-/**
  * Whose tile it is, said wherever another person's widget comes onto the person's board: a take of their
  * entry, an update of it, and putting their shared widget on one's board. "Comes from", not "made by":
  * they may have taken it from somebody else. "May see": a tile's page can pass on what is typed into it,

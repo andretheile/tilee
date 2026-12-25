@@ -53,9 +53,9 @@ import { showWhenThere } from '../show-place.ts';
 import { sizeText } from '../attachments.ts';
 import { AlertIcon, CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
-import { Hosts, MainPackage, PackagesList } from './ProjectParts.tsx';
+import { Hosts, MainPackage, PackagesList } from '../parts/ProjectParts.tsx';
 import { LoadingRows } from './Skeleton.tsx';
-import { ShownText } from './Take.tsx';
+import { ShownText } from '../parts/ShownText.tsx';
 import { scriptLine } from './TileUpdate.tsx';
 
 type Copy =

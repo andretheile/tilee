@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -25,8 +26,9 @@ pub struct Settings {
 }
 
 /// One value that the package's programs read: no secret, and the project's alone.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "Value")]
+#[schemars(rename = "DeclaredSetting")]
 pub struct Setting {
     #[serde(rename = "env")]
     pub name: SettingName,
@@ -41,10 +43,11 @@ pub struct Setting {
     pub help: Option<Words>,
     /// Whether the page shows it under "More".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub advanced: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Kind {
     Text {
@@ -59,6 +62,7 @@ pub enum Kind {
     /// With `health` it lets the package have data of the person's health, so only the person turns it on.
     Switch {
         #[serde(rename = "consent", skip_serializing_if = "std::ops::Not::not", serialize_with = "consent")]
+        #[schemars(extend("const" = "health"))]
         health: bool,
     },
     Choice {
@@ -74,7 +78,8 @@ pub enum Kind {
     Language,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "SettingChoice")]
 pub struct Choice {
     pub value: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,7 +87,8 @@ pub struct Choice {
 }
 
 /// A text in up to eight languages, of which English is always one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "SettingWords")]
 pub struct Words(BTreeMap<String, String>);
 
 impl Words {
@@ -106,6 +112,7 @@ pub struct Given {
 
 words! {
     /// Where the value of a setting comes from.
+    #[schemars(rename = "SettingFrom")]
     Origin, "where a setting's value comes from" {
         Person = "person",
         Default = "default",

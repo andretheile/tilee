@@ -8,7 +8,7 @@ import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
 import { offers } from '../parts/offers.ts';
 import { kept } from '../server/index.ts';
-import { entryName, offersAccountSettings, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
   ArrangeIcon,
@@ -38,7 +38,6 @@ import {
   UsersIcon,
 } from './icons.tsx';
 import { valueNote } from './Secrets.tsx';
-import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
 /** An entry whose content is another area's: the page puts it here (page/). */
 export interface SettingsSection {

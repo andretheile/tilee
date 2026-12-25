@@ -6,9 +6,11 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{post, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, RunKind, Sent, Who};
 
 use super::Tables;
@@ -24,22 +26,25 @@ pub(crate) fn routes(this: &Arc<Tables>) -> Routes {
     let state = || Arc::clone(this);
     Routes::new()
         // A person, and their runs.
-        .at("/api/db/assistant-grants", Who::PERSON | Who::WORKSPACE, get(all).post(ask).with_state(state()))
-        .at("/api/db/assistant-grants/{table}", Who::PERSON, delete(take_back).with_state(state()))
-        .at("/api/db/assistant-grants/{table}/approve", Who::PERSON, post(allow).with_state(state()))
-        .at("/api/db/assistant-grants/{table}/decline", Who::PERSON, post(decline).with_state(state()))
+        .at("/api/db/assistant-grants", Who::PERSON | Who::WORKSPACE, typed::get(all).with_state(state()))
+        .at("/api/db/assistant-grants", Who::PERSON | Who::WORKSPACE, post(ask).with_state(state()))
+        .at("/api/db/assistant-grants/{table}", Who::PERSON, typed::delete(take_back).with_state(state()))
+        .at("/api/db/assistant-grants/{table}/approve", Who::PERSON, typed::post(allow).with_state(state()))
+        .at("/api/db/assistant-grants/{table}/decline", Who::PERSON, typed::post(decline).with_state(state()))
         .at("/api/workspace/assistant-grants", Who::WORKSPACE, put(hear).with_state(state()))
 }
 
-async fn all(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AssistantGrants")]
+struct All {
+    grants: Vec<Shown>,
+    #[serde(flatten)]
+    versions: Versions,
+}
+
+async fn all(State(this): This, caller: Caller) -> Answer<Json<All>> {
     if matches!(caller.by, By::Workspace { .. }) {
         return Err(Refusal::forbidden("token_not_allowed", "a run or the person reads this, not the workspace token"));
-    }
-    #[derive(Serialize)]
-    struct All {
-        grants: Vec<Shown>,
-        #[serde(flatten)]
-        versions: Versions,
     }
     let look = this.kit.look(&caller.account, |own| Ok(All { grants: Table::all(own)?.into_iter().map(Shown::from).collect(), versions: Versions::of(own)? }));
     Ok(Json(look.await?))
@@ -70,7 +75,7 @@ fn name(name: String) -> Answer<TableName> {
     TableName::try_from(name).map_err(|_| Refusal::invalid("invalid_table", "not a table name"))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Changed {
     /// The workspace confirmed the change.
     synced: bool,
@@ -84,22 +89,32 @@ impl Tables {
     }
 }
 
-async fn allow(State(this): This, caller: Caller, Path(table): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "GrantAllowed")]
+struct Allowed {
+    grant: Option<Shown>,
+    #[serde(flatten)]
+    changed: Changed,
+}
+
+async fn allow(State(this): This, caller: Caller, Path(table): Path<String>, sent: Body<Yes>) -> Answer<Json<Allowed>> {
     let table = name(table)?;
-    let shown: Yes = sent.json(BODY).await?;
+    let shown = sent.json(BODY).await?;
     let of = table.clone();
     let synced = this.change(&caller, move |own| Table::allow(own, &of, &shown)).await?;
-    #[derive(Serialize)]
-    struct Allowed {
-        grant: Option<Shown>,
-        #[serde(flatten)]
-        changed: Changed,
-    }
     let grant = this.kit.look(&caller.account, move |own| Ok(own.get::<Table>(&table)?.map(Shown::from))).await?;
     Ok(Json(Allowed { grant, changed: this.changed(&caller, synced).await? }))
 }
 
-async fn decline(State(this): This, caller: Caller, Path(table): Path<String>) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "GrantDeclined")]
+struct Declined {
+    ok: bool,
+    /// What they allowed before, which stays.
+    remaining: Option<Shown>,
+}
+
+async fn decline(State(this): This, caller: Caller, Path(table): Path<String>) -> Answer<Json<Declined>> {
     let table = name(table)?;
     let tables = Arc::clone(&this);
     let declines = this.kit.change_as(&caller, move |own| {
@@ -107,18 +122,20 @@ async fn decline(State(this): This, caller: Caller, Path(table): Path<String>) -
         tables.changes(own);
         Ok(left)
     });
-    Ok(Json(json!({ "ok": true, "remaining": declines.await?.map(Shown::from) })))
+    Ok(Json(Declined { ok: true, remaining: declines.await?.map(Shown::from) }))
 }
 
-async fn take_back(State(this): This, caller: Caller, Path(table): Path<String>) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "GrantTakenBack")]
+struct TakenBack {
+    ok: bool,
+    #[serde(flatten)]
+    changed: Changed,
+}
+
+async fn take_back(State(this): This, caller: Caller, Path(table): Path<String>) -> Answer<Json<TakenBack>> {
     let table = name(table)?;
     let synced = this.change(&caller, move |own| Table::take_back(own, &table)).await?;
-    #[derive(Serialize)]
-    struct TakenBack {
-        ok: bool,
-        #[serde(flatten)]
-        changed: Changed,
-    }
     Ok(Json(TakenBack { ok: true, changed: this.changed(&caller, synced).await? }))
 }
 

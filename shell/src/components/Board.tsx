@@ -40,7 +40,8 @@ import { canReach, editWaits, type BoardClient, type ClientState, type TriggerSt
 import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';
-import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { KnowsWindow } from '../parts/knows-window.ts';
+import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, graphShown, isFullSearch, openFolder, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { boardTitle, nameWithout, shownTitle } from '../tile-names.ts';
 import { openEntries, openRows, saidNow, tilesDueToday, type LineAway } from '../list.ts';
 import { useLook } from '../look.ts';
@@ -50,7 +51,6 @@ import { PageFoot } from './Foot.tsx';
 import { BarOrnament, Ornament } from './Ornament.tsx';
 import { ArrangeBar, useArrangeGrid, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { chatAboutRun, useChatDock } from './Chat.tsx';
-import { KnowsDialog } from './Knows.tsx';
 import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
@@ -60,10 +60,9 @@ import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
-import { graphShown } from './NotebookGraph.tsx';
 import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
-import { TileMenu } from './PushAddress.tsx';
+import { TileMenu } from './TileMenu.tsx';
 import { TakenOffNotice, type TakenOff } from './TakenOff.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
@@ -830,7 +829,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
       {folderAsk?.kind === 'share' && folderByKey(layout, folderAsk.key) && (
         <FolderShareDialog folder={folderByKey(layout, folderAsk.key)!} name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)} board={board} state={state} client={client} onClose={() => setFolderAsk(null)} />
       )}
-      {knows !== null && <KnowsDialog set={knows} client={client} onClose={() => setKnows(null)} />}
+      {knows !== null && <KnowsWindow set={knows} onClose={() => setKnows(null)} />}
       {folderAsk?.kind === 'share-like' && folderByKey(layout, folderAsk.key) && (
         <ShareLikeFolderDialog
           widget={folderAsk.widget}
@@ -853,7 +852,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
           open={sheet !== null}
           labelledBy={sheetTitleId}
           full={sheetFull}
-          wide={board.widgets[sheetTile]?.manifest.kind === 'memory' || graphShown(search, board, state, sheetTile)}
+          wide={board.widgets[sheetTile]?.manifest.kind === 'memory' || graphShown(search, board, state.actor !== null, sheetTile)}
           onLeaveFull={() => setSheetFull(false)}
           onBeside={list ? openLineAt : undefined}
           onClose={closeTile}

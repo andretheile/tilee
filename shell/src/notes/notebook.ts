@@ -1,4 +1,4 @@
-// The person's own notes in the picture of what their assistants know (memory-map.ts): the notes in the
+// The person's own notes in the picture of what their assistants know (pages.ts): the notes in the
 // data of a tile that asks for the page's graph (`board.openGraph`, components/WidgetFrame.tsx), such as
 // the starter Notebook.
 //
@@ -10,7 +10,7 @@
 //   nothing is written by this, and the tile is never told what the assistants know.
 // It knows nothing of the page, so the tests can ask it.
 
-import { inOrder, link, pageKey, type KnownPage, type OwnNote, type Pages } from './memory-map.ts';
+import { inOrder, link, pageKey, type KnownPage, type OwnNote, type Pages } from './pages.ts';
 
 /** How much of a note's text says what it is about, where only a line is shown. */
 const ABOUT_MOST = 160;

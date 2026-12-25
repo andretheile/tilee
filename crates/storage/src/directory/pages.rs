@@ -2,6 +2,7 @@
 //! tiles may show.
 
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::Everyone;
@@ -10,7 +11,8 @@ use crate::error::Result;
 use crate::time::Text;
 
 /// What an account chose for its page; nothing of it without a choice.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "PageChoice")]
 pub struct Page {
     pub enabled: bool,
     pub about: String,
@@ -22,7 +24,8 @@ pub struct Page {
     pub listed: bool,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+/// A page that its account wants in the server's list.
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
 pub struct ListedPage {
     #[serde(flatten)]
     pub whose: Named,

@@ -1,18 +1,22 @@
-// The card in the gallery for whoever has the tile of what the assistant knows (Memory.tsx) and took it off
+// The card in the gallery for whoever has the tile of what the assistant knows (MemoryTile.tsx) and took it off
 // the board: it goes back from here. Nobody else is offered one, because the notebook's graph shows the same,
 // with the person's own notes (NotebookGraph.tsx). It stands among the tiles that come ready-made and is drawn
 // by the page: the tile is for its owner alone, so it is no entry of the library, which others take from.
 
 import { useState } from 'react';
-import { EMPTY_OUTLINE, hasPinnedWidget, type BoardResponse, type PageKind } from '../shared/index.ts';
-import { canReach, errorSentence, type BoardClient } from '../client.ts';
+import { useAction } from '../action.ts';
+import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
+import { waitingWord } from '../components/Waking.tsx';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { around, knownPages } from '../memory-map.ts';
 import { hasAssistantHere } from '../rules/assistants.ts';
-import { CheckIcon, SpinnerIcon } from './icons.tsx';
-import { SmallPicture } from './Memory.tsx';
-import { useWaking, waitingWord } from './Waking.tsx';
+import { canReach } from '../rules/workspace.ts';
+import type { PageKind } from '../server/index.ts';
+import { hasPinnedWidget, type BoardResponse } from '../shared/index.ts';
+import { around } from './around.ts';
+import { SmallPicture } from './Mark.tsx';
+import { EMPTY_OUTLINE, knownPages } from './pages.ts';
+import { useSurroundings, useWaking } from './surroundings.ts';
 
 /** Made-up pages, as on every card of the gallery. */
 function example() {
@@ -28,43 +32,22 @@ function example() {
 /** The tile Memory of this board, on it or taken off. */
 const memoryTile = (board: BoardResponse): string | undefined => Object.keys(board.widgets).find((name) => board.widgets[name]!.manifest.kind === 'memory');
 
-/** The card's words, and whom it is offered (OwnCards.tsx, `ownCards`). */
-export const memoryCard = {
-  title: () => t('Memory'),
-  text: () => t('What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.'),
-  shown: ({ board, onHub }: { board: BoardResponse; onHub: boolean }) => memoryTile(board) !== undefined && hasAssistantHere(board, onHub),
-  Picture: () => (
-    <div className="preview memory-example">
-      <SmallPicture around={example()} />
-    </div>
-  ),
-};
-
 /** The card's button, which puts the tile back on the board. */
-export function PutMemoryBack({ board, client, titleId }: { board: BoardResponse; client: BoardClient; titleId: string }) {
-  const [adding, setAdding] = useState(false);
+function PutBack({ board, titleId }: { board: BoardResponse; titleId: string }) {
+  const { putOnBoard, showTile } = useSurroundings();
   const [added, setAdded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const waking = useWaking(client);
+  const { busy, error, run } = useAction();
+  const waking = useWaking();
   const there = memoryTile(board)!;
-  const onBoard = hasPinnedWidget(board.board.pinned, there);
   const reachable = canReach(board.workspace);
   const add = async () => {
-    setAdding(true);
-    setError(null);
-    try {
-      await client.putOnBoard(there, board.widgets[there]!.manifest.size);
-      setAdded(true);
-    } catch (failure) {
-      setError(errorSentence(failure));
-    } finally {
-      setAdding(false);
-    }
+    await putOnBoard(there);
+    setAdded(true);
   };
   return (
     <>
       <div className="gallery-actions">
-        {onBoard ? (
+        {hasPinnedWidget(board.board.pinned, there) ? (
           <p className="gallery-added" role={added ? 'status' : undefined}>
             <CheckIcon size={13} />
             <span>{added ? t('Added.') : t('On your board.')}</span>
@@ -73,15 +56,15 @@ export function PutMemoryBack({ board, client, titleId }: { board: BoardResponse
               href="/"
               onClick={(event) => {
                 linkTo('/')(event);
-                if (event.defaultPrevented) client.showTile(there);
+                if (event.defaultPrevented) showTile(there);
               }}
             >
               {t('Open my board')}
             </a>
           </p>
         ) : (
-          <button type="button" className="button" aria-describedby={titleId} disabled={adding || !reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => void add()}>
-            {adding && <SpinnerIcon size={12} />} {adding && waking ? waitingWord() : t('Put back#tile')}
+          <button type="button" className="button" aria-describedby={titleId} disabled={busy !== null || !reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => void run(add)}>
+            {busy !== null && <SpinnerIcon size={12} />} {busy !== null && waking ? waitingWord() : t('Put back#tile')}
           </button>
         )}
       </div>
@@ -93,3 +76,16 @@ export function PutMemoryBack({ board, client, titleId }: { board: BoardResponse
     </>
   );
 }
+
+/** The card as the gallery's list of own cards takes it. */
+export const memoryCard = {
+  title: () => t('Memory'),
+  text: () => t('What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.'),
+  shown: ({ board, onHub }: { board: BoardResponse; onHub: boolean }) => memoryTile(board) !== undefined && hasAssistantHere(board, onHub),
+  Picture: () => (
+    <div className="preview memory-example">
+      <SmallPicture around={example()} />
+    </div>
+  ),
+  Actions: PutBack,
+};

@@ -113,7 +113,8 @@ pub enum NoLock {
 }
 
 /// What changes from one lock to another.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PackageChanges")]
 pub struct Changes {
     pub added: Vec<Locked>,
     pub removed: Vec<Locked>,
@@ -121,7 +122,8 @@ pub struct Changes {
 }
 
 /// A package that another version takes the place of.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PackageMoved")]
 pub struct Moved {
     pub name: PackageName,
     pub from: String,

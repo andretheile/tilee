@@ -1,8 +1,8 @@
 //! What is on record of a project: what its person agreed to, which is all that its workspace follows, and what the
 //! workspace said of it since.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
-use serde_json::{Value, json};
 use tilee_kit::{Account, Answer, Own, Time};
 use tilee_rules::hash::Sha256;
 use tilee_rules::projects::contract::Contract;
@@ -22,7 +22,7 @@ pub(super) struct Project {
 }
 
 /// What a page is shown of every project, whatever it is made of.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct About {
     pub name: Name,
@@ -51,8 +51,9 @@ pub(super) enum Of {
     Packages(Box<Packages>),
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProjectRepository")]
 pub(super) struct Repository {
     #[serde(rename = "url")]
     pub address: Address,
@@ -92,8 +93,9 @@ impl Offer {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProjectState")]
 enum State {
     Ready,
     Fetching,
@@ -103,8 +105,9 @@ enum State {
 }
 
 /// What its programs run with.
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProjectRuns")]
 enum Runs {
     Python,
     Node,
@@ -131,20 +134,28 @@ pub(super) fn whole<S: Serializer>(packages: &projects::Packages, to: S) -> Resu
 }
 
 /// What a lock says, for the page. The lock itself is long, and says nothing more to a person.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Named<'a> {
-    package: &'a PackageName,
-    version: &'a str,
-    packages: &'a [Locked],
+pub(super) struct Named {
+    package: PackageName,
+    version: String,
+    packages: Vec<Locked>,
     lock_sha256: Sha256,
 }
 
-impl<'a> Named<'a> {
-    pub fn by(packages: &'a projects::Packages) -> Self {
-        let main = packages.main();
-        Self { package: &main.name, version: &main.version, packages: packages.lock().packages(), lock_sha256: packages.lock().sha256() }
+impl From<&projects::Packages> for Named {
+    fn from(packages: &projects::Packages) -> Self {
+        let (main, lock) = (packages.main(), packages.lock());
+        Self { package: main.name.clone(), version: main.version.clone(), packages: lock.packages().to_vec(), lock_sha256: lock.sha256() }
     }
+}
+
+/// Who offers the tile that a project came with.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct Offered {
+    /// None: the entry is not in the library any more.
+    by: Option<String>,
 }
 
 impl Project {
@@ -283,7 +294,8 @@ impl From<Project> for Followed {
 }
 
 /// A project as the page shows it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Project")]
 pub(super) struct Shown {
     #[serde(flatten)]
     about: About,
@@ -292,15 +304,16 @@ pub(super) struct Shown {
     settings: settings::Summary,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(tag = "source", rename_all = "lowercase")]
 enum ShownOf {
     Repository(Box<Repository>),
     #[serde(rename_all = "camelCase")]
     Packages {
         #[serde(flatten)]
-        named: Value,
-        offered: Option<Value>,
+        named: Named,
+        /// None: the builder asked for it.
+        offered: Option<Offered>,
         state_lock: Option<Sha256>,
     },
 }
@@ -310,8 +323,8 @@ impl Shown {
         let of = match project.of {
             Of::Repository(repository) => ShownOf::Repository(repository),
             Of::Packages(packages) => {
-                let offered = packages.offered.map(|offer| json!({ "by": offer.by(offerers) }));
-                ShownOf::Packages { named: json!(Named::by(&packages.packages)), offered, state_lock: packages.state_lock }
+                let offered = packages.offered.map(|offer| Offered { by: offer.by(offerers).map(str::to_owned) });
+                ShownOf::Packages { named: Named::from(&packages.packages), offered, state_lock: packages.state_lock }
             }
         };
         Self { about: project.about, of, settings }

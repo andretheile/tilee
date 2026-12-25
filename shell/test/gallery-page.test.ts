@@ -26,8 +26,8 @@ import {
   scriptFiles,
   searchWords,
   secretsItGets,
-  visibleSegments,
 } from '../src/gallery.ts';
+import { visibleSegments } from '../src/rules/text.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine, type EntryProjectView, type GalleryIdea, type LibraryEntry } from '../src/shared/index.ts';
 

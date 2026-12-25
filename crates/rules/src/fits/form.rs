@@ -146,7 +146,7 @@ pub(super) struct Pair<T>(pub Field, pub T);
 /// A value that `where` can compare with: no list and no object.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[schemars(rename = "PlainValue", extend("type" = ["string", "number", "boolean", "null"]))]
-pub(super) struct Plain(pub Value);
+pub struct Plain(pub Value);
 
 impl Field {
     pub fn as_str(&self) -> &str {

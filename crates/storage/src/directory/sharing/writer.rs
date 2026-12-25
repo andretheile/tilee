@@ -1,4 +1,5 @@
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::access::PEOPLE;
@@ -6,7 +7,8 @@ use crate::directory::Everyone;
 use crate::error::Result;
 
 /// Somebody as others are told of them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "TileWriter")]
 pub struct Told {
     /// Their handle; in a tile that knows its people, the id by which it knows them.
     pub id: String,

@@ -9,17 +9,19 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
-use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::http::{HeaderName, StatusCode, header};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
-use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get, post};
+use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Who};
 use tilee_rules::abilities::Ability;
 use tilee_rules::hash::Sha256;
 use tilee_rules::own_script::{CODE_MAX, OwnScript, Shown};
 use tilee_workspaces::{Trigger, Why, Workspaces};
+
+use crate::Told;
 
 pub(crate) struct Scripts {
     kit: Arc<Kit>,
@@ -55,9 +57,9 @@ impl Scripts {
     }
 
     /// The pages hear which tile it became.
-    async fn write(&self, account: &str, trigger: Trigger, script: &OwnScript) -> Answer<impl IntoResponse + use<>> {
+    async fn write(&self, account: &str, trigger: Trigger, script: &OwnScript) -> Answer<(StatusCode, Json<Told>)> {
         let asked = self.workspaces.ask(account, trigger.with("script", script)).await?;
-        Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
+        Ok((StatusCode::ACCEPTED, Json(Told { trigger: asked.id })))
     }
 }
 
@@ -72,13 +74,15 @@ pub(crate) fn routes(this: &Arc<Scripts>) -> Routes {
     Routes::new().at("/api/scripts", Who::PERSON, post(new).with_state(state())).at("/api/scripts/{tile}", Who::PERSON, get(show).put(change).with_state(state()))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NewScript")]
 struct New {
+    #[schemars(with = "OwnScript")]
     script: Value,
 }
 
-async fn new(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoResponse> {
+async fn new(State(this): This, caller: Caller, sent: Body<New>) -> Answer<(StatusCode, Json<Told>)> {
     this.may(&caller).await?;
     let New { script: sent } = sent.json(BODY).await?;
     let script = script(&sent)?;
@@ -87,15 +91,17 @@ async fn new(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoR
     this.write(&caller.account, Trigger::new("script-write").with("avoid", avoid).for_pages(json!({})), &script).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ScriptChange")]
 struct Change {
+    #[schemars(with = "OwnScript")]
     script: Value,
     /// Of the script that was shown. It is changed while it is still that one.
     base: Sha256,
 }
 
-async fn change(State(this): This, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+async fn change(State(this): This, caller: Caller, Path(tile): Path<String>, sent: Body<Change>) -> Answer<(StatusCode, Json<Told>)> {
     let tile = crate::tile_name(&tile)?;
     this.may(&caller).await?;
     let Change { script: sent, base } = sent.json(BODY).await?;
@@ -104,7 +110,7 @@ async fn change(State(this): This, caller: Caller, Path(tile): Path<String>, sen
     this.write(&caller.account, trigger, &script).await
 }
 
-async fn show(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<impl IntoResponse> {
+async fn show(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<([(HeaderName, &'static str); 1], Json<Shown>)> {
     let tile = crate::tile_name(&tile)?;
     this.may(&caller).await?;
     let outcome = this.workspaces.ask(&caller.account, Trigger::new("script-read").with("widget", tile).only_asks()).await?.outcome().await;

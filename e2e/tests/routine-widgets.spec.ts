@@ -3,7 +3,8 @@
 // and the routine's run may then write it; the tile says which routine keeps it current and runs it. And a narrow tile keeps its title.
 
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { apiCall, expect, frame, pinned, test } from '../support/server.ts';
+import { G } from '../support/german.ts';
+import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test } from '../support/server.ts';
 import { noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -124,4 +125,26 @@ test('in a narrow tile the title keeps its room, and the refresh status shortens
   // The status is down to its icon; its words are in the tooltip.
   await expect(page.locator(`${pinned('weather')} .tile-refresh-label`)).toBeHidden();
   await expect(page.locator(`${pinned('weather')} .tile-refresh`)).toHaveAttribute('data-state', 'never');
+});
+
+test('in German, chosen a moment ago, the form of a routine names the tiles in German, and begins at its top below a long list', async ({ world, server }) => {
+  const files = boardFiles(1);
+  const echo = JSON.parse(files['widgets/echo/widget.json'] as string) as object;
+  const { page } = await claudeReady(world, 'rwform', {
+    viewport: { width: 390, height: 844 },
+    files: () => ({ ...files, 'widgets/echo/widget.json': JSON.stringify({ ...echo, de: { title: 'Widerhall' } }) }),
+  });
+  for (let n = 1; n <= 8; n++) {
+    const routine = { title: `Routine ${n}`, prompt: 'Look around.', schedule: { kind: 'daily', times: ['07:00'] }, widget: n === 1 ? 'echo' : null };
+    expect(await apiCall(page, server, 'POST', '/api/routines', routine)).toBe(201);
+  }
+  await page.reload();
+  await openSetting(page, 'Language');
+  await page.getByRole('radiogroup', { name: 'Language' }).getByText('Deutsch').click();
+  const dialog = await openSetting(page, G('Routines'));
+  await expect(dialog.locator('.routine-row').first()).toContainText('Widerhall');
+  await dialog.getByRole('button', { name: G('New routine') }).click();
+  await expect(dialog.getByRole('textbox', { name: G('Title') })).toBeFocused();
+  expect(await dialog.locator('.settings-content').evaluate((content) => content.scrollTop)).toBe(0);
+  await expect(dialog.getByRole('option', { name: 'Widerhall' })).toBeAttached();
 });

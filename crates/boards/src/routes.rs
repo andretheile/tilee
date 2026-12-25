@@ -8,11 +8,12 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{delete, get, post, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Stream, Topic};
-use tilee_kit::{Answer, By, Caller, Everyone, Refusal, Routes, Run, Sent, Time, Who};
+use tilee_kit::{Answer, By, Caller, Everyone, Refusal, Routes, Run, Sent, Time, Who, typed};
 use tilee_rules::board::{Entry, TileRef, layout_from_page, order_from_page};
 use tilee_rules::json;
 use tilee_rules::manifest::Reach;
@@ -68,7 +69,7 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/looks/{name}", Who::PERSON, delete(remove_look).with_state(on()))
         .at("/api/widgets/{tile}", Who::PERSON, delete(remove).with_state(on()))
         .at("/api/history", Who::PERSON, get(history).with_state(on()))
-        .at("/api/me/workspace", Who::PERSON, get(pairing).with_state(on()))
+        .at("/api/me/workspace", Who::PERSON, typed::get(pairing).with_state(on()))
         .at("/api/history/restore", Who::PERSON, post(restore).with_state(on()))
         .at("/api/widgets/{tile}/history", Who::PERSON, get(tile_history).with_state(on()))
         .at("/api/widgets/{tile}/history/restore", Who::PERSON, post(restore_tile).with_state(on()))
@@ -313,19 +314,21 @@ async fn was_read(State(boards): State<Boards>, caller: Caller, Path(id): Path<S
     Ok(Json(json!({ "ok": true })))
 }
 
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "WorkspacePairing")]
+struct WithHandOver {
+    #[serde(flatten)]
+    pairing: Pairing,
+    #[serde(flatten)]
+    handover: HandOverStands,
+}
+
 /// Where the board of a person lives, what else they may choose, and how its hand-over to their workspace stands.
-async fn pairing(State(boards): State<Boards>, caller: Caller) -> Answer<Json<impl Serialize>> {
-    #[derive(Serialize)]
-    struct Shown {
-        #[serde(flatten)]
-        pairing: Pairing,
-        #[serde(flatten)]
-        handover: HandOverStands,
-    }
+async fn pairing(State(boards): State<Boards>, caller: Caller) -> Answer<Json<WithHandOver>> {
     let (workspaces, account) = (boards.0.workspaces.clone(), Arc::clone(&caller.account));
     let look = move |everyone: &Everyone<'_>| Ok((workspaces.pairing(everyone, &caller)?, everyone.moving(&caller.account)?.handover));
     let (pairing, waits) = boards.0.kit.look_at_all(look).await?;
-    Ok(Json(Shown { pairing, handover: boards.hand_over_stands(&account, waits).await? }))
+    Ok(Json(WithHandOver { pairing, handover: boards.hand_over_stands(&account, waits).await? }))
 }
 
 async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {

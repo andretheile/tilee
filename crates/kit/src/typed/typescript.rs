@@ -54,7 +54,10 @@ fn type_of(schema: &Value) -> String {
     let one_of = ["oneOf", "anyOf"].into_iter().find_map(|key| schema.get(key)?.as_array());
     let one_of = one_of.map(|some| some.iter().map(type_of).collect::<Vec<_>>().join(" | "));
     if let Some(name) = schema.get("$ref").and_then(Value::as_str) {
-        name.trim_start_matches("#/$defs/").to_owned()
+        let name = name.trim_start_matches("#/$defs/");
+        // Beside its name stands what an enum says of which it is.
+        let beside = schema.get("properties").and_then(Value::as_object).map(|fields| object(fields, schema.get("required")));
+        beside.map_or(name.to_owned(), |beside| format!("{beside} & {name}"))
     } else if let Some(word) = schema.get("const") {
         literal(word)
     } else if let Some(words) = schema.get("enum").and_then(Value::as_array) {
@@ -137,5 +140,11 @@ mod tests {
         assert_eq!(type_of(&json!({ "type": ["object", "null"], "properties": fields, "required": ["url"] })), "{\n  url: string;\n} | null");
         let pair = json!([{ "type": "string" }, { "type": ["number", "null"] }]);
         assert_eq!(type_of(&json!({ "type": "array", "prefixItems": pair, "minItems": 2, "maxItems": 2 })), "[string, number | null]");
+    }
+
+    #[test]
+    fn what_stands_beside_a_name_is_said_too() {
+        let fields = json!({ "step": { "const": "link" } });
+        assert_eq!(type_of(&json!({ "type": "object", "properties": fields, "required": ["step"], "$ref": "#/$defs/Link" })), "{\n  step: 'link';\n} & Link");
     }
 }
