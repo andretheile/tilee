@@ -151,12 +151,19 @@ impl Git {
         Ok(Some(next))
     }
 
-    /// Commits a change and makes it in the folder. Where that would replace a change that somebody made there and that is not
-    /// committed yet, nothing is done ([`CHANGED`]). `None` when everything is so already. `what` is the word for it in
-    /// git's own record of what happened.
-    pub async fn commit_and_make(&self, edits: &[Edit], what: &str, message: &str) -> Result<Option<String>> {
+    /// Commits changes, each on top of the one before it, and makes them in the folder. Where that would replace a change that
+    /// somebody made there and that is not committed yet, nothing is done ([`CHANGED`]). One that changes nothing is left out;
+    /// `None` when all are. `what` is the word for them in git's own record of what happened.
+    pub async fn commit_and_make(&self, changes: &[(&[Edit], &str)], what: &str) -> Result<Option<String>> {
         let latest = self.latest().await?;
-        let Some(next) = self.next(&latest, edits, message).await? else { return Ok(None) };
+        let mut last = None;
+        for &(edits, message) in changes {
+            let before = last.as_ref().map_or(&latest, |(commit, _)| commit);
+            if let Some(next) = self.next(before, edits, message).await? {
+                last = Some((next, message));
+            }
+        }
+        let Some((next, message)) = last else { return Ok(None) };
         // A file that was only looked at would count as changed.
         let _ = self.agrees(&["update-index", "-q", "--refresh"]).await?;
         self.says(&["read-tree", "-m", "-u", &latest, &next]).await.map_err(|refusal| {
