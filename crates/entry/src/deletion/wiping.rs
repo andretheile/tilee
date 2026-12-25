@@ -4,6 +4,7 @@
 //! again in a moment, and at last with the next account that is deleted.
 
 use std::collections::BTreeSet;
+use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -67,7 +68,7 @@ impl Wiping {
         let mut left = self.left();
         what(&mut left);
         left.tries = 0;
-        if !std::mem::replace(&mut left.goes_on, true) {
+        if !mem::replace(&mut left.goes_on, true) {
             self.kit.work.stay(Arc::clone(self).goes_on());
         }
     }
@@ -116,22 +117,28 @@ impl Wiping {
     }
 
     async fn empties_log(&self) -> Answer<bool> {
-        let (post, addresses) = (self.post.clone(), self.left().addresses.clone());
-        let empty = self.kit.look_at_all(move |everyone| {
-            for address in &addresses {
+        // An account that is deleted meanwhile is for the next try.
+        let addresses = {
+            let mut left = self.left();
+            left.log = false;
+            mem::take(&mut left.addresses)
+        };
+        let (post, whose) = (self.post.clone(), addresses.clone());
+        let look = self.kit.look_at_all(move |everyone| {
+            for address in &whose {
                 if post.has_for(everyone, address)? {
                     return Ok(false);
                 }
             }
             Ok(everyone.empty_log()?)
         });
-        let is_empty = empty.await?;
-        if is_empty {
+        let is_empty = look.await;
+        if !matches!(is_empty, Ok(true)) {
             let mut left = self.left();
-            left.log = false;
-            left.addresses.clear();
+            left.log = true;
+            left.addresses.extend(addresses);
         }
-        Ok(is_empty)
+        is_empty
     }
 
     fn is_large(&self, account: &str, bytes: u64) {
