@@ -117,8 +117,6 @@ jobs:
       - run: pnpm shell:test
       - run: pnpm --filter @tilee/shell build
       - run: pnpm runner:build
-      # The benchmark's own tests: its checks and its table, without a hub (eval/README.md).
-      - run: pnpm eval:test
       # The deployer's: here and not with the scripts', whose job is one of the long ones.
       - run: pnpm deploy:test
       # The runner image has shellcheck.
@@ -210,7 +208,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # Some of the scripts' tests run a real hub.
+      # Some of the scripts' and the benchmark's tests run a real hub.
       - uses: ./.github/actions/native
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --only-shell chromium
@@ -218,6 +216,8 @@ jobs:
       # As `pnpm gallery:check`, with the program that is built already.
       - run: target/trial/tilee-gallery check
       - run: pnpm gallery:test
+      # The benchmark's own tests (eval/README.md): its checks, its table, and small runs with hubs of their own.
+      - run: pnpm eval:test
 
   # The browser tests, in four jobs: one run of all of them took 20 to 28 minutes and held every
   # deployment back. Playwright splits by files and by their number of tests, not by time; each job then

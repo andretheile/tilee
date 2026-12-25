@@ -34,7 +34,7 @@
     "gallery:pull": "cargo run -q --locked -p tilee-gallery -- pull",
     "gallery:test": "pnpm native && node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
     "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\"",
-    "eval:test": "pnpm native && node --test \"eval/test/*.test.mjs\""
+    "eval:test": "pnpm native && EVAL_HUB=target/trial/tilee-hub node --test \"eval/test/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
