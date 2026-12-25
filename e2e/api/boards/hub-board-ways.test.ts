@@ -92,6 +92,8 @@ describe('the ways from a workspace back to the server', () => {
   it('a new password set with a code mail ends the own token', async () => {
     mailWorld = await createMailWorld({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo' } });
     await workspaceThatTookOver(mailWorld, 'alice');
+    // The mail that a workspace was connected is on its way still. The code's is the last one only after it.
+    await mailWorld.settled();
     await mailWorld.pass(11 * 60_000);
     const reset = mailWorld.browser();
     expect((await reset.api('POST', '/api/codes', { purpose: 'reset', address: 'alice@example.org' })).status).toBe(202);
