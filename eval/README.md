@@ -95,14 +95,18 @@ The first makes a page out of the pictures of two labels, run with `--look`: for
 
 ### With and without the builder's look at its tile
 
-`bin/board see` lets a builder look at the tile that it makes. Whether that makes better tiles is measured with two labels, whose workspaces differ in nothing but the browser that draws the tile. It is a part of the workspace's image, and an image without it tells the builder to go on without a look:
+`bin/board see` lets a builder look at the tile that it makes. Whether that makes better tiles is measured with two labels, whose workspaces differ in nothing but the browser that draws the tile. It is a part of the workspace's image, and `WITH_BROWSER=0` leaves it out. For a workspace on your own computer ([docker/README.md](../docker/README.md#a-workspace-on-your-own-computer)), one after the other, over the same volumes, so that the agent stays signed in:
 
 ```sh
-docker build -f docker/workspace.Dockerfile -t tilee-workspace:seeing .
-docker build -f docker/workspace.Dockerfile -t tilee-workspace:not-seeing --build-arg WITH_BROWSER=0 .
+TILEE_WORKSPACE_IMAGE=tilee-workspace:seeing docker compose -f compose.workspace.yaml up -d --build
+node eval/bench.mjs run --test-account evaltester --label seeing --job builder --reps 3 --look
+TILEE_WORKSPACE_IMAGE=tilee-workspace:not-seeing WITH_BROWSER=0 docker compose -f compose.workspace.yaml up -d --build
+node eval/bench.mjs run --test-account evaltester --label not-seeing --job builder --reps 3 --look
 ```
 
-Run the workspace of the test account with one of them (`TILEE_WORKSPACE_IMAGE` where the workspace is on your own computer, [docker/README.md](../docker/README.md)), then `run --label seeing --job builder --reps 3 --look`; then the same with the other, the same agent, model and thinking level. In the table, "looked" counts the runs in which the builder did look, so the second label has none, and "Faults" says how many it left. Then compare the pictures.
+Give `WITH_BROWSER=0` with every start of the second: the compose file builds the image each time, and without it the browser is there again. `docker compose -f compose.workspace.yaml exec workspace ls /usr/lib/chromium` says whether it is. The agent, the model and the thinking level are the same for both.
+
+In the table, "looked" counts the runs in which the builder asked for a look. The second label has some too: the manual tells every builder to look, and there it hears that it has no browser and goes on without. "Faults" says how many each label left. Then compare the pictures.
 
 ### When the builder offers the gallery first
 
@@ -119,7 +123,7 @@ node eval/bench.mjs table                       # every file in eval/results/
 node eval/bench.mjs table eval/results/2027-*.json
 ```
 
-prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", and looked at a tile, as "5× looked", what a person could not read or reach on its tiles with `--look`, as "0.4 a tile, 5/8 without", the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
+prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", and asked for a look at a tile, as "5× looked", what a person could not read or reach on its tiles with `--look`, as "0.4 a tile, 5/8 without", the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
 
 ## The tasks
 
