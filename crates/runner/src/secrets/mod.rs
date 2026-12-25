@@ -35,8 +35,6 @@ pub struct Secrets(Arc<Inner>);
 struct Inner {
     /// Made with every start, so that what was sealed for an earlier one never opens again.
     key: Key,
-    /// No agent and no script can read them, because each runs as another user.
-    are_safe: bool,
     kept: Mutex<Kept>,
     file: OwnFile<Kept>,
     news: UnboundedSender<News>,
@@ -74,11 +72,11 @@ fn with_a_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<Se
 }
 
 impl Secrets {
-    pub fn open(file: PathBuf, are_safe: bool, news: UnboundedSender<News>, reports: Reports, log: Log) -> io::Result<Self> {
+    pub fn open(file: PathBuf, news: UnboundedSender<News>, reports: Reports, log: Log) -> io::Result<Self> {
         let key = Key::new().map_err(io::Error::other)?;
         let (file, kept) = OwnFile::<Kept>::open(file, &log)?;
         let kept = kept.ok().flatten().unwrap_or_default();
-        Ok(Self(Arc::new(Inner { key, are_safe, kept: Mutex::new(kept), file, news, reports, log })))
+        Ok(Self(Arc::new(Inner { key, kept: Mutex::new(kept), file, news, reports, log })))
     }
 
     /// What the hub asks of them.
@@ -125,15 +123,16 @@ impl Secrets {
         Values::in_speech(self.kept().secrets.iter().map(|(name, secret)| (&**name, secret.value.as_str())))
     }
 
-    /// Which there are, and the key that the page seals a value with.
-    pub fn report(&self) -> impl Report + use<> {
+    /// Which there are, and the key that the page seals a value with. `are_safe`: no agent and no script can read them,
+    /// because each runs as another user.
+    pub fn report(&self, path: &'static str, are_safe: bool) -> impl Report + use<> {
         let this = self.clone();
-        Whole::new("/api/workspace/secrets", move || {
+        Whole::new(path, move || {
             let kept = this.kept();
             let secrets: Vec<_> = kept.secrets.iter().map(|(name, secret)| json!({ "name": name, "updatedAt": secret.updated_at })).collect();
             let mut report = json!({ "secrets": secrets, "publicKey": this.0.key.public() });
-            // Without this word the hub offers no secrets.
-            if this.0.are_safe {
+            // Without this word the hub offers none in a workspace.
+            if are_safe {
                 report["protected"] = true.into();
             }
             Some(report)
@@ -226,7 +225,7 @@ pub mod tests {
     pub fn with_news(folder: &Path) -> (Secrets, UnboundedReceiver<News>) {
         let log = Log::new(Box::new(drop));
         let (tell, news) = unbounded_channel();
-        (Secrets::open(folder.join("secrets.json"), true, tell, Reports::new(log.clone()), log).unwrap(), news)
+        (Secrets::open(folder.join("secrets.json"), tell, Reports::new(log.clone()), log).unwrap(), news)
     }
 
     pub fn secrets(folder: &Path) -> Secrets {

@@ -26,7 +26,8 @@ import {
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
 import { useAsksForKey } from '../asking.ts';
 import { changeRequest } from '../gallery.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { focusByPage } from '../focus.ts';
+import { fullTime, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
@@ -60,6 +61,7 @@ import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { ScriptBody, ScriptDialog } from './Script.tsx';
 import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
 import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
+import { graphHere, graphShown, NotebookGraph } from './NotebookGraph.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
@@ -71,7 +73,7 @@ import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } fro
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
-import { openTile } from '../sheet.ts';
+import { openTile, setSheetGraph } from '../sheet.ts';
 import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
@@ -555,6 +557,18 @@ function OwnTile({
   const frameAsks = useFrameAsks(asks, mayAsk);
   const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
+  // The graph of its notes in the opened tile's place, which its page asked for (NotebookGraph.tsx).
+  const hasGraph = zone === 'full' && graphHere(board, client.getState());
+  const graph = graphShown(useSearch(), board, client.getState(), name) && zone === 'full' && framed;
+  const [graphAt, setGraphAt] = useState<string | null>(null);
+  const [openNote, setOpenNote] = useState<{ id: string } | null>(null);
+  const closeGraph = (note: string | null) => {
+    setSheetGraph(false);
+    setGraphAt(null);
+    if (note !== null) setOpenNote({ id: note });
+    const sheet = article.current?.closest<HTMLElement>('dialog');
+    if (sheet) focusByPage(sheet, { preventScroll: true });
+  };
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
   const bodyFit: BodyFit =
@@ -810,6 +824,16 @@ function OwnTile({
               people={info.people !== undefined}
               asks={server ? frameAsks : undefined}
               onAsk={mayAsk ? (request, offered) => setAsking({ from: 'tile', request, offered }) : undefined}
+              onGraph={
+                hasGraph
+                  ? (note) => {
+                      setGraphAt(note);
+                      setSheetGraph(true);
+                    }
+                  : undefined
+              }
+              openNote={openNote}
+              covered={graph}
               // The owner's own widget: its writes need no gesture.
               writesNeedGesture={false}
               onOpen={opener}
@@ -823,6 +847,7 @@ function OwnTile({
               }}
             />
           )}
+          {graph && <NotebookGraph client={client} board={board} tile={name} at={graphAt} onClose={() => closeGraph(null)} onOpen={closeGraph} />}
       </div>
       <LineWords line={line} />
       {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}

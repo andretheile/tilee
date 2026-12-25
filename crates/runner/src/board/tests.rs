@@ -45,7 +45,7 @@ impl Stand {
         workspace.prepare(None).await;
         let log = Log::new(Box::new(drop));
         let reports = Reports::new(log.clone());
-        let secrets = Secrets::open(workspace.path("../secrets.json"), false, unbounded_channel().0, reports.clone(), log.clone()).unwrap();
+        let secrets = Secrets::open(workspace.path("../secrets.json"), unbounded_channel().0, reports.clone(), log.clone()).unwrap();
         let scripts = crate::scripts::tests::scripts(&workspace, Callers::default(), secrets.clone(), &hub, reports.clone());
         let projects = crate::projects::tests::none(&workspace.repository, &secrets, &hub);
         let parts = Parts { repository: Arc::clone(&workspace.repository), secrets, scripts, projects, reports, hub: hub.clone(), log };

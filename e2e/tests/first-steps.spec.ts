@@ -356,7 +356,7 @@ test('the first step: two answers, four tiles suggested, three ticked and added 
 
     // The suggestions, the first three ticked; Weather, with its script, is not among them on a board without a workspace.
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
-    expect(await suggestedTitles(page)).toEqual(['Chores', 'Shared to-dos', 'Shopping list', 'To-do']);
+    expect(await suggestedTitles(page)).toEqual(['Notebook', 'Chores', 'Shared to-dos', 'Shopping list']);
     const boxes = step(page).getByRole('checkbox');
     await expect(boxes.nth(0)).toBeChecked();
     await expect(boxes.nth(2)).toBeChecked();
@@ -417,7 +417,7 @@ test('on a desk the tiles the answers come to stand beside the questions as exam
 
     // The answers change them, and the list that follows names the same four.
     await answer(page, 'A flatshare', 'Everyday and shopping');
-    await expect.poll(names).toEqual(['Chores', 'Shared to-dos', 'Shopping list', 'To-do']);
+    await expect.poll(names).toEqual(['Notebook', 'Chores', 'Shared to-dos', 'Shopping list']);
     await expect(examples.locator('.arrive-example', { hasText: 'Chores' }).frameLocator('iframe').getByText('Bathroom').filter({ visible: true }).first()).toBeVisible();
     await step(page).getByRole('button', { name: 'Show suggestions' }).click();
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
@@ -474,7 +474,7 @@ test('Skip: the card goes on, also after a reload; the empty board\'s Suggest ti
     await answer(page, 'Just me', 'Money');
     await step(page).getByRole('button', { name: 'Show suggestions' }).click();
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
-    expect(await suggestedTitles(page)).toEqual(['Budget', 'Contracts', 'Meter readings', 'Warranties']);
+    expect(await suggestedTitles(page)).toEqual(['Notebook', 'Budget', 'Contracts', 'Meter readings']);
     // The suggestions have no Skip of their own: back to the answers, and Skip there.
     await step(page).getByRole('button', { name: 'Change answers' }).click();
     await step(page).getByRole('button', { name: 'Skip' }).click();
@@ -739,11 +739,12 @@ test('a board with a workspace and no tile: the first step suggests Weather too,
     await answer(page, 'Just me', 'Everyday and shopping');
     await step(page).getByRole('button', { name: 'Show suggestions' }).click();
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
-    expect(await suggestedTitles(page)).toEqual(['Shopping list', 'To-do', 'Weather']);
-    await step(page).getByRole('button', { name: 'Add 3 tiles' }).click();
-    await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Added 3 tiles. Press one to make your first entry.');
-    expect(runner.received.filter((trigger) => trigger.type === 'library-take').map((take) => take.entry)).toEqual(['st_shopping', 'st_todo', 'st_weather']);
-    await expect(page.locator('.grid .tile')).toHaveCount(3);
+    expect(await suggestedTitles(page)).toEqual(['Notebook', 'Shopping list', 'To-do', 'Weather']);
+    await step(page).getByRole('checkbox').nth(3).check();
+    await step(page).getByRole('button', { name: 'Add 4 tiles' }).click();
+    await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Added 4 tiles. Press one to make your first entry.');
+    expect(runner.received.filter((trigger) => trigger.type === 'library-take').map((take) => take.entry)).toEqual(['st_notebook', 'st_shopping', 'st_todo', 'st_weather']);
+    await expect(page.locator('.grid .tile')).toHaveCount(4);
   } finally {
     await context.close();
   }

@@ -34,10 +34,12 @@ export interface Running {
   ended: Promise<number | null>;
 }
 
-/** What a workspace is started with. */
+/** What a workspace is started with, or the box at a person's home (box.ts). */
 export interface Setting {
   hub: string;
   token: string;
+  /** What is at that home, by its address there: the port of this machine that answers for it. A workspace has none. */
+  home?: Record<string, number>;
   /** What its administrator says of it beside that, as variables of its environment. */
   more: Record<string, string>;
   /** What stands for the hosts out there that its projects come from. Only one with users of its own keeps projects. */
@@ -122,9 +124,12 @@ export class Workspace {
 
 const open: Workspace[] = [];
 
+/** A new place for the runner, which keeps what it has from one start to the next. */
+export const newPlace = (): Promise<(setting: Setting) => Promise<Running>> => (RUNNER === 'new' ? runInContainer() : runAlone());
+
 /** The workspace of this person, which has never been started. */
 export async function newWorkspace(world: World, handle: string): Promise<Workspace> {
-  const workspace = new Workspace(world, handle, await (RUNNER === 'new' ? runInContainer() : runAlone()));
+  const workspace = new Workspace(world, handle, await newPlace());
   open.push(workspace);
   return workspace;
 }

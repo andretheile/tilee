@@ -5,10 +5,11 @@ use std::process::ExitCode;
 
 use tilee_log::Log;
 use tilee_net::{Net, Parts};
-use tilee_workspace::start::{FileSpace, Handed};
+use tilee_workspace::start::{FileSpace, Handed, Role};
 use tokio::net::UnixStream;
 use tokio::signal::unix::{SignalKind, signal};
 
+use crate::connector;
 use crate::database::Database;
 use crate::hub::Hub;
 use crate::settings::{Env, Settings, TOGETHER};
@@ -54,9 +55,9 @@ async fn until_an_end(settings: &Settings, handed: Option<Handed>, log: &Log) ->
     const RESTARTS: &str = "the runner stops, and the container restarts";
     let hub = Hub::new(Net::new(Parts::default())?, settings.hub.clone(), &settings.token)?;
     let (is_apart, mut place) = (handed.is_some(), Place { front: None, files: FileSpace::Missing });
-    let mut supervisor = None;
-    if let Some(Handed { front, files, database, .. }) = handed {
-        place = Place { front: Some(front), files };
+    let (mut role, mut supervisor) = (Role::Workspace, None);
+    if let Some(Handed { front, files, database, role: started_as, .. }) = handed {
+        (role, place) = (started_as, Place { front: Some(front), files });
         supervisor = database.map(|stream| stream.set_nonblocking(true).and_then(|()| UnixStream::from_std(stream))).transpose()?;
     }
     let database = Database::open(supervisor, hub.clone(), log.clone());
@@ -65,8 +66,14 @@ async fn until_an_end(settings: &Settings, handed: Option<Handed>, log: &Log) ->
         let signal = told_to_stop().await;
         log.info("runner.stopped", &[("signal", &signal)]);
     };
+    let runs = async {
+        match (role, place.front) {
+            (Role::Connector, Some(front)) => connector::run(settings, hub, users.clone(), front, log, stop).await,
+            (_, front) => workspace::run(settings, hub, users.clone(), database.clone(), Place { front, ..place }, log, stop).await.map(|()| ExitCode::SUCCESS),
+        }
+    };
     let ended = tokio::select! {
-        ended = workspace::run(settings, hub, users.clone(), database.clone(), place, log, stop) => ended.map(|()| ExitCode::SUCCESS),
+        ended = runs => ended,
         // Nothing in the container can start the service again, nor the database.
         service = users.gone() => {
             log.warn("exec.service-gone", &[("service", &service), ("effect", &RESTARTS)]);

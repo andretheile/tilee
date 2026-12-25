@@ -165,6 +165,8 @@ type Taken = ((String, Id), Shared<BoxFuture<'static, Answer>>);
 
 pub struct Triggers {
     kinds: Arc<Kinds>,
+    /// The path of the line on which they come. What came of one is told below it.
+    path: &'static str,
     hub: Hub,
     log: Log,
     /// The latest ones. One kind may name another's id: what stops a job, the job's.
@@ -173,8 +175,8 @@ pub struct Triggers {
 }
 
 impl Triggers {
-    pub fn new(kinds: Kinds, hub: Hub, log: Log) -> Self {
-        Self { kinds: Arc::new(kinds), hub, log, taken: VecDeque::new(), going: JoinSet::new() }
+    pub fn new(kinds: Kinds, path: &'static str, hub: Hub, log: Log) -> Self {
+        Self { kinds: Arc::new(kinds), path, hub, log, taken: VecDeque::new(), going: JoinSet::new() }
     }
 
     /// Carries it out beside the others, and answers it. One that comes again gets the same answer again.
@@ -190,14 +192,14 @@ impl Triggers {
             }
             answer
         });
-        let (hub, log) = (self.hub.clone(), self.log.clone());
+        let (hub, line, log) = (self.hub.clone(), self.path, self.log.clone());
         let answers_itself = self.kinds.kinds.get(name.0.as_str()).is_some_and(|kind| kind.answers_itself);
         self.going.spawn(async move {
             let (answer, id) = (answer.await, name.1);
             if answers_itself {
                 return;
             }
-            let path = format!("/api/workspace/triggers/{id}/result");
+            let path = format!("{line}/{id}/result");
             if let Err(failure) = ANSWERING.with(|| hub.post(&path, &answer), |_, _| {}).await {
                 log.warn("trigger.answer-failed", &[("id", &id), ("error", &failure)]);
             }
@@ -251,7 +253,7 @@ mod tests {
         });
         kinds.add_answering("export", |_, _: serde::de::IgnoredAny| std::future::ready(Answer::yes()));
         kinds.add("take", |_: serde::de::IgnoredAny| std::future::ready(Answer::yes().with("widget", "clock-2")));
-        let mut triggers = Triggers::new(kinds, hub, Log::new(Box::new(drop)));
+        let mut triggers = Triggers::new(kinds, "/api/workspace/triggers", hub, Log::new(Box::new(drop)));
         let mut ask = |trigger: Value| triggers.take(serde_json::from_value(trigger).unwrap());
         ask(json!({ "id": "a", "type": "count", "by": 2 }));
         ask(json!({ "id": "a", "type": "count", "by": 2 }));

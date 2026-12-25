@@ -11,7 +11,7 @@ use std::time::Duration;
 use rustix::fs::Mode;
 use serde::{Deserialize, Serialize};
 
-use super::{Role, say, share};
+use super::{HomeUser, Role, say, share};
 use crate::agents::CLIS;
 use crate::exec::{DIR, Rules, Serve};
 use crate::folder::Folder;
@@ -29,8 +29,6 @@ const READER: &str = "intake";
 pub const FENCED: [&str; 5] = [COMMANDS[0], COMMANDS[1], COMMANDS[2], COMMANDS[3], READER];
 /// The user of the mail helper.
 pub const MAIL: &str = "imap";
-/// The users of the tiles that a connector runs, one for each.
-pub const HOMES: [&str; 4] = ["home1", "home2", "home3", "home4"];
 
 /// Where the image has the programs that a service starts for the runner and no others.
 const PROGRAMS: &str = "/opt/board/runner/exec";
@@ -80,7 +78,7 @@ fn of_a_connector() -> Result<Vec<Service>> {
     let runner = Account::of("runner")?.uid;
     let rules = |fresh| Rules { runner, starts: None, agents: BTreeSet::new(), ends_when_idle: true, fresh };
     let mut all = vec![Service { user: "work", rules: rules(false), keeper: Some(1341), starts_again: false }];
-    all.extend(HOMES.into_iter().zip(1345..).map(|(user, keeper)| Service { user, rules: rules(true), keeper: Some(keeper), starts_again: false }));
+    all.extend(HomeUser::ALL.into_iter().zip(1345..).map(|(user, keeper)| Service { user: user.name(), rules: rules(true), keeper: Some(keeper), starts_again: false }));
     Ok(all)
 }
 

@@ -67,6 +67,7 @@ import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
+import { graphShown } from './NotebookGraph.tsx';
 import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
 import { TileMenu, type TileMenuEntry } from './PushAddress.tsx';
@@ -214,7 +215,8 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
   const sheet = boardSheetOf(path);
   const sheetTile = useHeldSheet(sheet, state.waitingTiles);
   // The opened tile as large as the window (`?full`).
-  const sheetFull = isFullSearch(useSearch());
+  const search = useSearch();
+  const sheetFull = isFullSearch(search);
   // The folder whose page is open, by the address.
   const folderAt = folderPageOf(path);
   const closeTile = useCallback(() => closeSheet(folderAt ? `/folder/${folderAt.key}` : '/'), [folderAt?.key]);
@@ -856,7 +858,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
           open={sheet !== null}
           labelledBy={sheetTitleId}
           full={sheetFull}
-          wide={board.widgets[sheetTile]?.manifest.kind === 'memory'}
+          wide={board.widgets[sheetTile]?.manifest.kind === 'memory' || graphShown(search, board, state, sheetTile)}
           onLeaveFull={() => setSheetFull(false)}
           onBeside={list ? openLineAt : undefined}
           onClose={closeTile}

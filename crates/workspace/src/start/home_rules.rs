@@ -9,27 +9,57 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use tilee_rules::names::TileName;
 
-use super::services::HOMES;
 use crate::refusal::{Refusal, Result};
 
 /// The ranges of a home's network. The hub takes no address outside them either.
-pub const HOME_RANGES: [Range; 6] =
+pub(super) const HOME_RANGES: [Range; 6] =
     [Range::v4([10, 0, 0, 0], 8), Range::v4([172, 16, 0, 0], 12), Range::v4([192, 168, 0, 0], 16), Range::v4([169, 254, 0, 0], 16), Range::v6(0xfc00, 7), Range::v6(0xfe80, 10)];
 const MAX_REACHES: usize = 8;
 
-/// At most one tile for each user, and each tile once.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct HomeRules {
-    pub tiles: Vec<HomeTile>,
+/// The users of the image as which a connector runs its tiles, each as one of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HomeUser {
+    Home1,
+    Home2,
+    Home3,
+    Home4,
 }
+
+impl HomeUser {
+    pub const ALL: [Self; 4] = [Self::Home1, Self::Home2, Self::Home3, Self::Home4];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Home1 => "home1",
+            Self::Home2 => "home2",
+            Self::Home3 => "home3",
+            Self::Home4 => "home4",
+        }
+    }
+}
+
+/// The tiles that run, no two of them as one user.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "File", into = "File")]
+pub struct HomeRules(BTreeMap<TileName, HomeTile>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HomeTile {
-    pub widget: TileName,
-    /// Which of [`HOMES`] it runs as.
-    pub user: usize,
-    /// Its places by their names.
-    pub reaches: BTreeMap<String, Range>,
+    pub user: HomeUser,
+    pub reaches: Places,
+}
+
+/// The places at home that a tile reaches, by their names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "BTreeMap<String, String>", into = "BTreeMap<String, String>")]
+pub struct Places(BTreeMap<String, Place>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Place {
+    /// As the person wrote it, and as the tile's script gets it.
+    address: String,
+    range: Range,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -43,34 +73,101 @@ struct File {
 #[serde(deny_unknown_fields)]
 struct Tile {
     widget: TileName,
-    user: String,
-    reaches: BTreeMap<String, Range>,
+    user: HomeUser,
+    reaches: Places,
 }
 
 impl HomeRules {
-    pub fn read(text: &[u8]) -> Result<Self> {
-        let no = |problem: String| Err(Refusal::new("EINVAL", problem));
-        let file: File = serde_json::from_slice(text).map_err(|error| Refusal::new("EINVAL", format!("it is not {{\"version\": 1, \"tiles\": [...]}}: {error}")))?;
-        if file.version != 1 {
-            return no(format!("nobody here knows its version {}", file.version));
+    pub(super) fn read(text: &[u8]) -> Result<Self> {
+        serde_json::from_slice(text).map_err(|error| Refusal::new("EINVAL", format!("it is not {{\"version\": 1, \"tiles\": [...]}}: {error}")))
+    }
+
+    /// Those for the tiles that are to run now, with what each reaches. A tile keeps the user that it has, and a new one
+    /// gets one that is free; while there is none, it is not among them.
+    #[must_use]
+    pub fn renewed(&self, tiles: BTreeMap<TileName, Places>) -> Self {
+        let mut free: Vec<_> = HomeUser::ALL.into_iter().filter(|user| !self.0.iter().any(|(tile, has)| has.user == *user && tiles.contains_key(tile))).rev().collect();
+        let user = |tile: &TileName, free: &mut Vec<HomeUser>| self.of(tile).map(|has| has.user).or_else(|| free.pop());
+        Self(tiles.into_iter().filter_map(|(tile, reaches)| Some((tile.clone(), HomeTile { user: user(&tile, &mut free)?, reaches }))).collect())
+    }
+
+    /// How a tile runs.
+    pub fn of(&self, tile: &TileName) -> Option<&HomeTile> {
+        self.0.get(tile)
+    }
+
+    pub(super) fn tiles(&self) -> impl Iterator<Item = &HomeTile> {
+        self.0.values()
+    }
+}
+
+/// `lamps:home1,meter:home2`, for the log.
+impl fmt::Display for HomeRules {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let tiles: Vec<_> = self.0.iter().map(|(tile, HomeTile { user, .. })| format!("{tile}:{}", user.name())).collect();
+        f.write_str(if tiles.is_empty() { "none".to_owned() } else { tiles.join(",") }.as_str())
+    }
+}
+
+impl TryFrom<File> for HomeRules {
+    type Error = String;
+
+    fn try_from(File { version, tiles }: File) -> Result<Self, String> {
+        if version != 1 {
+            return Err(format!("nobody here knows its version {version}"));
         }
-        let mut tiles: Vec<HomeTile> = Vec::new();
-        for Tile { widget, user, reaches } in file.tiles {
-            let Some(user) = HOMES.iter().position(|home| *home == user).filter(|user| tiles.iter().all(|other| other.user != *user)) else {
-                return no(format!("each tile has a user of its own among {}", HOMES.join(", ")));
-            };
-            if tiles.iter().any(|other| other.widget == widget) {
-                return no(format!("{} is there twice", &*widget));
+        let mut rules = BTreeMap::<_, HomeTile>::new();
+        for Tile { widget, user, reaches } in tiles {
+            if rules.values().any(|other| other.user == user) {
+                return Err("each tile has a user of its own".to_owned());
             }
-            if reaches.len() > MAX_REACHES || !reaches.keys().all(|name| is_place(name)) {
-                return no(format!("{}: \"reaches\" is at most {MAX_REACHES} places by name", &*widget));
+            if rules.contains_key(&widget) {
+                return Err(format!("{widget} is there twice"));
             }
-            if let Some((place, range)) = reaches.iter().find(|(_, range)| !HOME_RANGES.iter().any(|home| home.holds(range))) {
-                return no(format!("{}, {place}: {range} is not inside the ranges of a home network ({})", &*widget, HOME_RANGES.map(|range| range.to_string()).join(", ")));
-            }
-            tiles.push(HomeTile { widget, user, reaches });
+            rules.insert(widget, HomeTile { user, reaches });
         }
-        Ok(Self { tiles })
+        Ok(Self(rules))
+    }
+}
+
+impl From<HomeRules> for File {
+    fn from(HomeRules(tiles): HomeRules) -> Self {
+        Self { version: 1, tiles: tiles.into_iter().map(|(widget, HomeTile { user, reaches })| Tile { widget, user, reaches }).collect() }
+    }
+}
+
+impl TryFrom<BTreeMap<String, String>> for Places {
+    type Error = String;
+
+    fn try_from(places: BTreeMap<String, String>) -> Result<Self, String> {
+        if places.len() > MAX_REACHES || !places.keys().all(|name| is_place(name)) {
+            return Err(format!("a tile reaches at most {MAX_REACHES} places by name"));
+        }
+        let place = |(name, address): (String, String)| {
+            let range: Range = address.parse().map_err(|error| format!("{name}: {error}"))?;
+            if !HOME_RANGES.iter().any(|home| home.holds(&range)) {
+                return Err(format!("{name}: {range} is not inside the ranges of a home network ({})", HOME_RANGES.map(|range| range.to_string()).join(", ")));
+            }
+            Ok((name, Place { address, range }))
+        };
+        places.into_iter().map(place).collect::<Result<_, _>>().map(Self)
+    }
+}
+
+impl From<Places> for BTreeMap<String, String> {
+    fn from(Places(places): Places) -> Self {
+        places.into_iter().map(|(name, Place { address, .. })| (name, address)).collect()
+    }
+}
+
+impl Places {
+    /// The name of each with its address, as the person wrote it.
+    pub fn addresses(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().map(|(name, Place { address, .. })| (&**name, &**address))
+    }
+
+    pub(super) fn ranges(&self) -> impl Iterator<Item = Range> {
+        self.0.values().map(|place| place.range)
     }
 }
 
@@ -80,8 +177,7 @@ fn is_place(name: &str) -> bool {
 }
 
 /// An address, or all those that begin with the same bits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Range {
     /// Its first address.
     first: IpAddr,
@@ -153,20 +249,6 @@ impl FromStr for Range {
     }
 }
 
-impl TryFrom<String> for Range {
-    type Error = String;
-
-    fn try_from(text: String) -> Result<Self, String> {
-        text.parse()
-    }
-}
-
-impl From<Range> for String {
-    fn from(range: Range) -> Self {
-        range.to_string()
-    }
-}
-
 impl fmt::Display for Range {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.first)?;
@@ -208,8 +290,9 @@ mod tests {
         let tile = |widget: &str, user: &str, reaches: &str| format!(r#"{{"widget":"{widget}","user":"{user}","reaches":{reaches}}}"#);
         let file = |tiles: &[String]| format!(r#"{{"version":1,"tiles":[{}]}}"#, tiles.join(","));
         let read = |text: String| HomeRules::read(text.as_bytes());
-        let good = tile("lamps", "home1", r#"{"bridge":"192.168.1.20"}"#);
-        assert_eq!(read(file(std::slice::from_ref(&good))).unwrap().tiles[0].user, 0);
+        let good = tile("lamps", "home1", r#"{"bridge":"192.168.1.20/24"}"#);
+        let rules = read(file(std::slice::from_ref(&good))).unwrap();
+        assert_eq!((rules.to_string(), serde_json::to_string(&rules).unwrap()), ("lamps:home1".into(), file(std::slice::from_ref(&good))));
         assert_eq!(read(file(&[])).unwrap(), HomeRules::default());
         let many = (0..9).map(|n| format!(r#""p{n}":"10.0.0.{n}""#)).collect::<Vec<_>>().join(",");
         for (text, problem) in [
@@ -217,7 +300,7 @@ mod tests {
             (r#"{"version":2,"tiles":[]}"#.to_owned(), "version 2"),
             (r#"{"version":1,"tiles":[],"more":1}"#.to_owned(), "unknown field"),
             (file(&[good.clone(), tile("other", "home1", "{}")]), "a user of its own"),
-            (file(&[tile("other", "work", "{}")]), "a user of its own"),
+            (file(&[tile("other", "work", "{}")]), "unknown variant `work`"),
             (file(&[good, tile("lamps", "home2", "{}")]), "there twice"),
             (file(&[tile("Lamps", "home2", "{}")]), "it is not"),
             (file(&[tile("a", "home2", r#"{"Bridge":"10.0.0.1"}"#)]), "places by name"),
@@ -229,5 +312,17 @@ mod tests {
             let refusal = read(text.clone()).unwrap_err();
             assert!(refusal.message.contains(problem), "{text}: {refusal}");
         }
+    }
+
+    #[test]
+    fn a_tile_keeps_its_user_as_long_as_it_runs() {
+        let renewed = |rules: &HomeRules, tiles: &[&str]| rules.renewed(tiles.iter().map(|tile| ((*tile).try_into().unwrap(), Places::default())).collect());
+        let two = renewed(&HomeRules::default(), &["plug", "nas"]);
+        assert_eq!(two.to_string(), "nas:home1,plug:home2");
+        assert_eq!(renewed(&two, &["nas", "plug"]), two);
+        assert_eq!(renewed(&two, &["a", "nas", "plug"]).to_string(), "a:home3,nas:home1,plug:home2");
+        assert_eq!(renewed(&two, &["a", "plug"]).to_string(), "a:home1,plug:home2");
+        assert_eq!(renewed(&two, &["a", "b", "c", "nas", "plug"]).to_string(), "a:home3,b:home4,nas:home1,plug:home2");
+        assert_eq!(renewed(&two, &[]).to_string(), "none");
     }
 }

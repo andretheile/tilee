@@ -58,7 +58,8 @@ fn noon() -> Clock {
 }
 
 impl Hub {
-    /// Both are signed in with sessions of their names and have a workspace, and Anna's builder is at work.
+    /// Both came this morning, are signed in with sessions of their names and have a workspace, and Anna's builder is at
+    /// work.
     pub async fn new() -> Self {
         Self::with(&product()).await
     }
@@ -113,7 +114,7 @@ impl Hub {
         let workspaces = each(|who| format!("('{who}', '{}', '2026-01-01T00:00:00.000Z', 0)", secrets::hash(&format!("bw_{who}"))));
         hub.sql(&format!(
             "INSERT INTO users (id, handle, name, password, created_at) VALUES
-               ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z');
+               ('anna', 'anna', 'Anna', '', '2026-12-24T08:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-12-24T08:00:00.000Z');
              INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};
              INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES {workspaces};"
         ))

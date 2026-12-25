@@ -42,7 +42,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 - **Today** stands at the top: what is due or overdue in your tiles, without any AI. Tick it there, or put it off until tomorrow.
 - **Two chats.** The *Builder* changes tiles, layout and look. The *Assistant* works with your data and your day and never changes a tile. Each tile can have a chat of its own.
 - **Routines** let the assistant do something on a schedule, such as a summary every morning. One that your agent proposes runs only after you allow it.
-- **What it knows about you** is yours to read, correct and delete, as pages or as a picture in the tile Memory. You can show single notes to other people.
+- **What it knows about you** is yours to read, correct and delete, as pages or as a picture, linked with your own notes in the tile Notebook. You can show single notes to other people.
 - **Away from the board** it reaches you by notification, Telegram or mail, and you can let your own AI app, such as Claude, use the board over MCP. Each server decides which of these it offers.
 
 ![A clip with made-up data. The tile Memory shows Emil, linked with swimming, school, a sister and a grandmother. Pressing one of them brings its page to the middle with the notes about it. Then all pages show at once, and each note can be changed or deleted.](docs/media/memory.gif)

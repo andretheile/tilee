@@ -332,7 +332,7 @@ mod tests {
         std::fs::write(home.path().join("mail.json"), json!({ "version": 1, "connection": connection }).to_string()).unwrap();
         let parts = Parts {
             users: users.clone(),
-            secrets: Secrets::open(home.path().join("secrets.json"), true, news, reports.clone(), log.clone()).unwrap(),
+            secrets: Secrets::open(home.path().join("secrets.json"), news, reports.clone(), log.clone()).unwrap(),
             uploads: Uploads { space: FileSpace::NotPrepared, allowance: crate::allowance::tests::of_nothing(&hub), hub, users, log: log.clone() },
             stand_ins: StandIns::of("imap.example.org", ([127, 0, 0, 1], 1).into()),
             reports,

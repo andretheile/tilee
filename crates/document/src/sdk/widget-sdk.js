@@ -207,7 +207,7 @@
    * `updatedAt` is the version of `data` a board.update is based on; `by` and `byMe` say who changed
    * it last. Who is looking the widget is told only where it knows its people:
    * `people`, `me` and `marks` stay null everywhere else. `asks` stays null off a person's own board.
-   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, asks: ReadonlyArray<BoardAsk> | null, canAsk: boolean }}
+   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, asks: ReadonlyArray<BoardAsk> | null, canAsk: boolean, canOpenGraph: boolean }}
    */
   var state = {
     data: undefined,
@@ -222,6 +222,7 @@
     marks: null,
     asks: null,
     canAsk: false,
+    canOpenGraph: false,
   };
   /** @type {Array<(data: unknown) => void>} */
   var dataListeners = [];
@@ -231,6 +232,8 @@
   var marksListeners = [];
   /** @type {Array<(asks: ReadonlyArray<BoardAsk> | null) => void>} */
   var asksListeners = [];
+  /** @type {Array<(id: string) => void>} */
+  var openNoteListeners = [];
   /** @type {Map<number, { key: string | null, resolve: (marks: any) => void, reject: (error: Error) => void, timer: number }>} */
   var marking = new Map();
   /** @type {Array<(theme: BoardThemeTokens) => void>} */
@@ -603,13 +606,14 @@
   }
 
   /**
-   * @template T
-   * @param {Array<T>} list
-   * @param {T} item
+   * Calls `fn` from here on, until what it returns is called.
+   * @param {string} who @param {any[]} list @param {any} fn
    */
-  function remover(list, item) {
+  function hear(who, list, fn) {
+    if (typeof fn !== 'function') throw new TypeError(who + ' expects a function');
+    list.push(fn);
     return function () {
-      var index = list.indexOf(item);
+      var index = list.indexOf(fn);
       if (index >= 0) list.splice(index, 1);
     };
   }
@@ -972,7 +976,7 @@
   window.addEventListener('message', function (event) {
     if (event.source !== shell || event.origin !== shellOrigin) return;
     var message = event.data;
-    if (!message || typeof message !== 'object' || (message.type !== 'board:now-result' && message.type !== 'board:ask-result')) return;
+    if (!message || typeof message !== 'object' || !/^board:(now|ask|graph)-result$/.test(message.type)) return;
     var asked = saying.get(message.id);
     if (!asked) return;
     saying.delete(message.id);
@@ -1011,6 +1015,17 @@
       if (state.asks === null) throw refusal('board.ask', 'nobody can be asked from here', 'not_here');
       return tellBoard('board.ask', { type: 'board:ask', request: copy });
     });
+  }
+
+  /**
+   * Shows the notes in this tile's data in the board's own graph, in the tile's place, with the note
+   * `id` in the middle or all of them; only right after the person's own press on this tile. There the
+   * notes stand beside what the person's assistants know, of which the tile learns nothing.
+   * @param {string | null} [id]
+   * @returns {Promise<void>}
+   */
+  function openGraph(id) {
+    return tellBoard('board.openGraph', { type: 'board:graph', note: typeof id === 'string' ? id : null });
   }
 
   /** @type {BoardSdk} */
@@ -1054,12 +1069,14 @@
     get canAsk() {
       return state.canAsk;
     },
+    get canOpenGraph() {
+      return state.canOpenGraph;
+    },
     /** @param {(data: unknown) => void} fn */
     onData: function (fn) {
-      if (typeof fn !== 'function') throw new TypeError('board.onData expects a function');
-      dataListeners.push(fn);
+      var off = hear('board.onData', dataListeners, fn);
       if (state.data !== undefined) notify([fn], state.data);
-      return remover(dataListeners, fn);
+      return off;
     },
     setData: setData,
     update: update,
@@ -1068,25 +1085,15 @@
     fitRows: fitRows,
     /** @param {(people: ReadonlyArray<BoardPerson> | null) => void} fn */
     onPeople: function (fn) {
-      if (typeof fn !== 'function') throw new TypeError('board.onPeople expects a function');
-      peopleListeners.push(fn);
+      var off = hear('board.onPeople', peopleListeners, fn);
       if (state.initialized) notify([fn], state.people);
-      return remover(peopleListeners, fn);
+      return off;
     },
     /** @param {(marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, key: string | null) => void} fn */
     onMarks: function (fn) {
-      if (typeof fn !== 'function') throw new TypeError('board.onMarks expects a function');
-      marksListeners.push(fn);
-      if (state.initialized) {
-        try {
-          fn(state.marks, null);
-        } catch (error) {
-          setTimeout(function () {
-            throw error;
-          });
-        }
-      }
-      return remover(marksListeners, fn);
+      var off = hear('board.onMarks', marksListeners, fn);
+      if (state.initialized) notify([function () { fn(state.marks, null); }], null);
+      return off;
     },
     /** @param {string} key @param {unknown} [value] */
     setMark: function (key, value) {
@@ -1103,18 +1110,21 @@
     ask: ask,
     /** @param {(asks: ReadonlyArray<BoardAsk> | null) => void} fn */
     onAsks: function (fn) {
-      if (typeof fn !== 'function') throw new TypeError('board.onAsks expects a function');
-      asksListeners.push(fn);
+      var off = hear('board.onAsks', asksListeners, fn);
       if (state.initialized) notify([fn], state.asks);
-      return remover(asksListeners, fn);
+      return off;
+    },
+    openGraph: openGraph,
+    /** @param {(id: string) => void} fn */
+    onOpenNote: function (fn) {
+      return hear('board.onOpenNote', openNoteListeners, fn);
     },
     setNow: setNow,
     /** @param {(theme: BoardThemeTokens) => void} fn */
     onTheme: function (fn) {
-      if (typeof fn !== 'function') throw new TypeError('board.onTheme expects a function');
-      themeListeners.push(fn);
+      var off = hear('board.onTheme', themeListeners, fn);
       notify([fn], state.theme);
-      return remover(themeListeners, fn);
+      return off;
     },
   });
 
@@ -1151,6 +1161,7 @@
         if (message.people && typeof message.people === 'object') receivePeople(message.people, true);
         // The tile's open questions, only on a board of the person's; listeners hear of them after the data too.
         receiveAsks(message.asks);
+        state.canOpenGraph = message.graph === true;
         receiveData(message);
         notify(peopleListeners, state.people);
         notifyMarks(null);
@@ -1169,6 +1180,9 @@
           receiveAsks(message.asks);
           notify(asksListeners, state.asks);
         }
+        break;
+      case 'board:open-note':
+        notify(openNoteListeners, message.note);
         break;
       case 'board:marks':
         if (state.initialized) receiveMarks(message.key, message.marks);
