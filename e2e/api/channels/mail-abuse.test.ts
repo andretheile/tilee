@@ -86,8 +86,8 @@ describe('the arrival of one’s own mail', () => {
     const arrivals = (full: boolean, known?: boolean) => median(rows.filter((row) => row.full === full && (known ?? row.known) === row.known).map(({ arrival }) => arrival));
     for (const full of [false, true]) {
       const [known, unknown] = [arrivals(full, true), arrivals(full, false)];
-      // One that waited for another would come a whole mail later.
-      expect(Math.abs(known - unknown), `places ${full ? 'taken' : 'free'}: known ${known.toFixed(0)} ms, unknown ${unknown.toFixed(0)} ms`).toBeLessThan(150);
+      // One that waited for another would come a whole mail later: longer than what comes with every place free takes.
+      expect(Math.abs(known - unknown), `places ${full ? 'taken' : 'free'}: known ${known.toFixed(0)} ms, unknown ${unknown.toFixed(0)} ms`).toBeLessThan(arrivals(false) / 2);
     }
     // With no place free it did wait, for whichever was asked for first.
     expect(arrivals(true) - arrivals(false)).toBeGreaterThan(300);
