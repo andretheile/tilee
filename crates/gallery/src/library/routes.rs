@@ -29,7 +29,7 @@ use super::copies::{Checked, ShownCopy};
 use super::entry::{Reader, Shown};
 use super::offers::Prepared;
 use super::search::What;
-use super::takes::{Agreed, unknown_entry};
+use super::takes::{Agreed, Wanted, unknown_entry};
 use super::updates::Update;
 use super::visitors;
 use crate::proposals;
@@ -293,7 +293,8 @@ async fn take(State(library): On, caller: Caller, Path(id): Path<String>, Query(
     let id = id.parse().map_err(|_| unknown_entry())?;
     let Take { version, name, place, agreed } = sent.json(A_YES).await?;
     let reader = asked.reader(&library, &caller).await?;
-    library.take(&caller, &reader, id, (version, &agreed), (name, place.unwrap_or(true))).await
+    let wanted = Wanted { name, place: place.unwrap_or(true), is_given: false };
+    library.take(&caller, &reader, id, (version, &agreed), wanted).await
 }
 
 async fn update(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>) -> Answer<Json<Update>> {

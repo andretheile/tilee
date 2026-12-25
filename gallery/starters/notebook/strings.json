@@ -91,7 +91,7 @@
     "linkNote": "Link a note",
     "tagged": "Search {t}",
     "makeNote": "Create this note",
-    "lastNote": "{f} · {when}",
+    "lastNote": "{f}, {when}",
     "general": "Notes"
   },
   "de": {
@@ -186,7 +186,7 @@
     "linkNote": "Notiz verlinken",
     "tagged": "{t} suchen",
     "makeNote": "Diese Notiz anlegen",
-    "lastNote": "{f} · {when}",
+    "lastNote": "{f}, {when}",
     "general": "Notizen"
   }
 }

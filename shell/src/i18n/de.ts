@@ -1330,6 +1330,10 @@ export const de = {
   'Propose it for everyone': 'Für alle vorschlagen',
   'Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.':
     'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Ihre Prüfung zeigt, was daran nicht stimmt.',
+  // The notebook came onto a board that was there before it (NoticesPanel).
+  'New on your board: {title}': 'Neu auf deinem Board: {title}',
+  'For your own notes, which you can link with each other. It is the last one on the board. If you do not need it, take it off, and it stays off.':
+    'Für deine eigenen Notizen, die du miteinander verknüpfen kannst. Es steht als Letztes auf dem Board. Brauchst du es nicht, nimm es vom Board, und es bleibt weg.',
   // A copy for others is ready (NoticesPanel).
   'Your copy of “{title}” is ready': 'Deine Kopie von „{title}“ ist fertig',
   'With made-up data in place of yours. Look at it, then say who may take it.': 'Mit ausgedachten Daten statt deiner. Sieh sie dir an und sag dann, wer sie nehmen darf.',
