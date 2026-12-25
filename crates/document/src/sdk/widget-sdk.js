@@ -17,6 +17,9 @@
    */
   var UPDATE_BACKOFF_MS = 30;
   var MAX_ERROR_REPORTS = 20;
+  /** On a cover that stands still a script's animation goes on this often, and at full speed for a while after something happened. */
+  var STILL_STEP_MS = 1000;
+  var LIVELY_MS = 3000;
   /** A mark's value as JSON, and a key's length. */
   var MARK_MAX_BYTES = 1024;
   var MARK_KEY_MAX_LENGTH = 120;
@@ -161,16 +164,25 @@
      tile scrolls the board. Nothing on the cover keeps a swipe from going on to the board either. */
   :root[data-view='cover'], :root[data-view='cover'] body { overflow: hidden !important; }
   :root[data-view='cover'], :root[data-view='cover'] * { overscroll-behavior: auto !important; }
+  /* A cover that stands still (standStill) is at once where its motion ends. */
+  :root[data-still], :root[data-still] *, :root[data-still] *::before, :root[data-still] *::after {
+    animation-duration: 0.001ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important; scroll-behavior: auto !important;
+  }
 }`;
 
   /**
    * The view the board shows this document in, from its address (`#view=cover` or `#view=open`), or
-   * null where the board says none: then neither class hides anything.
+   * null where the board says none: then neither class hides anything. `#view=cover&still` is the
+   * cover on a slow device, which stands still (standStill).
    */
-  var VIEW = (function () {
-    var match = /^#view=(cover|open)$/.exec(window.location.hash);
-    return match ? match[1] : null;
-  })();
+  var viewSaid = /^#view=(?:(cover)(&still)?|(open))$/.exec(window.location.hash);
+  var VIEW = viewSaid ? viewSaid[1] || viewSaid[3] : null;
+  var STILL = Boolean(viewSaid && viewSaid[2]);
+
+  // The browser's own, before standStill or the page puts another in their place.
+  var askFrame = window.requestAnimationFrame.bind(window);
+  var cancelFrame = window.cancelAnimationFrame.bind(window);
 
   var shell = window.parent;
   var shellOrigin = config.shellOrigin;
@@ -519,6 +531,100 @@
     });
   }
 
+  /** Until when a cover that stands still is drawn at full speed, by performance.now. */
+  var livelyUntil = 0;
+  /** The page's calls of requestAnimationFrame that wait, by the number it got for each. @type {Map<number, { timer: number, frame: number, start: () => void }>} */
+  var framesAsked = new Map();
+
+  /** Something happened on a cover that stands still: what its scripts draw goes at full speed for a while. */
+  function enliven() {
+    livelyUntil = performance.now() + LIVELY_MS;
+    framesAsked.forEach(function (asked) {
+      if (!asked.frame) asked.start();
+    });
+  }
+
+  /**
+   * Keeps a cover still where every picture drawn costs a slow device much, and one dot that pulses all
+   * day would keep it busy all day. The base ends what moves by CSS (`data-still`); here ends what moves
+   * by the Web Animations API and in an SVG. What a script draws again and again (requestAnimationFrame,
+   * a short setInterval) goes on once a second, so that a clock or a curve stays true, and at full speed
+   * for a moment once the page has loaded, its data has changed or somebody pressed something in it.
+   */
+  function standStill() {
+    root.setAttribute('data-still', '');
+    enliven();
+    window.addEventListener('pointerdown', enliven, true);
+    window.addEventListener('keydown', enliven, true);
+
+    var lastId = 0;
+    var ranAt = -Infinity;
+    window.requestAnimationFrame = function (run) {
+      var id = ++lastId;
+      var asked = {
+        timer: 0,
+        frame: 0,
+        start: function () {
+          window.clearTimeout(asked.timer);
+          asked.frame = askFrame(function (at) {
+            framesAsked.delete(id);
+            ranAt = performance.now();
+            run(at);
+          });
+        },
+      };
+      framesAsked.set(id, asked);
+      var now = performance.now();
+      if (now < livelyUntil || now - ranAt >= STILL_STEP_MS) asked.start();
+      else asked.timer = window.setTimeout(asked.start, ranAt + STILL_STEP_MS - now);
+      return id;
+    };
+    window.cancelAnimationFrame = function (id) {
+      var asked = framesAsked.get(id);
+      if (!asked) return;
+      framesAsked.delete(id);
+      window.clearTimeout(asked.timer);
+      if (asked.frame) cancelFrame(asked.frame);
+    };
+
+    var repeat = window.setInterval;
+    /** @type {any} */ (window).setInterval = function (/** @type {any} */ run, /** @type {any} */ ms) {
+      var given = Array.prototype.slice.call(arguments, 2);
+      // From half a step on it is no animation, and skipping would make it uneven.
+      if (typeof run !== 'function' || Number(ms) >= STILL_STEP_MS / 2) return repeat.apply(window, /** @type {any} */ (arguments));
+      var ran = -Infinity;
+      return repeat(function () {
+        var now = performance.now();
+        if (now >= livelyUntil && now - ran < STILL_STEP_MS) return;
+        ran = now;
+        run.apply(window, given);
+      }, ms);
+    };
+
+    var animate = Element.prototype.animate;
+    Element.prototype.animate = function () {
+      var animation = animate.apply(this, /** @type {any} */ (arguments));
+      var timing = animation.effect && animation.effect.getComputedTiming();
+      if (timing && timing.endTime === Infinity) animation.pause();
+      else animation.finish();
+      return animation;
+    };
+
+    /** The SVGs whose own animations were stopped. @type {WeakSet<SVGSVGElement>} */
+    var stopped = new WeakSet();
+    new MutationObserver(function () {
+      document.querySelectorAll('animate, animateMotion, animateTransform').forEach(function (moving) {
+        var svg = /** @type {SVGElement} */ (moving).ownerSVGElement;
+        while (svg && svg.ownerSVGElement) svg = svg.ownerSVGElement;
+        if (!svg || stopped.has(svg)) return;
+        stopped.add(svg);
+        // An hour on, what moves once has arrived.
+        svg.setCurrentTime(3600);
+        svg.pauseAnimations();
+      });
+    }).observe(root, { subtree: true, childList: true });
+  }
+
   /**
    * The data and who changed it last; listeners run once `board.by` and `board.byMe` are current.
    * @param {{ data?: unknown, updatedAt?: unknown, by?: unknown, byMe?: unknown, again?: unknown }} message
@@ -530,6 +636,7 @@
     if (message.again === true && state.data !== undefined && updatedAt === state.updatedAt) return hearAgain();
     // The same version again (it came back on two ways): nothing changed.
     if (state.data !== undefined && updatedAt !== null && updatedAt === state.updatedAt) return;
+    if (STILL) enliven();
     state.data = message.data === undefined ? null : message.data;
     state.updatedAt = updatedAt;
     state.by = byOf(message.by);
@@ -1144,6 +1251,7 @@
   var fontsMade = {};
   // Before the tile's own page is parsed, so that nothing of the other view is ever painted.
   if (VIEW) root.setAttribute('data-view', VIEW);
+  if (STILL) standStill();
   applyTheme(state.theme);
 
   window.addEventListener('message', function (event) {
@@ -1568,7 +1676,7 @@
     var measure = function () {
       if (!asked) return;
       asked = false;
-      if (frame && window.cancelAnimationFrame) window.cancelAnimationFrame(frame);
+      if (frame) cancelFrame(frame);
       window.clearTimeout(fallback);
       var extent = measureExtent();
       if (!extent) return;
@@ -1579,7 +1687,7 @@
     var ask = function () {
       if (asked) return;
       asked = true;
-      frame = window.requestAnimationFrame ? window.requestAnimationFrame(measure) : 0;
+      frame = askFrame(measure);
       fallback = window.setTimeout(measure, 100);
     };
     setTimeout(function () {
