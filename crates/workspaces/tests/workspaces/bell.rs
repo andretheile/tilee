@@ -29,10 +29,7 @@ async fn one_that_is_away() {
     for (account, mode) in [("anna", "provisioned"), ("ben", "byo")] {
         let mut bell = hub.bell(Some(account)).await;
         let line = hub.connects(&format!("bw_{account}"), "").await.unwrap();
-        // It is there, and it was never there before.
-        for _ in 0..2 {
-            bell.hears("notices").await;
-        }
+        bell.hears("notices").await;
         assert_eq!(hub.notices(account).await, [] as [Value; 0]);
         drop(line);
         bell.hears("notices").await;

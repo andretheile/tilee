@@ -84,8 +84,8 @@ async fn a_workspace_gets_another_token_and_loses_it() {
     let _runner = hub.connects(&made.out[0], "").await.unwrap();
     assert_eq!(hub.status("ben").await["ownMachine"], serde_json::Value::Null, "the server runs it now");
     hub.news().await;
+    // It was not believed any more, so that is no news.
     assert_eq!(hub.admin(&["revoke-token", "ben"]).await.err, ["Revoked the workspace token of \"ben\". A connected runner is disconnected within a few seconds."]);
-    assert_eq!(hub.news().await, ["ben trusted"]);
     assert_eq!(hub.admin(&["revoke-token", "ben"]).await.err, ["\"ben\" has no workspace token; nothing to revoke."]);
     assert_eq!(hub.news().await, [""; 0]);
     assert_eq!(hub.connects(&made.out[0], "").await.err(), Some(401));
@@ -104,6 +104,8 @@ async fn a_workspace_is_marked_as_one_with_separate_users() {
     assert_eq!(hub.news().await, ["anna trusted"], "the running hub hears of it");
     assert_eq!(marks(&["anna", "on"]).await, (0, "The workspace of \"anna\" was marked already.".to_owned()));
     assert_eq!(hub.news().await, [""; 0]);
+    assert_eq!(hub.admin(&["revoke-token", "anna"]).await.code, 0);
+    assert_eq!(hub.news().await, ["anna trusted"], "nobody is believed without a token");
     assert_eq!(marks(&[]).await, (0, "anna  2026-06-01 12:00:00Z".to_owned()));
     assert_eq!(marks(&["anna", "off"]).await, (0, "Took the mark away from the workspace of \"anna\": it offers no secrets, Connect or Check.".to_owned()));
     assert_eq!(marks(&["anna", "off"]).await, (0, "The workspace of \"anna\" was not marked.".to_owned()));

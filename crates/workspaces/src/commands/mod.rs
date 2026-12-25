@@ -5,7 +5,7 @@ mod sleeping;
 use std::time::Duration;
 
 use serde_json::Value;
-use tilee_kit::{Commands, Failed, Order, Refusal, Time, moment};
+use tilee_kit::{Answer, Commands, Everyone, Failed, Order, Refusal, Time, moment};
 use tilee_rules::text;
 use tilee_storage::WorkspaceMode;
 
@@ -62,16 +62,14 @@ pub fn commands() -> Commands {
 async fn make_token(order: Order) -> Result<(), Failed> {
     let account = order.account().await?;
     let (handle, was) = (&account.handle, account.workspace_mode);
-    let id = account.id.clone();
-    let made = order.kit.change_all(move |everyone| {
-        let before = everyone.workspace_token(&id)?;
-        let token = tokens::make(everyone, &id, Whose::Servers)?;
+    let made = telling(&order, account.id, |everyone, id| {
+        let before = everyone.workspace_token(id)?;
+        let token = tokens::make(everyone, id, Whose::Servers)?;
         // A board on the hub waits then for the workspace to take it over.
-        everyone.move_workspace(&id, WorkspaceMode::Provisioned)?;
+        everyone.move_workspace(id, WorkspaceMode::Provisioned)?;
         Ok((token, before.is_some_and(|before| before.own)))
     });
     let (token, ended_their_own) = made.await?;
-    is_news(&order, account.id).await;
     order.out(token);
     order.say(format!("New workspace token for \"{handle}\". It is shown only this once; the previous token no longer works."));
     if ended_their_own {
@@ -92,19 +90,21 @@ async fn make_token(order: Order) -> Result<(), Failed> {
 async fn revoke_token(order: Order) -> Result<(), Failed> {
     let handle = order.handle()?;
     let of = handle.clone();
-    let revoked = order.kit.change_all(move |everyone| match everyone.called(&of)? {
-        Some(account) => Ok(Some((everyone.end_workspace_token(&account.id, None)?, account.id))),
+    let account = order.kit.look_at_all(move |everyone| match everyone.called(&of)? {
+        Some(account) => Ok(Some(account.id)),
         // scripts/remove-workspace revokes the token also of an account that was deleted.
         None if everyone.was_deleted(&of)? => Ok(None),
         None => Err(Refusal::missing("not_found", format!("there is no user \"{of}\""))),
     });
-    order.say(match revoked.await? {
-        Some((true, account)) => {
-            is_news(&order, account).await;
-            format!("Revoked the workspace token of \"{handle}\". A connected runner is disconnected within a few seconds.")
-        }
-        Some((false, _)) => format!("\"{handle}\" has no workspace token; nothing to revoke."),
-        None => format!("\"{handle}\" was deleted; its workspace token ended with it, nothing to revoke."),
+    let Some(account) = account.await? else {
+        order.say(format!("\"{handle}\" was deleted; its workspace token ended with it, nothing to revoke."));
+        return Ok(());
+    };
+    let had_one = telling(&order, account, |everyone, id| Ok(everyone.end_workspace_token(id, None)?)).await?;
+    order.say(if had_one {
+        format!("Revoked the workspace token of \"{handle}\". A connected runner is disconnected within a few seconds.")
+    } else {
+        format!("\"{handle}\" has no workspace token; nothing to revoke.")
     });
     Ok(())
 }
@@ -132,11 +132,7 @@ async fn separate_users(order: Order) -> Result<(), Failed> {
         _ => return Err(Failed::Misgiven("it is given a handle, and on or off".into())),
     };
     let account = order.account_of(handle).await?;
-    let id = account.id.clone();
-    let changed = order.kit.change_all(move |everyone| tokens::mark(everyone, &id, on)).await?;
-    if changed {
-        is_news(&order, account.id).await;
-    }
+    let changed = telling(&order, account.id, move |everyone, id| tokens::mark(everyone, id, on)).await?;
     order.say(match (on, changed) {
         (true, true) => format!("Marked the workspace of \"{handle}\" as running with separate users. Secrets, Connect and Check open once its runner reports the same."),
         (true, false) => format!("The workspace of \"{handle}\" was marked already."),
@@ -146,10 +142,20 @@ async fn separate_users(order: Order) -> Result<(), Failed> {
     Ok(())
 }
 
-/// Tells the running hub that it may believe the account's workspace now, or no longer. One that does not run has nobody
-/// to tell.
-async fn is_news(order: &Order, account: String) {
-    _ = running::ask(&order.kit, &Question::Trusted { account }, HEARS).await;
+/// Does this with an account, and tells the running hub if the account's workspace is believed otherwise after it. One that
+/// does not run has nobody to tell.
+async fn telling<T: Send + 'static>(order: &Order, account: String, does: impl FnOnce(&Everyone<'_>, &str) -> Answer<T> + Send + 'static) -> Result<T, Failed> {
+    let id = account.clone();
+    let done = order.kit.change_all(move |everyone| {
+        let before = tokens::believed_since(everyone, &id)?;
+        let done = does(everyone, &id)?;
+        Ok((done, tokens::believed_since(everyone, &id)? != before))
+    });
+    let (done, is_news) = done.await?;
+    if is_news {
+        _ = running::ask(&order.kit, &Question::Trusted { account }, HEARS).await;
+    }
+    Ok(done)
 }
 
 /// The running hub sees the new job within seconds.

@@ -33,7 +33,7 @@ use tilee_storage::{Outcome, Profile, WorkspaceMode};
 
 use crate::machines::{self, Inventory, Machines, Open, Placed, Workspace};
 use crate::tokens::Tokens;
-use crate::{Ended, Lines, MovedToHub, RequestEnded, SetupChanged, holds, leaving};
+use crate::{Ended, Lines, MovedToHub, RequestEnded, SetupChanged, bell, holds, leaving};
 
 pub(crate) use job::{Job, Kind, LEFT_SOMETHING, State, Step};
 
@@ -658,8 +658,11 @@ impl Now<'_> {
     fn changed(&self, handle: &str) -> Answer<()> {
         // The account may be gone, and its workspace not yet.
         if let Some(account) = self.everyone.called(handle)? {
-            let kit = Arc::clone(&self.of.kit);
-            self.everyone.after(move || kit.tell(&SetupChanged { account: account.id.into() }));
+            let (kit, account) = (Arc::clone(&self.of.kit), account.id.into());
+            self.everyone.after(move || {
+                bell::made(&kit, &account);
+                kit.tell(&SetupChanged { account });
+            });
         }
         Ok(())
     }
