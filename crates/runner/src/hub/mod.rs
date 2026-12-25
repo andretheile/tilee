@@ -76,6 +76,14 @@ fn after(part: &str, text: &str) -> String {
     if text.is_empty() { String::new() } else { format!("{part}{text}") }
 }
 
+/// An answer of the hub's, for whoever asked through the runner.
+#[derive(Clone, Debug)]
+pub struct Passed {
+    pub status: StatusCode,
+    pub content_type: Option<HeaderValue>,
+    pub body: Vec<u8>,
+}
+
 /// The way to the hub. A copy of it is the same one.
 #[derive(Clone)]
 pub struct Hub(Arc<Inner>);
@@ -118,6 +126,16 @@ impl Hub {
         self.tell(Method::PUT, path, json(path, body)?, HeaderMap::from_iter([JSON])).await
     }
 
+    /// The same, with what the hub answers.
+    pub async fn put_for<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T, HubFailure> {
+        let asked = format!("PUT {path}");
+        let body = json(path, body)?;
+        let within = WITHIN + slowest(body.len());
+        let answer = self.send(Method::PUT, path, &asked, HeaderMap::from_iter([JSON]), body, within).await?;
+        let bytes = answer.bytes(MOST).await.map_err(|why| HubFailure::Away { asked: asked.clone(), why })?;
+        serde_json::from_slice(&bytes).map_err(|error| HubFailure::Unreadable { asked, why: error.to_string() })
+    }
+
     /// The same, saying that it takes over the board that the hub handed over by this name.
     pub async fn put_taking(&self, path: &str, body: &impl Serialize, handed_over: Option<&str>) -> Result<(), HubFailure> {
         let taking = handed_over.and_then(|id| Some((TAKES, HeaderValue::from_str(id).ok()?)));
@@ -137,20 +155,33 @@ impl Hub {
         self.tell(Method::DELETE, path, Vec::new(), HeaderMap::new()).await
     }
 
+    /// Passes a request on for somebody in the workspace, and gives whatever the hub answers.
+    pub async fn pass_on(&self, method: Method, path: &str, headers: HeaderMap, body: Vec<u8>, within: Duration) -> Result<Passed, HubFailure> {
+        let asked = format!("{method} {path}");
+        let answer = self.ask(method, path, &asked, headers, body, within).await?;
+        let (status, content_type) = (answer.status, answer.header(CONTENT_TYPE).and_then(|value| HeaderValue::from_str(value).ok()));
+        let body = answer.bytes(MOST).await.map_err(|why| HubFailure::Away { asked, why })?.into();
+        Ok(Passed { status, content_type, body })
+    }
+
     async fn tell(&self, method: Method, path: &str, body: Vec<u8>, headers: HeaderMap) -> Result<(), HubFailure> {
         let (asked, within) = (format!("{method} {path}"), WITHIN + slowest(body.len()));
         self.send(method, path, &asked, headers, body, within).await.map(drop)
     }
 
     /// One request, answered once the hub says that it did it.
-    async fn send(&self, method: Method, path: &str, asked: &str, mut headers: HeaderMap, body: Vec<u8>, within: Duration) -> Result<Answer, HubFailure> {
+    async fn send(&self, method: Method, path: &str, asked: &str, headers: HeaderMap, body: Vec<u8>, within: Duration) -> Result<Answer, HubFailure> {
+        let answer = self.ask(method, path, asked, headers, body, within).await?;
+        if answer.status.is_success() { Ok(answer) } else { Err(refused(asked, answer).await) }
+    }
+
+    async fn ask(&self, method: Method, path: &str, asked: &str, mut headers: HeaderMap, body: Vec<u8>, within: Duration) -> Result<Answer, HubFailure> {
         let away = |why| HubFailure::Away { asked: asked.to_owned(), why };
         let at = &self.0.at;
         let url = Url::parse(&format!("{at}{path}")).map_err(|_| away(Failure::Address { at: at.clone(), problem: "no address" }))?;
         headers.entry(ACCEPT).or_insert(HeaderValue::from_static("application/json"));
         headers.insert(AUTHORIZATION, self.0.token.clone());
-        let answer = self.0.net.ask_configured(Ask { method, url, headers, body: body.into() }, within).await.map_err(away)?;
-        if answer.status.is_success() { Ok(answer) } else { Err(refused(asked, answer).await) }
+        self.0.net.ask_configured(Ask { method, url, headers, body: body.into() }, within).await.map_err(away)
     }
 }
 

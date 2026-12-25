@@ -338,6 +338,7 @@ async fn a_damaged_file_comes_back_from_a_copy_or_keeps_the_board_as_it_is() {
     let hub = hub.again();
     hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "mode": "dark" }"#).await;
     assert_eq!(whole(&hub, "published")[2..], before[2..]);
+    assert_eq!((hub.boards.files(&"cara".into()).await.unwrap().files.len(), hub.boards.files(&"ben".into()).await.unwrap().files.len()), (4, 0));
     let log = hub.log();
     let found = log.iter().filter(|line| line.starts_with("warn  boards.damaged account=@cara") && line.contains("found=1 lost=\"\"")).count();
     assert_eq!((found, log.len()), (2, 4), "{log:?}");
@@ -352,6 +353,10 @@ async fn a_damaged_file_comes_back_from_a_copy_or_keeps_the_board_as_it_is() {
     let hub = hub.again();
     let refused = hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "mode": "light" }"#).await;
     assert_eq!(code(&refused), (409, "board_damaged"));
+    // Whoever takes the board along gets the rest, and learns which is missing.
+    let along = hub.boards.files(&"cara".into()).await.unwrap();
+    assert_eq!(along.files.keys().map(ToString::to_string).collect::<Vec<_>>(), ["board.json", "theme.json"]);
+    assert_eq!(along.damaged.iter().collect::<Vec<_>>(), ["widgets/todo/index.html", "widgets/todo/widget.json"]);
     assert!(refused.1["error"]["message"].as_str().unwrap().contains("widgets/todo/index.html, widgets/todo/widget.json"), "{refused:?}");
     assert_eq!(hub.asks("cara", "DELETE", "/api/widgets/todo", "").await.0, 202);
     assert_eq!(hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "mode": "light" }"#).await.0, 202);

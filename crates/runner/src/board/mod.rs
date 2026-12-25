@@ -16,12 +16,14 @@ use std::sync::Arc;
 use tilee_log::Log;
 
 use crate::hub::Hub;
-use crate::repo::{Held, Repository};
+use crate::repo::Repository;
 use crate::reports::{Kind, Reporter, Reports};
+use crate::scripts::Scripts;
 use crate::secrets::Secrets;
 use changes::Edits;
 use unsent::Unsent;
-use views::{Awaited, Public, Shown};
+pub use views::Awaited;
+use views::{Public, Shown};
 use watch::Watch;
 
 /// What goes up of the latest commit, and the draft, which names it.
@@ -32,6 +34,7 @@ const OF_COMMIT: [Kind; 6] = [Kind::Draft, Kind::Published, Kind::TileRuns, Kind
 pub struct Board {
     repository: Arc<Repository>,
     secrets: Secrets,
+    scripts: Scripts,
     reports: Reports,
     unsent: Unsent,
     awaited: Arc<Awaited>,
@@ -42,10 +45,9 @@ pub struct Board {
 }
 
 impl Board {
-    /// `held` is the board that the hub held for the workspace, and `commit` the one that has it.
-    pub fn new(repository: Arc<Repository>, secrets: Secrets, reports: Reports, hub: Hub, held: Option<Held>, commit: Option<String>, log: Log) -> Self {
+    pub fn new(repository: Arc<Repository>, secrets: Secrets, scripts: Scripts, reports: Reports, hub: Hub, awaited: Awaited, log: Log) -> Self {
         let unsent = Unsent::new(reports.clone(), log.clone());
-        Self { repository, secrets, reports, unsent, awaited: Arc::new(Awaited::new(held, commit)), public: Arc::default(), edits: Arc::default(), hub, log }
+        Self { repository, secrets, scripts, reports, unsent, awaited: Arc::new(awaited), public: Arc::default(), edits: Arc::default(), hub, log }
     }
 
     pub fn report(&self, reporter: &mut Reporter) {

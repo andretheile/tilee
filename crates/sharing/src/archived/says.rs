@@ -69,7 +69,7 @@ impl Shared {
                 out.push(about(&share.widget, format!("\"{}\" is not shared with {} again: that handle is another account now", share.widget, share.handle)));
             }
         }
-        for link in self.shares.public_links.iter().filter(|link| link.token(how.with).is_none()) {
+        for link in self.shares.public_links.iter().filter(|link| link.token.believed(how.with).is_none()) {
             let why = "is made anew (the archive was not encrypted, so no token is taken from it): the old link no longer works";
             out.push(about(&link.widget, format!("the public link of \"{}\" {why}", link.widget)));
         }
@@ -130,9 +130,9 @@ impl Shared {
                 out.push(general("the page is listed again".to_owned()));
             }
         }
-        let links: BTreeMap<&str, Option<&str>> = shares.public_links.iter().map(|link| (&*link.widget, link.token.as_deref())).collect();
+        let links: BTreeMap<&str, Option<&str>> = shares.public_links.iter().map(|link| (&*link.widget, link.token.believed(how.with))).collect();
         for link in &then.public_links {
-            let (Some(token), is_now) = (link.token(how.with), links.get(&*link.widget)) else { continue };
+            let (Some(token), is_now) = (link.token.believed(how.with), links.get(&*link.widget)) else { continue };
             if is_now != Some(&Some(token)) {
                 let instead = if is_now.is_some() { ", in place of the one it has now" } else { "" };
                 out.push(about(&link.widget, format!("the public link of \"{}\" that the archive holds works again{instead}", link.widget)));

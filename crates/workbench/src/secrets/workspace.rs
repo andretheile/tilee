@@ -14,8 +14,9 @@ use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{Boards, View};
+use tilee_kit::archive::{self, About, With};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Who};
+use tilee_kit::{Account, Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::secrets::MAX;
 use tilee_storage::{Record, Time};
 use tilee_workspaces::{Left, Trigger, Trusted, Why, Workspaces};
@@ -44,6 +45,38 @@ impl Record for Reported {
     /// There is one of an account.
     fn id(&self) -> &str {
         ""
+    }
+}
+
+/// The names in their person's account's archive. Their values never leave the workspace, and are in the archive's part of
+/// that. An import puts none here: the runner that comes with the workspace says what there is.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Archived {
+    secrets: Names,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Names {
+    names: Vec<Held>,
+}
+
+impl archive::Archived for Archived {
+    const FIELDS: &'static [&'static str] = &["secrets"];
+
+    fn take_own(&mut self, own: &Account<'_>, _: With) -> Answer<()> {
+        self.secrets.names = own.get::<Reported>("")?.map(|reported| reported.secrets).unwrap_or_default();
+        Ok(())
+    }
+
+    fn is_right(&self) -> Result<(), String> {
+        if self.secrets.names.len() > MAX { Err(format!("secrets.names: more than {MAX}")) } else { Ok(()) }
+    }
+
+    fn about(&self, _: With, _: Time) -> About {
+        let names: Vec<_> = self.secrets.names.iter().map(|held| &*held.name).collect();
+        About { counts: vec![("secrets", names.len().into())], told: vec![("secrets", names.into())], ..About::default() }
     }
 }
 

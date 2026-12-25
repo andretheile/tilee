@@ -374,7 +374,7 @@ async fn snapshot(State(boards): State<Boards>, caller: Caller, Path(view): Path
     boards.counts(&boards.0.uploads, &caller, "snapshot")?;
     let takes = headers.get(HANDOVER).and_then(|id| id.to_str().ok()).map(str::to_owned);
     boards.is_awaited(&caller, takes.clone()).await?;
-    let upload = boards.0.space.take_in(&caller.account, sent, upload::MOST, move |body| Upload::read(body, view)).await?;
+    let upload = boards.0.space.take_in(&caller.account, sent, upload::MOST, move |body| Upload::read(&body, view)).await?;
     boards.take(&caller, view, upload, takes).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -389,7 +389,7 @@ async fn left(State(boards): State<Boards>, caller: Caller) -> Answer<Response> 
 
 async fn put_history(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Json<serde_json::Value>> {
     boards.counts(&boards.0.commits, &caller, "history")?;
-    let commits = boards.0.space.take_in(&caller.account, sent, commits::MOST, Commits::read).await?;
+    let commits = boards.0.space.take_in(&caller.account, sent, commits::MOST, |body| Commits::read(&body)).await?;
     boards.keep_commits(&caller, commits).await?;
     Ok(Json(json!({ "ok": true })))
 }

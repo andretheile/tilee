@@ -1,0 +1,65 @@
+//! Getting ready to be stopped while nobody looks at the board: a workspace that is in the middle of something says no, and
+//! one that is not leaves nothing behind that only it has.
+
+use std::time::Duration;
+
+use serde::de::IgnoredAny;
+use tilee_log::Log;
+use tokio::time::timeout;
+
+use crate::board::Board;
+use crate::reports::Reports;
+use crate::scripts::Scripts;
+use crate::triggers::{Answer, Kinds, Working};
+
+/// After its yes it is stopped within so long, or not at all.
+const STOPPED_WITHIN: Duration = Duration::from_secs(2 * 60);
+
+#[derive(Clone)]
+struct Sleep {
+    board: Board,
+    scripts: Scripts,
+    reports: Reports,
+    working: Working,
+    log: Log,
+}
+
+/// What the hub asks before it has the workspace stopped.
+pub fn answer(kinds: &mut Kinds, board: Board, scripts: Scripts, reports: Reports, log: Log) {
+    let sleep = Sleep { board, scripts, reports, working: kinds.working(), log };
+    kinds.add("sleep", move |_: IgnoredAny| sleep.clone().get_ready());
+}
+
+impl Sleep {
+    async fn get_ready(self) -> Answer {
+        if let Some(why) = self.is_busy() {
+            return Answer::failed(why.to_owned());
+        }
+        let paused = self.scripts.pause();
+        // What the person arranged a moment ago is in a commit then.
+        drop(self.board.turn().await);
+        if let Err(why) = self.reports.settled(None).await {
+            return Answer::failed(format!("what it has could not be uploaded: {why}"));
+        }
+        // Something may have begun meanwhile.
+        if let Some(why) = self.is_busy() {
+            return Answer::failed(why.to_owned());
+        }
+        self.log.info("sleep.ready", &[]);
+        let begun = self.working.begun();
+        tokio::spawn(async move {
+            let reason = match timeout(STOPPED_WITHIN, self.working.more_than(begun)).await {
+                Ok(()) => "the hub asked for something",
+                Err(_) => "its stop did not come",
+            };
+            self.log.info("sleep.not-stopped", &[("reason", &reason)]);
+            drop(paused);
+        });
+        Answer::yes()
+    }
+
+    fn is_busy(&self) -> Option<&'static str> {
+        // This is one of what the hub asks for itself.
+        (self.working.going() > 1).then_some("it is carrying out what the hub asked").or_else(|| self.scripts.is_busy())
+    }
+}
