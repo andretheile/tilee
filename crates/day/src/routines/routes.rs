@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_chat::Run;
-use tilee_kit::typed::{self, Body, get, patch};
+use tilee_kit::typed::{self, Body, Done, get, patch};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::names::TileName;
 
@@ -144,15 +144,10 @@ async fn refuse(State(routines): State<Arc<Routines>>, caller: Caller, Path(id):
     Ok(Json(change.await?))
 }
 
-#[derive(Serialize, JsonSchema)]
-struct Done {
-    ok: bool,
-}
-
 async fn delete(State(routines): State<Arc<Routines>>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Done>> {
     let on = Arc::clone(&routines);
     routines.kit.change_as(&caller, move |own| on.delete(own, &id)).await?;
-    Ok(Json(Done { ok: true }))
+    Ok(Json(Done::IT_IS))
 }
 
 #[derive(Serialize, JsonSchema)]
