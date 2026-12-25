@@ -4603,6 +4603,8 @@ export type NoticeFacts =
   | { kind: 'update'; tile: NoticeTile; to: number | null }
   /** The hub switched off the instructions for the assistant that came with a taken tile: the gallery no longer lists its idea, or an administrator hid it. */
   | { kind: 'playbook-stopped'; tile: NoticeTile; why: 'dropped' | 'hidden' }
+  /** The hub put a tile of the product's on the person's board unasked, the notebook. */
+  | { kind: 'given'; tile: NoticeTile }
   // The builder prepared a copy of the person's tile for others, which is not offered yet.
   | { kind: 'copy-ready'; tile: NoticeTile }
   | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
