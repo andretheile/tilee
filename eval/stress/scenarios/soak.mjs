@@ -36,7 +36,7 @@ const STREAMS_ROOM = 2;
 const WAL_MB_PER_HOUR = 5;
 const MINUTE_MS = 60_000;
 /**
- * The runs each chat has before the time begins, short ones without a pause. The new hub keeps up to 512 KB of every
+ * The runs each chat has before the time begins, short ones without a pause. The hub keeps up to 512 KB of every
  * open account in memory (`cache_size` in crates/storage/src/file.rs). A chat fills that with about 400 runs, and until
  * then the memory grows with every run, which no line through the samples tells from a leak.
  */

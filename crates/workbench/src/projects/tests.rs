@@ -1,4 +1,4 @@
-//! What the old hub kept is read, and written as it was.
+//! What is on the disk of a server is read, and written as it was.
 
 use serde_json::{Value, json};
 use tilee_rules::hash::Sha256;

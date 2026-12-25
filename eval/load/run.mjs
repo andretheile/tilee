@@ -33,8 +33,8 @@ export const RESULT_FORMAT = 2;
 export const STAGES = ['start', 'first', 'idle', 'connected', 'active', 'ramp', 'most', 'sleep'];
 
 /**
- * How long the stage `first` goes on: both hubs tidy what boards share and what tiles load a minute after
- * their start, over all accounts, and then every hour. The stages after it are to measure none of that.
+ * How long the stage `first` goes on: the hub tidies what boards share and what tiles load a minute after
+ * its start, over all accounts, and then every hour. The stages after it are to measure none of that.
  */
 const FIRST_S = 75;
 /** How long each kind of the stage `most` goes on, in seconds, unless the stages are shorter. */
