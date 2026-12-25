@@ -13,6 +13,7 @@ mod network;
 mod open;
 mod prepare;
 mod projects;
+mod queries;
 mod services;
 mod shell;
 mod start;

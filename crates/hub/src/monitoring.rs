@@ -95,7 +95,11 @@ impl Monitoring {
         if tokens.events.is_some() && tokens.events == tokens.numbers {
             return Err(Wrong("EVENTS_TOKEN_FILE holds the token of METRICS_TOKEN_FILE: the events need one of their own (docs/events.md)".into()));
         }
-        Ok(Self { at: Some(SocketAddr::new(host, env.port("METRICS_PORT", 0)?)), tokens })
+        let port = env.port("METRICS_PORT", 0)?;
+        if port == 0 {
+            return Err(Wrong("METRICS_PORT must be a number from 1 to 65535, got \"0\"".into()));
+        }
+        Ok(Self { at: Some(SocketAddr::new(host, port)), tokens })
     }
 
     /// Takes the port, if there is to be one.
@@ -396,7 +400,7 @@ mod tests {
         assert_eq!(at(&[]), None);
         assert_eq!(at(&[("METRICS_PORT", "9464")]), Some("127.0.0.1:9464".into()));
         assert_eq!(at(&[("METRICS_PORT", "9464"), ("METRICS_HOST", "::1")]), Some("[::1]:9464".into()));
-        for (setting, wrong) in [("METRICS_PORT", "abc"), ("METRICS_PORT", "70000"), ("METRICS_HOST", "localhost"), ("METRICS_HOST", "127.0.0.1 bad")] {
+        for (setting, wrong) in [("METRICS_PORT", "abc"), ("METRICS_PORT", "70000"), ("METRICS_PORT", "0"), ("METRICS_HOST", "localhost"), ("METRICS_HOST", "127.0.0.1 bad")] {
             assert!(read(&[("METRICS_PORT", "9464"), (setting, wrong)]).err().unwrap().starts_with(setting));
         }
     }

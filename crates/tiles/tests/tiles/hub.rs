@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -10,11 +10,12 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header
 use serde_json::Value;
 use tempfile::TempDir;
 use tilee_boards::{Address, Boards, TileId, View};
+use tilee_channels::Channels;
 use tilee_kit::clients::Client;
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Routes, Token, Tuning, secrets};
 use tilee_mail::Post;
-use tilee_net::Net;
+use tilee_net::{Net, Reach};
 use tilee_scripts::Scripts;
 use tilee_storage::State;
 use tilee_tiles::Tiles;
@@ -25,16 +26,19 @@ use tower_service::Service as _;
 pub const PAGE: &str = "https://tilee.example";
 pub const TILES: &str = "https://tiles.example";
 
+static DRAWS: Once = Once::new();
+
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub boards: Boards,
+    pub channels: Channels,
     pub clock: Clock,
     /// What the hub's program calls of the area.
     pub area: Tiles,
     page: Router,
     tiles: Router,
     log: Arc<Mutex<Vec<String>>>,
-    data: TempDir,
+    data: Arc<TempDir>,
 }
 
 pub struct Got {
@@ -63,7 +67,23 @@ impl Hub {
     }
 
     pub fn new(env: &[(&str, &str)]) -> Self {
-        let data = tempfile::tempdir().unwrap();
+        DRAWS.call_once(|| {
+            // Beside this program, as the real one is beside the hub. Another run may be doing the same.
+            let program = std::env::current_exe().unwrap().with_file_name("tilee-picture");
+            let new = program.with_extension(std::process::id().to_string());
+            std::os::unix::fs::symlink(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/tiles/draws-pictures.sh"), &new).unwrap();
+            std::fs::rename(new, program).unwrap();
+        });
+        Self::on(Arc::new(tempfile::tempdir().unwrap()), env)
+    }
+
+    /// Another hub with what this one had, which is over.
+    pub async fn starts_again(&self) -> Self {
+        self.kit.work.end().await;
+        Self::on(Arc::clone(&self.data), &[("MODE", "server"), ("WIDGET_ORIGIN", TILES)])
+    }
+
+    fn on(data: Arc<TempDir>, env: &[(&str, &str)]) -> Self {
         let mut env: HashMap<&str, &str> = env.iter().copied().collect();
         env.extend([("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)]);
         let env: Env = env.into_iter().collect();
@@ -72,13 +92,15 @@ impl Hub {
         let lines = Arc::clone(&log);
         let writes = Log::new(Box::new(move |line: String| lines.lock().unwrap().push(line.split_once(' ').unwrap().1.to_owned())));
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), writes).unwrap();
-        let net = Net::new(tilee_net::Parts::default()).unwrap();
-        let workspaces = Workspaces::new(&kit, &env, &Post::open(&kit, &env, &net).unwrap()).unwrap();
+        let net = Net::new(tilee_net::Parts { reach: Reach::only(|_| true), ..tilee_net::Parts::default() }).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let scripts = Scripts::new(&kit, &env, net).unwrap();
-        let tiles = Tiles::new(&kit, &boards, &scripts);
+        let tiles = Tiles::new(&kit, &env, &channels, &boards, &scripts).unwrap();
         let page = tiles.routes().and(boards.routes()).and(tokens()).serve(&kit);
-        Self { page, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, clock, log, data }
+        Self { page, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, channels, clock, log, data }
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -147,12 +169,18 @@ impl Hub {
     }
 
     pub async fn answers(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> Got {
+        self.answers_with(&[], who, method, path, body).await
+    }
+
+    /// The same with more headers.
+    pub async fn answers_with(&self, headers: &[(&str, &str)], who: &str, method: &str, path: &str, body: impl Into<Body>) -> Got {
         let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
         let request = match who {
             "" => request,
             token if token.starts_with("bw_") => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
             session => request.header(header::COOKIE, format!("__Host-board_session={session}")),
         };
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
         Got::of(&self.page, request.body(body.into()).unwrap()).await
     }
 

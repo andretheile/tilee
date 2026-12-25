@@ -40,14 +40,16 @@ async function reports(statuses: Record<string, { nextRun?: string; windowEnded?
   expect(status, text).toBe(200);
 }
 
+/** How often the server has had it started, by its own list: its machine hears of a job a moment later. */
+const starts = async () => ((await world.admin('jobs')).match(/ start +alice /g) ?? []).length;
+
 /** Whether the server has the workspace woken when it looks at this time. */
 async function wakesAt(at: string): Promise<boolean> {
-  const before = machine.jobs('start', 'alice').length;
+  const before = await starts();
   await world.setClock(at);
   await world.round('sleep');
   await world.settled();
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  return machine.jobs('start', 'alice').length > before;
+  return (await starts()) > before;
 }
 
 /** How often its runner was asked whether it can stop. */

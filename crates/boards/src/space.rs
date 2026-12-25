@@ -49,7 +49,8 @@ impl Space {
     }
 
     /// What all that a workspace keeps on the hub may take, and so may a board that the hub keeps itself.
-    pub(crate) fn most(&self) -> u64 {
+    #[must_use]
+    pub fn most(&self) -> u64 {
         self.most
     }
 
@@ -99,7 +100,8 @@ impl Space {
         self.told().remove(account);
     }
 
-    async fn kept(&self, account: &Arc<str>) -> Answer<u64> {
+    /// How many bytes an account's workspace has on the hub.
+    pub async fn kept(&self, account: &Arc<str>) -> Answer<u64> {
         let folder = account_folder(&self.kit.settings.data_dir, account).map_err(|_| Refusal::impossible("the id of an account names a folder"))?;
         let mut kept = aside(move || on_disk(folder)).await?;
         let counted = self.counted.read().unwrap_or_else(PoisonError::into_inner).clone();
