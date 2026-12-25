@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_boards::TileId;
@@ -34,9 +35,10 @@ pub struct Judged {
     problems: Vec<Problem>,
 }
 
-/// A copy as its owner is shown it: `PreparedOffer` in the page's types.
-#[derive(Serialize)]
+/// A copy as its owner is shown it.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PreparedOffer")]
 pub struct ShownCopy {
     widget: TileName,
     commit: String,
@@ -47,19 +49,24 @@ pub struct ShownCopy {
     contacts: Vec<String>,
     wants_secrets: Vec<String>,
     has_script: bool,
+    /// What names all of it. It comes back with the yes.
     shown: String,
+    /// Why it cannot be offered.
     problems: Vec<Problem>,
+    /// What would be better, which keeps nobody from offering it.
     warnings: Vec<Problem>,
     preview: Option<String>,
     prepared_at: String,
     #[serde(flatten)]
     stands: Stands,
+    /// What it changes in what is offered, if it changes anything.
     changes: Option<CopyChanges>,
+    /// The project of packages that goes with it.
     project: Option<ShownProject>,
 }
 
 /// What there is of a tile besides its copy.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Stands {
     entry: Option<Offered>,
@@ -68,8 +75,9 @@ pub struct Stands {
 }
 
 /// What its owner offers of it already.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "OwnEntryState")]
 pub struct Offered {
     id: String,
     version: u32,
@@ -81,9 +89,10 @@ pub struct Offered {
 }
 
 /// What a copy changes in what is offered.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyChanges {
+    /// The version that is offered.
     since: u32,
     #[serde(flatten)]
     changes: Changes,
@@ -91,6 +100,16 @@ pub struct CopyChanges {
     card: bool,
     example: bool,
     playbook: bool,
+}
+
+/// Where a tile stands in this server's gallery.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "CopyStanding")]
+pub struct ShownStanding {
+    entry: Option<Offered>,
+    /// When its copy came, if there is one.
+    prepared_at: Option<String>,
 }
 
 /// What the builder is told of a copy before it is prepared.
@@ -222,11 +241,11 @@ impl Library {
     }
 
     /// What is offered of a tile, and when the copy came. Nothing is looked through for that.
-    pub async fn standing(&self, account: &Arc<str>, tile: &TileName) -> Answer<(Option<Offered>, Option<String>)> {
+    pub async fn standing(&self, account: &Arc<str>, tile: &TileName) -> Answer<ShownStanding> {
         let copy = self.copy(account, tile).await?;
         let hash = copy.as_ref().map(|(copy, _)| copy.hash());
         let offer = self.offer(account, tile).await?;
-        Ok((offer.map(|offer| Offered::of(&offer, hash.as_deref())), copy.map(|(_, prepared)| prepared.at)))
+        Ok(ShownStanding { entry: offer.map(|offer| Offered::of(&offer, hash.as_deref())), prepared_at: copy.map(|(_, prepared)| prepared.at) })
     }
 
     /// What the builder has to know of a copy that is not prepared yet.

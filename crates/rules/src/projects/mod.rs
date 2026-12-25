@@ -73,6 +73,7 @@ impl Host {
 /// hosts are equal, whatever their order.
 #[derive(Clone, Debug, Default, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "Vec<Host>")]
+#[schemars(inline)]
 pub struct Hosts(Vec<Host>);
 
 impl Hosts {

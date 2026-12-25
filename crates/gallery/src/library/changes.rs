@@ -1,12 +1,14 @@
 //! What another version of a tile changes, as the page says it before somebody agrees: names, hosts and numbers, never
 //! what a file does.
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_rules::taken::{Facts, Script};
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Changes {
+    /// Its page is another one.
     page: bool,
     scripts: Vec<ChangedScript>,
     secrets_added: Vec<String>,
@@ -16,14 +18,26 @@ pub struct Changes {
     data_version: Option<FromTo>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "TileUpdateScript")]
 struct ChangedScript {
     path: String,
-    kind: &'static str,
-    change: &'static str,
+    kind: Script,
+    change: Change,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+/// What becomes of something.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub enum Change {
+    Added,
+    Changed,
+    Removed,
+}
+
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 struct FromTo {
     from: i64,
     to: i64,
@@ -32,7 +46,7 @@ struct FromTo {
 impl Changes {
     /// Whether this script comes, or becomes another one.
     pub fn brings(&self, path: &str) -> bool {
-        self.scripts.iter().any(|script| script.path == path && script.change != "removed")
+        self.scripts.iter().any(|script| script.path == path && script.change != Change::Removed)
     }
 
     pub fn between(now: &Facts, next: &Facts) -> Self {
@@ -41,17 +55,12 @@ impl Changes {
         scripts.dedup();
         let changed = |path: &String| {
             let change = match (now.scripts.get(path), next.scripts.get(path)) {
-                (None, Some(_)) => "added",
-                (Some(_), None) => "removed",
-                (before, after) if before != after => "changed",
+                (None, Some(_)) => Change::Added,
+                (Some(_), None) => Change::Removed,
+                (before, after) if before != after => Change::Changed,
                 _ => return None,
             };
-            let kind = match Script::named(path)? {
-                Script::Refresh => "refresh",
-                Script::Connect => "connect",
-                Script::Job => "job",
-            };
-            Some(ChangedScript { path: path.clone(), kind, change })
+            Some(ChangedScript { path: path.clone(), kind: Script::named(path)?, change })
         };
         Self {
             page: now.page != next.page,

@@ -218,6 +218,11 @@ impl<T: JsonSchema> Gives for Written<T> {
     }
 }
 
+/// A status alone has no body.
+impl Gives for StatusCode {
+    fn says(_: &mut Form) {}
+}
+
 impl<G: Gives> Gives for (StatusCode, G) {
     fn says(form: &mut Form) {
         G::says(form);

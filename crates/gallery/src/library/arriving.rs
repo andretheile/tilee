@@ -3,12 +3,14 @@
 
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_kit::{Answer, Caller};
 use tilee_rules::Language;
+use tilee_rules::names::TileName;
 use tilee_rules::projects::Name;
-use tilee_rules::said::Sentence;
+use tilee_rules::said::{Said, Sentence};
 use tilee_rules::say;
 use tilee_workbench::projects::{Goes, Made, SetUp, TakenTile};
 use tokio::time::timeout;
@@ -29,20 +31,57 @@ pub struct Coming<'a> {
     pub is_newer: bool,
 }
 
-/// What the page is told that wants it: `TakeResponse` in its types.
-#[derive(Serialize)]
+/// What the page is told that wants a tile in a workspace.
+#[derive(Serialize, JsonSchema)]
 pub struct OnItsWay {
+    /// By this the page hears how it went.
     trigger: String,
     /// How the project stands that it runs, if it runs one.
     #[serde(skip_serializing_if = "Option::is_none")]
     project: Option<Stands>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum Stands {
     There,
     Installing,
+}
+
+/// What the page is told that takes something. On a board that the hub keeps the tile is there at once, and the board
+/// says how that went.
+#[derive(JsonSchema)]
+#[schemars(rename = "TakeResponse")]
+#[expect(dead_code, reason = "it only says so to the page")]
+pub struct Taken {
+    #[schemars(flatten)]
+    on_its_way: OnItsWay,
+    #[schemars(skip_serializing_if = "Option::is_none")]
+    outcome: Option<Outcome>,
+}
+
+/// How a take went on a board that the hub keeps.
+#[derive(JsonSchema)]
+#[schemars(rename = "TakeOutcome", rename_all = "camelCase")]
+#[expect(dead_code, reason = "it only says so to the page")]
+struct Outcome {
+    id: String,
+    r#type: LibraryTake,
+    ok: bool,
+    message: String,
+    #[schemars(skip_serializing_if = "Option::is_none")]
+    message_said: Option<Said>,
+    entry: String,
+    /// What the tile is called.
+    widget: TileName,
+}
+
+#[derive(JsonSchema)]
+#[schemars(inline, rename_all = "kebab-case")]
+#[expect(dead_code, reason = "it only says so to the page")]
+enum LibraryTake {
+    LibraryTake,
 }
 
 /// Why a tile did not get there because of its project.

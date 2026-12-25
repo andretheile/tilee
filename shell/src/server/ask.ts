@@ -15,7 +15,8 @@ type Sent<R extends Route> = { [Name in Named<R>]: string } & (Routes[R] extends
 /** What a call takes besides its route: what its address names, its `query` and its `body`, in one object; nothing where it has none. */
 export type Sends<R extends Route> = keyof Sent<R> extends never ? [] : [sent: Sent<R>];
 
-export type Answer<R extends Route> = Routes[R]['answer'];
+/** What the hub answers; nothing where a route has only its status to say (204). */
+export type Answer<R extends Route> = Routes[R] extends { answer: infer Said } ? Said : undefined;
 
 function requestOf<R extends Route>(route: R, [sent]: Sends<R>): { method: string; url: string; body: unknown } {
   const { query, body, ...named } = (sent ?? {}) as { query?: Record<string, unknown>; body?: unknown } & Record<string, string>;
