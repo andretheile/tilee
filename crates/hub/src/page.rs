@@ -166,6 +166,9 @@ struct Filled {
 type Asked = Query<HashMap<String, String>>;
 
 async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, caller: Option<Caller>, client: Client, Query(asked): Asked, uri: Uri) -> Answer<Response> {
+    // Signed in, the addresses of the hub's own pages are a person's board and their gallery.
+    let is_visitor = caller.as_ref().is_none_or(|caller| caller.person().is_none());
+    let own = page.leave.as_ref().filter(|_| is_visitor).and_then(|leave| leave.page(uri.path()));
     let kept_by_nobody = [(header::CACHE_CONTROL, "no-store")];
     let name = uri.path().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     // What has a file's name and is none is not found: a page that was built anew has other files.
@@ -177,9 +180,6 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
         return Ok((StatusCode::SERVICE_UNAVAILABLE, page.headers(&BTreeSet::new()), kept_by_nobody, missing).into_response());
     };
     let shows = Shows::at(uri.path());
-    // Signed in, these addresses are a person's board and their gallery.
-    let is_visitor = caller.as_ref().is_none_or(|caller| caller.person().is_none());
-    let own = page.leave.as_ref().filter(|_| is_visitor).and_then(|leave| leave.page(uri.path()));
     let Shown { frames, is_findable } = match (shows, caller) {
         (Shows::Page(handle), caller) => {
             kit.count_stranger(client)?;
