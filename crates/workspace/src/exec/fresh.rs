@@ -11,6 +11,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use rustix::fs::{Mode, OFlags};
+use rustix::io::Errno;
 
 use crate::folder::{EachName, Entry, Folder, random_hex};
 use crate::refusal::{Refusal, Result};
@@ -20,7 +21,7 @@ const FOR_EVERYBODY: [&str; 3] = ["/tmp", "/var/tmp", "/dev/shm"];
 const TEMPORARY: &str = "tmp";
 /// One clearing takes this many entries. What holds more is cleared further by the next, and until it is empty
 /// no run starts.
-const MAX_ENTRIES: usize = 500_000;
+pub(crate) const MAX_ENTRIES: usize = 500_000;
 /// It goes this many folders deep, and moves what lies deeper up to the top, for its next pass.
 const MAX_DEPTH: usize = 64;
 const PASSES: usize = 64;
@@ -85,15 +86,20 @@ fn clear_home(home: &Path, uid: u32, left: &mut usize) -> Vec<String> {
 fn clear_own(path: &Path, uid: u32, left: &mut usize) -> Vec<String> {
     match Folder::open(path) {
         Ok(folder) => empty(&folder, path, |_, entry| entry.uid() == uid, left),
-        Err(rustix::io::Errno::NOENT) => Vec::new(),
+        Err(Errno::NOENT) => Vec::new(),
         Err(error) => vec![format!("{}: {}", path.display(), Refusal::from(error))],
     }
 }
 
 /// Removes `name` in a folder of this process's user, whatever their programs made of it. None of them may run.
 pub(crate) fn remove_own(folder: &Folder, path: &Path, name: &str) -> Result<()> {
-    let is_it = |found: &OsStr, _: &Entry| found == name || found.as_bytes().starts_with(MOVED.as_bytes());
+    let is_it = |found: &OsStr, _: &Entry| found == name || is_moved(found);
     all_gone(empty(folder, path, is_it, &mut { MAX_ENTRIES }))
+}
+
+/// Whether this is what [`empty`] moved up, for its next pass.
+pub(crate) fn is_moved(name: &OsStr) -> bool {
+    name.as_bytes().starts_with(MOVED.as_bytes())
 }
 
 /// All is well when nothing is left.
@@ -101,8 +107,9 @@ pub(super) fn all_gone(left: Vec<String>) -> Result<()> {
     if left.is_empty() { Ok(()) } else { Err(Refusal::new("ENOTEMPTY", left.join("; "))) }
 }
 
-/// Removes the entries of a folder that `which` names. Answers what of them is still there, and why.
-fn empty(folder: &Folder, path: &Path, which: impl Fn(&OsStr, &Entry) -> bool, left: &mut usize) -> Vec<String> {
+/// Removes the entries of a folder that `which` names, and what it moved up from below them. Answers what of them is
+/// still there, and why.
+pub(crate) fn empty(folder: &Folder, path: &Path, which: impl Fn(&OsStr, &Entry) -> bool, left: &mut usize) -> Vec<String> {
     let mut problems = Vec::new();
     for _ in 0..PASSES {
         problems.clear();
@@ -193,12 +200,16 @@ fn remove(top: &Folder, name: &OsStr, left: &mut usize) -> Result<bool> {
     Ok(moved)
 }
 
-/// Opens a folder of this user's own that its owner may have closed.
+/// Opens a folder that its owner may have closed, when that is this user.
 fn open_again(above: &Folder, name: &OsStr) -> Result<Folder> {
     let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let place = rustix::fs::openat(above, name, flags, Mode::empty())?;
-    // The way over /proc reaches exactly what was opened, never a link that took its place since.
-    rustix::fs::chmod(format!("/proc/self/fd/{}", place.as_raw_fd()), Mode::from_raw_mode(0o700))?;
+    // The way over /proc reaches exactly what was opened, never a link that took its place since. A folder that somebody
+    // else made in one of this user's stays as open as it is.
+    match rustix::fs::chmod(format!("/proc/self/fd/{}", place.as_raw_fd()), Mode::from_raw_mode(0o700)) {
+        Ok(()) | Err(Errno::PERM) => {}
+        Err(error) => return Err(error.into()),
+    }
     Ok(above.enter(name)?)
 }
 

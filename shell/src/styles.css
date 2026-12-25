@@ -14599,7 +14599,7 @@ button.ws-offline:hover {
   margin-bottom: 8px;
 }
 
-/* The next steps under an answer, in one row: the page's own first, then the agent's suggestions. */
+/* The next steps under an answer, in one row: the page's own first, then the agent's suggestions; last, a new conversation. */
 .chat-next {
   display: flex;
   flex-wrap: wrap;

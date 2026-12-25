@@ -454,6 +454,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'activity.reading_files': () => t('Reading files'),
   'activity.running': (v) => t('Running {command}', v),
   'activity.running_command': () => t('Running a command'),
+  'activity.looking': (v) => t('Looking at the tile {tile}', v),
   'activity.searching': (v) => t('Searching for {what}', v),
   'activity.searching_workspace': () => t('Searching your files'),
   'activity.searching_web_for': (v) => t('Searching the web for {query}', v),

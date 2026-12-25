@@ -255,6 +255,8 @@ type RunEvent =
       /** The model that answered, and a thinking level the CLI refused. */
       model?: string;
       effortIgnored?: true;
+      /** How long the agent's conversation is now, where it says it. */
+      contextTokens?: number;
     };
 
 interface RefreshStatus {

@@ -1422,6 +1422,18 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   // (a notice is not said) and no message is on its way or running.
   const newest = chat?.messages.filter((m) => m.role !== 'notice').at(-1);
   const nextUnder = newest?.role === 'agent' && newest.next && newest.next.length > 0 && !run && !state.outbox[conversation] ? newest.id : null;
+  // So does the offer of a new conversation once the builder's has grown long, until one began.
+  const beganAnew = newest !== undefined && (chat?.messages.slice(chat.messages.indexOf(newest)).some((m) => m.notice === 'conversation') ?? false);
+  const longUnder = newest?.role === 'agent' && newest.long && !beganAnew && !run && !state.outbox[conversation] ? newest.id : null;
+  const beginAnew = async () => {
+    setError(null);
+    try {
+      await client.newConversation(conversation);
+      inputRef.current?.focus();
+    } catch (failure) {
+      setError(errorSentence(failure));
+    }
+  };
   const sendNext = async (text: string) => {
     setError(null);
     try {
@@ -1686,8 +1698,8 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
                     <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
                   ))}
-                  {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder) && (
-                    // The next steps: the page's own first, then the agent's suggestions, one look.
+                  {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder || message.id === longUnder) && (
+                    // The next steps: the page's own first, then the agent's suggestions, one look; last, a new conversation.
                     <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
                       {!state.noBuilder &&
                         (message.changedOffered ?? [])
@@ -1700,6 +1712,14 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                             {text}
                           </button>
                         ))}
+                      {message.id === longUnder && (
+                        <div className="chat-next-hint" data-testid="long-hint">
+                          <p className="chat-next-note">{t('This conversation has grown long, so each step takes the builder longer. A new one starts fresh; earlier messages stay here.')}</p>
+                          <button type="button" className="chat-suggest" onClick={() => void beginAnew()}>
+                            <PlusIcon size={13} /> {t('New conversation')}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </Fragment>

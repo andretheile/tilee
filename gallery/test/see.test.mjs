@@ -64,6 +64,14 @@ describe('what is wrong with a tile', { concurrency: 4 }, () => {
     html: page('body { padding: 4px; } p { line-height: 30px; }', '<p>One</p><p>Two</p><p>Three</p><p>Four</p><p>Five</p><p>Six</p><p>Seven</p>'),
     expected: [{ kind: 'half_line', element: 'p', words: 'Seven', count: 1, size: 7 }],
   });
+  says('a word that goes on in the next line without a hyphen', {
+    frame: OPEN,
+    html: page(
+      'div { width: 76px; overflow-wrap: anywhere; } .auto { hyphens: auto; } .drop::first-letter { font-size: 40px; float: left; }',
+      '<div class="day">Tue: Physiotherapy.</div><div class="day">Paediatrician</div><div>Swimming Mother-daughter-evening</div><div>example.org/swimming/children</div><div>4915112345678</div><div class="auto">Physiotherapy</div><div class="drop">Once</div><div>Physio\u00adtherapy</div>',
+    ),
+    expected: [{ kind: 'broken_word', element: 'div.day', words: 'Physiotherapy', count: 2, size: 0 }],
+  });
   says('letters that nobody can read, also in a drawing that shrank', {
     html: page('', '<svg viewBox="0 0 520 180" width="260" height="90"><text x="10" y="60" font-size="12">Jan</text><text x="60" y="60" font-size="12">Feb</text><text x="110" y="60" font-size="24">2026</text></svg>'),
     expected: [{ kind: 'small_text', element: 'text', words: 'Jan', count: 2, size: 6 }],

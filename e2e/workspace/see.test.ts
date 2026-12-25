@@ -23,16 +23,20 @@ const PAINT = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style
 const manifest = (more: object = {}) => JSON.stringify({ version: 1, title: 'Paint', size: { w: 3, h: 2 }, ...more });
 const writes = (name: string, text: string) => workspace.sh(`mkdir -p widgets/paint; cat > widgets/paint/${name} <<'END'\n${text}\nEND`);
 
-/** What a run hears from a command. */
+/** What a run hears from a command. The picture of the look is there for as long as the run, so the run keeps a copy. */
 async function hears(command: string, conversation: 'builder' | 'assistant' = 'builder'): Promise<string> {
-  await workspace.sh(`touch /files/said; chmod a+w /files/said; echo '(${command}; echo "exit $?") > /files/said 2>&1' > /files/do.sh`);
+  await workspace.sh(`touch /files/said; chmod a+w /files/said; rm -f /files/paint.png
+cat > /files/do.sh <<'END'
+(${command}; echo "exit $?") > /files/said 2>&1
+[ ! -e "$TMPDIR/see/paint.png" ] || cp "$TMPDIR/see/paint.png" /files/paint.png
+END`);
   await (await chat.says('Look at it [fake:run /files/do.sh]', conversation)).answer();
   return workspace.asRoot('cat /files/said');
 }
 
 /** The picture of the last look, and how large it is. */
 async function picture() {
-  const drawn = readPng(Buffer.from(await workspace.sh('base64 -w0 /tmp/board/builder/see/paint.png'), 'base64'));
+  const drawn = readPng(Buffer.from(await workspace.sh('base64 -w0 /files/paint.png'), 'base64'));
   // The sheet has the tile on a phone first: its edge, a line of words, the tile's bar, and then what the tile draws.
   return { ...drawn, tile: drawn.at(16 + 160, 100) };
 }
@@ -60,8 +64,13 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
     await asAlice(world, 'PUT', '/api/data/paint', { colour: '#2060c0' });
     expect(await hears('bin/board see paint')).toMatch(/with its data of now[^]*Nothing on it was found that a person could not read or reach\.\nexit 0/);
     expect((await picture()).tile).toEqual([0x20, 0x60, 0xc0]);
-    // Its agent opens the file as a user of its own.
-    expect(await workspace.asRoot('setpriv --reuid=claude --regid=claude --init-groups head -c 4 /tmp/board/builder/see/paint.png | tail -c 3')).toBe('PNG');
+    // Its agent opens the file as a user of its own, while the run goes.
+    await workspace.sh(`echo 'bin/board see paint; until [ -e /files/opened ]; do sleep 0.1; done' > /files/do.sh`);
+    const run = await chat.says('Look at it [fake:run /files/do.sh]');
+    const opens = () => workspace.asRoot('setpriv --reuid=claude --regid=claude --init-groups head -c 4 /tmp/board/builder/see/paint.png | tail -c 3').catch(() => '');
+    await waitFor(async () => (await opens()) === 'PNG', 30_000);
+    await workspace.sh('touch /files/opened');
+    await run.answer();
 
     await writes('index.html', PAINT.replace('data.colour', '"#00a000"'));
     await hears('bin/board see paint');
@@ -92,14 +101,15 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
   test('names what a person could not read, also in the dark and in the other language', async () => {
     await workspace.sh(`echo '{ "version": 1, "mode": "auto" }' > theme.json`);
     await writes('widget.json', manifest({ en: { title: 'Paint' }, de: { title: 'Farbe' } }));
-    await writes('index.html', `<!doctype html><style>.pale { color: #bbb; } .dark { color: #111; } .short { width: 90px; overflow: hidden; white-space: nowrap; }</style>
-<p class="pale">4 open</p><p class="dark">Bins out</p><p class="short"></p>
+    await writes('index.html', `<!doctype html><style>.pale { color: #bbb; } .dark { color: #111; } .short { width: 90px; overflow: hidden; white-space: nowrap; } .day { width: 60px; overflow-wrap: anywhere; }</style>
+<p class="pale">4 open</p><p class="dark">Bins out</p><p class="short"></p><p class="day">Tue Physiotherapy</p>
 <script>board.onData((data) => { document.querySelector('.short').textContent = data?.name ?? (board.lang === 'de' ? 'Donnerstag, Restmüll' : 'Thursday'); });</script>`);
     const said = await hears('bin/board see paint');
     expect(said).toMatch(/could not read or reach, also in the dark and in German/);
     expect(said).toMatch(/ {2}Phone, on the board; Phone, opened; .*: "4 open" has a contrast of 1\.9:1 and needs 4\.5:1 \("p\.pale"\)\n/);
     expect(said).toMatch(/ {2}Phone, on the board, in the dark; .*: "Bins out" has a contrast of [\d.]+:1/);
     expect(said).toMatch(/ {2}Phone, on the board, in German; .*: "Donnerstag, Restmüll" is cut off at its side by \d/);
+    expect(said).toMatch(/ {2}Phone, opened; Computer, opened: the word "Physiotherapy" is broken in its middle, where the line ends \("p\.day"\)\n/);
     expect(said).not.toContain('"Thursday"');
     expect(said).toContain('exit 1');
 
