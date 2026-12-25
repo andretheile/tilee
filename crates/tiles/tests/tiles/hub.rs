@@ -108,7 +108,7 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let scripts = Scripts::new(&kit, &env, net.clone()).unwrap();
-        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let gallery =
             Gallery::new(&env, &tilee_gallery::On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })

@@ -5,6 +5,7 @@
 //! word for word. So a runner asks first: it sends what it found, the page shows that, and a yes hands it back to the
 //! runner. The record is another one once the runner says that this went well.
 
+mod archived;
 mod record;
 mod request;
 mod routes;
@@ -13,6 +14,7 @@ mod taken;
 #[cfg(test)]
 mod tests;
 
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,11 +24,14 @@ use tilee_kit::{Account, Answer, Kit, Own, Refusal};
 use tilee_rules::projects::Name;
 use tilee_workspaces::{Trigger, Workspaces};
 
+use crate::notices::List;
+
 use record::Project;
 use request::{Request, Status};
 use settings::Theirs;
 use taken::Taken;
 
+pub(crate) use archived::Archived;
 pub(crate) use routes::routes;
 pub use taken::{Goes, Made, SetUp, Standing, TakenTile, standing};
 
@@ -56,7 +61,10 @@ impl Projects {
 
     /// Sends the workspace the values of all settings, once what is changed here is kept.
     fn sends_values(&self, own: &Own<'_>, are_others: bool) -> Answer<()> {
-        if let Some(trigger) = settings::list(own, are_others)? {
+        if are_others {
+            settings::are_others(own)?;
+        }
+        if let Some(trigger) = settings::list(own)? {
             crate::tells(&self.workspaces, own, trigger);
         }
         Ok(())
@@ -144,12 +152,25 @@ impl Projects {
     }
 }
 
+/// The projects that wait for a yes, and the values that assistants propose for their settings.
+pub(crate) fn lists(own: &Account<'_>, list: &mut List) -> Answer<()> {
+    let mut waiting: Vec<_> = Request::all(own)?.into_iter().filter(|request| request.card.status == Status::Pending).collect();
+    waiting.sort_by_key(|request| Reverse(request.card.requested_at));
+    list.add(waiting.iter().map(Request::notice));
+    let mut proposals = Vec::new();
+    for project in own.all::<Project>()? {
+        proposals.extend(settings::proposals(own, &project)?);
+    }
+    proposals.sort_by_key(|(at, _)| Reverse(*at));
+    list.add(proposals.into_iter().map(|(_, notice)| notice));
+    Ok(())
+}
+
 /// The account's projects whose settings leave nothing to do for somebody who sets up a tile of them.
 pub(crate) fn set_up(own: &Account<'_>) -> Answer<HashSet<Name>> {
     let mut set_up = HashSet::new();
     for project in own.all::<Project>()? {
-        // What the account gives them is never open.
-        let shown = settings::Shown::of(own, &project, Theirs { time_zone: String::new(), language: tilee_rules::Language::default() })?;
+        let shown = settings::Shown::of(own, &project, Theirs::unasked())?;
         if settings::Summary::from(shown).is_done() {
             set_up.insert(project.about.name);
         }
