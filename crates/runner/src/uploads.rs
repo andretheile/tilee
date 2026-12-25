@@ -50,15 +50,9 @@ impl Uploads {
     /// A file that does not get there leaves the run as it is: its line says why.
     pub async fn bring(&self, run: &Id, files: &[Upload], stop: &Stop) -> String {
         let mut lines = vec![HEADING.to_owned()];
-        let none = match self.space {
-            FileSpace::Ready => None,
-            FileSpace::NotPrepared => Some("this workspace's file space is not prepared (scripts/add-workspace <handle> --recreate prepares it)."),
-            FileSpace::Missing => {
-                Some("this workspace has no file space (it does not run with separate users, or its volume is missing; scripts/add-workspace <handle> --recreate adds it).")
-            }
-        };
-        if let Some(why) = none {
-            self.log.warn("upload.none-fetched", &[("run", run), ("files", &files.len()), ("reason", &why)]);
+        let none = self.refusal();
+        if let Some(why) = &none {
+            self.log.warn("upload.none-fetched", &[("run", run), ("files", &files.len()), ("reason", why)]);
             let names = files.iter().map(|file| stored_name(&file.name)).collect::<Vec<_>>().join(", ");
             lines.push(match files.len() {
                 1 => format!("- The file ({names}) was not fetched: {why}"),
@@ -66,37 +60,73 @@ impl Uploads {
             });
         }
         for file in files.iter().filter(|_| none.is_none()) {
-            // Those that came before it take some of the room too.
-            let brought = match self.allowance.refusal() {
-                Some(full) => Err(full.text),
-                None => self.bring_one(file, stop).await,
-            };
-            let line = match brought {
-                Ok(path) => {
-                    self.allowance.came(file.size);
-                    self.log.info("upload.written", &[("run", run), ("upload", &file.id), ("path", &path), ("size", &file.size)]);
-                    // The hub deletes what it still has after a day.
-                    if let Err(failure) = self.hub.delete(&path_of(&file.id)).await {
-                        self.log.warn("upload.confirm-failed", &[("run", run), ("upload", &file.id), ("error", &failure)]);
-                    }
-                    format!("- {path} ({}, {})", shown(file.size), kind(file.kind.as_deref().unwrap_or_default()))
-                }
-                Err(why) => {
-                    self.log.warn("upload.missing", &[("run", run), ("upload", &file.id), ("reason", &why)]);
-                    format!("- {} is missing: {why}", stored_name(&file.name))
-                }
-            };
-            lines.push(line);
-        }
-        if none.is_none() {
-            self.allowance.look();
+            lines.push(match self.bring_one(("run", run), file, stop).await {
+                Ok(path) => format!("- {path} ({}, {})", shown(file.size), kind(file.kind.as_deref().unwrap_or_default())),
+                Err(why) => format!("- {} is missing: {why}", stored_name(&file.name)),
+            });
         }
         lines.push(FROM_OUTSIDE.to_owned());
         lines.join("\n")
     }
 
-    /// Where the file is then, or why it is not there.
-    async fn bring_one(&self, file: &Upload, stop: &Stop) -> Result<String, String> {
+    /// Why no file can come in now, if none can.
+    pub fn refusal(&self) -> Option<String> {
+        let why = match self.space {
+            FileSpace::Ready => return self.allowance.refusal().map(|full| full.text),
+            FileSpace::NotPrepared => "this workspace's file space is not prepared (scripts/add-workspace <handle> --recreate prepares it).",
+            FileSpace::Missing => {
+                "this workspace has no file space (it does not run with separate users, or its volume is missing; scripts/add-workspace <handle> --recreate adds it)."
+            }
+        };
+        Some(why.to_owned())
+    }
+
+    /// Brings one file into the file space, and says where it is then, or why it is not there. `by` names in the log what it
+    /// is for.
+    pub async fn bring_one(&self, (by, id): (&str, &Id), file: &Upload, stop: &Stop) -> Result<String, String> {
+        // Those that came before it take some of the room too.
+        let brought = match self.refusal() {
+            Some(why) => Err(why),
+            None => self.fetch(file, stop).await,
+        };
+        match &brought {
+            Ok(path) => {
+                self.has_come(file.size);
+                self.log.info("upload.written", &[(by, id), ("upload", &file.id), ("path", path), ("size", &file.size)]);
+                // The hub deletes what it still has after a day.
+                if let Err(failure) = self.hub.delete(&path_of(&file.id)).await {
+                    self.log.warn("upload.confirm-failed", &[(by, id), ("upload", &file.id), ("error", &failure)]);
+                }
+            }
+            Err(why) => self.log.warn("upload.missing", &[(by, id), ("upload", &file.id), ("reason", why)]),
+        }
+        brought
+    }
+
+    /// Puts a file from a mail there, as one that a person hands over, and says where it is then or why it is not there. The
+    /// log has nothing that the sender chose.
+    pub async fn keep(&self, run: &Id, name: &str, bytes: Vec<u8>) -> Result<String, String> {
+        let size = bytes.len() as u64;
+        let kept = match self.refusal() {
+            Some(why) => Err(why),
+            None => self.write(name, bytes).await,
+        };
+        match &kept {
+            Ok(_) => {
+                self.has_come(size);
+                self.log.info("upload.kept", &[("run", run), ("from", &"mail"), ("size", &size)]);
+            }
+            Err(_) => self.log.warn("upload.not-kept", &[("run", run), ("from", &"mail")]),
+        }
+        kept
+    }
+
+    fn has_come(&self, size: u64) {
+        self.allowance.came(size);
+        self.allowance.look();
+    }
+
+    async fn fetch(&self, file: &Upload, stop: &Stop) -> Result<String, String> {
         let whole = file.size;
         if whole > ATTACHED_MAX_BYTES {
             return Err(format!("it is larger than the 25 MB a file may have ({}).", shown(whole)));

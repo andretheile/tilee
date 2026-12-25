@@ -23,13 +23,14 @@ use crate::check::{self, Checks};
 use crate::database::{Database, Tables};
 use crate::hub::{Came, Hub};
 use crate::kept::Kept;
+use crate::mail::{self, Mail};
 use crate::notes::NotesPage;
 use crate::person::Person;
 use crate::projects::{self, Projects};
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
 use crate::runs::{self, Runs};
-use crate::scripts::{Jobs, Scripts, Starter};
+use crate::scripts::{Jobs, ReaderParts, Readers, Scripts, Starter};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
 use crate::sleep;
@@ -40,6 +41,7 @@ use crate::users::{Slot, User, Users};
 
 const TRIGGERS: &str = "/api/workspace/triggers";
 const SECRETS: &str = ".board/secrets.json";
+const MAIL: &str = ".board/mail.json";
 const SOCKET: &str = ".board/board.sock";
 /// What the runner writes down of its own work.
 const WORK: &str = ".board-runner";
@@ -78,6 +80,7 @@ pub async fn run(
         () = &mut stop => return Ok(()),
     };
 
+    let apart = users.are_apart();
     let reports = Reports::new(log.clone());
     let allowance = Allowance::new(settings.allowance.as_deref(), files, database.clone(), reports.clone(), log.clone());
     let tables = Tables::new(database.clone(), allowance.clone(), reports.clone(), log.clone());
@@ -90,6 +93,9 @@ pub async fn run(
     let (callers, person) = (Callers::default(), Person::default());
     if settings.projects.are_any() {
         log.warn("projects.test-settings", &[("note", &"settings for tests with a stand-in git host")]);
+    }
+    if settings.mail.are_any() {
+        log.warn("mail.test-settings", &[("note", &"settings for tests with a stand-in mail server")]);
     }
     let work = settings.home.join(WORK);
     let parts = projects::Parts {
@@ -131,6 +137,18 @@ pub async fn run(
     };
     let board = Board::new(parts, Awaited::new(held, taken));
     let kept = Kept::new(files, users.clone(), allowance.clone(), hub.clone(), log.clone());
+    let uploads = Uploads { space: files, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
+    let parts =
+        mail::Parts { users: users.clone(), secrets: secrets.clone(), uploads: uploads.clone(), stand_ins: settings.mail.clone(), reports: reports.clone(), log: log.clone() };
+    let mail = Mail::open(parts, settings.home.join(MAIL))?;
+    let readers = Readers::new(ReaderParts {
+        repository: Arc::clone(&repository),
+        users: users.clone(),
+        uploads: uploads.clone(),
+        person: person.clone(),
+        hub: hub.clone(),
+        log: log.clone(),
+    });
     let socket = Socket::new(socket::Parts {
         callers: callers.clone(),
         scripts: scripts.clone(),
@@ -139,10 +157,12 @@ pub async fn run(
         allowance: allowance.clone(),
         projects: projects.clone(),
         kept: kept.clone(),
+        mail: mail.clone(),
+        readers: readers.clone(),
+        users: users.clone(),
         hub: hub.clone(),
         log: log.clone(),
     });
-    let uploads = Uploads { space: files, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
     let memory = Memory::of(settings.repository.clone());
     let parts = runs::Parts {
         agents: agents.clone(),
@@ -163,6 +183,7 @@ pub async fn run(
     board.report(&mut reporter);
     reporter.add(Kind::Agents, agents.report());
     reporter.add(Kind::Secrets, secrets.report());
+    reporter.add(Kind::Mailbox, mail.report());
     reporter.add(Kind::Projects, projects.report());
     reporter.add(Kind::Scripts, scripts.report());
     reporter.add(Kind::Usage, allowance.report());
@@ -170,6 +191,8 @@ pub async fn run(
 
     let mut kinds = Kinds::default();
     secrets.answer(&mut kinds);
+    mail.answer(&mut kinds);
+    readers.answer(&mut kinds);
     reporter.answer(&mut kinds);
     board.answer(&mut kinds);
     scripts.answer(&mut kinds);
@@ -198,7 +221,9 @@ pub async fn run(
     let watch = board.clone().watch().await;
     let all = reporter.kinds();
     let mut triggers = Triggers::new(kinds, hub.clone(), log.clone());
-    let mut line = hub.line(TRIGGERS, &Abilities::from_iter([Ability::Scripts]), log.clone());
+    // A file is read for a tile only where the reader has a user of its own.
+    let abilities: Abilities = if apart { [Ability::Scripts, Ability::Intake].into_iter().collect() } else { [Ability::Scripts].into_iter().collect() };
+    let mut line = hub.line(TRIGGERS, &abilities, log.clone());
     log.info("runner.start", &[("dir", &settings.repository.display()), ("hub", &settings.hub)]);
     // What it sends of a board is much to put together, and nothing else is to wait for it.
     let mut beside = JoinSet::new();

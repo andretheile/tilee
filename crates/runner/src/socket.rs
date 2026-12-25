@@ -6,7 +6,9 @@
 //! has the paths of its kind ([`run_paths`]), with its own token, which it never sees. Whatever else either asks for is
 //! refused here and never reaches the hub.
 
+mod mail;
 mod projects;
+mod readers;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -37,8 +39,10 @@ use crate::callers::{Caller, Callers, Does, Place, Run, Script};
 use crate::database::Database;
 use crate::hub::{Hub, HubFailure, Passed};
 use crate::kept::{Kept, NotKept, Span};
+use crate::mail::Mail;
 use crate::projects::Projects;
-use crate::scripts::Scripts;
+use crate::scripts::{Readers, Scripts};
+use crate::users::Users;
 
 /// How long the hub has for what is asked of it, and how long for a file.
 const WITHIN: Duration = Duration::from_secs(30);
@@ -72,6 +76,9 @@ pub struct Parts {
     pub allowance: Allowance,
     pub projects: Projects,
     pub kept: Kept,
+    pub mail: Mail,
+    pub readers: Readers,
+    pub users: Users,
     pub hub: Hub,
     pub log: Log,
 }
@@ -182,6 +189,9 @@ impl Socket {
             "/runner/files/give" => self.give(&caller, request).await,
             "/runner/files/keep" => self.keep(&caller, request).await,
             "/runner/files/kept" => self.show_kept(request).await,
+            "/runner/intake" => self.read_file(&caller, request).await,
+            "/runner/mail" => self.mail(&caller, peer.user, request).await,
+            "/runner/connections" => self.connections(&caller, peer.user, request.method()),
             "/runner/usage" => {
                 is(request.method(), &Method::GET)?;
                 Ok(Json(self.parts.allowance.view()).into_response())
@@ -474,11 +484,16 @@ mod tests {
 
     use serde_json::Value;
     use tilee_stand_ins::Reply;
+    use tilee_workspace::start::FileSpace;
 
     use super::*;
     use crate::board::Awaited;
+    use crate::person::Person;
     use crate::reports::Reports;
+    use crate::scripts::ReaderParts;
     use crate::scripts::tests::{Stand, refresh, write};
+    use crate::settings::StandIns;
+    use crate::uploads::Uploads;
     use crate::users::User;
 
     /// A workspace whose scripts have a socket, which `s <method> <path> [curl's other words]` asks and which tells the answer.
@@ -505,7 +520,20 @@ mod tests {
         };
         let board = Board::new(of_board, Awaited::new(None, None));
         let (database, allowance, kept) = (crate::database::tests::none(hub), crate::allowance::tests::of_nothing(hub), crate::kept::tests::of_nothing(hub));
-        Socket::new(Parts { callers: callers.clone(), scripts: scripts.clone(), board, database, allowance, projects, kept, hub: hub.clone(), log })
+        let (repository, users) = (Arc::clone(&workspace.repository), Users::together());
+        let uploads = Uploads { space: FileSpace::Missing, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
+        let of_mail = crate::mail::Parts {
+            users: users.clone(),
+            secrets: secrets.clone(),
+            uploads: uploads.clone(),
+            stand_ins: StandIns::default(),
+            reports: Reports::new(log.clone()),
+            log: log.clone(),
+        };
+        let mail = Mail::open(of_mail, workspace.path("../mail.json")).unwrap();
+        let readers = Readers::new(ReaderParts { repository, users: users.clone(), uploads, person: Person::default(), hub: hub.clone(), log: log.clone() });
+        let (callers, scripts) = (callers.clone(), scripts.clone());
+        Socket::new(Parts { callers, scripts, board, database, allowance, projects, kept, mail, readers, users, hub: hub.clone(), log })
     }
 
     async fn run(stand: &Stand, script: &str) {
@@ -549,7 +577,8 @@ mod tests {
         let token = format!("br_{}", "x".repeat(43));
         // What this process starts is of the run.
         let ask = async |kind, words: &[&str]| {
-            let known = stand.callers.begin(Run { id: "r1".to_owned().try_into().unwrap(), kind, token: token.clone().try_into().unwrap(), message: String::new() }, None).await;
+            let run = Run { id: "r1".to_owned().try_into().unwrap(), kind, token: token.clone().try_into().unwrap(), message: String::new(), opens_pages: false };
+            let known = stand.callers.begin(run, None).await;
             known.has_started(rustix::process::getpid());
             let mut curl = tokio::process::Command::new("curl");
             curl.args(["-s", "-w", " %{http_code}", "--unix-socket"]).arg(stand.workspace.path("../board.sock"));
@@ -568,6 +597,17 @@ mod tests {
         assert_eq!(ask(RunKind::Builder, &["-H", "x-file-widget: clock", "-d", "x", "/runner/files/give"]).await, "200 ok");
         assert_eq!(ask(RunKind::Assistant, &["-X", "POST", "/runner/offers/clock/check"]).await, "403 token_not_allowed");
         assert_eq!(ask(RunKind::Builder, &["-X", "POST", "/runner/offers/clock/check"]).await, "404 not_prepared");
+        // Mail is read, and a file for a tile, only where whoever does it is a user of their own.
+        assert_eq!(ask(RunKind::Assistant, &["-d", "{}", "/runner/mail"]).await, "403 mail_not_here");
+        assert_eq!(ask(RunKind::Builder, &["-d", "{}", "/runner/mail"]).await, "403 not_for_builder");
+        assert_eq!(ask(RunKind::Assistant, &["/runner/connections"]).await, "200 ok");
+        for (asked, refused) in [
+            (r#"{ "widget": "../x", "file": "/files/a" }"#, "400 invalid_widget_name"),
+            (r#"{ "widget": "clock", "file": "/files/../a" }"#, "400 invalid_file"),
+            (r#"{ "widget": "clock", "file": "/files/a" }"#, "422 intake_fence"),
+        ] {
+            assert_eq!(ask(RunKind::Assistant, &["-d", asked, "/runner/intake"]).await, refused);
+        }
         stand.workspace.write("offers/clock/widget.json", "{}");
         assert_eq!(ask(RunKind::Builder, &["-X", "POST", "/runner/offers/clock/check"]).await, "200 ok");
         let asked = stand.web.asked();

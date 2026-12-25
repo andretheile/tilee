@@ -105,6 +105,11 @@ impl Secrets {
         });
     }
 
+    /// What the page sealed for the runner; `None` when it was not for its key, or not for this purpose.
+    pub fn unsealed(&self, sealed: &Sealed, purpose: Purpose<'_>) -> Option<String> {
+        self.0.key.open(sealed, purpose)
+    }
+
     /// What the person stored under a name.
     pub fn value(&self, name: &SecretName) -> Option<String> {
         self.kept().secrets.get(name).map(|secret| secret.value.clone())
