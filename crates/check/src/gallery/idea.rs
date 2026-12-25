@@ -10,7 +10,7 @@ use tilee_rules::manifest::Size;
 use tilee_rules::taken::{File, MANIFEST, PAGE};
 use tilee_rules::{say, text};
 
-use super::{Files, Kind, Listed, Texts, VERSION, Worded, Words, Wrong, other_field, version};
+use super::{Files, Kind, Listed, Texts, VERSION, Worded, Words, Wrong, is_licence, other_field, version};
 use crate::copy::Copy;
 use crate::page::page_faults;
 use crate::private::private_lines;
@@ -191,7 +191,7 @@ impl Card {
         if licence.is_none() {
             wrong.push("\"licence\" must name the licence by its SPDX identifier, such as Apache-2.0".into());
         }
-        let words = Worded::read(fields, &mut wrong);
+        let words = Worded::read(fields, Words::TITLE_MAX, &mut wrong);
         match (version, size, tags, licence, words) {
             (Some(version), Some(size), Some(tags), Some(licence), Some(words)) if wrong.is_empty() => {
                 Ok(Self { version, size, tags, credit: credit.and_then(Result::ok), licence: licence.to_owned(), words })
@@ -218,8 +218,4 @@ fn read_tags(value: &Value) -> Option<Vec<String>> {
         tags.push(tag.to_owned());
     }
     Some(tags)
-}
-
-fn is_licence(name: &str) -> bool {
-    (1..=40).contains(&name.len()) && name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-'))
 }
