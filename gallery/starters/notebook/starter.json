@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "takes": "A document, a letter or a photo of notes: one note with a title and its text in Markdown, in the subject it belongs to",
+  "tags": ["notes", "notebook", "learning", "study", "school", "markdown", "shared"],
+  "en": {
+    "title": "Notebook",
+    "description": "Your notes, in a folder for each subject and linked with [[links]], with a graph of how they hang together. The graph also shows what your assistant has noted, to you alone. Ask it for a summary, study questions or to-dos of a subject, and it names the note behind each point. Brings in Markdown files or a small Obsidian vault as a copy."
+  },
+  "de": {
+    "title": "Notizbuch",
+    "description": "Deine Notizen, nach Themen geordnet und mit [[Links]] verbunden, und ein Graph, der zeigt, wie sie zusammenhängen. Er zeigt auch, was dein Assistent sich notiert hat, aber nur dir. Bitte ihn um Zusammenfassung, Lernfragen oder Aufgaben zu einem Thema: Er nennt zu jedem Punkt die Notiz. Markdown-Dateien oder ein kleiner Obsidian-Vault kommen als Kopie herein."
+  }
+}

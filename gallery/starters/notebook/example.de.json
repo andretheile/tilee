@@ -1,0 +1,25 @@
+{
+  "folders": [
+    {"id":"bio","name":"Biologie","icon":"🧬"},
+    {"id":"hist","name":"Geschichte","icon":"🏛️"},
+    {"id":"garden","name":"Garten","icon":"🌱"}
+  ],
+  "notes": [
+    {"id":"b1","folder":"bio","title":"Fotosynthese","text":"Pflanzen machen aus Licht Zucker. Das passiert in den **Chloroplasten**.\n\n## Zwei Schritte\n1. **Lichtreaktion**: in der Thylakoidmembran. Wasser wird gespalten, Sauerstoff wird frei, ATP und NADPH entstehen.\n2. **Calvin-Zyklus**: im Stroma. Aus CO₂ wird mit ATP und NADPH Zucker gebaut.\n\n> 6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂\n\nDen Zucker braucht dann die [[Zellatmung]]. #klausur","edited":"@hour-143h"},
+    {"id":"b2","folder":"bio","title":"Zellatmung","text":"So holen Zellen Energie aus Zucker. Als Gleichung die Umkehrung der [[Fotosynthese]].\n\n| Schritt | Ort | Ergibt |\n| --- | --- | --- |\n| Glykolyse | Zytoplasma | 2 ATP |\n| Citratzyklus | Mitochondrien | 2 ATP |\n| Atmungskette | innere Membran | das meiste ATP |\n\n- Ohne Sauerstoff läuft nur die Glykolyse, danach die **Gärung**\n- Im Muskel entsteht dabei Laktat, in Hefe Alkohol und CO₂ #klausur","edited":"@hour-65h"},
+    {"id":"b3","folder":"bio","title":"Enzyme","text":"Proteine, die Reaktionen beschleunigen und dabei nicht verbraucht werden.\n\n- Das Substrat passt in das **aktive Zentrum**\n- Zu heiß: Das Enzym verliert seine Form (*denaturiert*)\n- Jedes arbeitet bei einem bestimmten pH-Wert am besten\n\nRubisco ist das Enzym, das in der [[Fotosynthese]] CO₂ bindet.","edited":"@hour-97h"},
+    {"id":"h1","folder":"hist","title":"Buchdruck","text":"Gutenberg, Mainz, um 1450: **bewegliche Lettern** aus Metall, Farbe auf Ölbasis und eine Presse.\n\n- Bücher wurden viel billiger\n- Ideen verbreiteten sich schneller, als man sie aufhalten konnte, siehe [[Reformation]]","edited":"@hour-211h"},
+    {"id":"h2","folder":"hist","title":"Reformation","text":"1517: Luthers 95 Thesen gegen den Ablasshandel.\n\nGedruckte Flugblätter trugen sie in wenigen Wochen durch die deutschen Länder, dank dem [[Buchdruck]].","edited":"@hour-187h"},
+    {"id":"h3","folder":"hist","title":"Westfälischer Friede","text":"1648, geschlossen in Münster und Osnabrück. Er beendete den **Dreißigjährigen Krieg**.\n\n- Der Calvinismus wird neben Katholiken und Lutheranern anerkannt\n- Folgt aus der Spaltung in der [[Reformation]]","edited":"@hour-45h"},
+    {"id":"g1","folder":"garden","title":"Tomaten","text":"Im März drinnen aussäen, nach dem letzten Frost auspflanzen. Sie wollen mindestens sechs Stunden Sonne am Tag, für die [[Fotosynthese]].\n\n- [x] Samen bestellen\n- [ ] Aussaaterde kaufen\n- [ ] Lena nach zwei Töpfen fragen\n\nWo sie letztes Jahr standen, war Braunfäule, also diesmal ein anderes Beet: [[Beetplan]]","edited":"@hour-26h"},
+    {"id":"g2","folder":"garden","title":"Beetplan","text":"- Beet 1: Bohnen, Salat\n- Beet 2: Tomaten, Basilikum\n- Beet 3: letztes Jahr Kartoffeln, also hier keine Tomaten\n\n- [ ] Beet 2 ausmessen","edited":"@hour-25h"}
+  ],
+  "summaries": [
+    {"folder":"bio","kind":"summary","text":"Die Fotosynthese speichert die Energie des Lichts in Zucker, die Zellatmung holt sie wieder heraus. Enzyme machen beides schnell genug zum Leben.\n\n- Die Fotosynthese hat zwei Schritte: Die Lichtreaktion macht ATP und NADPH, der Calvin-Zyklus baut damit Zucker. [[Fotosynthese]]\n- Der Sauerstoff stammt aus der Spaltung von Wasser. [[Fotosynthese]]\n- Die Zellatmung führt von der Glykolyse im Zytoplasma bis zur Atmungskette, die das meiste ATP liefert. [[Zellatmung]]\n- Ohne Sauerstoff läuft nur die Glykolyse, danach die Gärung. [[Zellatmung]]\n- Hitze zerstört die Form eines Enzyms und damit seine Wirkung. [[Enzyme]]","at":"@hour-47h","of":["b1","b2","b3"]},
+    {"folder":"bio","kind":"questions","text":"- Wo läuft der Calvin-Zyklus ab? :: Im Stroma des Chloroplasten. [[Fotosynthese]]\n- Was liefert ihm die Lichtreaktion? :: ATP und NADPH. [[Fotosynthese]]\n- Welcher Schritt der Zellatmung macht das meiste ATP? :: Die Atmungskette an der inneren Membran der Mitochondrien. [[Zellatmung]]\n- Was entsteht im Muskel, wenn der Sauerstoff knapp wird? :: Laktat, durch Gärung. [[Zellatmung]]\n- Warum arbeitet ein Enzym nicht mehr, wenn es zu heiß wird? :: Es denaturiert: Sein aktives Zentrum verliert die Form. [[Enzyme]]","at":"@hour-47h","of":["b1","b2","b3"]},
+    {"folder":"hist","kind":"summary","text":"Eine neue Technik machte aus einem Streit um den Glauben eine Bewegung.\n\n- Bewegliche Lettern machten Bücher ab etwa 1450 viel billiger. [[Buchdruck]]\n- Luthers Thesen von 1517 verbreiteten sich in wenigen Wochen, weil sie gedruckt wurden. [[Reformation]]","at":"@hour-163h","of":["h1","h2"]}
+  ],
+  "wanted": [
+    {"folder":"garden","kind":"todos"}
+  ]
+}
