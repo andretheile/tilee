@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { LANGUAGES, listStarters, starterExample, takeStarter } from '../../../gallery/render.mjs';
+import { starters } from '../../../gallery/starters.mjs';
 import { Agents, type AgentRun } from '../support/agents.ts';
 import { publish } from '../support/board.ts';
 import { asRun, Library, REFRESHES, tally, TALLY_PAGE, type CopyFile } from '../support/library.ts';
@@ -82,9 +82,8 @@ describe('a copy without a fault', () => {
   });
 
   it('is every starter with its example in each language, and the tiles that a new workspace has as examples', async () => {
-    for (const name of listStarters()) {
-      const files = takeStarter(name).files.map(({ path: file, content }: CopyFile) => ({ path: file, content }));
-      for (const language of LANGUAGES) expect(await faults([...files, { path: 'example.json', content: JSON.stringify(starterExample(name, language, { today: '2026-11-28' })) }]), `${name} ${language}`).toEqual([]);
+    for (const [name, { files, examples }] of Object.entries(starters())) {
+      for (const [language, example] of Object.entries(examples)) expect(await faults([...files, { path: 'example.json', content: JSON.stringify(example) }]), `${name} ${language}`).toEqual([]);
     }
     const examples = path.resolve(import.meta.dirname, '../../../workspace-template/examples');
     for (const name of ['todo', 'weather']) {

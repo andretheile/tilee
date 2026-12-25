@@ -79,6 +79,13 @@ impl Gallery {
         self.library.as_ref().map(library::routes).unwrap_or_default()
     }
 
+    /// Whether an account is taking this entry just now. Only once its workspace says that it has the tile, the hub knows
+    /// whose page that is.
+    #[must_use]
+    pub fn is_taking(&self, account: &str, entry: &str) -> bool {
+        self.library.as_ref().is_some_and(|library| library.takes.is_taking(account, entry))
+    }
+
     /// The page that is shown at the address of a preview, `/l/<sealed>/`, to whoever it was made for. It is judged anew
     /// each time: what is there may be another version by now, and the person may have signed out.
     pub async fn previewed(&self, sealed: &str) -> Answer<Result<Previewed, NotShown>> {

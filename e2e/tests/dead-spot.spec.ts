@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FrameLocator, Page } from '@playwright/test';
-import { renderStarter } from '../../gallery/render.mjs';
+import { starters } from '../../gallery/starters.mjs';
 import type { EarlierContentsResponse } from '../../hub/src/shared/types.ts';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
@@ -51,7 +51,7 @@ function ownerFiles(): Record<string, string> {
     'widgets/todo/widget.json': manifest('Tasks'),
     'widgets/counter/index.html': COUNTER_HTML,
     'widgets/counter/widget.json': manifest('Counter'),
-    'widgets/shopping/index.html': renderStarter('shopping', 'en'),
+    'widgets/shopping/index.html': starters().shopping!.pages.en,
     'widgets/shopping/widget.json': manifest('Shopping'),
   };
 }

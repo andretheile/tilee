@@ -22,6 +22,7 @@ use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Console, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts, Reach};
+use tilee_rules::manifest::Manifest;
 use tilee_sharing::{Later, Look, Needs, On, Picture, Sharing, commands};
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -88,8 +89,8 @@ pub struct Others {
 }
 
 impl Needs for Others {
-    fn is_arriving(&self, _: &Everyone<'_>, _: &str, name: &str) -> Answer<bool> {
-        Ok(self.arriving.lock().unwrap().contains(name))
+    fn is_arriving(&self, _: &str, name: &str, _: &Manifest) -> bool {
+        self.arriving.lock().unwrap().contains(name)
     }
 
     fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
