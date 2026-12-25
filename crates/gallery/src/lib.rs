@@ -79,12 +79,6 @@ impl Gallery {
         self.library.as_ref().map(library::routes).unwrap_or_default()
     }
 
-    /// Whether people here can propose a tile to the product's gallery, for everyone.
-    #[must_use]
-    pub fn takes_proposals(&self) -> bool {
-        self.library.as_ref().is_some_and(|library| library.proposals.is_some())
-    }
-
     /// Whether an account is taking this entry just now. Only once its workspace says that it has the tile, the hub knows
     /// whose page that is.
     #[must_use]

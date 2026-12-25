@@ -15,12 +15,12 @@ use serde_json::{Value, json};
 use tilee_kit::live::{Event, Live, Topic};
 use tilee_kit::secrets::{hash, random, random_secret};
 use tilee_kit::settings::Wrong;
-use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Sent, Time, Who, moment};
+use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Sent, Time, Who};
 use tilee_rules::addresses::Handle;
 use tilee_rules::own_words;
 use tilee_storage::joining::{Invitation, NewInvitation};
 use tilee_storage::{Places, Refusal as Refused};
-use tilee_workspaces::{Making, SetupChanged, Workspaces};
+use tilee_workspaces::{Making, RemovalsChanged, SetupChanged, Workspaces};
 
 use crate::codes::Codes;
 use crate::entry::{Entry, Person};
@@ -154,10 +154,12 @@ pub(crate) fn tell_operators(live: &Live) {
     live.tell(&Topic::Operators, &Event::changed("invitations"));
 }
 
-/// Tells them what changes by itself: an invitation runs out, or the workspace of whoever used one gets on.
+/// Tells them what changes by itself: an invitation runs out, how far the workspace of whoever used one is, or a workspace
+/// that waits to be removed.
 fn tell_what_changes(kit: &Arc<Kit>) {
-    let workspaces = kit.live.clone();
-    kit.on(move |_: &SetupChanged| tell_operators(&workspaces));
+    let (made, removed) = (kit.live.clone(), kit.live.clone());
+    kit.on(move |_: &SetupChanged| tell_operators(&made));
+    kit.on(move |_: &RemovalsChanged| tell_operators(&removed));
     let (looks, looked) = (Arc::clone(kit), Arc::new(AtomicI64::new(kit.clock.now().0)));
     kit.work.every("invitations", LOOKS, move || {
         let (kit, looked) = (Arc::clone(&looks), Arc::clone(&looked));
@@ -211,19 +213,5 @@ fn why(everyone: &Everyone<'_>, making: Making, handle: Option<&Handle>, refused
         );
         return Ok(Refusal::conflict("no_places_left", message));
     };
-    // Nothing else may have it but a workspace that a machine still has.
-    let is_listed_only = everyone.handle_problem(handle, None, true)?.is_none();
-    Ok(match everyone.listed_workspace(handle)?.filter(|_| is_listed_only) {
-        Some(listed) => Refusal::conflict(
-            "handle_taken",
-            format!(
-                "the handle \"{handle}\" is taken: the provisioner of the machine \"{machine}\" lists a workspace of that name (its last report {at}). If that workspace is \
-                 this person's (the hub's data was restored from a backup older than it), give --take-listed; if the machine is gone for good, forget its report with \
-                 forget-inventory {machine}",
-                machine = listed.machine,
-                at = moment(listed.reported_at.as_deref())
-            ),
-        ),
-        None => Problem::new(handle, refused).into(),
-    })
+    Problem::for_operator(everyone, handle, refused)
 }
