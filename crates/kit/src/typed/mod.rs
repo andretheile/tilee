@@ -86,6 +86,16 @@ impl<S: Send + Sync, T> FromRequest<S> for Body<T> {
 #[derive(Serialize, JsonSchema)]
 pub struct Nothing {}
 
+/// The same, of a route that says it in a word.
+#[derive(Serialize, JsonSchema)]
+pub struct Done {
+    ok: bool,
+}
+
+impl Done {
+    pub const IT_IS: Self = Self { ok: true };
+}
+
 /// The methods of a path.
 pub struct Methods<S = ()> {
     pub(crate) router: MethodRouter<S>,
