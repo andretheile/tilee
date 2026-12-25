@@ -59,7 +59,8 @@
 import { activityEvent, classifyText, describeTool, failureFromExit, kindFromStatus, reportedModel, truncate, type Json, obj, str } from './common.ts';
 import { IMAGE_OPENCODE_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
-import type { Adapter, ErrorKind, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
+import type { Adapter, ErrorKind, InvocationOptions, LoginState, ManualFile, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
+import { manualFileOf } from './types.ts';
 
 const LABEL = 'OpenCode';
 
@@ -89,7 +90,7 @@ export const OPENCODE_REFUSED_REPO_FILES = ['opencode.json', 'opencode.jsonc', '
 export const OPENCODE_SESSION = /^ses_[A-Za-z0-9]{10,64}$/;
 
 /** The heading of the manual on a new conversation's first prompt (passesManual). */
-export const OPENCODE_MANUAL_HEADING = "The workspace's manual, AGENTS.md (given here: OpenCode reads no file of the repository by itself):"; // said-ignore: for the agent
+export const openCodeManualHeading = (file: ManualFile): string => `The workspace's manual, ${file} (given here: OpenCode reads no file of the repository by itself):`; // said-ignore: for the agent
 
 /** The tools a run has. Everything else, its file tools first, is refused. */
 export function openCodePermissions(opts: InvocationOptions = {}): Record<string, 'allow' | 'deny'> {
@@ -266,7 +267,7 @@ export const opencode: Adapter = {
     if (opts.model) args.push('--model', opts.model);
     if (opts.effort) args.push('--variant', opts.effort);
     // The manual once, with the first prompt of a conversation; a continued one has it already.
-    const manual = !resume && opts.instructions ? `${OPENCODE_MANUAL_HEADING}\n\n${opts.instructions}\n\n---\n\n` : '';
+    const manual = !resume && opts.instructions ? `${openCodeManualHeading(manualFileOf(opts))}\n\n${opts.instructions}\n\n---\n\n` : '';
     return {
       command: 'opencode',
       args,

@@ -71,7 +71,8 @@
 import { activityEvent, classifyText, describeTool, failureFromExit, reportedModel, truncate, type Json, obj, str } from './common.ts';
 import { IMAGE_GROK_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
-import type { Adapter, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
+import type { Adapter, InvocationOptions, LoginState, ManualFile, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
+import { manualFileOf } from './types.ts';
 
 const LABEL = 'Grok';
 
@@ -96,7 +97,7 @@ const GROK_REFUSED_REPO_FILES = ['.grok', '.cursor', '.mcp.json'] as const;
 export const GROK_SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The heading of the manual on a new conversation's first prompt (passesManual). */
-const GROK_MANUAL_HEADING = "The workspace's manual, AGENTS.md (given here: Grok Build reads no file of the repository by itself):"; // said-ignore: for the agent
+const manualHeading = (file: ManualFile): string => `The workspace's manual, ${file} (given here: Grok Build reads no file of the repository by itself):`; // said-ignore: for the agent
 
 /**
  * What `--tools` alone still leaves (its MCP tools, Await), and the tools that must never be there
@@ -339,7 +340,7 @@ export const grok: Adapter = {
     const resume = sessionId !== null && GROK_SESSION.test(sessionId);
     if (resume) args.push('--resume', sessionId);
     // The manual once, with the first prompt of a conversation; a continued one has it already.
-    const manual = !resume && opts.instructions ? `${GROK_MANUAL_HEADING}\n\n${opts.instructions}\n\n---\n\n` : '';
+    const manual = !resume && opts.instructions ? `${manualHeading(manualFileOf(opts))}\n\n${opts.instructions}\n\n---\n\n` : '';
     return { command: 'grok', args, stdin: `${manual}${prompt}`, env: { ...GROK_ENV } };
   },
 

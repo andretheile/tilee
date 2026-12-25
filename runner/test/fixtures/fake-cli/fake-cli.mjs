@@ -590,8 +590,10 @@ async function behave(prompt, resumeId, emit) {
   for (const tile of s.all('pin-later')) pin(tile.arg);
   for (const edit of s.all('shell-edit-later')) fs.writeFileSync(path.resolve(process.cwd(), edit.arg), `written by a script at ${new Date().toISOString()}\n`);
   if (s.has('slow')) await sleep(1500);
-  const userText = prompt.split('\n\n').slice(1).join('\n\n').trim() || prompt.trim();
-  const remembered = earlier.length ? ` You said before: "${earlier.map((p) => p.split('\n\n').slice(1).join(' ').trim()).join('" and "')}".` : '';
+  // What the runner puts before the person's words: the lines on the run, and what the workspace says of itself.
+  const wordsOf = (all) => all.split('\n\n').filter((part, i) => i > 0 && !(i === 1 && part.includes('\n> ')));
+  const userText = wordsOf(prompt).join('\n\n').trim() || prompt.trim();
+  const remembered = earlier.length ? ` You said before: "${earlier.map((p) => wordsOf(p).join(' ').trim()).join('" and "')}".` : '';
   const say = s.has('say');
   const sayFile = s.has('say-file');
   if (sayFile) {

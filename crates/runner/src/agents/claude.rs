@@ -74,7 +74,10 @@ fn asks(ask: &Ask<'_>) -> Asked {
         let settings = json!({ "deniedMcpServers": [{ "serverUrl": format!("{scheme}://{host}:*/*") }] });
         args.option("--settings", Some(&settings.to_string()));
     }
-    let manual = ask.manual.map(|manual| format!("The workspace's manual, AGENTS.md (CLAUDE.md imports it):\n\n{manual}"));
+    let manual = ask.manual.map(|(file, manual)| {
+        let whole = if ask.internet.is_some() { "in full, so there is no need to open it" } else { "CLAUDE.md imports it" };
+        format!("The workspace's manual, {file} ({whole}):\n\n{manual}")
+    });
     args.option("--append-system-prompt", manual.as_deref());
     args.option("--model", ask.model);
     args.option("--effort", ask.effort);
@@ -352,12 +355,14 @@ mod tests {
             hidden: Some("/tmp/board/builder"),
             session: Some("s-1"),
             own_mcp: Some(&url),
-            manual: Some("# M"),
+            manual: Some(("ASSISTANT.md", "# M")),
             ..ask
         });
         let after = |option: &str| &assistant.args[assistant.args.iter().position(|arg| arg == option).unwrap() + 1..];
         assert_eq!(after("--settings")[0], r#"{"deniedMcpServers":[{"serverUrl":"https://tilee.example:*/*"}]}"#);
-        assert_eq!(after("--append-system-prompt")[0], "The workspace's manual, AGENTS.md (CLAUDE.md imports it):\n\n# M");
+        assert_eq!(after("--append-system-prompt")[0], "The workspace's manual, ASSISTANT.md (in full, so there is no need to open it):\n\n# M");
+        let builder = asks(&Ask { manual: Some(("AGENTS.md", "# M")), ..ask });
+        assert!(builder.args.contains(&"The workspace's manual, AGENTS.md (CLAUDE.md imports it):\n\n# M".to_owned()));
         let denied = [
             "Edit(//repo/widgets/**)",
             "Edit(//repo/board.json)",

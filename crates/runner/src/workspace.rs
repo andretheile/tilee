@@ -117,7 +117,7 @@ pub async fn run(
         database: database.clone(),
         allowance: allowance.clone(),
         projects: projects.clone(),
-        launcher: Launcher { users: users.clone(), callers: callers.clone(), secrets: secrets.clone(), person: person.clone(), env, writable },
+        launcher: Launcher { users: users.clone(), callers: callers.clone(), secrets: secrets.clone(), person: person.clone(), env: env.clone(), writable },
     });
     let jobs = Jobs::open(Arc::clone(&starter), work.join("jobs.json"), hub.clone(), log.clone())?;
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
@@ -165,6 +165,7 @@ pub async fn run(
         secrets: secrets.clone(),
         projects: projects.clone(),
         person: person.clone(),
+        env,
     };
     let runs = Runs::open(parts, memory.clone(), &settings.home, log.clone())?;
     runs.close_notes().await;

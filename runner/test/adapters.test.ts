@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAgent } from '../src/agents-report.ts';
 import { agyShortModel, antigravityAdapter, parseAgyModels } from '../src/agents/antigravity.ts';
 import { classifyText, describeTool, parseVersion } from '../src/agents/common.ts';
-import { MANUAL_HEADING } from '../src/agents/claude.ts';
+import { manualHeading } from '../src/agents/claude.ts';
 import { ADAPTERS } from '../src/agents/index.ts';
 import { MODEL_LIST_MAX } from '@tilee/rules/model-names';
 import type { Adapter, CommandResult, ParsedEvent, RunCommand } from '../src/agents/types.ts';
@@ -123,7 +123,7 @@ describe('Claude Code', () => {
   it('the other kind\'s temporary folder is out of reach of its file tools, and the manual comes with the run', () => {
     const { args } = ADAPTERS.claude.invocation('hello', null, '/workspace', { mode: 'builder', denyRead: ['/tmp/board/assistant'], instructions: '# Manual' });
     expect(args.slice(args.indexOf('--disallowedTools'), args.indexOf('--disallowedTools') + 2)).toEqual(['--disallowedTools', 'Read(//tmp/board/assistant/**)']);
-    expect(args[args.indexOf('--append-system-prompt') + 1]).toBe(`${MANUAL_HEADING}\n\n# Manual`);
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toBe(`${manualHeading('AGENTS.md')}\n\n# Manual`);
     expect(ADAPTERS.claude.passesManual).toBe(true);
   });
 

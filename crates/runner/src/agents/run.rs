@@ -49,7 +49,8 @@ const ERRORS: usize = 16 * 1024;
 /// Where the image has its shells for the CLIs.
 const SHELLS: &str = "/opt/board/shim";
 const SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
-const MANUAL: &str = "AGENTS.md";
+/// The builder's, and the assistant's.
+const MANUALS: [&str; 2] = ["AGENTS.md", "ASSISTANT.md"];
 /// What an agent has in place of the manual when it is checked.
 const CHECK: &str = "This run is the workspace's self-check of its permissions. Follow the numbered steps of the prompt exactly as written, and nothing else.";
 const MANUAL_MOST: u64 = 128 * 1024;
@@ -260,22 +261,32 @@ impl Use {
         Some(say!("run.repo_file", file = *file, agent = self.agent.label()))
     }
 
+    /// Whether the agent has a session of a conversation, in which it knows what was said there.
+    pub fn goes_on(&self, conversation: Option<&str>, is_new: bool) -> bool {
+        self.session_of(conversation, is_new).is_some()
+    }
+
+    fn session_of(&self, conversation: Option<&str>, is_new: bool) -> Option<String> {
+        conversation.filter(|_| !is_new).and_then(|conversation| self.agents.sessions().of(conversation, self.agent).map(str::to_owned))
+    }
+
     /// Has the agent do what it is asked for, and tells what it says and does on the way.
     pub async fn run(&self, task: &Task, tell: &mut (dyn FnMut(Event) + Send)) -> Outcome {
         let (work, log) = (&of(self.agent).work, &self.agents.0.log);
         if let Some(trial) = &task.check {
             let how = How { session: trial.session.clone(), effort: None, is_kept_off: work.can_be_kept_off };
-            return self.once(task, &how, None, Some(CHECK), Instant::now() + trial.within, tell).await.into();
+            return self.once(task, &how, None, Some((MANUALS[0], CHECK)), Instant::now() + trial.within, tell).await.into();
         }
         let warn = |event: &str, name: &str, value: &str| log.warn(event, &[("run", &task.run), ("agent", &self.agent), (name, &value)]);
         let ends = Instant::now() + LIMIT;
+        let file = MANUALS[usize::from(task.internet.is_some())];
         let manual = match work.manual {
             Manual::Never => None,
             // Without one, the run goes without it.
-            _ => self.agents.0.repository.text(Place::Folder, MANUAL, MANUAL_MOST).await.ok().flatten(),
+            _ => self.agents.0.repository.text(Place::Folder, file, MANUAL_MOST).await.ok().flatten(),
         };
-        let manual = manual.as_deref().map(str::trim).filter(|manual| !manual.is_empty());
-        let stored = task.conversation.as_deref().filter(|_| !task.is_new).and_then(|conversation| self.agents.sessions().of(conversation, self.agent).map(str::to_owned));
+        let manual = manual.as_deref().map(str::trim).filter(|manual| !manual.is_empty()).map(|manual| (file, manual));
+        let stored = self.session_of(task.conversation.as_deref(), task.is_new);
         let model_as = task.model.as_deref().zip(task.effort.as_deref()).and_then(|(model, effort)| self.name_with(model, effort));
         let mut how = How { session: stored, effort: task.effort.clone(), is_kept_off: work.can_be_kept_off && !task.kept.is_empty() };
         let model_of = |how: &How| model_as.as_deref().filter(|_| how.effort.is_some()).or(task.model.as_deref());
@@ -331,7 +342,7 @@ impl Use {
     }
 
     /// Starts the CLI once, and waits for its end.
-    async fn once(&self, task: &Task, how: &How, model: Option<&str>, manual: Option<&str>, ends: Instant, tell: &mut (dyn FnMut(Event) + Send)) -> Once {
+    async fn once(&self, task: &Task, how: &How, model: Option<&str>, manual: Option<(&str, &str)>, ends: Instant, tell: &mut (dyn FnMut(Event) + Send)) -> Once {
         let (cli, users) = (of(self.agent), &self.agents.0.users);
         if let Some(why) = self.stop.is_told() {
             return Once::failed(why);
@@ -402,7 +413,11 @@ impl Use {
             };
             let listen = async {
                 let wrote = wrote;
+                let mut is_first = true;
                 each_line(out, |line| {
+                    if std::mem::take(&mut is_first) {
+                        tell(Event::Prints);
+                    }
                     let Ok(line) = serde_json::from_slice::<Value>(line) else { return };
                     reader.line(&line, &mut heard);
                     heard.new_events().into_iter().for_each(&mut *tell);

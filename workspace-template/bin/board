@@ -62,6 +62,8 @@ const USAGE = `Usage: bin/board <command>
                                widget held before its last change, if the assistant or a routine made that
   widgets                      List the widgets: title, whether they are on the board and in which
                                folder, who sees them, what they take from a file or a picture
+  brief                        What an assistant's run begins with: widgets, and the list of its notes.
+                               The prompt of a new conversation has it already
   now                          List the Now zone, and the lines the tiles on the board say in Today:
                                showing, coming and hidden, as the user sees them
   now set <widget> --reason "<text>" --until <time> [--first]
@@ -2285,6 +2287,23 @@ async function widgets(extra) {
     console.log('\nEveryone a widget is shared with sees its data, live. The assistant changes a shared widget\'s data in a chat when the user asks; a routine only where the user let it write. Never put anything private into a shared widget or its data.');
   }
   return 0;
+}
+
+/** `bin/board brief`: the runner runs it before an assistant that begins anew, and puts what it prints into the prompt. */
+async function brief(extra) {
+  const code = await widgets(extra);
+  if (code === 0 && process.env.BOARD_NOTES) {
+    noteCrypto = await import('node:crypto');
+    console.log('');
+    try {
+      printNotesList(readNotes(process.env.BOARD_NOTES), false);
+    } catch (err) {
+      if (!(err instanceof CliError)) throw err;
+      // The widgets are worth knowing without them.
+      console.log(`Your notes could not be listed: ${err.message}`);
+    }
+  }
+  return code;
 }
 
 // ---------------------------------------------------------------- now
@@ -6384,6 +6403,7 @@ async function main(argv) {
     }
     case 'check': return check(rest);
     case 'widgets': return widgets(rest);
+    case 'brief': return brief(rest);
     case 'now': return now(rest);
     case 'rule': case 'rules': return ruleCommand(rest);
     case 'ask': case 'asks': return askCommand(rest);
