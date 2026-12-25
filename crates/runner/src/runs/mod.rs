@@ -491,11 +491,10 @@ fn built(changed: &[String]) -> Built {
         let names = changed.iter().filter_map(|path| path.strip_prefix(top)?.split_once('/')).filter_map(|(name, _)| TileName::try_from(name).ok());
         named(names)
     };
-    let playbooks = changed.iter().filter_map(|path| match snapshot::Path::read(path) {
-        Some(snapshot::Path::Playbook(tile)) => Some(tile),
-        _ => None,
-    });
-    Built { widgets: below("widgets/"), offers: below("offers/"), playbooks: named(playbooks) }
+    let files = || changed.iter().filter_map(|path| snapshot::Path::read(path));
+    let playbooks = files().filter_map(|path| if let snapshot::Path::Playbook(tile) = path { Some(tile) } else { None });
+    let looks = files().filter_map(|path| if let snapshot::Path::Look(name) = path { Some(name) } else { None });
+    Built { widgets: below("widgets/"), offers: below("offers/"), playbooks: named(playbooks), looks: named(looks) }
 }
 
 fn named(names: impl Iterator<Item = TileName>) -> Vec<String> {
@@ -529,8 +528,11 @@ mod tests {
             "offers/plants/refresh.py",
             "playbooks/plants.md",
             "playbooks/x/y.md",
+            "looks/cookbook.json",
+            "looks/x.txt",
+            "looks/x/y.json",
         ];
-        let Built { widgets, offers, playbooks } = built(&changed.map(str::to_owned));
-        assert_eq!((widgets, offers, playbooks), (vec!["clock".to_owned()], vec!["plants".to_owned()], vec!["plants".to_owned()]));
+        let Built { widgets, offers, playbooks, looks } = built(&changed.map(str::to_owned));
+        assert_eq!([widgets, offers, playbooks, looks], [["clock"], ["plants"], ["plants"], ["cookbook"]]);
     }
 }

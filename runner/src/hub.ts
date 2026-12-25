@@ -149,6 +149,8 @@ export type RunEvent =
       offers?: string[];
       /** Builder runs only: the tiles whose playbook (`playbooks/<name>.md`) the run's commits changed; left out when none. */
       playbooks?: string[];
+      /** Builder runs only: the looks (`looks/<name>.json`) the run's commits changed; left out when none. */
+      looks?: string[];
       /** Assistant runs only: the files the runner put back after the run; left out when none. */
       reverted?: string[];
       /** The folder the run's new files were moved to (`.board/stray-<run>[-n]`); left out when none was. */

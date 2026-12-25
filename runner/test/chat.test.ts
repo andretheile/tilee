@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PROMPT_PREFIX, commitSubject, foldersIn, mergeEvents, playbooksIn } from '../src/chat.ts';
+import { PROMPT_PREFIX, commitSubject, foldersIn, looksIn, mergeEvents, playbooksIn } from '../src/chat.ts';
 import { ADAPTERS } from '../src/agents/index.ts';
 import { agentWorkspace, call, readPid, signIn, startAgentRunner } from './agents-helpers.ts';
 import { cleanupTmp, git, isAlive, until, write } from './helpers.ts';
@@ -435,6 +435,10 @@ describe('chat helpers', () => {
   it('the tiles whose playbook a run changed are those of playbooks/<widget>.md, each once, sorted', () => {
     const paths = ['playbooks/steps.md', 'playbooks/notes.md', 'playbooks/notes.md', 'playbooks/Not_A_Name.md', 'playbooks/notes.txt', 'playbooks/old/a.md', 'widgets/notes/index.html'];
     expect(playbooksIn(paths)).toEqual(['notes', 'steps']);
+  });
+
+  it('the looks a run changed are those of looks/<name>.json, each once, sorted', () => {
+    expect(looksIn(['looks/harbour.json', 'looks/cookbook.json', 'looks/cookbook.json', 'looks/Not_A_Name.json', 'looks/a.txt', 'looks/old/a.json', 'theme.json'])).toEqual(['cookbook', 'harbour']);
   });
 
   it('the commit message is the first non-empty line, cut to 72 characters', () => {

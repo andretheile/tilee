@@ -39,6 +39,7 @@ import { RUN_TOKEN_PATTERN } from '@tilee/rules/agent-words';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
 import { HUB_ID, MAX_WIDGETS, WIDGET_NAME } from './limits.ts';
+import { lookOf } from '@tilee/rules/board-rules';
 import { playbookOf } from '@tilee/rules/snapshot';
 import type { NotesLook } from './notes-look.ts';
 import { Outbox } from './outbox.ts';
@@ -141,11 +142,12 @@ const OWN_MCP_MAX = 300;
 /** A thinking level, a plain word such as `high`; the CLI decides which it accepts. */
 const EFFORT_LEVEL = /^[a-z][a-z0-9_-]{0,31}$/;
 
-/** The folders a builder run's commits changed and left in place: widgets, and prepared copies; and the tiles whose playbook they changed. */
+/** What a builder run's commits changed: the folders of widgets and of prepared copies, the tiles whose playbook, and the looks. */
 interface RunFolders {
   widgets: string[];
   offers: string[];
   playbooks: string[];
+  looks: string[];
 }
 /** At most this many folders of each kind go with a run's end. */
 const RUN_FOLDERS_MAX = 50;
@@ -163,6 +165,12 @@ export function foldersIn(paths: readonly string[], top: 'widgets' | 'offers'): 
 /** The tiles whose playbook, `playbooks/<widget>.md`, is among the paths: written, changed or removed. */
 export function playbooksIn(paths: readonly string[]): string[] {
   const names = new Set(paths.map(playbookOf).filter((name): name is string => name !== null));
+  return [...names].sort().slice(0, RUN_FOLDERS_MAX);
+}
+
+/** The looks of the person's own, `looks/<name>.json`, that are among the paths. */
+export function looksIn(paths: readonly string[]): string[] {
+  const names = new Set(paths.map(lookOf).filter((name): name is string => name !== null));
   return [...names].sort().slice(0, RUN_FOLDERS_MAX);
 }
 
@@ -1213,6 +1221,7 @@ export class Chat {
       ...(end.folders?.widgets.length ? { widgets: end.folders.widgets } : {}),
       ...(end.folders?.offers.length ? { offers: end.folders.offers } : {}),
       ...(end.folders?.playbooks.length ? { playbooks: end.folders.playbooks } : {}),
+      ...(end.folders?.looks.length ? { looks: end.folders.looks } : {}),
       ...(outcome.model ? { model: outcome.model } : {}),
       ...(effortIgnored ? { effortIgnored: true as const } : {}),
       ...(modelAs ? { modelAs } : {}),
@@ -1383,7 +1392,8 @@ export class Chat {
    * Commits what a builder run left uncommitted; returns HEAD when the run changed it, with the
    * widgets and prepared copies whose folders its commits changed (the hub puts the next step of a
    * copy, and the hint for a tile that changed since it was offered, under the answer), and the tiles
-   * whose playbook they changed (the hub says so under the answer, for the person to read).
+   * whose playbook they changed (the hub says so under the answer, for the person to read), and the
+   * looks (the person tries them from there).
    */
   private commitAfter(text: string, headBefore: string | null, run: string): Promise<{ commit: string | null; folders?: RunFolders }> {
     const { git, log } = this.opts;
@@ -1400,7 +1410,7 @@ export class Chat {
         log.warn('run.changes-unknown', { run, error: errorText(error) });
         return [];
       });
-      return { commit: head, folders: { widgets: foldersIn(paths, 'widgets'), offers: foldersIn(paths, 'offers'), playbooks: playbooksIn(paths) } };
+      return { commit: head, folders: { widgets: foldersIn(paths, 'widgets'), offers: foldersIn(paths, 'offers'), playbooks: playbooksIn(paths), looks: looksIn(paths) } };
     });
   }
 }

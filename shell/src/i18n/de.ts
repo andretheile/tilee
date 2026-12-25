@@ -3242,6 +3242,7 @@ export const de = {
   'I changed what is in a tile.': 'Ich habe geändert, was in einer Kachel steht.',
   'I prepared a change of a tile. It is not in the tile until you take it over on your board.':
     'Ich habe eine Änderung für eine Kachel vorbereitet. Sie steht erst in der Kachel, wenn du sie auf deinem Board übernimmst.',
+  'The look is ready to try.': 'Der Look ist zum Ausprobieren bereit.',
   'I changed the instructions for the assistant.': 'Ich habe die Anweisungen für den Assistenten geändert.',
   '{agent} is connected again. Send your message again to go on.':
     '{agent} ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.',

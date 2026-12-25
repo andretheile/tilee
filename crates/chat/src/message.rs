@@ -112,6 +112,9 @@ pub(crate) struct Under {
     /// The tiles whose instructions for the assistant the builder changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<TileName>,
+    /// The looks of the person's own that it made or changed, for them to try.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<TileName>,
     /// The tiles whose contents it changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contents: Vec<Changed>,
@@ -232,7 +235,7 @@ impl Message {
     /// here, or that a page could not show safely.
     pub fn is_right(&self) -> Result<(), &'static str> {
         let Self { text, text_said, routine, app, attachments, model, suggestions, suggestions_said, under, .. } = self;
-        let Under { suggestion, offers, prepared, changed_offered, playbooks, contents: _, proposed: _, next } = under;
+        let Under { suggestion, offers, prepared, changed_offered, playbooks, looks, contents: _, proposed: _, next } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
         let is_file = |file: &Attachment| [&file.id, &file.name, &file.kind].into_iter().all(|text| units(text) <= NAME);
@@ -247,7 +250,7 @@ impl Message {
             (suggestions.len().max(suggestions_said.len()) <= UNDER && suggestions.iter().all(|text| no_next_step(text).is_none()), "it suggests what nobody could write"),
             (suggestion.as_ref().is_none_or(|suggestion| code_points(&suggestion.request) <= REQUEST), "its suggestion for the builder is too long"),
             (offers.len() <= UNDER && offers.iter().all(OfferCard::is_right), "it offers what is not an entry of a library"),
-            ([prepared, changed_offered, playbooks].iter().all(|tiles| tiles.len() <= UNDER), "it names too many tiles"),
+            ([prepared, changed_offered, playbooks, looks].iter().all(|names| names.len() <= UNDER), "it names too many tiles or looks"),
             (next.len() <= UNDER && next.iter().all(|text| no_next_step(text).is_none()), "it has what is not a next step"),
         ]
         .into_iter()
