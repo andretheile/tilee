@@ -35,7 +35,7 @@ use crate::followed::{Kept, judge_again};
 use crate::ids::Id;
 
 /// What a person was shown of what they take, and says yes to.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct Agreed {
     /// The files that a take writes, as [`super::ShownWhole`] names them.
     pub hash: Option<Sha256>,
@@ -64,6 +64,16 @@ pub enum Follows {
 #[serde(rename_all = "lowercase")]
 pub enum No {
     No,
+}
+
+/// How a copy is to stand on the board.
+pub struct Wanted {
+    /// What it is called, if that is free.
+    pub name: Option<TileName>,
+    /// Whether it is on the board at once, and not only there.
+    pub place: bool,
+    /// Nobody asked for it: everybody gets it ([`super::given`]).
+    pub is_given: bool,
 }
 
 /// Why nothing is taken yet.
@@ -115,6 +125,8 @@ impl Takes {
 pub struct Turn {
     library: Arc<Library>,
     account: Arc<str>,
+    /// Its person did not ask for what comes.
+    is_given: bool,
 }
 
 impl Turn {
@@ -130,7 +142,11 @@ impl Turn {
     async fn brings(self, changed: Changed, whole: Arc<Whole>, follows: Option<bool>) -> bool {
         let Some(tile) = changed.tile().await else { return false };
         let _going = self.library.kit.work.going();
-        self.library.arrived(&self.account, &whole, &tile, follows).await;
+        if self.is_given {
+            self.library.was_given(&self.account, Some(tile)).await;
+        } else {
+            self.library.arrived(&self.account, &whole, &tile, follows).await;
+        }
         true
     }
 }
@@ -230,9 +246,9 @@ impl Whole {
 }
 
 impl Library {
-    /// Puts a copy of something on the person's board, called `name` if that is free. They were shown `version` of it. The
-    /// answer is that of the board; what is done after it is done also when nobody waits.
-    pub async fn take(self: &Arc<Self>, caller: &Caller, reader: &Reader, id: Id, (version, agreed): (u32, &Agreed), (name, place): (Option<TileName>, bool)) -> Answer<Response> {
+    /// Puts a copy of something on the person's board. They were shown `version` of it. The answer is that of the board;
+    /// what is done after it is done also when nobody waits.
+    pub async fn take(self: &Arc<Self>, caller: &Caller, reader: &Reader, id: Id, (version, agreed): (u32, &Agreed), Wanted { name, place, is_given }: Wanted) -> Answer<Response> {
         let whole = self.stock.whole(id).await?.ok_or_else(unknown_entry)?;
         let tile = whole.copy(&self.stock.sources).ok_or_else(unknown_entry)?;
         let is_on_hub = self.is_on_hub(&caller.account).await?;
@@ -254,7 +270,11 @@ impl Library {
             Tile::read(tile.files().to_vec(), |_| false).map_err(|why| refused(format!("this tile cannot be taken: {why}")))?;
         }
         self.may_set_up(&caller.account, whole.project.is_some()).await?;
-        let turn = self.begins(caller, &whole, is_on_hub).await?;
+        let mut turn = self.begins(caller, &whole, is_on_hub).await?;
+        if is_given {
+            self.may_be_given(&caller.account).await?;
+            turn.is_given = true;
+        }
         let mut besides = Map::new();
         if follows == Some(true) {
             besides.insert("playbook".to_owned(), json!(whole.instructions()));
@@ -307,7 +327,7 @@ impl Library {
             }
             Entry::Vacant(free) => _ = free.insert(Taking { entry: whole.entry.id.to_string(), since: self.kit.clock.now(), is_on_hub }),
         }
-        let turn = Turn { library: Arc::clone(self), account: Arc::clone(account) };
+        let turn = Turn { library: Arc::clone(self), account: Arc::clone(account), is_given: false };
         let of = Arc::clone(account);
         self.kit.look_at_all(move |everyone| Offers::of(everyone).may_take(&of)).await?;
         if !is_on_hub {

@@ -7,6 +7,7 @@ mod arriving;
 mod changes;
 mod copies;
 mod entry;
+mod given;
 mod judge;
 mod offers;
 mod on_board;
@@ -46,6 +47,7 @@ use crate::followed::{self, IdeasChanged, Kept, Kind, Stands};
 use crate::ids::Id;
 use crate::proposals::{Proposals, Proposed};
 use entry::{Entry, Facts, Of, Shown, project_for_tile, shown_project};
+use given::Gives;
 use judge::Judge;
 use on_board::{OnBoard, SaysNewer};
 use search::Texts;
@@ -171,6 +173,7 @@ impl Library {
             visitors: (env.get("REGISTRATION") == Some("open")).then(Visitors::default),
         });
         boards.adds(SaysNewer(Arc::downgrade(&library)));
+        boards.adds(Gives(Arc::downgrade(&library)));
         let on = Arc::downgrade(&library);
         workspaces.keeps_awake(move |only, _| {
             let needs = on.upgrade().map(|library| library.takes.needs(only.as_ref())).unwrap_or_default();
