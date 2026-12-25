@@ -113,8 +113,10 @@ impl<'a> Now<'a> {
         self.remembered.retain(|account, memory| memory.pages > 0 || there.contains(account));
         self.all.0.known.states().retain(|account, _| there.contains(account));
         self.take_machines();
+        // Read once for all: there are few of them, and there may be very many workspaces.
+        let jobs: HashMap<_, _> = Job::open_ones(self.everyone)?.into_iter().map(|job| (job.handle.clone(), job)).collect();
         for kept in all {
-            let is_used = !self.uses(&kept, needed)?.is_empty();
+            let is_used = !self.uses_beside(&kept, needed, jobs.get(&kept.handle)).is_empty();
             let memory = self.memory(&kept.account);
             memory.idle_since = if is_used { None } else { memory.idle_since.or(Some(now)) };
             if memory.late.as_ref().is_some_and(|late| late.at <= now) {
@@ -174,12 +176,18 @@ impl<'a> Now<'a> {
 
     /// What the account uses its workspace for now, in words.
     fn uses(&mut self, kept: &Kept, needed: &Needed) -> Answer<Vec<String>> {
+        let job = Job::open(self.everyone, &kept.handle)?;
+        Ok(self.uses_beside(kept, needed, job.as_ref()))
+    }
+
+    /// The same, with the job that goes on about the workspace.
+    fn uses_beside(&mut self, kept: &Kept, needed: &Needed, job: Option<&Job>) -> Vec<String> {
         let page = (self.memory(&kept.account).pages > 0).then(|| "a page of the account is open".to_owned());
         // It is no use of a workspace that it is started; what it was started for is.
-        let job = Job::open(self.everyone, &kept.handle)?.filter(|job| matches!(job.kind, Kind::Create | Kind::Remove));
+        let job = job.filter(|job| matches!(job.kind, Kind::Create | Kind::Remove));
         let job = job.map(|job| format!("a {} job of this workspace is open ({})", job.kind.word(), job.id));
         let uses = needed.uses(&kept.account, self.everyone.now() + SOON).map(ToOwned::to_owned);
-        Ok(page.into_iter().chain(uses).chain(job).collect())
+        page.into_iter().chain(uses).chain(job).collect()
     }
 
     // --- waking ---------------------------------------------------------------------------------------------------

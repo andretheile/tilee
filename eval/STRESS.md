@@ -1,10 +1,11 @@
 # The hub under stress
 
-Made by `node eval/stress.mjs table` from `2026-12-25-all.json`, `2026-12-25-soak.json`. Each scenario ran in a hub of its own, started from its own copy of the run's seeded accounts, on one machine (eval/README.md, "The hub under stress"). A scenario passed when every verdict held; the verdicts' bounds are named in each scenario's file. Times compare only between runs on the same machine.
+Made by `node eval/stress.mjs table` from `2026-12-25-all.json`, `2026-12-25-everybody.json`, `2026-12-25-soak.json`. Each scenario ran in a hub of its own, started from its own copy of the run's seeded accounts, on one machine (eval/README.md, "The hub under stress"). A scenario passed when every verdict held; the verdicts' bounds are named in each scenario's file. Times compare only between runs on the same machine.
 
 | Run | Machine | Accounts, runners, pages | Commit |
 | --- | --- | --- | --- |
 | all | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 80db4866 |
+| everybody | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 5000, 100, 100 | b3cfe490 |
 | soak | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 80db4866 |
 
 | Run | Scenario | Outcome | Key numbers | Seconds |
@@ -19,4 +20,5 @@ Made by `node eval/stress.mjs table` from `2026-12-25-all.json`, `2026-12-25-soa
 | all | big | passed | longest wait 6.6 ms; big.board 9.5 ms, big.chat 1.9 ms, big.data-get 9.3 ms, big.data-put 69.7 ms, big.history 11.6 ms, big.search 2 ms, big.snapshot 70.6 ms | 221 |
 | all | runner-loss | passed | dropped: 50/50 ended ({"done":50}), last after 6 s; restarted: 50/50 ended ({"failed":50}), last after 303 s | 321 |
 | all | slow-readers | passed | hub cut 100 of 100 slow streams; RSS 134 → 164 MB (most); growth in the last half 0.5 MB a minute | 153 |
+| everybody | everybody | passed | 5000 workspaces asleep take 0.014 of a core, wait 99th 1.2 ms; with 1000 tiles shared with everybody a board opens in 6.2 ms (99th 15) and the list of them in 37 ms (99th 44.2); with 2000 pages open one is saved in 2.8 ms (99th 8.3) | 129 |
 | soak | soak | passed | memory 3.5 MB an hour, open files 567 → 568, streams 100 → 100, log 0 MB an hour over 30 minutes | 1889 |
