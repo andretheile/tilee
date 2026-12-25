@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { pinnedNames } from '../lib/run.mjs';
+import { cleanUp, pinnedNames } from '../lib/run.mjs';
 
 describe('pinnedNames', () => {
   it('names the tiles on their own, the tiles of each folder and each folder', () => {
@@ -17,5 +17,24 @@ describe('pinnedNames', () => {
   it('is empty for a board without tiles', () => {
     assert.deepEqual([...pinnedNames([])], []);
     assert.deepEqual([...pinnedNames(undefined)], []);
+  });
+});
+
+describe('cleanUp', () => {
+  it('empties the tiles that a run added before it takes them off the board, and no other', async () => {
+    const did = [];
+    const board = { pinned: [], widgets: { 'st-todo': { revision: 'a' }, books: { revision: 'b' } } };
+    const hub = {
+      get: async () => board,
+      call: async (method, path, body) => did.push(`${method} ${path} ${body}`),
+      paced: (does) => does(),
+      triggered: async (method, path) => did.push(`${method} ${path}`),
+      settledHead: async () => {},
+      untilBoard: async () => {},
+    };
+    const baseline = { sha: 'c0ffee1', shape: JSON.stringify({ widgets: ['st-todo@a'] }), names: { todo: 'st-todo' } };
+    const cleaned = await cleanUp(hub, {}, baseline, [], [], () => {});
+    assert.deepEqual(cleaned, { tiles: ['books'], routines: [] });
+    assert.deepEqual(did, ['PUT /api/data/books null', 'POST /api/history/restore']);
   });
 });
