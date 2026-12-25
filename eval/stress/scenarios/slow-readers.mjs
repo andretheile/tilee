@@ -50,7 +50,7 @@ export default {
     let activity = world.activity(others, { rate: o.rate });
     await sleep(o.seconds * 1000);
     await world.stopActivity(activity);
-    const baseline = baselineMeter.finish();
+    const baseline = await baselineMeter.finish();
 
     // The slow streams, spread over the loud accounts.
     const perAccount = Math.min(11, Math.ceil(SLOW_STREAMS / Math.max(1, loud)));
@@ -74,7 +74,7 @@ export default {
     await writer.stop();
     await chats.stop();
     await world.stopActivity(activity);
-    const stage = meter.finish({ loud: loudRecorder.summary() });
+    const stage = await meter.finish({ loud: loudRecorder.summary() });
     const cut = (await Promise.all(slow.map((s) => s.stream.drain()))).filter(Boolean).length;
     const loudWrites = [...writer.state.values()].reduce((sum, st) => sum + st.acked, 0);
 
