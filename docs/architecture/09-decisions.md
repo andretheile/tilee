@@ -175,7 +175,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Question.** An agent writes a tile without seeing it. Where is it drawn so that it can?
 
-**Decided.** In the person's workspace, by Chromium without a window, as a user of its own who reaches no network and no file. The workspace's program speaks to it through a pair of pipes and brings it what the tile asks for. A picture is what the agent gets, and the browser keeps nothing of the tile.
+**Decided.** In the person's workspace, by Chromium without a window, as a user of its own who reaches no network and no file. The workspace's program speaks to it through a pair of pipes and brings it what the tile asks for. What the agent gets is a picture and, in words, what can be measured on the page: what is cut, too small or too pale. So an agent that sees no pictures is helped too. The browser keeps nothing of the tile.
 
 **Why not at the hub.** A tile's script can be a stranger's, and [agents and scripts never run on the hub](#4-agents-and-scripts-never-run-on-the-hub).
 
@@ -183,7 +183,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Its own sandbox is off**, as it needs namespaces, which a workspace's container may not make. The Unix user, the packet filter and Landlock are in its place, and they hold for the whole browser, not only for the part that draws.
 
-**It costs** about 350 MB of the image, and about 150 MB of memory for less than a second.
+**It costs** about 350 MB of the image, and about 150 MB of memory for two or three seconds at each look.
 
 ## Put off
 

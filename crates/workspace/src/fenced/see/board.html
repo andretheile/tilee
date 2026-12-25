@@ -40,15 +40,22 @@
   }
 
   // Which part of its frame the tile says that it draws on, which it does at most every quarter of a second.
-  let band = null;
-  const lastBand = () => wait(260).then(() => band);
+  let [band, saidAt] = [null, null];
+  const lastBand = () => wait((saidAt ?? performance.now()) + 260 - performance.now()).then(() => band);
 
   // A font comes as text and goes to the tile as bytes.
   const bytes = (base64) => Uint8Array.from(atob(base64), (one) => one.charCodeAt(0)).buffer;
   const whole = (message) => (message.type === 'board:fonts' ? { ...message, fonts: message.fonts.map((font) => ({ ...font, data: bytes(font.data) })) } : message);
 
-  // Shows the tile of this address, and is done once it has been told everything, or has loaded and asks for nothing.
+  // Shows the tile of this address in the place of the one before, and is done once it has been told everything, or has
+  // loaded and asks for nothing.
+  let shown = null;
   function show(address, behind, says) {
+    shown?.abort();
+    shown = new AbortController();
+    document.querySelector('iframe')?.remove();
+    errors.length = 0;
+    [band, saidAt] = [null, null];
     document.body.style.background = behind;
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts allow-forms');
@@ -67,10 +74,10 @@
         } else if (data.type === 'board:error') failed(data.message, data.stack);
         else if (data.type === 'board:set-data') answer({ ok: true, updatedAt: new Date().toISOString() });
         else if (data.type === 'board:query') query(data).then(answer);
-        else if (data.type === 'board:extent') band = { top: data.top, height: data.bottom - data.top, more: data.more, cut: data.cut };
+        else if (data.type === 'board:extent') [band, saidAt] = [{ top: data.top, height: data.bottom - data.top, more: data.more, cut: data.cut }, performance.now()];
         else if (data.type === 'board:now') answer({ ok: true });
         else if (data.type in REFUSED) answer({ ok: false, code: REFUSED[data.type], error: 'This is not to be had while a builder looks at the tile.' });
-      });
+      }, { signal: shown.signal });
       frame.addEventListener('load', () => {
         loads += 1;
         if (loads === 2) failed('It tried to open another page, so the board stopped it.');

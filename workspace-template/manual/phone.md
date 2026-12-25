@@ -72,4 +72,4 @@ Seen: a toolbar of buttons in one line (`white-space: nowrap`), 14 px wider than
 
 ## Look at it
 
-Look at the cover on a phone (356 px wide, in both of the board's languages where the tile has both), and opened at 390x714 and at 390x390 (a short phone, or one with the keyboard up): every part reachable, nothing cut, nothing sideways.
+`bin/board see <name>` shows the cover and the opened tile on a phone of 360x720 and names what is cut, sideways, too small to read or too small for a finger, in both of the board's languages where the tile has both (`manual/see.md`). It does not show a short phone, or one with the keyboard up (390x390 px opened): think that one through, so that every part can be reached.

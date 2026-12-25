@@ -77,14 +77,15 @@ impl<'a> Browser<'a> {
     }
 
     /// The same in the one frame of each page, beside its own scripts, which cannot change what this one uses.
-    pub fn work_out_inside<'b, T: DeserializeOwned>(&mut self, pages: impl IntoIterator<Item = &'b Page> + Clone, script: &str) -> Result<Vec<T>> {
-        let trees = self.all(pages.clone().into_iter().map(|page| (Some(page), "Page.getFrameTree", json!({}))))?;
-        let worlds = pages.clone().into_iter().zip(&trees).map(|(page, tree)| {
+    pub fn work_out_inside<'b, T: DeserializeOwned>(&mut self, scripts: impl IntoIterator<Item = (&'b Page, String)>) -> Result<Vec<T>> {
+        let (pages, scripts): (Vec<&Page>, Vec<String>) = scripts.into_iter().unzip();
+        let trees = self.all(pages.iter().map(|page| (Some(*page), "Page.getFrameTree", json!({}))))?;
+        let worlds = pages.iter().zip(&trees).map(|(page, tree)| {
             let frame = tree.pointer("/frameTree/childFrames/0/frame/id");
-            (Some(page), "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "tilee" }))
+            (Some(*page), "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "tilee" }))
         });
         let worlds = self.all(worlds)?;
-        let scripts = pages.into_iter().zip(&worlds).map(|(page, world)| {
+        let scripts = pages.into_iter().zip(&worlds).zip(scripts).map(|((page, world), script)| {
             let context = &world["executionContextId"];
             (Some(page), "Runtime.evaluate", json!({ "expression": script, "contextId": context, "awaitPromise": true, "returnByValue": true }))
         });

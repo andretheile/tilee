@@ -26,19 +26,17 @@ const data = {
     date: new Date(now + day * DAY).toISOString().slice(0, 10), code: [61, 3, 71, 0, 2, 80, 95][day], max: 5 - day, min: -day, precipitationProbability: day * 12, precipitation: day,
   })),
 };
-const view = (caption, width, height, is_open, by_finger) => ({ caption, width, height, is_open, by_finger, shows: by_finger && !is_open ? 'band' : 'whole', says: [] });
-const request = {
-  board: 'https://board.tilee.invalid',
+const view = (caption, width, height, is_open, by_finger) => ({ caption, width, height, is_open, by_finger, shows: by_finger && !is_open ? 'band' : 'whole', is_pictured: true, says: [] });
+const around = {
   tile: `${TILES}/w/weather/`,
-  title: 'Weather',
   says: [{ type: 'board:init', name: 'weather', data }],
   colours: { page: '#f4f4f5', card: '#ffffff', text: '#18181b', quiet: '#52525b' },
   is_dark: false,
   locale: 'en-GB',
-  time_zone: 'Europe/Berlin',
   views: [view('Phone', 358, 340, false, true), view('Computer', 420, 340, false, false), view('Phone, opened', 390, 760, true, true), view('Computer, opened', 1000, 700, true, false)],
-  timeout_s: 30,
 };
+// The board of its person, the same in the dark, and the same in another language.
+const request = { board: 'https://board.tilee.invalid', title: 'Weather', time_zone: 'Europe/Berlin', says: [], boards: [around, { ...around, is_dark: true }, { ...around, locale: 'de-DE' }], timeout_s: 30 };
 const page = `<!doctype html><style>
   :root { --board-bg: #ffffff; --board-surface: #f4f4f5; --board-fg: #18181b; --board-muted: #52525b; --board-border: #e4e4e7; --board-accent: #2563eb; }
 </style><script>
@@ -69,7 +67,7 @@ async function see() {
   let answer;
   for await (const line of readline.createInterface({ input: helper.stdout })) {
     answer = JSON.parse(line);
-    if (answer.load) helper.stdin.write(`${JSON.stringify(answer.load.startsWith(request.tile) ? loaded : null)}\n`);
+    if (answer.load) helper.stdin.write(`${JSON.stringify(answer.load.startsWith(around.tile) ? loaded : null)}\n`);
   }
   clearInterval(watch);
   if (!answer?.ok || answer.errors.length) throw new Error(`no picture of the tile: ${JSON.stringify({ ...answer, picture: undefined })}`);
@@ -79,7 +77,7 @@ async function see() {
 const seen = [];
 for (let time = 0; time < TIMES; time++) seen.push(await see());
 const [first, ...later] = seen;
-console.log(`${process.arch}: ${request.views.length} views of the weather in ${first.ms} ms at first, then in ${later.map(({ ms }) => ms).join(', ')} ms`);
+console.log(`${process.arch}: ${around.views.length} views of the weather on ${request.boards.length} boards in ${first.ms} ms at first, then in ${later.map(({ ms }) => ms).join(', ')} ms`);
 console.log(`memory of its own: ${Math.max(...seen.map(({ most }) => most))} MB at most; the picture: ${Math.round(first.picture.length / 1000)} KB`);
 // One without letters and shapes is a few KB.
 if (first.picture.length < 30_000) throw new Error('the picture is empty');

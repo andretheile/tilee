@@ -23,7 +23,7 @@ use rustix::fs::{MemfdFlags, Mode, OFlags, memfd_create, open};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use self::browser::Browser;
+use self::browser::{Browser, Page};
 use super::{Fenced, MIB, check_seconds, clear, millis_since, my_name, nothing, shown};
 use crate::exec::end_user;
 use crate::refusal::{About as _, Refusal, Result};
@@ -43,8 +43,12 @@ const REQUEST: u64 = 32 * MIB;
 /// How many addresses the pages may ask for.
 const LOADS: usize = 100;
 const VIEWS: usize = 6;
+/// In the light, in the dark, and in the other language.
+const BOARDS: usize = 3;
 /// A view as large as the largest window of a board.
 const SIDE: u32 = 2000;
+/// A frame that is no higher shows a tile's form of one line (crates/document/src/sdk/widget-sdk.js).
+const LINE: u32 = 100;
 /// A picture that still changes after so many tries is taken as it is: something in it never stops.
 const TRIES: usize = 12;
 const BETWEEN: Duration = Duration::from_millis(100);
@@ -53,27 +57,37 @@ const BETWEEN: Duration = Duration::from_millis(100);
 const BOARD: &str = include_str!("board.html");
 const SHEET: &str = include_str!("sheet.html");
 const AT_REST: &str = include_str!("at_rest.js");
+const FAULTS: &str = include_str!("faults.js");
 
 /// A tile to be shown.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Showing {
     /// The origin of the board, which the tile's document names.
     pub board: String,
-    /// The address of the document, as a frame of the board has it, without the view.
-    pub tile: String,
     /// The tile's name for people.
     pub title: String,
+    pub time_zone: String,
+    /// What the board says to the tile in each of these, after what it says in one of them alone.
+    pub says: Vec<Value>,
+    /// The picture shows the first. All are measured, as far as there is time.
+    pub boards: Vec<Around>,
+    /// How long it may take, in seconds, with the browser's start and all that the tile loads.
+    #[serde(rename = "timeout_s")]
+    pub limit: u64,
+}
+
+/// A board on which the tile is: the one of its person, or the same in the dark or in another language.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Around {
+    /// The address of the tile's document, as a frame of the board has it, without the view.
+    pub tile: String,
     /// What the board says to the tile when it is ready, one message after the other.
     pub says: Vec<Value>,
     pub colours: Colours,
     pub is_dark: bool,
     /// Of whoever looks, such as `de-DE`.
     pub locale: String,
-    pub time_zone: String,
     pub views: Vec<View>,
-    /// How long it may take, in seconds, with the browser's start and all that the tile loads.
-    #[serde(rename = "timeout_s")]
-    pub limit: u64,
 }
 
 /// The board's own, as CSS writes them.
@@ -97,6 +111,8 @@ pub struct View {
     pub is_open: bool,
     pub by_finger: bool,
     pub shows: Shows,
+    /// It is in the picture. One that is not is measured alone.
+    pub is_pictured: bool,
     /// What the board says to the tile in this frame alone, after what it says in all of them.
     pub says: Vec<Value>,
 }
@@ -134,6 +150,10 @@ pub struct Seen {
     pub picture: String,
     /// What went wrong in the tile's scripts, each once.
     pub errors: Vec<ScriptError>,
+    /// In the order of the boards and their views.
+    pub faults: Vec<FaultAt>,
+    /// How many of the boards there was time for.
+    pub measured: usize,
     pub ms: u64,
 }
 
@@ -141,6 +161,59 @@ pub struct Seen {
 pub struct ScriptError {
     pub message: String,
     pub stack: String,
+}
+
+/// Something in a tile that a person cannot read or reach.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Fault {
+    pub kind: FaultKind,
+    /// As CSS names it, such as `span.due`.
+    pub element: String,
+    /// The beginning of what the tile says there; empty where it says nothing.
+    pub words: String,
+    /// What else stands in the same place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<String>,
+    /// How many like it there are.
+    pub count: u32,
+    /// How much of it, as its kind says.
+    pub size: f64,
+    /// The contrast that it needs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaultKind {
+    /// The page is wider than its frame, by so many pixels.
+    Sideways,
+    /// Text is cut off at its side, by so many pixels.
+    Cut,
+    /// The upper part of a line of text is there, and so many pixels of it are not.
+    HalfLine,
+    /// Letters are only so many pixels high.
+    SmallText,
+    /// Text has only so much contrast to what is behind it, to one.
+    Contrast,
+    /// Two texts stand on each other.
+    Overlap,
+    /// Something to press on a phone has a side of only so many pixels.
+    SmallToPress,
+    /// Nothing is drawn.
+    Blank,
+    /// It never stops changing.
+    Restless,
+    /// Its form of one line does not fit one.
+    NoLine,
+}
+
+/// Where a fault is: which of the boards, and which of its views.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaultAt {
+    pub board: usize,
+    pub view: usize,
+    pub fault: Fault,
 }
 
 pub(crate) fn see() -> ExitCode {
@@ -154,8 +227,9 @@ fn run(showing: &Showing, runner: &mut impl BufRead) -> Result<Seen> {
         return Err(Refusal::new("wrong_user", format!("runs as {USER} only, started by its service")));
     }
     let is_side = |side| (1..=SIDE).contains(&side);
-    if !(1..=VIEWS).contains(&showing.views.len()) || !showing.views.iter().all(|view| is_side(view.width) && is_side(view.height)) {
-        return Err(Refusal::new("bad_request", format!("a look has 1 to {VIEWS} views of at most {SIDE} pixels each way")));
+    let is_whole = |board: &Around| (1..=VIEWS).contains(&board.views.len()) && board.views.iter().all(|view| is_side(view.width) && is_side(view.height));
+    if !(1..=BOARDS).contains(&showing.boards.len()) || !showing.boards.iter().all(is_whole) {
+        return Err(Refusal::new("bad_request", format!("a look has 1 to {BOARDS} boards with 1 to {VIEWS} views of at most {SIDE} pixels each way")));
     }
     check_seconds(showing.limit)?;
     let begun = Instant::now();
@@ -176,7 +250,9 @@ fn run(showing: &Showing, runner: &mut impl BufRead) -> Result<Seen> {
             }
             is_late
         });
-        let seen = draw(showing, &mut Browser::new(to, from, Box::new(loads(showing, runner))));
+        // The picture is there first, and then whatever half the time is enough for.
+        let until = begun + Duration::from_secs(showing.limit) / 2;
+        let seen = draw(showing, &mut Browser::new(to, from, Box::new(loads(showing, runner))), until);
         drop(done);
         (seen, watch.join().unwrap_or(false))
     });
@@ -186,14 +262,15 @@ fn run(showing: &Showing, runner: &mut impl BufRead) -> Result<Seen> {
     if let Ok((refusal, _)) = wire::receive::<Refusal>(&program.socket) {
         return Err(refusal);
     }
-    let (picture, script_errors) = seen.map_err(|refusal| {
+    let mut seen = seen.map_err(|refusal| {
         if is_late {
             return Refusal::new("no_rest", format!("the tile was not drawn within {} seconds: a script of its may never end", showing.limit));
         }
         let last = last_words(&mut errors);
         if last.is_empty() { refusal } else { Refusal { message: format!("{}; it said: {last}", refusal.message), ..refusal } }
     })?;
-    Ok(Seen { picture, errors: script_errors, ms: millis_since(begun) })
+    seen.ms = millis_since(begun);
+    Ok(seen)
 }
 
 /// The end of what the browser wrote about itself.
@@ -214,7 +291,7 @@ fn chromium(showing: &Showing) -> Result<Fenced<'static>> {
     // It reads its parts from beside itself.
     let beside = browser.parent().unwrap_or(Path::new("/"));
     let reaches = FONTS.iter().map(Path::new).chain([beside]).filter_map(|path| open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty()).ok());
-    let accept = format!("--accept-lang={}", showing.locale);
+    let accept = format!("--accept-lang={}", showing.boards[0].locale);
     let args = [
         "--remote-debugging-pipe",
         "--user-data-dir=/var/lib/board/browser-run/profile",
@@ -278,13 +355,64 @@ fn base64(bytes: &[u8]) -> String {
     ::base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-/// The sheet with all views, in base64, and what went wrong in the tile's scripts.
-fn draw(showing: &Showing, browser: &mut Browser<'_>) -> Result<(String, Vec<ScriptError>)> {
+/// The sheet with the views of the first board, in base64, and what is wrong with the tile on each of them.
+fn draw(showing: &Showing, browser: &mut Browser<'_>, until: Instant) -> Result<Seen> {
+    let mut seen = Seen { picture: String::new(), errors: Vec::new(), faults: Vec::new(), measured: 0, ms: 0 };
+    let most = showing.boards.iter().map(|board| board.views.len()).max().unwrap_or(0);
     // The last one is the sheet.
-    let pages = browser.pages(showing.views.len() + 1)?;
+    let pages = browser.pages(most + 1)?;
     let Some((sheet, pages)) = pages.split_last() else { return Err(Refusal::new("bad_request", "nothing is to be seen")) };
-    let shown = || pages.iter().zip(&showing.views);
-    let scheme = json!([{ "name": "prefers-color-scheme", "value": if showing.is_dark { "dark" } else { "light" } }, { "name": "prefers-reduced-motion", "value": "reduce" }]);
+    let go = |page, path: &str| (Some(page), "Page.navigate", json!({ "url": format!("{}{path}", showing.board) }));
+    browser.all(pages.iter().map(|page| go(page, "/")).chain([go(sheet, "/sheet")]))?;
+    for (at, board) in showing.boards.iter().enumerate() {
+        if at > 0 && Instant::now() > until {
+            break;
+        }
+        match look_at(showing, at, browser, sheet, &pages[..board.views.len()], &mut seen) {
+            // The picture is there already, and a tile that takes too long in the dark is no reason to go without it.
+            Err(_) if at > 0 => break,
+            looked => looked?,
+        }
+        seen.measured = at + 1;
+    }
+    Ok(seen)
+}
+
+/// Has the tile drawn on one of the boards, and notes what is wrong with it there. The first one is the picture.
+fn look_at(showing: &Showing, at: usize, browser: &mut Browser<'_>, sheet: &Page, pages: &[Page], seen: &mut Seen) -> Result<()> {
+    let board = &showing.boards[at];
+    show(showing, board, browser, sheet, pages)?;
+    let _: Vec<bool> = browser.work_out(pages.iter().map(|page| (page, "answered()".to_owned())))?;
+    let rests: Vec<bool> = browser.work_out_inside(pages.iter().map(|page| (page, AT_REST.to_owned())))?;
+    let pictures = if at == 0 { pictures(browser, pages)? } else { Vec::new() };
+    let bands: Vec<Value> = browser.work_out(pages.iter().map(|page| (page, "lastBand()".to_owned())))?;
+    if at == 0 {
+        seen.picture = join(showing, board, browser, sheet, &pictures, &bands)?;
+    }
+
+    let measure = |(page, view): (_, &View)| (page, format!("({FAULTS})({})", view.by_finger));
+    let measured: Vec<Vec<Fault>> = browser.work_out_inside(pages.iter().zip(&board.views).map(measure))?;
+    let errors: Vec<Vec<ScriptError>> = browser.work_out(pages.iter().map(|page| (page, "errors".to_owned())))?;
+    for (view, faults) in measured.into_iter().enumerate() {
+        let plain = |kind| Fault { kind, element: "body".to_owned(), words: String::new(), other: None, count: 1, size: 0.0, needs: None };
+        let restless = (!rests[view]).then(|| plain(FaultKind::Restless));
+        // What fits no line is cut there or gives its place to words of the board's own, whatever else is wrong with it.
+        let has_no_line = board.views[view].height <= LINE && bands[view]["cut"] == true;
+        let faults = if has_no_line { vec![plain(FaultKind::NoLine)] } else { faults };
+        seen.faults.extend(restless.into_iter().chain(faults).map(|fault| FaultAt { board: at, view, fault }));
+    }
+    for error in errors.into_iter().flatten() {
+        if !seen.errors.contains(&error) {
+            seen.errors.push(error);
+        }
+    }
+    Ok(())
+}
+
+/// Has each page show the tile as in one view of this board.
+fn show(showing: &Showing, board: &Around, browser: &mut Browser<'_>, sheet: &Page, pages: &[Page]) -> Result<()> {
+    let shown = || pages.iter().zip(&board.views);
+    let scheme = json!([{ "name": "prefers-color-scheme", "value": if board.is_dark { "dark" } else { "light" } }, { "name": "prefers-reduced-motion", "value": "reduce" }]);
     browser.all(shown().flat_map(|(page, view)| {
         let size = json!({ "width": view.width, "height": view.height, "deviceScaleFactor": 1, "mobile": view.by_finger });
         [
@@ -293,38 +421,29 @@ fn draw(showing: &Showing, browser: &mut Browser<'_>) -> Result<(String, Vec<Scr
             (Some(page), "Emulation.setEmulatedMedia", json!({ "features": scheme })),
         ]
     }))?;
-    // It holds for the process of all pages, which takes it once.
-    browser.all([(Some(sheet), "Emulation.setLocaleOverride", json!({ "locale": showing.locale }))])?;
-    let go = |page, path: &str| (Some(page), "Page.navigate", json!({ "url": format!("{}{path}", showing.board) }));
-    browser.all(pages.iter().map(|page| go(page, "/")).chain([go(sheet, "/sheet")]))?;
+    // It holds for the process of all pages, which takes it from one of them.
+    browser.all([(Some(sheet), "Emulation.setLocaleOverride", json!({ "locale": board.locale }))])?;
     let _: Vec<bool> = browser.work_out(shown().map(|(page, view)| {
-        let address = format!("{}#view={}", showing.tile, if view.is_open { "open" } else { "cover" });
-        let behind = if view.shows == Shows::Line { &showing.colours.page } else { &showing.colours.card };
-        let says: Vec<&Value> = showing.says.iter().chain(&view.says).collect();
+        let address = format!("{}#view={}", board.tile, if view.is_open { "open" } else { "cover" });
+        let behind = if view.shows == Shows::Line { &board.colours.page } else { &board.colours.card };
+        let says: Vec<&Value> = board.says.iter().chain(&view.says).chain(&showing.says).collect();
         (page, when_there(&format!("show({}, {}, {}).then(() => true)", json!(address), json!(behind), json!(says))))
     }))?;
-    let _: Vec<bool> = browser.work_out(pages.iter().map(|page| (page, "answered()".to_owned())))?;
-    let _: Vec<bool> = browser.work_out_inside(pages, AT_REST)?;
-    let pictures = pictures(browser, pages)?;
-    let bands: Vec<Value> = browser.work_out(pages.iter().map(|page| (page, "lastBand()".to_owned())))?;
+    Ok(())
+}
 
-    let mut errors: Vec<ScriptError> = Vec::new();
-    for error in browser.work_out::<Vec<ScriptError>>(pages.iter().map(|page| (page, "errors".to_owned())))?.into_iter().flatten() {
-        if !errors.contains(&error) {
-            errors.push(error);
-        }
-    }
-    let views = showing.views.iter().zip(bands).zip(pictures).map(|((view, band), picture)| {
+/// The sheet with the pictures of a board's views that belong in it.
+fn join(showing: &Showing, board: &Around, browser: &mut Browser<'_>, sheet: &Page, pictures: &[String], bands: &[Value]) -> Result<String> {
+    let views = board.views.iter().zip(bands).zip(pictures).filter(|((view, _), _)| view.is_pictured).map(|((view, band), picture)| {
         let mut shown = json!(view);
-        shown["band"] = band;
+        shown["band"] = band.clone();
         shown["picture"] = json!(picture);
         shown
     });
     let views: Vec<Value> = views.collect();
-    let joined = when_there(&format!("join({}, {}, {})", json!(showing.title), json!(showing.colours), json!(views)));
+    let joined = when_there(&format!("join({}, {}, {})", json!(showing.title), json!(board.colours), json!(views)));
     let clip: Value = browser.work_out([(sheet, joined)])?.remove(0);
-    let sheet = browser.one((Some(sheet), "Page.captureScreenshot", json!({ "format": "png", "clip": clip, "captureBeyondViewport": true })), "/data")?;
-    Ok((sheet, errors))
+    browser.one((Some(sheet), "Page.captureScreenshot", json!({ "format": "png", "clip": clip, "captureBeyondViewport": true })), "/data")
 }
 
 /// A script for a page of this program's, for once that is there.
@@ -333,7 +452,7 @@ fn when_there(script: &str) -> String {
 }
 
 /// The picture of each page once it is the same twice, as what a tile draws by itself is seen only in it.
-fn pictures(browser: &mut Browser<'_>, pages: &[browser::Page]) -> Result<Vec<String>> {
+fn pictures(browser: &mut Browser<'_>, pages: &[Page]) -> Result<Vec<String>> {
     let mut pictures: Vec<String> = vec![String::new(); pages.len()];
     let mut moving: Vec<usize> = (0..pages.len()).collect();
     for tried in 0..TRIES {

@@ -25,21 +25,23 @@ fn document(page: &str) -> Value {
     json!({ "headers": headers, "body": STANDARD.encode(documents.answer("a", None, &tile, |_| false).document.unwrap()) })
 }
 
+fn view(caption: &str, (width, height): (u32, u32), is_open: bool, by_finger: bool) -> Value {
+    let shows = if by_finger { "band" } else { "whole" };
+    json!({ "caption": caption, "width": width, "height": height, "is_open": is_open, "by_finger": by_finger, "shows": shows, "is_pictured": true, "says": [] })
+}
+
+/// A look at a tile with this data, on a phone's board and opened on a computer.
 fn request(data: &Value) -> Value {
     let tokens = serde_json::to_value(Theme::default().tokens()).unwrap();
-    let view = |caption: &str, width: u32, height: u32, is_open: bool, by_finger: bool| json!({ "caption": caption, "width": width, "height": height, "is_open": is_open, "by_finger": by_finger, "shows": if by_finger { "band" } else { "whole" }, "says": [] });
-    json!({
-        "board": BOARD,
+    let around = json!({
         "tile": format!("{TILES}/w/seen/?locale=de-DE"),
-        "title": "Gesehen",
         "says": [{ "type": "board:init", "name": "seen", "theme": tokens["light"], "look": "", "readOnly": false, "data": data, "updatedAt": "2026-12-25T10:00:00.000Z", "by": null, "byMe": false }],
         "colours": { "page": "#808080", "card": "#ffffff", "text": "#000000", "quiet": "#000000" },
         "is_dark": false,
         "locale": "de-DE",
-        "time_zone": "Asia/Tokyo",
-        "views": [view("Phone", 300, 200, false, true), view("Computer, opened", 700, 400, true, false)],
-        "timeout_s": 20,
-    })
+        "views": [view("Phone", (300, 200), false, true), view("Computer, opened", (700, 400), true, false)],
+    });
+    json!({ "board": BOARD, "title": "Gesehen", "time_zone": "Asia/Tokyo", "says": [], "boards": [around], "timeout_s": 20 })
 }
 
 /// What the runner hears, line by line, when it says these.
@@ -165,16 +167,48 @@ fn a_tile_hears_what_the_board_tells_it_and_a_phone_shows_the_band_it_draws_in()
 fn a_line_of_a_list_is_on_the_page_with_what_the_tile_draws_in_its_middle() {
     let container = Container::workspace();
     let mut request = request(&Value::Null);
-    let mut theme = request["says"][0]["theme"].clone();
+    let mut theme = request["boards"][0]["says"][0]["theme"].clone();
     theme["surface"] = "#0000ff".into();
-    let says = json!([{ "type": "board:theme", "theme": theme, "look": "" }]);
-    request["views"] = json!([{ "caption": "As a line", "width": 300, "height": 52, "is_open": false, "by_finger": false, "shows": "line", "says": says }]);
+    let mut line = view("As a line", (300, 52), false, false);
+    line["shows"] = "line".into();
+    line["says"] = json!([{ "type": "board:theme", "theme": theme, "look": "" }]);
+    request["boards"][0]["views"] = json!([line]);
     let page = "<!doctype html><style>body { margin: 0; background: none; } p { margin: 0; height: 20px; background: var(--board-surface); }</style><p></p>";
     let seen = asks(&container, &[request, document(page)]).pop().unwrap();
     let sheet = image::load_from_memory(&STANDARD.decode(seen["picture"].as_str().unwrap()).unwrap()).unwrap().into_rgba8();
     // Its name is before it, and a caption above.
     let [gray, blue] = [[128, 128, 128, 255], [0, 0, 255, 255]].map(Rgba);
     assert_eq!([5, 26, 46].map(|down| *sheet.get_pixel(sheet.width() - 100, 37 + down)), [gray, blue, gray]);
+}
+
+#[test]
+#[ignore = "needs root"]
+fn what_a_person_could_not_read_or_reach_is_found_on_each_board() {
+    let container = Container::workspace();
+    // Black is there in the light alone, a line has no room for two, and what counts on never stops.
+    let page = r#"<!doctype html><style>body { margin: 0; } p { margin: 0; color: #111; font-size: 16px; line-height: 40px; }</style><p>Bins out</p><p id="n">0</p>
+        <script>setInterval(() => { document.getElementById('n').textContent = `Seen ${Math.floor(Math.random() * 1000)}`; }, 20);</script>"#;
+    let mut request = request(&Value::Null);
+    let mut dark = request["boards"][0].clone();
+    dark["is_dark"] = true.into();
+    dark["says"][0]["theme"]["surface"] = "#202020".into();
+    for board in [&mut request["boards"][0], &mut dark] {
+        let mut line = view("One line", (300, 32), false, true);
+        line["is_pictured"] = false.into();
+        board["views"] = json!([view("Computer", (300, 200), false, false), line]);
+    }
+    request["boards"].as_array_mut().unwrap().push(dark);
+    let seen = asks(&container, &[request, document(page)]).pop().unwrap();
+    assert_eq!((&seen["ok"], &seen["measured"], &seen["errors"]), (&json!(true), &json!(2), &json!([])), "{seen}");
+    let found: Vec<_> =
+        seen["faults"].as_array().unwrap().iter().map(|at| (at["board"].as_u64().unwrap(), at["view"].as_u64().unwrap(), at["fault"]["kind"].as_str().unwrap())).collect();
+    let restless = |board, view| (board, view, "restless");
+    assert_eq!(found, [restless(0, 0), restless(0, 1), (0, 1, "no_line"), restless(1, 0), (1, 0, "contrast"), restless(1, 1), (1, 1, "no_line")]);
+    let pale = &seen["faults"][4]["fault"];
+    assert_eq!((&pale["element"], &pale["words"], &pale["count"], &pale["needs"]), (&json!("p"), &json!("Bins out"), &json!(2), &json!(4.5)));
+    // The line is not in the picture.
+    let sheet = image::load_from_memory(&STANDARD.decode(seen["picture"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(sheet.width(), 16 + 300 + 16);
 }
 
 #[test]

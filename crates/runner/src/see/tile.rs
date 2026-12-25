@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde_json::{Value, json};
 use tilee_document::{Documents, ScriptsFrom};
 use tilee_rules::Language;
-use tilee_rules::board::Board;
+use tilee_rules::board::Board as Places;
 use tilee_rules::manifest::{Manifest, Size};
 use tilee_rules::names::TileName;
 use tilee_rules::problems::Problems;
@@ -28,8 +28,32 @@ pub struct Tile {
     page: String,
     size: Size,
     tokens: Tokens,
-    /// The tokens of the one side that is shown, as the tile is told them.
-    pub theme: Value,
+    /// The same as the tile is told them: `light` and `dark`.
+    sides: Value,
+}
+
+/// The board on which the tile is, as whoever looks at it has it.
+pub struct Board<'a> {
+    pub language: Language,
+    /// The tokens of its light or dark side, as the tile is told them.
+    pub theme: &'a Value,
+    /// How it differs from the one of the tile's person; empty for that itself.
+    pub differs: &'static str,
+}
+
+impl Board<'_> {
+    fn word(&self, name: &str) -> &str {
+        self.theme[name].as_str().unwrap_or_default()
+    }
+
+    pub fn is_dark(&self) -> bool {
+        self.word("mode") == "dark"
+    }
+
+    pub fn colours(&self) -> Colours {
+        let colour = |name: &str| self.word(name).to_owned();
+        Colours { page: colour("bg"), card: colour("surface"), text: colour("fg"), quiet: colour("muted") }
+    }
 }
 
 /// The files that say what a tile is and how it looks, as they are in the folder now.
@@ -65,16 +89,27 @@ impl Tile {
         let looks = files.iter().filter_map(|(path, text)| if let Path::Look(name) = path { Some((name, text.as_str())) } else { None });
         let looks = Looks::read(looks, &mut problems);
         let theme = files.get(&Path::Theme).map(|text| Theme::read(text, &looks, &mut problems)).unwrap_or_default();
-        let board = files.get(&Path::Board).map(|text| Board::read(text, |_| true, &mut problems)).unwrap_or_default();
+        let board = files.get(&Path::Board).map(|text| Places::read(text, |_| true, &mut problems)).unwrap_or_default();
         let place = board.tiles().find(|tile| *tile.name == **name).map(|tile| Size { w: tile.place.w, h: tile.place.h });
         let tokens = theme.tokens();
-        let mut sides = serde_json::to_value(&tokens).unwrap_or_default();
-        // A board that is always dark has the same on both sides, and one that follows the device is shown in light.
-        Ok(Self { name: name.clone(), size: place.unwrap_or(manifest.size), manifest, page, tokens, theme: sides["light"].take() })
+        let sides = serde_json::to_value(&tokens).unwrap_or_default();
+        Ok(Self { name: name.clone(), size: place.unwrap_or(manifest.size), manifest, page, tokens, sides })
     }
 
-    pub fn is_dark(&self) -> bool {
-        self.word("mode") == "dark"
+    /// Its person's own first, which is light where it follows the device. Then it is dark, and then it is in the other
+    /// language, for a tile that has the words of both.
+    pub fn boards(&self, language: Language) -> Vec<Board<'_>> {
+        let [light, dark] = [&self.sides["light"], &self.sides["dark"]];
+        let mut boards = vec![Board { language, theme: light, differs: "" }];
+        // One that is always dark has the same on both sides.
+        if light["mode"] != dark["mode"] {
+            boards.push(Board { language, theme: dark, differs: "in the dark" });
+        }
+        if self.manifest.en.is_some() && self.manifest.de.is_some() {
+            let (other, differs) = if language == Language::De { (Language::En, "in English") } else { (Language::De, "in German") };
+            boards.push(Board { language: other, theme: light, differs });
+        }
+        boards
     }
 
     pub fn title(&self, language: Language) -> &str {
@@ -86,17 +121,13 @@ impl Tile {
         fonts::told(self.word("style"))
     }
 
+    /// What is the same on both sides.
     fn word(&self, name: &str) -> &str {
-        self.theme[name].as_str().unwrap_or_default()
+        self.sides["light"][name].as_str().unwrap_or_default()
     }
 
     pub fn css(&self) -> String {
         self.tokens.tile_css()
-    }
-
-    pub fn colours(&self) -> Colours {
-        let colour = |name: &str| self.word(name).to_owned();
-        Colours { page: colour("bg"), card: colour("surface"), text: colour("fg"), quiet: colour("muted") }
     }
 
     /// The document of its frame and the headers that go with it, as the hub makes them. `pictures`: where each that was
@@ -110,18 +141,18 @@ impl Tile {
     }
 
     /// The frames in which its person meets it.
-    pub fn views(&self) -> Vec<View> {
+    pub fn views(&self, board: &Board<'_>) -> Vec<View> {
         let mut views = frames::views(self.word("style"), self.word("density") == "compact", self.size);
         for view in views.iter_mut().filter(|view| view.shows == Shows::Line) {
-            view.says.push(self.theme_on_a_line());
+            view.says.push(self.theme_on_a_line(board));
         }
         views
     }
 
     /// One line of the list is on the page's own colour, and has no room at its sides, as the page has it (`lineTokens` in
     /// shell/src/shared/looks/tones.ts).
-    fn theme_on_a_line(&self) -> Value {
-        let mut theme = self.theme.clone();
+    fn theme_on_a_line(&self, board: &Board<'_>) -> Value {
+        let mut theme = board.theme.clone();
         theme["surface"] = theme["bg"].clone();
         theme["gap"] = 0.into();
         json!({ "type": "board:theme", "theme": theme, "look": self.css() })
@@ -156,10 +187,16 @@ mod tests {
         // Without a board of its own it stands on the first one, at its own size.
         workspace.write("widgets/seen/index.html", "<p>Hi</p>");
         let tile = read("seen").await.unwrap();
-        assert_eq!((tile.title(Language::En), tile.title(Language::De), tile.is_dark(), tile.fonts()), ("Seen", "Gesehen", false, None));
-        let frames = |tile: &Tile| tile.views().iter().map(|view| (view.width, view.height)).collect::<Vec<_>>();
+        assert_eq!((tile.title(Language::En), tile.title(Language::De), tile.fonts()), ("Seen", "Gesehen", None));
+        let views = |tile: &Tile| tile.views(&tile.boards(Language::En)[0]);
+        let frames = |tile: &Tile| views(tile).iter().filter(|view| view.is_pictured).map(|view| (view.width, view.height)).collect::<Vec<_>>();
         let before = frames(&tile);
-        assert_eq!(before.len(), 4);
+        assert_eq!((before.len(), views(&tile).len()), (4, 5), "and in one line, for a folder's cover");
+        // Light and dark, where the device of its person says which, and in one language, as it has the words of one.
+        workspace.write("theme.json", &json!({ "version": 1, "mode": "auto" }).to_string());
+        let tile = read("seen").await.unwrap();
+        let boards = |tile: &Tile| tile.boards(Language::De).iter().map(|board| (board.language, board.is_dark(), board.differs)).collect::<Vec<_>>();
+        assert_eq!(boards(&tile), [(Language::De, false, ""), (Language::De, true, "in the dark")]);
         let (headers, document) = tile.document(Language::De, &BTreeMap::new());
         assert!(headers.iter().any(|(name, value)| name == "content-security-policy" && value.contains(&format!("frame-ancestors {BOARD}"))));
         assert!(document.contains("<p>Hi</p>") && document.contains("board"));
@@ -168,13 +205,18 @@ mod tests {
         let folder = json!({ "folder": "f", "x": 0, "y": 0, "w": 3, "h": 3, "subTiles": [{ "widget": "seen", "x": 0, "y": 0, "w": 6, "h": 4 }] });
         workspace.write("board.json", &json!({ "version": 1, "title": "B", "pinned": [folder] }).to_string());
         let tile = read("seen").await.unwrap();
-        assert!(tile.is_dark() && tile.fonts().is_some() && frames(&tile) != before);
-        assert!([tile.colours().page, tile.colours().text].iter().all(|colour| colour.starts_with('#')));
+        assert!(tile.fonts().is_some() && frames(&tile) != before);
+        assert_eq!(boards(&tile), [(Language::De, true, "")]);
+        let page = |tile: &Tile| tile.boards(Language::En)[0].colours().page;
+        assert!(page(&tile).starts_with('#'));
         // A look that is all in one line for each tile shows that line too.
         workspace.write("theme.json", &json!({ "version": 1, "style": "lines" }).to_string());
         let tile = read("seen").await.unwrap();
         assert_eq!(frames(&tile).len(), 6);
-        let on_lines: Vec<_> = tile.views().into_iter().flat_map(|view| view.says).map(|says| (says["theme"]["surface"].clone(), says["theme"]["gap"].clone())).collect();
-        assert_eq!(on_lines, [(json!(tile.colours().page), json!(0)), (json!(tile.colours().page), json!(0))]);
+        let on_lines: Vec<_> = views(&tile).into_iter().flat_map(|view| view.says).map(|says| (says["theme"]["surface"].clone(), says["theme"]["gap"].clone())).collect();
+        assert_eq!(on_lines, [(json!(page(&tile)), json!(0)), (json!(page(&tile)), json!(0))]);
+
+        workspace.write("widgets/seen/widget.json", &json!({ "title": "Seen", "en": { "title": "Seen" }, "de": { "title": "Gesehen" } }).to_string());
+        assert_eq!(boards(&read("seen").await.unwrap()).last().unwrap(), &(Language::En, false, "in English"));
     }
 }

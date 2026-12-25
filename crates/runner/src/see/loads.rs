@@ -37,8 +37,8 @@ pub struct Missing {
 pub struct Loads<'a> {
     pub hub: &'a Hub,
     pub tile: &'a TileName,
-    /// The address of the tile's document, and what is there.
-    pub document: (String, Loaded),
+    /// The addresses of the tile's document, in each language, and what is there.
+    pub documents: BTreeMap<String, Loaded>,
     /// So long a library is waited for that the hub fetches for the first time.
     pub until: Instant,
     pub missing: Vec<Missing>,
@@ -65,9 +65,8 @@ pub async fn pictures(hub: &Hub, tile: &TileName) -> Result<BTreeMap<String, Str
 impl Loads<'_> {
     /// What is at an address, or nothing, which is noted with why.
     pub async fn answer(&mut self, address: &str) -> Option<Loaded> {
-        let (document, loaded) = &self.document;
-        if address == document {
-            return Some(loaded.clone());
+        if let Some(document) = self.documents.get(address) {
+            return Some(document.clone());
         }
         let url = Url::parse(address).ok()?;
         let origin = url.origin().ascii_serialization();
@@ -193,8 +192,8 @@ mod tests {
         let given = pictures(&hub, &tile).await.unwrap();
         assert_eq!(given, BTreeMap::from([("cat".to_owned(), format!("{TILES}/f/a1"))]));
 
-        let document = (format!("{TILES}/w/seen/?locale=en-GB"), loaded(&[("content-type", "text/html")], b"<p>"));
-        let mut loads = Loads { hub: &hub, tile: &tile, document, until: Instant::now() + Duration::from_secs(5), missing: Vec::new() };
+        let documents = [(format!("{TILES}/w/seen/?locale=en-GB"), loaded(&[("content-type", "text/html")], b"<p>"))].into();
+        let mut loads = Loads { hub: &hub, tile: &tile, documents, until: Instant::now() + Duration::from_secs(5), missing: Vec::new() };
         let mut answers = async |address: &str| loads.answer(address).await.map(|loaded| (loaded.headers[0].1.clone(), text(&loaded)));
         let of = |kind: &str, body: &str| Some((kind.to_owned(), body.to_owned()));
         assert_eq!(answers(&format!("{TILES}/w/seen/?locale=en-GB")).await, of("text/html", "<p>"));
