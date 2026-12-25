@@ -12,7 +12,6 @@ use tilee_rules::Language;
 use tilee_rules::addresses::Handle;
 use tilee_rules::board::TileRef;
 use tilee_rules::clock::{Zone, days_after};
-use tilee_rules::json;
 use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
 use tilee_storage::{Access, Visitor};
@@ -209,7 +208,7 @@ impl Day {
                 let shown = |(at, tile, name, page): (usize, Tile, TileName, Lines)| {
                     let script = Lines::of(&today, Says::Script { tile: &name }, now);
                     let holds = if page.have_ends() || script.have_ends() { own.contents(&name)? } else { None };
-                    let holds = holds.map(|held| json::parse(&held.json)).transpose()?;
+                    let holds = holds.and_then(|held| held.value());
                     Ok((at, Shown::of(&tile.eyes(&person, midnight), page, script, holds.as_ref())))
                 };
                 tiles.into_iter().map(shown).collect::<Answer<Vec<_>>>()

@@ -100,4 +100,6 @@ fn what_no_hub_has_written_is_refused() {
     assert_eq!(why(file(&[("todo", "{")])), "widgetData.0.json: not JSON");
     assert_eq!(why(file(&[("todo", &" ".repeat(1024 * 1024 + 1))])), "widgetData.0.json: longer than 1048576 bytes");
     assert_eq!(why(file(&[("todo", "1"), ("todo", "2")])), "the data of the widget \"todo\" twice");
+    let deep = "[".repeat(2000) + &"]".repeat(2000);
+    assert!(tilee_boards::archive().read(file(&[("todo", &deep)])).is_ok());
 }

@@ -139,10 +139,9 @@ impl Sharing {
         send.await
     }
 
-    /// What a tile holds now.
+    /// What is in a tile now.
     pub(super) async fn contents(&self, tile: &TileId) -> Answer<Option<Value>> {
-        let held = self.boards.contents(tile, false).await?;
-        Ok(held.data.map(|data| tilee_rules::json::parse(data.get())).transpose()?)
+        Ok(self.boards.contents(tile, false).await?.value())
     }
 
     /// Asks those who have not answered once more, at most once a day.

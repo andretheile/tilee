@@ -8,7 +8,6 @@ use std::sync::Arc;
 use serde::Serialize;
 use tilee_kit::{Answer, Own, Refusal, Time};
 use tilee_rules::board::TileRef;
-use tilee_rules::json;
 use tilee_storage::Json;
 use tilee_storage::sharing::Told;
 use tilee_storage::tiles::{self, Kind};
@@ -178,7 +177,7 @@ fn kept(own: &Own<'_>, tile: &str, id: i64, now: Base, form: Option<i64>, other_
         let message = "these contents may have another form than the tile reads now, so it may not show them correctly; send \"otherVersion\": true to put them back all the same";
         return Err(Refusal::conflict("other_version", message));
     }
-    let data = Data::of(json::parse(&text.ok_or_else(not_kept)?)?)?;
+    let data = Data::kept(text.ok_or_else(not_kept)?)?;
     Ok(New { data, base: now, alone: false, back: Some((earlier.stored_at, earlier.data_version)) })
 }
 

@@ -25,7 +25,7 @@ use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Deleted, Everyone, Going as Working, Kit, Refusal, Sent, aside};
 use tilee_rules::names::{PublishedFrom, TileName};
-use tilee_rules::{json, site};
+use tilee_rules::site;
 use tilee_sites::{Site, Sites};
 use tilee_workspaces::{Arrived, Reachable, Trigger, Why as WokenFor, Workspaces};
 use tokio::sync::{Notify, oneshot};
@@ -302,7 +302,7 @@ impl Publishing {
                 }
                 if let Some(file) = &parcel.data {
                     let kept = tokio::fs::read(file).await?;
-                    let kept = Data::of(json::parse(std::str::from_utf8(&kept).map_err(Refusal::broken)?)?)?;
+                    let kept = Data::parse(std::str::from_utf8(&kept).map_err(Refusal::broken)?)?;
                     data = Some(match self.boards.write(&self.writer(source, name), &tile_of(source, name), Base::Any, kept).await {
                         Ok(_) => "stored",
                         Err(refusal) if refusal.code() == "storage_full" => {
