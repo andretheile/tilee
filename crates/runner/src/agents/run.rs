@@ -402,7 +402,11 @@ impl Use {
             };
             let listen = async {
                 let wrote = wrote;
+                let mut is_first = true;
                 each_line(out, |line| {
+                    if std::mem::take(&mut is_first) {
+                        tell(Event::Prints);
+                    }
                     let Ok(line) = serde_json::from_slice::<Value>(line) else { return };
                     reader.line(&line, &mut heard);
                     heard.new_events().into_iter().for_each(&mut *tell);

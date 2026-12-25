@@ -245,6 +245,17 @@ describe('the assistant', () => {
     expect([await commits(), await status()]).toEqual([before, '']);
   });
 
+  test('has a line in the log for each step of its start, so that a slow answer says where its time went', async () => {
+    await open('claude');
+    const run = await chat.says('What is on my list?', 'assistant');
+    await run.answer();
+    const after = (event: string) => workspace.logged(event).filter((line) => line.includes(run.id)).map((line) => Number(/ ms=(\d+)/.exec(line)?.[1]));
+    const steps = ['run.check-begun', 'run.prepared', 'run.spawned', 'run.first-output', 'run.first-text'].flatMap(after);
+    expect(steps).toHaveLength(5);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(after('run.first-sent')).toEqual([expect.any(Number)]);
+  });
+
   test('gets back what it changed, but for its notes, and what it made is put aside', async () => {
     await open('claude');
     await workspace.sh(`${tile('clock')}; echo plan > plan.md; echo '{"version":1}' > theme.json; ${commit('A clock')}; echo '{"version":1,"mode":"dark"}' > theme.json; echo mine > scratch.txt`);
