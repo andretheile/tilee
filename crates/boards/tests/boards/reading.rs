@@ -201,9 +201,17 @@ async fn a_reading_of_which_nothing_comes_back_is_given_up() {
     let (hub, mut page, _runner) = Hub::with_reader().await;
     let id = hub.begins().await;
     hub.kit.work.settled().await;
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(6 * 60)).await;
-    tokio::time::resume();
+    let passes = async |minutes: u64| {
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(minutes * 60)).await;
+        tokio::time::resume();
+    };
+    // After its first minute the hub also tidies what boards share on the disk, and says so in the log.
+    passes(1).await;
+    while hub.log().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    passes(5).await;
     let heard = next(&mut page, "intake").await;
     assert_eq!((&heard["id"], &heard["state"], &heard["why"]), (&json!(id), &json!("failed"), &json!("away")));
     assert_eq!(code(&hub.says(&id, made(&items(&["Milk"]), None, &Value::Null)).await), (404, "unknown_intake"));
