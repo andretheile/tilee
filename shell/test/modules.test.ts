@@ -63,7 +63,7 @@ const PARTS = {
     components/TileUpdate components/VisitorGallery
   `,
   workbench: `
-    tile-setup components/Connect components/Connectors components/Database components/Jobs components/Mailbox components/ProjectParts
+    tile-setup components/Connect components/Connectors components/Database components/Jobs components/Mailbox
     components/ProjectSettings components/Projects components/PushAddress components/Script components/Secrets components/Sources
     components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
   `,
@@ -86,17 +86,17 @@ const LEFT: Readonly<Record<string, number>> = {
   'chat > workbench': 3,
   'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 2, 'client > tile': 4,
   'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > gallery': 2, 'day > notes': 1, 'day > sharing': 4, 'day > workbench': 2,
-  'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
-  'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 4,
+  'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3,
+  'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 1,
   'look > client': 2, 'look > tile': 1,
   'page > client': 3,
   'parts > client': 5, 'parts > entry': 1,
   'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > day': 2, 'settings > gallery': 1, 'settings > sharing': 1,
-  'settings > workbench': 9,
+  'settings > workbench': 8,
   'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7,
   'words > help': 2,
-  'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 2,
+  'workbench > client': 15, 'workbench > gallery': 1,
 };
 
 const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));

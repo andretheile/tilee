@@ -57,6 +57,19 @@ export function offersAccountSettings(state: NameState): boolean {
   return state.board?.mode === 'server' && state.actor === null && state.me !== null;
 }
 
+/** What the session is offered of a workspace, as the page's state has it. */
+interface WorkspaceState {
+  actor: unknown;
+  mailOptions: { workspaceMode?: string } | null;
+  workspaceMode: string | null;
+}
+
+/** Whether the settings offer a workspace of one's own: the server's mode, and the person's own account. */
+export function offersOwnWorkspace({ actor, mailOptions, workspaceMode }: WorkspaceState): boolean {
+  const serverMode = mailOptions?.workspaceMode;
+  return (serverMode === 'byo' || serverMode === 'hybrid') && actor === null && workspaceMode !== null;
+}
+
 /** Each entry's name in the list, and the title over it on the right. */
 const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   look: () => t('Look'),

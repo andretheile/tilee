@@ -4,10 +4,11 @@
 
 import { UPLOAD_MAX_BYTES as MAX_FILE_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE as MAX_FILES, type UploadResponse, type UploadsResponse } from './shared/index.ts';
 import { errorSentence, HubError } from './client.ts';
-import { formatFixed, t } from './i18n/index.ts';
+import { t } from './i18n/index.ts';
+import { sizeText } from './i18n/sizes.ts';
 
 /** The limits of a message's files, as the page holds them before the hub has said its own. */
-export { MAX_FILE_BYTES, MAX_FILES };
+export { MAX_FILE_BYTES, MAX_FILES, sizeText };
 /** The longest side of a preview, in pixels. */
 const PREVIEW_SIDE = 320;
 
@@ -26,14 +27,6 @@ export interface PendingFile {
   preview: string | null;
   /** Why it did not upload, in plain words. */
   error: string | null;
-}
-
-/** "312 KB", "4.2 MB". */
-export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  const mb = bytes / (1024 * 1024);
-  return `${mb < 10 ? formatFixed(mb, 1) : Math.round(mb)} MB`;
 }
 
 /** Why files cannot be attached now, in plain words (GET /api/chat/uploads), or null. */
