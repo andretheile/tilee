@@ -288,6 +288,7 @@ async fn a_file_that_cannot_be_changed_stays_as_it_is() {
     // The copy is there, though nobody can say where on the board.
     let taken = answer(hub.boards.change(&session("cara"), Edit::Take(copy("new"))).await.unwrap()).await;
     assert_eq!((&taken["outcome"]["ok"], &taken["outcome"]["messageSaid"]["code"], &taken["outcome"]["widget"]), (&json!(true), &json!("hubboard.unplaced"), &json!("new")));
+    assert_eq!(taken["widget"], "new");
     assert_eq!(hub.asks("cara", "DELETE", "/api/widgets/todo", "").await.1["outcome"]["ok"], true);
 }
 
