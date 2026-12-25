@@ -39,7 +39,7 @@ const REFUSAL_MAX: usize = 240;
 pub struct Intake {
     pub command: String,
     /// The ends of the names of the files that it reads.
-    files: Vec<String>,
+    pub files: Vec<String>,
 }
 
 /// What a reader printed.

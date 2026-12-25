@@ -34,6 +34,7 @@ use crate::wire;
 
 pub use command::Request;
 pub(crate) use command::command;
+pub use intake::Reading;
 pub(crate) use intake::intake;
 
 const MIB: u64 = 1024 * 1024;

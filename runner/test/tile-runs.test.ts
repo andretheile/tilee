@@ -116,6 +116,24 @@ describe('the runner sends them', () => {
     await hub.waitFor(() => !user.tileRuns.has('plug'), 10_000, 'the files deleted');
     expect(user.tileRunUploads.at(-1)).toEqual({ method: 'DELETE', widget: 'plug' });
   });
+
+  it('again after the hub refused them, because it did not show the tile yet', async () => {
+    const hub = new MockHub({ routineTickMs: 0 });
+    await hub.listen();
+    cleanups.push(() => hub.close());
+    const token = hub.issueToken('ann');
+    const user = hub.user('ann');
+    user.tileRunsTooEarly = 1;
+    const { dir, env, git } = repo();
+    commitAll(dir, env, 'Add the plug');
+    const runner = new Runner({ dir, git, hub: new HubClient(hub.url, token), log: memoryLogger(), launch: createLauncher(env), timings: { pollMs: 200, retryMinMs: 50, retryMaxMs: 400 } });
+    await runner.start();
+    cleanups.push(() => runner.stop());
+    await hub.waitFor(() => user.tileRunUploads.length === 1, 10_000, 'the refused upload');
+    write(dir, 'widgets/notes/index.html', '<p>notes, again</p>');
+    commitAll(dir, env, 'Change the notes');
+    await hub.waitFor(() => user.tileRuns.has('plug'), 10_000, 'the plug\'s files');
+  });
 });
 
 describe('bin/board check', () => {

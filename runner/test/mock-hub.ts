@@ -816,6 +816,8 @@ export interface UserState {
   /** The files of tiles that run at a connector, by widget, and every upload and deletion in order. */
   tileRuns: Map<string, { commit: string; files: Array<{ path: string; exec: boolean; content: string }>; digest: string }>;
   tileRunUploads: Array<{ method: 'PUT' | 'DELETE'; widget: string }>;
+  /** How many uploads of a tile's files are refused, as when the published view does not show the tile yet. */
+  tileRunsTooEarly: number;
   /** The sites the runner uploaded, by view and name: the hash of each, as the hub lists them. */
   sites: { draft: Map<string, string>; published: Map<string, string> };
   /** What the runner sent to POST /api/library/check, in order. */
@@ -907,7 +909,7 @@ function newUser(id: string): UserState {
     notes: { own: null, read: 'all' },
     jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], arrangeSummary: null, arrangeOrders: [], arrangeAnswer: null, dbPending: new Map(), dbAnswers: [], assistantReports: [],
     projects: { record: [], requests: [], state: [] },
-    offers: new Map(), offerUploads: [], tileRuns: new Map(), tileRunUploads: [], sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
+    offers: new Map(), offerUploads: [], tileRuns: new Map(), tileRunUploads: [], tileRunsTooEarly: 0, sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
     models: Object.fromEntries(AGENTS.map((a) => [a, noSettings()])),
     access: Object.fromEntries(AGENTS.map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null, counting: false } satisfies AgentAccess])),
     sessionStreams: new Set(),
@@ -2715,6 +2717,10 @@ export class MockHub {
         return true;
       }
       const body = (await this.body(req, 8 * MB)) as { commit?: unknown; files?: Array<{ path: string; exec: boolean; content: string }> };
+      if (user.tileRunsTooEarly > 0) {
+        user.tileRunsTooEarly--;
+        throw new ApiError(409, 'not_marked', 'The published view has no such tile that runs at a connector');
+      }
       if (!body || typeof body.commit !== 'string' || !Array.isArray(body.files)) throw new ApiError(400, 'invalid_body', 'Body must be { "commit", "files" }');
       const digest = tileRunDigest(body.files.map((f) => ({ path: f.path, exec: f.exec, bytes: Buffer.from(f.content, 'base64') })));
       user.tileRuns.set(widget, { commit: body.commit, files: body.files, digest });

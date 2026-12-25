@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use tilee_net::header::{ACCEPT, AUTHORIZATION, HeaderValue, LOCATION};
-use tilee_net::{Answer, Ask, Failure, File, Lookup, Net, Parts, Reach, StatusCode, Url};
+use tilee_net::{Answer, Ask, Failure, File, Lookup, Net, NotOpened, Parts, Reach, StatusCode, Url};
 use tilee_stand_ins::{Asked, Certificate, Reply, Web};
 
 const SOON: Duration = Duration::from_secs(5);
@@ -140,6 +140,7 @@ async fn a_stand_in_answers_for_an_address_that_is_judged_as_the_one_out_there()
     for url in ["https://out.test/file", "https://93.184.215.14/file"] {
         assert_eq!(&net.file(&url.parse().unwrap(), &FILE).await.unwrap()[..], b"what it holds", "{url}");
     }
+    assert_eq!(net.address("out.test", 443).await, Ok(web.address));
     // Where it stands itself is as closed as ever.
     let here = format!("https://here.test:{}/file", web.address.port()).parse().unwrap();
     assert_eq!(net.file(&here, &FILE).await, Err(Failure::NotPublic("here.test".into())));
@@ -163,6 +164,8 @@ async fn nothing_inside_is_reached_for_somebody_else() {
         assert_eq!(failure.code(), "not_public", "{host}");
         assert!(!failure.may_have_arrived());
     }
+    assert_eq!(world.net.address("mixed.test", 993).await, Err(NotOpened::NotPublic));
+    assert_eq!(world.net.address("nowhere.example", 993).await, Err(NotOpened::Unknown));
     let plain = Ask::get(format!("http://out.test:{port}/file").parse().unwrap());
     assert_eq!(world.net.ask(plain, SOON).await.unwrap_err().to_string(), format!("http://out.test:{port}: it must be an https address"));
     assert_eq!(world.net.ask(Ask::get(world.url("nowhere.example", "/")), SOON).await.unwrap_err(), Failure::Lookup("nowhere.example".into()));

@@ -56,6 +56,8 @@ async function workspaceThatTookOver(w: MailWorld, handle: string): Promise<{ br
 
 /** What holds once the board is back on the hub: the draft is the published view, the history begins with it. */
 async function cameBack(w: MailWorld, browser: Browser, handle: string): Promise<void> {
+  // It is brought back after the answer; the page hears it then.
+  await w.settled();
   expect((await browser.api('GET', '/api/me/workspace')).body).toMatchObject({ mode: 'hub', handover: false, hasToken: false });
   expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.wip).toBeUndefined();
   expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.notes).toBeDefined();

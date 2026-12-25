@@ -12,6 +12,7 @@ use super::scripts::JOBS_MAX;
 use super::window::Window;
 use super::{Every, Kind, project};
 use crate::clock::Zone;
+use crate::intake::Intake;
 use crate::jobs::{Ask, Shown, digest};
 use crate::json;
 use crate::projects;
@@ -90,6 +91,13 @@ impl Script {
         let connect = manifest.get("connect").filter(|connect| !connect.is_null())?;
         let declared = Declared { what: "connect", script: connect.as_object(), manifest };
         Some(declared.script(folder))
+    }
+
+    /// The one with which the tile in this folder reads a file, and which files that are; `None` when it has none.
+    pub fn reading(manifest: &Object, folder: &Path) -> Option<Result<(Self, Intake), String>> {
+        let intake = manifest.get("intake").filter(|intake| !intake.is_null())?;
+        let declared = Declared { what: "intake", script: intake.as_object(), manifest };
+        Some(Intake::read(intake).and_then(|reads| Ok((declared.script(folder)?, reads))))
     }
 }
 
