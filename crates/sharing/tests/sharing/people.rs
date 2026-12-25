@@ -2,10 +2,8 @@
 
 use axum::body::to_bytes;
 use http_body_util::BodyExt as _;
-use serde_json::{Map, Value, json};
-use tilee_boards::origins::Origin;
-use tilee_boards::{Edit, Take};
-use tilee_kit::{By, Caller};
+use serde_json::{Value, json};
+use tilee_kit::secrets::hash;
 
 use crate::hub::{Hub, page, poll};
 
@@ -86,18 +84,23 @@ async fn the_switch_waits_until_the_hub_knows_whose_page_it_is() {
     let switched = async || hub.refuses("anna", "PUT", "/api/shares/poll", switch(true)).await;
     assert_eq!(hub.comes("workspace", "bw_anna", "/api/workspace/triggers", 1).await, 200);
 
-    let origin = Origin::Entry { entry: "le_abcdefghijkl".into(), by: Some("Ben".into()), account: Some("ben".into()) };
-    let take = Take { id: "take".into(), origin, version: 1, title: "Poll".into(), name: "poll".try_into().unwrap(), files: Vec::new(), place: true, besides: Map::new() };
-    let anna = Caller::new("anna", By::Session { person: "anna".into(), session: "anna".into() }, |_| Ok(true));
-    let on_its_way = hub.boards.change(&anna, Edit::Take(take)).await.unwrap();
+    // Ben offers one in the library, and Anna takes it.
+    let files = json!([{ "path": "index.html", "content": "<p>" }, { "path": "widget.json", "content": poll().to_string() }, { "path": "example.json", "content": "{}" }]);
+    let brought = json!({ "commit": "abc1234", "hash": hash(&files.to_string()), "files": files });
+    hub.does("bw_ben", "PUT", "/api/workspace/offers/poll", brought).await;
+    let shown = hub.does("ben", "GET", "/api/library/prepared/poll", NOTHING).await["shown"].clone();
+    let entry = hub.does("ben", "POST", "/api/library", json!({ "widget": "poll", "consent": "1", "shown": shown })).await["id"].clone();
+    let entry = entry.as_str().unwrap();
+    hub.told();
+    hub.does("anna", "POST", &format!("/api/library/{entry}/take"), json!({ "version": 1 })).await;
     hub.settles().await;
     let told = hub.told();
     let trigger: Value = serde_json::from_str(told.iter().find_map(|line| line.strip_prefix("workspace: trigger ")).unwrap()).unwrap();
-    publishes("le_abcdefghijkl").await;
+    publishes(entry).await;
     assert_eq!(switched().await, "409 people_wait");
     let result = format!("/api/workspace/triggers/{}/result", trigger["id"].as_str().unwrap());
     hub.does("bw_anna", "POST", &result, json!({ "ok": true, "widget": "poll" })).await;
-    assert_eq!(on_its_way.tile().await.as_deref(), Some("poll"));
+    hub.settles().await;
     assert_eq!(switched().await, "200 done");
     assert_eq!(author(&hub).await, json!({ "kind": "gallery", "name": "Ben" }));
 

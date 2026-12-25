@@ -169,7 +169,7 @@ impl Hub {
             greets,
         };
         let sharing = Sharing::new(&env, on).unwrap();
-        let areas = [sharing.routes(), tiles.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
+        let areas = [sharing.routes(), tiles.routes(), gallery.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
         let router = areas.into_iter().fold(Routes::new(), Routes::and).serve(&kit);
         let hub = Self {
             kit,
