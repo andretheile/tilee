@@ -34,6 +34,8 @@ pub(crate) struct Entry {
 pub(crate) enum Way {
     Password,
     Passkey,
+    /// Through an identity provider.
+    Provider,
     /// With a new password, after a code by mail or by an administrator's link.
     Code,
     /// With the account that they just made with an invitation.
@@ -47,6 +49,7 @@ impl Way {
         match self {
             Self::Password => "password",
             Self::Passkey => "passkey",
+            Self::Provider => "provider",
             Self::Code => "code",
             Self::Invitation => "invitation",
             Self::Open => "open",
@@ -56,7 +59,7 @@ impl Way {
     /// What happened when somebody came in this way.
     const fn event(self) -> &'static str {
         match self {
-            Self::Password | Self::Passkey | Self::Code => "signin.done",
+            Self::Password | Self::Passkey | Self::Provider | Self::Code => "signin.done",
             Self::Invitation | Self::Open => "account.made",
         }
     }
@@ -67,7 +70,7 @@ impl Way {
 #[derive(Debug)]
 pub(crate) struct SignedIn {
     pub person: Arc<str>,
-    cookie: HeaderValue,
+    pub cookie: HeaderValue,
     me: Me,
 }
 

@@ -95,10 +95,10 @@ flowchart TB
 | Area | What it is for |
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
-| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, and sites |
+| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
@@ -129,12 +129,15 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | Offers | Hides |
 |---|---|
 | `serve`: everything at the tiles' origin, with what other areas have there | What a browser may do with an answer, whoever gives it: a refusal, or an answer that forgot to say it, has the sandbox of a tile. Nothing is opened as a page of its own |
-| `routes`: what a person and their workspace ask for at the page's origin | How the picture behind a board is checked, kept and shown to those who see the board. How a site comes in whole, that a new version takes the place of the old one in one step, and how much there may be of them |
+| `routes`: what a person and their workspace ask for at the page's origin | How the picture behind a board is checked, kept and shown to those who see the board. How a site comes in whole, that a new version takes the place of the old one in one step, and how much there may be of them. How a file is given to the person or a picture to a tile, and what becomes of it |
 | `is_host_of_a_site`: whether a name is the host of a site | Which site an operator gave a host of its own (`commands`), and that such a host has this site and nothing else |
+| `to_others` and `backdrop`: what a board, a page or a link shows of somebody else's tiles, and the news `ShownAnew` | That a tile looks different when its pictures or its site are others, and that a site has an address for everybody only while everybody sees it |
 
 What it does by itself: a tile's document is made from the board as it stands for the one who looks, in the look of the place where it is shown, and a browser that has it already is only told so. Whoever asks too often waits, by account or, for strangers, by where they come from.
 
 A **site** is a folder of files that a workspace publishes, with a page of its own for a beginning. Its owner sees it on their board at an address made for them. Everybody sees it for as long as a tile on its owner's page shows it, which is asked at every request. It runs in a sandbox without an origin, under a host of its own too, so that it reaches neither the page nor another site. How its files are kept is in `crates/sites`, which the old hub uses as well.
+
+A **given file** is for the person, whom an assistant names it to in the chat, or it is a picture of a tile, which the tile's page knows by a key. Nothing is believed that a workspace says of it. What can be refused is refused before any of it is read, and it goes to the disk as it comes. What begins like a picture is drawn anew by a program of its own (`crates/pictures`), in turns between the accounts, and only what that drew is ever shown. Everything else is something to be saved, which no browser shows. Its address is made for the one who looks, and stays the same for an hour, so that a browser can keep the picture and the document that names it.
 
 ### Apps
 
@@ -431,7 +434,7 @@ flowchart TB
 - **An account belongs to one of at most four threads.** Everything about it is done there, one after the other, so no two changes of it ever meet. A file that takes long holds up only the accounts of its thread.
 - **The directory has one thread and one file**, because much of it changes for several accounts at once: who there is, who is signed in, who shares what with whom.
 - **A question comes as a function** and not as a message with a name. So an area keeps its SQL to itself, and storage does not grow with every area.
-- **At most 256 files are open.** The one used longest ago is closed first.
+- **At most 1,000 files are open**, and fewer where the machine lets the hub open few. The one used longest ago is closed first. To open one costs more than most questions to it, so that a hub with more accounts at work than files open spends half of its time on that.
 - **Old goes by itself.** Of a conversation the newest 500 messages stay, and what a tile held before for 30 days; each has a budget, and what is over it goes, the oldest first, without making a write fail.
 
 What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).

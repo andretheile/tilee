@@ -363,15 +363,16 @@ impl Everyone<'_> {
         if self.has_number(id)? {
             return Ok(Err(Refusal::IdTaken));
         }
-        if let Some(address) = address
-            && self.person_at(&address.lookup)?.is_some()
-        {
-            return Ok(Err(Refusal::AddressTaken));
-        }
+        // Whoever has both is told first how they sign in.
         if let Some(identity) = identity
             && self.identity(&identity.issuer, &identity.subject)?.is_some()
         {
             return Ok(Err(Refusal::IdentityTaken));
+        }
+        if let Some(address) = address
+            && self.person_at(&address.lookup)?.is_some()
+        {
+            return Ok(Err(Refusal::AddressTaken));
         }
         let now = Text(self.now);
         let builder_off = (!self.builder_for_new()?).then_some(now);

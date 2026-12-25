@@ -18,8 +18,9 @@ const ANSWER_MAX = 100_000;
 let world: World;
 let runner: EventStream;
 
-async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<void> {
-  world = await createWorld({ waits: { trigger: 400 }, ...options });
+/** `trigger` is how long the hub waits for the runner, which answers in few of these tests. */
+async function setUp(trigger = 60_000): Promise<void> {
+  world = await createWorld({ waits: { trigger } });
   for (const handle of ['alice', 'bob']) await world.addUser(handle);
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
@@ -335,14 +336,14 @@ describe('the runner', () => {
   });
 
   it('a run without an answer and without any event fails after the trigger timeout', async () => {
+    await world.close();
+    await setUp(400);
     await send('one');
     await waitFor(async () => ((await chat()).run === null ? true : undefined), 3000);
     expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'The workspace did not answer.' });
   });
 
   it('a run with no events for 5 minutes is marked failed with timeout', async () => {
-    await world.close();
-    await setUp({ waits: { trigger: 60_000 } });
     const passes = async (minutes: number) => {
       await world.pass(minutes * 60_000);
       await world.round('runs');

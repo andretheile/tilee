@@ -197,6 +197,10 @@ async fn two_are_hashed_at_once() {
     let [one, two, three] = &browsers;
     let stopped = world.stops();
     let refused = async {
+        // However often: that there is no room is no try of theirs.
+        for _ in 0..40 {
+            assert_eq!(three.signs_in_as("anna", PASSWORD).await.code(), "busy");
+        }
         let refused = three.signs_in_as("nobody", PASSWORD).await;
         drop(stopped);
         refused
