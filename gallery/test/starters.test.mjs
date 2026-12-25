@@ -32,8 +32,9 @@ function emptied(name, example) {
   return Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, Array.isArray(value) ? [] : value]));
 }
 
-/** A file of a starter as it is written, for both languages. */
-const written = (name, file) => readFileSync(new URL(`../starters/${name}/${file}`, import.meta.url), 'utf8');
+const read = (name, file) => readFileSync(new URL(`../starters/${name}/${file}`, import.meta.url), 'utf8');
+/** A file of a starter's page as it is written, for both languages; the page may be another starter's. */
+const written = (name, file) => read(JSON.parse(read(name, 'starter.json')).page ?? name, file);
 
 const hex = (color) => {
   const n = parseInt(color.slice(1), 16);

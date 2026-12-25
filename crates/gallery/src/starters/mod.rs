@@ -3,7 +3,8 @@
 //!
 //! A starter is a folder: `starter.json`, `index.html`, which is written once for both languages, `strings.json`
 //! with its words, `example.en.json` and `example.de.json`, and maybe the scripts that `starter.json` names. A
-//! tile that is taken gets the page with its strings as a block, a `widget.json` and the scripts, the same for
+//! starter that names another one as its `page` has that one's page and strings, and none of its own. A tile that
+//! is taken gets the page with its strings as a block, a `widget.json` and the scripts, the same for
 //! everybody, and never data: the example is for the gallery's preview.
 
 mod dates;
@@ -86,7 +87,14 @@ impl Starter {
         let name = TileName::try_from(name).map_err(|_| "the folder's name is not a starter's: lowercase letters, digits and hyphens, at most 40")?;
         let text = |file: &str| text(&folder.join(file), file);
         let manifest = Manifest::read(&text("starter.json")?)?;
-        let page = tilee_document::with_strings(&text("index.html")?, &text("strings.json")?)?;
+        let page = match &manifest.page {
+            None => tilee_document::with_strings(&text("index.html")?, &text("strings.json")?)?,
+            Some(other) => {
+                let other = TileName::try_from(other.as_str()).map_err(|_| "starter.json: \"page\" must be the name of another starter")?;
+                let text = |file: &str| self::text(&folder.with_file_name(&*other).join(file), &format!("{other}/{file}"));
+                tilee_document::with_strings(&text("index.html")?, &text("strings.json")?)?
+            }
+        };
         let example = |language: Language| {
             let file = format!("example.{language}.json");
             let example = json::parse(&text(&file)?).map_err(|error| format!("{file} is not valid JSON: {error}"))?;
