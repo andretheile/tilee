@@ -26,7 +26,7 @@ type Words = Map<String, Value>;
 
 /// Something in a page that could not be put into words, and is shown as it stands.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Problem {
+struct Problem {
     line: usize,
     message: String,
 }
@@ -41,7 +41,7 @@ impl fmt::Display for Problem {
 pub fn page_problems(page: &str) -> Vec<String> {
     let mut told = IndexSet::new();
     for language in Language::ALL {
-        told.extend(in_language(page, language).1.iter().map(Problem::to_string));
+        told.extend(filled(page, language).1.iter().map(Problem::to_string));
     }
     told.into_iter().collect()
 }
@@ -62,8 +62,13 @@ pub fn with_strings(page: &str, strings: &str) -> Result<String, String> {
 }
 
 /// A page in one of the languages: without its strings block, and with its places filled from it. What cannot be
-/// filled stays as it is and is told. A page without a block is as it was, places and all.
-pub(crate) fn in_language(page: &str, language: Language) -> (String, Vec<Problem>) {
+/// filled stays as it is. A page without a block is as it was, places and all.
+pub fn in_language(page: &str, language: Language) -> String {
+    filled(page, language).0
+}
+
+/// The same, with what could not be filled.
+fn filled(page: &str, language: Language) -> (String, Vec<Problem>) {
     regex!(BLOCK, r"<(?i-u:script\b)[^>]*\s(?i-u:data-board-strings)(?:[\s=/][^>]*)?>((?s:.*?))</(?i-u:script)\s*>");
     let blocks: Vec<_> = BLOCK.captures_iter(page).map(|block| (block.get_match().range(), block.get(1).map_or("", |json| json.as_str()))).collect();
     let Some((first, json)) = blocks.first() else { return (page.to_owned(), Vec::new()) };
@@ -294,36 +299,36 @@ mod tests {
 
     /// A page with a string `a` in it and nothing else, and what is told of it.
     fn told(page: &str) -> Vec<String> {
-        in_language(&format!("{page}{}", block(&json!({ "en": { "a": "A" }, "de": { "a": "Ä" } }))), En).1.iter().map(Problem::to_string).collect()
+        filled(&format!("{page}{}", block(&json!({ "en": { "a": "A" }, "de": { "a": "Ä" } }))), En).1.iter().map(Problem::to_string).collect()
     }
 
     #[test]
     fn a_page_is_filled_in_one_language_and_loses_its_block() {
         let strings = block(&json!({ "en": { "hi": "Tom & \"Jerry\" <3", "tip": "it's" }, "de": { "hi": "Grüße", "tip": "<b>\u{2028}" } }));
         let page = format!("<h1 title=\"{{{{t.tip}}}}\">{{{{t.hi}}}}</h1>\n<script>const T = /*STRINGS*/{{}};</script>\n{strings}\n");
-        let (en, problems) = in_language(&page, En);
+        let (en, problems) = filled(&page, En);
         assert_eq!(
             en,
             "<h1 title=\"it&#39;s\">Tom &amp; &quot;Jerry&quot; &lt;3</h1>\n<script>const T = {\"hi\":\"Tom \\u0026 \\\"Jerry\\\" \\u003c3\",\"tip\":\"it's\"};</script>\n\n"
         );
         assert_eq!(problems, []);
-        let (de, _) = in_language(&page, De);
+        let (de, _) = filled(&page, De);
         assert_eq!(de, "<h1 title=\"&lt;b&gt;\u{2028}\">Grüße</h1>\n<script>const T = {\"hi\":\"Grüße\",\"tip\":\"\\u003cb\\u003e\\u2028\"};</script>\n\n");
     }
 
     #[test]
     fn nothing_else_of_a_page_changes() {
         let page = "<p>{{ t.a }} {{x.a}} {t.a} /*STRING*/{} ${a}</p><script>const s = \"{{\";</script>";
-        assert_eq!(in_language(&format!("{page}{}", block(&json!({ "en": {}, "de": {} }))), De), (page.to_owned(), vec![]));
+        assert_eq!(filled(&format!("{page}{}", block(&json!({ "en": {}, "de": {} }))), De), (page.to_owned(), vec![]));
         let without_block = "<p>{{t.a}} {{t.b</p><script>/*STRINGS*/{}</script>";
-        assert_eq!(in_language(without_block, De), (without_block.to_owned(), vec![]));
+        assert_eq!(filled(without_block, De), (without_block.to_owned(), vec![]));
     }
 
     #[test]
     fn what_cannot_be_filled_stays_and_is_told_with_its_line() {
         let strings = block(&json!({ "en": { "hi": "Hi" }, "de": { "hi": "Hallo" } }));
         let page = format!("<p>{{{{t.hi}}}}</p>\n<p>{{{{t.gone}}}}</p>\n<p>{{{{t.broken</p>\n<style>p::after {{ content: \"{{{{t.hi}}}}\" }}</style>\n{strings}");
-        let (filled, problems) = in_language(&page, De);
+        let (filled, problems) = filled(&page, De);
         assert_eq!(filled, "<p>Hallo</p>\n<p>{{t.gone}}</p>\n<p>{{t.broken</p>\n<style>p::after { content: \"{{t.hi}}\" }</style>\n");
         assert_eq!(
             problems.iter().map(Problem::to_string).collect::<Vec<_>>(),
@@ -354,20 +359,20 @@ mod tests {
     #[test]
     fn what_is_right_of_a_block_is_used() {
         let lopsided = format!("<p>{{{{t.a}}}}{{{{t.b}}}}</p>{}", block(&json!({ "en": { "a": "A", "b": "B" }, "de": { "a": "Ä" } })));
-        assert_eq!(in_language(&lopsided, En).0, "<p>AB</p>");
-        let (de, _) = in_language(&lopsided, De);
+        assert_eq!(filled(&lopsided, En).0, "<p>AB</p>");
+        let (de, _) = filled(&lopsided, De);
         assert_eq!(de, "<p>Ä{{t.b}}</p>");
         assert_eq!(
             page_problems(&lopsided),
             ["line 1: the strings block: \"b\" has a string in en but none in de", "line 1: {{t.b}} has no string in de in the strings block; it is shown as it is"]
         );
 
-        let (broken, problems) = in_language("<p>{{t.a}}</p><script type=\"application/json\" data-board-strings>{nope</script>", En);
+        let (broken, problems) = filled("<p>{{t.a}}</p><script type=\"application/json\" data-board-strings>{nope</script>", En);
         assert_eq!(broken, "<p>{{t.a}}</p>");
         assert!(problems[0].message.starts_with("the strings block (data-board-strings) is not valid JSON: "));
 
         let once = |a: &str| block(&json!({ "en": { "a": a }, "de": { "a": a } }));
-        let (twice, problems) = in_language(&format!("<p>{{{{t.a}}}}</p>{}\n{}", once("A"), once("B")), En);
+        let (twice, problems) = filled(&format!("<p>{{{{t.a}}}}</p>{}\n{}", once("A"), once("B")), En);
         assert_eq!(twice, "<p>A</p>\n");
         assert_eq!(problems, [Problem { line: 2, message: "a page holds one strings block (data-board-strings); only the first is read".into() }]);
     }
@@ -395,14 +400,14 @@ mod tests {
             "<script type=\"application/json\" data-board-strings>\n{\n  \"en\": {\n    \"a\": \"\\u003c/script\\u003e\"\n  },\n  \"de\": {\n    \"a\": \"Ä\"\n  }\n}\n</script>\n";
         assert_eq!(with("<body><p>{{t.a}}</p></body>"), format!("<body><p>{{{{t.a}}}}</p>{block}</body>"));
         assert_eq!(with("<p>{{t.a}}</p>"), format!("<p>{{{{t.a}}}}</p>\n{block}"));
-        assert_eq!(in_language(&with("<p>{{t.a}}</p>\n"), De), ("<p>Ä</p>\n\n".to_owned(), vec![]));
+        assert_eq!(filled(&with("<p>{{t.a}}</p>\n"), De), ("<p>Ä</p>\n\n".to_owned(), vec![]));
     }
 
     #[test]
     fn a_page_is_filled_up_to_a_length() {
         let long = "x".repeat(1_500_000);
         let strings = block(&json!({ "en": { "a": long, "b": "B" }, "de": { "a": long, "b": "B" } }));
-        let (page, problems) = in_language(&format!("<p>{{{{t.a}}}}</p>\n<p>{{{{t.a}}}}</p>\n<p>{{{{t.a}}}}{{{{t.b}}}}</p>{strings}"), En);
+        let (page, problems) = filled(&format!("<p>{{{{t.a}}}}</p>\n<p>{{{{t.a}}}}</p>\n<p>{{{{t.a}}}}{{{{t.b}}}}</p>{strings}"), En);
         assert!(page == format!("<p>{long}</p>\n<p>{long}</p>\n<p>{{{{t.a}}}}{{{{t.b}}}}</p>"));
         assert_eq!(
             problems.iter().map(Problem::to_string).collect::<Vec<_>>(),

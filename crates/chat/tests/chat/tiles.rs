@@ -173,3 +173,27 @@ async fn an_assistant_alone_proposes_and_only_while_it_goes() {
     assert_eq!(code(hub.proposes(&run, "@club/plan", json!(1)).await), is(403, "own_tiles_only"));
     assert_eq!(code(hub.proposes(&run, "todo", json!(1)).await), is(201, "taken"));
 }
+
+#[tokio::test]
+async fn what_a_tile_read_for_a_run_is_proposed_as_the_runner_says_it() {
+    let (hub, mut runner) = Hub::with_tiles().await;
+    let read = |tile: &str, file: &str| json!({ "widget": tile, "base": null, "from": "plan.xls", "file": file, "data": items(&["Milk"]), "unsure": { "names": ["FB", "FB"], "count": 1 } });
+    let code = |(status, answer): (u16, Value)| (status, answer["error"]["code"].as_str().unwrap_or("taken").to_owned());
+    for conversation in ["assistant", "builder"] {
+        let run = hub.goes(&mut runner, conversation).await;
+        let path = format!("/api/workspace/runs/{}/intake", run.id);
+        // Its agent cannot say that a script read something.
+        assert_eq!(code(hub.posts(&run.token, &path, read("todo", "/files/plan.xls")).await), (403, "token_not_allowed".into()));
+        assert_eq!(code(hub.posts("bw_anna", &path, read("@club/plan", "/files/plan.xls")).await), (400, "invalid_widget_name".into()));
+        assert_eq!(code(hub.posts("bw_anna", &path, read("todo", "/workspace/board.json")).await), (400, "invalid_body".into()));
+        assert_eq!(code(hub.posts("bw_club", &path, read("todo", "/files/plan.xls")).await), (404, "unknown_run".into()));
+        let (status, made) = hub.posts("bw_anna", &path, read("todo", "/files/plan.xls")).await;
+        assert_eq!((status, &made["channel"]), (201, &Value::Null), "{made}");
+        hub.ends(&run.id, "Look at it.").await;
+        assert_eq!(hub.newest(conversation).await["proposed"], json!([{ "id": made["id"], "tile": "todo" }]));
+        assert_eq!(code(hub.posts("bw_anna", &path, read("todo", "/files/plan.xls")).await), (404, "unknown_run".into()));
+    }
+    let (_, waits) = hub.asks("GET", "/api/proposed", Value::Null).await;
+    let open = waits["proposed"].as_array().unwrap().iter().filter(|one| one["state"] == "open").map(|one| [&one["reader"], &one["unsure"]]).collect::<Vec<_>>();
+    assert_eq!(open, [[&json!(true), &json!({ "names": ["FB"], "count": 1 })]], "{waits}");
+}

@@ -76,6 +76,7 @@ pub(crate) fn lists(own: &Account<'_>, list: &mut List) -> Answer<()> {
 }
 
 /// News: the workspace has a database for the first time, or none any more.
+#[derive(Clone)]
 pub(crate) struct OtherDatabase {
     pub account: Arc<str>,
 }

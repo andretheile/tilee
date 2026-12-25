@@ -13,12 +13,13 @@ use tilee_rules::manifest::{Manifest, Words};
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_storage::Visitor;
 use tilee_storage::sharing::Ended;
+use tilee_storage::{Access, Visitor};
 
-use super::{Theirs, frame};
+use super::{Theirs, Via, frame};
 use crate::news::{self, Seen, Watched, is_their_own};
 use crate::people::{self, Knows};
+use crate::servers::{Absent, Taken};
 use crate::{Sharing, tile_at};
 
 pub(crate) struct OnBoard(Weak<Sharing>);
@@ -62,6 +63,10 @@ fn of_others(board: &Board, now: &[String]) -> Vec<String> {
 /// What an address on somebody's board leads to.
 enum Leads {
     There(Box<Theirs>),
+    /// The same on another server.
+    Far(Box<Taken>),
+    /// To one there that they took, and that cannot be shown now.
+    FarOver(Absent),
     /// To a tile of their own, which has a shorter one.
     Home(TileName),
     Nowhere(Option<Ended>),
@@ -70,9 +75,10 @@ enum Leads {
 impl Leads {
     fn problem(&self, address: &str) -> Option<Sentence> {
         match self {
-            Self::There(_) => None,
+            Self::There(_) | Self::Far(_) => None,
+            Self::FarOver(Absent { waits: true, .. }) => Some(say!("problem.server_waits", ref = address)),
             Self::Home(name) => Some(say!("problem.own_ref", ref = address, name = &**name)),
-            Self::Nowhere(_) => Some(say!("problem.not_shared", ref = address)),
+            Self::Nowhere(_) | Self::FarOver(_) => Some(say!("problem.not_shared", ref = address)),
         }
     }
 }
@@ -86,8 +92,16 @@ struct Own {
     changed_by_others: BTreeSet<String>,
 }
 
-/// What accounts have published.
-type Published = HashMap<String, Arc<Board>>;
+/// The addresses of others' tiles that a board shows, with what is to be known before it is looked where they lead.
+struct Addressed {
+    addresses: Vec<String>,
+    /// What their owners have published.
+    boards: HashMap<String, Arc<Board>>,
+    /// Where those lead that are of other servers.
+    far: HashMap<String, Leads>,
+    /// Whose board it is.
+    me: Arc<str>,
+}
 
 impl Sharing {
     /// The sites that others' tiles show, as far as the person has these tiles. The browser asks for a page's document each
@@ -130,14 +144,8 @@ impl Sharing {
     }
 
     async fn adds_problems(&self, shown: &mut Shown) -> Answer<()> {
-        let (addresses, boards, me) = self.addressed(shown).await?;
-        let wrong = self.kit.look_at_all(move |everyone| {
-            let mut wrong = Vec::new();
-            for address in addresses {
-                wrong.extend(leads(everyone, &me, &address, &boards)?.problem(&address));
-            }
-            Ok(wrong)
-        });
+        let addressed = self.addressed(shown).await?;
+        let wrong = self.kit.look_at_all(move |everyone| Ok(addressed.lead(everyone)?.into_iter().filter_map(|(address, leads)| leads.problem(&address)).collect::<Vec<_>>()));
         for problem in wrong.await? {
             shown.problems.warning("board.json", problem, "");
         }
@@ -145,21 +153,19 @@ impl Sharing {
     }
 
     async fn adds_tiles(&self, shown: &mut Shown, visit: bool) -> Answer<()> {
-        let (addresses, boards, me) = self.addressed(shown).await?;
+        let addressed = self.addressed(shown).await?;
         // Whichever view is shown, what the other one has is still on the board.
-        let kept: Vec<String> = addresses.iter().cloned().chain(of_others(&shown.other, &[])).collect();
+        let kept: Vec<String> = addressed.addresses.iter().cloned().chain(of_others(&shown.other, &[])).collect();
         let (board, published) = (Arc::clone(&shown.board), Arc::clone(shown.published()));
         let is_told_news = shown.view == View::Draft && is_their_own(&shown.caller);
-        let person = Arc::clone(&me);
+        let (me, person) = (Arc::clone(&addressed.me), Arc::clone(&addressed.me));
         let found = self.kit.change_all(move |everyone| {
             everyone.keep_titles(&me, &kept)?;
-            let mut found = Vec::new();
-            for address in addresses {
-                let leads = leads(everyone, &me, &address, &boards)?;
-                if let Leads::There(tile) = &leads {
+            let found = addressed.lead(everyone)?;
+            for (_, leads) in &found {
+                if let Leads::There(tile) = leads {
                     everyone.note_title(&me, &tile.look.tile.owner, &tile.look.tile.name, &tile.title()?)?;
                 }
-                found.push((address, leads));
             }
             let own = Own::of(everyone, &me, &published)?;
             let watched = if is_told_news { watched(&me, &board, &own, &found) } else { Vec::new() };
@@ -176,7 +182,9 @@ impl Sharing {
             }
             match leads {
                 Leads::There(tile) => _ = shown.tiles.insert(address, self.on_board(&person, &tile)),
-                Leads::Nowhere(Some(was)) => _ = ended.insert(address, was),
+                Leads::Far(tile) => _ = shown.tiles.insert(address, self.far_on_board(&person, &tile)),
+                Leads::Nowhere(Some(was)) => _ = ended.insert(address, json!(was)),
+                Leads::FarOver(was) => _ = ended.insert(address, json!(was)),
                 Leads::Nowhere(None) | Leads::Home(_) => (),
             }
         }
@@ -192,15 +200,24 @@ impl Sharing {
         Ok(())
     }
 
-    /// The addresses of others' tiles that a board shows, with what their owners have published, and whose board it is.
-    async fn addressed(&self, shown: &Shown) -> Answer<(Vec<String>, Published, Arc<str>)> {
-        let addresses = of_others(&shown.board, &shown.now);
-        let (asked, me) = (addresses.clone(), Arc::clone(&shown.caller.account));
+    async fn addressed(&self, shown: &Shown) -> Answer<Addressed> {
+        let (addresses, me) = (of_others(&shown.board, &shown.now), Arc::clone(&shown.caller.account));
+        let mut far = HashMap::new();
+        if let Some(servers) = &self.servers {
+            let (names, tiles): (Vec<_>, Vec<_>) = addresses.iter().filter_map(|address| Some((address.clone(), servers.read(address)?))).unzip();
+            let leads = servers.on_board(&me, tiles).await?.into_iter().map(|found| match found {
+                Ok(tile) => Leads::Far(Box::new(tile)),
+                Err(Some(was)) => Leads::FarOver(was),
+                Err(None) => Leads::Nowhere(None),
+            });
+            far.extend(names.into_iter().zip(leads));
+        }
+        let (asked, asks) = (addresses.clone(), Arc::clone(&me));
         let owners = self.kit.look_at_all(move |everyone| {
-            let tiles = asked.iter().filter_map(|address| tile_at(everyone, &me, address).transpose());
+            let tiles = asked.iter().filter_map(|address| tile_at(everyone, &asks, address).transpose());
             tiles.map(|tile| Ok(tile?.owner.to_string())).collect::<Answer<BTreeSet<_>>>()
         });
-        Ok((addresses, self.all_published(owners.await?).await?, Arc::clone(&shown.caller.account)))
+        Ok(Addressed { addresses, boards: self.all_published(owners.await?).await?, far, me })
     }
 
     /// A tile of somebody else's as a board says it.
@@ -221,23 +238,43 @@ impl Sharing {
         }
         fields
     }
+
+    /// One from another server is there to look at, and says which it is from.
+    fn far_on_board(&self, viewer: &Arc<str>, tile: &Taken) -> Fields {
+        let mut fields = Fields::default();
+        fields.set("manifest", &tile.manifest);
+        fields.set("revision", &tile.revision);
+        fields.set("url", self.servers.as_ref().map(|servers| servers.url(viewer, tile)));
+        fields.set("shared", json!({ "owner": tile.owner, "via": Via::SERVER, "access": Access::View, "server": tile.server }));
+        fields
+    }
 }
 
-fn leads(everyone: &Everyone<'_>, me: &Arc<str>, address: &str, boards: &Published) -> Answer<Leads> {
-    let Some(tile) = tile_at(everyone, me, address)? else { return Ok(Leads::Nowhere(None)) };
-    if tile.owner == *me {
-        return Ok(Leads::Home(tile.name));
+impl Addressed {
+    /// Where each of them leads now, in their order.
+    fn lead(mut self, everyone: &Everyone<'_>) -> Answer<Vec<(String, Leads)>> {
+        let addresses = std::mem::take(&mut self.addresses).into_iter();
+        let mut lead = |address: &str| if let Some(far) = self.far.remove(address) { Ok(far) } else { self.near(everyone, address) };
+        addresses.map(|address| Ok((lead(&address)?, address))).map(|found| found.map(|(leads, address)| (address, leads))).collect()
     }
-    let (owner, name) = (Arc::clone(&tile.owner), tile.name.clone());
-    let theirs = match boards.get(&*owner) {
-        Some(board) => Theirs::of(everyone, me, tile, board)?,
-        None => None,
-    };
-    Ok(match theirs {
-        Some(tile) => Leads::There(Box::new(tile)),
-        // Whatever the reason: it says what this board itself showed before, and nothing of what the hub knows since.
-        None => Leads::Nowhere(everyone.title(me, &owner, &name)?),
-    })
+
+    fn near(&self, everyone: &Everyone<'_>, address: &str) -> Answer<Leads> {
+        let me = &self.me;
+        let Some(tile) = tile_at(everyone, me, address)? else { return Ok(Leads::Nowhere(None)) };
+        if tile.owner == *me {
+            return Ok(Leads::Home(tile.name));
+        }
+        let (owner, name) = (Arc::clone(&tile.owner), tile.name.clone());
+        let theirs = match self.boards.get(&*owner) {
+            Some(board) => Theirs::of(everyone, me, tile, board)?,
+            None => None,
+        };
+        Ok(match theirs {
+            Some(tile) => Leads::There(Box::new(tile)),
+            // Whatever the reason: it says what this board itself showed before, and nothing of what the hub knows since.
+            None => Leads::Nowhere(everyone.title(me, &owner, &name)?),
+        })
+    }
 }
 
 impl Own {

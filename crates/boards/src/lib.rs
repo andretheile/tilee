@@ -7,10 +7,11 @@
 //! What a tile holds is kept by the hub, for both views at once. It changes in one way alone, [`Boards::write`], whoever
 //! writes: this is where it is decided whether they may, what was there before is kept, and everybody hears of it.
 //!
-//! The areas further down take part in three ways:
+//! The areas further down take part in four ways:
 //!
 //! - [`Boards::adds`]: what they add to a board that is shown, and to the live connection of its pages.
 //! - [`Boards::judges`]: what they know that forbids a request the contents of a tile.
+//! - [`Boards::brings`]: the tiles that people on other servers share with somebody here.
 //! - The news [`Written`], and [`Stored`] for a whole board.
 
 mod addresses;
@@ -21,6 +22,7 @@ mod commits;
 mod contents;
 mod earlier;
 mod edit;
+mod elsewhere;
 mod faults;
 mod files;
 mod handover;
@@ -42,7 +44,7 @@ mod upload;
 mod watched;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -61,6 +63,7 @@ pub use commands::commands;
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
 pub use earlier::Standing;
 pub use edit::{Edit, Take};
+pub use elsewhere::{Elsewhere, Far, FarPage};
 pub use own::Changed;
 pub use proposed::{Proposal, Proposed, Proposer, Read, Waiting};
 pub use reading::{Attached, Made, Reading, Source};
@@ -105,6 +108,7 @@ struct Inner {
     writes: Rate<Arc<str>>,
     parts: RwLock<Vec<Arc<dyn Part>>>,
     judges: RwLock<Vec<contents::Judge>>,
+    elsewhere: OnceLock<Box<dyn Elsewhere>>,
 }
 
 /// The files of a board, for whoever takes them along: those of the board itself, and of each tile its page and its
@@ -169,6 +173,7 @@ impl Boards {
             writes: Rate::new(WRITES_A_MINUTE, Duration::from_secs(60)).forgetting(),
             parts: RwLock::default(),
             judges: RwLock::default(),
+            elsewhere: OnceLock::new(),
         }));
         // The kit has what is told here, so this must not have the kit.
         let weak = Arc::downgrade(&boards.0);

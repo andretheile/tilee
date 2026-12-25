@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::future::ready;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -178,10 +179,10 @@ impl Hub {
         chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));
         let settled = Arc::<Mutex<(Vec<Settled>, Vec<SettledSince>)>>::default();
         let asked = Arc::clone(&settled);
-        chat.asks_settled(move |_, _, which| {
+        chat.asks_settled(move |_, which| {
             let (settled, asked) = &mut *asked.lock().unwrap();
             asked.push(which.clone());
-            Ok(settled.iter().filter(|settled| settled.at > which.since).take(which.most).cloned().collect())
+            ready(Ok(settled.iter().filter(|settled| settled.at > which.since).take(which.most).cloned().collect()))
         });
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);

@@ -10,9 +10,9 @@ use tilee_rules::json;
 use tilee_rules::names::TileName;
 use tilee_rules::text::first_units;
 
-use crate::Boards;
 use crate::files::File;
 use crate::upload::is_commit;
+use crate::{Boards, TileId};
 
 /// What is sent of them may be so many bytes.
 pub(crate) const MOST: usize = 8 * 1024 * 1024;
@@ -157,6 +157,12 @@ impl Commits {
 }
 
 impl Boards {
+    /// When something in a tile's folder changed last, as its workspace says it. None when that is not known.
+    pub async fn changed_at(&self, tile: &TileId) -> Answer<Option<String>> {
+        let commits = Commits::of(self, &tile.owner).await?;
+        Ok(commits.and_then(|commits| commits.of_tile(&tile.name).0.into_iter().next()).map(|commit| commit.at.0))
+    }
+
     /// Keeps what a workspace says of its commits in the place of what it said before.
     pub(crate) async fn keep_commits(&self, caller: &Caller, commits: Commits) -> Answer<()> {
         let kit = &self.0.kit;

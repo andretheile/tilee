@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use tilee_channels::TileChat;
 use tilee_kit::archive::{About, Archive, Archived, How, With};
-use tilee_kit::{Account, Answer, Own, Record, Time};
+use tilee_kit::{Account, Answer, Own, Record, Time, read_part};
 use tilee_rules::names::TileName;
-use tilee_rules::text::{code_points, is_control_or_bidi, is_space, trim};
 use tilee_storage::{ArchivedChat, ArchivedSession, Json};
+use tilee_workbench::Wish;
 
 use crate::conversation::Conversation;
 use crate::message::Message;
@@ -20,9 +20,6 @@ use crate::{agents, tile_chats};
 
 /// How many messages there are at most: the newest of all conversations.
 const MESSAGES: u16 = 500;
-/// How many wishes there are at most, and how long each may be, as a person counts.
-const WISHES: usize = 200;
-const WISH: usize = 1000;
 
 /// What was said to the agents and by them, and what the person decided about them.
 #[must_use]
@@ -46,7 +43,10 @@ struct Talk {
     wishes: Vec<Wish>,
 }
 
-/// A message, without its id, which is another one here, without its run, and without what that did to tiles.
+/// What of a message is not in an archive: its id, which is another one here, its run, and what that did to tiles.
+const STAYS: [&str; 4] = ["id", "run", "contents", "proposed"];
+
+/// A message, without [`STAYS`].
 #[derive(Deserialize)]
 #[serde(try_from = "Map<String, Value>")]
 struct Line(Message);
@@ -60,46 +60,19 @@ struct Open {
     created_at: Time,
 }
 
-/// What a person says of how an assistant should be.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Wish {
-    /// The tile or the folder whose assistant it is for; `None` for the board's.
-    set: Option<TileName>,
-    text: String,
-    at: Time,
-}
-
-impl Record for Wish {
-    const KIND: &'static str = "wish";
-
-    fn id(&self) -> &str {
-        self.set.as_deref().unwrap_or_default()
-    }
-}
-
-impl Wish {
-    /// Whether it is in the form in which it is kept: some lines, without what nobody sees.
-    fn is_right(&self) -> bool {
-        let text = &self.text;
-        let is_plain = !text.contains(|c| c != '\n' && is_control_or_bidi(c)) && !text.contains("\n\n\n");
-        let is_trimmed = trim(text) == text && text.split('\n').all(|line| !line.ends_with(is_space));
-        !text.is_empty() && code_points(text) <= WISH && is_plain && is_trimmed
-    }
-}
-
 impl TryFrom<Map<String, Value>> for Line {
     type Error = String;
 
     fn try_from(given: Map<String, Value>) -> Result<Self, String> {
-        let line = Self(serde_path_to_error::deserialize(Value::Object(given.clone())).map_err(|error| error.to_string())?);
+        let line = Self(read_part(Value::Object(given.clone()))?);
         let known = json!(line);
-        // What stands for nothing is written no longer.
+        // An older hub wrote what stands for nothing, too.
         let is_there = |value: &Value| !value.is_null() && value.as_array().is_none_or(|all| !all.is_empty());
-        if let Some((name, _)) = given.iter().find(|(name, value)| known.get(name).is_none() && is_there(value)) {
-            return Err(format!("a message has \"{name}\", which no export writes"));
+        let is_strange = |name: &str, value| STAYS.contains(&name) || known.get(name).is_none() && is_there(value);
+        if let Some((name, _)) = given.iter().find(|(name, value)| is_strange(name, value)) {
+            return Err(format!("it has \"{name}\", which no export writes"));
         }
-        line.0.is_right().map_err(|why| format!("a message of {}: {why}", line.0.at))?;
+        line.0.is_right()?;
         Ok(line)
     }
 }
@@ -108,7 +81,7 @@ impl Serialize for Line {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         let mut line = json!(self.0);
         if let Some(fields) = line.as_object_mut() {
-            fields.retain(|name, _| !matches!(name.as_str(), "id" | "run" | "contents" | "proposed"));
+            fields.retain(|name, _| !STAYS.contains(&name.as_str()));
         }
         line.serialize(to)
     }
@@ -133,7 +106,7 @@ impl Archived for Field {
 
     fn is_right(&self) -> Result<(), String> {
         let Talk { messages, sessions, tile_chats, wishes } = &self.chat;
-        for (name, count, most) in [("messages", messages.len(), MESSAGES.into()), ("tileChats", tile_chats.len(), tile_chats::MOST), ("wishes", wishes.len(), WISHES)] {
+        for (name, count, most) in [("messages", messages.len(), MESSAGES.into()), ("tileChats", tile_chats.len(), tile_chats::MOST), ("wishes", wishes.len(), Wish::MOST)] {
             if count > most {
                 return Err(format!("chat.{name}: more than {most}"));
             }
@@ -141,9 +114,6 @@ impl Archived for Field {
         let open = each_once(tile_chats.iter().map(|chat| &*chat.widget), "the tile chat of")?;
         each_once(sessions.iter().map(|kept| &*kept.conversation), "the chat session")?;
         each_once(wishes.iter().map(Record::id), "the words for the assistant of")?;
-        if !wishes.iter().all(Wish::is_right) {
-            return Err("chat.wishes: not words on how an assistant should be".into());
-        }
         if !sessions.iter().all(|kept| is_session(&kept.session)) {
             return Err("chat.sessions: not a session id".into());
         }

@@ -1,25 +1,24 @@
 //! What sharing asks of other areas. Of those that are not in the hub yet it gets the answers of a hub where nobody uses
 //! them.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::future::ready;
 use std::sync::Arc;
 
 use tilee_boards::{Boards, View};
+use tilee_day::Day;
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
-use tilee_meaning::{Text, Thing};
-use tilee_sharing::{Later, Line, Look, Picture, Writer};
+use tilee_sharing::{Later, Look, Picture};
 use tilee_tiles::{Backdrop, Tiles};
 use tilee_workbench::Workbench;
 
 use crate::page::SaysBuild;
 
-/// `workbench`, `gallery`, `tiles`, `channels` and `day`, as sharing knows them.
+/// `workbench`, `gallery`, `tiles` and `day`, as sharing knows them; and what the page says.
 pub(crate) struct ForSharing {
     pub says_build: SaysBuild,
     pub boards: Boards,
     pub tiles: Arc<Tiles>,
+    pub day: Day,
     pub workbench: Arc<Workbench>,
 }
 
@@ -46,20 +45,9 @@ impl tilee_sharing::Needs for ForSharing {
         self.says_build.greets(stream)
     }
 
-    fn writers(&self, _: &str, _: BTreeSet<String>) -> Later<BTreeMap<String, Writer>> {
-        Box::pin(ready(Ok(BTreeMap::new())))
-    }
-
-    fn is_for_the_board(&self, _: &str, _: &str) -> Later<bool> {
-        Box::pin(ready(Ok(false)))
-    }
-
-    fn asks_on_phone(&self, _: &str, _: &str) {}
-
-    fn tells(&self, _: &str, _: Line) {}
-
-    fn routine(&self, _: &str, _: &str) -> Later<Option<String>> {
-        Box::pin(ready(Ok(None)))
+    fn routine(&self, person: &str, routine: &str) -> Later<Option<String>> {
+        let (day, person, routine) = (self.day.clone(), person.to_owned(), routine.to_owned());
+        Box::pin(async move { day.routine_title(&person, &routine).await })
     }
 }
 
@@ -75,17 +63,4 @@ async fn complete(boards: &Boards, tiles: &Tiles, mut looks: Vec<Look>) -> Answe
         }
     }
     Ok(looks)
-}
-
-/// `gallery`, as the search by meaning knows it.
-pub(crate) struct NoLibrary;
-
-impl tilee_meaning::Library for NoLibrary {
-    fn all(&self) -> Later<Vec<Thing>> {
-        Box::pin(ready(Ok(Vec::new())))
-    }
-
-    fn read<'a>(&'a self, _: &'a Thing) -> Later<Option<Text>> {
-        Box::pin(ready(Ok(None)))
-    }
 }

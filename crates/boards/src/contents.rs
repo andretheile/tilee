@@ -175,7 +175,7 @@ impl Writer {
 
 /// A tile holds something else now. Boards tells the owner's own pages; whoever else has the tile before them is told by
 /// `sharing`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Written {
     pub tile: TileId,
     pub data: Data,
@@ -194,7 +194,7 @@ pub struct Written {
     pub replaced: Option<i64>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct WritingRun {
     pub account: Arc<str>,
     pub id: Arc<str>,

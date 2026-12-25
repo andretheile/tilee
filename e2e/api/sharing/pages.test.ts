@@ -62,8 +62,10 @@ describe('a stranger', () => {
     expect(res.body.theme.mode).toBe('dark');
     // In the order of the board, without the hidden ones and moved up.
     expect(res.body.layout).toEqual([{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }]);
-    expect(res.text).not.toMatch(/secret|notes|clock|Alice board|refresh|bob/);
-    expect(res.body.widgets.todo!.url).toMatch(/\/v\/[A-Za-z0-9_-]+\/$/);
+    const { url } = res.body.widgets.todo!;
+    expect(url).toMatch(/\/v\/[A-Za-z0-9_-]+\/$/);
+    // What is sealed in an address may spell any short word by chance.
+    expect(res.text.replace(url, '')).not.toMatch(/secret|notes|clock|Alice board|refresh|bob/);
   });
 
   it('reads nothing else by way of the page, nor by any other', async () => {

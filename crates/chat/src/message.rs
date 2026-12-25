@@ -230,15 +230,15 @@ impl Message {
         let Under { suggestion, offers, prepared, changed_offered, playbooks, contents: _, proposed: _, next } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
-        let is_shown = |file: &Attachment| file.preview.clone().is_none_or(|preview| Preview::try_from(Value::from(preview)).is_ok());
         let is_file = |file: &Attachment| [&file.id, &file.name, &file.kind].into_iter().all(|text| units(text) <= NAME);
+        let has_preview = |file: &Attachment| file.preview.clone().is_none_or(|preview| Preview::try_from(Value::from(preview)).is_ok());
         [
             (code_points(text) <= ANSWER, "its text is too long"),
-            (text_said.iter().chain(suggestions_said).all(is_said), "it says what is not the code of a text"),
+            (text_said.iter().chain(suggestions_said).all(is_said), "it has what is not the code of a text"),
             (routine.as_ref().is_none_or(|routine| units(&routine.id) <= NAME && units(&routine.title) <= NAME), "its routine is none"),
             (is_short(app) && is_short(model), "it has a name that is too long"),
-            (attachments.iter().all(is_shown), "it has what is not a preview the page makes"),
             (attachments.len() <= ATTACHED_PER_MESSAGE && attachments.iter().all(is_file), "it has a file that is none, or too many"),
+            (attachments.iter().all(has_preview), "it has what is not a preview the page makes"),
             (suggestions.len().max(suggestions_said.len()) <= UNDER && suggestions.iter().all(|text| no_next_step(text).is_none()), "it suggests what nobody could write"),
             (suggestion.as_ref().is_none_or(|suggestion| code_points(&suggestion.request) <= REQUEST), "its suggestion for the builder is too long"),
             (offers.len() <= UNDER && offers.iter().all(OfferCard::is_right), "it offers what is not an entry of a library"),

@@ -43,6 +43,15 @@ const TAB_MS = 1000;
 const TYPING_MS = 1000;
 /** How often the page looks where the keyboard is, besides the window's blur. */
 const LOOK_MS = 25;
+/**
+ * Forty looks a second are nearly all that an untouched board does, and on an old tablet they alone keep
+ * its processor busy. So a slow device (`lookLessAtRest`) looks this often while nobody does anything.
+ */
+const REST_MS = 500;
+/** Rest begins this long after the last thing the page saw a person do: longer than the browser counts an action. */
+const REST_AFTER_MS = 6000;
+/** On a wall a frame gives the keyboard up after this long: whoever pressed there has gone. */
+const GIVE_UP_MS = 60_000;
 /** The keys in a field that write nothing and end the typing: they send, close or leave. */
 // i18n-ignore
 const ENDS_TYPING = new Set(['Enter', 'Escape', 'Tab']);
@@ -61,14 +70,21 @@ let allowed: HTMLIFrameElement | null = null;
 /** The frame whose element says it has the keyboard (`data-has-keyboard`). */
 let marked: HTMLIFrameElement | null = null;
 let looking = 0;
+/** How often it looks now: LOOK_MS, or REST_MS at rest. */
+let every = LOOK_MS;
+/** Whether this device rests at all, and whether it is a wall. */
+let rests = false;
+let isWall = false;
+/** When the page last saw a person do something, or the keyboard move. */
+let livelyAt = -Infinity;
 /**
  * Until when each frame gives no mark, decided when it last got the
  * keyboard. The page cannot see a press inside a frame. What it sees: its own last press or key
  * (`lastInput`; for a tap, the browser counts it from its end, so the end counts too); which frame
- * had the keyboard, looked at every 25 ms; and, by looking as often, when the browser began to count
- * an action of the person's as recent (`edgeAt`; it counts one for about 5 seconds and longer while
- * more follow), which in the page happens a moment before or after a frame of another process comes
- * in by a press in it.
+ * had the keyboard, looked at every 25 ms (at rest see `pace`); and, by looking as often, when the
+ * browser began to count an action of the person's as recent (`edgeAt`; it counts one for about 5
+ * seconds and longer while more follow), which in the page happens a moment before or after a frame of
+ * another process comes in by a press in it.
  *
  * A frame came in by a press or key in it when the page's own last action is older than 5 seconds,
  * and either nothing counts now (any action from here on, while it keeps the keyboard, is in it) or
@@ -110,6 +126,48 @@ function isField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && !['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file', 'image'].includes(target.type);
 }
 
+/**
+ * For a slow device: the page looks less often while nobody does anything (`pace`). `wall`: a frame
+ * there does not keep the keyboard of somebody who left.
+ */
+export function lookLessAtRest({ wall }: { wall: boolean }): void {
+  rests = true;
+  isWall = wall;
+}
+
+/** Looks every `ms` from here on. */
+function lookEvery(ms: number): void {
+  if (!looking || every === ms) return;
+  window.clearInterval(looking);
+  every = ms;
+  looking = window.setInterval(look, ms);
+}
+
+/** The page saw a person do something: no rest now. */
+function lively(): void {
+  livelyAt = now();
+  lookEvery(LOOK_MS);
+}
+
+/**
+ * Whether the page may look less often, asked after each look. A rest must not blur whose action brought
+ * the keyboard into a frame (markWaitUntil), and it does not:
+ *
+ * - from the page into a frame, the window's own blur has the page look at once, rest or not;
+ * - from a frame that keeps the keyboard into another one, the page only learns at its next look, and
+ *   then what counts and the frame's coming in look like one press in it. They are, unless a key was
+ *   pressed in the frame that had the keyboard while the pointer lay on the other one. So there is no
+ *   rest while a frame has the keyboard and the pointer (or the last tap) is not on that same frame.
+ */
+function pace(): void {
+  if (!rests || !looking) return;
+  const active = document.activeElement;
+  const inFrame = active instanceof HTMLIFrameElement;
+  const quiet = now() - livelyAt;
+  if (inFrame && isWall && quiet >= GIVE_UP_MS) takeKeyboard(active);
+  lookEvery(quiet >= REST_AFTER_MS && (!inFrame || active.matches(':hover')) ? REST_MS : LOOK_MS);
+}
+
 function start(): void {
   if (started) return;
   started = true;
@@ -118,6 +176,7 @@ function start(): void {
     (event) => {
       // A key passed on from inside a frame (frames.ts, keyFrom) is not one pressed on the page.
       if (!event.isTrusted) return;
+      lively();
       lastInput = now();
       if (event.key === 'Tab') lastTab = lastInput;
       // Sent, closed or left: no longer typing (a key that writes after all, Shift+Enter in a text
@@ -142,6 +201,7 @@ function start(): void {
     document.addEventListener(
       type,
       (event) => {
+        lively();
         lastInput = now();
         allowed = null;
         // A press on the page outside the field the person typed into: they left it.
@@ -156,6 +216,7 @@ function start(): void {
     document.addEventListener(
       type,
       () => {
+        lively();
         lastInput = now();
         allowed = null;
       },
@@ -176,8 +237,12 @@ function start(): void {
     },
     true,
   );
-  window.addEventListener('blur', () => look());
-  window.addEventListener('focus', () => look());
+  for (const type of ['blur', 'focus'] as const) {
+    window.addEventListener(type, () => {
+      lively();
+      look();
+    });
+  }
 }
 
 /** What the page saw of the person's way into `frame`, now. */
@@ -225,11 +290,14 @@ function look(): void {
   }
   if (active instanceof HTMLIFrameElement) noteHolder(active, now());
   showKeyboard();
+  if (counting) livelyAt = now();
+  pace();
 }
 
 /** Which frame has the keyboard, seen now. */
 function noteHolder(frame: HTMLIFrameElement, t: number): void {
   if (frame !== heldBy) {
+    livelyAt = t;
     if (heldBy) heldByOtherAt = heldAt;
     heldBy = frame;
   }
@@ -245,7 +313,7 @@ function markWaitUntil(frame: HTMLIFrameElement, t: number): number {
   const fresh = !counting || (t - edgeAt <= EDGE_MS && lastLetInAt < edgeAt - EDGE_MS);
   if (fresh && t - lastInput >= ACTION_COUNTS_MS) return t;
   // Another frame that had the keyboard may have had a press in it until the look after it was last seen there.
-  const otherFrame = Math.min(t, (heldBy === frame ? heldByOtherAt : heldAt) + LOOK_MS);
+  const otherFrame = Math.min(t, (heldBy === frame ? heldByOtherAt : heldAt) + every);
   const last = Math.max(lastInput, otherFrame);
   if (coverFrame === frame && coverAt >= last) return coverAt + IN_USE_WAIT_MS;
   return last + ACTION_COUNTS_MS;
@@ -263,6 +331,8 @@ function watchAction(): void {
  * it and its wait has not run out yet (or the page never saw it come in): then it gives no mark yet.
  */
 export function cameInByItself(frame: HTMLIFrameElement): boolean {
+  // At rest its press may be younger than the last look.
+  if (every !== LOOK_MS) look();
   const entry = letIn.get(frame);
   return !entry || now() < entry.until;
 }
@@ -274,6 +344,11 @@ export function cameInByItself(frame: HTMLIFrameElement): boolean {
 export function keyboardSeenAt(frame: HTMLIFrameElement): number {
   if (document.activeElement === frame) return now();
   return heldBy === frame ? heldAt : -Infinity;
+}
+
+/** When the person was last in `frame`, as far as the page saw; -Infinity when never. */
+export function usedAt(frame: HTMLIFrameElement): number {
+  return Math.max(letIn.get(frame)?.at ?? -Infinity, keyboardSeenAt(frame));
 }
 
 /** The person pressed "Press to use" of `frame` (or pressed Enter or Space on it), now. */
@@ -300,7 +375,10 @@ export function guardFrame(frame: HTMLIFrameElement, options: { decide: (evidenc
   start();
   const entry: Guarded = { decide: options.decide, onStopped: options.onStopped };
   guarded.set(frame, entry);
-  if (!looking) looking = window.setInterval(look, LOOK_MS);
+  if (!looking) {
+    every = LOOK_MS;
+    looking = window.setInterval(look, LOOK_MS);
+  }
   // It may have the keyboard already.
   look();
   return () => {

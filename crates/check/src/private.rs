@@ -142,12 +142,15 @@ mod tests {
 
     #[test]
     fn finds_the_owners_texts_in_any_case_and_with_entities_and_escapes() {
-        let data = json!({ "name": "Annabelle Schmidt-Rossi", "list": [{ "note": "Tom & Jerry's flat", "path": r"C:\Users\anna\Documents" }], "street": "Hauptstraße 12", "short": "Berlin", "n": 1 });
+        let data = json!({ "name": "Annabelle Schmidt-Rossi", "list": [{ "note": "Tom & Jerry's flat", "path": r"C:\Users\anna\Documents" }], "street": "Hauptstraße 12", "family": "Familie\u{a0}Rossi", "couple": "Ida und Jo Rossi", "short": "Berlin", "n": 1 });
         for page in [
             "<p>ANNABELLE SCHMIDT-ROSSI</p>",
             "<p>Annabelle&#32Schmidt-Rossi</p>",
             "<p>Tom &amp; Jerry&#39;s flat</p>",
             r#"<script>p.innerHTML = "Tom \u0026amp; Jerry\u0026#39;s flat"</script>"#,
+            "<p>Familie&nbsp;Rossi</p>",
+            "<p>Familie Rossi</p>",
+            "<p>Ida&#160;und&nbsp;Jo Rossi</p>",
             r"<p>C:\Users\anna\Documents</p>",
             r#"<script>const path = "C:\\Users\\anna\\Documents";</script>"#,
             r#"<script>const street = "HAUPTSTRA\u00dfe 12";</script>"#,

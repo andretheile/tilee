@@ -6,13 +6,14 @@ use std::sync::Arc;
 use futures_util::future::try_join_all;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use tilee_boards::{Board, TileId, View};
+use tilee_boards::{Board, Far, TileId, View};
 use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_rules::Language;
 use tilee_rules::addresses::Handle;
 use tilee_rules::board::TileRef;
 use tilee_rules::clock::{Zone, days_after};
 use tilee_rules::json;
+use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
 use tilee_storage::{Access, Visitor};
 
@@ -70,11 +71,18 @@ impl Viewer {
 pub(crate) struct Tile {
     /// As their board names it.
     pub name: TileRef,
-    pub id: TileId,
+    /// `None` for one on another server: what is kept of it here is not its owner's.
+    pub id: Option<TileId>,
     /// Whether they may change what it holds.
     pub edits: bool,
     /// For one of somebody else's.
     shared: Option<Theirs>,
+}
+
+impl Tile {
+    fn eyes<'a>(&'a self, person: &'a str, midnight: Time) -> Eyes<'a> {
+        Eyes { person, tile: &self.name, edits: self.edits, midnight }
+    }
 }
 
 #[derive(Clone)]
@@ -85,6 +93,12 @@ struct Theirs {
     title: String,
     /// The form of what it holds.
     version: u32,
+}
+
+impl Theirs {
+    fn of(owner: String, manifest: &Manifest, language: Language) -> Self {
+        Self { owner, title: manifest.title_in(language).to_owned(), version: manifest.data_version }
+    }
 }
 
 /// Somebody else's tile, as a board names it.
@@ -100,11 +114,6 @@ impl Shared {
         let (owner, tile) = name.strip_prefix('@')?.split_once('/')?;
         Some(Self { name: name.clone(), owner: owner.try_into().ok()?, tile: tile.try_into().ok()? })
     }
-}
-
-/// Whether a name on a board is that of a tile on another server: `@anna@tilee.example/todo`.
-pub(crate) fn is_elsewhere(name: &str) -> bool {
-    name.rfind('@').is_some_and(|at| at > 0)
 }
 
 impl Day {
@@ -126,8 +135,9 @@ impl Day {
         });
         let (zone, language, owners) = look.await?;
         let mut seen = if owners.is_empty() { BTreeMap::new() } else { self.seen(person, language, shared, owners).await? };
+        seen.extend(self.seen_elsewhere(person, language, &names).await?);
         let tiles = names.into_iter().filter_map(|name| match TileName::try_from(&*name) {
-            Ok(tile) => Some(Tile { name, id: TileId { owner: Arc::clone(person), name: tile }, edits: true, shared: None }),
+            Ok(tile) => Some(Tile { name, id: Some(TileId { owner: Arc::clone(person), name: tile }), edits: true, shared: None }),
             Err(_) => seen.remove(&name),
         });
         Ok(Viewer { person: Arc::clone(person), zone, language, tiles: tiles.collect() })
@@ -147,14 +157,26 @@ impl Day {
                 let Some(board) = boards.here(owner, View::Published).or_else(|| read.get(owner).cloned()) else { continue };
                 if let Some(seen) = board.seen(everyone, &visitor, owner, &tile)? {
                     let manifest = &seen.tile().manifest;
-                    let shared = Theirs { owner: called.clone(), title: manifest.title_in(language).to_owned(), version: manifest.data_version };
-                    let tile = Tile { name: name.clone(), id: TileId { owner: Arc::clone(owner), name: tile }, edits: seen.access == Access::Edit, shared: Some(shared) };
+                    let shared = Theirs::of(called.clone(), manifest, language);
+                    let tile = Tile { name: name.clone(), id: Some(TileId { owner: Arc::clone(owner), name: tile }), edits: seen.access == Access::Edit, shared: Some(shared) };
                     tiles.insert(name, tile);
                 }
             }
             Ok(tiles)
         });
         look.await
+    }
+
+    /// Those on other servers that somebody has now.
+    async fn seen_elsewhere(&self, person: &Arc<str>, language: Language, names: &[TileRef]) -> Answer<Vec<(TileRef, Tile)>> {
+        let theirs = names.iter().filter(|name| !name.is_own() && Shared::of(name).is_none());
+        let looks = theirs.map(async |name| Ok::<_, Refusal>(self.0.boards.far(person, name).await?.map(|far| (name, far))));
+        let found = try_join_all(looks).await?.into_iter().flatten();
+        let tile = |(name, far): (&TileRef, Far)| {
+            let shared = Some(Theirs::of(far.owner.name, &far.manifest, language));
+            (name.clone(), Tile { name: name.clone(), id: None, edits: false, shared })
+        };
+        Ok(found.map(tile).collect())
     }
 
     /// What the tiles say to whoever looks, tile by tile, and after that what does not fit there by a rule of theirs.
@@ -171,26 +193,29 @@ impl Day {
         });
         let (pages, rules) = look.await?;
         let mut of_rules = fits::lines(&rules, viewer, now);
-        // What a script says, and what the tile holds, is with its owner.
+        let mut shown = Vec::new();
+        // What a script says, and what the tile holds, is with its owner. Of one on another server neither is here.
         let mut by_owner: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for (at, (tile, page)) in tiles.iter().zip(pages).enumerate() {
-            by_owner.entry(Arc::clone(&tile.id.owner)).or_default().push((at, tile.clone(), page));
+            match &tile.id {
+                Some(id) => by_owner.entry(Arc::clone(&id.owner)).or_default().push((at, tile.clone(), id.name.clone(), page)),
+                None => shown.push((at, Shown::of(&tile.eyes(person, midnight), page, Lines::default(), None))),
+            }
         }
         let looks = by_owner.into_iter().map(|(owner, tiles)| {
             let person = Arc::clone(person);
             kit.look(&owner, move |own| {
                 let today = own.today()?;
-                let shown = |(at, tile, page): (usize, Tile, Lines)| {
-                    let script = Lines::of(&today, Says::Script { tile: &tile.id.name }, now);
-                    let holds = if page.have_ends() || script.have_ends() { own.contents(&tile.id.name)? } else { None };
+                let shown = |(at, tile, name, page): (usize, Tile, TileName, Lines)| {
+                    let script = Lines::of(&today, Says::Script { tile: &name }, now);
+                    let holds = if page.have_ends() || script.have_ends() { own.contents(&name)? } else { None };
                     let holds = holds.map(|held| json::parse(&held.json)).transpose()?;
-                    let eyes = Eyes { person: &person, tile: &tile.name, edits: tile.edits, midnight };
-                    Ok((at, Shown::of(&eyes, page, script, holds.as_ref())))
+                    Ok((at, Shown::of(&tile.eyes(&person, midnight), page, script, holds.as_ref())))
                 };
                 tiles.into_iter().map(shown).collect::<Answer<Vec<_>>>()
             })
         });
-        let mut shown = try_join_all(looks).await?.concat();
+        shown.extend(try_join_all(looks).await?.concat());
         shown.sort_by_key(|(at, _)| *at);
         let and_rules = |(at, mut lines): (usize, Vec<Shown>)| {
             lines.extend(of_rules.extract_if(.., |line| line.widget == tiles[at].name));

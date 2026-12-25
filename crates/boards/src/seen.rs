@@ -2,11 +2,10 @@
 
 use std::sync::Arc;
 
-use tilee_kit::{Answer, Caller, Everyone};
+use tilee_kit::{Answer, Everyone};
 use tilee_rules::Language;
-use tilee_rules::addresses::{self, Server};
 use tilee_rules::board::TileRef;
-use tilee_rules::manifest::Reach;
+use tilee_rules::manifest::{Manifest, Reach};
 use tilee_rules::names::TileName;
 use tilee_storage::{Access, Admission, Visitor, Way};
 
@@ -49,25 +48,13 @@ impl Boards {
     }
 
     /// Whether an account may put this tile of somebody else on its board.
-    pub(crate) async fn is_shared_with(&self, caller: &Caller, tile: &TileRef) -> Answer<bool> {
-        match self.read(tile) {
-            Some(far) if far.owner.server.is_some() => {
-                for part in self.parts() {
-                    if part.is_shared(caller, &far).await? {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            }
-            _ => {
-                let Some(tile) = self.meant(&caller.account, tile).await? else { return Ok(false) };
-                Ok(self.seen(Visitor::User { id: caller.account.to_string() }, &tile).await?.is_some())
-            }
-        }
+    pub(crate) async fn is_shared_with(&self, account: &Arc<str>, tile: &TileRef) -> Answer<bool> {
+        let Some(here) = self.meant(account, tile).await? else { return Ok(self.far(account, tile).await?.is_some()) };
+        Ok(self.seen(Visitor::User { id: account.to_string() }, &here).await?.is_some())
     }
 
     /// The tile that an account names as on its board: `todo`, or `@anna/todo` for one of somebody else's. `None` for an
-    /// account that is not here. Whether the tile is there is not said.
+    /// account that is not here, or on another server. Whether the tile is there is not said.
     pub(crate) async fn meant(&self, account: &Arc<str>, name: &TileRef) -> Answer<Option<TileId>> {
         if let Ok(name) = TileName::try_from(&**name) {
             return Ok(Some(TileId { owner: Arc::clone(account), name }));
@@ -90,17 +77,12 @@ impl Boards {
 
     /// What a tile is called that the account names as on its board; `None` when it does not see it.
     pub async fn title(&self, account: &Arc<str>, name: &TileRef, language: Language) -> Answer<Option<String>> {
-        let Some(tile) = self.meant(account, name).await? else { return Ok(None) };
-        let title = |tile: &Tile| tile.manifest.title_in(language).to_owned();
+        let title = |manifest: &Manifest| manifest.title_in(language).to_owned();
+        let Some(tile) = self.meant(account, name).await? else { return Ok(self.far(account, name).await?.map(|far| title(&far.manifest))) };
         if tile.owner == *account {
-            return Ok(self.board(account, View::Draft).await?.tiles.get(&tile.name).map(title));
+            return Ok(self.board(account, View::Draft).await?.tiles.get(&tile.name).map(|tile| title(&tile.manifest)));
         }
-        Ok(self.seen(Visitor::User { id: account.to_string() }, &tile).await?.map(|seen| title(seen.tile())))
-    }
-
-    /// An address as it is read here: a server is named in it only when it is another one.
-    fn read(&self, tile: &TileRef) -> Option<addresses::Tile> {
-        addresses::Tile::read(tile, &Server::at(self.0.kit.settings.origin.as_str()).ok()?)
+        Ok(self.seen(Visitor::User { id: account.to_string() }, &tile).await?.map(|seen| title(&seen.tile().manifest)))
     }
 }
 

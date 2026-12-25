@@ -38,7 +38,7 @@ pub use refusal::{Outcome, Refusal};
 pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
-pub use ways_in::{Address, PasswordSet};
+pub use ways_in::{Address, Identity, PasswordSet};
 pub use workspaces::{Back, Moved, Moving, Places, Removal, WorkspaceRequest};
 
 /// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.
@@ -233,6 +233,11 @@ impl<'a> Everyone<'a> {
     #[must_use]
     pub fn now(&self) -> Time {
         self.now
+    }
+
+    /// Another number once somebody else wrote into the file, such as an operator's command, which is a process of its own.
+    pub fn others_changed(&self) -> Result<i64> {
+        Ok(self.version()?.0)
     }
 
     /// Has something happen once what [`Directory::change`] does is kept, such as a mail that is sent or a page that is

@@ -68,6 +68,7 @@ fn hub(mode: &str) -> Hub {
         .at("/api/session", Who::ANYBODY, all())
         .at("/api/push/{address}", Who::STRANGE_SERVICE, all())
         .at("/api/publish/{tile}", Who::SOURCE, put(who))
+        .at("/p/{link}", Who::STRANGERS, get(who))
         .at("/api/broken", Who::ANYBODY, get(broken).post(panics).put(reads));
     let of = |account: &str, by| Ok(Caller::new(account, by, |_| Ok(true)));
     let tokens = Routes::new()
@@ -207,6 +208,11 @@ async fn a_token_opens_what_it_is_for() {
         ("PUT", "/api/now-note", "br_builder", 403, "token_not_allowed"),
         ("PUT", "/api/now-note", "br_chat", 200, "anna's run r1"),
         ("GET", "/api/mine", "br_chat", 403, "token_not_allowed"),
+        // It hears that before it hears that nothing is there.
+        ("PATCH", "/api/mine", "br_chat", 403, "token_not_allowed"),
+        ("GET", "/api/nothing", "br_chat", 403, "token_not_allowed"),
+        ("PATCH", "/api/mine", "bw_anna", 403, "token_not_allowed"),
+        ("PATCH", "/api/workspace/refresh", "bw_anna", 404, "not_found"),
         // Nothing that needs no sign-in takes one, valid or not.
         ("GET", "/api/pages/x", "bw_anna", 403, "token_not_allowed"),
         ("PUT", "/api/push/x", "br_gone", 403, "token_not_allowed"),
@@ -234,7 +240,7 @@ async fn a_sources_token_opens_its_own_routes_alone() {
         assert_eq!(hub.asks(with_token("PUT", path, &token)).await, is(403, "token_not_allowed"), "{path}");
     }
     // Nor does it find out which methods they have.
-    for path in ["/api/publish/todo", "/api/data/todo"] {
+    for path in ["/api/publish/todo", "/api/data/todo", "/p/x"] {
         assert_eq!(hub.asks(with_token("DELETE", path, &token)).await, is(403, "token_not_allowed"), "{path}");
     }
     // Something else that merely begins like one is a service's own.
@@ -256,12 +262,17 @@ async fn an_app_may_do_what_the_person_let_it() {
 }
 
 #[tokio::test]
-async fn says_that_a_path_is_none_to_who_is_signed_in() {
+async fn says_that_nothing_is_there_to_who_is_signed_in() {
     let hub = hub("server").with_anna().await;
     assert_eq!(hub.asks(request("GET", "/api/nothing")).await, is(401, "not_signed_in"));
     assert_eq!(hub.asks(as_anna("GET", "/api/nothing")).await, is(404, "not_found"));
     assert_eq!(hub.asks(as_anna("POST", "/api/mine").header(header::ORIGIN, PAGE)).await, is(404, "not_found"));
+    assert_eq!(hub.asks(request("PATCH", "/api/now-note")).await, is(401, "not_signed_in"));
+    // A path that they may use otherwise is no secret to strangers.
     assert_eq!(hub.asks(request("DELETE", "/api/mine")).await, is(200, "nobody"));
+    for open in ["/api/mine", "/api/pages/x", "/api/push/x", "/api/session", "/p/x"] {
+        assert_eq!(hub.asks(request("PATCH", open)).await, is(404, "not_found"), "{open}");
+    }
     assert_eq!((hub.asks(request("GET", "/")).await, hub.asks(request("GET", "/anna")).await), (is(200, "the page"), is(200, "the page")));
     let response = hub.answers(as_anna("GET", "/api/nothing")).await;
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");

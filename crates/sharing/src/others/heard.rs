@@ -14,7 +14,7 @@ use tilee_storage::sharing::Told;
 use tilee_storage::tiles::Kind;
 
 use crate::needs::Look;
-use crate::tells::Tells;
+use crate::tells::{Again, Tells};
 use crate::{Actor, Sharing, handle_of, news, reference};
 
 pub(crate) fn begin(sharing: &Arc<Sharing>) {
@@ -125,7 +125,7 @@ impl Sharing {
             // What waits for them names it.
             tells.shared(viewers);
         } else if !described_so {
-            tells.again("shared", viewers);
+            tells.again(Again::Shared, viewers);
         } else if was.is_some_and(|was| was.revision != is.revision) {
             let event = Event::new("shared-widget", &json!({ "ref": reference(&handle_of(everyone, owner)?, name), "revision": revision }));
             viewers.for_each(|viewer| tells.event(&viewer, event.clone()));

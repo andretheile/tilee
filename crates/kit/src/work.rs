@@ -26,6 +26,8 @@ struct Inner {
     log: Log,
     /// How many tasks go on that wait for nobody and no time.
     going: watch::Sender<usize>,
+    /// Whether all are there whom it may need.
+    begins: watch::Sender<bool>,
     /// Told once, at the end.
     ends: watch::Sender<bool>,
     rounds: Mutex<HashMap<&'static str, Round>>,
@@ -35,7 +37,13 @@ impl Work {
     /// Of the async runtime in which this is called. There has to be one.
     #[must_use]
     pub fn new(tuning: Tuning, log: Log) -> Self {
-        Self(Arc::new(Inner { runtime: Handle::current(), tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
+        let (begins, ends) = (watch::Sender::new(true), watch::Sender::new(false));
+        Self(Arc::new(Inner { runtime: Handle::current(), tuning, log, going: watch::Sender::new(0), begins, ends, rounds: Mutex::default() }))
+    }
+
+    /// Whether what is there to do goes on, or waits until it may.
+    pub(crate) fn may_go(&self, may: bool) {
+        self.0.begins.send_replace(may);
     }
 
     /// Does something beside the request that wants it, whose answer does not wait for it. It counts as going on until it
@@ -51,13 +59,17 @@ impl Work {
     /// Something that goes on for as long as the hub does, and mostly waits. What it does in between counts as going on
     /// only while it holds a [`Going`].
     pub fn stay(&self, what: impl Future<Output = ()> + Send + 'static) {
-        let mut ends = self.0.ends.subscribe();
+        let (mut begins, mut ends) = (self.0.begins.subscribe(), self.0.ends.subscribe());
         self.0.runtime.spawn(async move {
+            let goes = async {
+                _ = begins.wait_for(|may| *may).await;
+                what.await;
+            };
             tokio::select! {
                 // What the end of one thing causes in another is not done any more.
                 biased;
                 _ = ends.wait_for(|ended| *ended) => {}
-                () = what => {}
+                () = goes => {}
             }
         });
     }

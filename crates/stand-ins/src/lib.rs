@@ -4,6 +4,8 @@
 
 mod certificate;
 mod embedding;
+mod github;
+mod provider;
 mod push;
 mod relay;
 mod telegram;
@@ -11,6 +13,8 @@ mod web;
 
 pub use certificate::Certificate;
 pub use embedding::{Embedding, EmbeddingStandIn};
+pub use github::{APP, GitHubStandIn, Proposed};
+pub use provider::{ProviderStandIn, SigningKey};
 pub use push::{Device, PushStandIn, good_until};
 pub use relay::{Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 pub use telegram::{BOT_NAME, Given, Said, TelegramStandIn, Topic, Trouble};
