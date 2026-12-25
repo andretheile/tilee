@@ -1,5 +1,5 @@
 // Three of the product's starters under the form of the sign-in page, to touch before signing up:
-// only on a hub where anyone may register, and only where no task waits for the sign-in (App.tsx).
+// only on a hub where anyone may register, and only where no task waits for the sign-in (BoardApp.tsx).
 // They are the cards of the visitor's gallery (VisitorGallery.tsx), "Sign up to take it" included.
 //
 // The page is for signing in first, and most who open it do that and never scroll. So the first screen
@@ -9,12 +9,13 @@
 // to the gallery in the card above stays the way there.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ThemeTokens, VisitorEntry } from '@tilee/hub/shared';
+import type { ThemeTokens, VisitorEntry } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { useServerOptions } from './Foot.tsx';
-import { useLivePreviews } from './Gallery.tsx';
+import { useLivePreviews } from './GalleryCards.tsx';
+import { LoadingCards } from './Skeleton.tsx';
 import { VisitorCard } from './VisitorGallery.tsx';
 
 /** The shopping list, shared costs and chores: what people share a home with, and each needs no script. */
@@ -72,15 +73,15 @@ export function StartersToTry({ client, tokens }: { client: BoardClient; tokens:
       <h2 id={headingId} className="auth-more-title">
         {t('Try a few tiles')}
       </h2>
-      <p className="auth-more-text">{t('This is only for trying out: the data is made up, and nothing is saved.')}</p>
-      <div ref={place} className="gallery-grid">
-        {!cards && <p className="auth-more-text">{t('Loading…')}</p>}
+      <p className="auth-more-text">{t('They show example data, and nothing is saved.')}</p>
+      <div ref={place} className={cards ? 'auth-more-tiles gallery-grid' : 'auth-more-tiles'}>
+        {!cards && <LoadingCards n={3} />}
         {cards?.map((entry) => (
-          <VisitorCard key={entry.id} entry={entry} tokens={tokens} live={live} observe={observe} onStale={nothing} appName={options?.appName ?? ''} full={options?.accountsLeft === 0} starterSaid />
+          <VisitorCard key={entry.id} entry={entry} tokens={tokens} live={live} observe={observe} onStale={nothing} appName={options?.appName ?? ''} full={options?.accountsLeft === 0} />
         ))}
       </div>
       {/* What a new account holds: open registration never makes a workspace by itself. */}
-      <p className="auth-more-text">{t('Using tiles needs no AI. To build your own, you need your own AI and a workspace for it to work in; a new board here starts without one.')}</p>
+      <p className="auth-more-text">{t('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')}</p>
       <p className="auth-more-text">
         <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
           {t('See the whole gallery')}

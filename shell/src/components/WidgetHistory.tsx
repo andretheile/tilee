@@ -6,13 +6,16 @@
 // have one, the way to its push address: a developer's thing, kept out of the tile's menu.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { WidgetHistoryCommit } from '@tilee/hub/shared';
+import type { WidgetHistoryCommit } from '../shared/index.ts';
 import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
 import { RestoreNotice } from './History.tsx';
 import { TileContents } from './TileContents.tsx';
-import { AlertIcon, CloseIcon, PushIcon, SpinnerIcon } from './icons.tsx';
+import { WithHint } from './Hint.tsx';
+import { AlertIcon, SpinnerIcon } from './icons.tsx';
 import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
 
@@ -47,9 +50,8 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
   /** Where focus goes back to when a question is cancelled: that version's Restore button. */
   const [refocus, setRefocus] = useState<string | null>(null);
 
+  useWindow(ref);
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     void client.openWidgetHistory(name);
     return () => client.closeWidgetHistory(name);
   }, [client, name]);
@@ -79,7 +81,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
       setConfirming(null);
     } catch (error) {
       setRequestError(
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your workspace went offline. Start it, then try again.') : errorSentence(error),
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI went offline. Try again once it is back.') : errorSentence(error),
       );
     } finally {
       setSending(null);
@@ -102,23 +104,20 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
           <div>
             <h2 id="widget-history-title">{t('History of “{title}”', { title: shown })}</h2>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
 
         {contents && <TileContents name={name} title={shown} client={client} />}
 
         <section className="widget-history-part" aria-labelledby="widget-history-built" data-testid="history-built">
-          <div>
+          <WithHint about={t('How it is built')} hint={<p>{t('Every saved version of this tile. Restoring adds a new version with its files as they were; its data stays as it is.')}</p>}>
             <h3 className="settings-heading" id="widget-history-built">
               {t('How it is built')}
             </h3>
-            <p className="dialog-lead">{t('Every saved version of this tile. Restoring adds a new version with its files as they were; its data stays as it is.')}</p>
-          </div>
+          </WithHint>
           {!online && (
             <p className="panel-notice" data-tone="muted" role="status">
-              {t('Your workspace is offline. Restoring needs it running.')}
+              {t('Your AI is offline. You can restore once it is back.')}
             </p>
           )}
           <RestoreNotice trigger={restore} commits={history?.commits ?? []} onDismiss={(id) => client.dismissTrigger(id)} />
@@ -153,12 +152,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
                         <time dateTime={commit.at} title={t('{time}, version {sha}', { time: fullTime(commit.at), sha: commit.sha.slice(0, 7) })}>
                           {relativeTime(commit.at, now)}
                         </time>
-                        {author && (
-                          <>
-                            <span aria-hidden="true"> · </span>
-                            <span>{author}</span>
-                          </>
-                        )}
+                        {author && <span>{author}</span>}
                       </p>
                       {confirming === commit.sha && !isPending && (
                         <div className="commit-confirm" role="group" aria-label={t('Confirm restore')}>
@@ -210,7 +204,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
                             type="button"
                             className="button button-small commit-restore"
                             disabled={!online || busy}
-                            title={online ? undefined : t('Your workspace is offline')}
+                            title={online ? undefined : t('Your AI is offline')}
                             aria-label={t('Restore the version from {time}', { time: fullTime(commit.at) })}
                             onClick={() => {
                               setRequestError(null);
@@ -233,8 +227,8 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
             </p>
           )}
         </section>
-        <footer className="dialog-foot">
-          {onPush ? (
+        {onPush && (
+          <footer className="dialog-foot">
             <button
               type="button"
               className="button"
@@ -243,16 +237,10 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
                 onPush();
               }}
             >
-              <PushIcon size={13} />
               {t('Push address')}
             </button>
-          ) : (
-            <span />
-          )}
-          <button type="button" className="button button-primary" onClick={() => ref.current?.close()}>
-            {t('Done')}
-          </button>
-        </footer>
+          </footer>
+        )}
       </div>
     </dialog>
   );

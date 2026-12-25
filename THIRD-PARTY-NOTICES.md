@@ -76,18 +76,41 @@ repository others made, under which licence, and what a copy has to carry.
   that Google's checkpoint gives for it. The embedding service compares its own vectors against these.
 - **Licence:** the model's, Apache License 2.0 (`embed/model.json`).
 
+### The spoken example of the speech service
+
+- **Where:** `speech/reference.wav`.
+- **What:** one German sentence of our own, spoken by the Piper voice `de_DE-thorsten-high`. No person
+  said it. The speech service must understand it before it is ready.
+- **Licence:** the recordings that the voice was made from are Thorsten Müller's
+  [Thorsten-Voice](https://www.thorsten-voice.de/) dataset, given to everybody under CC0 1.0.
+
 ## Fetched when installing or building, not in this repository
 
 These are not part of this repository. Each comes under its own licence:
 
 - **The JavaScript packages** listed in `pnpm-lock.yaml`. Each one carries its licence in its own
   folder under `node_modules`, and a built image carries them that way too.
+- **The Rust crates** listed in `Cargo.lock`, compiled into the programs under
+  `crates/`. Each one names its licence in its own `Cargo.toml`: MIT, Apache 2.0, ISC, Zlib,
+  BSD-2-Clause, BSD-3-Clause, Unicode-3.0, CDLA-Permissive-2.0 or IJG. `cargo tree --edges normal --format '{p} {l}'` lists
+  them. Compiled in with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc.,
+  BSD-3-Clause) and of SQLite (`libsqlite3-sys`), which is in the public domain. This software is based in
+  part on the work of the Independent JPEG Group (`jpeg-encoder`).
 - **The Python packages** of the embedding service (`embed/requirements.txt`).
 - **The embedding model's files**, downloaded while `docker/embed.Dockerfile` is built:
   - Google's EmbeddingGemma 2 (Apache License 2.0)
   - onnx-community's ONNX build of it
 
   `embed/model.json` names both, with their revisions and SHA-256 sums.
+- **The Python packages** of the speech service (`speech/requirements.txt`): sherpa-onnx (Apache License
+  2.0), with the ONNX Runtime (MIT) in it, and NumPy (BSD-3-Clause).
+- **The speech model's files**, downloaded while `docker/speech.Dockerfile` is built. The model is
+  [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moondream, who trained
+  [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA further. Both are
+  licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and neither company has to do
+  with Tilee. The files are the sherpa-onnx project's conversion of it to ONNX, with its weights rounded
+  to 8 bits; the build of the image only moves the weights into a file of their own.
+  `speech/model.json` names them, with their revision and SHA-256 sums.
 - **The Python packages of the workspace image** (`docker/python/requirements.txt`), installed while
   `docker/workspace.Dockerfile` is built: python-calamine, openpyxl and et-xmlfile, each under the
   MIT licence (et-xmlfile has code of Python's standard library, under the Python licence, too),

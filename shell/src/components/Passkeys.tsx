@@ -8,7 +8,7 @@
 // (@simplewebauthn/browser, pinned in shell/package.json): this file hands it the hub's options and
 // sends back what it returns. Every error is said in the person's language.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   browserSupportsWebAuthn,
   browserSupportsWebAuthnAutofill,
@@ -19,12 +19,16 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
-import { checkPasskeyName, PASSKEY_NAME_MAX, type PasskeyInfo, type PasskeyRefusal } from '@tilee/hub/shared';
+import { checkPasskeyName, PASSKEY_NAME_MAX, type PasskeyInfo, type PasskeyRefusal } from '../shared/index.ts';
 import { errorSentence, HubError, UnreachableError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
+import { useWindow } from '../windows.ts';
+import { Field } from './Hint.tsx';
 import { CheckIcon, CloseIcon, LockIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
+import { useUnsaved } from './settings-foot.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Whether this browser can use passkeys at all. */
 function passkeysSupported(): boolean {
@@ -248,30 +252,19 @@ export function PasskeysSettings({ state, client }: { state: ClientState; client
   useEffect(() => {
     client.loadPasskeys().catch((error: unknown) => setFailed(passkeyErrorText(error)));
   }, [client]);
-  if (!list) return <p className="share-hint settings-body">{failed ?? t('Loading…')}</p>;
+  if (!list) return failed ? <p className="share-hint settings-body">{failed}</p> : <LoadingRows />;
   const supported = passkeysSupported();
   const full = list.passkeys.length >= list.max;
   return (
     <div className="settings-body passkeys-settings" data-testid="passkeys-settings">
-      <p className="secret-note">
-        {t('A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before; a new password removes every passkey and every sign-in with another service.')}
-      </p>
       {!supported && <p className="field-hint">{t("This browser can't make passkeys. You can still remove the ones you have.")}</p>}
-      <section className="settings-section" aria-label={t('Your passkeys')}>
-        <h3 className="settings-heading">
-          {t('Your passkeys')}
-          <span className="settings-value">{t('{n} of {max}', { n: list.passkeys.length, max: list.max })}</span>
-        </h3>
-        {list.passkeys.length === 0 ? (
-          <p className="field-hint">{t('None yet.')}</p>
-        ) : (
-          <ul className="passkey-list">
-            {list.passkeys.map((passkey) => (
-              <PasskeyRow key={passkey.id} passkey={passkey} address={list.address} client={client} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {list.passkeys.length > 0 && (
+        <ul className="passkey-list" aria-label={t('Your passkeys')}>
+          {list.passkeys.map((passkey) => (
+            <PasskeyRow key={passkey.id} passkey={passkey} address={list.address} client={client} />
+          ))}
+        </ul>
+      )}
       {supported && (full ? <p className="field-hint">{t('A board has at most 10 passkeys. Remove one to add another.')}</p> : <AddPasskey client={client} />)}
     </div>
   );
@@ -340,15 +333,10 @@ function PasskeyRow({ passkey, address, client }: { passkey: PasskeyInfo; addres
         </div>
       )}
       <p className="passkey-meta">
-        {t('Added {date}', { date: formatDate(passkey.createdAt, { dateStyle: 'medium' }) })}
-        {' · '}
-        {passkey.lastUsedAt ? t('Last used {date}', { date: formatDate(passkey.lastUsedAt, { dateStyle: 'medium' }) }) : t('Not used yet')}
-        {passkey.synced && (
-          <>
-            {' · '}
-            {t('Synced to your other devices')}
-          </>
-        )}
+        <span title={t('Added {date}', { date: formatDate(passkey.createdAt, { dateStyle: 'medium' }) })}>
+          {passkey.lastUsedAt ? t('Last used {date}', { date: formatDate(passkey.lastUsedAt, { dateStyle: 'medium' }) }) : t('Not used yet')}
+        </span>
+        {passkey.synced && <span>{t('Synced to your other devices')}</span>}
       </p>
       {problem && (
         <p className="passkey-problem">
@@ -389,8 +377,8 @@ function AddPasskey({ client }: { client: BoardClient }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  const hint = useId();
   const asked = usePasswordAgain(client, 'passkeys', () => ({ name }));
+  useUnsaved(!busy && open && (password !== '' || name !== suggestedName()));
   if (!open) {
     return (
       <div className="passkey-add">
@@ -442,13 +430,9 @@ function AddPasskey({ client }: { client: BoardClient }) {
       }}
     >
       <h3 className="settings-heading">{t('Add a passkey')}</h3>
-      <label className="field">
-        <span className="field-label">{t('Name of the passkey')}</span>
-        <input className="input" name="passkey-name" maxLength={PASSKEY_NAME_MAX * 2} value={name} onChange={(e) => setName(e.target.value)} aria-describedby={hint} />
-        <span className="field-hint" id={hint}>
-          {t('So that you know it again, such as the device it is on.')}
-        </span>
-      </label>
+      <Field label={t('Name of the passkey')} hint={t('So that you know it again, such as the device it is on.')}>
+        {(id) => <input id={id} className="input" name="passkey-name" maxLength={PASSKEY_NAME_MAX * 2} value={name} onChange={(e) => setName(e.target.value)} />}
+      </Field>
       {asked.without ? (
         asked.field
       ) : (
@@ -489,10 +473,7 @@ function AddPasskey({ client }: { client: BoardClient }) {
 /** After a sign-in with the password: the passkeys that no longer sign in here, and why. */
 export function PasskeyNotice({ passkeys, address, onSettings, onClose }: { passkeys: PasskeyInfo[]; address: string; onSettings: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   return (
     <dialog ref={ref} className="dialog passkey-notice" aria-labelledby="passkey-notice-title" onClose={onClose} data-testid="passkey-notice">
       <div className="dialog-body">

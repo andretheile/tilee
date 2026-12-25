@@ -6,7 +6,7 @@
 // public address, the tile offers to open it as a page.
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { SITE_FRAME_SANDBOX, type Problem, type SiteInfo } from '@tilee/hub/shared';
+import { SITE_FRAME_SANDBOX, type Problem, type SiteInfo } from '../shared/index.ts';
 import { guardFrame } from '../focus-guard.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
@@ -83,7 +83,7 @@ export function SiteBody({
       </span>
       <p className="tile-notice-heading">{owner ? t('The site is not here yet') : t('Not shown')}</p>
       <p className="tile-notice-text">
-        {owner ? t('This tile shows the site in sites/{name}/ of your workspace. It appears once its files have reached the board.', { name: site.name }) : t('This site is not shown here now.')}
+        {owner ? t('This tile shows the site in sites/{name}/. It appears once its files are here.', { name: site.name }) : t('This site is not shown here now.')}
       </p>
       {owner && problems.length > 0 && (
         <ul className="tile-error-list">

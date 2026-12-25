@@ -144,7 +144,7 @@
     if (open) {
       const b = document.createElement('b');
       b.textContent = String(open);
-      $('tiny').append(b, ` · ${todo.map((i) => i.text).join(', ')}`);
+      $('tiny').append(b, `: ${todo.map((i) => i.text).join(', ')}`);
       $('tiny').title = `${open} open`;
     } else $('tiny').textContent = items.length ? 'All done' : '';
     $('bar').hidden = items.length === 0;

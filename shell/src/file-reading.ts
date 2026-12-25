@@ -5,7 +5,7 @@
 // The file's name and the reader's own sentence are a stranger's text: shown as text, in quotation marks
 // that nothing in them can close.
 
-import type { IntakeFailure, IntakeReading, ProposedContents, Unsure } from '@tilee/hub/shared';
+import type { IntakeFailure, IntakeReading, ProposedContents, Unsure } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 import { errorSentence } from './client.ts';
 
@@ -38,9 +38,9 @@ export function unsureWords({ names, count }: Unsure): string {
 function failureText(why: IntakeFailure | undefined): string {
   switch (why) {
     case 'fence':
-      return t('Your workspace has no safe place yet in which a tile can read files by itself. It needs an update.');
+      return t('A tile cannot read files by itself here yet: this server needs an update first. Ask your administrator.');
     case 'file':
-      return t('Your workspace could not open the file.');
+      return t('The file could not be opened.');
     case 'time':
       return t('The tile took longer than a minute to read it, so it was stopped.');
     case 'size':
@@ -50,7 +50,7 @@ function failureText(why: IntakeFailure | undefined): string {
     case 'changed':
       return t('The tile kept changing while it read the file. Try again in a moment.');
     case 'away':
-      return t('Nothing came back from your workspace. Try again in a moment.');
+      return t('Nothing came back. Try again in a moment.');
     default:
       return t('Something went wrong in the tile while it read the file.');
   }

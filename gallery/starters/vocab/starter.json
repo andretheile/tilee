@@ -5,10 +5,10 @@
   "tags": ["vocabulary", "flashcards", "language", "learning", "spaced-repetition"],
   "en": {
     "title": "Vocabulary",
-    "description": "Flash cards in five boxes: a word you knew comes back after 1, 2, 4, 8 and then 16 days, one you didn't comes back today. A few minutes a day, right on the board."
+    "description": "Flash cards, a few minutes a day. In five boxes: a word you knew comes back after 1, 2, 4, 8 and then 16 days, one you didn't comes back today."
   },
   "de": {
     "title": "Vokabeln",
-    "description": "Karteikarten in fünf Fächern: Was du wusstest, kommt nach 1, 2, 4, 8 und dann 16 Tagen wieder, was nicht, noch heute. Ein paar Minuten am Tag, direkt auf dem Board."
+    "description": "Karteikarten für ein paar Minuten am Tag. In fünf Fächern: Was du wusstest, kommt nach 1, 2, 4, 8 und dann 16 Tagen wieder, was nicht, noch heute."
   }
 }

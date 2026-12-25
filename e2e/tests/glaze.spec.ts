@@ -3,8 +3,8 @@
 // Chat as a tile in the corner of a phone, and tones made of the accent.
 
 import type { Locator, Page } from '@playwright/test';
-import { themeBase } from '../../hub/src/shared/theme.ts';
-import { chooseInMenu, openSetting } from '../support/menu.ts';
+import { themeBase } from '../../shell/src/shared/theme.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint } from '../support/menu.ts';
 import { api, fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -39,7 +39,7 @@ test('the day is the first tile of the grid: what it covers moves down, the stor
 
   await chooseInMenu(page, 'Arrange');
   await expect(today(page)).toHaveCount(0);
-  await expect(page.locator('.arrange-bar')).toContainText('In this look the day stands at the top left. What it covers moves down.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look the day stands at the top left. What it covers moves down.');
   const [first, last] = await Promise.all([box(cell(page, 'echo')), box(cell(page, 'weather'))]);
   expect(first.y).toBeCloseTo(last.y, 0);
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();
@@ -108,17 +108,17 @@ test('the accent is the glaze, and the settings offer what the look leaves open'
   const green = await ground(today(page));
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Glazed tiles/ })).toBeChecked();
-  const adjust = dialog.getByRole('region', { name: 'Adjust “Glazed tiles”' });
-  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Glazed tiles”', 'Pattern', 'Colour of the glaze', 'Font']);
-  await expect(adjust.getByText('It colours the day, the folders and the pattern.')).toBeVisible();
+  const adjust = await adjustLook(dialog, 'Glazed tiles');
+  await expect(adjust.getByRole('heading')).toHaveText(['Pattern', 'Colour of the glaze', 'Font']);
+  expect(await readHint(adjust, 'Colour of the glaze')).toBe('It colours the day, the folders and the pattern.');
   await dialog.getByRole('radio', { name: 'Accent #2b59c3' }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.accent === '#2b59c3' && t.theme.style === 'glaze');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect.poll(() => ground(today(page))).not.toBe(green);
   // Another look has the day above its tiles again, and none of the pattern.
   await openSetting(page, 'Look');
   await dialog.getByRole('radio', { name: /^Calm:/ }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.locator('.ornament')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--day'))).toBe('');
   const [own, echo] = await Promise.all([box(today(page)), box(cell(page, 'echo'))]);
@@ -139,7 +139,7 @@ for (const [screen, size] of [['a desk', DESK], ['a phone', PHONE]] as const) {
     const [name, tile, pieces, high] = [await box(bar.locator('.topbar-heading')), await box(cell(page, 'weather')), await free.count(), (await box(bar)).height];
 
     const dialog = await openSetting(page, 'Look');
-    const patterns = dialog.getByRole('radiogroup', { name: 'Pattern' });
+    const patterns = (await adjustLook(dialog, 'Glazed tiles')).getByRole('radiogroup', { name: 'Pattern' });
     await expect(patterns.getByRole('radio')).toHaveText(['From your board’s name', 'Arches', 'Leaves', 'Diamonds', 'Chequered', 'No pattern']);
     await expect(patterns.getByRole('radio', { name: 'From your board’s name' })).toBeChecked();
     await patterns.getByRole('radio', { name: 'Leaves' }).click();
@@ -149,7 +149,7 @@ for (const [screen, size] of [['a desk', DESK], ['a phone', PHONE]] as const) {
 
     await patterns.getByRole('radio', { name: 'No pattern' }).click();
     await runner.waitForTrigger('board-edit', (t) => t.theme?.pattern === 'none');
-    await dialog.getByRole('button', { name: size === DESK ? 'Done' : 'Close' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     // Nothing is drawn any more: the name takes the room in the bar, the free places are plain tiles, paler than one with something in it.
     for (const again of [false, true]) {
       if (again) await page.reload();
@@ -172,7 +172,7 @@ for (const [screen, size] of [['a desk', DESK], ['a phone', PHONE]] as const) {
 
     // The way back to the look as it is brings the board's own pattern with it.
     await openSetting(page, 'Look');
-    await dialog.getByRole('button', { name: 'Undo the adjustments' }).click();
+    await (await adjustLook(dialog, 'Glazed tiles')).getByRole('button', { name: 'Undo the adjustments' }).click();
     await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'glaze' && t.theme.pattern === undefined);
     await expect.poll(drawn).toBe(own);
   });

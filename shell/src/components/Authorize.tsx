@@ -1,5 +1,5 @@
 // Server mode, MCP: the consent page at /oauth/authorize, where a person lets an AI app of their own
-// (Claude, ChatGPT, Gemini…) use their board through MCP (hub/src/oauth-api.ts, flow C).
+// (Claude, ChatGPT, Gemini…) use their board through MCP (crates/apps, flow C).
 //
 // The app opens this page with its OAuth request in the query. The page hands that query unchanged to
 // the hub (`GET /api/oauth/authorization?<query>`), which checks it and says what to show: the app's
@@ -16,22 +16,23 @@
 // that address is https (or a program on this computer) at the host it showed.
 //
 // The request waits in this browser's session storage: a sign-in through another service, which lands
-// on `/`, comes back here once (resumeAuthorization, App.tsx), and a confirmation through a sign-in,
-// which comes back to this page without its query, finds it again. App.tsx routes the page, keeps the
+// on `/`, comes back here once (resumeAuthorization, BoardApp.tsx), and a confirmation through a sign-in,
+// which comes back to this page without its query, finds it again. BoardApp.tsx routes the page, keeps the
 // request and brings it back only where the server lets apps in (`apps` of the sign-in options).
 
 import { useEffect, useId, useState } from 'react';
-import { APP_SCOPES, type AppScope, type AuthorizationView } from '@tilee/hub/shared';
+import { APP_SCOPES, type AppScope, type AuthorizationView } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { navigate, replaceSearch } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { errorText } from '../i18n/errors.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { AuthLayout } from './Account.tsx';
+import { AuthLayout } from './AuthLayout.tsx';
 import { CheckIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
-/** The page's address; App.tsx routes it. */
+/** The page's address; BoardApp.tsx routes it. */
 export const AUTHORIZE_ROUTE = /^\/oauth\/authorize\/?$/;
 
 // --- the request that waits in this browser -------------------------------------------------------
@@ -71,7 +72,7 @@ function writePending(pending: Pending): void {
 }
 
 /** The request is answered or put aside: nothing waits any more. */
-export function forgetAuthorization(): void {
+function forgetAuthorization(): void {
   try {
     window.sessionStorage.removeItem(PENDING_KEY);
   } catch {
@@ -226,9 +227,7 @@ export function AuthorizePage({ state, client }: { state: ClientState; client: B
   if (shown.kind === 'loading' || !signedIn) {
     return (
       <AuthLayout title={t('Apps with access')}>
-        <p className="status-text status-loading" role="status">
-          {t('Loading…')}
-        </p>
+        <LoadingRows />
       </AuthLayout>
     );
   }

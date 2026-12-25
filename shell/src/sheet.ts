@@ -14,15 +14,15 @@
 //
 // An opened tile may be as large as the window: `?full` after any of these addresses. Changing its
 // size changes the address in place, so that Back closes the tile from either size and a reload or a
-// link keeps the size.
+// link keeps the size. `?graph` is the same for the graph of its notes, which stands in its place.
 
-import { folderOf, parseWidgetRef, type PinnedEntry } from '@tilee/hub/shared';
-import { navigate, pushedEntry, replaceSearch } from './hooks.ts';
+import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from './shared/index.ts';
+import { navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
 
 export const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
-export const SHARED_WIDGET_ROUTE = /^\/shared\/([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
+export const SHARED_WIDGET_ROUTE = new RegExp(`^/shared/(${OWNER_PATTERN.source})/([a-z0-9][a-z0-9-]{0,39})/?$`);
 /** A folder, and a tile opened in it: one of the person's own, or someone else's. */
-const FOLDER_ROUTE = /^\/folder\/([a-z0-9][a-z0-9-]{0,39})(?:\/(?:([a-z0-9][a-z0-9-]{0,39})|@([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})))?\/?$/;
+const FOLDER_ROUTE = new RegExp(`^/folder/([a-z0-9][a-z0-9-]{0,39})(?:/(?:([a-z0-9][a-z0-9-]{0,39})|@(${OWNER_PATTERN.source})/([a-z0-9][a-z0-9-]{0,39})))?/?$`);
 
 /** The marker of the history entry an opened folder pushed. */
 const FOLDER_ENTRY = 'folder';
@@ -52,9 +52,19 @@ export function isFullSearch(search: string): boolean {
   return new URLSearchParams(search).has('full');
 }
 
+/** Whether the address's query shows the graph in the opened tile's place: its notes, and what the assistants know (NotebookGraph.tsx). */
+export function isGraphSearch(search: string): boolean {
+  return new URLSearchParams(search).has('graph');
+}
+
+/** The graph in the opened tile's place, or the tile again, in place. */
+export function setSheetGraph(graph: boolean): void {
+  replaceSearch(searchWith('graph', graph ? '' : null));
+}
+
 /** The opened tile as large as the window, or at its normal size again, in place. */
 export function setSheetFull(full: boolean): void {
-  replaceSearch(full ? FULL_SEARCH : '');
+  replaceSearch(searchWith('full', full ? '' : null));
 }
 
 /**

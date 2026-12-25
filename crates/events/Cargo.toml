@@ -1,0 +1,24 @@
+[package]
+name = "tilee-events"
+description = "The way out for events: what happens on a server, for a monitoring program its operator runs beside it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+base64.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tilee-clock.workspace = true
+tilee-servers.workspace = true
+tilee-sqlite.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

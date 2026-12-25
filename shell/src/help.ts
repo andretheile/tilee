@@ -2,7 +2,7 @@
 // depends on, and what the page may know of the server without a session. The texts are each
 // language's own, as Markdown (i18n/help/en.ts and de.ts); the page renders them (components/Help.tsx).
 
-import type { Registration, SigninOptions } from '@tilee/hub/shared';
+import type { Registration, SigninOptions } from './shared/index.ts';
 import { fold, searchWords } from './fold.ts';
 
 /**
@@ -17,13 +17,13 @@ export const HELP_GROUPS = [
   { id: 'account', parts: ['account', 'keyboard', 'more-help'] },
 ] as const;
 
-export type HelpGroupId = (typeof HELP_GROUPS)[number]['id'];
+type HelpGroupId = (typeof HELP_GROUPS)[number]['id'];
 export type HelpPartId = (typeof HELP_GROUPS)[number]['parts'][number];
 
 /** Every part, in the page's order. */
 export const HELP_PARTS: readonly HelpPartId[] = HELP_GROUPS.flatMap((group): readonly HelpPartId[] => group.parts);
 
-export const isHelpPart = (id: string): id is HelpPartId => (HELP_PARTS as readonly string[]).includes(id);
+const isHelpPart = (id: string): id is HelpPartId => (HELP_PARTS as readonly string[]).includes(id);
 
 const HELP_ADDRESS = /^(\/(?:help|hilfe))(?:\/([^/]+))?\/?$/;
 
@@ -63,6 +63,8 @@ export interface HelpFacts {
   passkeys: boolean | null;
   /** A person can connect a mailbox for the assistant to read in the workspace (MAILBOXES). */
   mailboxes: boolean | null;
+  /** The server turns speech into words (SPEECH_URL), so that a chat has a microphone. */
+  voice: boolean | null;
   /** Accounts can have a page (PAGES). */
   pages: boolean | null;
   /** The server has a privacy notice. */
@@ -75,6 +77,10 @@ export interface HelpFacts {
   galleryProposals: boolean | null;
   /** A person can let an AI app of their own use their board through MCP (MCP). */
   apps: boolean | null;
+  /** A tile can be shared with somebody on another Tilee server, and one from there taken (SERVERS). */
+  otherServers: boolean | null;
+  /** The server gives out what happens on it, for a monitoring program (EVENTS_TOKEN_FILE). */
+  events: boolean | null;
 }
 
 /** What the page knows when it could not ask. */
@@ -88,12 +94,15 @@ export const UNKNOWN_FACTS: HelpFacts = {
   managedOnRequest: null,
   passkeys: null,
   mailboxes: null,
+  voice: null,
   pages: null,
   privacy: null,
   imprint: null,
   terms: null,
   galleryProposals: null,
   apps: null,
+  otherServers: null,
+  events: null,
 };
 
 /** The facts of the sign-in options; all unknown without an answer. */
@@ -111,12 +120,15 @@ export function helpFacts(options: SigninOptions | null): HelpFacts {
     managedOnRequest: options.workspaceMode === 'hybrid',
     passkeys: options.passkeys === true,
     mailboxes: options.mailboxes === true,
+    voice: options.voice === true,
     pages: options.pages === true,
     privacy: options.privacy,
     imprint: options.imprint,
     terms: options.terms === true,
     galleryProposals: options.galleryProposals === true,
     apps: options.apps === true,
+    otherServers: options.otherServers === true,
+    events: options.events === true,
   };
 }
 
@@ -127,16 +139,16 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   arranging: [],
   folders: [],
   agent: ['ownComputer', 'managedOnRequest', 'mailboxes'],
-  chats: [],
+  chats: ['voice'],
   now: ['mail', 'telegram', 'devices'],
   notices: ['devices'],
-  sharing: ['pages'],
+  sharing: ['pages', 'otherServers'],
   look: [],
   wall: [],
-  account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps'],
+  account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps', 'otherServers'],
   'own-computer': ['ownComputer', 'managedOnRequest'],
   keyboard: [],
-  'who-reads-what': ['mail', 'telegram', 'devices', 'ownComputer'],
+  'who-reads-what': ['mail', 'telegram', 'devices', 'voice', 'ownComputer', 'otherServers', 'events'],
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],
 };
 

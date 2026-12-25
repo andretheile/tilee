@@ -7,12 +7,12 @@
 // browser without it knows only the presses on the page itself.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { BoardClient } from '../client.ts';
+import { client } from '../board-client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { reloadWall } from '../page-build.ts';
 import { hubFetch } from '../reach.ts';
 import { canStayAwake, chooseWall, isNight, readNight } from '../wall.ts';
-import { ReachBanner } from './Chrome.tsx';
+import { ReachBanner } from './Connection.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from './icons.tsx';
 
@@ -30,7 +30,7 @@ const OLD_MS = 90_000;
 /** The page loaded by itself (its reload after an update), not by a person: at night it stays black then. */
 const cameByItself = (): boolean => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 
-export function Wall({ client }: { client: BoardClient }) {
+export function Wall() {
   const auth = useSyncExternalStore(client.subscribe, () => client.getState().auth);
   const connection = useSyncExternalStore(client.subscribe, () => client.getState().connection);
   const [night] = useState(readNight);
@@ -125,7 +125,7 @@ export function Wall({ client }: { client: BoardClient }) {
       document.removeEventListener('visibilitychange', onVisible);
       void lock?.release();
     };
-  }, [client, loadedAt]);
+  }, [loadedAt]);
 
   return (
     <>

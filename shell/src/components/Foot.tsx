@@ -1,14 +1,14 @@
 // The operator's texts, each only where the server has it, by their names in the page's language, in a
 // quiet foot at the end of every page, the board's included (PageFoot), from the one list of
 // serverLinks: a further link is one more entry there. On a page without a session the foot holds the
-// language switch too. The help is not in the foot: it is in the account's menu (Account.tsx) and, on a
+// language switch too. The help is not in the foot: it is in the account's menu (AccountMenu.tsx) and, on a
 // page without that menu, at a "?" (HelpMark). Tiles' frames and sites get nothing from here: they are
 // their authors'.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import type { SigninOptions } from '@tilee/hub/shared';
-import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../client.ts';
+import type { SigninOptions } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
+import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../signin-options.ts';
 import { t } from '../i18n/index.ts';
 import { LanguageButton } from './LanguageSwitch.tsx';
 

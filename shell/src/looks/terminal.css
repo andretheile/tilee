@@ -2,7 +2,7 @@
  * terminal, "Terminal": one ink on one paper. Three rules carry it. Everything stands in a frame of one
  * line with its title in that line; a folder's line is double. Reverse video marks what counts now: the
  * status line, an opened tile's title. Colour says only a state. The chat is the prompt at the foot of
- * the screen. Nothing blinks or moves. Inside the tiles: hub/src/shared/looks/terminal.ts.
+ * the screen. Nothing blinks or moves. Inside the tiles: shell/src/shared/looks/terminal.ts.
  */
 :root[data-style='terminal'] {
   --pad: clamp(12px, 1.6vw, 24px);
@@ -839,6 +839,12 @@
   bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 12px);
 }
 
+@media (min-width: 721px) {
+  :root[data-style='terminal']:has(.page[data-has-dock]) .trying-look {
+    bottom: calc(env(safe-area-inset-bottom) + var(--prompt) + 12px);
+  }
+}
+
 :root[data-style='terminal'] .to-top {
   background: var(--board-surface);
   -webkit-backdrop-filter: none;
@@ -977,7 +983,7 @@
 
 /*
  * No marks: a name stands in brackets, and they say what it is. (Emil) is a person, [Kindergarten] a
- * place, <Holiday> a plan, {Swimming} a habit, /Recycling/ a topic and |Shifts| a tile. A screen reader has the word for it.
+ * place, <Holiday> a plan, {Swimming} a habit, /Recycling/ a topic, |Shifts| a tile and "Tomatoes" a note of the person's own. A screen reader has the word for it.
  */
 :root[data-style='terminal'] {
   --bracket: '/';
@@ -1007,6 +1013,11 @@
 :root[data-style='terminal'] :is(.memory-dot, .knows-entry)[data-kind='tile'] {
   --bracket: '|';
   --bracket-end: '|';
+}
+
+:root[data-style='terminal'] :is(.memory-dot, .knows-entry)[data-kind='note'] {
+  --bracket: '"';
+  --bracket-end: '"';
 }
 
 :root[data-style='terminal'] :is(.memory-name, .memory-links .knows-entry-title)::before {

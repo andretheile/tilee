@@ -1,10 +1,11 @@
 # The workspace image without agent programs (each WITH_<CLI> build argument at 0, as
 # compose.connector.yaml builds it), built for x86-64 and for arm64, each on a runner of its own architecture
 # (GitHub's free ubuntu-24.04-arm for arm64, no emulation), and never published: that is
-# workspace-image-publish.yml's. It runs only when something that goes into the image changes, on a
+# release.yml's. It runs only when something that goes into the image changes, on a
 # push to dev, on a pull request and by hand; Docker's layers are kept in GitHub's cache, one scope
-# per architecture, so that a change of the runner rebuilds only the layers from it on. Each build
-# prints the image's size and its largest layers.
+# per architecture, so that a change of the programs rebuilds only the layers from them on. Each build
+# prints the image's size and its largest layers. Then the browser in which a builder sees its tile, which
+# else comes with the agent programs, is built in, and draws one tile: it is the newest one that Debian has.
 #
 # It runs on `pull_request`, never `pull_request_target`, with a token that can only read and no
 # secret. Every action is pinned to a commit, its tag beside it, and BuildKit by its digest.
@@ -15,30 +16,23 @@ on:
     branches: [dev]
     paths:
       - docker/**
-      - runner/**
-      - rules/**
+      - crates/**
+      - shell/src/looks/fonts/**
+      - Cargo.toml
+      - Cargo.lock
       - workspace-template/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - tsconfig.base.json
-      - hub/package.json
-      - shell/package.json
       - .dockerignore
       - .github/workflows/workspace-image.yml
   pull_request:
+    branches: [main, dev]
     # The same as for a push.
     paths:
       - docker/**
-      - runner/**
-      - rules/**
+      - crates/**
+      - shell/src/looks/fonts/**
+      - Cargo.toml
+      - Cargo.lock
       - workspace-template/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - tsconfig.base.json
-      - hub/package.json
-      - shell/package.json
       - .dockerignore
       - .github/workflows/workspace-image.yml
   workflow_dispatch:
@@ -97,3 +91,25 @@ jobs:
           docker history --human=false --no-trunc --format '{{.Size}}\t{{.CreatedBy}}' tilee-workspace:check | sort -n -r | head -n 8 | cut -c1-160
           listed="$(docker run --rm --entrypoint cat tilee-workspace:check /opt/board/agent-clis.txt)"
           [[ -z "$listed" ]] || { echo "::error::The image without agent programs lists one: $listed"; exit 1; }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/workspace.Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            WITH_CLAUDE=0
+            WITH_CODEX=0
+            WITH_GROK=0
+            WITH_ANTIGRAVITY=0
+            WITH_COPILOT=0
+            WITH_OPENCODE=0
+            WITH_BROWSER=1
+          tags: tilee-workspace:browser
+          push: false
+          load: true
+          provenance: false
+      - name: A tile drawn as a builder sees it
+        run: |
+          docker image inspect --format '{{.Size}} bytes with the browser' tilee-workspace:browser
+          docker run --rm --network none --cpus 2 --memory 2g -v "$PWD/docker/workspace/see-check.mjs:/see-check.mjs:ro" \
+            --entrypoint node tilee-workspace:browser /see-check.mjs

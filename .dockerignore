@@ -2,6 +2,7 @@
 # builder both read this file.
 **/node_modules
 **/dist
+target
 **/.git
 data
 dev-workspace
@@ -20,6 +21,7 @@ smtp-password
 telegram-token
 gallery-app-key.pem
 metrics-token
+events-token
 oidc.json
 privacy.md
 imprint.md

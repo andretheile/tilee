@@ -1,0 +1,11 @@
+# The one thing a journey's server has beside compose.yaml and compose.proxy.yaml: the run's own
+# certificate authority (authority.sh), which stands for the public ones.
+services:
+  hub:
+    environment:
+      EXTRA_CA_FILE: /srv/authority/root.crt
+    volumes:
+      - /srv/authority/root.crt:/srv/authority/root.crt:ro
+  caddy:
+    volumes:
+      - /srv/authority:/data/caddy/pki/authorities/local

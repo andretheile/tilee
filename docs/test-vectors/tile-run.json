@@ -1,5 +1,5 @@
 {
-  "description": "TEST VALUES ONLY. The digest of a tile's files for a connector, as the hub (hub/src/tile-runs.ts) and the workspace's runner (runner/src/tile-runs.ts) compute it: SHA-256 over the files sorted by path (byte order), each as its path, NUL, \"x\" for an executable file or \"-\", NUL, its length in bytes in decimal, NUL, then its bytes. Paths are relative to the tile's folder; index.html is never one of them. content is base64.",
+  "description": "TEST VALUES ONLY. The digest of a tile's files for a connector, as the hub (crates/workbench/src/connectors) and the workspace's runner (crates/runner/src/connector) compute it: SHA-256 over the files sorted by path (byte order), each as its path, NUL, \"x\" for an executable file or \"-\", NUL, its length in bytes in decimal, NUL, then its bytes. Paths are relative to the tile's folder; index.html is never one of them. content is base64.",
   "files": [
     {
       "path": "widget.json",

@@ -6,13 +6,14 @@
 // not to search. Those lines are prompts for the builder and stay English (shared/types.ts).
 
 import { useEffect, useRef, useState } from 'react';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '@tilee/hub/shared';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { changeRequest, playbookSentence } from '../gallery.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
-import { joinAnd } from './Tile.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { waitingWord } from './Waking.tsx';
 
@@ -136,9 +137,13 @@ function OfferCardView({
     return (
       <div className="chat-offer" data-entry={card.entry} data-state={loaded.kind}>
         <p className="chat-offer-sentence">{card.sentence}</p>
-        <p className="chat-offer-gone" role={loaded.kind === 'loading' ? undefined : 'status'}>
-          {loaded.kind === 'loading' ? t('Loading…') : loaded.kind === 'gone' ? t('This is no longer in the gallery.') : loaded.message}
-        </p>
+        {loaded.kind === 'loading' ? (
+          <LoadingRows n={1} />
+        ) : (
+          <p className="chat-offer-gone" role="status">
+            {loaded.kind === 'gone' ? t('This is no longer in the gallery.') : loaded.message}
+          </p>
+        )}
       </div>
     );
   }
@@ -229,7 +234,7 @@ function ReadyCard({
     <div ref={cardRef} className="chat-offer" data-entry={entry.id} data-state="ready">
       {take.installing && (
         <p className="field-hint" role="status" data-testid="take-installing">
-          {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+          {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
         </p>
       )}
       <div className="preview-try-slot" ref={setTrySlot} />

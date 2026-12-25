@@ -7,11 +7,13 @@
 // Only for a person's own account, on a server that lets apps in (settings-entries.ts).
 
 import { useEffect, useId, useState } from 'react';
-import { APP_SCOPES, type AppGrant, type AppScope } from '@tilee/hub/shared';
+import { APP_SCOPES, type AppGrant, type AppScope } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
+import { WithHint } from './Hint.tsx';
 import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Each right in a word or two, for the list. */
 const SCOPE_WORDS: Record<AppScope, () => string> = {
@@ -34,36 +36,40 @@ export function AppsSettings({ state, client }: { state: ClientState; client: Bo
         {error}
       </p>
     ) : (
-      <p className="share-hint settings-body">{t('Loading…')}</p>
+      <LoadingRows />
     );
   }
   return (
     <div className="settings-body app-settings" data-testid="app-settings">
       <section className="settings-section" aria-labelledby={ids.address}>
-        <h3 className="settings-heading" id={ids.address}>
-          {t('Your board’s address for apps')}
-        </h3>
-        <p className="field-hint">{t('In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.')}</p>
+        <WithHint
+          about={t('Your board’s address for apps')}
+          hint={
+            <>
+              <p>{t('In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.')}</p>
+              <p>{t('An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works. What it reads goes to the company behind it.')}</p>
+            </>
+          }
+        >
+          <h3 className="settings-heading" id={ids.address}>
+            {t('Your board’s address for apps')}
+          </h3>
+        </WithHint>
         <CopyAddress value={loaded.address} />
-        <p className="field-hint">{t('An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a secret or changes a tile’s code. What it reads goes to the company behind it.')}</p>
       </section>
 
-      <section className="settings-section" aria-labelledby={ids.list}>
-        <h3 className="settings-heading" id={ids.list}>
-          {t('Apps that have access')}
-        </h3>
-        {loaded.grants.length === 0 ? (
-          <p className="field-hint" data-testid="app-grants-none">
-            {t('No app has access to your board.')}
-          </p>
-        ) : (
+      {loaded.grants.length > 0 && (
+        <section className="settings-section" aria-labelledby={ids.list}>
+          <h3 className="settings-heading" id={ids.list}>
+            {t('Apps that have access')}
+          </h3>
           <ul className="secret-rows" aria-labelledby={ids.list}>
             {loaded.grants.map((grant) => (
               <GrantRow key={grant.id} grant={grant} client={client} />
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

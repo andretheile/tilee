@@ -1,0 +1,24 @@
+[package]
+name = "tilee-speech"
+description = "Speaking to the assistant and the builder: what somebody said, in words"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tilee-kit.workspace = true
+tilee-net.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
+tilee-stand-ins.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower-service = "0.3"
+
+[lints]
+workspace = true

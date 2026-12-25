@@ -1,10 +1,11 @@
 // The board the looks are drawn with: starters of the gallery and tiles of its shared copy with their
-// examples, two folders, a tile folded to its bar, and something in Today. Every name is made up.
+// examples, two folders, a tile folded to its bar, and something in Today. Every name is made up. In own/
+// are looks of a person's own (looks/<name>.json), each a file as the builder writes it.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { renderStarter, starterExample, starterWidgetJson } from '../../gallery/render.mjs';
-import type { ThemeFile } from '../../hub/src/shared/types.ts';
+import { starters } from '../../gallery/starters.mjs';
+import type { ThemeFile, ThemeStyle } from '../../shell/src/shared/types.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { ROOT } from '../support/hub.ts';
 
@@ -33,19 +34,30 @@ function pinned(de: boolean) {
   ];
 }
 
+const OWN = path.join(ROOT, 'e2e', 'looks', 'own');
+
+/** The looks of a person's own to draw and to test with. */
+export const ownLooks: readonly string[] = fs.readdirSync(OWN).map((file) => path.basename(file, '.json'));
+
+/** The file of one of them, and what it is laid over. */
+export function ownLook(name: string): { files: Files; base: ThemeStyle } {
+  const text = fs.readFileSync(path.join(OWN, `${name}.json`), 'utf8');
+  return { files: { [`looks/${name}.json`]: text }, base: (JSON.parse(text) as { base: ThemeStyle }).base };
+}
+
 /** The board's files, and what its tiles hold. */
 export function sampleBoard(lang: Lang, theme: ThemeFile): { files: Files; data: Record<string, unknown> } {
   const de = lang === 'de';
-  const today = new Date().toLocaleDateString('en-CA');
   const files: Files = {
     'board.json': JSON.stringify({ version: 1, title: de ? 'Zuhause' : 'Our home', pinned: pinned(de) }),
     'theme.json': JSON.stringify(theme),
   };
   const data: Record<string, unknown> = {};
+  const gallery = starters();
   for (const name of STARTERS) {
-    files[`widgets/${name}/index.html`] = renderStarter(name, lang);
-    files[`widgets/${name}/widget.json`] = JSON.stringify(starterWidgetJson(name));
-    data[name] = starterExample(name, lang, { today });
+    const starter = gallery[name]!;
+    for (const file of starter.files) files[`widgets/${name}/${file.path}`] = file.content;
+    data[name] = starter.examples[lang];
   }
   for (const name of SHARED) {
     const from = path.join(ROOT, 'gallery', 'shared', 'tiles', name);

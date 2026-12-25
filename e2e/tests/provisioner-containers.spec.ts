@@ -12,7 +12,7 @@
 //   as scripts/up starts it, with names of this test's own through the scripts' BOARD_… variables and
 //   its token from the hub's real admin CLI (provisioner-token).
 // - The workspaces: made by the provisioner with scripts/add-workspace, of the workspace image with
-//   one layer on top that puts the stand-in CLIs (runner/test/fixtures/fake-cli) first on its PATH,
+//   one layer on top that puts the stand-in CLIs (e2e/fixtures/fake-cli) first on its PATH,
 //   as containers.spec.ts does. No real agent CLI is signed in or asked anything.
 //
 // Every Docker object is named board-e2e-prov-<pid>-…, or, where the scripts name it, board-ws-<handle>
@@ -85,7 +85,7 @@ async function accountRow(page: Page, handle: string) {
 async function makeLink(note: string): Promise<string> {
   const dialog = await openNewAccounts(admin);
   await dialog.getByLabel('Who is it for?').fill(note);
-  await dialog.getByRole('button', { name: 'Make a link' }).click();
+  await dialog.getByRole('button', { name: 'Create invitation' }).click();
   return dialog.getByTestId('new-link').getByLabel("The invitation's link").inputValue();
 }
 
@@ -143,9 +143,7 @@ test.beforeAll(async ({ browser }) => {
   });
   server = hubInContainer(HUB, at, {
     output: () => logsToKeep(HUB),
-    skipFirstVisit: (handle: string) => {
-      must(['exec', HUB, 'node', '-e', "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/hub.sqlite'); db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = ?').run(process.argv[1]); db.close();", handle]);
-    },
+    workspace: IMAGE.ws,
   });
 
   // The provisioner, as scripts/up starts it, with this test's own names.
@@ -189,10 +187,8 @@ test('an invitation from the page makes a workspace that nobody ran a script for
   const link = await makeLink('Pia, climbing club');
   const page = await newPage();
   await accept(page, link, handle, 'Pia Example');
-  const strip = page.getByTestId('workspace-strip');
-  await expect(strip).toContainText('Setting up your workspace');
-  await expect(strip).toHaveText('Your workspace is ready', { timeout: 5 * 60_000 });
-  expect(await workspaceState(page)).toBe('ready');
+  await expect.poll(() => workspaceState(page), { timeout: 5 * 60_000, intervals: [1000] }).toBe('ready');
+  await expect(page.getByTestId('workspace-strip')).toHaveCount(0);
   // Made by the provisioner: its label, the limits of its settings, the script's rights.
   const c = JSON.parse(must(['inspect', W.container]))[0];
   expect(c.Config.Labels).toMatchObject({ 'board.workspace': handle, 'board.provisioned': 'main' });
@@ -201,15 +197,15 @@ test('an invitation from the page makes a workspace that nobody ran a script for
   expect([...c.HostConfig.CapAdd].map((x: string) => x.replace(/^CAP_/, '')).sort()).toEqual(['NET_ADMIN', 'SETGID', 'SETUID']);
 
   // The stand-in agent, connected from /welcome.
-  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
-  await page.getByRole('button', { name: 'Continue with Claude' }).click();
+  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
+  await page.getByRole('button', { name: 'Connect Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 90_000 });
   const field = page.getByLabel('Code from claude.com');
   await expect(field).toBeEnabled({ timeout: 60_000 });
   await field.fill(FAKE_CODE);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Claude Code is connected' })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole('heading', { name: 'Claude is connected' })).toBeVisible({ timeout: 90_000 });
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).not.toHaveURL(/\/welcome$/);
   // The board begins with the First steps; the chat, opened, is on the builder.
@@ -236,7 +232,7 @@ test('a create that fails for good is told to the person and the administrator; 
     const page = await newPage();
     await accept(page, link, handle, 'Quin Example');
     const strip = page.getByTestId('workspace-strip');
-    await expect(strip).toContainText("Your workspace couldn't be set up", { timeout: 3 * 60_000 });
+    await expect(strip).toContainText("Your AI’s place couldn't be set up", { timeout: 3 * 60_000 });
     expect(await page.content()).not.toContain('image_missing');
     expect(provLines('job.done', `handle=${handle}`).some((l) => l.includes('code=image_missing'))).toBe(true);
 
@@ -247,7 +243,7 @@ test('a create that fails for good is told to the person and the administrator; 
     await row.getByRole('button', { name: `Try again to make the workspace of @${handle}` }).click();
     await expect(row).toContainText('no AI connected yet', { timeout: 5 * 60_000 });
     await expect(chip).toHaveCount(0);
-    await expect(strip).toHaveText('Your workspace is ready', { timeout: 60_000 });
+    await expect(strip).toHaveCount(0, { timeout: 60_000 });
   } finally {
     if (docker(['image', 'inspect', IMAGE.wsTest]).code !== 0) must(['tag', IMAGE.wsKept, IMAGE.wsTest]);
   }

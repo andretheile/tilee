@@ -10,7 +10,7 @@
 // the message the dialog's button sends. Nothing is made without that press: a copy costs a run.
 
 import { useEffect, useState } from 'react';
-import type { CopyStanding, ThemeTokens } from '@tilee/hub/shared';
+import type { CopyStanding, ThemeTokens } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { prepareRequest } from '../gallery.ts';
 import { t } from '../i18n/index.ts';

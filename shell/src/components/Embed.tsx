@@ -1,14 +1,20 @@
 // Embed tiles: a page of another site in a frame. The shell frames it only
 // when the widget's owner allowed its host, and only when this load's policy lists that host (the
-// hub makes the policy per page, static.ts); otherwise the tile says why, and what to do.
+// hub makes the policy per page); otherwise the tile says why, and what to do.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { EmbedInfo } from '@tilee/hub/shared';
-import { errorSentence, loadedFrameHosts } from '../client.ts';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { EmbedInfo } from '../shared/index.ts';
 import { guardFrame } from '../focus-guard.ts';
 import { t, tx } from '../i18n/index.ts';
-import { CloseIcon, FrameIcon, ReloadIcon, SpinnerIcon } from './icons.tsx';
+import { FrameIcon, ReloadIcon } from './icons.tsx';
 import { FrameStopped, useInUse } from './WidgetFrame.tsx';
+
+/** The embed hosts the shell's policy allows for this load; null when no policy says (dev mode). */
+function loadedFrameHosts(): Set<string> | null {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="board-frame-hosts"]');
+  if (!meta) return null;
+  return new Set(meta.content.split(' ').filter(Boolean));
+}
 
 /** Whether this load's policy lets the frame in; true where no policy says (dev mode). */
 function frameAllowed(host: string): boolean {
@@ -127,76 +133,5 @@ export function EmbedNote({ embed }: { embed: EmbedInfo }) {
       <FrameIcon size={13} />
       <span className="tile-embed-host">{embed.host}</span>
     </span>
-  );
-}
-
-/** Asks before an account allows a host: the site sees everyone who sees the tile. */
-export function EmbedConsentDialog({ embed, allow, onClose }: { embed: EmbedInfo; allow: (host: string) => Promise<void>; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
-  const confirm = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await allow(embed.host);
-    } catch (failure) {
-      setError(errorSentence(failure));
-      setBusy(false);
-    }
-  };
-  return (
-    <dialog
-      ref={ref}
-      className="dialog embed-dialog"
-      aria-labelledby="embed-title"
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target === ref.current) ref.current?.close();
-      }}
-    >
-      <div className="dialog-body">
-        <header className="dialog-head">
-          <div>
-            <h2 id="embed-title">{t('Show {host} on your board?', { host: embed.host })}</h2>
-            <p className="dialog-lead">{t('A tile of yours shows a page of another site.')}</p>
-          </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
-        </header>
-        <p className="embed-address">
-          <FrameIcon size={14} />
-          <span>{embed.url}</span>
-        </p>
-        <ul className="embed-facts">
-          <li>
-            {tx('{host} sees the address of everyone who sees this tile: you, the people you share it with, and the visitors of your page when it is on your page.', {
-              host: <strong>{embed.host}</strong>,
-            })}
-          </li>
-          <li>{t('It runs its own scripts inside the tile and can keep its own cookies there. It cannot reach your board, your data or your other tiles.')}</li>
-          <li>{t('Your agent can add embeds, but only you can allow a site. You can take it back in the same way.')}</li>
-        </ul>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <footer className="dialog-foot">
-          <button type="button" className="button" onClick={() => ref.current?.close()}>
-            {t('Cancel')}
-          </button>
-          <button type="button" className="button button-primary" disabled={busy} onClick={() => void confirm()}>
-            {busy && <SpinnerIcon size={13} />}
-            {t('Allow {host}', { host: embed.host })}
-          </button>
-        </footer>
-      </div>
-    </dialog>
   );
 }

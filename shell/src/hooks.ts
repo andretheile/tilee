@@ -8,7 +8,8 @@ import {
   withAlpha,
   type ThemeFile,
   type ThemeTokens,
-} from '@tilee/hub/shared';
+} from './shared/index.ts';
+import type { Chunk } from './chunks.ts';
 import { formatDate, formatRelative, t } from './i18n/index.ts';
 import { drawnTheme, still } from './lite.ts';
 import { lookFonts } from './looks/fonts.ts';
@@ -24,6 +25,9 @@ function subscribeDark(callback: () => void): () => void {
 }
 
 export const prefersDark = (): boolean => window.matchMedia(darkQuery).matches;
+
+/** The look while a board loads: the standard look in the system's light or dark. */
+export const WAITING_THEME: ThemeFile = { ...DEFAULT_THEME, mode: 'auto' };
 
 /** Theme tokens for theme.json as this device draws them (lite.ts), following the system colour scheme when the mode is `auto`. */
 export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
@@ -156,6 +160,22 @@ export function useSearch(): string {
   return useSyncExternalStore(subscribePath, () => window.location.search);
 }
 
+/**
+ * The address's query with one part of it set (`''`: named without a value, as in `?full`) or, with
+ * null, taken out; the other parts stay as they are written.
+ */
+export function searchWith(name: string, value: string | null, search: string = window.location.search): string {
+  const parts = search.replace(/^\?/, '').split('&').filter(Boolean);
+  const at = parts.findIndex((part) => part.split('=')[0] === name);
+  if (value === null) return at === -1 ? search : joined(parts.filter((_, i) => i !== at));
+  const part = value === '' ? name : `${name}=${encodeURIComponent(value).replaceAll('%3A', ':')}`;
+  return joined(at === -1 ? [...parts, part] : parts.map((each, i) => (i === at ? part : each)));
+}
+
+function joined(parts: readonly string[]): string {
+  return parts.length > 0 ? `?${parts.join('&')}` : '';
+}
+
 /** Changes the address's query in place: the same history entry, with its state. */
 export function replaceSearch(search: string): void {
   if (search === window.location.search) return;
@@ -173,6 +193,14 @@ export function navigate(to: string, options: { replace?: boolean; state?: unkno
   else window.history.pushState(options.state ?? null, '', to);
   window.dispatchEvent(new Event(NAVIGATE));
   if (options.scroll !== false) window.scrollTo(0, 0);
+}
+
+/**
+ * Goes to another page with a full load, so that the shell's policy is made for it: between the
+ * board and a page, and after the frame hosts changed.
+ */
+export function loadPage(url: string): void {
+  window.location.assign(url);
 }
 
 /**
@@ -196,6 +224,34 @@ export function linkTo(to: string) {
     event.preventDefault();
     navigate(to);
   };
+}
+
+// --- parts that load on their own ------------------------------------------------------------
+
+/**
+ * A part of the page that loads on its own (chunks.ts), asked for as soon as this is drawn: null until
+ * it is there, and `failed` when it did not come; `retry` asks again. One that was loaded before is
+ * there at once.
+ */
+export function useChunk<T>(chunk: Chunk<T>): { part: T | null; failed: boolean; retry: () => void } {
+  const [, update] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const part = chunk.loaded;
+  const there = part !== null;
+  useEffect(() => {
+    if (there) return;
+    let active = true;
+    setFailed(false);
+    chunk().then(
+      () => active && update((n) => n + 1),
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [chunk, there, attempt]);
+  return { part, failed: failed && !there, retry: useCallback(() => setAttempt((n) => n + 1), []) };
 }
 
 // --- time ---------------------------------------------------------------------------------

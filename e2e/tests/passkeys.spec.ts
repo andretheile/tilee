@@ -100,7 +100,6 @@ test('a passkey added in Settings with the password signs in from the sign-in pa
     // The password is asked in that step: without it nothing is sent to the device.
     await one.page.goto('/settings/passkeys');
     const settings = one.page.getByTestId('passkeys-settings');
-    await expect(settings.getByText('None yet.')).toBeVisible();
     await settings.getByRole('button', { name: 'Add a passkey' }).click();
     await expect(settings.getByLabel('Name of the passkey')).toHaveValue(/^Chrome on /);
     await settings.getByRole('button', { name: 'Add', exact: true }).click();
@@ -201,7 +200,8 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await one.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(one.page.getByRole('alert')).toHaveText("That passkey didn't sign you in. Try again, or sign in with your password.");
     await two.page.goto('/settings/passkeys');
-    await expect(two.page.getByTestId('passkeys-settings').getByText('None yet.')).toBeVisible();
+    await expect(two.page.getByRole('button', { name: 'Add a passkey' })).toBeVisible();
+    await expect(two.page.getByRole('list', { name: 'Your passkeys' })).toHaveCount(0);
   } finally {
     await one.context.close();
     await two.context.close();
@@ -219,7 +219,7 @@ test('after a sign-in with the password, the page says why a passkey no longer w
     const db = new DatabaseSync(path.join(mail.server.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA busy_timeout = 5000');
-      db.prepare("UPDATE passkeys SET rp_id = 'old.example' WHERE user_id = ?").run(handle);
+      db.prepare("UPDATE passkeys SET rp_id = 'old.example' WHERE user_id = (SELECT id FROM users WHERE handle = ?)").run(handle);
     } finally {
       db.close();
     }

@@ -4,16 +4,15 @@
 // widgets it changed, and "Removed tiles" lists those a commit took away, with "Bring back".
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { BoardResponse, HistoryCommit, HistoryResponse } from '@tilee/hub/shared';
+import type { BoardResponse, HistoryCommit, HistoryResponse } from '../shared/index.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { joinAnd } from './Tile.tsx';
 import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
-import { shownTitle } from '../tile-names.ts';
+import { joinAnd, shownTitle } from '../tile-names.ts';
 
 interface HistoryProps {
   state: ClientState;
@@ -51,7 +50,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
       setConfirming(null);
     } catch (error) {
       setRequestError(
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your workspace went offline. Start it, then try again.') : errorSentence(error),
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI went offline. Try again once it is back.') : errorSentence(error),
       );
     } finally {
       setSending(null);
@@ -63,8 +62,8 @@ export function BoardHistory({ state, client }: HistoryProps) {
       {!online && history && (
         <p className="panel-notice" data-tone="muted" role="status">
           {history.workspace.lastSeen
-            ? t('Your workspace is offline (last seen {when}). Restoring needs it running.', { when: relativeTime(history.workspace.lastSeen, now) })
-            : t('Your workspace is offline. Restoring needs it running.')}
+            ? t('Your AI is offline (last seen {when}). You can restore once it is back.', { when: relativeTime(history.workspace.lastSeen, now) })
+            : t('Your AI is offline. You can restore once it is back.')}
         </p>
       )}
       <RestoreNotice trigger={restore} commits={history?.commits ?? []} onDismiss={(id) => client.dismissTrigger(id)} />
@@ -79,7 +78,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
         <p className="panel-empty">{state.historyError ?? t('Loading the history…')}</p>
       ) : history.commits.length === 0 ? (
         <p className="panel-empty">
-          {state.workspaceMode === 'hub' ? t('No history yet. It starts with the next change of this board.') : t('No history yet. It appears once your workspace has sent it.')}
+          {state.workspaceMode === 'hub' ? t('No history yet. It starts with the next change of this board.') : t('No history yet. It appears once your AI has started.')}
         </p>
       ) : (
         <ol className="commits">
@@ -97,12 +96,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
                     <time dateTime={commit.at} title={t('{time}, version {sha}', { time: fullTime(commit.at), sha: commit.sha.slice(0, 7) })}>
                       {relativeTime(commit.at, now)}
                     </time>
-                    {author && (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        <span>{author}</span>
-                      </>
-                    )}
+                    {author && <span>{author}</span>}
                   </p>
                   <ChangedWidgets names={commit.widgets} board={state.board} history={history} />
                   {confirming === commit.sha && !isPending && (
@@ -140,7 +134,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
                         type="button"
                         className="button button-small"
                         disabled={!online || restoring}
-                        title={online ? undefined : t('Your workspace is offline')}
+                        title={online ? undefined : t('Your AI is offline')}
                         onClick={() => {
                           setRequestError(null);
                           setConfirming(commit.sha);
@@ -179,7 +173,7 @@ export function RestoreNotice({
   const time = commit ? fullTime(commit.at) : '';
   const sha = trigger.sha?.slice(0, 7) ?? '';
   const ok = trigger.status === 'ok';
-  const reason = trigger.message ? saidText(trigger.message, trigger.messageSaid) : t('the workspace reported a failure.');
+  const reason = trigger.message ? saidText(trigger.message, trigger.messageSaid) : t('something went wrong on the way.');
   const text = ok
     ? trigger.messageSaid?.code === 'restore.widget.unplaced'
       ? reason
@@ -248,7 +242,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
       setStarted((map) => new Map(map).set(id, title));
     } catch (error) {
       setRequestError(
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your workspace went offline. Start it, then try again.') : errorSentence(error),
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI went offline. Try again once it is back.') : errorSentence(error),
       );
     } finally {
       setSending(null);
@@ -262,7 +256,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
         const ok = tr.status === 'ok';
         // Why it failed, or that its tile could not be placed, is the runner's sentence, in the page's
         // language; it is known by its code, not by its words.
-        const reason = tr.message ? saidText(tr.message, tr.messageSaid) : t('the workspace reported a failure.');
+        const reason = tr.message ? saidText(tr.message, tr.messageSaid) : t('something went wrong on the way.');
         const text = !ok
           ? t('Could not bring back “{title}”: {reason}', { title, reason })
           : tr.messageSaid?.code === 'restore.widget.unplaced'
@@ -298,8 +292,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
                     <p className="removed-widget-title">{info.title}</p>
                     {commit && (
                       <p className="commit-meta">
-                        {t('Removed {when}', { when: relativeTime(commit.at, now) })}
-                        <span aria-hidden="true"> · </span>
+                        <span>{t('Removed {when}', { when: relativeTime(commit.at, now) })}</span>
                         <span>{versionLines(commit, history.commits, now, state.actor, { titleOf: (each) => widgetTitle(each, state.board, history) }).subject}</span>
                       </p>
                     )}
@@ -314,7 +307,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
                       type="button"
                       className="button button-small"
                       disabled={!online || pending || sending !== null}
-                      title={online ? undefined : t('Your workspace is offline')}
+                      title={online ? undefined : t('Your AI is offline')}
                       aria-label={t('Bring back “{title}”', { title: info.title })}
                       data-waiting={sending === name && waking ? '' : undefined}
                       onClick={() => void bringBack(name, info.removed, info.title)}

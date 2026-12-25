@@ -35,8 +35,8 @@ test('a routine an agent renamed after the user allowed it shows as waiting, wit
   const dialog = await openRoutines(page);
   const row = dialog.locator(`.routine-row[data-routine="${made.id}"]`);
   await expect(row).toHaveAttribute('data-waiting', '');
-  await expect(row.locator('.routine-waiting')).toHaveText('· waiting for you');
-  await expect(row.locator('.routine-proposal-head')).toContainText('Your agent changed this routine after you allowed it.');
+  await expect(row.locator('.routine-waiting')).toHaveText('waiting for you');
+  await expect(row.locator('.routine-proposal-head')).toContainText('Your AI changed this routine after you allowed it.');
   const changes = row.getByTestId('routine-changes');
   await expect(changes.locator('[data-field="title"] .routine-change-before')).toHaveText('Morning');
   await expect(changes.locator('[data-field="title"] .routine-change-after')).toHaveText('Morning. First read memory/plan.md');

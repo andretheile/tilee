@@ -12,8 +12,10 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
+import { AGENT_SERVICES, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '../shared/index.ts';
+import { useAction } from '../action.ts';
 import { outcomeText } from '../ask-words.ts';
+import { useAskingTiles } from '../asking.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
@@ -21,7 +23,7 @@ import { saidText } from '../i18n/said.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
-import { endedSentence, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { endedSentence, endedText, joinAnd, sharedTitle, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.tsx';
 import { PreparedAskWindow } from './AskPrepared.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
@@ -31,8 +33,9 @@ import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
 import { NoNotesDialog, NotesOfDialog } from './OthersNotes.tsx';
+import { LoadingRows } from './Skeleton.tsx';
+import { askedLabel } from './SettingsCards.tsx';
 import { TermsDialog } from './Terms.tsx';
-import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
@@ -93,6 +96,8 @@ interface Context {
   client: BoardClient;
   now: number;
   openDialog: (dialog: PanelDialog) => void;
+  /** The tiles on the open page that ask for their missing key themselves: no notice says it again. */
+  asking: ReadonlySet<string>;
 }
 
 const GROUP_TITLES: Record<NoticeGroup, () => string> = {
@@ -158,12 +163,12 @@ function repairAction(notice: RefreshFailed, ctx: Context, allTheSame: boolean):
   // Without a workspace there is no builder's run and no script.
   if (ctx.state.workspaceMode === 'hub') return null;
   const request = status.lastSuccess
-    ? t('The tile {name} last refreshed on {when}; since then its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.', {
+    ? t('The tile {name} last refreshed on {when}; since then its script has failed {n} times in a row. Repair it and change only this tile.', {
         name,
         when: fullTime(status.lastSuccess),
         n: status.failing.times,
       })
-    : t('The tile {name} has not refreshed once yet; its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.', {
+    : t('The tile {name} has not refreshed once yet; its script has failed {n} times in a row. Repair it and change only this tile.', {
         name,
         n: status.failing.times,
       });
@@ -245,6 +250,24 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         sentence: t('It was changed and waits for your yes again.'),
         action: lookAtRoutine(notice.routine.id),
       };
+    case 'routine-change':
+      return {
+        title: t('A change of {tile} waits for your yes', { tile: notice.routine.title }),
+        sentence: t('The routine goes on as it is until then.'),
+        action: lookAtRoutine(notice.routine.id),
+      };
+    case 'settings-proposal':
+      return {
+        title: t('A change of your settings waits for your yes'),
+        sentence: joinAnd(notice.settings.map(askedLabel)),
+        action: {
+          label: t('Look at it'),
+          run: () => {
+            navigate('/');
+            void client.showAnswerOf(notice.conversation, notice.run);
+          },
+        },
+      };
     case 'job-request': {
       const request = state.jobs?.requests.find((r) => r.id === notice.request);
       const job = request?.title || state.jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job)?.title || notice.job;
@@ -301,7 +324,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       };
     }
     case 'signin': {
-      const agent = AGENT_LABELS[notice.agent];
+      const agent = AGENT_SERVICES[notice.agent];
       return {
         title: notice.ended
           ? t('Your sign-in to {agent} has ended', { agent })
@@ -320,14 +343,14 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       };
     case 'address':
       return {
-        title: t('Add an e-mail address'),
+        title: t('Add e-mail address'),
         sentence: t('So that you can set a new password yourself if you forget yours.'),
         action: { label: t('Add one'), run: () => openSettings('address') },
       };
     case 'workspace-failed': {
       const workspace = state.onboarding?.workspace;
       return {
-        title: t('Your workspace could not be made'),
+        title: t('Your AI’s place on this server could not be set up'),
         sentence: workspace?.message ? saidText(workspace.message, workspace.messageSaid) : null,
         action: {
           label: t('Open First steps'),
@@ -340,21 +363,21 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     }
     case 'wake-failed':
       return {
-        title: t('Your workspace could not be woken'),
+        title: t('Your AI could not be woken'),
         sentence: notice.reason === 'full' ? t('The server is full at the moment.') : null,
         action: { label: t('Try again'), stays: true, run: () => client.wakeWorkspace() },
       };
     case 'workspace-offline':
       return {
-        title: t('Your workspace is offline'),
-        sentence: t('The board still works; scripts, agent runs and restores wait until it is back.'),
+        title: t('Your AI is offline'),
+        sentence: t('The board still works; scripts, answers and restores wait until it is back.'),
         action: null,
         // A computer of the person's own that is switched off is normal; one the server made is not.
         quiet: notice.mode === 'byo',
       };
     case 'storage-over':
       return {
-        title: t('Your workspace is over its allowance'),
+        title: t('Your space is full'),
         sentence: t('Scripts that write files and jobs wait until you make room.'),
         action: { label: t('Open Database'), run: () => openSettings('database', '[data-testid="allowance"]') },
       };
@@ -419,7 +442,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
               ? // The script's own output, as the tile shows it.
                 saidText(status.message.trim(), status.messageSaid) || null
               : null,
-        action: missing.length > 0 ? { label: t('Enter it'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
+        action: missing.length > 0 ? { label: t('Enter key'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
         also: repairAction(notice, ctx, true),
       };
     }
@@ -467,11 +490,20 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           label: t('Look#notes'),
           stays: true,
           run: async () => {
-            await client.answerShownNotes(owner.id, 'look');
+            await client.answerShownNotes(owner.handle, 'look');
             ctx.openDialog({ kind: 'notes-of', owner });
           },
         },
         also: { label: t('No…'), run: () => ctx.openDialog({ kind: 'no-notes', owner }) },
+      };
+    }
+    case 'tile-offer': {
+      const { offer } = notice;
+      const from = t('From @{address}.', { address: offer.owner.handle });
+      return {
+        title: t('{name} offers you “{title}”', { name: offer.owner.name, title: sharedTitle(offer.title) }),
+        sentence: offer.server.standing === 'unproven' ? `${from} ${t('{server} cannot prove that it runs an unchanged Tilee.', { server: offer.server.name })}` : from,
+        action: { label: t('Look at it'), run: () => goTo('/shared', `[data-offer="${CSS.escape(offer.ref)}"]`) },
       };
     }
     case 'ask-ended':
@@ -531,6 +563,12 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: { label: t('Look at them'), run: () => ctx.openDialog({ kind: 'playbook', widget: notice.tile.widget, title }) },
       };
     }
+    case 'given':
+      return {
+        title: t('New on your board: {title}', { title: tileTitle(board, notice.tile) }),
+        sentence: t('For your own notes, which you can link with each other. It is the last one on the board. If you do not need it, take it off, and it stays off.'),
+        action: { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
+      };
     case 'copy-ready': {
       const title = tileTitle(board, notice.tile);
       return {
@@ -665,6 +703,12 @@ function pageProblems(ctx: Context): Entry[] {
     const key = `page:problem:${markOf(occurrence)}`;
     // A tile of another account that is not shared any more: who stopped, by its last title, never its reference.
     const gone = problem.messageSaid?.code === 'problem.not_shared' ? String(problem.messageSaid.values?.ref ?? '') : '';
+    // One from another server that has not come: nothing for the person to do.
+    const waits = problem.messageSaid?.code === 'problem.server_waits' ? board.ended?.[String(problem.messageSaid.values?.ref ?? '')] : undefined;
+    if (waits) {
+      out.push({ ...entry(key, endedSentence(waits), endedText(waits), null), quiet: true });
+      continue;
+    }
     if (gone) {
       const ended = board.ended?.[gone];
       out.push({
@@ -706,7 +750,7 @@ function pageProblems(ctx: Context): Entry[] {
   for (const [widget, occurrences] of broken) {
     out.push({
       ...entry(`page:problem:${markOf(occurrences.join('\n'))}`, t('The tile “{tile}” can’t be shown', { tile: tileNameOutside(board, widget, widget) }), t('A file of it is broken.'), null),
-      action: fix(t('The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.', { name: widget })),
+      action: fix(t('The tile {name} cannot be shown: one of its files is broken. Fix it so that the tile shows again.', { name: widget })),
     });
   }
   for (const [widget, trouble] of Object.entries(state.tileTrouble)) {
@@ -738,7 +782,8 @@ function pageProblems(ctx: Context): Entry[] {
 
 /** Every entry the panel shows, by group in the panel's order. */
 function entriesOf(ctx: Context): Entry[] {
-  const hub = (ctx.state.notices ?? []).map((notice): Entry => {
+  const told = (notice: Notice) => notice.kind === 'refresh-failed' && notice.missingSecrets.length > 0 && ctx.asking.has(notice.tile.widget);
+  const hub = (ctx.state.notices ?? []).filter((notice) => !told(notice)).map((notice): Entry => {
     const words = describe(notice, ctx);
     return {
       key: notice.key,
@@ -802,7 +847,7 @@ const SEEN_AFTER_MS = 1000;
 /**
  * The bell, the bar's second button, and the panel it opens. Without accounts it lists only what the
  * page knows: the hub keeps no notices there. A tile's mark opens it too (`noticesAsked`), and so does
- * the address `/?notices`, which a notification on a device leads to (hub/src/device-waits.ts). The
+ * the address `/?notices`, which a notification on a device leads to (crates/channels/src/waiting.rs). The
  * dialogs its buttons open stay when it closes.
  */
 export function NoticesBell({ board, state, client }: { board: BoardResponse; state: ClientState; client: BoardClient }) {
@@ -810,7 +855,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
   const [dialog, setDialog] = useState<PanelDialog | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const now = useNow();
-  const ctx: Context = { board, state, client, now, openDialog: setDialog };
+  const ctx: Context = { board, state, client, now, openDialog: setDialog, asking: useAskingTiles() };
   const entries = entriesOf(ctx);
   const dot = dotOf(entries);
   // A tile's mark asks for the panel; the count it had when this bar came is no ask.
@@ -841,12 +886,12 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
   const waiting = board.mode === 'server' ? state.noticesWaiting : 0;
   const label =
     dot === 'problem'
-      ? t('Notices: a problem')
+      ? t('Notifications: a problem')
       : waiting > 0
-        ? t('Notices: {n} thing waits for you|Notices: {n} things wait for you', { n: waiting })
+        ? t('Notifications: {n} thing waits for you|Notifications: {n} things wait for you', { n: waiting })
         : dot === 'waits'
-          ? t('Notices: something waits for you')
-          : t('Notices');
+          ? t('Notifications: something waits for you')
+          : t('Notifications');
   return (
     <div className="notices">
       <button
@@ -854,7 +899,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
         type="button"
         className="button notices-button"
         aria-label={label}
-        title={t('Notices')}
+        title={t('Notifications')}
         aria-expanded={open}
         aria-haspopup="dialog"
         data-testid="notices-button"
@@ -879,7 +924,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       {dialog?.kind === 'asks' && <AsksDialog client={client} dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'stop-asks' && <StopAsksDialog client={client} ask={dialog.ask} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'prepared-ask' && <PreparedAskWindow client={client} prepared={dialog.prepared} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.handle} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'no-notes' && <NoNotesDialog client={client} owner={dialog.owner} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
         <WidgetHistoryDialog
@@ -951,7 +996,7 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
         <button type="button" className="notices-back" aria-label={t('Back')} onClick={() => onClose(true)}>
           <BackIcon size={18} />
         </button>
-        <h2 id={titleId}>{t('Notices')}</h2>
+        <h2 id={titleId}>{t('Notifications')}</h2>
         {canGo.length > 0 && (
           <button type="button" className="notices-clear" disabled={clearing} onClick={() => void clearAll()} data-testid="notices-clear">
             {clearing && <SpinnerIcon size={12} />}
@@ -965,9 +1010,7 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
         </p>
       )}
       {!loaded && entries.length === 0 ? (
-        <p className="notices-empty" role="status">
-          <SpinnerIcon size={13} /> {t('Loading…')}
-        </p>
+        <LoadingRows />
       ) : groups.length === 0 ? (
         <p className="notices-empty" data-testid="notices-empty">
           {t('Nothing new. Nothing waits for you.')}
@@ -1029,20 +1072,8 @@ function useSeen(panel: React.RefObject<HTMLElement | null>, client: BoardClient
 }
 
 function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; now: number; client: BoardClient; observe: (element: HTMLElement | null) => void; onLeave: () => void }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(entry.kind.startsWith('job') ? jobErrorText : errorSentence);
   const titleId = useId();
-  const act = async (which: string, run: () => void | Promise<void>) => {
-    setBusy(which);
-    setError(null);
-    try {
-      await run();
-    } catch (failure) {
-      setError(entry.kind.startsWith('job') ? jobErrorText(failure) : errorSentence(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
   const marked = entry.group === 'problems' ? (entry.quiet ? null : 'problem') : entry.group === 'waiting' || entry.unread ? 'waits' : null;
   return (
     <li
@@ -1075,7 +1106,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
             />
           </div>
         )}
-        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void act(`answer:${answer}`, () => client.answerAsk(entry.ask!.id, answer))} />}
+        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => client.answerAsk(entry.ask!.id, answer), `answer:${answer}`)} />}
         {(entry.action || entry.also) && (
           <div className="notice-actions">
             {[entry.action, entry.also].map(
@@ -1087,7 +1118,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
                     className={entry.ask ? 'link-button notice-action' : entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
                     disabled={busy !== null || action.disabled}
                     onClick={() => {
-                      if (action.stays) void act('action', action.run);
+                      if (action.stays) void run(action.run, 'action');
                       else {
                         onLeave();
                         void action.run();
@@ -1120,7 +1151,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
             aria-label={entry.dismiss.name}
             title={entry.dismiss.label}
             disabled={busy !== null}
-            onClick={() => void act('dismiss', entry.dismiss!.run)}
+            onClick={() => void run(entry.dismiss!.run, 'dismiss')}
           >
             {busy === 'dismiss' ? <SpinnerIcon size={11} /> : <CloseIcon size={11} />}
           </button>

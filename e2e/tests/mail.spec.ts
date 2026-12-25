@@ -84,7 +84,7 @@ test('an invitation with an address: the address, the code, then name, handle an
     await expect(page).toHaveURL(`${mail.server.url}/welcome`);
     await fitsWidth(page);
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-    expect(me).toMatchObject({ user: { id: handle, name: 'Anna Berg' }, address: address.replace(/@.*$/, '@example.org'), onboarding: 'agent' });
+    expect(me).toMatchObject({ user: { handle, name: 'Anna Berg' }, address: address.replace(/@.*$/, '@example.org'), onboarding: 'agent' });
   } finally {
     await context.close();
   }
@@ -161,7 +161,7 @@ test('an expired code, and a code used already in another tab', async ({ browser
     const page = await context.newPage();
     const address = fresh('late');
     const code = await invitedWithCode(page, mail, address);
-    // Ten minutes are not waited for here: the hub's answer after them (hub/test/codes.test.ts).
+    // Ten minutes are not waited for here: the hub's answer after them (e2e/api/entry/codes.test.ts).
     await page.route('**/api/codes/current/verify', (route) =>
       route.fulfill({ status: 410, contentType: 'application/json', body: JSON.stringify({ error: { code: 'code_expired', message: 'the code has expired' }, reason: 'time' }) }),
     );
@@ -298,7 +298,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await bell.focus();
     await page.keyboard.press('Enter');
     const hint = noticeOf(page.getByTestId('notices-panel'), 'address');
-    await expect(hint.locator('.notice-title')).toHaveText('Add an e-mail address');
+    await expect(hint.locator('.notice-title')).toHaveText('Add e-mail address');
     await expect(hint.locator('.notice-sentence')).toHaveText('So that you can set a new password yourself if you forget yours.');
     await hint.getByRole('button', { name: 'Add one' }).focus();
     await page.keyboard.press('Enter');
@@ -321,7 +321,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await expect(dialog.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
     await typeAndEnter(page, codeOf(sent));
     await expect(dialog.getByRole('status')).toHaveText('Confirmed. You can sign in with it, and get a new password by e-mail.');
-    await dialog.getByRole('button', { name: 'Done' }).focus();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
     await page.keyboard.press('Enter');
     await account.focus();
     await page.keyboard.press('Enter');
@@ -404,7 +404,7 @@ test('the invitation in German, with the German mail', async ({ browser, mail })
     await typeAndEnter(page, PASSWORD);
     await expect(page).toHaveURL(`${mail.server.url}/welcome`);
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-    expect(me).toMatchObject({ user: { id: handle }, language: 'de' });
+    expect(me).toMatchObject({ user: { handle }, language: 'de' });
   } finally {
     await context.close();
   }
@@ -425,7 +425,7 @@ test.describe('mail being down', () => {
         });
         expect(res.status).toBe(202);
       }
-      await expect.poll(() => down.server.output().includes('mail.down until'), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => down.server.output().includes('mail.down until='), { timeout: 10_000 }).toBe(true);
       const context = await newBrowserContext(browser, down.server);
       try {
         const page = await context.newPage();

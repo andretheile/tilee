@@ -2,7 +2,7 @@
  * leaf, "Tear-off calendar": printed matter. The day hangs at the top left as the leaf of a calendar
  * block, with the assistant's sentence and the day's lines under it. A tile has no box: a heavy rule
  * and a printed title open it. One ink and one red, and the red says today or overdue, nothing else.
- * Inside the tiles: hub/src/shared/looks/leaf.ts. Its fonts: fonts/leaf_fonts.py.
+ * Inside the tiles: shell/src/shared/looks/leaf.ts. Its fonts: fonts/leaf_fonts.py.
  */
 :root[data-style='leaf'] {
   --print: 'Besley Tilee', 'Besley Tilee Ext', Rockwell, 'Roboto Slab', Georgia, serif;

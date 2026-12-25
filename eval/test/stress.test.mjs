@@ -1,5 +1,5 @@
-// The stress scenarios, tiny: two cheap scenarios with 20 accounts, 3 runners, 3 pages and a few
-// seconds. It needs the built hub (pnpm build). Only the shape is asserted: the command ends with 0
+// The stress scenarios, tiny: two cheap scenarios with 20 accounts, 3 runners,
+// 3 pages and a few seconds. Only the shape is asserted: the command ends with 0
 // or 1, every scenario has its verdicts with every field, the result file and the table are
 // written, nothing is left in the temporary folder, and every hub it started has ended. Whether a
 // verdict holds is not asserted: a bound in time fails by chance on a busy machine.
@@ -46,7 +46,7 @@ describe('the stress scenarios', () => {
 
       const started = [...stdout.matchAll(/hub started, process (\d+)/g)].map((m) => Number(m[1]));
       const ended = [...stdout.matchAll(/hub ended(?: by \w+)?, process (\d+)/g)].map((m) => Number(m[1]));
-      assert.ok(started.length >= 3, 'a hub for the seeding and one for each scenario');
+      assert.equal(started.length, 2, 'a hub for each scenario');
       assert.deepEqual([...ended].sort(), [...started].sort(), 'every hub started was ended');
       for (const pid of started) assert.equal(alive(pid), false, `process ${pid} is gone`);
       assert.deepEqual(fs.readdirSync(scratch), [], 'nothing is left in the temporary folder');
@@ -54,7 +54,7 @@ describe('the stress scenarios', () => {
       const [file] = fs.readdirSync(out);
       assert.match(file, /^\d{4}-\d{2}-\d{2}-test\.json$/);
       const result = JSON.parse(fs.readFileSync(path.join(out, file), 'utf8'));
-      assert.equal(result.format, 1);
+      assert.equal(result.format, 2);
       assert.match(result.commit.sha, /^[0-9a-f]{40}$/);
       assert.equal(result.options.accounts, 20);
       assert.deepEqual(result.scenarios.map((s) => s.name), ['signins', 'streams']);
@@ -67,7 +67,7 @@ describe('the stress scenarios', () => {
           assert.equal(typeof v.ok, 'boolean');
           assert.ok('measured' in v && 'bound' in v, `${v.what}: measured and bound`);
         }
-        assert.ok(scenario.stages.length > 0 && scenario.stages.every((s) => 'loop' in s && s.requests), `${scenario.name} has its stages' numbers`);
+        assert.ok(scenario.stages.length > 0 && scenario.stages.every((s) => 'wait' in s && s.requests), `${scenario.name} has its stages' numbers`);
       }
       assert.equal(code, result.scenarios.every((s) => s.passed) ? 0 : 1, 'the exit code says whether every scenario passed');
       const text = JSON.stringify(result);

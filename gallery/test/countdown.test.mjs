@@ -4,9 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
+import { closeBrowser, NOW, openBoard, pressed, starterExample, starterPage, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -29,7 +28,7 @@ describe('the countdown starter', () => {
   const run = (expr) => board.frame('w').evaluate(expr);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('countdown', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -65,7 +64,7 @@ describe('the countdown starter', () => {
 
 describe('the countdown starter on a board', () => {
   it('says in Now a milestone due today and one overdue until it is ticked, and clears them', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data: starterExample('countdown', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('countdown', 'en'), data: starterExample('countdown', 'en'), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
     try {
@@ -93,8 +92,8 @@ describe('the countdown starter on a board', () => {
   });
 
   it('takes a press on the board\'s tick for a line as its own tick', async (t) => {
-    const data = starterExample('countdown', 'en', { today: TODAY, now: NOW });
-    const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data, view: 'cover', width: 270, height: 254 } });
+    const data = starterExample('countdown', 'en');
+    const board = await openBoard({ w: { html: starterPage('countdown', 'en'), data, view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -111,7 +110,7 @@ describe('the countdown starter on a board', () => {
 
   it('says its lines in German', async (t) => {
     const data = { title: 'Umzug', date: '2027-01-30', milestones: [{ id: 'a', text: 'Kartons besorgen', date: '2026-11-27', done: false }] };
-    const board = await openBoard({ w: { html: renderStarter('countdown', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('countdown', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -122,9 +121,9 @@ describe('the countdown starter on a board', () => {
   });
 
   it('keeps the box, the words and the date of a row in line on a touch screen, on the cover and opened', async (t) => {
-    const data = starterExample('countdown', 'en', { today: TODAY, now: NOW });
+    const data = starterExample('countdown', 'en');
     for (const view of ['cover', 'open']) {
-      const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data, view, width: 358, height: 460 } }, { touch: true });
+      const board = await openBoard({ w: { html: starterPage('countdown', 'en'), data, view, width: 358, height: 460 } }, { touch: true });
       if (!board) return t.skip('no Chromium');
       try {
         const off = await board.frame('w').evaluate((list) => {
@@ -150,18 +149,18 @@ describe('the countdown starter on a board', () => {
   });
 
   it('shows days to go, the progress, and the next and overdue milestones (German example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('countdown', 'de'), data: starterExample('countdown', 'de', { today: TODAY, now: NOW }), width: 600, height: 460 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('countdown', 'de'), data: starterExample('countdown', 'de'), width: 600, height: 460 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const v = await view(board);
       assert.equal(v.event, 'Umzug nach Leipzig');
       assert.equal(v.count, '113');
-      assert.equal(v.unit, 'Tage · 16 Wochen und 1 Tag');
+      assert.equal(v.unit, 'Tage (16 Wochen und 1 Tag)');
       assert.equal(v.when, 'bis Sa., 20. März 2027, 08:00 Uhr');
       assert.equal(v.bar, '35'); // 62 of 175 days
       assert.deepEqual(v.rows.slice(1, 4), [
         ['done', 'Alte Wohnung kündigen (3 Monate Frist)', '17. Okt.'],
-        ['next late', 'Umzugswagen reservieren', 'überfällig · 24. Nov.'],
+        ['next late', 'Umzugswagen reservieren', 'überfällig seit 24. Nov.'],
         ['done', 'Urlaub für den Umzugstag beantragen', '6. Dez.'],
       ]);
       assert.deepEqual(v.rows.at(-1), ['', 'Freunde zum Einweihen einladen', '']);
@@ -172,7 +171,7 @@ describe('the countdown starter on a board', () => {
   });
 
   it('says "Today!" on the day and how long ago afterwards, also on the day the clocks change', async (t) => {
-    const html = renderStarter('countdown', 'en');
+    const html = starterPage('countdown', 'en');
     const on = (date, time) => ({ title: 'Lisbon', date, time, since: '2026-01-01', milestones: [] });
     const board = await openBoard({ a: { html, widget: 'a', data: on(TODAY, '06:40') }, b: { html, widget: 'b', data: on('2026-11-24') } });
     if (!board) return t.skip('no Chromium');
@@ -195,7 +194,7 @@ describe('the countdown starter on a board', () => {
 
   it('ticks, adds and changes with the keyboard alone, each a board.update', async (t) => {
     const data = { title: 'Lisbon', date: '2027-03-20', since: '2026-10-01', milestones: [{ id: 'a', text: 'Book the flights', date: '2026-10-08', done: false }] };
-    const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data, width: 380, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('countdown', 'en'), data, width: 380, height: 398 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const focused = () => board.frame('w').evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.id || document.activeElement.textContent);
@@ -243,7 +242,7 @@ describe('the countdown starter on a board', () => {
 
   it('sends quick ticks one after another: each shows at once and is stored at the first try', async (t) => {
     const milestones = [{ id: 'a', text: 'Book the flights', date: '2026-10-08', done: false }, { id: 'b', text: 'Book a hotel', date: '2026-10-15', done: false }];
-    const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data: { title: 'Lisbon', date: '2027-03-20', since: '2026-10-01', milestones }, width: 380, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('countdown', 'en'), data: { title: 'Lisbon', date: '2027-03-20', since: '2026-10-01', milestones }, width: 380, height: 398 } });
     if (!board) return t.skip('no Chromium');
     const ticked = (name) => board.locator('w').getByRole('checkbox', { name }).getAttribute('aria-checked');
     try {
@@ -265,7 +264,7 @@ describe('the countdown starter on a board', () => {
 
   it('starts the progress again from today when the date changes', async (t) => {
     const data = { title: 'Lisbon', date: '2027-03-20', since: '2026-10-01', milestones: [] };
-    const board = await openBoard({ w: { html: renderStarter('countdown', 'de'), data, width: 380, height: 398 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('countdown', 'de'), data, width: 380, height: 398 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await board.locator('w').getByRole('button', { name: 'Ändern' }).click();

@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { resolveTheme } from '../../hub/src/shared/theme.ts';
-import { validateTheme } from '../../hub/src/validate.ts';
+import { DEFAULT_THEME, resolveTheme } from '../../shell/src/shared/theme.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
 import { noticeOf, openNotices } from '../support/menu.ts';
 import { fromNow, SAYER_HTML } from '../support/sayer.ts';
@@ -287,7 +286,7 @@ test('the tiles say what is current in Today: one line per tile at rest, soonest
 
 test("the assistant's note stands first in Today, across the row, with nothing to open; it hides, and alone it is no low bar", async ({ page, request }) => {
   // A local board has no assistant's run to write one: the page gets it from GET /api/board, as the
-  // hub gives it in server mode (hub/test/now.test.ts), and its hiding is answered here.
+  // hub gives it in server mode (e2e/api/day/now.test.ts), and its hiding is answered here.
   const text = 'A calm day: one birthday, rain from 15:00';
   let note: object | null = { text, until: fromNow(3_600_000), by: 'routine', at: new Date().toISOString() };
   let removed = 0;
@@ -353,7 +352,7 @@ test('the notices list the problems in the tiles\' files, and the bell shows a p
   await page.goto('/');
   const bell = page.getByTestId('notices-button');
   await expect(bell).toHaveAttribute('data-dot', 'problem');
-  await expect(bell).toHaveAccessibleName('Notices: a problem');
+  await expect(bell).toHaveAccessibleName('Notifications: a problem');
   const panel = await openNotices(page);
   // A tile that cannot be shown, in a person's words: no file, no parser's words.
   const problem = noticeOf(panel, 'problem').filter({ hasText: 'The tile “broken” can’t be shown' });
@@ -370,7 +369,7 @@ test('the notices list the problems in the tiles\' files, and the bell shows a p
 test('theme tokens reach the shell and the widgets, in light and dark', async ({ page }) => {
   // The fixture's theme.json names atelier: its travertine page colour; its danger colour is
   // atelier's, kept at AA.
-  const fixture = validateTheme(JSON.parse(await fs.readFile(path.join(FIXTURE_WORKSPACE, 'theme.json'), 'utf8')), []);
+  const fixture = { ...DEFAULT_THEME, ...JSON.parse(await fs.readFile(path.join(FIXTURE_WORKSPACE, 'theme.json'), 'utf8')) };
   expect(fixture.style).toBe('atelier');
   for (const [scheme, bg, danger] of [
     ['light', '#eeebe4', resolveTheme(fixture, false).danger],

@@ -8,19 +8,20 @@
 // - A person can end it any time, for what is shown now or for whatever may come from somebody.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { AccountUser, ShownAnswer, ShownNotePage, ShownNotesResponse } from '@tilee/hub/shared';
+import type { AccountUser, ShownAnswer, ShownNotePage, ShownNotesResponse } from '../shared/index.ts';
+import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { useOthersNotes } from '../others-notes.ts';
-import { useAct } from './AskOthers.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
+import { WithHint } from './Hint.tsx';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
 import { Loading, pageKind } from './NoteParts.tsx';
 import { initials } from './people.ts';
 import { LinkWords, LookedAt } from './ShowNotes.tsx';
 
 /** One page of somebody's notes: its notes, each with what it is linked with among the pages they show. */
-export function TheirPage({ page, pages, onOpen, links = true }: { page: ShownNotePage; pages: readonly ShownNotePage[]; onOpen: (page: string) => void; links?: boolean }) {
+function TheirPage({ page, pages, onOpen, links = true }: { page: ShownNotePage; pages: readonly ShownNotePage[]; onOpen: (page: string) => void; links?: boolean }) {
   const linked = (fact: ShownNotePage['facts'][number]): ReactNode => {
     const to = fact.links.flatMap((link) => {
       const other = pages.find((one) => one.id === link.to);
@@ -52,7 +53,7 @@ function TheirPages({ pages, onOpen }: { pages: readonly ShownNotePage[]; onOpen
             <span className="knows-entry-title" dir="auto">
               {page.title}
             </span>
-            <span className="knows-entry-meta">{[pageKind(page.kind), t('{n} note|{n} notes', { n: page.facts.length })].join(' · ')}</span>
+            <span className="knows-entry-meta">{pageKind(page.kind)}</span>
             {page.about && (
               <span className="knows-entry-about" dir="auto">
                 {page.about}
@@ -73,7 +74,7 @@ export function NotesOfDialog({ client, owner, page: first = null, onClose }: { 
   const { now, error, again } = useOthersNotes(client);
   const [at, setAt] = useState(first);
   const [stopping, setStopping] = useState(false);
-  const theirs = now?.from.find((one) => one.owner.id === owner);
+  const theirs = now?.from.find((one) => one.owner.handle === owner);
   const only = theirs?.pages.length === 1 ? theirs.pages[0] : undefined;
   const page = theirs?.pages.find((one) => one.id === at) ?? only;
   const go = (to: string | null) => {
@@ -127,9 +128,9 @@ export function NoNotesDialog({ client, owner, onClose }: { client: BoardClient;
   const modal = useModal(() => onClose(false));
   const titleId = useId();
   const { answer } = useOthersNotes(client, false);
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const say = async (what: ShownAnswer) => {
-    if (await act(what, () => answer(owner.id, what))) onClose(true);
+    if (await run(() => answer(owner.handle, what), what)) onClose(true);
   };
   return (
     <dialog {...modal} className="dialog" aria-labelledby={titleId} data-testid="no-notes">
@@ -175,9 +176,9 @@ export function PageOfOthers<Own extends { key: string; set: string | null; path
   const [no, setNo] = useState(false);
   const [asking, setAsking] = useState(false);
   const [same, setSame] = useState('');
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const field = useId();
-  const pages = now?.from.find((one) => one.owner.id === owner.id)?.pages ?? [];
+  const pages = now?.from.find((one) => one.owner.handle === owner.handle)?.pages ?? [];
   const page = pages.find((one) => one.id === id);
   if (!page) return <p className="field-hint">{t('Nothing is shown to you here now.')}</p>;
   const left = own.filter((one) => !linked.includes(one.key));
@@ -192,7 +193,7 @@ export function PageOfOthers<Own extends { key: string; set: string | null; path
           onSubmit={(event) => {
             event.preventDefault();
             if (!chosen || busy !== null) return;
-            void act('same', () => client.changeNotes(chosen.set, { do: 'link', path: chosen.path, text: t('This is the same as a page that {owner} shows me.', { owner: `@${owner.id}` }), to: `@${owner.id}/${page.id}`, why: t('the same') })).then((done) => done && setAsking(false));
+            void run(() => client.changeNotes(chosen.set, { do: 'link', path: chosen.path, text: t('This is the same as a page that {owner} shows me.', { owner: `@${owner.handle}` }), to: `@${owner.handle}/${page.id}`, why: t('the same') }), 'same').then((done) => done && setAsking(false));
           }}
         >
           <label htmlFor={field}>{t('Which of your pages is the same?')}</label>
@@ -202,7 +203,7 @@ export function PageOfOthers<Own extends { key: string; set: string | null; path
             </option>
             {left.map((one) => (
               <option key={one.key} value={one.key}>
-                {[one.title, whose(one)].filter(Boolean).join(' · ')}
+                {whose(one) ? `${one.title} (${whose(one)})` : one.title}
               </option>
             ))}
           </select>
@@ -249,7 +250,7 @@ function Person({ who, children }: { who: AccountUser; children?: ReactNode }) {
       </span>
       <div className="owner-names">
         <h3 className="owner-name">{who.name}</h3>
-        <p className="owner-handle">@{who.id}</p>
+        <p className="owner-handle">@{who.handle}</p>
       </div>
       {children}
     </header>
@@ -262,7 +263,7 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
   const [mine, setMine] = useState<ShownNotesResponse['shown']>([]);
   const [open, setOpen] = useState<{ owner: string; page: string | null } | null>(null);
   const [no, setNo] = useState<AccountUser | null>(null);
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const headingId = useId();
   const stamp = state.shownNotesStamp;
   useEffect(() => {
@@ -277,20 +278,21 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
   }, [client, stamp]);
   const { offers = [], from = [], never = [] } = now ?? {};
   const stop = (person: string, entry: string | null) =>
-    void act(`${person}\n${entry ?? ''}`, async () => {
+    void run(async () => {
       await client.unshowNotes(person, entry);
       setMine((await client.loadShownNotes()).shown);
-    });
+    }, `${person}\n${entry ?? ''}`);
   return (
     <>
       {offers.length + from.length + never.length > 0 && (
         <section className="sub-section notes-shared" aria-labelledby={`${headingId}-theirs`} data-testid="notes-shown-me">
-          <h2 className="sub-heading" id={`${headingId}-theirs`}>
-            {t('Notes others show you')}
-          </h2>
-          {(offers.length > 0 || from.length > 0) && <p className="sub-text">{t('Pages of what their assistant knows, as far as they show you them. Only to look.')}</p>}
+          <WithHint about={t('Notes others show you')} hint={(offers.length > 0 || from.length > 0) && t('Pages of what their assistant knows, as far as they show you them. Only to look.')}>
+            <h2 className="sub-heading" id={`${headingId}-theirs`}>
+              {t('Notes others show you')}
+            </h2>
+          </WithHint>
           {offers.map(({ owner, pages }) => (
-            <div key={owner.id} className="notes-shared-person" data-owner={owner.id}>
+            <div key={owner.handle} className="notes-shared-person" data-owner={owner.handle}>
               <Person who={owner} />
               <p className="sub-text">{t('{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes', { name: owner.name, n: pages })}</p>
               <span className="knows-done-actions">
@@ -299,7 +301,7 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
                   className="button button-small button-primary"
                   disabled={busy !== null}
                   onClick={async () => {
-                    if (await act(owner.id, () => answer(owner.id, 'look'))) setOpen({ owner: owner.id, page: null });
+                    if (await run(() => answer(owner.handle, 'look'), owner.handle)) setOpen({ owner: owner.handle, page: null });
                   }}
                 >
                   {t('Look#notes')}
@@ -311,13 +313,13 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
             </div>
           ))}
           {from.map(({ owner, pages }) => (
-            <div key={owner.id} className="notes-shared-person" data-owner={owner.id}>
+            <div key={owner.handle} className="notes-shared-person" data-owner={owner.handle}>
               <Person who={owner}>
                 <button type="button" className="button button-small owner-count" aria-label={t('No longer show me notes of {name}', { name: owner.name })} onClick={() => setNo(owner)}>
                   {t('No longer show me…')}
                 </button>
               </Person>
-              <TheirPages pages={pages} onOpen={(page) => setOpen({ owner: owner.id, page })} />
+              <TheirPages pages={pages} onOpen={(page) => setOpen({ owner: owner.handle, page })} />
             </div>
           ))}
           {never.length > 0 && (
@@ -325,12 +327,12 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
               <p className="sub-text">{t('From these people you want no notes:')}</p>
               <ul className="rows">
                 {never.map((owner) => (
-                  <li key={owner.id} className="row" data-never={owner.id}>
+                  <li key={owner.handle} className="row" data-never={owner.handle}>
                     <span className="member-names">
                       <span className="member-name">{owner.name}</span>
-                      <span className="member-handle">@{owner.id}</span>
+                      <span className="member-handle">@{owner.handle}</span>
                     </span>
-                    <button type="button" className="button button-small" disabled={busy !== null} aria-label={t('Allow {name} again', { name: owner.name })} onClick={() => void act(owner.id, () => answer(owner.id, 'again'))}>
+                    <button type="button" className="button button-small" disabled={busy !== null} aria-label={t('Allow {name} again', { name: owner.name })} onClick={() => void run(() => answer(owner.handle, 'again'), owner.handle)}>
                       {t('Allow again')}
                     </button>
                   </li>
@@ -342,14 +344,15 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
       )}
       {mine.length > 0 && (
         <section className="sub-section notes-shared" aria-labelledby={`${headingId}-mine`} data-testid="notes-i-show">
-          <h2 className="sub-heading" id={`${headingId}-mine`}>
-            {t('Notes you show others')}
-          </h2>
-          <p className="sub-text">{t('Which notes of a page somebody sees stands on the page itself. You can stop here also while your workspace sleeps.')}</p>
+          <WithHint about={t('Notes you show others')} hint={t('Which notes of a page somebody sees stands on the page itself. You can stop here also while your AI sleeps.')}>
+            <h2 className="sub-heading" id={`${headingId}-mine`}>
+              {t('Notes you show others')}
+            </h2>
+          </WithHint>
           {mine.map((person) => (
-            <div key={person.id} className="notes-shared-person" data-reader={person.id}>
+            <div key={person.handle} className="notes-shared-person" data-reader={person.handle}>
               <Person who={person}>
-                <button type="button" className="button button-small owner-count" disabled={busy !== null} aria-label={t('Show {name} nothing any more', { name: person.name })} onClick={() => stop(person.id, null)}>
+                <button type="button" className="button button-small owner-count" disabled={busy !== null} aria-label={t('Show {name} nothing any more', { name: person.name })} onClick={() => stop(person.handle, null)}>
                   {t('Stop showing all')}
                 </button>
               </Person>
@@ -360,9 +363,9 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
                       <span className="row-title" dir="auto">
                         {page.title}
                       </span>
-                      <span className="member-handle">{[pageKind(page.kind), t('{n} note|{n} notes', { n: page.facts })].join(' · ')}</span>
+                      <span className="member-handle">{pageKind(page.kind)}</span>
                     </span>
-                    <button type="button" className="button button-small" disabled={busy !== null} aria-label={t('Stop showing {name}: {title}', { name: person.name, title: page.title })} onClick={() => stop(person.id, page.id)}>
+                    <button type="button" className="button button-small" disabled={busy !== null} aria-label={t('Stop showing {name}: {title}', { name: person.name, title: page.title })} onClick={() => stop(person.handle, page.id)}>
                       {t('Stop showing')}
                     </button>
                   </li>

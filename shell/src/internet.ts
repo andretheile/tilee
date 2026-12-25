@@ -2,12 +2,12 @@
 // lets a run that was steered do, and what the page says of a level an agent cannot give. The
 // settings and the routines both show them.
 
-import { internetFit, isInternetLevel, type InternetLevel } from '@tilee/hub/shared';
+import { internetFit, isInternetLevel, type InternetLevel } from './shared/index.ts';
 import { language, t } from './i18n/index.ts';
 
-// The levels of internet in the page's words. The hub's shared INTERNET_LEVEL_TEXT and
-// internetCannotText say what each level lets a run do and what an agent does with a level it
-// cannot give, in English; these say it in the page's language. Functions, so that each is read at
+// The levels of internet in the page's words. The hub's INTERNET_LEVEL_TEXT and
+// cannotSentence say what each level lets a run do and what an agent does with a level it cannot
+// give, in English; these say it in the page's language. Functions, so that each is read at
 // render.
 
 const LEVEL_NAMES: Record<InternetLevel, () => string> = {
@@ -85,17 +85,17 @@ function quotedLevels(levels: readonly InternetLevel[]): string {
   return t('{list} or {last}', { list: quoted.slice(0, -1).join(', '), last: quoted.at(-1)! });
 }
 
-/** internetCannotText, in the page's language: what an agent does with a level it cannot give. */
+/** What an agent does with a level it cannot give. */
 export function cannotText(agentLabel: string, level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): string | null {
   const fit = internetFit(level, levels);
   if (!fit || fit.kind === 'gives') return null;
   if (fit.kind === 'stricter') return STRICTER[`${level}>${fit.given}`]?.(agentLabel) ?? null;
   const choose =
     fit.can.length === 0
-      ? t('choose another agent.')
+      ? t('choose another AI.')
       : fit.can.length === 1
-        ? t('choose another agent, or the level {levels}.', { levels: quotedLevels(fit.can) })
-        : t('choose another agent, or one of the levels {levels}.', { levels: quotedLevels(fit.can) });
+        ? t('choose another AI, or the level {levels}.', { levels: quotedLevels(fit.can) })
+        : t('choose another AI, or one of the levels {levels}.', { levels: quotedLevels(fit.can) });
   return REFUSES[level](agentLabel, choose);
 }
 

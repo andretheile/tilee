@@ -32,12 +32,14 @@ A press on a link, button, field or anything with a press listener of its own st
 
 A tile with nothing to show sets the class `is-empty` on its `<body>` where it draws its empty state, and takes it away when it has something again. The board then shows the tile collapsed to its title and a muted "Nothing yet", until it has something, unless the user chose otherwise or the board says something under its title (a failed refresh, a missing secret, a running job). When it says so depends on who fills the tile:
 
-- **The person fills it** (a list, a log, a set of dates): while nothing was ever stored (`data === null`) it stays open and invites with a short line, such as "No tasks yet · Open it to add your first task." Used and emptied, it says it is empty: `document.body.classList.toggle('is-empty', data !== null && items.length === 0)`. An emptied list stores `{ "items": [] }`, never `null`. `examples/todo` does it so.
+- **The person fills it** (a list, a log, a set of dates): while nothing was ever stored (`data === null`) it stays open and invites with a short line, such as "No tasks yet. Open it to add your first task." Used and emptied, it says it is empty: `document.body.classList.toggle('is-empty', data !== null && items.length === 0)`. An emptied list stores `{ "items": [] }`, never `null`. `examples/todo` does it so.
 - **A script, a routine or you fill it:** it is empty while nothing has come yet, and when what came holds nothing: `document.body.classList.toggle('is-empty', !data || data.items.length === 0)`. It is a bar until the first refresh. `examples/weather` does it so.
 - Set it for nothing else: not while it loads (before the first `onData`), not for a fault (data it cannot read says so, open).
 - A "nothing now" that is worth a line is no empty tile: "All done", "Nothing in the coming 60 days", "Done for today" stay on the cover.
 
 Its empty state is an element of class `t-empty`: a `<strong>` title and a line that names the first step. Opened, the base shows it in the upper third of the sheet, so say there what to do: "Add a task below." where the add field is, or "It appears after the first refresh." for a tile a script fills. A cover's invitation needs no field: a press on the cover opens the tile.
+
+Nothing on the cover moves without end: no pulsing dot, no `infinite` animation, no loop of `requestAnimationFrame`. The board is on all day, also on an old tablet on a wall, and one dot that pulses keeps that tablet busy all day. Say "live" or "new" by a colour or a word; what changes may move once. On a slow device (the board's drawing "Lite") the base lets nothing on a cover move by itself: an animation or a transition is at its end at once, and what a script draws again and again goes on once a second. In the opened tile everything moves as the page says.
 
 The cover does not scroll: the base keeps its page still, so a swipe on it moves the board, on a phone too. A list in a scrolling box of its own that is longer than its box on the cover would take that swipe: cut it, as above.
 

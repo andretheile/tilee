@@ -1,6 +1,6 @@
 {
   "name": "tilee",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -9,30 +9,35 @@
     "node": ">=22.22"
   },
   "scripts": {
-    "dev": "node --disable-warning=ExperimentalWarning --watch-path=hub/src --watch-preserve-output hub/src/main.ts --dev",
-    "dev:init": "node hub/scripts/dev-init.mjs",
-    "build": "pnpm --filter @tilee/shell build && pnpm --filter @tilee/hub build",
-    "start": "node --disable-warning=ExperimentalWarning hub/dist/main.js",
-    "hub:admin": "node --disable-warning=ExperimentalWarning hub/src/admin.ts",
-    "test": "pnpm --filter @tilee/hub test",
-    "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
+    "dev": "node tools/dev/start.mjs",
+    "dev:init": "node tools/dev/workspace.mjs",
+    "build": "pnpm --filter @tilee/shell build && cargo build --release --locked -p tilee-hub -p tilee-pictures",
+    "native": "test \"$NATIVE_BUILT\" = 1 || cargo build --release --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-gallery -p tilee-trial -p tilee-runner -p tilee-workspace",
+    "start": "target/release/tilee-hub",
+    "hub:admin": "cargo run --quiet --locked -p tilee-hub -- admin",
+    "test": "cargo test --workspace --locked",
+    "api:test": "pnpm native && vitest run -c e2e/api/vitest.config.ts",
+    "workspace:test": "pnpm native && vitest run -c e2e/workspace/vitest.config.ts",
+    "template:test": "pnpm native && vitest run -c e2e/template/vitest.config.ts",
+    "e2e": "pnpm native && pnpm --filter @tilee/shell build && playwright test -c e2e/playwright.config.ts",
+    "journeys": "playwright test -c e2e/journeys/playwright.config.ts",
     "looks": "playwright test -c e2e/looks/playwright.config.ts",
     "films": "playwright test -c e2e/films/playwright.config.ts",
-    "typecheck": "pnpm --filter @tilee/hub typecheck && pnpm --filter @tilee/shell typecheck && pnpm --filter @tilee/provisioner typecheck && tsc -p e2e/tsconfig.json",
-    "runner:build": "pnpm --filter @tilee/runner build",
-    "runner:test": "pnpm --filter @tilee/runner test",
-    "runner:typecheck": "pnpm --filter @tilee/runner typecheck",
-    "provisioner:test": "pnpm --filter @tilee/provisioner test",
-    "gallery:check": "node gallery/render.mjs --check && node --disable-warning=ExperimentalWarning gallery/shared.mjs check",
-    "gallery:index": "node --disable-warning=ExperimentalWarning gallery/shared.mjs index",
-    "gallery:pull": "node --disable-warning=ExperimentalWarning gallery/shared.mjs pull",
-    "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
+    "typecheck": "pnpm --filter @tilee/shell typecheck && tsc -p crates/document/src/sdk/tsconfig.json && tsc -p e2e/tsconfig.json",
+    "shell:test": "pnpm --filter @tilee/shell test",
+    "scripts:test": "pnpm native && vitest run -c e2e/scripts/vitest.config.ts",
+    "gallery:check": "cargo run -q --locked -p tilee-gallery -- check",
+    "gallery:index": "cargo run -q --locked -p tilee-gallery -- index",
+    "gallery:pull": "cargo run -q --locked -p tilee-gallery -- pull",
+    "gallery:test": "pnpm native && node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
     "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\"",
-    "eval:test": "node --test \"eval/test/*.test.mjs\""
+    "eval:test": "pnpm native && node --test \"eval/test/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/node": "^25.9.12",
-    "typescript": "^7.0.2"
+    "sharp": "0.35.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
   }
 }

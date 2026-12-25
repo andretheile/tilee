@@ -74,7 +74,7 @@ test('a chat message sent while the hub restarts arrives exactly once, and no st
     // Reading goes on quietly: the board stays as it was.
     await expect(page.locator('.board-title')).toHaveText('Snapshot board 1');
 
-    // The old hub stops, a new one starts on the same data, and its route and the workspace come back.
+    // The hub starts again on the same data, and its route and the workspace come back.
     await hub.kill();
     await noStatusCode();
     await hub.restart();

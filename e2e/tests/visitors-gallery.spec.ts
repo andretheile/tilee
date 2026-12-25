@@ -24,7 +24,7 @@ function tileRequests(page: Page): string[] {
   return asked;
 }
 
-const LEAD = 'Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.';
+const LEAD = 'All tiles here show example data.';
 
 test('a visitor looks through the gallery of an open hub, searches it, and signs up to take a tile, which their gallery then shows marked', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo' } });
@@ -38,15 +38,18 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    // The browser's title says what this is, for whoever finds the page in a search.
+    await expect(page).toHaveTitle('Example · Small apps for you and the people around you, built by your own AI');
     await page.getByRole('link', { name: 'See what you can build' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/gallery`);
+    await expect(page).toHaveTitle('Gallery · Example');
     await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible();
     await expect(page.getByText(LEAD)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Sign up', exact: true })).toBeVisible();
     // The starters and the product gallery's ideas, and no section of people here or ideas in words.
     await expect(page.locator('section.gallery-section h2')).toHaveText(['Starters', 'From galleries']);
-    await expect(page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card')).toHaveCount(18);
+    await expect(page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card')).toHaveCount(20);
     await expect(page.locator('section[aria-labelledby="gallery-shared"] article.gallery-card').first()).toBeVisible();
     // A preview with its made-up content.
     const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
@@ -199,8 +202,8 @@ test('the sign-in page of an open hub has three starters to try under its form, 
     await page.mouse.wheel(0, 300);
     const part = page.getByRole('region', { name: 'Try a few tiles' });
     await expect(part.locator('.gallery-card-title')).toHaveText(['Shopping list', 'Shared costs', 'Chores']);
-    await expect(part.getByText('This is only for trying out: the data is made up, and nothing is saved.')).toBeVisible();
-    await expect(part.getByText('Using tiles needs no AI. To build your own, you need your own AI and a workspace for it to work in; a new board here starts without one.')).toBeVisible();
+    await expect(part.getByText('They show example data, and nothing is saved.')).toBeVisible();
+    await expect(part.getByText('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')).toBeVisible();
     await expect(part.getByRole('link', { name: 'See the whole gallery' })).toHaveAttribute('href', '/gallery');
     expect(asked.filter((path) => path === '/api/visitors/gallery')).toHaveLength(1);
     expect(asked.some((path) => path.startsWith('/gallery/s/chores/'))).toBe(false);

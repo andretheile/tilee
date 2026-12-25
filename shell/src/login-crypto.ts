@@ -38,7 +38,7 @@ export interface EncryptedLoginCode {
 const LOGIN_CODE_INFO = 'board-login-code';
 /** A secret's value is encrypted as a sign-in code is, with an info string of its own. */
 const SECRET_INFO = 'board-secret';
-/** So are a mailbox's user name and password, together as JSON (runner/src/mail.ts). */
+/** So are a mailbox's user name and password, together as JSON (crates/runner/src/sealed.rs). */
 const MAIL_INFO = 'board-mail';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -139,7 +139,7 @@ async function encryptForRunner(
   runnerKey: LoginPublicJwk,
   options: EncryptOptions = {},
 ): Promise<EncryptedLoginCode> {
-  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The workspace sent a key this page cannot use.'));
+  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The sign-in cannot go on: what came back cannot be used here. Try again.'));
   const subtle = options.subtle ?? globalThis.crypto?.subtle;
   if (!subtle) throw new EncryptionError(t('This browser cannot encrypt here: the page must be opened over https.'));
   const encoder = new TextEncoder();

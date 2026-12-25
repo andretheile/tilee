@@ -8,11 +8,11 @@
 // entry in WORDS.
 
 import { useEffect, useState } from 'react';
-import type { OperatorText } from '@tilee/hub/shared';
-import type { BoardClient } from '../client.ts';
+import type { OperatorText, OperatorTextResponse } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { AuthLayout } from './Account.tsx';
+import { send } from '../request.ts';
+import { AuthLayout } from './AuthLayout.tsx';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
 import { useServerOptions } from './Foot.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -37,18 +37,18 @@ const WORDS: Record<OperatorText, () => { title: string; lead: (app: string, hos
 };
 
 /** One of the texts: loaded once, and the page's sentence where the server has none. */
-export function NoticePage({ notice, client }: { notice: OperatorText; client: BoardClient }) {
+export function NoticePage({ notice }: { notice: OperatorText }) {
   const [text, setText] = useState<string | null | false>(null);
   useEffect(() => {
     let active = true;
-    client.operatorText(notice).then(
-      (found) => active && setText(found),
+    send<OperatorTextResponse>('GET', `/api/${notice}`).then(
+      (found) => active && setText(found.text),
       () => active && setText(false),
     );
     return () => {
       active = false;
     };
-  }, [client, notice]);
+  }, [notice]);
   const app = useServerOptions()?.appName ?? '';
   const host = window.location.host;
   const words = WORDS[notice]();

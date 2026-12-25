@@ -3,6 +3,7 @@
 // (support/fake-runner.ts) plays the workspace.
 
 import { apiCall, boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
+import { breakableStreams } from '../support/stream.ts';
 import { boardHistory, chooseInMenu, menuEntry, noticeOf, openNotices, openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 test('an invite leads to an account, its first visit and a board served from an uploaded snapshot', async ({ page, server, world }) => {
@@ -25,10 +26,9 @@ test('an invite leads to an account, its first visit and a board served from an 
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).toHaveURL(`${server.url}/`);
   await expect(page.getByRole('button', { name: 'Account: Ann Example' })).toBeVisible();
-  // The workspace has not connected yet: the First steps card says so, and only the card; the chat
-  // that nobody could answer stays closed, and the tiles can be chosen already.
-  await expect(page.getByTestId('first-steps')).toContainText('Your workspace is being set up, which takes about a minute. You can choose already.');
-  await expect(page.getByTestId('first-steps').getByRole('button', { name: 'Continue to the suggestions' })).toBeVisible();
+  // The workspace has not connected yet: the First steps card offers the tiles already; the chat
+  // that nobody could answer stays closed.
+  await expect(page.getByTestId('first-steps')).toContainText('Choose your first tiles');
   await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
   await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
   await workspaceOffline(page, false);
@@ -42,7 +42,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
   // Widget frames come from the widget origin, with a signed address for this user and view.
   const src = await page.locator(`${pinned('echo')} iframe`).getAttribute('src');
-  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/w/${handle}/echo/\\?v=draft&t=\\d+\\.[A-Za-z0-9_-]{43}&locale=en(-[A-Za-z0-9]+)*#view=cover$`));
+  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/w/\\d{15}/echo/\\?v=draft&t=\\d+\\.[A-Za-z0-9_-]{43}&locale=en(-[A-Za-z0-9]+)*#view=cover$`));
 
   // The invite worked once.
   const again = await page.context().browser()!.newPage();
@@ -55,15 +55,15 @@ test('the owner sees the draft, can look at the published board, and sees when b
   const { runner, page } = await world.user('dora');
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
-  await expect(await menuEntry(page, 'View published')).toHaveCount(0);
+  await expect(await menuEntry(page, 'See it as others do')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // The agent saves a file: the draft changes, the latest commit does not; the account's menu offers the published board.
   await runner.edit(boardFiles(2));
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 2');
   await expect(page.locator('.board-title')).toHaveText('Snapshot board 2');
-  await chooseInMenu(page, 'View published');
-  await expect(page.getByText('You are looking at the published board')).toBeVisible();
+  await chooseInMenu(page, 'See it as others do');
+  await expect(page.getByText('This is your board as others see it.')).toBeVisible();
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
   await expect(page.locator('.board-title')).toHaveText('Snapshot board 1');
   expect(await page.locator(`${pinned('version')} iframe`).getAttribute('src')).toContain('?v=published&');
@@ -74,7 +74,7 @@ test('the owner sees the draft, can look at the published board, and sees when b
   // The agent commits: nothing is unpublished any more.
   await runner.commit('Show version 2', boardFiles(2));
   await expect.poll(async () => ((await (await page.request.get('/api/board')).json()) as { hasUnpublishedChanges: boolean }).hasUnpublishedChanges).toBe(false);
-  await expect(await menuEntry(page, 'View published')).toHaveCount(0);
+  await expect(await menuEntry(page, 'See it as others do')).toHaveCount(0);
 });
 
 test('the history lists the commits, and a restore makes a new commit with the old state', async ({ world }) => {
@@ -93,13 +93,13 @@ test('the history lists the commits, and a restore makes a new commit with the o
   await expect(panel.locator('[data-current] .badge')).toHaveText('Current');
 
   // Offline: restoring needs the workspace.
-  await expect(panel.getByText(/Your workspace is offline/)).toBeVisible();
+  await expect(panel.getByText(/Your AI is offline/)).toBeVisible();
   const oldest = panel.locator(`[data-sha="${first.sha}"]`);
   await oldest.hover();
   await expect(oldest.getByRole('button', { name: 'Restore' })).toBeDisabled();
 
   await runner.connect();
-  await expect(panel.getByText(/Your workspace is offline/)).toHaveCount(0);
+  await expect(panel.getByText(/Your AI is offline/)).toHaveCount(0);
   await workspaceOffline(page, false);
 
   await oldest.hover();
@@ -110,7 +110,7 @@ test('the history lists the commits, and a restore makes a new commit with the o
 
   // The runner restored: a new commit on top, history kept, the board back at version 1.
   await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+, \d+:\d\d [AP]M$/);
-  await expect(panel.locator('[data-current] .commit-meta')).toContainText('· you');
+  await expect(panel.locator('[data-current] .commit-meta')).toContainText('you');
   await expect(panel.locator('.commit')).toHaveCount(4);
   await expect(panel.getByText(/^Restored the version from/)).toBeVisible();
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
@@ -158,7 +158,7 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   // Run now, from the tile's menu: not while the workspace is away.
   const button = await tileMenuEntry(tile, 'Run the refresh script now');
   await expect(button).toBeDisabled();
-  await expect(button).toHaveAttribute('title', 'Your workspace is offline');
+  await expect(button).toHaveAttribute('title', 'Your AI is offline');
   await page.keyboard.press('Escape');
   await runner.connect();
   await expect(await tileMenuEntry(tile, 'Run the refresh script now')).toBeEnabled();
@@ -173,7 +173,7 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   await runner.disconnect();
   await workspaceOffline(page, true);
   await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
-  await expect(noticeOf(await openNotices(page), 'workspace-offline').locator('.notice-title')).toHaveText('Your workspace is offline');
+  await expect(noticeOf(await openNotices(page), 'workspace-offline').locator('.notice-title')).toHaveText('Your AI is offline');
   await expect(frame(page, 'weather').locator('#temp')).toHaveText('21');
 });
 
@@ -348,30 +348,12 @@ test('views open while the event stream was down show what changed meanwhile onc
   const { page, runner } = await world.user('rsy');
   await runner.connect();
   const context = page.context();
-  // The pages keep their event streams, so that the test can drop a live one as a lost network would.
-  await context.addInitScript(() => {
-    const Native = window.EventSource;
-    const streams: EventSource[] = [];
-    (window as unknown as { dropEvents: () => void }).dropEvents = () => {
-      for (const stream of streams.splice(0)) {
-        stream.close();
-        stream.dispatchEvent(new Event('error'));
-      }
-    };
-    window.EventSource = class extends Native {
-      constructor(url: string | URL, init?: EventSourceInit) {
-        super(url, init);
-        streams.push(this);
-      }
-    };
-  });
-  let cut = false;
-  await context.route('**/api/events', (route) => (cut ? route.abort('internetdisconnected') : route.continue()));
+  const streams = await breakableStreams(context);
 
   await page.goto('/');
   await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
   await openSetting(page, 'Page settings');
-  const show = page.getByRole('dialog', { name: 'Page settings' }).getByRole('checkbox', { name: 'Show my page' });
+  const show = page.getByRole('dialog', { name: 'Page settings' }).getByRole('switch', { name: 'Show my page' });
   await expect(show).not.toBeChecked();
   const other = await context.newPage();
   await other.goto('/');
@@ -379,21 +361,16 @@ test('views open while the event stream was down show what changed meanwhile onc
   await openSetting(other, 'Look');
   await openSetting(other, 'Models and internet');
   const assistant = other.locator('dialog.settings-dialog').getByTestId('internet-settings').getByRole('radiogroup', { name: 'Internet for Assistant' });
-  await expect(assistant.getByRole('radio', { name: /^Search\s*default/ })).toBeChecked();
+  await expect(assistant.getByRole('radio', { name: 'Search', exact: true })).toBeChecked();
 
   // Both streams drop, and while they are down the page is switched on and the assistant's internet off.
-  cut = true;
-  for (const p of [page, other]) {
-    await p.evaluate(() => (window as unknown as { dropEvents: () => void }).dropEvents());
-    await expect(p.locator('.conn')).not.toHaveAttribute('data-connection', 'live');
-  }
+  await streams.cut();
   expect(await apiCall(page, server, 'PUT', '/api/me/page', { enabled: true })).toBe(200);
   expect(await apiCall(page, server, 'PUT', '/api/agents/models', { internet: { assistant: 'off' } })).toBe(200);
   await expect(show).not.toBeChecked();
 
   // The streams come back: both views show what changed.
-  cut = false;
-  for (const p of [page, other]) await expect(p.locator('.conn')).toHaveAttribute('data-connection', 'live', { timeout: 15_000 });
+  await streams.mend();
   await expect(show).toBeChecked();
   await expect(assistant.getByRole('radio', { name: /^Off/ })).toBeChecked();
 });

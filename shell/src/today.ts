@@ -1,6 +1,6 @@
 // The lines the tiles say in Today, with those the person finished there a moment ago.
 
-import { dueRank, type NowLine } from '@tilee/hub/shared';
+import { dueRank, type NowLine } from './shared/index.ts';
 
 /** A line of Today the person just finished there, as it stood: it stays, struck through, for as long as it can be undone. */
 export interface TodayDone {

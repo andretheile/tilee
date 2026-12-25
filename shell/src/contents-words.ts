@@ -1,5 +1,5 @@
 // What changed in a tile's contents, in the page's language: the facts the hub keeps
-// (rules/data-changes.ts) as a few words, "added Milk and Eggs, removed Flour", under an answer that
+// (DataChanges) as a few words, "added Milk and Eggs, removed Flour", under an answer that
 // changed them and in the tile's history; and who changed them. The names are text somebody typed:
 // they go into the page as text only.
 //
@@ -7,9 +7,9 @@
 // change with its count, "adds 2, changes 1", then the names of each kind, and in words whatever these
 // facts have no word for.
 
-import type { ChangedThings, ContentsWriter, DataChanges } from '@tilee/hub/shared';
-import { joinAnd } from './components/Tile.tsx';
+import type { ChangedThings, ContentsWriter, DataChanges } from './shared/index.ts';
 import { language, t } from './i18n/index.ts';
+import { joinAnd } from './tile-names.ts';
 
 /** At most this many parts are said ("added …" is one); what is beyond them is "something else". */
 const PARTS_MAX = 4;

@@ -1,4 +1,4 @@
-// Server mode: a tile's set-up card. A tile whose widget.json names `setup` (hub/src/shared/setup.ts)
+// Server mode: a tile's set-up card. A tile whose widget.json names `setup` (shell/src/shared/setup.ts)
 // shows, in the place of its own page, the steps that set it up, while one is not done: on the
 // owner's own board, where its connect script, its jobs and its secrets can be started or entered
 // today, and nowhere else (Tile.tsx decides).
@@ -22,14 +22,18 @@
 // code calls a widget.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { settingsStepDone, setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { settingsStepDone, setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '../shared/index.ts';
+import { useAction } from '../action.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { keepTilePageChosen, tilePageChosen } from '../tile-setup.ts';
-import { CloseIcon, PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { JobAskField, JobDefinitionView, jobErrorText, jobsBlocked, JobStrip, useJobAnswer, useJobs } from './Jobs.tsx';
 import { ProjectSettingsForm } from './ProjectSettings.tsx';
 import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { bodyRoom } from '../fit.ts';
@@ -246,18 +250,13 @@ function ShowTile({ setup }: { setup: TileSetup }) {
 function SetupDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   return (
     <dialog ref={ref} className="dialog tile-setup-dialog" aria-labelledby={id} onClose={onClose}>
       <div className="dialog-body">
         <header className="dialog-head">
           <h2 id={id}>{t('Set-up of {title}', { title })}</h2>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         <div className="tile-setup tile-setup-in-dialog">{children}</div>
       </div>
@@ -332,15 +331,15 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
   const packages = project?.source === 'packages';
   const state = project?.state ?? 'missing';
   let text: string;
-  if (state === 'ready') text = packages ? t('The packages for this tile are ready in your workspace.') : t('The program for this tile is ready in your workspace.');
+  if (state === 'ready') text = packages ? t('The packages for this tile are ready.') : t('The program for this tile is ready.');
   else if (state === 'fetching' || state === 'building') {
     text = packages
-      ? t('The packages for this tile are being installed in your workspace.')
+      ? t('The packages for this tile are being installed.')
       : state === 'fetching'
-        ? t('The program for this tile is being fetched into your workspace.')
-        : t('The program for this tile is being set up in your workspace.');
+        ? t('The program for this tile is being fetched.')
+        : t('The program for this tile is being set up.');
   } else if (state === 'failed') text = project?.message ? t('The program for this tile could not be set up: {why}', { why: project.message }) : t('The program for this tile could not be set up.');
-  else text = t('The program for this tile is not in your workspace yet.');
+  else text = t('The program for this tile is not here yet.');
   const trouble = state === 'failed' || state === 'missing';
   return (
     <div className="tile-setup-project" data-state={state} data-project={name} role="status">
@@ -376,7 +375,7 @@ function StepAction({ step, name, manifest, client, online, onConnect, runsAt, h
         <button
           type="button"
           className="button button-small button-primary"
-          title={online ? undefined : t('Your workspace is offline')}
+          title={online ? undefined : t('Your AI is offline')}
           disabled={!online}
           onClick={() => {
             onConnect();
@@ -400,36 +399,25 @@ function StepAction({ step, name, manifest, client, online, onConnect, runsAt, h
 /** A job's start, as the Jobs list has it: what it runs, its question, the same checks, the same start. */
 function JobAction({ job, name, client, online }: { job: string; name: string; client: BoardClient; online: boolean }) {
   const jobs = useJobs(client);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(jobErrorText);
   const waking = useWaking(client);
   const entry = jobs?.jobs.find((j) => j.widget === name && j.job === job);
   const answer = useJobAnswer(entry?.ask, entry?.run?.input ?? null);
-  if (!jobs || !entry) return <p className="share-hint">{t('Loading…')}</p>;
+  if (!jobs || !entry) return <LoadingRows n={1} />;
   const running = entry.run?.state === 'running';
   if (running) return <p>{t('It is running. Its progress shows at the top of the tile.')}</p>;
   const why = jobsBlocked(jobs, online);
   const other = Boolean(jobs.running);
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.startJob(name, job, entry.digest, answer.input);
-    } catch (failure) {
-      setError(jobErrorText(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const start = () => run(() => client.startJob(name, job, entry.digest, answer.input));
   return (
     <>
       <JobDefinitionView definition={{ command: entry.command, secrets: entry.secrets, limit: entry.limit }} />
-      <JobAskField answer={answer} disabled={busy} />
+      <JobAskField answer={answer} disabled={busy !== null} />
       <div className="first-step-actions">
         <button
           type="button"
           className="button button-small button-primary"
-          disabled={busy || Boolean(why) || other || !answer.ready}
+          disabled={busy !== null || Boolean(why) || other || !answer.ready}
           title={why ?? (other ? t('Another job is running; one runs at a time') : undefined)}
           data-waiting={busy && waking ? '' : undefined}
           onClick={() => void start()}
@@ -438,7 +426,7 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
           {busy && waking ? waitingWord() : entry.run ? t('Start again') : t('Start')}
         </button>
       </div>
-      {(why || other) && <p className="first-step-reason">{why ?? t('Another job is running in your workspace; one runs at a time.')}</p>}
+      {(why || other) && <p className="first-step-reason">{why ?? t('Another job is running; one runs at a time.')}</p>}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -451,8 +439,8 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
 /** The project's settings, the form of its card under Settings, Projects: the required ones first. */
 function SettingsAction({ project, client, handle }: { project: string; client: BoardClient; handle: string }) {
   const view = useProject(client, project);
-  if (view === undefined) return <p className="share-hint">{t('Loading…')}</p>;
-  if (view === null) return <p className="first-step-reason">{t('The program for this tile is not in your workspace yet.')}</p>;
+  if (view === undefined) return <LoadingRows n={1} />;
+  if (view === null) return <p className="first-step-reason">{t('The program for this tile is not here yet.')}</p>;
   return <ProjectSettingsForm project={project} client={client} summary={view.settings} place="setup" handle={handle} />;
 }
 
@@ -461,7 +449,7 @@ function SecretAction({ secret, client, online }: { secret: string; client: Boar
   const noteId = useId();
   const secrets = useSyncExternalStore(client.subscribe, () => client.getState().secrets);
   const noWorkspace = useSyncExternalStore(client.subscribe, () => client.getState().workspaceMode === 'hub');
-  if (!secrets) return <p className="share-hint">{t('Loading…')}</p>;
+  if (!secrets) return <LoadingRows n={1} />;
   const wakes = secrets.available && !secrets.workspace.online && online;
   const notice = secretsNotice(secrets, wakes, noWorkspace);
   if (notice !== null && !wakes) return <p className="first-step-reason">{notice}</p>;
@@ -482,7 +470,7 @@ function SecretAction({ secret, client, online }: { secret: string; client: Boar
 function ConnectorSecretAction({ secret, client, runsAt }: { secret: string; client: BoardClient; runsAt: TileRunInfo }) {
   const noteId = useId();
   const connectors = useSyncExternalStore(client.subscribe, () => client.getState().connectors);
-  if (!connectors) return <p className="share-hint">{t('Loading…')}</p>;
+  if (!connectors) return <LoadingRows n={1} />;
   const connector = connectors.connectors.find((c) => c.name === runsAt.connector) ?? null;
   const notice = connectorSecretsNotice(connector, runsAt.connector);
   if (!connector || notice !== null) return <p className="first-step-reason">{notice}</p>;

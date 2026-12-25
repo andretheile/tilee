@@ -1,0 +1,697 @@
+{
+  "format": 2,
+  "label": "soak",
+  "date": "2026-12-25",
+  "startedAt": "2026-12-25T04:32:47.297Z",
+  "endedAt": "2026-12-25T05:04:44.089Z",
+  "commit": {
+    "sha": "80db4866bea1f4de562d334c3d33eaf14e44092d",
+    "hubChanged": false
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memoryBytes": 16868499456,
+    "os": "Linux 6.18.44-fc-v5705 x64",
+    "node": "v22.24.0"
+  },
+  "options": {
+    "accounts": 1000,
+    "runners": 100,
+    "pages": 100,
+    "seconds": 60,
+    "minutes": 30,
+    "tiles": 4,
+    "rate": 0.1,
+    "runMs": 12000,
+    "label": "soak",
+    "scenarios": [
+      "soak"
+    ]
+  },
+  "seeding": {
+    "accounts": 1000,
+    "peopleMs": 12223,
+    "boardsMs": 13833,
+    "dataFolderBytes": 151048416,
+    "hubSqliteBytes": 4186112
+  },
+  "scenarios": [
+    {
+      "name": "soak",
+      "passed": true,
+      "seconds": 1889,
+      "verdicts": [
+        {
+          "what": "the memory grows less than 10 MB an hour after the first fifth (a line through the samples)",
+          "ok": true,
+          "measured": {
+            "MBPerHour": 3.5,
+            "samples": 24
+          },
+          "bound": {
+            "MBPerHour": 10
+          }
+        },
+        {
+          "what": "open files and streams are back at the baseline whenever the churn is level (files within 10 % and 20, streams within 2)",
+          "ok": true,
+          "measured": {
+            "baseline": {
+              "openFiles": 567,
+              "streams": 100
+            },
+            "openFilesOverAt": [],
+            "streamsOffAt": []
+          },
+          "bound": {
+            "filesSlack": 0.1,
+            "filesRoom": 20,
+            "streamsRoom": 2
+          }
+        },
+        {
+          "what": "hub.sqlite's log does not keep growing (less than 5 MB an hour)",
+          "ok": true,
+          "measured": {
+            "MBPerHour": 0
+          },
+          "bound": {
+            "MBPerHour": 5
+          }
+        }
+      ],
+      "numbers": {
+        "memorySlopeMBPerHour": 3.5,
+        "walSlopeMBPerHour": 0,
+        "openFiles": {
+          "baseline": 567,
+          "last": 568
+        },
+        "streams": {
+          "baseline": 100,
+          "last": 100
+        },
+        "chats": {
+          "sent": 4200,
+          "accepted": 4135
+        },
+        "seconds": 1821,
+        "samples": [
+          {
+            "minute": 1,
+            "rss": 212406272,
+            "openFiles": 586,
+            "streams": 100,
+            "hubSqlite": 4206592,
+            "wal": 4120032,
+            "dataFolder": 473448239,
+            "waitP99": 2.9,
+            "asleep": 0
+          },
+          {
+            "minute": 2,
+            "rss": 212996096,
+            "openFiles": 586,
+            "streams": 100,
+            "hubSqlite": 4210688,
+            "wal": 4124152,
+            "dataFolder": 470380056,
+            "waitP99": 1.2,
+            "asleep": 0
+          },
+          {
+            "minute": 3,
+            "rss": 213291008,
+            "openFiles": 567,
+            "streams": 100,
+            "hubSqlite": 4210688,
+            "wal": 4124152,
+            "dataFolder": 474085320,
+            "waitP99": 1.3,
+            "asleep": 20
+          },
+          {
+            "minute": 4,
+            "rss": 213921792,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4210688,
+            "wal": 4124152,
+            "dataFolder": 473166201,
+            "waitP99": 0.9,
+            "asleep": 19
+          },
+          {
+            "minute": 5,
+            "rss": 214286336,
+            "openFiles": 569,
+            "streams": 100,
+            "hubSqlite": 4210688,
+            "wal": 4124152,
+            "dataFolder": 474561777,
+            "waitP99": 0.8,
+            "asleep": 18
+          },
+          {
+            "minute": 6,
+            "rss": 214446080,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4210688,
+            "wal": 4124152,
+            "dataFolder": 472947953,
+            "waitP99": 0.9,
+            "asleep": 18
+          },
+          {
+            "minute": 7,
+            "rss": 214982656,
+            "openFiles": 567,
+            "streams": 100,
+            "hubSqlite": 4210688,
+            "wal": 4124152,
+            "dataFolder": 475307882,
+            "waitP99": 0.8,
+            "asleep": 18
+          },
+          {
+            "minute": 8,
+            "rss": 215101440,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 476113715,
+            "waitP99": 1.1,
+            "asleep": 18
+          },
+          {
+            "minute": 9,
+            "rss": 215633920,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 476263163,
+            "waitP99": 0.9,
+            "asleep": 18
+          },
+          {
+            "minute": 10,
+            "rss": 215887872,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 476643157,
+            "waitP99": 0.9,
+            "asleep": 18
+          },
+          {
+            "minute": 11,
+            "rss": 216064000,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 477893356,
+            "waitP99": 1,
+            "asleep": 18
+          },
+          {
+            "minute": 12,
+            "rss": 216403968,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 474052500,
+            "waitP99": 0.8,
+            "asleep": 18
+          },
+          {
+            "minute": 13,
+            "rss": 216641536,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 477616558,
+            "waitP99": 1.1,
+            "asleep": 18
+          },
+          {
+            "minute": 14,
+            "rss": 216686592,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 475727694,
+            "waitP99": 0.9,
+            "asleep": 18
+          },
+          {
+            "minute": 15,
+            "rss": 216715264,
+            "openFiles": 567,
+            "streams": 100,
+            "hubSqlite": 4218880,
+            "wal": 4128272,
+            "dataFolder": 477908470,
+            "waitP99": 1.3,
+            "asleep": 18
+          },
+          {
+            "minute": 16,
+            "rss": 216956928,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4128272,
+            "dataFolder": 479979775,
+            "waitP99": 0.9,
+            "asleep": 18
+          },
+          {
+            "minute": 17,
+            "rss": 216973312,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4128272,
+            "dataFolder": 478834239,
+            "waitP99": 0.8,
+            "asleep": 18
+          },
+          {
+            "minute": 18,
+            "rss": 217001984,
+            "openFiles": 569,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4128272,
+            "dataFolder": 476489127,
+            "waitP99": 0.9,
+            "asleep": 18
+          },
+          {
+            "minute": 19,
+            "rss": 215928832,
+            "openFiles": 567,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4128272,
+            "dataFolder": 478994959,
+            "waitP99": 1.1,
+            "asleep": 18
+          },
+          {
+            "minute": 20,
+            "rss": 216350720,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4128272,
+            "dataFolder": 477427831,
+            "waitP99": 1.1,
+            "asleep": 18
+          },
+          {
+            "minute": 21,
+            "rss": 216453120,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4128272,
+            "dataFolder": 480462079,
+            "waitP99": 0.8,
+            "asleep": 18
+          },
+          {
+            "minute": 22,
+            "rss": 216485888,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4128272,
+            "dataFolder": 478991223,
+            "waitP99": 1,
+            "asleep": 18
+          },
+          {
+            "minute": 23,
+            "rss": 216510464,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 480553799,
+            "waitP99": 0.9,
+            "asleep": 18
+          },
+          {
+            "minute": 24,
+            "rss": 216449024,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 479391864,
+            "waitP99": 1,
+            "asleep": 18
+          },
+          {
+            "minute": 25,
+            "rss": 216547328,
+            "openFiles": 569,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 478181264,
+            "waitP99": 1,
+            "asleep": 18
+          },
+          {
+            "minute": 26,
+            "rss": 216563712,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 478853455,
+            "waitP99": 1.1,
+            "asleep": 18
+          },
+          {
+            "minute": 27,
+            "rss": 216727552,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 481772496,
+            "waitP99": 0.8,
+            "asleep": 18
+          },
+          {
+            "minute": 28,
+            "rss": 216739840,
+            "openFiles": 567,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 479416440,
+            "waitP99": 0.8,
+            "asleep": 18
+          },
+          {
+            "minute": 29,
+            "rss": 217280512,
+            "openFiles": 567,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 480131352,
+            "waitP99": 1,
+            "asleep": 18
+          },
+          {
+            "minute": 30,
+            "rss": 217309184,
+            "openFiles": 568,
+            "streams": 100,
+            "hubSqlite": 4231168,
+            "wal": 4132392,
+            "dataFolder": 480794272,
+            "waitP99": 0.7,
+            "asleep": 18
+          }
+        ]
+      },
+      "stages": [
+        {
+          "name": "soak",
+          "seconds": 1820.5,
+          "wait": {
+            "median": 0.5,
+            "p95": 0.7,
+            "p99": 1,
+            "max": 13.4,
+            "samples": 36301
+          },
+          "memory": {
+            "rssStart": 219082752,
+            "rssEnd": 217309184,
+            "rssMax": 283754496
+          },
+          "cpu": 0.098,
+          "peaks": {
+            "pages": 101,
+            "runners": null,
+            "triggers": null
+          },
+          "storageWait": {
+            "count": 673458,
+            "median": 1,
+            "p99": 1
+          },
+          "requests": {
+            "page.board": {
+              "count": 318,
+              "failed": 0,
+              "median": 3.1,
+              "p95": 9,
+              "p99": 17.6,
+              "max": 23.1,
+              "failures": {}
+            },
+            "page.chat-send": {
+              "count": 4200,
+              "failed": 65,
+              "median": 5.5,
+              "p95": 8,
+              "p99": 23.7,
+              "max": 59,
+              "failures": {
+                "401 not_signed_in": 54,
+                "409 workspace_offline": 11
+              }
+            },
+            "page.data-get": {
+              "count": 49853,
+              "failed": 208,
+              "median": 1.6,
+              "p95": 2.4,
+              "p99": 5.2,
+              "max": 41.1,
+              "failures": {
+                "401 not_signed_in": 208
+              }
+            },
+            "page.data-put": {
+              "count": 18141,
+              "failed": 0,
+              "median": 2.4,
+              "p95": 3.6,
+              "p99": 6.5,
+              "max": 32,
+              "failures": {}
+            },
+            "page.events-open": {
+              "count": 318,
+              "failed": 0,
+              "median": 0.9,
+              "p95": 3.3,
+              "p99": 11.9,
+              "max": 15,
+              "failures": {}
+            },
+            "page.load-other": {
+              "count": 2862,
+              "failed": 636,
+              "median": 2,
+              "p95": 6.7,
+              "p99": 11.8,
+              "max": 19.7,
+              "failures": {
+                "404 not_found": 636
+              }
+            },
+            "page.notices": {
+              "count": 641,
+              "failed": 0,
+              "median": 3.1,
+              "p95": 8.8,
+              "p99": 17.9,
+              "max": 55.2,
+              "failures": {}
+            },
+            "page.query": {
+              "count": 6059,
+              "failed": 28,
+              "median": 3.5,
+              "p95": 5.6,
+              "p99": 11.8,
+              "max": 105.5,
+              "failures": {
+                "401 not_signed_in": 28
+              }
+            },
+            "page.search": {
+              "count": 7302,
+              "failed": 29,
+              "median": 1.9,
+              "p95": 2.6,
+              "p99": 5.4,
+              "max": 28.2,
+              "failures": {
+                "401 not_signed_in": 29
+              }
+            },
+            "page.shared-data": {
+              "count": 21795,
+              "failed": 37,
+              "median": 1.7,
+              "p95": 3.1,
+              "p99": 7.4,
+              "max": 25.8,
+              "failures": {
+                "401 not_signed_in": 37
+              }
+            },
+            "page.shared-list": {
+              "count": 10916,
+              "failed": 37,
+              "median": 1.8,
+              "p95": 2.6,
+              "p99": 4.2,
+              "max": 28,
+              "failures": {
+                "401 not_signed_in": 37
+              }
+            },
+            "page.sign-in": {
+              "count": 1083,
+              "failed": 765,
+              "median": 84.7,
+              "p95": 115.5,
+              "p99": 150.4,
+              "max": 169,
+              "failures": {
+                "429 busy": 765
+              }
+            },
+            "page.tile-doc": {
+              "count": 12410,
+              "failed": 0,
+              "median": 2.4,
+              "p95": 7.6,
+              "p99": 19.6,
+              "max": 50.6,
+              "failures": {}
+            },
+            "provisioner.start": {
+              "count": 27,
+              "failed": 0,
+              "median": 40.8,
+              "p95": 66.4,
+              "p99": 68.2,
+              "max": 68.2,
+              "failures": {}
+            },
+            "provisioner.stop": {
+              "count": 46,
+              "failed": 0,
+              "median": 4.4,
+              "p95": 28.9,
+              "p99": 30.3,
+              "max": 30.3,
+              "failures": {}
+            },
+            "runner.history": {
+              "count": 246,
+              "failed": 0,
+              "median": 3.2,
+              "p95": 8.4,
+              "p99": 21.7,
+              "max": 23.8,
+              "failures": {}
+            },
+            "runner.query-answer": {
+              "count": 4280,
+              "failed": 0,
+              "median": 0.9,
+              "p95": 1.4,
+              "p99": 4.3,
+              "max": 15.1,
+              "failures": {}
+            },
+            "runner.report": {
+              "count": 2706,
+              "failed": 0,
+              "median": 2.6,
+              "p95": 9.6,
+              "p99": 18.8,
+              "max": 35.2,
+              "failures": {}
+            },
+            "runner.run-events": {
+              "count": 28945,
+              "failed": 0,
+              "median": 1.7,
+              "p95": 3,
+              "p99": 6.2,
+              "max": 62.1,
+              "failures": {}
+            },
+            "runner.snapshot": {
+              "count": 492,
+              "failed": 0,
+              "median": 25.9,
+              "p95": 59.2,
+              "p99": 72.2,
+              "max": 82.5,
+              "failures": {}
+            },
+            "runner.stream-open": {
+              "count": 246,
+              "failed": 0,
+              "median": 4.9,
+              "p95": 14.6,
+              "p99": 22.6,
+              "max": 26.1,
+              "failures": {}
+            },
+            "runner.trigger-answer": {
+              "count": 4181,
+              "failed": 0,
+              "median": 0.9,
+              "p95": 1.4,
+              "p99": 7,
+              "max": 41,
+              "failures": {}
+            }
+          },
+          "totals": {
+            "count": 177067,
+            "failed": 1805,
+            "refused": 765
+          },
+          "sizes": {
+            "hubSqlite": 8396328,
+            "dataFolder": 482132936
+          },
+          "benchmarkLoop": {
+            "p99": 1.2,
+            "max": 39.9
+          },
+          "minutes": 30
+        }
+      ],
+      "notes": [],
+      "error": null
+    }
+  ]
+}

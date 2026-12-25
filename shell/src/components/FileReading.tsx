@@ -2,11 +2,13 @@
 // it would be with what was read (Proposed.tsx), or why there is nothing to take over and the way on with
 // the assistant. Closed, the reading goes on: what it proposes waits under the bell.
 
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { BoardClient, ClientState } from '../client.ts';
 import { quoted, readingWords, type FileReading } from '../file-reading.ts';
 import { t } from '../i18n/index.ts';
-import { CloseIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { SpinnerIcon } from './icons.tsx';
 import { contentsTitle, NotKnown, ProposedLook } from './Proposed.tsx';
 
 export function FileReadingWindow({ asked, client, state }: { asked: FileReading; client: BoardClient; state: ClientState }) {
@@ -18,10 +20,7 @@ export function FileReadingWindow({ asked, client, state }: { asked: FileReading
 function Reading({ asked, client, title }: { asked: FileReading; client: BoardClient; title: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const said = readingWords(asked);
   const unsure = asked.reading?.unsure;
   // Closed at once and not with the dialog's own event, which comes later: how it ends meanwhile would be shown to nobody.
@@ -45,9 +44,7 @@ function Reading({ asked, client, title }: { asked: FileReading; client: BoardCl
       <div className="dialog-body">
         <header className="dialog-head">
           <h2 id={titleId}>{t('A file for “{title}”', { title })}</h2>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={close} />
         </header>
         {said === null ? (
           <>

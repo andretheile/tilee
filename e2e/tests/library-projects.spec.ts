@@ -55,7 +55,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   const offer = owner.page.getByRole('dialog', { name: 'Share “Echo”' });
   await moreWays(offer);
   const part = offer.getByTestId('offer-project');
-  await expect(part).toContainText('It goes with your project garmin_sync, as your workspace has it now');
+  await expect(part).toContainText('It goes with your project garmin_sync, as you have it now');
   await expect(part).toContainText('Package: garmin-sync 1.0.0');
   await expect(part).toContainText('It may reach, over https only: connect.garmin.com');
   await expect(part).toContainText(`What it is for, as others will read it: ${PURPOSE}`);
@@ -64,7 +64,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   await offer.getByTestId('server-consent').getByRole('checkbox').check();
   await offer.getByRole('button', { name: 'Offer it here' }).click();
   await expect(offer.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'done');
-  await offer.getByRole('button', { name: 'Done' }).click();
+  await owner.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   const entries = await api(owner.page, owner.origin, 'GET', '/api/library');
   const entry = (entries.body.entries as Array<{ id: string; title: string; project?: { lockSha256: string } }>).find((e) => e.title === 'Echo')!;
   expect(entry.project?.lockSha256).toBe(LOCK_SHA);
@@ -77,7 +77,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   const dialog = page.locator('dialog.take-dialog');
   const project = dialog.getByTestId('take-project');
   await expect(project.getByRole('heading')).toHaveText('Its project: garmin_sync');
-  await expect(project).toContainText('Taking it sets this project up in your workspace first, and the tile follows.');
+  await expect(project).toContainText('Taking it sets this project up for you first, and the tile follows.');
   await expect(project).toContainText('Package: garmin-sync 1.0.0');
   await expect(project).toContainText('It and 2 other packages come from PyPI as ready-made packages');
   await expect(project).toContainText('It may reach, over https only: connect.garmin.com');
@@ -101,7 +101,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   expect(yes.project).not.toBe(LOCK_SHA);
   const apply = (await taker.runner.waitForTrigger('project-apply' as never)) as unknown as Record<string, unknown>;
   expect(apply).toMatchObject({ kind: 'add', source: 'packages', name: 'garmin_sync', lock: LOCK, lockSha256: LOCK_SHA, hosts: ['connect.garmin.com'] });
-  await expect(page.getByTestId('take-installing')).toHaveText('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.');
+  await expect(page.getByTestId('take-installing')).toHaveText('Installing the packages of its project. This can take some minutes; the tile follows.');
   expect(taker.runner.received.filter((t) => t.type === 'library-take')).toEqual([]);
   taker.runner.packages.set('garmin_sync', LOCK_SHA);
   expect((await runnerCall(taker.runner, 'POST', `/api/workspace/projects/requests/${apply.id as string}/done`, { ok: true })).status).toBe(200);
@@ -117,5 +117,5 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   await page.goto('/');
   await expect(page.locator(pinned(widget))).toBeVisible();
   const projects = await api(page, taker.origin, 'GET', '/api/projects');
-  expect(projects.body.projects).toEqual([expect.objectContaining({ name: 'garmin_sync', offeredBy: 'Ottilie Owner' })]);
+  expect(projects.body.projects).toEqual([expect.objectContaining({ name: 'garmin_sync', offered: { by: 'Ottilie Owner' } })]);
 });

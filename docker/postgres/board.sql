@@ -1,5 +1,5 @@
 -- The rights inside a workspace's database "board", run by
--- runner/exec/board-db as the server's own role (db) at every start, after roles.sql. Running it
+-- board-db as the server's own role (db) at every start, after roles.sql. Running it
 -- again changes nothing that is right and puts right what is not.
 
 -- What db runs here finds no function, operator or table that a workspace made: only pg_catalog is searched, and every name below is written with its schema.
@@ -71,7 +71,7 @@ $$;
 
 -- The functions that run a query given to them as text, or read a table given
 -- to them by name (ts_stat, ts_rewrite, query_to_xml and its kin), are refused by the hub's shape
--- check of a widget's query (hub/src/sql-shape.ts, QUERY_RUNNING_FUNCTIONS: the pattern below is
+-- check of a widget's query (crates/rules/src/manifest/sql.rs, RUNS: the pattern below is
 -- the same, and a test keeps it so). So that a query the check reads otherwise than PostgreSQL still
 -- runs none of them, the role that runs widgets' queries for viewers cannot execute them: EXECUTE
 -- goes from PUBLIC (which every role has, board_ro too) and from board_ro, and back to board_rw,
@@ -101,7 +101,7 @@ BEGIN
 END
 $$;
 
--- The same for the check's other list (SIDE_EFFECT_FUNCTION, the same pattern below): the built-in
+-- The same for the check's other list (ACTS, the same pattern below): the built-in
 -- functions, and those of an extension db made (dblink's), that act on the server, its files,
 -- replication or other sessions are not board_ro's either, those that PostgreSQL leaves to everyone (the replication slots' and logical messages'
 -- among them) as well. board_ro keeps only what acts on its own session, which its read-only
@@ -397,7 +397,7 @@ REVOKE ALL ON FUNCTION board.apply_assistant_grants(jsonb) FROM PUBLIC;
 
 -- The projects. A project's schema is named as the project; every schema of the database but
 -- public, board, information_schema and pg_* is one (nobody but db makes a schema, and db makes one
--- only for a project: runner/exec/board-db, project_schema). Each belongs to an owner role of its
+-- only for a project: board-db, project_schema). Each belongs to an owner role of its
 -- own, proj_<name>, which owns the schema and everything in it and nothing else, for as long as the
 -- schema exists; it never logs in. A project slot's users act for the project the slot holds:
 --   - project<n> (its refresh, connect script and jobs) logs in and acts as proj_<name>: a member of
@@ -467,7 +467,7 @@ WHERE (p.pronamespace OPERATOR(pg_catalog.=) 'pg_catalog'::pg_catalog.regnamespa
   AND (p.proname::text OPERATOR(pg_catalog.~) '^(ts_stat|ts_rewrite|query_to_xml\w*|cursor_to_xml\w*|table_to_xml\w*|schema_to_xml\w*|database_to_xml\w*|crosstab\w*|connectby|xpath_table|pg_background\w*)$'
        OR p.proname::text OPERATOR(pg_catalog.~) '^(set_config|setval|nextval|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_notify|pg_switch_wal|pg_promote|pg_read_file|pg_read_binary_file|pg_stat_file|pg_ls_\w+|pg_advisory\w*|pg_try_advisory\w*|pg_create_\w+|pg_drop_\w+|pg_logical_\w+|pg_replication_\w+|pg_backup_\w+|pg_start_backup|pg_stop_backup|pg_export_snapshot|pg_import_\w+|pg_file_\w+|pg_logdir_ls|pg_stat_reset\w*|pg_log_\w+|pg_wal_replay_\w+|lo_\w+|dblink\w*)$');
 
--- Whether a schema's name is a project's (board-db's rule, runner/exec/board-db PROJECT_SCHEMA).
+-- Whether a schema's name is a project's (board-db's rule: PROJECT_SCHEMA).
 CREATE OR REPLACE FUNCTION board.project_name(name text) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT name ~ '^[a-z][a-z0-9_]{0,31}$' AND name !~ '^pg_' AND name NOT IN ('public', 'board', 'information_schema')

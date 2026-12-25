@@ -23,13 +23,16 @@ function files(): Record<string, string> {
 }
 const theirs = (ref: string) => ({ ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Board', pinned: [{ widget: ref, x: 0, y: 0, w: 5, h: 5 }] }) });
 
-/** Ada, whose assistant prepares `questions` in each run (and proposes `proposal` for the tile, read from a picture), and her rides shared with Theo and Ivy. */
-async function team(world: World, server: ServerHub, prefix: string, questions: object[], options: UserOptions = {}, proposal?: object) {
+/**
+ * Ada, whose assistant prepares `questions` in each run (and proposes `proposal` for the tile, read from a picture), and her rides
+ * shared with Theo and Ivy. A question given as a function is made in the run: its time then counts from there, however long this took.
+ */
+async function team(world: World, server: ServerHub, prefix: string, questions: (object | (() => object))[], options: UserOptions = {}, proposal?: object) {
   const prepared: { status: number; body: any }[] = [];
   const ada = await claudeReady(world, `${prefix}ada`, {
     files,
     onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
-      for (const question of questions) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/asks`, { widget: 'rides', to: 'everyone', ...question }));
+      for (const question of questions) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/asks`, { widget: 'rides', to: 'everyone', ...(typeof question === 'function' ? question() : question) }));
       if (proposal) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/propose`, { widget: 'rides', base: (await r.asAgent(run, 'GET', '/api/data/rides')).body.updatedAt, from: 'plan.jpg', data: proposal }));
       await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'I prepared it for you.', error: null, commit: null }]);
     },
@@ -47,6 +50,11 @@ async function team(world: World, server: ServerHub, prefix: string, questions: 
 
 const say = async (page: Page, server: ServerHub, text = 'Ask who can drive on Saturday') => expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text, conversation: 'assistant' })).toBe(202);
 const cards = (page: Page) => page.locator('.chat-proposals').getByTestId('prepared-ask');
+/** The chat, once its panel has slid in: on its way, 44 pixels are measured as 43.99997 now and then. */
+const openChat = async (page: Page) => {
+  await page.locator('.chat-button').click();
+  await page.getByRole('complementary', { name: 'Chat' }).evaluate((panel) => Promise.all(panel.getAnimations().map((animation) => animation.finished)));
+};
 const askWindow = (page: Page) => page.getByTestId('ask-window');
 const strip = (page: Page, ref: string) => page.locator(pinned(ref)).getByTestId('tile-ask');
 
@@ -124,11 +132,11 @@ test('"Change" opens the window with everything in it, "No" takes the question a
 
 test('on a phone, in German: hostile words stay words, somebody who said no more questions is named and left out, and one whose time is over does not go', async ({ world, server }) => {
   const hostile = '<img src=x onerror=alert(1)> **now** [press](javascript)';
-  const { ada, theo } = await team(world, server, 'ap3', [{ text: hostile, to: ['Theo Example', 'Ivy Example'], until: new Date(Date.now() + 9_000).toISOString() }], { viewport: { width: 390, height: 844 }, touch: true });
+  const { ada, theo } = await team(world, server, 'ap3', [() => ({ text: hostile, to: ['Theo Example', 'Ivy Example'], until: new Date(Date.now() + 9_000).toISOString() })], { viewport: { width: 390, height: 844 }, touch: true });
   expect(await apiCall(ada.page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await ada.page.goto('/');
   await say(ada.page, server);
-  await ada.page.locator('.chat-button').click();
+  await openChat(ada.page);
   const card = cards(ada.page);
   await expect(card.locator('strong')).toHaveText(hostile);
   await expect(card.locator('img, a')).toHaveCount(0);
@@ -174,7 +182,7 @@ test('on a phone, a question and a change for the same tile stand under one answ
   await ada.page.goto('/');
   await say(ada.page, server);
   await expect.poll(() => prepared.map((one) => one.status)).toEqual([201, 201]);
-  await ada.page.locator('.chat-button').click();
+  await openChat(ada.page);
   const card = cards(ada.page);
   const proposed = ada.page.getByTestId('proposed-change');
   const [first, second] = [(await proposed.boundingBox())!, (await card.boundingBox())!];

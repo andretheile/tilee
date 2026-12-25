@@ -4,7 +4,7 @@
 // changes its form leaves a notice and never a silence.
 
 import type { FakeRunner, Files, Trigger } from '../support/fake-runner.ts';
-import { apiCall, boardFiles, claudeReady, expect, pinned, test } from '../support/server.ts';
+import { apiCall, boardFiles, claudeReady, expect, test } from '../support/server.ts';
 import { noticeOf, openNotices, openSetting } from '../support/menu.ts';
 
 /** The day `days` from today, as a tile stores it. */
@@ -86,7 +86,7 @@ test('a rule said in the chat is watched after "Watch this", says in Today what 
   // The builder gives the tile's data another form: the rule says so, and never that all is well.
   await runner.commit('Football keeps its cars otherwise', footballBoard(2));
   await expect(row.getByTestId('rule-result')).toHaveText('The tile “Football” keeps its data in another form now than when you said yes to the rule.', { timeout: 15_000 });
-  await settings.getByRole('button', { name: 'Done' }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
   const notice = noticeOf(await openNotices(page), 'rule-unchecked');
   await expect(notice.locator('.notice-title')).toContainText('can no longer check “Every match has four cars”');
 

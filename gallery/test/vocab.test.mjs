@@ -5,10 +5,9 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
 import { layoutProblemsInPage } from './checks.mjs';
-import { closeBrowser, NOW, openBoard, sizesFor, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, sizesFor, starterExample, starterPage, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -17,7 +16,7 @@ describe('the vocabulary starter', () => {
   const answered = (card, knew, day) => board.frame('w').evaluate(([c, k, d]) => answered(c, k, d), [card, knew, day]);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('vocab', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -53,7 +52,7 @@ describe('the vocabulary starter', () => {
 
 describe('the vocabulary starter on a board', () => {
   it('says in Now how many cards are due, one line for each of the next three days, and clears today\'s once learned', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data: starterExample('vocab', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('vocab', 'en'), data: starterExample('vocab', 'en'), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
     try {
@@ -94,7 +93,7 @@ describe('the vocabulary starter on a board', () => {
 
   it('says its lines in German', async (t) => {
     const data = { cards: [{ id: 'a', front: 'notice period', back: 'die Kündigungsfrist', box: 1, due: '2026-11-27' }, { id: 'b', front: 'deposit', back: 'die Kaution', box: 1, due: '2026-11-20' }] };
-    const board = await openBoard({ w: { html: renderStarter('vocab', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('vocab', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -105,11 +104,11 @@ describe('the vocabulary starter on a board', () => {
   });
 
   it('shows how many are due and the boxes (English example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data: starterExample('vocab', 'en', { today: TODAY, now: NOW }), width: 277, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('vocab', 'en'), data: starterExample('vocab', 'en'), width: 277, height: 398 } });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => [document.getElementById('due').textContent, document.getElementById('due-label').textContent, document.getElementById('deck').textContent, document.getElementById('boxes').getAttribute('aria-label')]);
-      assert.deepEqual(view, ['8', 'due today', 'German → English · 20 cards', 'Cards per box: 1: 5, 2: 5, 3: 4, 4: 3, 5: 3']);
+      assert.deepEqual(view, ['8', 'due today', 'German → English, 20 cards', 'Cards per box: 1: 5, 2: 5, 3: 4, 4: 3, 5: 3']);
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
@@ -122,7 +121,7 @@ describe('the vocabulary starter on a board', () => {
       deck: { from: 'Deutsch', to: 'English' },
       cards: [card('a', 'der Termin', 'appointment', 1, '2026-11-25'), card('b', 'die Frist', 'deadline', 2, '2026-11-27'), card('c', 'der Beleg', 'receipt', 4, '2026-11-26'), card('d', 'die Kaution', 'deposit', 3, '2026-11-28')],
     };
-    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data, width: 277, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('vocab', 'en'), data, width: 277, height: 398 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const state = () => board.frame('w').evaluate(() => ({ focus: document.activeElement.id, front: document.getElementById('front').textContent, back: document.getElementById('back').hidden ? null : document.getElementById('back').textContent, left: document.getElementById('left').textContent }));
@@ -150,7 +149,7 @@ describe('the vocabulary starter on a board', () => {
       assert.equal(await board.frame('w').evaluate(() => document.getElementById('finished-text').textContent), 'You went through 4 cards.');
       await k('Enter');
       assert.equal(await board.frame('w').evaluate(() => document.getElementById('due').textContent), '0');
-      assert.equal(await board.frame('w').evaluate(() => document.getElementById('deck').textContent), 'Next: 1 tomorrow · Deutsch → English · 4 cards');
+      assert.equal(await board.frame('w').evaluate(() => document.getElementById('deck').textContent), 'Next: 1 tomorrow, Deutsch → English, 4 cards');
 
       // Answers given quickly are on their way together; one may be tried again on newer data.
       await until(async () => (await stored('c')).due === '2026-11-29' && (await stored('b')).box === 3, { message: 'every answer stored' });
@@ -172,7 +171,7 @@ describe('the vocabulary starter on a board', () => {
   it('keeps the last answer to a card answered twice, also when all of them come back at once', async (t) => {
     const card = (id, box, due) => ({ id, front: id, back: id, box, due });
     const data = { cards: [card('a', 1, '2026-11-25'), card('b', 2, '2026-11-27'), card('c', 3, '2026-11-28')] };
-    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data, width: 277, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('vocab', 'en'), data, width: 277, height: 398 } });
     if (!board) return t.skip('no Chromium');
     const view = () => board.frame('w').evaluate(() => [document.getElementById('due').textContent, document.getElementById('deck').textContent]);
     try {
@@ -187,11 +186,11 @@ describe('the vocabulary starter on a board', () => {
         }
         document.getElementById('done').click();
       });
-      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow · 3 cards']);
+      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow, 3 cards']);
       await until(async () => (await board.writes()).length === 3, { message: 'the answers sent' });
       await board.shell(() => window.fakeShell.release());
       assert.equal((await board.stored()).cards[0].due, '2026-11-29');
-      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow · 3 cards'], 'the first answer does not come back over the second');
+      assert.deepEqual(await view(), ['0', 'Next: 1 tomorrow, 3 cards'], 'the first answer does not come back over the second');
     } finally {
       await board.close();
     }
@@ -201,7 +200,7 @@ describe('the vocabulary starter on a board', () => {
     const long = 'die Nebenkostenabrechnung für das vergangene Kalenderjahr';
     const data = { cards: [{ id: 'a', front: long, back: 'the annual statement of service charges for last year, with what is still owed', box: 1, due: '2026-11-27' }] };
     const sizes = sizesFor({ w: 3, h: 4 });
-    const board = await openBoard({ own: { html: renderStarter('vocab', 'de'), widget: 'own', data, ...sizes.own, view: 'open' }, phone: { html: renderStarter('vocab', 'de'), widget: 'phone', data, ...sizes.phone, view: 'open' } }, { locale: 'de-DE' });
+    const board = await openBoard({ own: { html: starterPage('vocab', 'de'), widget: 'own', data, ...sizes.own, view: 'open' }, phone: { html: starterPage('vocab', 'de'), widget: 'phone', data, ...sizes.phone, view: 'open' } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       for (const name of ['own', 'phone']) {

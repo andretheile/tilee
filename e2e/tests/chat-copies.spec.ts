@@ -54,7 +54,7 @@ test('a copy for others from the builder’s chat: asked in words, offered under
     await expect(dialog).toBeVisible();
     await moreWays(dialog);
     await look(dialog.getByTestId('share-copies'));
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dialog).toHaveCount(0);
   };
 
@@ -125,7 +125,7 @@ test('a copy for others from the builder’s chat: asked in words, offered under
   await expect(chat.locator('.chat-copy-later')).toHaveText(['A later answer has the newer copy of “Echo”.']);
   const update = cards.getByTestId('copy-update');
   await expect(stage(update, 'copy')).toContainText('A new copy, version 2');
-  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.']);
+  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.']);
   // No "Not now" in the chat: the answer stays where it is.
   await expect(update.getByRole('button', { name: 'Not now' })).toHaveCount(0);
   const offerNext = update.getByRole('button', { name: 'Offer version 2' });
@@ -141,7 +141,6 @@ test('a copy for others from the builder’s chat: asked in words, offered under
 
   // After a reload the answers show the state of now: offered, with no button left to press.
   await page.reload();
-  await page.getByRole('button', { name: 'Chat' }).click();
   await page.getByRole('tab', { name: 'Builder' }).click();
   await expect(stage(chat.locator('.chat-copy[data-widget="echo"]'), 'server')).toContainText('Version 2. People here can take it.');
   await expect(chat.getByRole('button', { name: /Offer/ })).toHaveCount(0);

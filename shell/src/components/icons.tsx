@@ -272,11 +272,12 @@ export const PlayIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** A four-pointed star: the assistant. */
-export const SparkIcon = (p: IconProps) => (
+/** Two sliders: how much of something. */
+export const LevelsIcon = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M8 2.25c.35 2.9 1.85 4.4 4.75 4.75-2.9.35-4.4 1.85-4.75 4.75C7.65 8.85 6.15 7.35 3.25 7 6.15 6.65 7.65 5.15 8 2.25Z" />
-    <path d="M12.5 10.75v2.5M11.25 12h2.5" />
+    <path d="M2.5 5.25h6M12 5.25h1.5M2.5 10.75H4M7.5 10.75h6" />
+    <circle cx="10.25" cy="5.25" r="1.75" />
+    <circle cx="5.75" cy="10.75" r="1.75" />
   </Svg>
 );
 
@@ -415,6 +416,22 @@ export const JobIcon = (p: IconProps) => (
 export const PaperclipIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12.6 7.4 7.9 12.1a2.9 2.9 0 0 1-4.1-4.1l4.9-4.9a1.95 1.95 0 0 1 2.75 2.75L6.6 10.7a1 1 0 0 1-1.4-1.4l4.4-4.4" />
+  </Svg>
+);
+
+/** A microphone: speaking instead of writing. */
+export const MicrophoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="5.75" y="1.75" width="4.5" height="7.5" rx="2.25" />
+    <path d="M3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2" />
+  </Svg>
+);
+
+/** A loudspeaker, crossed out when nothing is read aloud. */
+export const SpeakerIcon = ({ off = false, ...p }: IconProps & { off?: boolean }) => (
+  <Svg {...p}>
+    <path d="M2.25 6.25v3.5H4.5L7.75 12.5v-9L4.5 6.25Z" />
+    {off ? <path d="m10.5 6.25 3.5 3.5M14 6.25l-3.5 3.5" /> : <path d="M10.25 6.25a2.5 2.5 0 0 1 0 3.5M12.25 4.25a5.3 5.3 0 0 1 0 7.5" />}
   </Svg>
 );
 

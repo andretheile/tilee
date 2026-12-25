@@ -2,7 +2,7 @@
 // page says on a line whose tile has no form of one line. A tile is open or a line by CSS alone, so
 // that no frame reloads when that changes (Board.tsx, PinnedGrid).
 
-import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from '@tilee/hub/shared';
+import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from './shared/index.ts';
 import { lineShows, sameSaid, type TodayDone } from './today.ts';
 
 /** At most this many tiles stand open. */
@@ -11,7 +11,7 @@ const OPEN_MOST = 4;
 const OPEN_LEAST = 2;
 
 /** A line of the list, and one row beside it, in pixels at the normal text size. */
-export const LIST_ROW = 54;
+const LIST_ROW = 54;
 /** An open tile has more height than on the grid: its text is larger. */
 const TALLER = 1.2;
 

@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { hubBuilt } from './load/hub-process.mjs';
+import { missing } from './load/hub-process.mjs';
 import { runStress } from './stress/run.mjs';
 import { ONLY_WHEN_NAMED, SCENARIOS } from './stress/scenarios/index.mjs';
 import { readStressResult, renderStressTable, stressDocument } from './stress/table.mjs';
@@ -36,8 +36,8 @@ function usage(message) {
   node eval/stress.mjs table [<result file>...] [--out <file>]
 
 Scenarios: ${SCENARIOS.map((s) => s.name).join(', ')} (${[...ONLY_WHEN_NAMED].join(', ')} only when named).
-It starts a hub of its own for every scenario (hub/dist, built with "pnpm build") on 127.0.0.1 and
-removes it afterwards; it never loads another hub.`);
+It starts a hub of its own for every scenario on 127.0.0.1 and removes it afterwards; it never loads
+another hub.`);
   process.exit(2);
 }
 
@@ -87,7 +87,8 @@ function list() {
 }
 
 async function run(values) {
-  if (!hubBuilt()) usage('the built hub is missing: run "pnpm build" first');
+  const first = missing();
+  if (first) usage(first);
   const names = values.scenario ?? [];
   const unknown = names.filter((n) => !SCENARIOS.some((s) => s.name === n));
   if (unknown.length > 0) usage(`no scenario ${unknown.join(', ')}; the scenarios are ${SCENARIOS.map((s) => s.name).join(', ')}`);

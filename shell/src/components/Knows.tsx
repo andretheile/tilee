@@ -26,34 +26,34 @@ import {
   folderName,
   folderOf,
   NOTE_FACT_MAX,
-  parseWidgetRef,
   stampOf,
   thingIn,
   tileIn,
   WISH_MAX,
   type AssistantWish,
   type BoardResponse,
-  type Conversation,
-  type NoteChange,
   type NoteEntry,
   type NoteFactShown,
   type NoteLeft,
   type NoteLinkShown,
   type NotePageResponse,
-  type NotePageShown,
   type NoteRun,
   type NotesOutline,
   type PageKind,
   type Thing,
   type TileAddress,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
-import { formatDate, t } from '../i18n/index.ts';
+import { t } from '../i18n/index.ts';
 import type { NotesNews } from '../notes-reader.ts';
 import { pageOfOthers, useOthersNotes, type FromOthers } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
 import { shownTitle } from '../tile-names.ts';
-import { BackIcon, ChatIcon, CloseIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { Facts } from './Facts.tsx';
+import { BackIcon, ChatIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { askAssistant, changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, pageName, sourceText, thingText, tilesOnBoard, type Done, type SetKey } from './NoteParts.tsx';
 import { NotesOfDialog } from './OthersNotes.tsx';
 import { PlaybookBody, usePlaybooks } from './Playbooks.tsx';
@@ -88,7 +88,7 @@ const LEFT: Record<NoteLeft['why'], () => string> = {
   size: () => t('It is too large.'),
   many: () => t('There are too many notes to show it as well.'),
   text: () => t('It holds no text.'),
-  closed: () => t('Your workspace cannot open it.'),
+  closed: () => t('It cannot be opened from here.'),
 };
 
 export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; client: BoardClient; onClose: () => void }) {
@@ -104,10 +104,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
   // The outlines this window has read: shown at once on the way back, while they are read again.
   const outlines = useRef(new Map<SetKey, NotesOutline>());
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
   const chatsKnown = state.tileChats !== null;
   useEffect(() => {
     if (!chatsKnown) void client.loadTileChats().catch(() => {});
@@ -161,9 +158,7 @@ export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; clie
             </h2>
             {path === null && <p className="dialog-lead">{t('How this assistant should be, and what it keeps about you. You can correct all of it here.')}</p>}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={close} />
         </header>
         {done && <DoneNotice done={done} conversation={conversationOf(state, set)} client={client} onDone={() => setDone(null)} />}
         {/* What belongs to one assistant starts anew with another. */}
@@ -294,8 +289,7 @@ function Noted({
 }) {
   const [outline, setOutline] = useState<NotesOutline | null>(read.get(set) ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error: failed, run } = useAction();
   const [asking, setAsking] = useState(false);
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState('');
@@ -326,17 +320,6 @@ function Noted({
   }, [client, set, read]);
   useEffect(() => void load(), [load]);
 
-  const act = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setFailed(null);
-    try {
-      await work();
-    } catch (failure) {
-      setFailed(errorSentence(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
   const entries = outline?.entries ?? [];
   const pages = entries.filter((e) => e.page).sort((a, b) => (b.newest ?? '').localeCompare(a.newest ?? '') || a.title.localeCompare(b.title));
   const older = entries.filter((e) => !e.page);
@@ -410,9 +393,9 @@ function Noted({
                 <button
                   type="button"
                   className="button button-small"
-                  disabled={busy}
+                  disabled={busy !== null}
                   onClick={() =>
-                    void act(async () => {
+                    void run(async () => {
                       await askAssistant(client, state, set, sortRequest());
                       onChat();
                     })
@@ -436,9 +419,9 @@ function Noted({
                         type="button"
                         className="icon-button"
                         aria-label={t('Delete {title}', { title: left.path })}
-                        disabled={busy}
+                        disabled={busy !== null}
                         onClick={() =>
-                          void act(async () => {
+                          void run(async () => {
                             await client.changeNotes(set, { do: 'delete', path: left.path, sha: null });
                             onDone({ what: 'deleted', undo: null });
                             await load();
@@ -468,9 +451,9 @@ function Noted({
                   <button
                     type="button"
                     className="button button-small button-danger"
-                    disabled={busy}
+                    disabled={busy !== null}
                     onClick={() =>
-                      void act(async () => {
+                      void run(async () => {
                         setAsking(false);
                         // Also when some of it stayed: what is left is shown.
                         try {
@@ -532,14 +515,13 @@ function Entries({ entries, onOpen }: { entries: readonly NoteEntry[]; onOpen: (
   return (
     <ul className="knows-list">
       {entries.map((entry) => {
-        const meta = [entry.page ? pageKind(entry.kind) : null, entry.facts > 0 ? t('{n} note|{n} notes', { n: entry.facts }) : null, entry.newest ? dayText(entry.newest) : null];
         return (
           <li key={entry.path}>
             <button type="button" className="knows-entry" data-path={entry.path} onClick={() => onOpen(entry.path)}>
               <span className="knows-entry-title" dir="auto">
                 {entry.title}
               </span>
-              <span className="knows-entry-meta">{meta.filter(Boolean).join(' · ')}</span>
+              <Facts className="knows-entry-meta" of={[entry.page && pageKind(entry.kind), entry.newest && dayText(entry.newest)]} />
               {entry.about && (
                 <span className="knows-entry-about" dir="auto">
                   {entry.about}
@@ -567,6 +549,8 @@ export interface Beside {
   news: NotesNews | null;
   /** What the page is linked with, both ways, in place of what each note says of it. */
   links: ReactNode;
+  /** What the person themselves wrote under this name, above what the assistant knows (NotebookGraph.tsx). */
+  own?: ReactNode;
 }
 
 /** One page: its notes one by one, what they are linked with, and what leads here. */
@@ -725,7 +709,9 @@ export function NotePage({
       <h3 dir="auto" tabIndex={beside ? -1 : undefined}>
         {named.title}
       </h3>
-      <p className="knows-entry-meta">{[kind, beside?.whose].filter(Boolean).join(' · ')}</p>
+      <Facts className="knows-entry-meta" of={[kind, beside?.whose]} />
+      {beside?.own}
+      {beside?.own && <h4>{t('What your assistant knows')}</h4>}
     </div>
   );
   if (gone || !page) {
@@ -1023,7 +1009,7 @@ function Link({ link, tiles, others, onOpen, onTile, onLook }: { link: NoteLinkS
       {(link.why || theirs) && <bdi className="knows-link-why">{[link.why, theirs && t('from {name}', { name: theirs.owner.name })].filter(Boolean).join(', ')}</bdi>}
     </>
   );
-  const open = theirs ? () => onLook(theirs.owner.id, theirs.page.id) : link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
+  const open = theirs ? () => onLook(theirs.owner.handle, theirs.page.id) : link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
   return open === null ? (
     <span className="knows-link" data-missing="" title={t('There is no such page')}>
       {words}

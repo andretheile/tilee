@@ -1,0 +1,17 @@
+[package]
+name = "tilee-sqlite"
+description = "Opens a part's own SQLite file, and takes it to the form the part knows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

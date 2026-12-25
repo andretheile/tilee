@@ -2,14 +2,15 @@
 // built by a fake runner with a workspace token of its own, its page opened signed out, and back.
 
 import { boardFiles, expect, test, uniqueHandle } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, readHint } from '../support/menu.ts';
 
 test('a page account is created, switched into, gets a board from its workspace, and has a page', async ({ world, server }) => {
   const alice = await world.user('alice', { name: 'Alice Example' });
   await alice.page.goto('/');
   await openSetting(alice.page, 'Page accounts');
   const dialog = alice.page.getByRole('dialog', { name: 'Page accounts' });
-  await expect(dialog.getByText('You manage no page account yet.')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'New page account' })).toBeVisible();
+  await expect(dialog.locator('.page-account')).toHaveCount(0);
   const handle = uniqueHandle('garden');
   await dialog.getByLabel('Handle of the new page account').fill(handle);
   await dialog.getByLabel('Name of the new page account').fill('Community Garden');
@@ -110,7 +111,7 @@ test('its owner is marked; only the owner removes others or deletes it, another 
   await expect(hers.locator('.chip-owner')).toHaveCount(1);
   await expect(hers.getByRole('button', { name: 'Remove Bob Example from managing Field Club' })).toBeVisible();
   await expect(hers.getByRole('button', { name: 'Remove Alice Example from managing Field Club' })).toBeVisible();
-  await expect(hers.getByTestId('page-account-owner-only')).toHaveCount(0);
+  await expect(hers.locator('.hint-mark')).toHaveCount(0);
   // With Bob there, nobody deletes it.
   await expect(hers.getByRole('button', { name: 'Delete Field Club' })).toHaveCount(0);
 
@@ -119,14 +120,14 @@ test('its owner is marked; only the owner removes others or deletes it, another 
   const his = dialog.locator(`.page-account[data-account="${handle}"]`);
   await expect(his.locator('.chip').first()).toContainText('Alice Example');
   await expect(his.locator('.chip').first().locator('.chip-owner')).toHaveText('Owner');
-  await expect(his.getByTestId('page-account-owner-only')).toHaveText('Only the owner can remove managers or delete this page account.');
+  expect(await readHint(his, 'Managed by')).toBe('Only the owner can remove managers or delete this page account.');
   await expect(his.getByRole('button', { name: 'Remove Alice Example from managing Field Club' })).toHaveCount(0);
   await expect(his.getByRole('button', { name: 'Delete Field Club' })).toHaveCount(0);
   // The hub refuses him as the page does.
   const refused = await bob.page.request.delete(`/api/page-accounts/${handle}/managers/${alice.handle}`, { headers });
   expect([refused.status(), ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([403, 'not_owner']);
   await his.getByRole('button', { name: 'Remove Bob Example from managing Field Club' }).click();
-  await expect(dialog.getByText('You manage no page account yet.')).toBeVisible();
+  await expect(dialog.locator('.page-account')).toHaveCount(0);
 
   // Alone with it, Alice may delete it.
   const again = (await open(alice, 'Alice Example')).locator(`.page-account[data-account="${handle}"]`);

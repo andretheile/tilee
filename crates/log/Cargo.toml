@@ -1,0 +1,13 @@
+[package]
+name = "tilee-log"
+description = "The log of Tilee's Rust programs: one line per event"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tilee-clock.workspace = true
+
+[lints]
+workspace = true

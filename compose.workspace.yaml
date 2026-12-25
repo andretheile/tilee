@@ -23,8 +23,6 @@ services:
     security_opt:
       - no-new-privileges:true
     entrypoint:
-      - /usr/bin/python3
-      - -I
       - /opt/board/runner/exec/board-prep
       - forward
       - --token-file
@@ -50,6 +48,7 @@ services:
         WITH_ANTIGRAVITY: ${WITH_ANTIGRAVITY:-${WITH_AGENTS:-1}}
         WITH_COPILOT: ${WITH_COPILOT:-${WITH_AGENTS:-1}}
         WITH_OPENCODE: ${WITH_OPENCODE:-${WITH_AGENTS:-1}}
+        WITH_BROWSER: ${WITH_BROWSER:-}
     hostname: workspace
     # A terminal opened without --workdir starts in `/`, root's, not in the
     # repository, where an agent CLI could take files a builder's run wrote for its own settings

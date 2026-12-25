@@ -108,7 +108,8 @@ test('the first time the chat opens on a desk, the cursor is in its field once i
   release();
   await expect(field(page)).toBeFocused();
 
-  await page.reload();
+  // The board without the chat: a reload would show it open.
+  await page.goto('/');
   await chatButton(page).click();
   await expect(field(page)).toBeVisible();
   const elsewhere = page.getByRole('button', { name: 'Account: Ada Example' });

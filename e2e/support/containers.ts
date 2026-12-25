@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ROOT, freePorts, type ServerHub } from './hub.ts';
 
-const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
+const FAKE_CLI = path.join(ROOT, 'e2e', 'fixtures', 'fake-cli');
 const FIXTURES = path.join(ROOT, 'e2e', 'fixtures', 'containers');
 
 export interface Run {
@@ -75,7 +75,7 @@ export async function build(made: Made, tag: string, args: string[]): Promise<vo
 }
 
 /**
- * The workspace image with the stand-in CLIs (runner/test/fixtures/fake-cli) first on its PATH and
+ * The workspace image with the stand-in CLIs (e2e/fixtures/fake-cli) first on its PATH and
  * the test's files (e2e/fixtures/containers) at /opt/board-e2e; its build folder is named after
  * `tmpPrefix`. With `prepHoldS`, its preparing of the volumes (board-prep) waits that many seconds
  * first, so that a create is still running when a test interrupts one.
@@ -94,7 +94,7 @@ export async function buildTestImage(made: Made, tag: string, base: string, o: {
       'RUN chown -R root:root /opt/fake-cli /opt/board-e2e && chmod -R u=rwX,go=rX /opt/fake-cli /opt/board-e2e \\',
       ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
       'ENV PATH=/opt/fake-cli:/usr/local/bin:/usr/bin:/bin',
-      ...(o.prepHoldS === undefined ? [] : [`RUN sed -i '1a import time; time.sleep(${o.prepHoldS})' /opt/board/runner/exec/board-prep && sed -n 2p /opt/board/runner/exec/board-prep | grep -q time.sleep`]),
+      ...(o.prepHoldS === undefined ? [] : [`RUN cd /opt/board/runner/exec && rm board-prep && printf '#!/bin/sh\\nsleep ${o.prepHoldS}\\nexec /opt/board/bin/tilee-workspace board-prep "$@"\\n' > board-prep && chmod 0755 board-prep`]),
       '',
     ].join('\n'),
   );
@@ -170,16 +170,36 @@ export async function startHub(made: Made, o: { name: string; network: string; d
   return { url, widgetOrigin };
 }
 
-/** The hub in container `hub` as the tests' ServerHub: its admin CLI run inside it; its data in its volume. */
-export function hubInContainer(hub: string, at: { url: string; widgetOrigin: string }, o: { output: () => string; skipFirstVisit: (handle: string) => void }): ServerHub {
+/**
+ * Runs a Node program beside the hub in container `hub`, which has none: on its data and as its user, in a
+ * container of `image`, a workspace's. What it wrote, with its exit code.
+ */
+export const besideHub = (hub: string, image: string, program: string, ...args: string[]): Run =>
+  docker(['run', '--rm', '--network', 'none', '--volumes-from', hub, '--user', '1000:1000', '--entrypoint', 'node', image, '--disable-warning=ExperimentalWarning', '-e', program, ...args]);
+
+/** Takes an account's onboarding record away, as skipFirstVisit (server.ts) does for a hub with its data on this machine. */
+const SKIP_FIRST_VISIT = `
+  const db = new (require('node:sqlite').DatabaseSync)('/data/hub.sqlite');
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(process.argv[1]);
+  db.close();`;
+
+/**
+ * The hub in container `hub` as the tests' ServerHub: its admin CLI run inside it; its data in its volume, for
+ * which `workspace` is the image that has Node (besideHub).
+ */
+export function hubInContainer(hub: string, at: { url: string; widgetOrigin: string }, o: { output: () => string; workspace: string }): ServerHub {
   return {
     url: at.url,
     widgetOrigin: at.widgetOrigin,
     // Its data is in the volume, not in a folder of this machine.
     dataDir: '',
     output: o.output,
-    admin: (...args: string[]) => must(['exec', hub, 'node', '--disable-warning=ExperimentalWarning', 'hub/dist/admin.js', ...args]).trim(),
-    skipFirstVisit: o.skipFirstVisit,
+    admin: (...args: string[]) => must(['exec', hub, 'tilee-hub', 'admin', ...args]).trim(),
+    skipFirstVisit: (handle: string) => {
+      const { code, out } = besideHub(hub, o.workspace, SKIP_FIRST_VISIT, handle);
+      if (code !== 0) throw new Error(`the first visit of ${handle}: ${out}`);
+    },
   };
 }
 

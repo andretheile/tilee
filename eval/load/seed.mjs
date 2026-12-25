@@ -1,74 +1,90 @@
-// Fills the benchmark's own data folder with N made-up accounts, in three steps:
+// Fills the benchmark's own data folder with N made-up accounts. It asks the program for the tests
+// (e2e/api/support/trial.ts), which is the hub itself with ways in that a real one has not:
 //
-// 1. Before the hub starts, with the hub's own store classes from hub/dist on hub.sqlite (what the
-//    admin command uses): per account an invitation with its handle and its acceptance, as the page's
-//    invitation form does (a person with a workspace the server runs), an address at example.org, a
-//    workspace token as `hub admin workspace-token` makes it, the mark that it runs with separate
-//    users (`hub admin separate-users`), and one session for the steps below.
-//    Every account has the same made-up password, hashed once: the hub hashes each password with
-//    scrypt (about 50 ms of a processor), which would make seeding 5,000 accounts take minutes and
-//    measures nothing; the pages' sign-ins in the stages check it as every sign-in does. Also the
-//    provisioner's token, for the stage in which workspaces sleep.
-// 2. With the hub running, through the paths a runner and a page take: each account's runner
-//    uploads its published and its draft board and its history, and writes each tile's first data;
-//    each account makes a list with its neighbour in it and shares its first tile with that list to
-//    edit, as the page's sharing dialog does.
-// 3. With the hub ended, its own collector shares the uploaded boards into its store of files.
+// 1. Per account: a person past their first visit with a workspace the server runs, an address at example.org
+//    and a session, a workspace token as `admin workspace-token` makes it, and the mark that it runs with
+//    separate users (`admin separate-users`). Also the provisioner's token, for the stage in which
+//    workspaces sleep.
+// 2. Through the paths a runner and a page take: each account's runner uploads its published and its draft
+//    board and its history, and writes each tile's first data; each account makes a list with its
+//    neighbour in it and shares its first tile with that list to edit, as the page's sharing dialog does.
+// 3. The hub's own round that shares the uploaded boards in its store of files, which a running hub makes a
+//    minute after its start and then hourly; so the stages start from a data folder as a hub that has run a
+//    while leaves it.
+// 4. With the hub ended, what a person's browser and their invitation would have told of them (language, time
+//    zone), and their password, straight into hub.sqlite. Every account has the same, hashed once with the work
+//    that a server asks for, so that a sign-in in the stages costs what every sign-in costs. The program for
+//    the tests makes passwords that cost nothing, and hashing 5,000 properly would take minutes.
 //
-// What a real registration does and this does not: the mail with the invitation and its
-// confirmation code, the scrypt of each password, the onboarding, the provisioner's job that makes
-// the workspace (there is no container), the agents' sign-ins, and git: the history is one commit.
+// What a real registration does and this does not: the mail with the invitation and its confirmation code,
+// the onboarding, the provisioner's job that makes the workspace (there is no container), the agents'
+// sign-ins, and git: the history is one commit.
 
-import { randomBytes } from 'node:crypto';
-import fs from 'node:fs';
+import { randomBytes, scryptSync } from 'node:crypto';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { REPO } from './hub-process.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { REPO, freePorts, hubEnv } from './hub-process.mjs';
 import { boardOf } from './board.mjs';
 
-const dist = (file) => pathToFileURL(path.join(REPO, 'hub', 'dist', file)).href;
-
 /** The made-up handle of account number `i` (from 1). */
-export const handleOf = (i) => `person${String(i).padStart(5, '0')}`;
+const handleOf = (i) => `person${String(i).padStart(5, '0')}`;
+
+/** The password of all of them. */
+const PASSWORD = randomBytes(18).toString('base64url');
+
+/** What a hub keeps of a password: `scrypt$N$r$p$salt$key` with the work the hub asks for (crates/entry/src/passwords.rs). */
+function hashOf(password) {
+  const [N, r, p] = [32768, 8, 1];
+  const salt = randomBytes(16);
+  const key = scryptSync(password, salt, 64, { N, r, p, maxmem: 64 * 1024 * 1024 });
+  return ['scrypt', N, r, p, salt.toString('base64url'), key.toString('base64url')].join('$');
+}
 
 /**
- * Step 1: the accounts in hub.sqlite. Returns, per account, its handle, its workspace token and its
- * session; the password they share; and the provisioner's token.
+ * Fills `dataDir`. Resolves with the accounts (each with its handle, its workspace token, its
+ * session, its tiles and the tile it sees of its neighbour), the password they share, and the provisioner's
+ * token; and with how long the people and their boards took.
+ *
+ * @param {{ dir: string, dataDir: string, count: number, tiles: number, runners: number }} what
+ *   `tiles` is the number of starters per board; the first `runners` accounts, whose runner the stages connect, also get the query tile
  */
-export async function seedStore(dataDir, count) {
-  const { AccountStore, openHubDb } = await import(dist('accounts.js'));
-  const { hashPassword } = await import(dist('secrets.js'));
-  const { parseAddress } = await import(dist('addresses.js'));
-  const { makeProvisionerToken } = await import(dist('provisioning.js'));
-  const { SecretReports } = await import(dist('secret-reports.js'));
-  const password = randomBytes(18).toString('base64url');
-  const hash = await hashPassword(password);
-  const db = openHubDb(dataDir);
-  const accounts = new AccountStore(db);
-  const reports = new SecretReports(db);
-  const out = [];
+export async function seedAccounts({ dir, dataDir, count, tiles, runners }) {
+  const { theTrial } = await import(path.join(REPO, 'e2e', 'api', 'support', 'trial.ts'));
+  const trial = await theTrial();
+  const env = hubEnv({ dir, dataDir, ports: await freePorts(), accounts: count });
+  const admin = async (...words) => {
+    const { code, out, err } = await trial.admin(env, {}, words);
+    if (code !== 0) throw new Error(`admin ${words[0]} ended with ${code}: ${err.join(' ')}`);
+    return out.join('\n');
+  };
+  const hub = await trial.hub(env, {});
   try {
-    // This connection's own setting: a commit waits for the write-ahead log, not for the disk.
-    db.exec('PRAGMA synchronous = NORMAL');
+    const began = performance.now();
+    const accounts = [];
     for (let i = 1; i <= count; i++) {
       const handle = handleOf(i);
-      const code = accounts.createInvite(handle);
-      const address = parseAddress(`${handle}@example.org`);
-      const accepted = accounts.acceptInvite(code, { id: handle, name: `Person ${i}`, password: hash, language: 'en', timezone: 'Europe/Berlin' }, { registration: 'invite', workspaceMode: 'provisioned', address });
-      if (!accepted.ok) throw new Error(`the account ${handle} was not made: ${accepted.reason}`);
-      const token = accounts.createWorkspaceToken(handle);
-      // The administrator's word that the workspace runs with separate users, as on a server
-      // (`hub admin separate-users <handle> on`): its secrets and its database for tiles open.
-      reports.setMarked(handle, true);
-      const session = accounts.createSession(handle);
-      out.push({ handle, token, session });
+      const { session } = await hub.person({ handle, name: `Person ${i}`, address: `${handle}@example.org` });
+      const token = /\bbw_[\w-]{43}\b/.exec(await admin('workspace-token', handle))[0];
+      await admin('separate-users', handle, 'on');
+      accounts.push({ handle, session, token });
     }
-    const provisionerToken = makeProvisionerToken(db, 'load', new Date().toISOString());
-    return { accounts: out, password, provisionerToken };
+    const provisionerToken = /\bbp_[\w-]+/.exec(await admin('provisioner-token', 'load'))[0];
+    const peopleMs = performance.now() - began;
+    await seedBoards(env.PUBLIC_ORIGIN, accounts, { tiles, runners });
+    await seedShares(env.PUBLIC_ORIGIN, accounts);
+    await hub.round('snapshots');
+    const boardsMs = performance.now() - began - peopleMs;
+    return { accounts, password: PASSWORD, provisionerToken, peopleMs, boardsMs };
   } finally {
+    await hub.close();
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.prepare("UPDATE users SET password = ?, language = 'en', timezone = 'Europe/Berlin'").run(hashOf(PASSWORD));
     db.close();
   }
 }
+
+/** Accounts that are seeded at the same time. */
+const AT_ONCE = 8;
 
 /** Runs `work` for every item, `parallel` at once. */
 export async function eachLimited(items, parallel, work) {
@@ -95,16 +111,16 @@ async function send(origin, method, route, { headers = {}, body } = {}) {
   return text ? JSON.parse(text) : null;
 }
 
-/** The address a stand-in of account number `i` comes from, behind the trusted proxy. */
-export const addressOf = (i, kind) => `10.${kind === 'page' ? 1 : 2}.${Math.floor(i / 250)}.${(i % 250) + 1}`;
-
 /**
- * Step 2a: the boards, histories and data of every account, through the hub at `origin`, as each
- * account's runner uploads them. `tiles` is the number of starters per board; the first `runners`
- * accounts (those whose runner the stages connect) also get the query tile.
+ * The address a stand-in of account number `i` comes from, behind the trusted proxy. People come from many
+ * networks, and the hub lets no network have more than its share of the sign-ins (SHARES in
+ * crates/kit/src/limits.rs): so accounts one after the other are in a hundred of them by turns.
  */
-export async function seedBoards(origin, accounts, { tiles, runners, parallel = 8 }) {
-  await eachLimited(accounts, parallel, async (account, i) => {
+export const addressOf = (i, kind) => `10.${(kind === 'page' ? 0 : 100) + (i % 100)}.${Math.floor(i / 100) % 250}.${Math.floor(i / 25_000) + 1}`;
+
+/** The boards, histories and data of every account, through the hub at `origin`, as each account's runner uploads them. */
+async function seedBoards(origin, accounts, { tiles, runners }) {
+  await eachLimited(accounts, AT_ONCE, async (account, i) => {
     const board = boardOf(i, tiles, { query: i < runners });
     const runner = { authorization: `Bearer ${account.token}`, 'x-forwarded-for': addressOf(i, 'runner') };
     await send(origin, 'PUT', '/api/workspace/snapshot/published', { headers: runner, body: { commit: board.commit, files: board.files } });
@@ -117,11 +133,11 @@ export async function seedBoards(origin, accounts, { tiles, runners, parallel = 
 }
 
 /**
- * Step 2b: each account shares its first tile, to edit, with a list that holds the next account, as
+ * Each account shares its first tile, to edit, with a list that holds the next account, as
  * the page's sharing dialog does. Notes on each account the tile shared with it.
  */
-export async function seedShares(origin, accounts, { parallel = 8 } = {}) {
-  await eachLimited(accounts, parallel, async (account, i) => {
+async function seedShares(origin, accounts) {
+  await eachLimited(accounts, AT_ONCE, async (account, i) => {
     const neighbour = accounts[(i + 1) % accounts.length];
     if (neighbour === account) return;
     const page = { cookie: `board_session=${account.session}`, origin, 'x-forwarded-for': addressOf(i, 'page') };
@@ -133,22 +149,5 @@ export async function seedShares(origin, accounts, { parallel = 8 } = {}) {
   for (let i = 0; i < accounts.length; i++) {
     const owner = accounts[(i - 1 + accounts.length) % accounts.length];
     if (owner !== accounts[i]) accounts[i].sharedWithMe = { owner: owner.handle, widget: owner.shared };
-  }
-}
-
-/**
- * Step 3, with no hub running: every board an upload marked is shared into the store of files by
- * content, by the hub's own collector (snapshots.ts), which a running hub starts a minute after its
- * start and then hourly; so the stages start from a data folder as a hub that has run a while leaves
- * it. Throws when a board is left unshared.
- */
-export async function shareBoards(dataDir) {
-  const { SnapshotStore } = await import(dist('snapshots.js'));
-  await new SnapshotStore(dataDir, { log: () => {} }).collect({ share: true });
-  const users = path.join(dataDir, 'users');
-  for (const user of fs.readdirSync(users)) {
-    for (const view of ['draft', 'published']) {
-      if (fs.existsSync(path.join(users, user, 'snapshots', view, '.unshared'))) throw new Error(`the board of ${user} (${view}) was not shared into the store`);
-    }
   }
 }

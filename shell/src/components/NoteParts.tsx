@@ -2,12 +2,13 @@
 // one assistant knows (Knows.tsx), the questions about it (ToCheck.tsx) and the tile that shows it as a
 // picture (Memory.tsx). Whose notes these are, what a note says of itself, and what was done to one last.
 
-import { useEffect, useState } from 'react';
-import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '@tilee/hub/shared';
-import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { useEffect } from 'react';
+import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '../shared/index.ts';
+import { useAction } from '../action.ts';
+import type { BoardClient, ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
-import { SpinnerIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
 export type SetKey = string | null;
@@ -52,16 +53,17 @@ export function tilesOnBoard(board: BoardResponse | null): ReadonlyMap<string, s
   return tiles;
 }
 
-/** What a page is about, or that it is a tile, in a word. */
-export const pageKind = (kind: PageKind | 'tile'): string => KINDS[kind]();
+/** What a page is about, or that it is a tile or a note of the person's own, in a word. */
+export const pageKind = (kind: PageKind | 'tile' | 'note'): string => KINDS[kind]();
 
-const KINDS: Record<PageKind | 'tile', () => string> = {
+const KINDS: Record<PageKind | 'tile' | 'note', () => string> = {
   person: () => t('Person#note'),
   place: () => t('Place#note'),
   plan: () => t('Plan#note'),
   habit: () => t('Habit#note'),
   topic: () => t('Topic#note'),
   tile: () => t('Tile#note'),
+  note: () => t('Your note'),
 };
 
 /** A note's day, which is a date without a time: the same day wherever the page is. */
@@ -110,7 +112,7 @@ export function thingText(thing: Thing): string {
     const text = /^\d{4}-\d{2}-\d{2}$/.test(words) && !Number.isNaN(Date.parse(words)) ? dayText(words) : words.slice(0, 2 * THING_MOST).replace(HIDDEN, ' ').trim();
     return text ? [{ first, text }] : [];
   });
-  const line = [...said.sort((a, b) => a.first - b.first).map((one) => one.text).join(' · ')];
+  const line = [...said.sort((a, b) => a.first - b.first).map((one) => one.text).join(', ')];
   return line.length > THING_MOST ? `${line.slice(0, THING_MOST - 1).join('').trimEnd()}…` : line.join('');
 }
 
@@ -127,9 +129,7 @@ export interface Done {
 
 export function Loading() {
   return (
-    <p className="field-hint" role="status">
-      <SpinnerIcon size={13} /> {t('Loading…')}
-    </p>
+    <LoadingRows />
   );
 }
 
@@ -155,18 +155,15 @@ const SAID: Record<Done['what'], () => string> = {
 
 /** After a change: what it means for the conversation that goes on, a new one, and the way back. */
 export function DoneNotice({ done, conversation, client, onDone }: { done: Done; conversation: Conversation | null; client: BoardClient; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(null), [done]);
+  const { busy, error, run, clear } = useAction();
+  useEffect(() => clear(), [done, clear]);
   // Only what is another one now, or gone, is what a conversation may still go by.
   const remembers = done.what === 'changed' || done.what === 'deleted' ? conversation : null;
-  const act = (work: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    work()
-      .then(onDone, (failure: unknown) => setError(errorSentence(failure)))
-      .finally(() => setBusy(false));
-  };
+  const act = (work: () => Promise<void>) =>
+    void run(async () => {
+      await work();
+      onDone();
+    });
   return (
     <div className="dialog-notice dialog-notice-action knows-done" role="status" data-testid="knows-done">
       <p>
@@ -174,12 +171,12 @@ export function DoneNotice({ done, conversation, client, onDone }: { done: Done;
       </p>
       <span className="knows-done-actions">
         {done.undo && (
-          <button type="button" className="button button-small" disabled={busy} onClick={() => act(done.undo!)}>
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => act(done.undo!)}>
             {t('Undo')}
           </button>
         )}
         {remembers !== null && (
-          <button type="button" className="button button-small" disabled={busy} onClick={() => act(() => client.newConversation(remembers))}>
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => act(() => client.newConversation(remembers))}>
             {t('New conversation')}
           </button>
         )}

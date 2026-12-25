@@ -1,0 +1,16 @@
+[package]
+name = "tilee-disk"
+description = "What the hub's parts keep as files: never through a link, and a folder replaced whole"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+aws-lc-rs.workspace = true
+rustix = { workspace = true, features = ["process"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

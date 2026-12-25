@@ -58,7 +58,12 @@ export async function settingsEntry(page: Page, name: string | RegExp, options: 
     await back.click();
     await expect(window).toHaveAttribute('data-view', 'list');
   }
-  return settingsList(page).getByRole('link', { name, exact: options.exact });
+  // What few boards need is folded away under "Advanced".
+  const advanced = settingsList(page).locator('.settings-unfold[aria-expanded="false"]');
+  if (await advanced.isVisible()) await advanced.click();
+  // An entry's name begins with it, and may go on with its value: "Your AI" is not "Where your AI runs".
+  const begins = typeof name === 'string' && !options.exact ? new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') : name;
+  return settingsList(page).getByRole('link', { name: begins, exact: options.exact });
 }
 
 /** Opens the settings window at the entry `name`, as a person does through the account menu. */
@@ -205,7 +210,56 @@ export async function takeOff(tile: Locator): Promise<void> {
   await expect(tile).toHaveCount(0);
 }
 
-/** Opens "More ways" in a tile's Share dialog: the page and copies for others, closed until somebody looks for them. */
+/** Opens the fold at the end of a tile's Share dialog: the page and copies for others, closed until somebody looks for them. */
 export async function moreWays(dialog: Locator): Promise<void> {
   await dialog.locator('details.share-more > summary').click();
+}
+
+/** Opens the fold with what belongs to the chosen look alone, in the Look settings, and returns it. */
+export async function adjustLook(dialog: Locator, look: string): Promise<Locator> {
+  const fold = dialog.locator('details.look-adjust');
+  await expect(fold.locator('> summary')).toHaveText(`Adjust “${look}”`);
+  if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator('> summary').click();
+  return fold;
+}
+
+/** Presses the "?" beside a title or a label and returns the box that opens; `say` is `G` where the page is German. */
+export async function openHint(
+  scope: Page | Locator,
+  about: string,
+  say: (text: string, values: Record<string, string>) => string = (text, values) => text.replace('{title}', values.title!),
+): Promise<Locator> {
+  await scope.getByRole('button', { name: say('About “{title}”', { title: about }), exact: true }).click();
+  const box = ('page' in scope ? scope.page() : scope).locator('.hint');
+  await expect(box).toBeVisible();
+  return box;
+}
+
+/** What the "?" beside a title or a label says; it is closed again. */
+export async function readHint(scope: Page | Locator, about: string, say?: (text: string, values: Record<string, string>) => string): Promise<string> {
+  const box = await openHint(scope, about, say);
+  const text = await box.innerText();
+  await box.page().keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  return text;
+}
+
+/** The area that takes a tap: the element, or a transparent ::before or ::after placed around it. */
+export async function tapArea(locator: Locator): Promise<{ width: number; height: number }> {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    let width = r.width;
+    let height = r.height;
+    const own = getComputedStyle(el);
+    if (own.position !== 'static') {
+      for (const pseudo of ['::before', '::after']) {
+        const s = getComputedStyle(el, pseudo);
+        if (s.content === 'none' || s.position !== 'absolute') continue;
+        const inner = { w: r.width - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth), h: r.height - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth) };
+        width = Math.max(width, inner.w - parseFloat(s.left) - parseFloat(s.right));
+        height = Math.max(height, inner.h - parseFloat(s.top) - parseFloat(s.bottom));
+      }
+    }
+    return { width, height };
+  });
 }

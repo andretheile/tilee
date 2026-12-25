@@ -1,0 +1,31 @@
+# What a workspace's container has of Debian, for the tests that make one of the machine they run on
+# (crates/workspace/tests/machine): the image's packet filter, first process, Python and PostgreSQL, and the
+# browser in which a builder sees a tile. Ubuntu has that one only as a snap, which cannot stand in a container:
+# there it is the same program as Google builds it for tests, at a fixed version and checksum.
+name: What a workspace's container needs
+description: Installs nftables, tini, Python's venv, PostgreSQL 17 without a database of the machine's own, and a browser without a window.
+runs:
+  using: composite
+  steps:
+    - run: |
+        sudo install -d /etc/postgresql-common/createcluster.d
+        echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/tests.conf
+        sudo apt-get install -y --no-install-recommends nftables python3-venv tini postgresql-common
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get install -y --no-install-recommends postgresql-17
+      shell: bash
+    - run: |
+        if grep -qx 'ID=debian' /etc/os-release; then
+          sudo apt-get install -y --no-install-recommends chromium-headless-shell fonts-dejavu-core
+          exit
+        fi
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/browser.zip" "https://storage.googleapis.com/chrome-for-testing-public/$VERSION/linux64/chrome-headless-shell-linux64.zip"
+        echo "$SHA256  $RUNNER_TEMP/browser.zip" | sha256sum --check --strict
+        unzip -q "$RUNNER_TEMP/browser.zip" -d "$RUNNER_TEMP/browser"
+        sudo mv "$RUNNER_TEMP/browser/chrome-headless-shell-linux64" /usr/lib/chromium
+        sudo mv /usr/lib/chromium/chrome-headless-shell /usr/lib/chromium/chromium-headless-shell
+        rm "$RUNNER_TEMP/browser.zip"
+      shell: bash
+      env:
+        VERSION: 156.0.8078.79
+        SHA256: 5435fce69cbe70b6b701e598b97bbe4f6f416d5058a3da0b5ad218930c08ba42

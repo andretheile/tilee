@@ -8,8 +8,7 @@
 // the way to the first request.
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { ONBOARDING_AGENTS, type AgentName } from '@tilee/hub/shared';
-import { AGENT_SERVICES } from '../agent-names.ts';
+import { AGENT_SERVICES, ONBOARDING_AGENTS, type AgentName } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -17,6 +16,7 @@ import { still } from '../lite.ts';
 import { settingsPlace } from '../settings-place.ts';
 import type { WorkspaceStep } from './FirstSteps.tsx';
 import { ArrowIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { Onward } from './Steps.tsx';
 import { AgentChoices, WorkspaceStrip } from './Welcome.tsx';
 
@@ -92,10 +92,10 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
     return section(
       t('Your board waits for your computer'),
       <>
-        <p>{t('Nothing on your board can change until the workspace on your own computer has connected.')}</p>
-        <p>{t('Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.', { place: settingsPlace('workspace') })}</p>
+        <p>{t('Nothing on your board can change until your own computer has connected.')}</p>
+        <p>{t('Start it there with the command {place} showed you with its key; if you no longer have it, Replace key there shows a new one.', { place: settingsPlace('workspace') })}</p>
         <div className="first-step-actions">
-          <Onward onClick={() => onWorkspaceSettings()}>{t('Open the workspace settings')}</Onward>
+          <Onward onClick={() => onWorkspaceSettings()}>{t('Open the settings')}</Onward>
           <button type="button" className="button" onClick={() => onWorkspaceSettings(true)}>
             {t('Keep my board here')}
           </button>
@@ -121,7 +121,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
     );
   }
 
-  const title = state.noBuilder ? t('Connect your AI') : t('Want tiles made just for you?');
+  const title = t('Connect your AI');
 
   if (chosen) {
     return section(
@@ -129,14 +129,14 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
       strip ? (
         <>
           {strip}
-          <p>{t('Then you sign in to {agent}: the window for it opens here by itself.', { agent: AGENT_SERVICES[chosen] })}</p>
+          <p>{t('Then you sign in to {agent}: the page for it opens here by itself.', { agent: AGENT_SERVICES[chosen] })}</p>
         </>
       ) : (
         // The person was busy elsewhere on the page when the workspace was there: nothing opened over it.
         <>
           <p role="status">{t('Everything is ready for your sign-in.')}</p>
           <div className="first-step-actions">
-            <Onward onClick={() => client.signInFromCard(chosen)}>{t('Sign in to {agent}', { agent: AGENT_SERVICES[chosen] })}</Onward>
+            <Onward onClick={() => client.signInFromCard(chosen)}>{t('Connect {agent}', { agent: AGENT_SERVICES[chosen] })}</Onward>
           </div>
         </>
       ),
@@ -145,7 +145,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
 
   const ownComputer = (
     <button type="button" className="link-button" onClick={() => onWorkspaceSettings()}>
-      {t("I'd rather run it on my own computer")}
+      {t('Run it on your own computer')}
     </button>
   );
   const lead = state.noBuilder
@@ -189,15 +189,15 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         </>,
       );
     case 'loading':
-      return section(title, <p className="share-hint">{t('Loading…')}</p>);
+      return section(title, <LoadingRows n={2} />);
     case 'ready':
-      if (agent === undefined) return section(title, <p className="share-hint">{t('Loading…')}</p>);
+      if (agent === undefined) return section(title, <LoadingRows n={2} />);
       if (!reachable) {
         return section(
           title,
           <>
             <p>{lead}</p>
-            <p>{t('Your workspace is offline. Signing in and out needs it running.')}</p>
+            <p>{t('Your AI is offline. You can sign in and out once it is back.')}</p>
             <div className="first-step-actions">{notNow(true)}</div>
           </>,
         );
@@ -215,16 +215,9 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         void go();
       }}
     >
-      <p>
-        {lead} {t('Pick the one you already use: you sign in on its own website, and {app} never sees your password.', { app })}
-      </p>
+      <p>{lead}</p>
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
       <AgentChoices agents={reported.length > 0 ? reported : ONBOARDING_AGENTS} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
-      <p>
-        {workspace.kind === 'ask' && `${t('{app} sets up a private place for it on its server, your workspace, which takes about a minute.', { app })} `}
-        {workspace.kind === 'making' && `${t('Your workspace is still being set up. The sign-in starts by itself as soon as it is ready.')} `}
-        {t('You stay signed in until you sign out; {place} changes that.', { place: settingsPlace('agents') })}
-      </p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -232,7 +225,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
       )}
       <div className="first-step-actions" ref={actionsRef}>
         <Onward type="submit" busy={busy} disabled={!picked || busy}>
-          {picked ? t('Continue with {agent}', { agent: AGENT_SERVICES[picked] }) : t('Continue')}
+          {picked ? t('Connect {agent}', { agent: AGENT_SERVICES[picked] }) : t('Connect')}
         </Onward>
         {notNow()}
         {workspace.kind === 'ask' && ownComputer}

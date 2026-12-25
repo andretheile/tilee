@@ -1,0 +1,197 @@
+# 9. Decisions
+
+What was decided, against what, and why, so that nobody has to guess and nobody has to have the same discussion twice. A new decision goes to the end. One that no longer holds stays, and names the one that replaced it.
+
+| | Decision | Since |
+|---|---|---|
+| [1](#1-one-code-for-the-small-server-and-the-very-large-one) | One code for the small server and the very large one | 23 December 2026 |
+| [2](#2-the-backend-is-written-in-rust) | The backend is written in Rust | 23 December 2026 |
+| [3](#3-one-program-and-workspaces-apart-from-it) | One program, and workspaces apart from it | 23 December 2026 |
+| [4](#4-agents-and-scripts-never-run-on-the-hub) | Agents and scripts never run on the hub | from the beginning |
+| [5](#5-a-tile-runs-on-an-origin-of-its-own) | A tile runs on an origin of its own | from the beginning |
+| [6](#6-sqlite-one-file-for-each-account-and-one-for-what-is-between-them) | SQLite: one file for each account, and one for what is between them | 23 December 2026 |
+| [7](#7-no-redis) | No Redis | 23 December 2026 |
+| [8](#8-what-is-stored-is-changed-by-a-function-on-the-thread-that-has-the-file) | What is stored is changed by a function on the thread that has the file | 24 December 2026 |
+| [9](#9-an-account-is-a-number-and-a-handle-only-its-name) | An account is a number, and a handle only its name | 23 December 2026 |
+| [10](#10-a-route-says-who-may-use-it) | A route says who may use it | 24 December 2026 |
+| [11](#11-a-hub-without-accounts-is-a-server-with-one) | A hub without accounts is a server with one | 24 December 2026 |
+| [12](#12-a-live-connection-belongs-to-whoever-opened-it) | A live connection belongs to whoever opened it | 24 December 2026 |
+| [13](#13-tests-from-outside-are-the-measure) | Tests from outside are the measure | 23 December 2026 |
+| [14](#14-one-library-for-all-cryptography) | One library for all cryptography | 23 December 2026 |
+| [15](#15-servers-trust-signatures-and-not-each-others-build) | Servers trust signatures, and not each other's build | 23 December 2026 |
+| [16](#16-sharing-with-another-server-is-confirmed-like-a-payment) | Sharing with another server is confirmed like a payment | 23 December 2026 |
+| [17](#17-watching-a-large-server-is-a-program-beside-tilee) | Watching a large server is a program beside Tilee | 23 December 2026 |
+| [18](#18-the-architecture-is-written-down-with-arc42) | The architecture is written down with arc42 | 24 December 2026 |
+
+[Put off](#put-off) has what we did not do, and when to look at it again.
+
+## 1. One code for the small server and the very large one
+
+**Question.** Should there be a fork: one Tilee for people's own servers, and one for a hub with very many people?
+
+**Decided.** One code. A small server uses the simple parts that are built in. A large one gets others behind the same interfaces, once it needs them.
+
+**Why.** With a fork every fault is mended twice and every feature built twice, and the two soon stop understanding each other. Servers that are to share tiles have to speak the same language anyway.
+
+**It costs** that each interface has to be drawn so that something larger fits behind it, before that exists.
+
+## 2. The backend is written in Rust
+
+**Question.** Which language carries a small server at home as well as one with very many people?
+
+**Decided.** Hub, runner and provisioner are written in Rust. The page and the tests in a browser are TypeScript, and what runs inside a tile is JavaScript.
+
+**Why.** Work goes to many threads instead of one loop, storage holds nobody up, and little memory is taken, so that a small computer is enough. The compiler refuses two threads that change the same thing, and an answer that nobody looked at. It checks what coding agents write, of whom many work here at once.
+
+**Against C++.** Both are about as fast. In C++ a small mistake with memory brings the server down or opens it to somebody, and Tilee stands on the internet, takes strangers' files and talks to strangers' servers. Rust's compiler refuses most such mistakes. C++ would win where a large C++ library is needed, and none is.
+
+**It costs** slow builds, a second toolchain, and fewer people who know the language.
+
+## 3. One program, and workspaces apart from it
+
+**Question.** Should Tilee become a set of services?
+
+**Decided.** One split: workspaces, which can run on machines of their own. The hub stays one program, divided inside.
+
+**Why.** An awake workspace is planned with about 1.5 GB of memory, while a busy hub used a quarter of one processor core. So workspaces are what fills a server, and they run other people's code, which belongs elsewhere anyway. Cutting up the hub would turn calls inside one program into calls over a network that can fail, for a part that is not full. Many small services are shallow modules with a network in between.
+
+**Follows.** The hub's inner borders have to be held by crates and their interfaces, as no network does it.
+
+## 4. Agents and scripts never run on the hub
+
+**Decided.** The hub starts no agent, no git and no script. Each person has a workspace for that, a container of their own, and it calls the hub, never the other way round.
+
+**Why.** An agent reads mails and web pages and can be talked into things. It must not stand next to other people's boards. And a workspace that calls out can stand behind a home router, on another machine or on the person's own computer, without anything being opened there.
+
+**It costs** memory for each person who builds, and a stream on which the hub has to ask for what it wants. A board can also live on the hub alone, for people who need neither agent nor scripts.
+
+## 5. A tile runs on an origin of its own
+
+**Decided.** Tiles are served from a second host name, in a sandboxed frame without network and storage. They talk to the page alone, by `postMessage`.
+
+**Why.** A tile is a program from an agent or a stranger, shown beside somebody's session. On the page's origin, one faulty tile would be enough to act as that person. A policy on an origin of its own is enforced by the browser and not by our care.
+
+**It costs** a second host name for every operator, and that a tile can fetch nothing by itself: a script in a workspace does it. [One gap stays](11-risks.md#what-a-tile-can-send-out).
+
+## 6. SQLite: one file for each account, and one for what is between them
+
+**Question.** Does SQLite carry a hub with very many people, or should it be PostgreSQL?
+
+**Decided.** SQLite, behind a small interface that answers asynchronously. What belongs to one account is in a file of its own. Accounts, sessions and shares are together in `hub.sqlite`.
+
+**Why.** On a small server a database is then a file, with nothing to run. With a file for each account, accounts can be spread over threads now and over machines later, and nobody waits for somebody else's. Only what everybody needs at once does not split, and that is small.
+
+**Later.** When a hub runs on more than one machine, `hub.sqlite` moves to PostgreSQL behind the same interface. The accounts' files stay SQLite there too.
+
+## 7. No Redis
+
+**Question.** Does asynchronous storage need Redis?
+
+**Decided.** No.
+
+**Why.** Asynchronous means that the server does not stand still while it waits. It needs nothing in between. Redis would help once several hubs run side by side and have to tell each other that a tile changed. Until then it is one more thing to run, which a family's server should never need.
+
+**Follows.** Telling pages goes through one place, so that something like Redis can go behind it then.
+
+## 8. What is stored is changed by a function on the thread that has the file
+
+**Question.** Between a check and the change it allows, nothing else may happen. What gives that to a program with many threads?
+
+**Decided.** `look` and `change` take a function and run it on the thread that has the file. A change is one transaction. What it leaves for `after` happens once it is kept.
+
+**Against** locks, which are forgotten or held too long; against records copied to memory and written back, which need a version for each; and against a list of named questions, with which storage would grow with every area.
+
+**It costs** that such a function must not wait for anything, and that a slow one holds up the accounts of its thread. The three rules are in [Order](08-concepts.md#order).
+
+## 9. An account is a number, and a handle only its name
+
+**Decided.** Every account has a number drawn at random, under which everything is kept. The handle is held once. To others, a person's address names their server.
+
+**Why.** A handle that is the key could not be changed, nor given to somebody else without them inheriting something, and two servers can both have an "anna".
+
+**It costs** a look-up at the edge for everything that comes in, and an operator has to ask whose folder it is.
+
+## 10. A route says who may use it
+
+**Decided.** Who may use a route is said with the route. One without that cannot be made. Only the table of what an agent's run may stays apart, in the rules crate, because the runner applies it too.
+
+**Against** a central list of paths. It has to be kept in step with over 400 routes, and what is missing in it is found by whoever looks for gaps.
+
+## 11. A hub without accounts is a server with one
+
+**Decided.** The hub on a developer's computer has the same directory as a server, in a file of its own and with one account.
+
+**Why.** Two modes would be a question in every area. This way none knows of them.
+
+## 12. A live connection belongs to whoever opened it
+
+**Decided.** Pages, workspaces and connectors keep their streams by one mechanism. A stream ends when the session or token that opened it does.
+
+**Why.** Otherwise each way to end a session has to remember every kind of stream, and one that is forgotten goes on telling somebody who may no longer hear it.
+
+## 13. Tests from outside are the measure
+
+**Decided.** Beside the tests of each crate there are tests that know only what goes over the wire (`e2e/api/`), only what a person sees (`e2e/tests/`), and whole Tilees with real containers (`e2e/journeys/`). They come first and not last.
+
+**Why.** A test that knows the inside has to change with it, and so cannot say whether the behaviour held. These can, whatever is written anew behind them.
+
+**It costs** time on every pull request, and care that they do not depend on how fast a machine is.
+
+## 14. One library for all cryptography
+
+**Decided.** `aws-lc-rs`, for signatures and for TLS.
+
+**Against `ring`**, which has no key exchange that a later quantum computer cannot undo, and whose provider `rustls` calls deprecated since 0.23.48 for that reason.
+
+**One exception:** `scrypt` for passwords comes from a crate of its own, as `aws-lc-rs` does not offer it. **And one loss:** identity providers that sign with Ed448 are not understood. We know of none.
+
+## 15. Servers trust signatures, and not each other's build
+
+**Question.** May only servers with an official Tilee share tiles? And can they prove that they have one?
+
+**Decided.** Every server has a key and signs everything it says. Every official release is signed, and its signature is in a public log. A server says what it runs, and is **official**, **unproven** or **changed**. Official and unproven ones may take part, unproven ones may say less and are marked. Changed ones work for their own people, and their changes come into the network by a pull request.
+
+**Why not a proof.** A changed server can name the checksum of an official one. No secret check, no blockchain and no program at the hub changes that, because the answer always comes from the server that is asked. Hardware that measures what was started could prove it, but few people have it at home. So nothing depends on the mark but how much a server may say.
+
+**What protects people instead:** a server only ever gets what was shared with one of its own people, the owner's server decides at every read, and an administrator can shut any server out. [The protocol](../between-servers.md).
+
+## 16. Sharing with another server is confirmed like a payment
+
+**Decided.** As a bank confirms a payment, and not by believing the other side's software: a person confirms on their own server; they see exactly which tile goes to whom; the confirmation counts once and for that alone; and it can be taken back at any time, with a record on both sides.
+
+## 17. Watching a large server is a program beside Tilee
+
+**Decided.** Charts, alarms and rules against misuse for a large server belong to a closed program of its operator's. Tilee gives out [events](../events.md) for it, and everything that can be in them is public.
+
+**Why.** Rules against misuse work better when they are not known. What is recorded about people has to be known. So the border goes between the two, and an event has no field that could hold a text. The rule of who may join stays open, because nobody can follow a rule they cannot read.
+
+## 18. The architecture is written down with arc42
+
+**Decided.** These chapters, in the repository beside the code. Not on the documentation page in Tilee, which is for people who use it, and which has a link.
+
+**Why.** Many work here at once, most of them coding agents that begin without knowing anything. A structure that is the same everywhere is one less thing to learn, and text beside the code changes with it in one pull request.
+
+## 19. A builder looks at its tile in a browser of the workspace
+
+**Question.** An agent writes a tile without seeing it. Where is it drawn so that it can?
+
+**Decided.** In the person's workspace, by Chromium without a window, as a user of its own who reaches no network and no file. The workspace's program speaks to it through a pair of pipes and brings it what the tile asks for. What the agent gets is a picture and, in words, what can be measured on the page: what is cut, too small or too pale. So an agent that sees no pictures is helped too. The browser keeps nothing of the tile.
+
+**Why not at the hub.** A tile's script can be a stranger's, and [agents and scripts never run on the hub](#4-agents-and-scripts-never-run-on-the-hub).
+
+**Why not in the person's own browser.** It would work only while they have the page open, and show what is theirs to the agent.
+
+**Its own sandbox is off**, as it needs namespaces, which a workspace's container may not make. The Unix user, the packet filter and Landlock are in its place, and they hold for the whole browser, not only for the part that draws.
+
+**It costs** about 350 MB of the image, and about 150 MB of memory for two or three seconds at each look.
+
+## Put off
+
+| What | Why not now | Look again when |
+|---|---|---|
+| **PostgreSQL for accounts and sharing** | One more thing to run, for nothing | A hub has to run on two machines |
+| **Redis, or something like it, between hubs** | There is one hub | The same |
+| **A queue with workers of their own** | What takes long has its own threads in the hub | One machine is no longer enough for it |
+| **Terraform** | With one server it saves nothing | The second server that we run ourselves |
+| **Proof of what another server runs**, by hardware | Few have it, and it was broken with the machine in hand | Servers with many people want it from each other |
+| **Changing a tile across servers**, lists, whole boards | Looking has to prove itself first | People ask for it |

@@ -1,0 +1,83 @@
+# The hub's image, built for x86-64 and for arm64, each on a runner of its own architecture, started,
+# and never published: that is release.yml's. No other check builds it, and a version tag cannot be
+# moved, so a Dockerfile that broke would otherwise show first at a release. It runs when something that
+# goes into the image changes, on a push to dev, on a pull request and by hand.
+#
+# It runs on `pull_request`, never `pull_request_target`, with a token that can only read and no secret.
+# Every action is pinned to a commit, its tag beside it, and BuildKit by its digest.
+name: Hub image
+
+on:
+  push:
+    branches: [dev]
+    paths: &paths
+      - docker/hub.Dockerfile
+      - shell/**
+      - gallery/**
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - compose.yaml
+      - scripts/up
+      - .dockerignore
+      - .github/workflows/hub-image.yml
+  pull_request:
+    branches: [main, dev]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and start for ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The same BuildKit as the release's.
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/hub.Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            REVISION=${{ github.sha }}
+          tags: board-hub:latest
+          push: false
+          load: true
+          provenance: false
+          # What a change left alone, the compiled Rust above all. A pull request reads the cache and writes
+          # none; the journeys read the same (e2e/journeys/images.hcl), a release reads no cache.
+          cache-from: type=gha,scope=hub-${{ matrix.arch }}
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope=hub-{0}', matrix.arch) || '' }}
+      - name: It starts, and names its commit
+        run: |
+          docker image inspect --format '{{.Architecture}} {{.Size}} bytes' board-hub:latest
+          scripts/up --no-build || { docker logs board-hub; exit 1; }
+          health="$(curl --fail --silent --max-time 20 http://127.0.0.1:4400/api/health)"
+          echo "$health"
+          [[ "$(jq -r .revision <<< "$health")" == "$GITHUB_SHA" ]] || { echo "::error::The hub names another commit"; exit 1; }

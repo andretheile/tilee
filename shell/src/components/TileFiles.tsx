@@ -9,7 +9,7 @@
 // the file leaves, or when nothing is dragged over it any more.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { folderByKey, folderName, intakeTakes, type BoardResponse } from '@tilee/hub/shared';
+import { folderByKey, folderName, intakeTakes, type BoardResponse } from '../shared/index.ts';
 import { uploadFile } from '../attachments.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';

@@ -1,0 +1,115 @@
+// The looks of a person's own (looks/<name>.json), which the builder makes: chosen, adjusted and
+// removed in the Look settings, and what a visitor of the public page sees of one.
+
+import type { Page } from '@playwright/test';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import { ownLook } from '../looks/board.ts';
+import { adjustLook, openSetting, tapArea } from '../support/menu.ts';
+import { apiCall, boardFiles, expect, frame, test } from '../support/server.ts';
+
+const COOKBOOK = { light: '#f3e9d7', dark: '#1c130d', tile: '#fffaf0' };
+
+/** A board with two looks of the person's own; it wears Calm, or what `worn` says. */
+const files = (worn: object = {}) => ({ ...boardFiles(1), ...ownLook('cookbook').files, ...ownLook('kiosk').files, 'theme.json': JSON.stringify({ ...DEFAULT_THEME, ...worn }) });
+
+const variable = (page: Page, name: string) => page.evaluate((key) => getComputedStyle(document.documentElement).getPropertyValue(key).trim(), name);
+const inTile = (page: Page, name: string) =>
+  frame(page, 'echo')
+    .locator('html')
+    .evaluate((html, key) => getComputedStyle(html).getPropertyValue(key).trim(), name);
+
+test('a look of the person\'s own is chosen like the others, adjusted and given back, and removed after a question: the board then has the look below it', async ({ world }) => {
+  const { page, runner } = await world.user('ownlook', { files: () => files(), viewport: { width: 1440, height: 900 } });
+  await runner.connect();
+  await page.goto('/');
+  const dialog = await openSetting(page, 'Look');
+  const cards = dialog.getByRole('list', { name: 'Your looks' }).getByRole('radio');
+  const names = dialog.getByRole('list', { name: 'Your looks' }).locator('.style-name');
+  await expect(names).toHaveText(['Old cookbook', 'Kiosk']);
+  await cards.filter({ hasText: 'Old cookbook' }).click();
+  // At once, on the board and in a tile; Tilee's gradient makes room for the look's own page.
+  await expect.poll(() => variable(page, '--board-bg')).toBe(COOKBOOK.light);
+  await expect.poll(() => inTile(page, '--board-surface')).toBe(COOKBOOK.tile);
+  await expect(page.locator('.board-backdrop')).toHaveCount(0);
+  await expect(cards.filter({ hasText: 'Old cookbook' })).toBeChecked();
+  await expect(dialog.getByRole('radiogroup', { name: 'Choose a look' }).getByRole('radio', { checked: true })).toHaveCount(0);
+  // The file names the look and what it is laid over, and nothing of its colours.
+  const chosen = await runner.waitForTrigger('board-edit', (t) => t.theme?.look === 'cookbook');
+  expect(chosen.theme).toEqual({ ...DEFAULT_THEME, look: 'cookbook', background: { kind: 'none' } });
+
+  // What a look leaves open is open here too; there are no other versions of it.
+  const adjust = await adjustLook(dialog, 'Old cookbook');
+  await expect(adjust.getByRole('radiogroup', { name: 'Version' })).toHaveCount(0);
+  await expect(adjust.getByRole('button', { name: 'Undo the adjustments' })).toBeDisabled();
+  await adjust.getByRole('radio', { name: 'Accent #1d5a3b' }).click();
+  await adjust.getByText('Floating', { exact: true }).click();
+  const adjusted = await runner.waitForTrigger('board-edit', (t) => t.theme?.chat === 'float');
+  expect(adjusted.theme).toEqual({ ...chosen.theme, accent: '#1d5a3b', chat: 'float' });
+  await expect.poll(() => variable(page, '--board-bg')).toBe(COOKBOOK.light);
+  await adjust.getByRole('button', { name: 'Undo the adjustments' }).click();
+  await expect.poll(() => JSON.parse(runner.draft['theme.json'] ?? '{}')).toEqual(chosen.theme);
+
+  // It is the board's look from now on, on a dark system in its dark colours.
+  await page.reload();
+  await expect.poll(() => variable(page, '--board-bg')).toBe(COOKBOOK.light);
+  const again = await openSetting(page, 'Look');
+  await again.getByText('Dark', { exact: true }).click();
+  await expect.poll(() => variable(page, '--board-bg')).toBe(COOKBOOK.dark);
+  await runner.waitForTrigger('board-edit', (t) => t.theme?.mode === 'dark');
+
+  // Removing asks, and leaves everything when the answer is no.
+  await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
+  const question = again.getByRole('group', { name: 'Remove Old cookbook' });
+  await expect(question).toContainText('Your board then has the look Calm. History can bring yours back.');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toHaveCount(0);
+  await again.getByRole('button', { name: 'Remove Kiosk' }).click();
+  await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? History can bring it back.');
+  await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
+  await question.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(names).toHaveText(['Kiosk']);
+  await expect(again.getByRole('radio', { name: /^Calm:/ })).toBeChecked();
+  await expect.poll(() => variable(page, '--board-bg')).not.toBe(COOKBOOK.dark);
+  expect(Object.keys(runner.draft).filter((path) => path.startsWith('looks/'))).toEqual(['looks/kiosk.json']);
+  expect(JSON.parse(runner.draft['theme.json']!)).toEqual({ ...DEFAULT_THEME, mode: 'dark', background: { kind: 'none' } });
+
+  // Without any, the section says how to get one.
+  await again.getByRole('button', { name: 'Remove Kiosk' }).click();
+  await again.getByRole('group', { name: 'Remove Kiosk' }).getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(again.getByRole('list', { name: 'Your looks' })).toHaveCount(0);
+  await expect(again.getByText('Say what your board should feel like, and the builder makes a look from it.')).toBeVisible();
+});
+
+test('on a phone the looks of the person\'s own fit, in German too, and text on a gradient of Tilee\'s gets a plate over one', async ({ world, server }) => {
+  const { page, runner } = await world.user('ownphone', { files: () => files({ look: 'cookbook', background: { kind: 'gradient', preset: 'ember' } }), viewport: { width: 360, height: 780 }, touch: true });
+  await runner.connect();
+  expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
+  await page.goto('/');
+  await expect.poll(() => variable(page, '--board-bg')).toBe(COOKBOOK.light);
+  const heading = page.locator('.board-bar .topbar-heading');
+  await expect.poll(() => heading.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 250, 240)');
+
+  await page.goto('/settings/look');
+  const looks = page.getByRole('list', { name: 'Deine Looks' });
+  await expect(looks.locator('.style-name')).toHaveText(['Altes Kochbuch', 'Kiosk']);
+  await expect(page.locator('details.look-adjust > summary')).toHaveText('„Altes Kochbuch“ anpassen');
+  const remove = looks.getByRole('button', { name: 'Altes Kochbuch entfernen' });
+  const { width, height } = await tapArea(remove);
+  expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+  const builder = await tapArea(page.getByRole('button', { name: 'Look vom Builder machen lassen' }));
+  expect(Math.min(builder.width, builder.height)).toBeGreaterThanOrEqual(44);
+  await remove.tap();
+  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board hat dann das Aussehen Ruhig.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('a visitor sees the look and is not told its name', async ({ world, server }) => {
+  const { page, runner, handle } = await world.user('ownpage', { files: () => files({ look: 'cookbook', mode: 'light' }) });
+  await runner.connect();
+  expect(await apiCall(page, server, 'PUT', '/api/me/page', { enabled: true })).toBe(200);
+  const visitor = await world.anonymous();
+  const sent = visitor.waitForResponse((response) => response.url().includes(`/api/pages/${handle}`));
+  await visitor.goto(`/${handle}`);
+  expect(await (await sent).text()).not.toContain('cookbook');
+  await expect.poll(() => variable(visitor, '--board-bg')).toBe(COOKBOOK.light);
+});

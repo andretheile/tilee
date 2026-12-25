@@ -1,4 +1,4 @@
-// "Ask the others": questions to the people who have a tile (hub/src/asks.ts).
+// "Ask the others": questions to the people who have a tile (crates/sharing/src/asks).
 //
 // - The window that asks. It shows the question as the others will see it, whom it goes to and who will
 //   see the answers. Nobody is asked before its own button is pressed: also when a tile filled it in, whose
@@ -29,39 +29,22 @@ import {
   type AskablePerson,
   type AskPeopleResponse,
   type ItemChange,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
+import { useAction } from '../action.ts';
 import { changeText, endedText, enteredText, entersName, needText, seesText, tallyText } from '../ask-words.ts';
 import { usePreparedAsks, useAsks, waitsForMe, type AskStart } from '../asks.ts';
-import { errorSentence, type BoardClient } from '../client.ts';
+import type { BoardClient } from '../client.ts';
 import { fullTime, useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
+import { Facts } from './Facts.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { ChevronIcon, CloseIcon, PlusIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** How long the button that asks takes no press after a tile opened the window. */
 const SETTLE_MS = 700;
-
-/** One thing at a time, with what went wrong in the page's words. */
-export function useAct() {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (what: string, run: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(what);
-    setError(null);
-    try {
-      await run();
-      return true;
-    } catch (failure) {
-      setError(errorSentence(failure));
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
-  return { busy, error, act };
-}
 
 /** The answers as buttons, the yes first; `chosen` is the one given already. */
 export function AskAnswers({ ask, chosen = null, disabled, busy, onAnswer }: { ask: Pick<Ask, 'text' | 'answers'>; chosen?: number | null; disabled: boolean; busy: string | null; onAnswer: (answer: number) => void }) {
@@ -118,7 +101,7 @@ export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksP
   const prepared = usePreparedAsks(client, dataKey);
   const [listed, setListed] = useState(false);
   const [stopping, setStopping] = useState<Ask | null>(null);
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const open = asks.filter((ask) => ask.ending === null);
   const waiting = open.filter(waitsForMe);
   const first = waiting[0];
@@ -148,11 +131,10 @@ export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksP
       {first && (
         <section className="tile-ask" aria-label={t('A question for you')} data-ask={first.id} data-testid="tile-ask">
           <p className="tile-ask-who">
-            {t('{name} asks', { name: first.asker })}
-            {waiting.length > 1 && ` · ${t('{n} more after this|{n} more after this', { n: waiting.length - 1 })}`}
+            <Facts of={[t('{name} asks', { name: first.asker }), waiting.length > 1 && t('{n} more after this|{n} more after this', { n: waiting.length - 1 })]} />
           </p>
           <p className="tile-ask-text">{first.text}</p>
-          <AskAnswers ask={first} disabled={busy !== null} busy={busy} onAnswer={(answer) => void act(`answer:${answer}`, () => client.answerAsk(first.id, answer))} />
+          <AskAnswers ask={first} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => client.answerAsk(first.id, answer), `answer:${answer}`)} />
           <p className="tile-ask-note">
             {askedNote(first)}{' '}
             <button type="button" className="link-button" onClick={() => setStopping(first)}>
@@ -282,8 +264,8 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [missing, setMissing] = useState<string | null>(null);
   const [settled, setSettled] = useState(start.from !== 'tile');
-  const { busy, error, act } = useAct();
-  const loading = useAct();
+  const { busy, error, run } = useAction();
+  const loading = useAction();
   const field = useRef<HTMLTextAreaElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const me = client.getState().me?.name ?? '';
@@ -293,9 +275,8 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
     setDraft((was) => ({ ...was, ...part }));
   };
 
-  const { act: load } = loading;
   useEffect(() => {
-    void load('people', async () => {
+    void loading.run(async () => {
       const answer = await client.askPeople(dataKey);
       const can = answer.people.filter((person) => !person.not);
       setWhom(answer);
@@ -342,16 +323,18 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
     if (count === 0) return setMissing(t('Choose whom you want to ask.'));
     const until = draft.until ? new Date(draft.until) : null;
     if (until && !(until.getTime() > Date.now())) return setMissing(t('That time is over already.'));
-    const sent = await act('send', () =>
-      client.sendAsk(dataKey, {
-        text,
-        answers: answers as string[],
-        need,
-        until: until ? until.toISOString() : null,
-        people: people.filter((person) => picked.has(person.id)).map((person) => person.id),
-        ...(draft.change ? { change: draft.change } : {}),
-        ...(prepared ? { prepared: prepared.id } : {}),
-      }),
+    const sent = await run(
+      () =>
+        client.sendAsk(dataKey, {
+          text,
+          answers: answers as string[],
+          need,
+          until: until ? until.toISOString() : null,
+          people: people.filter((person) => picked.has(person.id)).map((person) => person.id),
+          ...(draft.change ? { change: draft.change } : {}),
+          ...(prepared ? { prepared: prepared.id } : {}),
+        }),
+      'send',
     );
     if (sent) onClose();
   };
@@ -451,7 +434,7 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
           </h3>
           <div className="tile-ask ask-preview" data-testid="ask-preview">
             <p className="tile-ask-who">
-              {t('{name} asks', { name: me })} · {title}
+              <Facts of={[t('{name} asks', { name: me }), title]} />
             </p>
             <p className="tile-ask-text">{draft.text.trim() === '' ? '…' : draft.text}</p>
             <div className="ask-answers">
@@ -481,7 +464,7 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
         )}
         <footer className="dialog-foot">
           {prepared ? (
-            <button type="button" className="link-button ask-earlier" disabled={busy !== null} onClick={() => void act('drop', () => client.dropPrepared(prepared.id)).then((gone) => gone && onClose())}>
+            <button type="button" className="link-button ask-earlier" disabled={busy !== null} onClick={() => void run(() => client.dropPrepared(prepared.id), 'drop').then((gone) => gone && onClose())}>
               {t('Do not ask this')}
             </button>
           ) : (
@@ -505,7 +488,7 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
 }
 
 function PeoplePick({ whom, error, picked, onToggle, onAll, id }: { whom: AskPeopleResponse | null; error: string | null; picked: ReadonlySet<string>; onToggle: (id: string) => void; onAll: (ids: readonly string[]) => void; id: string }) {
-  if (!whom) return error ? <p className="form-error" role="alert">{error}</p> : <p className="share-status" role="status"><SpinnerIcon size={13} /> {t('Loading…')}</p>;
+  if (!whom) return error ? <p className="form-error" role="alert">{error}</p> : <LoadingRows />;
   const can = whom.people.filter((person) => !person.not);
   const all = can.length > 0 && can.every((person) => picked.has(person.id));
   const count = can.filter((person) => picked.has(person.id)).length;
@@ -586,7 +569,7 @@ export function AsksDialog({ client, dataKey, title, onAskAnew, onClose }: { cli
 
 function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; onAskAnew?: (ask: Ask) => void }) {
   const headId = useId();
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const [sure, setSure] = useState(false);
   const [again, setAgain] = useState(false);
   const now = useNowUntil(ask.againFrom ? [Date.parse(ask.againFrom)] : []);
@@ -601,7 +584,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
   return (
     <li className="ask-item" aria-labelledby={headId} data-ask={ask.id} data-open={open ? '' : undefined}>
       <p className="tile-ask-who">
-        {ask.byMe ? t('You asked') : t('{name} asks', { name: ask.asker })} · <time dateTime={ask.at}>{fullTime(ask.at)}</time>
+        <Facts of={[ask.byMe ? t('You asked') : t('{name} asks', { name: ask.asker }), <time dateTime={ask.at}>{fullTime(ask.at)}</time>]} />
       </p>
       <h3 className="tile-ask-text" id={headId}>
         {ask.text}
@@ -635,7 +618,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
       {ask.change && <p className="share-hint">{ask.entered ? enteredText(ask.entered) : open ? changeText(ask.change, yes) : null}</p>}
       {ask.mine && open && (
         <>
-          <AskAnswers ask={ask} chosen={ask.mine.answer} disabled={busy !== null} busy={busy} onAnswer={(answer) => void act(`answer:${answer}`, () => client.answerAsk(ask.id, answer))} />
+          <AskAnswers ask={ask} chosen={ask.mine.answer} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => client.answerAsk(ask.id, answer), `answer:${answer}`)} />
           <p className="share-hint">
             {askedNote(ask)} {ask.mine.answer !== null && t('You can change it until the question is settled.')}
           </p>
@@ -645,7 +628,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
       {people && (
         <div className="ask-actions">
           {ask.byMe && open && answered < ask.asked && !waits && (
-            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act('again', () => client.askAgain(ask.id)).then(setAgain)}>
+            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.askAgain(ask.id), 'again').then(setAgain)}>
               {busy === 'again' && <SpinnerIcon size={12} />} {t('Ask again')}
             </button>
           )}
@@ -655,7 +638,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
             </button>
           )}
           {open && (
-            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act('close', () => client.closeAsk(ask.id))}>
+            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.closeAsk(ask.id), 'close')}>
               {busy === 'close' && <SpinnerIcon size={12} />} {t('Close this question')}
             </button>
           )}
@@ -663,7 +646,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
             type="button"
             className={sure ? 'button button-small button-danger' : 'button button-small'}
             disabled={busy !== null}
-            onClick={() => (sure ? void act('delete', () => client.deleteAsk(ask.id)) : setSure(true))}
+            onClick={() => (sure ? void run(() => client.deleteAsk(ask.id), 'delete') : setSure(true))}
           >
             {busy === 'delete' && <SpinnerIcon size={12} />} {sure ? t('Delete it with its answers') : t('Delete')}
           </button>
@@ -682,9 +665,9 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
 export function StopAsksDialog({ client, ask, onClose }: { client: BoardClient; ask: Ask; onClose: () => void }) {
   const modal = useModal(onClose);
   const titleId = useId();
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const stop = async (from: 'tile' | 'person') => {
-    if (await act(from, () => client.stopAsks(ask.id, from))) onClose();
+    if (await run(() => client.stopAsks(ask.id, from), from)) onClose();
   };
   return (
     <dialog {...modal} className="dialog" aria-labelledby={titleId} data-testid="stop-asks">

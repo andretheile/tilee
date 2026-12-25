@@ -3,7 +3,7 @@
 // the list "Taken off the board" of the bar's "+" (AddTile.tsx), from which it goes to a free place.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '@tilee/hub/shared';
+import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
 import { boardWithEdits, canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { cameByKey } from '../focus.ts';
 import { linkTo, navigate } from '../hooks.ts';
@@ -98,7 +98,7 @@ export function TakenOffDialog({ state, client, putBack, onClose }: { state: Cli
         {off.length === 0 && <p>{t('Every tile is on the board.')}</p>}
         {!online && off.length > 0 && (
           <p className="arrange-offline" role="status">
-            {t('Your workspace is offline, so your board cannot change now')}
+            {t('Your AI is offline, so your board cannot change now')}
           </p>
         )}
         {off.length > 0 && (

@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# The other machines that run workspaces for this hub. Run on the hub's machine, whose
+# COMPOSE_FILE names compose.link.yaml (docker/README.md, "Workspaces on other machines").
+#
+#   scripts/machines add <machine> [<host:port>]
+#                                 let a machine in, or give one that is in a new code, and print the
+#                                 code for scripts/join-hub there. It is shown once, and whoever has
+#                                 it can be that machine: hand it over as you would a password. The
+#                                 address is where the other machine calls this hub (LINK_ADDRESS, or
+#                                 the page's host with LINK_PORT).
+#   scripts/machines list         the machines that are let in
+#   scripts/machines remove <machine>
+#                                 no longer let that machine in: its connections end at once, and its
+#                                 code and its provisioner's token no longer work. Its workspaces
+#                                 stay on it, without a hub.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+LINK_CONTAINER="${BOARD_LINK_CONTAINER:-board-link}"
+
+usage() {
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+link() { docker exec --interactive "$LINK_CONTAINER" /usr/local/bin/tilee-link "$@"; }
+
+need_machine() {
+  [[ "${1:-}" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || die "\"${1:-}\" is not a machine's name: lowercase letters, digits, - and _, at most 40 characters, starting with a letter or digit"
+  [[ "$1" != "$(own_machine)" ]] || die "\"$1\" is this machine's own name (PROVISION_MACHINE)"
+}
+
+own_machine() {
+  local name
+  name="$(env_setting PROVISION_MACHINE)"
+  printf '%s\n' "${name:-main}"
+}
+
+# Where another machine calls this hub, from the settings; empty when they do not say.
+link_address() {
+  local address host port
+  address="$(env_setting LINK_ADDRESS)"
+  if [[ -z "$address" ]]; then
+    # With a proxy in front the page is at BOARD_HOST, without one at PUBLIC_ORIGIN.
+    host="$(env_setting BOARD_HOST)"
+    if [[ -z "$host" && "$(env_setting PUBLIC_ORIGIN)" =~ ^https?://([A-Za-z0-9.-]+) ]]; then host="${BASH_REMATCH[1]}"; fi
+    port="$(env_setting LINK_PORT)"
+    if [[ -n "$host" ]]; then address="$host:${port:-4443}"; fi
+  fi
+  printf '%s\n' "$address"
+}
+
+# A new token for the provisioner of machine $1; the hub no longer takes the one before.
+new_token() {
+  local output token
+  output="$(hub_admin provisioner-token "$1" 2>&1)" \
+    || die "the hub's admin CLI could not make a provisioner token: $(head -n 1 <<<"$output" | terminal_safe)"
+  token="$(grep -oE 'bp_[A-Za-z0-9_-]{43}' <<<"$output" | head -n 1 || true)"
+  [[ -n "$token" ]] || die "the hub's admin CLI printed no provisioner token"
+  printf '%s\n' "$token"
+}
+
+command="${1:-}"
+case "$command" in
+  add) [[ $# -eq 2 || $# -eq 3 ]] || usage ;;
+  list) [[ $# -eq 1 ]] || usage ;;
+  remove) [[ $# -eq 2 ]] || usage ;;
+  *) usage ;;
+esac
+
+[[ -n "$(env_setting PROVISIONER_SOCKET)" ]] \
+  || die "PROVISIONER_SOCKET is not set in .env, so this hub makes no workspaces (docker/README.md, \"The provisioner\")"
+container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
+container_running "$LINK_CONTAINER" \
+  || die "the link $LINK_CONTAINER is not running: add compose.link.yaml to COMPOSE_FILE in .env and run scripts/up (docker/README.md, \"Workspaces on other machines\")"
+
+case "$command" in
+  add)
+    machine="$2"
+    need_machine "$machine"
+    address="${3:-$(link_address)}"
+    [[ -n "$address" ]] || die "where does the other machine call this hub? Give it as host:port, or set LINK_ADDRESS in .env"
+    [[ "$address" =~ ^[][A-Za-z0-9.:_-]+:[0-9]{1,5}$ ]] || die "\"$address\" is not an address: write it as host:port"
+    # The token goes in on standard input and comes back inside the code, never as an argument.
+    token="$(new_token "$machine")"
+    code="$(link invite "$machine" "$address" <<<"$token")" || die "the link could not make a code; nothing works with the token made for it"
+    unset token
+    echo "The machine \"$machine\" may join. It will call this hub at $address." >&2
+    echo "On that machine, in a copy of this repository at the same version, run scripts/join-hub and paste this code. It is shown only now:" >&2
+    echo >&2
+    printf '%s\n' "$code"
+    ;;
+  list)
+    link machines </dev/null
+    ;;
+  remove)
+    machine="$2"
+    need_machine "$machine"
+    link forget "$machine" </dev/null || exit 1
+    # The hub takes a machine's token away only for a new one, which nobody gets.
+    new_token "$machine" >/dev/null
+    echo "The machine \"$machine\" is no longer let in, and its token no longer works."
+    echo "The hub keeps the jobs of its workspaces for it. When it is gone for good, 15 minutes from now:"
+    echo "  docker exec $HUB_CONTAINER tilee-hub admin forget-inventory $machine"
+    ;;
+esac

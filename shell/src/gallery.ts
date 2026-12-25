@@ -1,10 +1,13 @@
 // What the gallery decides by itself, without a DOM, so that it can be
-// tested on its own (hub/test/gallery-page.test.ts): which previews are live, which ideas fit the
+// tested on its own (shell/test/gallery-page.test.ts): which previews are live, which ideas fit the
 // search, what a card says about an entry's script and secrets, and what of an entry the step of a
 // take shows.
 
-import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
+import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from './shared/index.ts';
 import { t } from './i18n/index.ts';
+
+/** The gallery's address: for signed-in accounts of the server, and for visitors where anyone may register. */
+export const GALLERY_ROUTE = /^\/gallery\/?$/;
 
 /** At most this many previews are live at once; the others show their title on a plain tile. */
 const LIVE_PREVIEWS = 12;
@@ -26,8 +29,8 @@ export function chooseLive(order: readonly string[], near: ReadonlySet<string>, 
 }
 
 /**
- * Words that say nothing about a widget, as the hub counts a search by words (hub/src/embed-api.ts,
- * FILLER; a test keeps the two the same).
+ * Words that say nothing about a widget, as the hub counts a search by words
+ * (docs/test-vectors/gallery.json has them for both).
  */
 export const FILLER_WORDS: ReadonlySet<string> = new Set(
   (
@@ -107,7 +110,7 @@ export function galleryProposalConsentText(): string {
 /**
  * The sentence the consent adds for a tile that runs a project of packages of the person's workspace,
  * in the page's language: which project, its main package and version, how many packages and the
- * hosts. Its English is GALLERY_PROJECT_CONSENT_TEXT (a test keeps the two the same).
+ * hosts. Its English is the hub's (docs/test-vectors/gallery.json).
  */
 export function galleryProjectConsentText(project: Pick<EntryProjectView, 'name' | 'package' | 'version' | 'packages' | 'hosts'>): string {
   return t(
@@ -190,7 +193,7 @@ export function playbookSentence(entry: Pick<LibraryEntry, 'playbook' | 'gallery
   if (!entry.playbook) return null;
   if (entry.gallery?.id === PRODUCT_GALLERY) {
     return onHub
-      ? t('It comes without the instructions for the assistant its maker wrote for it: a board without a workspace has no assistant to follow them.')
+      ? t('It comes without the instructions for the assistant its maker wrote for it: this board has no AI of its own, so no assistant follows them.')
       : t('It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.');
   }
   return entry.gallery
@@ -223,11 +226,11 @@ export function linesOf(text: string): string[] {
 
 /**
  * The consent to offering a widget, in the page's language, shown in the tile's Share dialog. Its English is
- * LIBRARY_CONSENT_TEXT of its version (a test keeps the two the same): a new text is a new version.
+ * what the hub keeps for its version (docs/test-vectors/gallery.json): a new text is a new version.
  */
 export function consentText(): string {
   return t(
-    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.",
+    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.",
   );
 }
 
@@ -268,4 +271,24 @@ export function visibleSegments(text: string): (string | { code: string })[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
+}
+
+/**
+ * Whose tile it is, said wherever another person's widget comes onto the person's board: a take of their
+ * entry, an update of it, and putting their shared widget on one's board. "Comes from", not "made by":
+ * they may have taken it from somebody else. "May see": a tile's page can pass on what is typed into it,
+ * and what an editor writes into a shared tile is its owner's data.
+ */
+export function othersPageSentence(name: string): string {
+  return t('This tile comes from {name}, who may see what you type into it. Only add it if you trust them.', { name });
+}
+
+/**
+ * The same for an idea of a gallery: its page was written by someone outside
+ * this server, by the name they gave or by none.
+ */
+export function outsidePageSentence(credit: string): string {
+  return credit
+    ? t('This tile comes from {name}, outside this server, who may see what you type into it. Only add it if you trust them.', { name: credit })
+    : t('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
 }

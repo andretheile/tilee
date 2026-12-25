@@ -12,15 +12,17 @@
 // the whole new text, and the unticked box; without the tick the update comes with them switched off.
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, TriggerOutcome } from '@tilee/hub/shared';
+import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, TriggerOutcome } from '../shared/index.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
-import { secretsItGets } from '../gallery.ts';
+import { othersPageSentence, outsidePageSentence, secretsItGets } from '../gallery.ts';
 import { formatNumber, language, t } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
-import { AlertIcon, CheckIcon, CloseIcon, KeyIcon, SpinnerIcon } from './icons.tsx';
-import { FollowBox, othersPageSentence, outsidePageSentence, playbookReachSentence, ProjectPart, ShownText } from './Take.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { AlertIcon, CheckIcon, KeyIcon, SpinnerIcon } from './icons.tsx';
+import { FollowBox, playbookReachSentence, ProjectPart, ShownText } from './Take.tsx';
 import { lineDiff } from '../line-diff.ts';
-import { joinAnd } from './Tile.tsx';
 import { settingsPlace } from '../settings-place.ts';
 
 /** The menu's and the card's word for an update to version `to` (null: a starter, which has no number). */
@@ -47,15 +49,15 @@ function updateErrorText(error: unknown): string {
       case 'source_gone':
         return t('What this tile was taken from is no longer in the gallery.');
       case 'needs_workspace':
-        return t('A tile is updated in a workspace; this board has none.');
+        return t('Updating a tile needs an AI of your own; this board has none.');
       case 'workspace_offline':
         return offlineSentence(error);
       case 'take_pending':
         return t('Another tile is being added to your board right now. Try again once it is there.');
       case 'project_in_the_way':
-        return t('A project of the same name is in your workspace already, or a request for one waits. Remove or change it in {place}, then take the tile again.', { place: settingsPlace('projects') });
+        return t('You have a project of the same name already, or a request for one waits. Remove or change it in {place}, then take the tile again.', { place: settingsPlace('projects') });
       case 'not_protected':
-        return t('This tile runs a project, which needs a workspace with separate users. Your administrator updates it first.');
+        return t('This tile runs a project, and this server needs an update for that. Ask your administrator.');
       default:
         return errorSentence(error);
     }
@@ -113,10 +115,9 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
   const [follow, setFollow] = useState(false);
   const waiting = useSyncExternalStore(client.subscribe, () => client.getState().taking !== null);
   const live = useRef(true);
+  useWindow(ref);
   useEffect(() => {
     live.current = true;
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
     return () => {
       live.current = false;
     };
@@ -170,7 +171,7 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
         await load(true);
         return;
       }
-      set({ phase: 'failed', error: outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('The workspace did not answer. Try again in a moment.'), update });
+      set({ phase: 'failed', error: outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('There was no answer. Try again in a moment.'), update });
     } catch (error) {
       if (error instanceof HubError && error.code === 'changed') {
         await load(true);
@@ -205,13 +206,11 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
               </p>
             )}
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {state.phase === 'loading' && (
           <p className="field-hint" role="status">
-            <SpinnerIcon size={13} /> {t('Asking your workspace what the tile is now…')}
+            <SpinnerIcon size={13} /> {t('Looking at what the tile is now…')}
           </p>
         )}
         {state.phase === 'failed' && (
@@ -229,7 +228,7 @@ export function TileUpdateDialog({ client, widget, title, onClose, onUpdated }: 
         {shown && shown.playbook && state.phase !== 'done' && <UpdatePlaybook playbook={shown.playbook} version={shown.to} follow={follow} onFollow={setFollow} />}
         {state.phase === 'updating' && state.installing && (
           <p className="field-hint" role="status" data-testid="update-installing">
-            {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+            {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
           </p>
         )}
         {state.phase === 'done' && (
@@ -275,7 +274,7 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
   if (update.playbook?.change === 'added') lines.push(t('It brings instructions for your assistant.'));
   if (update.playbook?.change === 'changed') lines.push(t('Its instructions for your assistant change.'));
   if (update.playbook?.change === 'removed') lines.push(t('It no longer brings instructions for your assistant.'));
-  if (update.project) lines.push(update.project.change === 'added' ? t('It sets up the project {name} in your workspace.', { name: update.project.view.name }) : t('It changes the project {name} in your workspace.', { name: update.project.view.name }));
+  if (update.project) lines.push(update.project.change === 'added' ? t('It sets up the project {name}.', { name: update.project.view.name }) : t('It changes the project {name}.', { name: update.project.view.name }));
   if (lines.length === 0) lines.push(t('Its page and its scripts stay as they are; only its settings change.'));
   const scripts = update.scriptFiles;
   const changesId = useId();
@@ -285,7 +284,7 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
       <section className="share-section" aria-label={t('What it is now')} data-testid="update-source">
         <p className="tile-update-source">
           <strong>{source.title}</strong>
-          {by && <span className="field-hint"> · {t('by {name}', { name: by })}</span>}
+          {by && <span className="field-hint"> {t('by {name}', { name: by })}</span>}
         </p>
         {source.description && <p className="field-hint">{source.description}</p>}
       </section>
@@ -302,7 +301,7 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
               {t('This version expects its data in a newer form (version {version}, now {now}). It may not show your current data correctly.', { version: formatNumber(update.dataVersion.to), now: formatNumber(update.dataVersion.from) })}
             </li>
           )}
-          <li>{t('It keeps its name, its place on the board, its data, its secrets and who it is shared with.')}</li>
+          <li>{t('It keeps its name, its place on the board, its data, its keys and who it is shared with.')}</li>
         </ul>
       </section>
       {update.edited && (
@@ -318,11 +317,11 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
             {source.gallery ? outsidePageSentence(source.by.name) : othersPageSentence(source.by.name)}{' '}
             {source.gallery && !source.by.name
               ? source.contacts.length > 0
-                ? t('This tile brings a script by someone outside this server. It runs in your workspace and contacts {hosts}.', { hosts: joinAnd(source.contacts) })
-                : t('This tile brings a script by someone outside this server. It runs in your workspace; no address it contacts can be read from it.')
+                ? t('This tile brings a script by someone outside this server. It runs for you and contacts {hosts}.', { hosts: joinAnd(source.contacts) })
+                : t('This tile brings a script by someone outside this server. It runs for you; no address it contacts can be read from it.')
               : source.contacts.length > 0
-                ? t('This tile brings a script by {name}. It runs in your workspace and contacts {hosts}.', { name: source.by.name, hosts: joinAnd(source.contacts) })
-                : t('This tile brings a script by {name}. It runs in your workspace; no address it contacts can be read from it.', { name: source.by.name })}
+                ? t('This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: source.by.name, hosts: joinAnd(source.contacts) })
+                : t('This tile brings a script by {name}. It runs for you; no address it contacts can be read from it.', { name: source.by.name })}
           </p>
           <ul className="script-notes" data-testid="script-notes">
             <li>
@@ -330,7 +329,7 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
                 ? t('These addresses are what could be read in the script’s text: while it runs, it can put together others and contact them too.')
                 : t('While it runs, it can put addresses together and contact them.')}
             </li>
-            <li>{t('Like every script of your tiles, it can also read and change your workspace’s database and its file space, and read your repository.')}</li>
+            <li>{t('Like every script of your tiles, it can also read and change your database and your files, and read the code of your tiles.')}</li>
             {gets !== null && gets.length > 0 && (
               <li data-testid="script-secrets">
                 <KeyIcon size={12} /> {t('It will get your {names} from its first run.', { names: joinAnd(gets) })}

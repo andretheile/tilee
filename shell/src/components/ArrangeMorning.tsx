@@ -3,20 +3,22 @@
 // what is on today and sends the day's order of the board; the hub adds the arranging to its run's
 // prompt, so that its own prompt only asks for the message.
 //
-// Switching it on opens a short dialog: the time (07:00 offered, in the account's time zone), the
+// Switching it on asks under the switch, and nothing is on before "Switch on": the time (07:00 offered, in the account's time zone), the
 // channels the message also goes to (those the person paired), and, when they have routines, a new
 // routine "Morning" or one of theirs. Switching it off takes the mark away; the routine stays and
 // still sends its message. Where routines cannot run (no workspace, no agent signed in), the entry
 // says so as the routines panel does, and has no switch.
 
-import { useEffect, useId, useState } from 'react';
-import { CHANNEL_NAMES, type ChannelName, type ChannelsResponse, type Routine } from '@tilee/hub/shared';
+import { useEffect, useId, useRef, useState } from 'react';
+import { CHANNEL_NAMES, type ChannelName, type ChannelsResponse, type Routine } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { Head, useModal } from './FolderDialogs.tsx';
+import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { scheduleText } from './Routines.tsx';
+import { SettingsFoot, useUnsaved } from './settings-foot.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The time first offered, in the account's time zone. */
 const FIRST_TIME = '07:00';
@@ -30,11 +32,11 @@ function usableChannels(channels: ChannelsResponse | null): ChannelName[] {
 
 /** Why no routine can arrange the board here, in the routines panel's words; null when one can. */
 function unavailable(state: ClientState): string | null {
-  if (state.workspaceMode === 'hub') return t("You don't have a workspace yet. Routines run there, with your AI.");
+  if (state.workspaceMode === 'hub') return t("Routines run with your own AI, which you don't have here yet.");
   const agents = state.agents;
   if (!agents) return null;
   if (agents.active === null) return t('Connect your AI first.');
-  if (agents.agents[agents.active]?.signedIn === false) return t('Sign in to your agent again first.');
+  if (agents.agents[agents.active]?.signedIn === false) return t('Connect your AI again first.');
   return null;
 }
 
@@ -52,6 +54,7 @@ interface EntryProps {
 
 export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
   const stateId = useId();
+  const switchRef = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +77,7 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
       </div>
     );
   }
-  if (!data) return <p className="share-hint settings-body">{state.routinesError ?? t('Loading…')}</p>;
+  if (!data) return state.routinesError ? <p className="share-hint settings-body">{state.routinesError}</p> : <LoadingRows n={1} />;
   const marked = data.routines.find((routine) => routine.arranges) ?? null;
   const on = marked !== null;
 
@@ -94,10 +97,11 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
   return (
     <div className="settings-body arrange-morning" data-testid="arrange-morning" data-on={on ? '' : undefined}>
       <section className="settings-section">
-        {/* The entry's lead says what it does; the switch says its state: off, or which routine arranges and when. */}
+        {/* The title's "?" says what it does; the switch says its state: off, or which routine arranges and when. */}
         <label className="page-switch">
           <span className="switch">
             <input
+              ref={switchRef}
               type="checkbox"
               role="switch"
               aria-label={t('Arrange each morning')}
@@ -109,7 +113,7 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
                 if (marked) void switchOff(marked);
                 else {
                   setLeft(null);
-                  setAsking(true);
+                  setAsking(!asking);
                 }
               }}
             />
@@ -146,12 +150,23 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
           </p>
         )}
       </section>
-      {asking && <SwitchOnDialog state={state} client={client} routines={data.routines} timezone={data.timezone} onClose={() => setAsking(false)} />}
+      {asking && !marked && (
+        <SwitchOn
+          state={state}
+          client={client}
+          routines={data.routines}
+          timezone={data.timezone}
+          onClose={() => {
+            setAsking(false);
+            switchRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
 
-interface DialogProps {
+interface SwitchOnProps {
   state: ClientState;
   client: BoardClient;
   routines: readonly Routine[];
@@ -164,9 +179,10 @@ interface DialogProps {
  * Switching it on: the time and the channels for a new routine "Morning", or one of the person's
  * routines that arranges too. "Switch on" makes or marks it, with the session.
  */
-function SwitchOnDialog({ state, client, routines, timezone, onClose }: DialogProps) {
-  const modal = useModal(onClose);
-  const titleId = useId();
+function SwitchOn({ state, client, routines, timezone, onClose }: SwitchOnProps) {
+  const form = useRef<HTMLFormElement>(null);
+  const formId = useId();
+  const timeId = useId();
   // A routine of theirs may arrange too once it runs: allowed and switched on.
   const theirs = routines.filter((routine) => routine.approved && routine.enabled);
   const [choice, setChoice] = useState<'new' | string>('new');
@@ -179,6 +195,8 @@ function SwitchOnDialog({ state, client, routines, timezone, onClose }: DialogPr
   const setTold = (next: ChannelName[]) => setTells((was) => ({ ...was, [choice]: next }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useUnsaved(!busy && (time !== FIRST_TIME || choice !== 'new' || Object.keys(tells).length > 0));
+  useEffect(() => form.current?.querySelector('input')?.focus(), []);
 
   const submit = async () => {
     if (!chosen && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)) return setError(t('Choose a time of day.'));
@@ -204,89 +222,79 @@ function SwitchOnDialog({ state, client, routines, timezone, onClose }: DialogPr
   };
 
   return (
-    <dialog
-      {...modal}
-      onCancel={(event) => {
-        // Escape closes this dialog alone, not the settings under it.
-        event.stopPropagation();
-        modal.onCancel(event);
+    <form
+      ref={form}
+      id={formId}
+      className="settings-section arrange-morning-fields"
+      data-testid="arrange-morning-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
       }}
-      className="dialog arrange-morning-dialog"
-      aria-labelledby={titleId}
-      data-testid="arrange-morning-dialog"
     >
-      <form
-        className="dialog-body"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <Head id={titleId} title={t('Arrange each morning')} lead={t('A routine runs each morning: it sends you a short message about the day and puts your tiles in the order of what matters today.')} onClose={onClose} />
-        <div className="arrange-morning-fields">
-          {theirs.length > 0 && (
-            <fieldset className="field arrange-morning-which">
-              <legend className="field-label">{t('Which routine')}</legend>
-              <label className="arrange-morning-choice">
-                <input type="radio" name="arranging-routine" checked={choice === 'new'} onChange={() => setChoice('new')} />
-                <span>{t('A new routine “{title}”', { title: t('Morning#routine') })}</span>
-              </label>
-              {theirs.map((routine) => (
-                <label key={routine.id} className="arrange-morning-choice">
-                  <input type="radio" name="arranging-routine" checked={choice === routine.id} onChange={() => setChoice(routine.id)} />
-                  <span>
-                    {t('Let {title} arrange too', { title: routine.title })}
-                    <span className="field-hint"> · {scheduleText(routine.schedule)}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {!chosen && (
-            <label className="field">
-              <span className="field-label">{t('Time of day')}</span>
-              <input className="input routine-time" type="time" step={60} required value={time} onChange={(event) => setTime(event.target.value)} />
-              <span className="field-hint">{t('Every day, in {zone}.', { zone: timezone.replace(/_/g, ' ') })}</span>
-            </label>
-          )}
-          <fieldset className="field arrange-morning-tell">
-            <legend className="field-label">{t('The morning message')}</legend>
-            {usable.length > 0 ? (
-              <>
-                <span className="field-hint">{t('It comes in the assistant’s conversation, and also:')}</span>
-                {usable.map((name) => (
-                  <label key={name} className="arrange-morning-choice">
-                    <input
-                      type="checkbox"
-                      checked={toldNow.includes(name)}
-                      onChange={(event) => setTold(event.target.checked ? [...toldNow, name] : toldNow.filter((each) => each !== name))}
-                    />
-                    <span>{CHANNEL_TEXT[name]()}</span>
-                  </label>
-                ))}
-              </>
-            ) : (
-              <span className="field-hint" data-testid="arrange-morning-no-channel">
-                {t('It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.', { place: settingsPlace('channels') })}
+      {theirs.length > 0 && (
+        <fieldset className="field arrange-morning-which">
+          <legend className="field-label">{t('Which routine')}</legend>
+          <label className="arrange-morning-choice">
+            <input type="radio" name="arranging-routine" checked={choice === 'new'} onChange={() => setChoice('new')} />
+            <span>{t('A new routine “{title}”', { title: t('Morning#routine') })}</span>
+          </label>
+          {theirs.map((routine) => (
+            <label key={routine.id} className="arrange-morning-choice">
+              <input type="radio" name="arranging-routine" checked={choice === routine.id} onChange={() => setChoice(routine.id)} />
+              <span>
+                {t('Let {title} arrange too', { title: routine.title })} <span className="field-hint">{scheduleText(routine.schedule)}</span>
               </span>
-            )}
-          </fieldset>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {!chosen && (
+        <div className="field">
+          <WithHint about={t('Time of day')} hint={t('Every day, in {zone}.', { zone: timezone.replace(/_/g, ' ') })}>
+            <label className="field-label" htmlFor={timeId}>
+              {t('Time of day')}
+            </label>
+          </WithHint>
+          <input id={timeId} className="input routine-time" type="time" step={60} required value={time} onChange={(event) => setTime(event.target.value)} />
         </div>
+      )}
+      <fieldset className="field arrange-morning-tell">
+        <legend className="field-label">{t('The morning message')}</legend>
+        {usable.length > 0 ? (
+          <>
+            <span className="field-hint">{t('It comes in the assistant’s conversation, and also:')}</span>
+            {usable.map((name) => (
+              <label key={name} className="arrange-morning-choice">
+                <input
+                  type="checkbox"
+                  checked={toldNow.includes(name)}
+                  onChange={(event) => setTold(event.target.checked ? [...toldNow, name] : toldNow.filter((each) => each !== name))}
+                />
+                <span>{CHANNEL_TEXT[name]()}</span>
+              </label>
+            ))}
+          </>
+        ) : (
+          <span className="field-hint" data-testid="arrange-morning-no-channel">
+            {t('It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.', { place: settingsPlace('channels') })}
+          </span>
+        )}
+      </fieldset>
+      <SettingsFoot>
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
-        <footer className="dialog-foot">
-          <button type="button" className="button" onClick={onClose}>
-            {t('Cancel')}
-          </button>
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {busy && <SpinnerIcon size={13} />}
-            {t('Switch on')}
-          </button>
-        </footer>
-      </form>
-    </dialog>
+        <button type="button" className="button" onClick={onClose}>
+          {t('Cancel')}
+        </button>
+        <button type="submit" form={formId} className="button button-primary" disabled={busy}>
+          {busy && <SpinnerIcon size={13} />}
+          {t('Switch on')}
+        </button>
+      </SettingsFoot>
+    </form>
   );
 }

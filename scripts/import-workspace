@@ -22,7 +22,7 @@
 # standard input when that is no terminal. An encrypted archive's passphrase is asked for the same way.
 #
 # A restore is an archive that this server signed (its MAC, under a key of the hub's secret) of this
-# very account (its handle and the time it was made): everything comes back as it was. Anything else
+# very account (its number): everything comes back as it was. Anything else
 # is a move or a copy: nothing that names other people or opens the account to others comes along,
 # and the script lists each. Tokens, secret values and sign-ins come only out of an archive that the
 # import opened encrypted; an archive that is not encrypted carries no home at all.
@@ -51,7 +51,7 @@ exec 7>&2
 
 ALLOWANCE="${BOARD_WS_ALLOWANCE:-8g}"
 STEP_SECONDS="${BOARD_ARCHIVE_STEP_SECONDS:-21600}"
-# How long the restored workspace's database may take to be ready (runner/exec/board-db, READY_SECONDS).
+# How long the restored workspace's database may take to be ready (READY in crates/workspace/src/database/server.rs, and a little).
 DB_READY_SECONDS="${BOARD_DB_READY_SECONDS:-330}"
 
 usage() {
@@ -157,7 +157,7 @@ case "$(json_value "$stage/target.json" workspaceMode)" in
 esac
 # While the hub's board waits to be handed over, the new workspace's runner would put it
 # over the archive's at its start.
-[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$target\" waits to be handed over from the hub to its workspace: an imported workspace's runner would put that board over the archive's. Import once the hand-over has ended, or end the wait with: docker exec $HUB_CONTAINER node hub/dist/admin.js end-handover $target (the hub's board is then kept for the person); nothing was changed"
+[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$target\" waits to be handed over from the hub to its workspace: an imported workspace's runner would put that board over the archive's. Import once the hand-over has ended, or end the wait with: docker exec $HUB_CONTAINER tilee-hub admin end-handover $target (the hub's board is then kept for the person); nothing was changed"
 hub_content="$(json_value "$stage/target.json" hubContent)"
 hub_max="$(json_value "$stage/target.json" hubJsonMaxBytes)"
 # What an import that was cut off kept aside is dealt with first, by the administrator.
@@ -252,7 +252,7 @@ framed() {
 hub_import() {
   local how=()
   if [[ "${1:-}" == --steady ]]; then how=(steady); shift; fi
-  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" node --max-old-space-size=2048 --disable-warning=ExperimentalWarning hub/dist/admin.js \
+  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" tilee-hub admin \
     import-account "$target" --framed ${hub_flags[@]+"${hub_flags[@]}"} "$@"
 }
 hub_import --check-only >"$stage/plan.json" 2>"$stage/err" || die "the archive's rows for the hub are refused; nothing was changed: $(head -c 400 "$stage/err" | terminal_safe)"
@@ -527,7 +527,7 @@ if [[ -f "$stage/x/database.dump" ]]; then
   docker run --detach --name "$CONTAINER" "${labels[@]}" --network none --user db \
     --memory 2g --memory-swap 2g --pids-limit 256 --cap-drop ALL --security-opt no-new-privileges:true \
     --mount "type=volume,source=$DB_VOLUME,target=/var/lib/board/db" \
-    --entrypoint /usr/bin/python3 "$WORKSPACE_IMAGE" -I /opt/board/runner/exec/board-db serve - >/dev/null \
+    --entrypoint /opt/board/runner/exec/board-db "$WORKSPACE_IMAGE" serve - >/dev/null \
     || die "its database could not be started on its own"
   ready=""
   for _ in $(seq 1 "$DB_READY_SECONDS"); do

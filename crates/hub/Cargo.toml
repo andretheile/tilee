@@ -1,0 +1,43 @@
+[package]
+name = "tilee-hub"
+description = "Tilee's hub: its areas put together, and the program that runs it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+futures-util.workspace = true
+rustix = { workspace = true, features = ["param"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tilee-apps.workspace = true
+tilee-boards.workspace = true
+tilee-channels.workspace = true
+tilee-chat.workspace = true
+tilee-day.workspace = true
+tilee-disk.workspace = true
+tilee-entry.workspace = true
+tilee-events.workspace = true
+tilee-gallery.workspace = true
+tilee-kit.workspace = true
+tilee-mail.workspace = true
+tilee-net.workspace = true
+tilee-rules.workspace = true
+tilee-scripts.workspace = true
+tilee-sharing.workspace = true
+tilee-speech.workspace = true
+tilee-storage.workspace = true
+tilee-tiles.workspace = true
+tilee-web.workspace = true
+tilee-workbench.workspace = true
+tilee-workspaces.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

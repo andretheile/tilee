@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/target/
 *.tsbuildinfo
 
 # Local runtime state
@@ -37,6 +38,7 @@ __pycache__/
 /telegram-token
 /gallery-app-key.pem
 /metrics-token
+/events-token
 /oidc.json
 /privacy.md
 /imprint.md

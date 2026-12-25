@@ -4,7 +4,7 @@
 // the same month, a file it does not know and the way on with the assistant, a window closed too early, a
 // tile that changed meanwhile, `bin/board data propose --file` in a run, German, and a phone.
 // The suite's stand-in plays the tile's script; the script itself is run by the runner's tests
-// (runner/test/intake.test.ts, intake-container.test.ts). With SHOTS_DIR set, pictures, light and dark.
+// (e2e/workspace/readers.test.ts). With SHOTS_DIR set, pictures, light and dark.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,7 +102,7 @@ test('a roster from the tile’s menu is read by the tile, seen first with what 
   expect((await read(runner, trigger, FIRST)).status).toBe(200);
 
   await expect(look.getByRole('heading')).toHaveText('“Duty roster” with this change');
-  await expect(look.locator('.dialog-lead')).toHaveText('adds 15 · from “roster-january.xlsx”');
+  await expect(look.locator('.dialog-lead')).toHaveText('adds 15, from “roster-january.xlsx”');
   // What was not known stands before everything that would change.
   await expect(look.locator('.dialog-lead + *, .dialog-head + *').first()).toHaveText('Not known: “FB”, “K2”');
   await expect(look.locator('dd[data-kind="added"]')).toContainText(`4 ${MONTH.name} F`);
@@ -134,7 +134,7 @@ test('a roster from the tile’s menu is read by the tile, seen first with what 
   await tile.dispatchEvent('drop', { dataTransfer: transfer });
   await read(runner, await asked(2), SECOND);
   await expect(look.getByTestId('not-known')).toHaveText('Not known: “K2”');
-  await expect(look.locator('.dialog-lead')).toHaveText('adds 1, changes 1 · from “roster-january-new.XLSX”');
+  await expect(look.locator('.dialog-lead')).toHaveText('adds 1, changes 1, from “roster-january-new.XLSX”');
   await expect(look.locator('dd[data-kind="changed"]')).toHaveText(`5 ${MONTH.name} S`);
   await shot(page, 'look-second');
   await look.getByRole('button', { name: 'Take it over: Duty roster' }).click();
@@ -202,7 +202,7 @@ test('closed too early it waits in the bell; a tile that changed since reads the
   await read(runner, first, FIRST, { unsure: { names: ['FB', 'K2', '<b>U</b>', 'X'], count: 9 } });
   await openNotices(page);
   const notice = noticeOf(page.getByTestId('notices-panel'), 'proposed-data');
-  await expect(notice).toContainText('adds 15 · from “roster-january.xlsx”');
+  await expect(notice).toContainText('adds 15, from “roster-january.xlsx”');
   await expect(notice.locator('.notice-proposed > *').first()).toHaveText('Not known: “FB”, “K2”, “<b>U</b>” and 6 more');
   await expect(notice.locator('b')).toHaveCount(0);
   await expect(look).toHaveCount(0);

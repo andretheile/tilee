@@ -222,8 +222,10 @@ test('a preview gets the pointer and the keyboard only after "Try it", one at a 
   await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator(`article.gallery-card[data-entry="${other}"]`).getByRole('button', { name: 'Done trying: Memo' })).toHaveAttribute('aria-pressed', 'true');
 
-  // Out of sight ends it too (and far away its frame goes; back, it is not tried).
-  await page.getByRole('radiogroup', { name: 'Show' }).getByText('All', { exact: true }).click();
+  // Out of sight ends it too (and far away its frame goes; back, it is not tried). With
+  // the keyboard: the page scrolls to the filter, and right after a scroll the browser can still give a
+  // pointer's press to a frame that was there before.
+  await page.getByRole('radio', { name: 'All', exact: true }).press('Space');
   await card.getByRole('button', { name: 'Try it: Note' }).click();
   await expect(card.getByRole('button', { name: 'Done trying: Note' })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -726,7 +728,7 @@ test('another account\'s widget shows nothing over it, says "Press to use" under
   await page.keyboard.type('hi');
   await expect(inside.locator('#v')).toHaveText('typed:hi');
   // A press elsewhere ends it; the widget is not stopped.
-  await page.getByRole('heading', { level: 1 }).click();
+  await page.getByRole('heading', { name: 'Alice' }).click();
   await expect(cover).toHaveAttribute('aria-pressed', 'false');
   await expect(tile.locator('iframe')).toHaveAttribute('inert', '');
   await page.keyboard.type('xyz');
@@ -822,7 +824,7 @@ test('Settings opened at an entry by its address: that entry is the chosen one a
   const { page } = await person(world, 'tabs-');
   for (const [slug, name] of [
     ['your-name-in-tiles', 'Your name in tiles'],
-    ['secrets', 'Secrets'],
+    ['secrets', 'Keys and passwords'],
     ['messages', 'Notifications'],
   ] as const) {
     await page.goto(`/settings/${slug}`);
@@ -871,7 +873,7 @@ test('what the page focuses by itself shows no ring (an opened tile\'s sheet, a 
   expect(await ring(name), 'no ring around the folder\'s name').toBe(false);
   // The settings opened at an entry by its address: the entry has the focus without a ring, until a key.
   await page.goto('/settings/secrets');
-  const entry = page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Secrets', exact: true });
+  const entry = page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Keys and passwords', exact: true });
   await expect(entry).toBeFocused();
   expect(await ring(entry), 'no ring on the entry the address chose').toBe(false);
   await page.keyboard.press('Tab');

@@ -1,9 +1,9 @@
 // `slow-readers`: a hundred connections open the event streams of accounts that get many events
 // (their chats run without a pause and their pages write data several times a second) and never
 // read from their sockets, as a page whose network or tab stalled. First the other pages alone, as
-// the baseline. The hub's rule: a stream whose unsent events pass its backlog (STREAM_BACKLOG_BYTES
-// in hub/src/sse.ts, twice the data limit and 64 KiB) is cut, so what it holds for a reader that does
-// not read is bounded by that, per stream.
+// the baseline. The rule: the hub cuts a stream whose unsent events pass its backlog (BACKLOG in
+// crates/kit/src/live.rs, twice the largest contents of a tile and 64 KiB), so what is held for a reader that
+// does not read is bounded by that, per stream.
 
 import { addressOf } from '../../load/seed.mjs';
 import { Recorder } from '../../load/stats.mjs';
@@ -15,12 +15,12 @@ import { sleep } from '../world.mjs';
 
 /** Connections that never read. */
 const SLOW_STREAMS = 100;
-/** The accounts they listen to: each with its chat and its writes; at most 11 slow streams each, beside its page's own (a person holds 12, MAX_STREAMS_PER_USER). */
+/** The accounts they listen to: each with its chat and its writes; at most 11 slow streams each, beside its page's own (a person holds 12, STREAMS in crates/boards/src/routes.rs). */
 const LOUD_ACCOUNTS = 10;
 /** Each loud page writes about 4 times a second, 64 KB each: events of 256 KB a second per account. */
 const WRITE_EVERY_MS = 250;
 const WRITE_BYTES = 64 * 1024;
-/** What the hub keeps at most for one stream that is not read (STREAM_BACKLOG_BYTES in hub/src/sse.ts). */
+/** What the hub keeps at most for one stream that is not read (BACKLOG in crates/kit/src/live.rs). */
 const STREAM_BACKLOG_BYTES = 2 * 1024 * 1024 + 64 * 1024;
 /** Room above the backlogs for everything else the stage costs: the loud chats and writes themselves. */
 const MEMORY_ROOM_BYTES = 100 * 1e6;
@@ -50,7 +50,7 @@ export default {
     let activity = world.activity(others, { rate: o.rate });
     await sleep(o.seconds * 1000);
     await world.stopActivity(activity);
-    const baseline = baselineMeter.finish();
+    const baseline = await baselineMeter.finish();
 
     // The slow streams, spread over the loud accounts.
     const perAccount = Math.min(11, Math.ceil(SLOW_STREAMS / Math.max(1, loud)));
@@ -74,13 +74,12 @@ export default {
     await writer.stop();
     await chats.stop();
     await world.stopActivity(activity);
-    const stage = meter.finish({ loud: loudRecorder.summary() });
-    const hubStreamsAtEnd = world.hub.loadReport()?.streams ?? null;
+    const stage = await meter.finish({ loud: loudRecorder.summary() });
     const cut = (await Promise.all(slow.map((s) => s.stream.drain()))).filter(Boolean).length;
     const loudWrites = [...writer.state.values()].reduce((sum, st) => sum + st.acked, 0);
 
-    // The hub's memory over the stage, from its observer: the most, and the growth in its last half.
-    const lines = world.hub.observed(0).lines.filter((l) => l.at >= Date.now() - stage.seconds * 1000);
+    // The hub's memory over the stage, seen from outside: the most, and the growth in its last half.
+    const lines = world.hub.seen(Date.now() - stage.seconds * 1000);
     const half = lines.slice(Math.floor(lines.length / 2));
     const line = fitLine(half.map((l) => [l.at / 60_000, l.rss]));
     const growthMBPerMinute = line ? Math.round((line.slope / 1e6) * 10) / 10 : null;
@@ -113,7 +112,6 @@ export default {
         cut,
         loudWrites,
         loudEventMB: Math.round((loudWrites * WRITE_BYTES) / 1e6),
-        hubStreams: hubStreamsAtEnd,
         rssBaselineMB: rssBaseline === null ? null : Math.round(rssBaseline / 1e6),
         rssMaxMB: rssMax === null ? null : Math.round(rssMax / 1e6),
         growthMBPerMinute,

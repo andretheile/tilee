@@ -1,23 +1,21 @@
-// Server mode only: signing in, accepting an invite, setting a new password from a reset link, the
-// account menu, and the settings' Time zone. A local hub never shows any of this. Signing in takes an
-// address or a handle; the screens of addresses and codes are in Mail.tsx.
+// Server mode only: signing in, accepting an invite, and setting a new password from a reset link. A
+// local hub never shows any of this. Signing in takes an address or a handle; the screens of addresses
+// and codes are in Mail.tsx, and what a signed-in person does with the account is in AccountMenu.tsx.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type LinkInfo, type StorageResponse } from '@tilee/hub/shared';
-import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LinkInfo } from '../shared/index.ts';
+import { errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
 import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
-import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
+import { t, tx } from '../i18n/index.ts';
 import { toldText } from '../i18n/said.ts';
-import { BoardMark, ClockIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
-import { MenuPopover, type MoreEntry } from './Chrome.tsx';
-import { HELP_PATH, HelpMark, PageFoot, useServerOptions } from './Foot.tsx';
-import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOptions } from './Mail.tsx';
+import { SpinnerIcon } from './icons.tsx';
+import { useServerOptions } from './Foot.tsx';
+import { AuthLayout } from './AuthLayout.tsx';
+import { boardsLeft, InviteWithAddress, noBoardLeft, useSigninOptions } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
-import { SampleBoard } from './SampleBoard.tsx';
-import { initials } from './people.ts';
 
 const HANDLE_PATTERN = '[a-z0-9][a-z0-9_\\-]{0,39}';
 const PASSWORD_MIN = 10;
@@ -52,61 +50,6 @@ export function messageFor(error: unknown): string {
   }
   // The page's sentence for any other code, else the hub's message.
   return errorSentence(error);
-}
-
-/**
- * `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page.
- * `sample`: a page a person arrives on, whose panel shows a small board (SampleBoard.tsx).
- */
-export function AuthLayout({ title, lead, children, wide = false, sample = false, more }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
-  useEffect(() => {
-    document.title = title;
-  }, [title]);
-  return (
-    <div className="auth-page">
-      <div className="auth-column">
-        <div className={wide ? 'auth-shell auth-shell-wide' : 'auth-shell'}>
-          <aside className="auth-aside">
-            <div className="auth-brand">
-              <BoardMark size={26} />
-              <span className="auth-brand-name">{knownAppName()}</span>
-              <HelpMark />
-            </div>
-            {/* What this is, in one sentence; the help says more. */}
-            <p className="auth-text">{t('Small apps for you and the people around you, built by your own AI.')}</p>
-            {sample && <SampleBoard />}
-            <RepositoryLinks className="auth-links" />
-          </aside>
-          <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
-            <h1 className="auth-title">{title}</h1>
-            {lead && <p className="auth-lead">{lead}</p>}
-            {children}
-          </main>
-        </div>
-        {/* On narrow screens the panel is a strip above the form, and its links stand under the card. */}
-        <RepositoryLinks className="auth-links auth-links-below" />
-      </div>
-      {/* On narrow screens the panel's "?" stands at the page's corner. */}
-      <HelpMark corner className="auth-help-below" />
-      {/* The server's links and, as none of these pages has a session, the language switch. */}
-      <PageFoot language />
-      {more}
-    </div>
-  );
-}
-
-/** The product's source and its gallery, each opened in a new tab. */
-function RepositoryLinks({ className }: { className: string }) {
-  return (
-    <div className={className}>
-      <a href={SOURCE_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
-        {t('Source on GitHub')}
-      </a>
-      <a href={GALLERY_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
-        {t('Gallery on GitHub')}
-      </a>
-    </div>
-  );
 }
 
 export function SubmitButton({ busy, children }: { busy: boolean; children: React.ReactNode }) {
@@ -176,8 +119,11 @@ export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: Rea
   const [failure] = useSigninFailure();
   // Changes of a tile that still waited for the hub when the session ended.
   const [unsaved] = useState(() => client.getState().editNotice);
+  const more = options?.registration === 'open' ? tiles : undefined;
+  // For someone who came to look the browser's title says what this is, as a search engine shows it too.
+  const what = t('Small apps for you and the people around you, built by your own AI.').replace(/\.$/, '');
   return (
-    <AuthLayout title={t('Sign in')} lead={t('to your board')} sample more={options?.registration === 'open' ? tiles : undefined}>
+    <AuthLayout title={t('Sign in')} about={more ? what : undefined} lead={t('to your board')} sample more={more}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
@@ -449,326 +395,5 @@ export function ResetPage({ code, client }: { code: string; client: BoardClient 
         <SubmitButton busy={busy}>{t('Set password and sign in')}</SubmitButton>
       </form>
     </AuthLayout>
-  );
-}
-
-// --- the bar's menu --------------------------------------------------------------------------
-
-/** Ends the session in this browser and leaves for the sign-in page. */
-async function signOutHere(client: BoardClient): Promise<void> {
-  try {
-    await client.signOut();
-  } finally {
-    navigate('/', { replace: true });
-  }
-}
-
-interface AccountMenuProps {
-  /** The person signed in; null on a board without accounts, whose bar has a "…" button with the same menu. */
-  user: string | null;
-  me: AccountUser | null;
-  client: BoardClient;
-  /** What belongs to the page the bar is on (Arrange, a folder's Rename…), first. */
-  page?: readonly MoreEntry[];
-  /** Opens the settings window. */
-  onSettings?: () => void;
-  /** Shows the First steps card on the board; only on the person's own board. */
-  onFirstSteps?: () => void;
-  /** While the session acts for a page account: the person signed in. */
-  actor?: AccountUser | null;
-}
-
-/**
- * The bar's one menu, behind the person's initials (or, on a board without accounts, a "…"): what
- * belongs to the page, then the help, then the person, in groups with a hairline between them.
- * Arrow up and down, Home and End move through the entries; Escape gives the focus back to the button.
- */
-export function AccountMenu({ user, me, client, page = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  const closeAndReturn = useCallback(() => {
-    setOpen(false);
-    button.current?.focus();
-  }, []);
-  const name = user === null ? null : (me?.name ?? user);
-  const help: MoreEntry = { key: 'help', label: t('Help'), icon: <HelpIcon size={14} />, href: HELP_PATH };
-  const steps: MoreEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), icon: <PlayIcon size={14} />, onSelect: onFirstSteps }] : [];
-  const person: MoreEntry[] =
-    user === null
-      ? []
-      : [
-          ...(onSettings ? [{ key: 'settings', label: t('Settings'), icon: <SettingsIcon size={14} />, onSelect: onSettings }] : []),
-          ...(actor
-            ? [
-                {
-                  key: 'back',
-                  label: t('Back to your own board'),
-                  icon: <SwitchIcon size={14} />,
-                  disabled: busy,
-                  stays: true,
-                  onSelect: () => {
-                    setBusy(true);
-                    void client.actAs(null).catch(() => setBusy(false));
-                  },
-                },
-              ]
-            : []),
-          {
-            key: 'sign-out',
-            label: t('Sign out'),
-            icon: <SignOutIcon size={14} />,
-            disabled: busy,
-            stays: true,
-            onSelect: () => {
-              setBusy(true);
-              void signOutHere(client).catch(() => undefined).finally(() => setBusy(false));
-            },
-          },
-        ];
-  const groups = [page, [help, ...steps], person].filter((group) => group.length > 0);
-  const label = name === null ? t('More') : actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name });
-  return (
-    <div className="account">
-      <button
-        ref={button}
-        type="button"
-        className={name === null ? 'button account-more' : 'account-button'}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={name ?? label}
-        data-acting={actor ? '' : undefined}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {name === null ? (
-          <MoreIcon size={16} />
-        ) : (
-          <span className={actor ? 'avatar avatar-square' : 'avatar'} aria-hidden="true">
-            {initials(name)}
-          </span>
-        )}
-      </button>
-      {open && <AccountPopover ref={ref} name={name} user={user} actor={actor} groups={groups} onClose={close} onEscape={closeAndReturn} />}
-    </div>
-  );
-}
-
-interface PopoverProps {
-  ref: React.RefObject<HTMLDivElement | null>;
-  /** The person's name and handle, in the menu's head; null on a board without accounts. */
-  name: string | null;
-  user: string | null;
-  actor: AccountUser | null;
-  groups: readonly (readonly MoreEntry[])[];
-  onClose: () => void;
-  onEscape: () => void;
-}
-
-/** A whole number as Math.round writes it, in the page's digits: no grouping. */
-function whole(value: number): string {
-  return formatNumber(Math.round(value), { useGrouping: false });
-}
-
-/** "3.2 MB", "180 MB" ("3,2 MB" in German): how much widget data takes, for one line of the settings. */
-function megabytes(bytes: number): string {
-  const mb = bytes / (1024 * 1024);
-  return `${mb < 10 ? formatFixed(mb, 1) : whole(mb)} MB`;
-}
-
-/** "48 KB", "640 MB", "1.2 GB", "8 GB": the file space, the database and its tables. */
-export function sizeText(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${whole(Math.max(bytes > 0 ? 1 : 0, Math.round(bytes / 1024)))} KB`;
-  const gb = bytes / 1024 ** 3;
-  if (gb < 1) return megabytes(bytes);
-  return `${gb < 10 && !Number.isInteger(gb) ? formatFixed(gb, 1) : whole(gb)} GB`;
-}
-
-/** How much of its limits the account's data takes, read once while `active`; null until known. */
-export function useStorage(client: BoardClient, active = true): StorageResponse | null {
-  const [storage, setStorage] = useState<StorageResponse | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    let current = true;
-    void client.storage().then((answer) => current && setStorage(answer));
-    return () => {
-      current = false;
-    };
-  }, [client, active]);
-  return storage;
-}
-
-/** From this share of its limit, a storage line shows in the settings' list. */
-const NEAR_LIMIT = 0.8;
-
-/**
- * The lines of how much the tiles' data and the workspace take, under the settings' Data: each only
- * near its limit or over it; the Database entry shows the workspace's in full.
- */
-export function StorageNote({ storage }: { storage: StorageResponse }) {
-  const data = storage.used >= storage.limit * NEAR_LIMIT;
-  const space = storage.workspace;
-  const workspace = space !== null && (space.over || space.files + space.database >= space.limit * NEAR_LIMIT);
-  if (!data && !workspace) return null;
-  return (
-    <div className="settings-storage">
-      {data && (
-        <p className="menu-storage" data-testid="storage" title={t('The data your tiles keep on this server, of what it keeps for you')}>
-          {t('Tile data: {used} of {limit}', { used: megabytes(storage.used), limit: megabytes(storage.limit) })}
-        </p>
-      )}
-      {workspace && storage.workspace && (
-        <p className="menu-storage" data-testid="workspace-usage" data-over={storage.workspace.over ? '' : undefined} title={t("Your workspace's files and database together, of its allowance")}>
-          {storage.workspace.databasePresent === false
-            ? t('Files: {used} of {limit} (no database yet)', { used: sizeText(storage.workspace.files), limit: sizeText(storage.workspace.limit) })
-            : t('Files and database: {used} of {limit}', { used: sizeText(storage.workspace.files + storage.workspace.database), limit: sizeText(storage.workspace.limit) })}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function AccountPopover({ ref, name, user, actor, groups, onClose, onEscape }: PopoverProps) {
-  return (
-    <MenuPopover ref={ref} label={name === null ? t('More') : t('Account')} className="account-menu" toggle=".account > button" groups={groups} onClose={onClose} onEscape={onEscape}>
-      {name !== null && (
-        <div className="menu-head">
-          <p className="menu-name">{name}</p>
-          <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user ?? '' }) : `@${user}`}</p>
-          {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.id}</span> })}</p>}
-        </div>
-      )}
-    </MenuPopover>
-  );
-}
-
-// --- the time zone ---------------------------------------------------
-
-/** "Europe/Berlin" reads as "Berlin", beside the entry in the settings; the full name is in the entry. */
-export function zoneLabel(timezone: string): string {
-  return (timezone.split('/').at(-1) ?? timezone).replace(/_/g, ' ');
-}
-
-function timeZones(current: string | null): string[] {
-  let zones: string[];
-  try {
-    zones = Intl.supportedValuesOf('timeZone');
-  } catch {
-    zones = [];
-  }
-  const all = new Set(['UTC', ...zones]);
-  if (current) all.add(current);
-  const device = browserTimeZone();
-  if (device) all.add(device);
-  return [...all].sort((a, b) => (a === 'UTC' ? -1 : b === 'UTC' ? 1 : a.localeCompare(b)));
-}
-
-function clockIn(timezone: string): string {
-  try {
-    return formatDate(new Date(), { timeZone: timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
-}
-
-/** The settings' Sign out: the same act as the account menu's, where a search for "log out" finds it. */
-export function SignOutPanel({ client }: { client: BoardClient }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="settings-body">
-      <div className="settings-actions">
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void signOutHere(client).catch(() => undefined).finally(() => setBusy(false));
-          }}
-        >
-          {busy && <SpinnerIcon size={13} />}
-          {t('Sign out')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** The settings' Time zone: the account's, which routines that run at a time of day keep. */
-export function TimezonePanel({ timezone, client }: { timezone: string | null; client: BoardClient }) {
-  const device = browserTimeZone();
-  const [value, setValue] = useState(timezone ?? device ?? 'UTC');
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [failed, setFailed] = useState<{ error: unknown } | null>(null);
-  const zones = timeZones(timezone);
-  const id = useId();
-
-  const save = async () => {
-    setBusy(true);
-    setFailed(null);
-    setSaved(false);
-    try {
-      await client.setTimezone(value);
-      setSaved(true);
-    } catch (failure) {
-      setFailed({ error: failure });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form
-      className="settings-body timezone-panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <label className="field">
-        <span className="field-label">{t('Time zone')}</span>
-        <select
-          className="input"
-          value={value}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setSaved(false);
-          }}
-        >
-          {zones.map((zone) => (
-            <option key={zone} value={zone}>
-              {zone.replace(/_/g, ' ')}
-            </option>
-          ))}
-        </select>
-        <span className="field-hint">{t('It is {time} there now.', { time: clockIn(value) })}</span>
-      </label>
-      {device && device !== value && (
-        <button
-          type="button"
-          className="button button-small timezone-device"
-          onClick={() => {
-            setValue(device);
-            setSaved(false);
-          }}
-        >
-          <ClockIcon size={12} />
-          {t("Use this device's: {zone}", { zone: device.replace(/_/g, ' ') })}
-        </button>
-      )}
-      <FormError message={failed ? messageFor(failed.error) : null} />
-      <div className="entry-actions">
-        <button type="submit" className="button button-primary" disabled={busy || value === timezone} aria-describedby={id}>
-          {busy && <SpinnerIcon size={13} />}
-          {t('Save')}
-        </button>
-        <span className="field-hint" id={id} role="status">
-          {saved ? t('Saved.') : ''}
-        </span>
-      </div>
-    </form>
   );
 }

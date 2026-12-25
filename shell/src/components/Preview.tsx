@@ -4,7 +4,7 @@
 // out, an entry withdrawn meanwhile: the hub answers those with a page of its own) tells the page
 // that its list is stale.
 //
-// A preview gets neither focus nor input until the person presses "Try it" on it, and
+// A preview gets neither focus nor input until the person presses "Try it" on it (on a card of the gallery, the card), and
 // loses both again when they press anywhere else, move the focus elsewhere, or it leaves the
 // visible part; one at a time in the page. `inert` keeps the person's own pointer and Tab out of a
 // preview not tried; what keeps the preview itself from taking the keyboard is the page's watch
@@ -16,13 +16,13 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '@tilee/hub/shared';
+import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '../shared/index.ts';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
 import { frameAddress } from '../frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { sendFonts } from '../looks/fonts.ts';
 import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
-import { CheckIcon, KeyboardIcon, TryIcon } from './icons.tsx';
+import { CheckIcon, ExpandIcon, KeyboardIcon, TryIcon } from './icons.tsx';
 
 // --- the frames: a listener of their own, apart from frames.ts ---------------------------------
 
@@ -100,10 +100,13 @@ interface Props {
   small?: boolean;
   /**
    * "Try it" opens the tile whole, as a press on it does on a board: the document loads once more in its
-   * open view, with the fields its cover leaves out, and stays open until the frame goes. Without it
-   * the cover is what is tried.
+   * open view, with the fields its cover leaves out, and stays open until the frame goes. The button is
+   * then a small mark that takes a press anywhere on its card (styles.css). Without it the cover is what
+   * is tried, by a button in words.
    */
   opens?: boolean;
+  /** Whether the tile stands open here; false again when its frame goes. */
+  onOpen?: (open: boolean) => void;
   /** A tile the person has already: open and to be used at once, without "Try it". What it is told and may ask stays a preview's. */
   live?: boolean;
   /** Escape was pressed in it, and its tile did not use the key: the page itself does not see the keys pressed in a frame. */
@@ -130,7 +133,7 @@ export function PreviewFrame(props: Props) {
   return <PreviewDocument key={useLanguage()} {...props} />;
 }
 
-function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false, live = false, onEscape }: Props) {
+function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false, onOpen, live = false, onEscape }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
@@ -218,6 +221,14 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     };
   }, [trying, live, tryIn]);
 
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  useEffect(() => {
+    if (!open) return;
+    openRef.current?.(true);
+    return () => openRef.current?.(false);
+  }, [open]);
+
   // Gone from the page while tried: nothing is tried any more.
   useEffect(() => () => (tried === key ? setTried(null) : undefined), [key]);
 
@@ -250,10 +261,12 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     );
   }
   // "Try it", where the card has its place.
+  const mark = opens && !trying;
   const tryButton = (
     <button
       type="button"
-      className={small ? 'button button-small preview-try' : 'button preview-try'}
+      className={mark ? 'icon-button preview-try preview-try-card' : small ? 'button button-small preview-try' : 'button preview-try'}
+      title={mark ? t('Try it') : undefined}
       aria-pressed={trying}
       aria-label={trying ? t('Done trying: {title}', { title }) : t('Try it: {title}', { title })}
       onClick={() => {
@@ -261,8 +274,8 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
         setTried(trying ? null : key);
       }}
     >
-      {trying ? <CheckIcon size={12} /> : <TryIcon size={13} />}
-      {trying ? t('Done#trying') : t('Try it')}
+      {trying ? <CheckIcon size={12} /> : mark ? <ExpandIcon size={13} /> : <TryIcon size={13} />}
+      {!mark && (trying ? t('Done#trying') : t('Try it'))}
     </button>
   );
   return (

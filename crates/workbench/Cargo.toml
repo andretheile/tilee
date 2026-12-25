@@ -1,0 +1,42 @@
+[package]
+name = "tilee-workbench"
+description = "What a workspace does at its person's wish: connectors, secrets, queries, jobs, publishing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tilee-boards.workspace = true
+tilee-channels.workspace = true
+tilee-check.workspace = true
+tilee-disk.workspace = true
+tilee-kit.workspace = true
+tilee-rules.workspace = true
+tilee-sites.workspace = true
+tilee-storage.workspace = true
+tilee-web.workspace = true
+tilee-workspaces.workspace = true
+tilee-zip.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+url.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tilee-mail.workspace = true
+tilee-net.workspace = true
+tilee-views = { path = "../views" }
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+tower-service = "0.3"
+
+[lints]
+workspace = true

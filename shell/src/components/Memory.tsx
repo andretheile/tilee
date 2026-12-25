@@ -11,12 +11,14 @@
 //   their board. A press opens it, and closing it, or Back, leads to the picture as it was.
 // - What others show the person of their notes stands beside it in a field of its own, with a broken outline
 //   and the name of whose it is. It is to be looked at only (OthersNotes.tsx), and is nowhere at rest.
+// - In the place of an opened notebook the same picture has the person's own notes too (NotebookGraph.tsx).
+//   What they wrote has a thicker line, whether an assistant has a page of that name or not.
 // - Nothing moves by itself. A page that is pressed slides to the middle once, where motion is wanted.
 // - It is asked of the workspace when the tile comes into view and the workspace is there; a press asks
 //   in any case, which wakes one that sleeps.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
-import type { BoardResponse, Conversation, PageKind } from '@tilee/hub/shared';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import type { BoardResponse, PageKind } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { useToday } from '../hooks.ts';
@@ -24,10 +26,13 @@ import { t } from '../i18n/index.ts';
 import { lite } from '../lite.ts';
 import { around, atRest, byWeight, linksByGraph, newestPage, pageKey, skies, smallAround, tileKey, withOthers, withoutPage, withTiles, type Around, type Box, type KnownPage, type PageLink, type Pages, type SetKey, type Spot } from '../memory-map.ts';
 import { pagesOf, useKnown, type Known } from '../memory-notes.ts';
+import { noteKey, pageAt, withNotebook } from '../notebook.ts';
 import { useOthersNotes } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
+import { Facts } from './Facts.tsx';
 import { BackIcon, SearchIcon } from './icons.tsx';
 import { KnowsDialog, NotePage } from './Knows.tsx';
+import { noteFacts, OwnNoteShown, type Notebook } from './NotebookGraph.tsx';
 import { conversationOf, DoneNotice, Loading, nameOfAssistant, nameOfSet, pageKind, tilesOnBoard, type Done } from './NoteParts.tsx';
 import { PageOfOthers } from './OthersNotes.tsx';
 import { checksCount, checksOf, offersTidying, TidyOffer, ToCheck, type ChecksOfSet } from './ToCheck.tsx';
@@ -44,6 +49,8 @@ const FOUND_MOST = 8;
 /** Assistants up to this number stand side by side, more of them in a list to choose from. */
 const SIDE_BY_SIDE = 3;
 
+const NO_NOTES: Notebook['notes'] = [];
+
 interface MemoryProps {
   client: BoardClient;
   board: BoardResponse;
@@ -52,8 +59,8 @@ interface MemoryProps {
 
 /** Why there is nothing to ask for here, or null where there is: the tile is of a board with a workspace. */
 function withoutAssistant(board: BoardResponse, state: ClientState): string | null {
-  if (board.mode !== 'server') return t('What your assistant knows needs a hub in server mode.');
-  return state.workspaceMode === 'hub' ? t('This tile shows what your assistant knows. There is one when your board has a workspace.') : null;
+  if (board.mode !== 'server') return t('What your assistant knows needs a server with accounts.');
+  return state.workspaceMode === 'hub' ? t('This tile shows what your assistant knows. There is one when your board has an AI.') : null;
 }
 
 const onlyOlder = (known: Known): boolean => [...(known.outlines?.values() ?? [])].some((outline) => outline.entries.length > 0);
@@ -90,19 +97,22 @@ function useSize(ref: RefObject<HTMLElement | null>): { width: number; height: n
 
 // --- a page's mark --------------------------------------------------------------------------------
 
-const SIGNS: Record<Exclude<PageKind, 'person'>, string> = {
+const SIGNS: Record<Exclude<PageKind, 'person'> | 'note', string> = {
   place: 'M4 11l8-7 8 7M6.5 9.5V20h11V9.5M10.5 20v-5h3v5',
   plan: 'M6 21V4M6 5h11l-2.5 4L17 13H6',
   habit: 'M19 12a7 7 0 1 1-2.2-5.1M19.5 3.5v4h-4',
   topic: 'M5 6h14M5 12h14M5 18h8',
+  note: 'M6.5 3.5h7l4 4v13h-11zM13.5 3.5v4h4M9.5 12h5M9.5 15.5h5',
 };
 
-/** What a page is about, by its form: a circle with the first letter of the name, or a square with a sign. A tile is a small tile with its bar. */
-function Mark({ page }: { page: Pick<KnownPage, 'kind' | 'title'> }) {
+/** What a page is about, by its form: a circle with the first letter of the name, or a square with a sign. A tile is a small tile with its bar, and the person's own note has the sign of its folder. */
+function Mark({ page }: { page: Pick<KnownPage, 'kind' | 'title' | 'note'> }) {
   return (
-    <span className="memory-mark" data-kind={page.kind} aria-hidden="true">
+    <span className="memory-mark" data-kind={page.kind} data-own={page.note ? '' : undefined} aria-hidden="true">
       {page.kind === 'person' ? (
         ([...page.title.trim()][0]?.toLocaleUpperCase() ?? '?')
+      ) : page.kind === 'note' && page.note?.icon ? (
+        <span className="memory-icon">{page.note.icon}</span>
       ) : page.kind === 'tile' ? null : (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" focusable="false">
           <path d={SIGNS[page.kind]} />
@@ -115,7 +125,7 @@ function Mark({ page }: { page: Pick<KnownPage, 'kind' | 'title'> }) {
 /** A mark grows a little with every page it is linked with, up to seven. */
 const markSize = (page: KnownPage, least: number): number => least + 2 * Math.min(7, page.links.length);
 const place = (at: Spot, unit: '%' | 'px', size?: number) => ({ left: `${at.x}${unit}`, top: `${at.y}${unit}`, ...(size ? { '--mark': `${size}px` } : {}) }) as CSSProperties;
-const called = (page: KnownPage): string => [page.title, pageKind(page.kind), page.of && t('Notes of {name}', { name: page.of.name })].filter(Boolean).join(', ');
+const called = (page: KnownPage): string => [page.title, pageKind(page.kind), page.note && page.kind !== 'note' && t('Your note'), page.of && t('Notes of {name}', { name: page.of.name })].filter(Boolean).join(', ');
 
 // --- at rest --------------------------------------------------------------------------------------
 
@@ -150,9 +160,9 @@ function useRest({ client, board, state }: MemoryProps, active: boolean) {
       : board.workspace?.online
         ? (known.error ?? t('Loading…'))
         : isWaking(board.workspace)
-          ? t('Your workspace is starting.')
-          : t('Your workspace is offline.'));
-  const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+          ? t('Your AI is starting.')
+          : t('Your AI is offline.'));
+  const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(': ');
   return { quiet, waits: none === null && !known.outlines, line: known.line, pages: rest.pages, count: countText(rest.fresh, checksCount(checksIn(known)), known.pages.size), short };
 }
 
@@ -257,8 +267,16 @@ function placeLeft(client: BoardClient): Place | null {
   return kept && state?.[PLACE_ENTRY] === kept.entry ? kept.place : null;
 }
 
-/** The tile opened: the picture, and the page in its middle. */
-export function MemoryOpen({ client, board, state }: MemoryProps) {
+/** The person closed the picture themselves: it begins anew the next time. */
+export function forgetPlace(client: BoardClient): void {
+  left.delete(client);
+}
+
+/** The notes of the person's own as a choice among whose notes are shown; no set has such a key. */
+const NOTEBOOK = '#notebook';
+
+/** The tile opened: the picture, and the page in its middle. `notebook`: it stands in the place of one, with its notes too. */
+export function MemoryOpen({ client, board, state, notebook }: MemoryProps & { notebook?: Notebook }) {
   const none = withoutAssistant(board, state);
   const known = useKnown(client, { active: none === null, line: false });
   const others = useOthersNotes(client, none === null && state.actor === null);
@@ -266,9 +284,9 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
   const [was] = useState(() => placeLeft(client));
   // Whose notes: undefined is everybody's.
   const [set, setSet] = useState<SetKey | undefined>(was?.set);
-  const [at, setAt] = useState<string | null>(was?.at ?? null);
+  const [at, setAt] = useState<string | null>(was?.at ?? (notebook?.at ? noteKey(notebook.at) : null));
   const [before, setBefore] = useState<readonly string[]>(was?.before ?? []);
-  const [view, setView] = useState<View>(was?.view ?? 'one');
+  const [view, setView] = useState<View>(was?.view ?? (notebook && notebook.at === null ? 'all' : 'one'));
   /** The page whose name takes the focus as soon as it is in the middle. */
   const [focus, setFocus] = useState<{ key: string } | null>(null);
   const [done, setDone] = useState<{ at: string; set: SetKey; done: Done } | null>(null);
@@ -281,17 +299,21 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
   }, [client, chatsKnown, none]);
 
   const pages = useMemo(() => {
-    const own = pagesOf(known.pages, set);
+    const own = pagesOf(known.pages, set === NOTEBOOK ? '' : set);
     // A page the person deleted is gone at once, before the notes are read again.
     return gone && gone.read === known.outlines ? withoutPage(own, gone.page) : own;
   }, [known.pages, known.outlines, set, gone]);
-  const from = others.now?.from;
-  const all = useMemo(() => withOthers(withTiles(pages, tilesOnBoard(board)), from ?? []), [pages, board, from]);
+  const from = set === NOTEBOOK ? undefined : others.now?.from;
+  const notes = notebook && (set === undefined || set === NOTEBOOK) ? notebook.notes : NO_NOTES;
+  /** The person's own: what the assistants know, and what they wrote themselves. */
+  const own = useMemo(() => withNotebook(pages, notes), [pages, notes]);
+  const all = useMemo(() => withOthers(withNotebook(withTiles(pages, tilesOnBoard(board)), notes), from ?? []), [pages, notes, board, from]);
   const count = useMemo(() => [...all.values()].filter((page) => page.of).length, [all]);
   // The page in the middle may be gone since, or not be this assistant's, or no longer be shown.
-  const asked = at !== null ? all.get(at) : undefined;
-  const centre = (asked?.kind !== 'tile' ? asked : undefined) ?? all.get(newestPage(pages)?.key ?? '') ?? [...all.values()].filter((page) => page.of).sort(byWeight)[0];
+  const asked = at !== null ? pageAt(all, at) : undefined;
+  const centre = (asked?.kind !== 'tile' ? asked : undefined) ?? all.get(newestPage(own)?.key ?? '') ?? [...all.values()].filter((page) => page.of).sort(byWeight)[0];
   const openTile = (tile: string) => {
+    if (tile === notebook?.tile) return notebook.onClose();
     leave(client, { set, at: centre?.key ?? null, before, view, tile });
     openFromTile(board.board.pinned, tile);
   };
@@ -328,12 +350,22 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
   const checks = checksIn(known).filter((one) => set === undefined || one.set === set);
   const toCheck = checksCount(checks);
   const olderSets = [...(known.outlines?.entries() ?? [])].filter(([key, outline]) => (set === undefined || set === key) && (outline.entries.some((entry) => !entry.page) || outline.left.length > 0));
-  if (none !== null) return <div className="memory"><p className="memory-empty">{none}</p></div>;
-  if (known.outlines === null || (pages.size === 0 && sets.length === 0 && count === 0)) {
+  const toNotes = notebook && (
+    <button type="button" className="button memory-back" onClick={notebook.onClose}>
+      <BackIcon size={14} /> {t('Notes#back')}
+    </button>
+  );
+  // Who has written here: the person, each assistant.
+  const several = sets.length + (notebook && notebook.notes.length > 0 ? 1 : 0) > 1;
+  if (none !== null && !notebook) return <div className="memory"><p className="memory-empty">{none}</p></div>;
+  if (own.size === 0 && (known.outlines === null || (sets.length === 0 && count === 0))) {
     return (
       <div className="memory" ref={root}>
+        {toNotes && <div className="memory-tools">{toNotes}</div>}
         <div className="memory-empty">
-          {known.error ? (
+          {none !== null ? (
+            <p>{t('No notes yet. Write one, and it shows here.')}</p>
+          ) : known.error ? (
             <>
               <p className="form-error" role="alert">
                 {known.error}
@@ -362,10 +394,12 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
   return (
     <div className="memory" ref={root} data-testid="memory" data-view={view}>
       <div className="memory-tools">
-        <Find pages={all} state={state} several={set === undefined && sets.length > 1} onGo={go} />
-        {sets.length > 1 && (
+        {toNotes}
+        <Find pages={all} state={state} hint={notebook ? t('Find a note, a person or a plan') : t('Find a person, a place or a plan')} several={set === undefined && sets.length > 1} onGo={go} />
+        {several && (
           <Whose
             sets={sets}
+            own={notebook !== undefined && notebook.notes.length > 0}
             chosen={set}
             state={state}
             onChoose={(to) => {
@@ -390,7 +424,13 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
           {known.error}
         </p>
       )}
-      <TidyOffer offer={offersTidying(known.outlines)} state={state} client={client} />
+      {/* The person's own notes are here at once, while a workspace that sleeps takes its time. */}
+      {none === null && known.outlines === null && !known.error && (
+        <p className="field-hint memory-trouble" role="status">
+          {t('What your assistant knows is on its way.')}
+        </p>
+      )}
+      <TidyOffer offer={known.outlines !== null && offersTidying(known.outlines)} state={state} client={client} />
       {view === 'check' ? (
         <section className="memory-checks" aria-label={t('To check')}>
           <ToCheck
@@ -409,7 +449,7 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
       ) : !centre ? (
         <p className="memory-empty">{t('It fills as you talk with your assistant.')}</p>
       ) : view === 'all' ? (
-        <Everything pages={all} own={pages.size} others={from ?? []} onGo={(key) => go(key)} onTile={openTile} />
+        <Everything pages={all} own={own.size} others={from ?? []} onGo={(key) => go(key)} onTile={openTile} />
       ) : (
         <div className="memory-parts">
           <Picture pages={all} centre={centre} onGo={(key) => go(key, { focus: key === centre.key })} onTile={openTile} back={back === undefined ? undefined : () => (setBefore(before.slice(0, before.lastIndexOf(back))), go(back, { back: true }))} root={root} />
@@ -426,6 +466,17 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
                 linked={centre.links.map((link) => link.to)}
                 whose={(page) => (sets.length > 1 ? nameOfAssistant(state, page.set) : null)}
               />
+            ) : centre.kind === 'note' ? (
+              <div className="knows-page">
+                <div className="knows-page-head">
+                  <h3 dir="auto" tabIndex={-1}>
+                    {centre.title}
+                  </h3>
+                  <Facts className="knows-entry-meta" of={[pageKind('note'), ...noteFacts(centre.note!)]} />
+                </div>
+                <OwnNoteShown note={centre.note!} titled={false} onOpen={notebook!.onOpen} />
+                <Links pages={all} page={centre} onGo={go} onTile={openTile} />
+              </div>
             ) : (
               <NotePage
                 key={centre.key}
@@ -439,6 +490,7 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
                   whose: sets.length > 1 ? nameOfAssistant(state, centre.set) : null,
                   news: state.notesNews,
                   links: <Links pages={all} page={centre} onGo={go} onTile={openTile} />,
+                  own: centre.note && notebook && <OwnNoteShown note={centre.note} titled onOpen={notebook.onOpen} />,
                 }}
                 onOpen={(path) => {
                   if (path !== null) return go(pageKey(centre.set, path));
@@ -465,10 +517,10 @@ export function MemoryOpen({ client, board, state }: MemoryProps) {
 }
 
 /** Whose notes the picture shows. */
-function Whose({ sets, chosen, state, onChoose }: { sets: readonly SetKey[]; chosen: SetKey | undefined; state: ClientState; onChoose: (set: SetKey | undefined) => void }) {
+function Whose({ sets, own = false, chosen, state, onChoose }: { sets: readonly SetKey[]; own?: boolean; chosen: SetKey | undefined; state: ClientState; onChoose: (set: SetKey | undefined) => void }) {
   const name = useId();
-  const choices: { key: string; set: SetKey | undefined; label: string }[] = [{ key: '*', set: undefined, label: t('Everything#notes') }, ...sets.map((set) => ({ key: set ?? '', set, label: nameOfAssistant(state, set) }))];
-  if (sets.length > SIDE_BY_SIDE) {
+  const choices: { key: string; set: SetKey | undefined; label: string }[] = [{ key: '*', set: undefined, label: t('Everything#notes') }, ...(own ? [{ key: NOTEBOOK, set: NOTEBOOK, label: t('Your notes') }] : []), ...sets.map((set) => ({ key: set ?? '', set, label: own && set === null && sets.length === 1 ? t('Your assistant') : nameOfAssistant(state, set) }))];
+  if (choices.length > SIDE_BY_SIDE + 1) {
     return (
       <select className="input memory-whose" aria-label={t('Whose notes')} value={choices.find((choice) => choice.set === chosen)?.key} onChange={(event) => onChoose(choices.find((choice) => choice.key === event.target.value)?.set)}>
         {choices.map((choice) => (
@@ -492,11 +544,11 @@ function Whose({ sets, chosen, state, onChoose }: { sets: readonly SetKey[]; cho
 }
 
 /** The field that finds a page by its name or its first words. */
-function Find({ pages, state, several, onGo }: { pages: Pages; state: ClientState; several: boolean; onGo: (key: string) => void }) {
+function Find({ pages, state, hint, several, onGo }: { pages: Pages; state: ClientState; hint: string; several: boolean; onGo: (key: string) => void }) {
   const [query, setQuery] = useState('');
   const list = useId();
   const wanted = query.trim().toLocaleLowerCase();
-  const found = wanted ? [...pages.values()].filter((page) => page.kind !== 'tile' && `${page.title}\n${page.about}`.toLocaleLowerCase().includes(wanted)).sort((a, b) => Number(b.title.toLocaleLowerCase().startsWith(wanted)) - Number(a.title.toLocaleLowerCase().startsWith(wanted)) || byWeight(a, b)) : [];
+  const found = wanted ? [...pages.values()].filter((page) => page.kind !== 'tile' && `${page.title}\n${page.about}\n${page.note?.text ?? ''}`.toLocaleLowerCase().includes(wanted)).sort((a, b) => Number(b.title.toLocaleLowerCase().startsWith(wanted)) - Number(a.title.toLocaleLowerCase().startsWith(wanted)) || byWeight(a, b)) : [];
   const open = (page: KnownPage) => {
     setQuery('');
     onGo(page.key);
@@ -519,7 +571,7 @@ function Find({ pages, state, several, onGo }: { pages: Pages; state: ClientStat
       }}
     >
       <SearchIcon size={14} />
-      <input className="input" type="search" value={query} placeholder={t('Find a person, a place or a plan')} aria-label={t('Find a person, a place or a plan')} aria-controls={wanted ? list : undefined} onChange={(event) => setQuery(event.target.value)} />
+      <input className="input" type="search" value={query} placeholder={hint} aria-label={hint} aria-controls={wanted ? list : undefined} onChange={(event) => setQuery(event.target.value)} />
       {wanted && (
         <div className="memory-found" id={list}>
           <p className="sr-only" role="status">
@@ -535,7 +587,7 @@ function Find({ pages, state, several, onGo }: { pages: Pages; state: ClientStat
                     <span className="knows-entry-title" dir="auto">
                       {page.title}
                     </span>
-                    <span className="knows-entry-meta">{[pageKind(page.kind), page.of ? t('Notes of {name}', { name: page.of.name }) : several ? nameOfAssistant(state, page.set) : null].filter(Boolean).join(' · ')}</span>
+                    <Facts className="knows-entry-meta" of={[pageKind(page.kind), page.of ? t('Notes of {name}', { name: page.of.name }) : several && nameOfAssistant(state, page.set)]} />
                   </button>
                 </li>
               ))}
@@ -608,7 +660,7 @@ function Picture({ pages, centre, onGo, onTile, back, root }: { pages: Pages; ce
           <>
             {shown.frame && <TheirField box={shown.frame} of={centre.of!} />}
             {shown.fields.map((field) => (
-              <TheirField key={field.of?.id ?? ''} box={field} of={field.of} />
+              <TheirField key={field.of?.handle ?? ''} box={field} of={field.of} />
             ))}
             <svg className="memory-lines" aria-hidden="true" key={centre.key}>
               {shown.sides.map(({ from, to, far }, index) => (
@@ -696,7 +748,7 @@ function useSlide(ref: RefObject<HTMLElement | null>, centre: string): void {
 function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; onGo: (key: string) => void; onTile: (tile: string) => void }) {
   const heading = useId();
   return linksByGraph(pages, page).map(({ of, same, links }, index) => (
-    <div key={same ? '' : `@${of?.id ?? ''}`} className="memory-links">
+    <div key={same ? '' : `@${of?.handle ?? ''}`} className="memory-links">
       <h4 id={`${heading}-${index}`}>{same ? t('Linked with') : of ? t('Linked with notes of {name}', { name: of.name }) : t('Linked with your notes')}</h4>
       {links.length === 0 ? (
         <p className="field-hint">{t('Nothing yet.')}</p>
@@ -704,7 +756,6 @@ function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; o
         <ul className="knows-list" aria-labelledby={`${heading}-${index}`}>
           {links.map((link) => {
             const other = pages.get(link.to)!;
-            const about = [needsText(link, page), link.facts ? t('{n} note comes from it|{n} notes come from it', { n: link.facts }) : null].filter(Boolean).join(' · ');
             return (
               <li key={link.to}>
                 <button type="button" className="knows-entry" data-kind={other.kind} data-page={link.to} data-theirs={other.of ? '' : undefined} onClick={() => (other.kind === 'tile' ? onTile(other.path) : onGo(link.to))}>
@@ -718,7 +769,7 @@ function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; o
                       {link.why.join(', ')}
                     </span>
                   )}
-                  {about && <span className="knows-entry-about">{about}</span>}
+                  <Facts className="knows-entry-about" of={[needsText(link, page), Boolean(link.facts) && t('{n} note comes from it|{n} notes come from it', { n: link.facts! })]} />
                 </button>
               </li>
             );
@@ -756,7 +807,7 @@ function Everything({ pages, own, others, onGo, onTile }: { pages: Pages; own: n
           )}
           <div className="memory-sky-field" style={{ height: `${all.height}px` }}>
             {all.fields.map((field) => (
-              <div key={field.of.id} className="memory-theirs" aria-hidden="true" style={{ top: `${field.y}px`, height: `${field.height}px` }}>
+              <div key={field.of.handle} className="memory-theirs" aria-hidden="true" style={{ top: `${field.y}px`, height: `${field.height}px` }}>
                 <bdi>{t('Notes of {name}', { name: field.of.name })}</bdi>
               </div>
             ))}
@@ -764,7 +815,7 @@ function Everything({ pages, own, others, onGo, onTile }: { pages: Pages; own: n
               {all.stars.flatMap((star) =>
                 star.page.links.flatMap(({ to }) => {
                   const other = at.get(to);
-                  return other && star.page.key < to ? [<line key={`${star.page.key}\n${to}`} className={star.page.of?.id === other.page.of?.id ? 'memory-side' : 'memory-far'} x1={star.x} y1={star.y} x2={other.x} y2={other.y} />] : [];
+                  return other && star.page.key < to ? [<line key={`${star.page.key}\n${to}`} className={star.page.of?.handle === other.page.of?.handle ? 'memory-side' : 'memory-far'} x1={star.x} y1={star.y} x2={other.x} y2={other.y} />] : [];
                 }),
               )}
             </svg>

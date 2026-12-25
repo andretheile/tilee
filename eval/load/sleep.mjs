@@ -1,5 +1,5 @@
-// The provisioner, for the stage in which workspaces sleep: the hub's tests' stand-in
-// (hub/test/stand-in-provisioner.ts, which speaks the hub's Unix socket as the real provisioner does)
+// The provisioner, for the stage in which workspaces sleep: the stand-in of the tests
+// (e2e/api/support/stand-in-provisioner.ts, which speaks the hub's Unix socket as the real provisioner does)
 // driven here. It tells the hub in its inventory that it starts and stops the stand-in runners'
 // workspaces, and plays each job: a `stop` is accepted, the runner's stream ends (its container
 // stops), and the job is done; a `start` is accepted and done, and the runner connects again and
@@ -20,9 +20,9 @@ export class SleepDriver {
    * @param {string} token the provisioner's token
    * @param {Map<string, import('./runner.mjs').StandInRunner>} runners by handle
    * @param {import('./stats.mjs').Recorder} recorder
-   * @param {{ budget?: number }} options at most `budget` workspaces awake at once
+   * @param {{ budget?: number, asleep?: boolean }} options at most `budget` workspaces awake at once; whether all of them sleep at first
    */
-  constructor(socketPath, token, runners, recorder, { budget = Infinity } = {}) {
+  constructor(socketPath, token, runners, recorder, { budget = Infinity, asleep = false } = {}) {
     this.budget = budget;
     this.refused = 0;
     this.socketPath = socketPath;
@@ -34,11 +34,11 @@ export class SleepDriver {
     this.starts = 0;
     this.timer = null;
     this.busy = false;
-    this.asleep = new Set();
+    this.asleep = new Set(asleep ? runners.keys() : []);
   }
 
   async connect() {
-    const { StandInProvisioner } = await import(path.join(REPO, 'hub', 'test', 'stand-in-provisioner.ts'));
+    const { StandInProvisioner } = await import(path.join(REPO, 'e2e', 'api', 'support', 'stand-in-provisioner.ts'));
     this.provisioner = new StandInProvisioner(this.socketPath, this.token);
     const status = await this.provisioner.connect();
     if (status !== 200) throw new Error(`the hub refused the provisioner's stream: ${status}`);

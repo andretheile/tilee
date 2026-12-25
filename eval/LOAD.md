@@ -1,67 +1,79 @@
 # The hub under load
 
-Made by `node eval/load.mjs table` from `2026-12-19-pc-2026-12-19-1000.json`, `2026-12-19-pc-2026-12-19-5000.json`. Each run started a hub of its own on one machine, seeded it with made-up accounts and went through the stages in order (eval/README.md, "The hub under load"). The main loop's delay is that of the stage alone, measured in the hub's process; the hub's memory is its whole process (its workers included); the processor column is the share of one core the hub used over the stage. Numbers compare only between runs on the same machine.
+Made by `node eval/load.mjs table` from `2026-12-25-1000-accounts.json`, `2026-12-25-1000-fresh.json`, `2026-12-25-5000-accounts.json`. Each run started a hub of its own on one machine, seeded it with made-up accounts and went through the stages in order (eval/README.md, "The hub under load"). The wait is how long the hub took for a question that needs nothing, asked every 50 ms; its memory and its processor's time are those of its process and of the programs it started, and the processor column says how many cores that was on average. Numbers compare only between runs on the same machine.
 
 | Run | Machine | Accounts, runners, pages | Seeding | Start (median of 3) | Ramp gave way |
 | --- | --- | --- | --- | --- | --- |
-| pc-2026-12-19-1000 | AMD Ryzen 7 9800X3D 8-Core Processor, 16 cores, 12 GB, Linux 6.8.0-155-generic x64, Node v24.22.3 | 1000, 100, 100 | 57 s, data 71 MB (hub.sqlite 5 MB) | 361 ms (10 accounts: 361 ms) | ×128: the main loop's 99th of 100 was 187.2 ms; 2.6 % of requests failed or were refused; the benchmark could not keep the pace (4130 actions skipped, its own loop's 99th 5.4 ms) |
-| pc-2026-12-19-5000 | AMD Ryzen 7 9800X3D 8-Core Processor, 16 cores, 12 GB, Linux 6.8.0-155-generic x64, Node v24.22.3 | 5000, 100, 100 | 322 s, data 348 MB (hub.sqlite 18 MB) | 408 ms (10 accounts: 363 ms) | ×128: the main loop's 99th of 100 was 189.6 ms; 2.4 % of requests failed or were refused; the benchmark could not keep the pace (4327 actions skipped, its own loop's 99th 4.9 ms) |
+| 1000-accounts | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 23 s, data 151 MB (hub.sqlite 4 MB) | 32 ms (10 accounts: 29 ms) | ×512: the benchmark could not keep the pace (0 actions skipped, its own loop's 99th 164.9 ms) |
+| 1000-fresh | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 1000, 100, 100 | 21 s, data 151 MB (hub.sqlite 4 MB) | – | – |
+| 5000-accounts | Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5705 x64, Node v22.24.0 | 5000, 100, 100 | 109 s, data 746 MB (hub.sqlite 14 MB) | 31 ms (10 accounts: 29 ms) | ×512: the benchmark could not keep the pace (0 actions skipped, its own loop's 99th 210.1 ms) |
 
-| Run | Stage | Main loop ms: median / 99th / longest | Hub RSS MB: start → end (most) | Processor (cores) | Requests | Failed | Slowest kind (99th) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| pc-2026-12-19-1000 | idle | 0.1 / 1.2 / 318 | 259 → 269 (269) | 0.042 | 0 (0.0/s) | 0 | – |
-| pc-2026-12-19-1000 | connected | 0.1 / 3.1 / 310 | 305 → 417 (504) | 0.218 | 3976 (53.5/s) | 126 (126× 429 busy) | runner.snapshot 396 ms |
-| pc-2026-12-19-1000 | active | 0.1 / 1.4 / 9.2 | 417 → 419 (419) | 0.043 | 1102 (16.6/s) | 0 | page.chat-send 24 ms |
-| pc-2026-12-19-1000 | ramp ×2 | 0.1 / 1.4 / 12 | 420 → 416 (420) | 0.057 | 2067 (34.5/s) | 0 | page.search 12 ms |
-| pc-2026-12-19-1000 | ramp ×4 | 0.1 / 1.4 / 21 | 416 → 426 (426) | 0.071 | 3789 (63.1/s) | 0 | page.search 15 ms |
-| pc-2026-12-19-1000 | ramp ×8 | 0.1 / 1.5 / 8.9 | 426 → 433 (433) | 0.098 | 7418 (123.6/s) | 0 | runner.run-events 18 ms |
-| pc-2026-12-19-1000 | ramp ×16 | 0.1 / 2.5 / 14 | 433 → 435 (435) | 0.155 | 14483 (241.4/s) | 0 | page.chat-send 21 ms |
-| pc-2026-12-19-1000 | ramp ×32 | 0.1 / 6.5 / 30 | 435 → 436 (436) | 0.264 | 29075 (484.6/s) | 0 | page.chat-send 23 ms |
-| pc-2026-12-19-1000 | ramp ×64 | 0.1 / 13 / 33 | 436 → 577 (577) | 0.428 | 57425 (957.1/s) | 0 | page.search 38 ms |
-| pc-2026-12-19-1000 | ramp ×128 | 0.1 / 187 / 362 | 577 → 607 (607) | 0.634 | 102297 (1705.0/s) | 2623 (1332× 0 UND_ERR_CONNECT_TIMEOUT, 1291× 0 ECONNRESET) | page.search 51395 ms |
-| pc-2026-12-19-1000 | sleep | 0.1 / 1.3 / 169 | 607 → 609 (609) | 0.035 | 863 (11.1/s) | 0 | runner.snapshot 258 ms |
-| pc-2026-12-19-5000 | idle | 0.1 / 1.1 / 356 | 277 → 279 (279) | 0.025 | 0 (0.0/s) | 0 | – |
-| pc-2026-12-19-5000 | connected | 0.1 / 1.5 / 32 | 294 → 408 (472) | 0.182 | 3976 (53.4/s) | 126 (126× 429 busy) | runner.snapshot 401 ms |
-| pc-2026-12-19-5000 | active | 0.1 / 1.5 / 7.6 | 408 → 407 (410) | 0.044 | 1125 (16.9/s) | 0 | page.chat-send 22 ms |
-| pc-2026-12-19-5000 | ramp ×2 | 0.1 / 1.3 / 21 | 407 → 404 (407) | 0.059 | 2071 (34.5/s) | 0 | page.query 17 ms |
-| pc-2026-12-19-5000 | ramp ×4 | 0.1 / 1.5 / 8.0 | 404 → 406 (406) | 0.074 | 3867 (64.5/s) | 0 | page.query 17 ms |
-| pc-2026-12-19-5000 | ramp ×8 | 0.1 / 1.5 / 9.6 | 406 → 410 (410) | 0.1 | 7387 (123.1/s) | 0 | page.query 22 ms |
-| pc-2026-12-19-5000 | ramp ×16 | 0.1 / 2.5 / 24 | 410 → 412 (412) | 0.162 | 14655 (244.3/s) | 0 | page.query 21 ms |
-| pc-2026-12-19-5000 | ramp ×32 | 0.1 / 6.2 / 21 | 412 → 423 (423) | 0.264 | 28793 (479.9/s) | 0 | page.query 28 ms |
-| pc-2026-12-19-5000 | ramp ×64 | 0.1 / 14 / 32 | 423 → 568 (568) | 0.447 | 57514 (958.6/s) | 0 | page.query 48 ms |
-| pc-2026-12-19-5000 | ramp ×128 | 0.1 / 190 / 350 | 568 → 607 (607) | 0.635 | 102422 (1707.0/s) | 2486 (1419× 0 UND_ERR_CONNECT_TIMEOUT, 1067× 0 ECONNRESET) | page.search 49692 ms |
-| pc-2026-12-19-5000 | sleep | 0.1 / 1.3 / 246 | 607 → 609 (609) | 0.036 | 859 (9.8/s) | 0 | runner.trigger-answer 251 ms |
+| Run | Stage | Wait ms: median / 99th / longest | Memory MB: start → end (most) | Processor (cores) | Processor ms a request | Requests | Failed | Slowest kind (99th) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000-accounts | first | 0.8 / 1.3 / 4.9 | 39 → 42 (42) | 0.025 | – | 0 (0.0/s) | 0 | – |
+| 1000-accounts | idle | 0.7 / 1.0 / 2.9 | 42 → 42 (42) | 0.005 | – | 0 (0.0/s) | 0 | – |
+| 1000-accounts | connected | 0.7 / 1.8 / 13 | 65 → 130 (194) | 0.158 | 2.94 | 4012 (53.8/s) | 362 (200× 404 not_found, 162× 429 busy) | page.sign-in 171 ms |
+| 1000-accounts | active | 0.6 / 0.9 / 1.1 | 131 → 138 (138) | 0.022 | 1.29 | 1131 (17.1/s) | 0 | page.tile-doc 22 ms |
+| 1000-accounts | ramp ×2 | 0.6 / 0.8 / 2.3 | 138 → 140 (140) | 0.034 | 1 | 2046 (34.1/s) | 0 | page.data-put 8.7 ms |
+| 1000-accounts | ramp ×4 | 0.5 / 0.8 / 1.8 | 140 → 141 (141) | 0.052 | 0.82 | 3807 (63.5/s) | 0 | page.chat-send 15 ms |
+| 1000-accounts | ramp ×8 | 0.5 / 0.9 / 5.0 | 141 → 143 (143) | 0.08 | 0.65 | 7335 (122.3/s) | 0 | page.tile-doc 14 ms |
+| 1000-accounts | ramp ×16 | 0.5 / 0.8 / 5.8 | 143 → 144 (144) | 0.122 | 0.5 | 14515 (241.9/s) | 0 | page.tile-doc 20 ms |
+| 1000-accounts | ramp ×32 | 0.5 / 1.0 / 5.3 | 145 → 146 (146) | 0.202 | 0.42 | 29107 (485.1/s) | 0 | page.query 18 ms |
+| 1000-accounts | ramp ×64 | 0.4 / 1.4 / 5.0 | 146 → 147 (147) | 0.325 | 0.34 | 57712 (961.9/s) | 0 | page.query 15 ms |
+| 1000-accounts | ramp ×128 | 0.4 / 2.2 / 4.8 | 148 → 150 (150) | 0.571 | 0.3 | 114794 (1913.2/s) | 0 | page.query 40 ms |
+| 1000-accounts | ramp ×256 | 0.4 / 4.1 / 13 | 151 → 158 (160) | 0.968 | 0.26 | 224404 (3740.1/s) | 0 | page.tile-doc 178 ms |
+| 1000-accounts | ramp ×512 | 0.5 / 6.5 / 9.4 | 169 → 183 (184) | 0.816 | 0.23 | 214789 (3573.9/s) | 0 | page.tile-doc 1583 ms |
+| 1000-accounts | most board-reads | 0.6 / 2.3 / 2.8 | 182 → 182 (182) | 3.171 | 0.48 | 66505 (6584.7/s) | 0 | page.board-read 14 ms |
+| 1000-accounts | most tile-reads | 0.7 / 2.7 / 3.8 | 182 → 182 (182) | 2.953 | 0.09 | 343761 (34035.7/s) | 0 | page.tile-read 4.0 ms |
+| 1000-accounts | most tile-writes | 0.6 / 3.7 / 5.1 | 182 → 182 (182) | 2.546 | 0.42 | 61922 (6130.9/s) | 0 | page.tile-write 18 ms |
+| 1000-accounts | sleep | 0.6 / 0.9 / 16 | 182 → 184 (184) | 0.013 | 1.3 | 851 (10.0/s) | 26 (26× 404 not_found) | page.tile-doc 157 ms |
+| 1000-fresh | most board-reads | 1.1 / 8.0 / 27 | 34 → 78 (78) | 3.139 | 0.51 | 62764 (6214.3/s) | 0 | page.board-read 20 ms |
+| 1000-fresh | most tile-reads | 1.1 / 2.4 / 5.0 | 78 → 78 (78) | 2.994 | 0.08 | 398730 (39478.2/s) | 0 | page.tile-read 3.3 ms |
+| 1000-fresh | most tile-writes | 0.7 / 1.7 / 1.7 | 81 → 82 (82) | 2.703 | 0.37 | 73885 (7315.3/s) | 0 | page.tile-write 16 ms |
+| 5000-accounts | first | 0.8 / 1.2 / 2.9 | 38 → 42 (42) | 0.09 | – | 0 (0.0/s) | 0 | – |
+| 5000-accounts | idle | 0.8 / 1.2 / 1.8 | 42 → 42 (42) | 0.005 | – | 0 (0.0/s) | 0 | – |
+| 5000-accounts | connected | 0.6 / 2.7 / 19 | 77 → 135 (202) | 0.149 | 2.75 | 3994 (54.3/s) | 344 (200× 404 not_found, 144× 429 busy) | page.sign-in 152 ms |
+| 5000-accounts | active | 0.5 / 0.8 / 1.0 | 135 → 142 (142) | 0.02 | 1.16 | 1138 (17.2/s) | 0 | page.tile-doc 17 ms |
+| 5000-accounts | ramp ×2 | 0.4 / 0.7 / 1.0 | 142 → 144 (144) | 0.028 | 0.83 | 2021 (33.7/s) | 0 | page.chat-send 5.8 ms |
+| 5000-accounts | ramp ×4 | 0.4 / 0.7 / 3.2 | 144 → 146 (146) | 0.043 | 0.68 | 3817 (63.6/s) | 0 | page.chat-send 18 ms |
+| 5000-accounts | ramp ×8 | 0.4 / 0.8 / 2.0 | 146 → 147 (147) | 0.069 | 0.54 | 7597 (126.6/s) | 0 | page.tile-doc 16 ms |
+| 5000-accounts | ramp ×16 | 0.5 / 1.0 / 4.2 | 147 → 149 (149) | 0.134 | 0.55 | 14710 (245.2/s) | 0 | page.tile-doc 15 ms |
+| 5000-accounts | ramp ×32 | 0.4 / 1.4 / 6.3 | 149 → 151 (151) | 0.188 | 0.39 | 28918 (482.0/s) | 0 | page.tile-doc 14 ms |
+| 5000-accounts | ramp ×64 | 0.4 / 1.1 / 5.2 | 151 → 151 (151) | 0.326 | 0.34 | 57703 (961.7/s) | 0 | page.tile-doc 14 ms |
+| 5000-accounts | ramp ×128 | 0.4 / 1.8 / 6.0 | 152 → 153 (153) | 0.61 | 0.32 | 114911 (1915.2/s) | 0 | page.tile-doc 26 ms |
+| 5000-accounts | ramp ×256 | 0.4 / 3.4 / 6.2 | 155 → 159 (159) | 0.999 | 0.26 | 227112 (3785.2/s) | 0 | page.tile-doc 116 ms |
+| 5000-accounts | ramp ×512 | 0.6 / 6.7 / 18 | 173 → 186 (186) | 0.824 | 0.25 | 198081 (3301.3/s) | 0 | page.tile-doc 1680 ms |
 
-## pc-2026-12-19-1000: requests of the active stage
-
-| Kind | Count | Median ms | 95th | 99th | Longest | Failures |
-| --- | --- | --- | --- | --- | --- | --- |
-| chat.run | 9 | 12038 | 12059 | 12059 | 12059 | – |
-| page.chat-send | 9 | 9.6 | 24 | 24 | 24 | – |
-| page.data-get | 417 | 0.9 | 2.0 | 6.3 | 7.9 | – |
-| page.data-put | 133 | 2.7 | 5.5 | 10 | 11 | – |
-| page.query | 29 | 3.8 | 6.6 | 6.8 | 6.8 | – |
-| page.search | 65 | 2.0 | 5.7 | 12 | 12 | – |
-| page.shared-data | 170 | 1.8 | 4.6 | 7.6 | 12 | – |
-| page.shared-list | 85 | 1.1 | 3.7 | 9.2 | 9.2 | – |
-| page.tile-doc | 85 | 2.3 | 4.9 | 12 | 12 | – |
-| runner.query-answer | 28 | 2.5 | 3.6 | 4.4 | 4.4 | – |
-| runner.run-events | 63 | 2.8 | 8.2 | 16 | 16 | – |
-| runner.trigger-answer | 9 | 0.9 | 3.5 | 3.5 | 3.5 | – |
-
-## pc-2026-12-19-5000: requests of the active stage
+## 1000-accounts: requests of the active stage
 
 | Kind | Count | Median ms | 95th | 99th | Longest | Failures |
 | --- | --- | --- | --- | --- | --- | --- |
-| chat.run | 9 | 12034 | 12062 | 12062 | 12062 | – |
-| page.chat-send | 9 | 9.3 | 22 | 22 | 22 | – |
-| page.data-get | 418 | 0.8 | 2.0 | 6.7 | 22 | – |
-| page.data-put | 155 | 2.7 | 4.7 | 8.7 | 9.7 | – |
-| page.query | 32 | 4.0 | 11 | 21 | 21 | – |
-| page.search | 60 | 2.0 | 5.0 | 8.7 | 8.7 | – |
-| page.shared-data | 170 | 1.4 | 4.1 | 5.1 | 5.6 | – |
-| page.shared-list | 85 | 1.1 | 2.3 | 6.9 | 6.9 | – |
-| page.tile-doc | 85 | 2.1 | 3.6 | 10 | 10 | – |
-| runner.query-answer | 30 | 2.7 | 9.8 | 20 | 20 | – |
-| runner.run-events | 63 | 2.8 | 6.5 | 11 | 11 | – |
-| runner.trigger-answer | 9 | 1.9 | 7.2 | 7.2 | 7.2 | – |
+| chat.run | 9 | 12030 | 12047 | 12047 | 12047 | – |
+| page.chat-send | 9 | 5.3 | 8.1 | 8.1 | 8.1 | – |
+| page.data-get | 420 | 1.8 | 2.2 | 2.8 | 4.5 | – |
+| page.data-put | 158 | 2.7 | 4.0 | 5.2 | 5.5 | – |
+| page.query | 27 | 4.7 | 6.6 | 8.6 | 8.6 | – |
+| page.search | 63 | 2.4 | 3.1 | 14 | 14 | – |
+| page.shared-data | 174 | 1.8 | 3.8 | 5.1 | 5.3 | – |
+| page.shared-list | 87 | 2.0 | 2.4 | 2.9 | 2.9 | – |
+| page.tile-doc | 87 | 2.5 | 4.0 | 22 | 22 | – |
+| runner.query-answer | 26 | 1.1 | 1.7 | 3.3 | 3.3 | – |
+| runner.run-events | 62 | 2.0 | 3.0 | 4.6 | 4.6 | – |
+| runner.trigger-answer | 9 | 0.9 | 1.3 | 1.3 | 1.3 | – |
+
+## 5000-accounts: requests of the active stage
+
+| Kind | Count | Median ms | 95th | 99th | Longest | Failures |
+| --- | --- | --- | --- | --- | --- | --- |
+| chat.run | 9 | 12033 | 12036 | 12036 | 12036 | – |
+| page.chat-send | 9 | 4.5 | 6.7 | 6.7 | 6.7 | – |
+| page.data-get | 422 | 1.6 | 2.0 | 2.8 | 4.1 | – |
+| page.data-put | 164 | 2.5 | 3.6 | 5.0 | 10 | – |
+| page.query | 33 | 3.8 | 5.6 | 9.1 | 9.1 | – |
+| page.search | 56 | 2.0 | 2.7 | 13 | 13 | – |
+| page.shared-data | 172 | 1.7 | 3.2 | 5.3 | 12 | – |
+| page.shared-list | 86 | 1.9 | 2.7 | 4.7 | 4.7 | – |
+| page.tile-doc | 86 | 2.1 | 3.1 | 17 | 17 | – |
+| runner.query-answer | 29 | 1.0 | 1.6 | 1.6 | 1.6 | – |
+| runner.run-events | 63 | 1.7 | 2.5 | 3.2 | 3.2 | – |
+| runner.trigger-answer | 9 | 0.9 | 3.6 | 3.6 | 3.6 | – |

@@ -3,14 +3,14 @@
 // the tile's menu, for the tile that has them and for no other, the text exactly as written, the
 // switch that turns them off and on again through the workspace, and the list of all of them in
 // Settings. Once at phone width. A fake runner (support/fake-runner.ts) plays
-// the workspace as the real runner switches them (runner/src/playbooks.ts).
+// the workspace as the real runner switches them (crates/runner/src/board/changes/playbook.rs).
 //
 // With SHOTS_DIR set, the tests also leave pictures there.
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { boardFiles, expect, pinned, test } from '../support/server.ts';
-import { openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { openSetting, readHint, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -70,7 +70,7 @@ test('a tile’s instructions for the assistant: the window with what its assist
   await expect(dialog.getByTestId('playbook')).toHaveAttribute('data-state', 'off');
   await expect(toggle).not.toBeChecked();
   await expect(dialog.locator('.page-switch-name')).toHaveText('Off');
-  await expect(dialog.locator('.page-switch-hint')).toHaveText(/^Off since .+\. Your assistant does not read them; the text stays here, so you can switch them on again\.$/);
+  expect(await readHint(dialog, 'Off')).toMatch(/^Off since .+\. Your assistant does not read them; the text stays here, so you can switch them on again\.$/);
   expect(await dialog.getByTestId('playbook-text').textContent()).toBe(TEXT);
   expect(runner.received.filter((t) => t.type === 'playbook-set')).toEqual([{ id: expect.any(String), type: 'playbook-set', widget: 'echo', on: false }]);
   expect(runner.head!.message).toBe("Switch off the assistant's instructions for widgets/echo/");
@@ -95,14 +95,16 @@ test('a tile’s instructions for the assistant: the window with what its assist
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toHaveAttribute('data-widget', 'echo');
   await expect(rows.first().locator('.secret-name')).toHaveText('Echo');
-  await expect(rows.first().locator('.secret-meta')).toHaveText('Followed');
+  // The switch says its state; no word beside it says it again.
+  await expect(rows.first().locator('.secret-meta')).toHaveCount(0);
+  await expect(rows.first()).toHaveAttribute('data-state', 'on');
   await shot(page, 'playbooks-settings-light');
   await rows.first().getByRole('switch', { name: 'The assistant follows the instructions for “Echo”' }).click();
   await expect(rows.first()).toHaveAttribute('data-state', 'off');
-  await expect(rows.first().locator('.secret-meta')).toHaveText('Off');
   await rows.first().getByRole('button', { name: 'Read the instructions for “Echo”' }).click();
-  const read = page.getByRole('dialog', { name: 'Instructions for the assistant' });
-  await expect(read.getByText('What your assistant follows when it works with “Echo”. Your builder writes them with the tile.')).toBeVisible();
+  const read = page.getByTestId('playbook-dialog');
+  await expect(read).toHaveAccessibleName('Instructions for the assistant');
+  expect(await readHint(read, 'Instructions for the assistant')).toBe('What your assistant follows when it works with “Echo”. Your builder writes them with the tile.');
   expect(await read.getByTestId('playbook-text').textContent()).toBe(TEXT);
 });
 

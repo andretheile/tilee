@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
+import { STAND_IN_TOKEN, TelegramStandIn } from '../api/support/telegram-stand-in.ts';
 import { HELP_GROUPS, HELP_PARTS, type HelpPartId } from '../../shell/src/help.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { startMailHub } from '../support/mail.ts';
@@ -27,15 +27,15 @@ const EN: Record<HelpPartId, string> = {
   gallery: 'The gallery',
   arranging: 'Arranging the board',
   folders: 'Folders',
-  agent: 'Your agent',
+  agent: 'Your AI',
   chats: 'The two chats',
   now: 'Today and routines',
-  notices: 'Notices',
+  notices: 'Notifications',
   sharing: 'Sharing',
   look: 'The look and the language',
   wall: 'A tablet on the wall',
   account: 'Your account',
-  'own-computer': 'A workspace on your own computer',
+  'own-computer': 'Your AI on your own computer',
   keyboard: 'The keyboard',
   'who-reads-what': 'Who can read what',
   'more-help': 'Where this help ends',
@@ -565,14 +565,17 @@ test('the worker’s server (no mail, no Telegram, invitations, workspaces made 
   expect(seen.account).toContain('A board on');
   expect(seen.account).toContain('starts with an invitation');
   expect(seen.account).toContain('ask the person who runs');
-  expect(seen.own).toContain('a workspace on your own computer is not offered here');
-  expect(seen.own).not.toContain('Connect your own workspace');
+  expect(seen.own).toContain('running it on your own computer is not offered here');
+  expect(seen.own).not.toContain('Run it on your own computer');
   expect(seen.sharing).toContain('Show my page');
   // Neither of the operator's texts: none linked where help ends, nor at the foot, which has the language switch alone.
   expect(seen.more).not.toMatch(/imprint|privacy/i);
   await expect(page.getByTestId('help-privacy')).toHaveCount(0);
   await expect(page.getByTestId('help-imprint')).toHaveCount(0);
   await expect(page.locator('footer.page-foot').getByRole('link')).toHaveCount(0);
+  // How Tilee is built is not for this help: a link leads to its description in the source.
+  await expect(page.getByTestId('help-architecture')).toHaveText('How Tilee is built, for developers');
+  await expect(page.getByTestId('help-architecture')).toHaveAttribute('href', /\/docs\/architecture\/README\.md$/);
 });
 
 test('a server open to anyone, with mail, passkeys, a privacy notice and workspaces of people’s own: the parts say so, and the notice is linked', async ({ browser }) => {
@@ -587,8 +590,8 @@ test('a server open to anyone, with mail, passkeys, a privacy notice and workspa
     expect(seen.account).toContain('Forgot your password?');
     expect(seen.account).toContain('Add a passkey');
     expect(seen.account).toContain('E-mail address');
-    expect(seen.own).toContain('Connect your own workspace');
-    expect(seen.own).not.toContain('Get a workspace on this server');
+    expect(seen.own).toContain('Run it on your own computer');
+    expect(seen.own).not.toContain('Run it on this server');
     expect(seen.sharing).not.toContain('Show my page');
     expect(seen.more).not.toContain('invite someone new');
     expect(seen.more).toContain('Their privacy notice is linked below.');
@@ -621,8 +624,8 @@ test('a server with Telegram, workspaces on request, registration closed and an 
     expect(seen.all).not.toMatch(/e-mail|passkey|if your server/i);
     expect(seen.account).toContain('Pair with Telegram');
     expect(seen.account).toContain('No new boards are being made on Example');
-    expect(seen.own).toContain('Connect your own workspace');
-    expect(seen.own).toContain('Get a workspace on this server');
+    expect(seen.own).toContain('Run it on your own computer');
+    expect(seen.own).toContain('Run it on this server');
     expect(seen.more).not.toContain('invite someone new');
     // The way to the people who run it is their imprint; there is no privacy notice to link.
     expect(seen.more).toContain('Who they are is in their imprint, linked below.');

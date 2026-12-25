@@ -9,8 +9,9 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { chooseChat } from '../support/chat.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { tapArea, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { boardFiles, expect, test } from '../support/server.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
@@ -90,7 +91,7 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   // Its pages, the newest first, each with what it is; older notes and what cannot be shown apart.
   const noted = dialog.getByTestId('knows-noted');
   await expect(noted.locator('.knows-list').first().locator('.knows-entry-title')).toHaveText(['Left knee', 'The long run', 'Physio practice', 'Half marathon in April']);
-  await expect(noted.locator('[data-path="knee.md"] .knows-entry-meta')).toHaveText('Topic · 2 notes · Dec 18');
+  await expect(noted.locator('[data-path="knee.md"] .knows-entry-meta')).toHaveText('TopicDec 18');
   await expect(noted.getByTestId('knows-older').locator('.knows-entry-title')).toHaveText(['Training']);
   await expect(noted.getByTestId('knows-left')).toContainText('plan.pdf');
   await expect(noted.getByTestId('knows-left')).toContainText('It is no text file.');
@@ -268,7 +269,7 @@ test('how it should be reaches that chat’s runs; a note opens the answer that 
   expect(runner.notes.files.has('memory/tiles/coach/training.txt')).toBe(true);
 
   // The board's assistant has its own, and leads to those of the tiles.
-  await panel.getByRole('group', { name: 'Assistant chats' }).getByRole('button', { name: 'Board' }).click();
+  await chooseChat(panel, 'Whole board');
   await panel.getByRole('button', { name: 'What your assistant knows' }).click();
   const board = page.getByRole('dialog', { name: 'What your assistant knows' });
   await expect(board.getByTestId('knows-wish')).toHaveValue('');
@@ -292,13 +293,15 @@ for (const [width, look] of [[390, { mode: 'light' }], [360, { mode: 'dark' }]] 
     const dialog = await openCoach(page, 'Was „Coach“ weiß');
     await expect(dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ })).toBeVisible();
     expect(await noSideways(dialog)).toBe(true);
-    const small = () =>
-      dialog.locator('button:visible, textarea:visible').evaluateAll((all) =>
-        all.flatMap((el) => {
-          const { width: w, height: h } = el.getBoundingClientRect();
-          return h < 43.5 && !el.matches('.dialog-head .icon-button') ? [`${el.textContent || el.getAttribute('aria-label')} ${Math.round(w)}x${Math.round(h)}`] : [];
-        }),
-      );
+    const small = async () => {
+      const found: string[] = [];
+      for (const control of await dialog.locator('button:visible, textarea:visible').all()) {
+        if (await control.evaluate((el) => el.matches('.dialog-head .icon-button'))) continue;
+        const { width: w, height: h } = await tapArea(control);
+        if (h < 43.5) found.push(`${(await control.getAttribute('aria-label')) ?? (await control.textContent())} ${Math.round(w)}x${Math.round(h)}`);
+      }
+      return found;
+    };
     expect(await small()).toEqual([]);
     await shot(page, `knows-tile-${width}-${look.mode}-de`);
     await dialog.getByTestId('playbook-text').scrollIntoViewIfNeeded();

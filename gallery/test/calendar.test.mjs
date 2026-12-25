@@ -18,7 +18,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { renderStarter, starterExample } from '../render.mjs';
 import {
   addressesOf,
   calendarsOf,
@@ -31,8 +30,8 @@ import {
   normalizeAddress,
   readAll,
 } from '../starters/calendar/refresh.mjs';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, tileFrame, until } from './harness.mjs';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
+import { closeBrowser, NOW, openBoard, starterExample, starterPage, tileFrame, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -366,7 +365,7 @@ function run(ws, command, { env = {}, lines = [] } = {}) {
 
 describe('the calendar script on the command line', () => {
   it('a refresh leaves the gallery\'s example alone until a calendar is added', async () => {
-    const example = starterExample('calendar', 'en', { now: NOW });
+    const example = starterExample('calendar', 'en');
     const ws = workspace('en', example);
     const result = await run(ws, 'refresh');
     assert.equal(result.code, 0, result.err);
@@ -385,7 +384,7 @@ describe('the calendar script on the command line', () => {
   });
 
   it('"Add a calendar" asks for the address, then the name, in the tile\'s language, and refuses what is not an https address', async () => {
-    const ws = workspace('de', starterExample('calendar', 'de', { now: NOW }));
+    const ws = workspace('de', starterExample('calendar', 'de'));
     const result = await run(ws, 'add', { lines: ['http://calendar.example.org/family.ics', 'Familie'] });
     assert.equal(result.code, 1);
     assert.deepEqual(result.steps, [
@@ -434,17 +433,17 @@ describe('the calendar tile', () => {
   it('shows today and the coming days in the viewer\'s zone, all-day events first, the calendar\'s name small, a stranger\'s text as text', async (t) => {
     const data = await storedData();
     const size = tileFrame({ w: 4, h: 4 });
-    const board = await openBoard({ w: { html: renderStarter('calendar', 'en'), data, ...size } });
+    const board = await openBoard({ w: { html: starterPage('calendar', 'en'), data, ...size } });
     if (!board) return t.skip('no Chromium');
     try {
       const days = await agendaOf(board);
       assert.deepEqual(days[0], [
-        'Today · Fri 27 Nov',
+        'Today, Fri 27 Nov',
         'All day Lena\'s school trip Family',
         '16:00 17:00 Party, at last [31m<script>parent.postMessage("x","*")</script>end Line one Line two; with a very long folded line Invitations',
       ]);
       assert.deepEqual(days[1], [
-        'Tomorrow · Sat 28 Nov',
+        'Tomorrow, Sat 28 Nov',
         '10:00 11:00 Breakfast wherever we are Family',
         '22:00 → Night train Family',
       ]);
@@ -472,7 +471,7 @@ describe('the calendar tile', () => {
       { calendar: 'c1', start: '2026-11-27T13:00:00Z', end: '2026-11-27T14:00:00Z', allDay: false, title: 'Review\u0007 of the plan' },
       { calendar: 'c1', start: '2026-11-28T09:00:00', end: '2026-11-28T10:00:00', allDay: false, floating: true, title: 'Breakfast' },
     ];
-    const board = await openBoard({ w: { html: renderStarter('calendar', 'en'), data: { calendars, events, refreshedAt: '2026-11-27T08:00:00Z' }, view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('calendar', 'en'), data: { calendars, events, refreshedAt: '2026-11-27T08:00:00Z' }, view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
     try {
@@ -498,7 +497,7 @@ describe('the calendar tile', () => {
 
   it('says its lines in German', async (t) => {
     const data = { calendars: [{ id: 'c1', name: 'Familie', readAt: null, problem: null }], events: [{ calendar: 'c1', start: '2026-11-27T14:00:00Z', end: '2026-11-27T15:00:00Z', allDay: false, title: 'Zahnarzt' }] };
-    const board = await openBoard({ w: { html: renderStarter('calendar', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('calendar', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -510,7 +509,7 @@ describe('the calendar tile', () => {
 
   it('in another zone the same events move: New York sees the meeting at 04:00', async (t) => {
     const data = await storedData();
-    const board = await openBoard({ w: { html: renderStarter('calendar', 'en'), data, width: 500, height: 600 } }, { timeZone: 'America/New_York' });
+    const board = await openBoard({ w: { html: starterPage('calendar', 'en'), data, width: 500, height: 600 } }, { timeZone: 'America/New_York' });
     if (!board) return t.skip('no Chromium');
     try {
       const days = await agendaOf(board);
@@ -532,7 +531,7 @@ describe('the calendar tile', () => {
       ['de', 'de-DE', ['Arbeit ließ sich nicht lesen: Die Datei ist größer als 4 MB. Angezeigt wie gelesen um 09:30.', 'Einladungen ließ sich nicht lesen: Sein Server hat mit einem Fehler geantwortet (404).']],
     ]) {
       if (lang === 'de') data.calendars = data.calendars.map((c, i) => ({ ...c, name: ['Familie', 'Arbeit', 'Einladungen'][i] }));
-      const board = await openBoard({ w: { html: renderStarter('calendar', lang), data, ...tileFrame({ w: 4, h: 4 }) } }, { locale });
+      const board = await openBoard({ w: { html: starterPage('calendar', lang), data, ...tileFrame({ w: 4, h: 4 }) } }, { locale });
       if (!board) return t.skip('no Chromium');
       try {
         assert.deepEqual(await board.frame('w').evaluate(() => [...document.querySelectorAll('#notes .problem')].map((li) => li.textContent)), expected);
@@ -545,7 +544,7 @@ describe('the calendar tile', () => {
 
   it('renames and removes calendars in the tile: a removed one\'s events go at once', async (t) => {
     const data = await storedData();
-    const board = await openBoard({ w: { html: renderStarter('calendar', 'en'), data, ...tileFrame({ w: 4, h: 4 }) } });
+    const board = await openBoard({ w: { html: starterPage('calendar', 'en'), data, ...tileFrame({ w: 4, h: 4 }) } });
     if (!board) return t.skip('no Chromium');
     try {
       const tile = board.locator('w');
@@ -567,7 +566,7 @@ describe('the calendar tile', () => {
   });
 
   it('without a calendar says where the address is; a viewer sees no controls; on a phone it reads from top to bottom', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('calendar', 'en'), data: null, ...tileFrame({ w: 4, h: 4 }) }, v: { html: renderStarter('calendar', 'en'), widget: 'other', data: await storedData(), readOnly: true, ...PHONE } });
+    const board = await openBoard({ w: { html: starterPage('calendar', 'en'), data: null, ...tileFrame({ w: 4, h: 4 }) }, v: { html: starterPage('calendar', 'en'), widget: 'other', data: await storedData(), readOnly: true, ...PHONE } });
     if (!board) return t.skip('no Chromium');
     try {
       const help = await board.frame('w').evaluate(() => document.getElementById('help').innerText.split('\n').filter(Boolean));

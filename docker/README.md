@@ -2,7 +2,7 @@
 
 For whoever runs a Tilee hub on their own server: setting it up, keeping it running, updating it and backing it up. Run every command from the root of this repository on the server.
 
-This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md) explains what the hub and the workspaces keep apart, what an agent in a workspace can and cannot reach, and what stays open; read it before you let other people onto your server. [`docs/architecture.md`](../docs/architecture.md) describes the parts.
+This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md) explains what the hub and the workspaces keep apart, what an agent in a workspace can and cannot reach, and what stays open; read it before you let other people onto your server. [`docs/architecture/`](../docs/architecture/README.md) describes the parts.
 
 ## What runs on a server
 
@@ -12,9 +12,11 @@ This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md
 | `board-caddy` | Caddy, the TLS proxy (only with `compose.proxy.yaml`) | `board-caddy-data`, `board-caddy-config`; `board-hub-net` |
 | `board-ws-<handle>` | One person's workspace: the runner, the agent CLIs, the database | `board-ws-<handle>-repo` (the board's files and history), `-home` (the agents' sign-ins, the secrets), `-db` (the database), `-files` (the file space); network `board-ws-<handle>` |
 | `board-provisioner` | Makes workspaces for the hub (optional, [The provisioner](#the-provisioner)) | `board-provisioner-state`, `board-provisioner-token`, `board-provision` |
+| `board-link` | The hub's end of the link to other machines that run workspaces (optional, [Workspaces on other machines](#workspaces-on-other-machines)) | `board-link-state` (its key and the machines it lets in), `board-provision`; network `board-link` |
 | `board-embed` | Search by meaning (optional, [Finding widgets by meaning](#finding-widgets-by-meaning)) | network `board-embed` |
+| `board-speech` | Speaking to the assistant and the builder (optional, [Speaking to Tilee](#speaking-to-tilee)) | network `board-speech` |
 
-A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub node hub/dist/admin.js <command>` ([The admin CLI](#the-admin-cli)).
+A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub tilee-hub admin <command>` ([The admin CLI](#the-admin-cli)).
 
 ## Deploying to a server
 
@@ -30,10 +32,11 @@ Start and update the hub with `scripts/up`, always. It builds and starts the hub
 The table is in the project's README, [What it needs](../README.md#what-it-needs). What it rests on:
 
 - **Memory.** Count about 1.5 GB for each workspace that is awake at the same time. What a workspace is given is a limit, not what it uses: the provisioner gives each 1.5 GB (`PROVISION_MEMORY`) and starts no more than fit in its budget (`PROVISION_MEMORY_BUDGET`, 12 GB), and `scripts/add-workspace` gives 2 GB (`BOARD_WS_MEMORY`). For ten people, 16 GB assume that workspaces sleep when unused ([Workspaces that sleep](#workspaces-that-sleep)). A workspace on one's own computer runs in 2 GB with `BOARD_WS_MEMORY=1g` and one agent. Docker must be able to limit a container's memory ([When Docker cannot limit memory](#when-docker-cannot-limit-memory)).
-- **Measured on x86-64:** an idle hub about 180 MB, the provisioner about 30 MB, search by meaning (optional) about 410 MB, a workspace about 180 MB while idle and about 660 MB after agent runs.
-- **Disk.** The workspace image with every agent program takes about 3 GB, and more while it builds; without agent programs (`WITH_AGENTS=0`) it is much smaller. Beside it, each workspace may fill its allowance, 8 GB by default.
+- **Measured on x86-64:** an idle hub about 45 MB, the provisioner about 30 MB, search by meaning (optional) about 410 MB, speaking to Tilee (optional) about 1.1 GB, a workspace about 180 MB while idle and about 660 MB after agent runs.
+- **Building the hub.** `scripts/up` builds it on the server, unless you take [a published image](#official-builds). A compiler takes up to 1 GB, and the build starts only as many at once as there are GB of memory free: with two processors it took 1.8 GB for 12 minutes.
+- **Disk.** The workspace image with every agent program takes about 3.4 GB, and more while it builds; without agent programs (`WITH_AGENTS=0`) it is much smaller; ready-made tiles and the scripts that people write themselves run there all the same. Beside it, each workspace may fill its allowance, 8 GB by default.
 - **Network.** Ports 80 and 443 reachable from the people who use it, and from Let's Encrypt for Caddy's certificates. Outgoing HTTPS for certificates, the tiles' script libraries and the galleries of tile ideas, and your mail server if you set up mail. A workspace opens no port. It needs outgoing HTTPS to its hub, its agent's vendor, package registries and whatever its tiles' scripts fetch.
-- **Kernel.** A tile that reads a kind of file by itself, such as a duty roster, needs Landlock: Linux 5.13 or later, with `landlock` named in `cat /sys/kernel/security/lsm`. Without it such a tile reads no file and the page offers the assistant instead. Everything else works.
+- **Kernel.** A tile that reads a kind of file by itself, such as a duty roster, needs Landlock: Linux 5.13 or later, with `landlock` named in `cat /sys/kernel/security/lsm`. Without it such a tile reads no file and the page offers the assistant instead. The browser in which a builder looks at its tile needs Landlock too. Everything else works.
 
 ### DNS
 
@@ -132,10 +135,12 @@ Never set the header without the range: anyone who reaches port 443 directly cou
 docker build -f docker/hub.Dockerfile -t board-hub:latest .
 docker build -f docker/workspace.Dockerfile -t board-workspace .
 docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml only
+docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose.speech.yaml only
+docker build -f docker/link.Dockerfile -t board-link .            # with compose.link.yaml only
 scripts/up --no-build
 ```
 
-Both builders read the root `.dockerignore`. No Dockerfile here needs BuildKit, and `runner/test/dockerfiles.test.ts` fails when one starts to.
+Both builders read the root `.dockerignore`. No Dockerfile here needs BuildKit, and `e2e/scripts/dockerfiles.test.ts` fails when one starts to.
 
 ### On a Raspberry Pi
 
@@ -178,7 +183,7 @@ On Docker Desktop (a Mac or Windows machine), `host.docker.internal` also reache
 ### The first account and its workspace
 
 ```sh
-docker exec board-hub node hub/dist/admin.js invite --handle ann   # send Ann the printed link
+docker exec board-hub tilee-hub admin invite --handle ann   # send Ann the printed link
 scripts/add-workspace ann                                          # once Ann has set her password
 ```
 
@@ -202,10 +207,12 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `MAX_PAGE_ACCOUNTS` | How many page accounts (an account for a thing, such as a club) one person may manage | `5` |
 | `PAGES` | `on`: every account may switch on a public page of its own at `https://BOARD_HOST/<handle>` and choose per tile what is on it. Nothing becomes public by this switch alone. `off` again: no page exists, and what accounts chose is kept for when it comes back | `off` |
 | `EXPLORE` | `on`: `/explore` lists the pages whose owners chose to be listed; needs `PAGES=on` | `off` |
+| `SEARCH_ENGINES` | `on`: with `REGISTRATION=open`, search engines may show the pages a visitor sees without an account: the sign-in page, `/gallery` and the help. A link to one of them then has a title, a description and a picture in a chat. Boards, public links and your privacy notice, imprint and terms are never shown; a person's page is, as before, only if its owner says so. Switch it on for one server, not for a stage beside it with the same pages. Without open registration it does nothing | `off` |
 | `PASSKEYS` | `on`: every person may add passkeys beside the password and sign in with one. A passkey belongs to the address it was made for: switch this on once `BOARD_HOST` is final (the hub refuses to start with it on an IP address or on plain http other than `localhost`). A password reset removes an account's passkeys | `off` |
 | `PASSKEY_ALGORITHMS` | The signature algorithms a passkey may use, in order of preference, from `ES256`, `EdDSA`, `RS256` (for an old security key that has nothing else, 2048 to 4096 bits), `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` (which hold against quantum computers; the hub refuses to start with one its Node cannot verify). An algorithm taken out stops the passkeys that use it; their people are told at their next password sign-in | `ES256,EdDSA` |
 | `MAILBOXES` | `on`: every person with a workspace may connect one mailbox (IMAP over TLS, port 993) in Settings, Mailbox, for their assistant and its routines to read their mail. The page seals the user name and the app password for the person's runner; the hub relays bytes it cannot read and keeps only the server's name and when it was set. Mail is read in the person's workspace, by a helper of its own, and never by the hub. A mailbox password is not read-only: whoever holds it can also delete and send mail and reset the person's other accounts at the provider, so you, as the operator of the machine the workspaces run on, hold something serious. Your privacy notice must name it before you switch this on ([`docs/operator-guide.md`](../docs/operator-guide.md)). `off` again: the page shows nothing of mail, and what people connected stays in their workspaces until they remove it there or their account goes | `off` |
 | `MCP` | `on`: every person may let an AI app of their own (Claude, ChatGPT, Gemini) use their board ([Apps with access](#apps-with-access)) through the hub's MCP endpoint, `https://BOARD_HOST/api/mcp`, after a sign-in at this server where they choose what the app may do: read, change, and message their assistant, never more than their assistant may in a chat. The hub is the authorization server of that endpoint; an app's tokens work there and nowhere else, and a person removes an app's access in Settings, Apps with access. Needs `BOARD_HOST` on https (the hub refuses to start with it on plain http other than `localhost`, `127.0.0.1` or `[::1]`, which are for a trial on one's own computer). Tile data, Today, routines and the assistant's answers, those of tiles others share with that person included, and the names and handles of other people (who changed a tile, who shares a tile), then go to that app's vendor: your privacy notice must name it. `off` again: the endpoint and the sign-in are gone, and the apps people let in stop working | `off` |
+| `SERVERS` | `on`: people may share a tile with somebody on another Tilee server, who can then look at it, and are offered tiles from there ([Sharing with other servers](#sharing-with-other-servers)). Needs `PUBLIC_ORIGIN` on https with a name, which a proxy variant always gives | `off` |
 | `MCP_REDIRECT_HOSTS` | Where an app's sign-in may send a person back: host names, matched exactly, on https, or host names with a path (`oauth-redirect.googleusercontent.com/r/<project>`), below which the address must lie, separated by commas; `loopback` adds apps on the person's own computer (such as Claude Code), `*` any https host. Gemini needs its entry added by you ([Apps with access](#apps-with-access)). An app that asks to return elsewhere is refused, and the hub's log names its host (`oauth.redirect-host-refused`), so that you can add it. Read only while `MCP` is on | `claude.ai,claude.com,chatgpt.com` |
 | `DEVICE_NOTIFICATIONS` | `off`: no notifications on people's own devices ([Notifications on devices](#notifications-on-devices)); Settings then shows nothing of them, and the page never asks a browser for permission. They also exist only while `BOARD_HOST` is https (a browser gives no push elsewhere). Delivery passes Apple's, Google's, Mozilla's and Microsoft's push services: your privacy notice must name them | `on` |
 | `DATA_LIMIT_MB` | How much tile data each account may keep on the hub, in MB. A write beyond it is refused with a message that says how to make room. The kept last answers of tiles' queries have a budget of their own and do not count | `200` |
@@ -217,24 +224,25 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `GALLERIES` | The galleries of shared tile ideas the hub follows ([Galleries of tile ideas](#galleries-of-tile-ideas)): `product` and https addresses of other galleries, separated by commas, at most 8; `none` for none, and then no idea of any gallery is shown, the build's copy's included | `product` |
 | `PRODUCT_GALLERY_URL` | Where the product's own gallery is published (https), so that the hub gets ideas newer than the copy its build carries | none: the build's copy alone |
 | `TILE_LIBRARIES` | Where the scripts a tile names at `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` come from. `hub`: the hub fetches each one a tile here names, keeps it and serves it from the widget origin, so no viewer's browser asks the code hosts; the hub's container needs to reach them. `direct`: every viewer's browser asks the code hosts, and they learn its address; a privacy notice must then say so ([`docs/operator-guide.md`](../docs/operator-guide.md)); only for a server that cannot reach them. A proxy in front and taking a file down: [Tiles' libraries](#tiles-libraries) | `hub` |
-| `HUB_WORKERS` | How many worker threads the hub keeps for its heavy work (judging a copy for the gallery, comparing a search with the index, preparing a tile's text, validating a board file) beside its main loop, 1 to 16. `load` in the admin CLI shows whether they keep up | `2` |
 | `SNAPSHOT_CACHE_MB` | How much memory the boards the hub holds may take, in MB; a board that does not fit is read from disk again when asked for | `128` |
 | `SLEEP_AFTER` | Minutes a workspace has nothing to do before its container stops; it starts again when something needs it ([Workspaces that sleep](#workspaces-that-sleep)). Needs the provisioner with `PROVISION_SLEEP=on`. `0` switches sleeping off and wakes what sleeps | `30` |
 | `SLEEP_REFRESH_EVERY` | A refresh script with `"whileAsleep": true` wakes a sleeping workspace at most this often, in minutes. A tile's refresh window is not held to it: the workspace wakes when the window opens and stays awake through it, within fixed bounds that need no setting ([Workspaces that sleep](#workspaces-that-sleep)) | `60` |
 | `PROVISIONER_SOCKET` | Switches the provisioner on: the hub also listens on this socket for it ([The provisioner](#the-provisioner)). On a server exactly `/run/board-provision/hub.sock` | none: workspaces are made with `scripts/add-workspace` |
+| `BUILD_SOURCE` | Only for a hub built from code you changed: the https address of your repository. It is built into the image at the next `scripts/up`, and the hub then says to other servers that it is a changed build ([Official builds](#official-builds)) | none |
+| `HUB_IMAGE` | The published image the hub runs, with its checksum, for the hub to name to other servers. `scripts/up` sets it itself, whatever `.env` says | set by `scripts/up` |
 | `METRICS_PORT`, `METRICS_HOST` | The hub's listener for Prometheus, its port and its IP address ([Metrics for Prometheus](#metrics-for-prometheus)). Any address but a loopback one needs the token file, or the hub does not start | none; `127.0.0.1` |
 | `PUBLIC_ORIGIN`, `WIDGET_ORIGIN` | Where browsers reach the board and the tiles, only without a proxy variant; with one, always `https://BOARD_HOST` and `https://WIDGET_HOST` | `http://localhost:4400`, `http://localhost:4401` |
 | `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant | `127.0.0.1` |
 | `TRUSTED_PROXIES` | Your own reverse proxy's address, only without a proxy variant (Caddy and Traefik set it themselves): the only address whose `X-Forwarded-For` the hub believes. Never a range that covers a workspace's network | none: believed from nobody |
 | `CLIENT_ADDRESS_HEADER` | Behind a CDN, the header with the visitor's own address (`CF-Connecting-IP`), believed from `TRUSTED_PROXIES` only; with Traefik only together with `TRAEFIK_SOURCE_RANGE` ([Behind Cloudflare](#behind-cloudflare)); never read with Caddy | none |
 
-Fixed for the container and not in `.env`: `MODE=server`, `HOST=0.0.0.0`, `DATA_DIR=/data`, `ALLOWED_HOSTS=hub:4400` (in `compose.yaml`), and `PORT=4400`, `WIDGET_PORT=4401` (in the image). The settings of the optional parts are in their sections below; the settings for workspaces made by hand (`BOARD_WS_…`) are in [Workspaces](#workspaces). `hub/test/environment.test.ts` fails when the hub reads a setting that the compose files do not pass, or the other way round.
+Fixed for the container and not in `.env`: `MODE=server`, `HOST=0.0.0.0`, `DATA_DIR=/data`, `ALLOWED_HOSTS=hub:4400` (in `compose.yaml`), and `PORT=4400`, `WIDGET_PORT=4401` and where the page and the gallery are (in the image). Where your relay, identity provider or another server has a certificate of your own authority, mount its certificate (PEM) into the hub with a compose file of yours that also sets `EXTRA_CA_FILE` to it: the hub then believes it beside the public ones. The settings of the optional parts are in their sections below; the settings for workspaces made by hand (`BOARD_WS_…`) are in [Workspaces](#workspaces). `e2e/scripts/settings.test.ts` fails when the hub reads a setting that the compose files do not pass, or the other way round.
 
 ### Tiles' libraries
 
 With `TILE_LIBRARIES=hub` the widget host answers `/npm/`, `/gh/` and `/ajax/libs/` with the scripts the hub keeps for tiles. Each answer there is one exact version that never changes, sent as `public, max-age=31536000, immutable`, and every refusal there is `no-store`: a proxy or CDN in front may keep these three prefixes of `WIDGET_HOST`, which spares the hub. Cloudflare keeps by default only files whose extension it knows (not `/npm/d3@7.9.0/+esm`); a Cache Rule that makes the three prefixes eligible for cache keeps them all.
 
-**A notice about a mirrored file.** When you are told that a script the hub serves there is unlawful or harmful, take it down with `docker exec board-hub node hub/dist/admin.js mirror block <path>`, the path as it stands after the widget host (`/npm/<package>@<version>/<file>`, `/gh/…`, `/ajax/libs/…`). This is the immediate tool: its bytes leave the disk at once, the widget host answers 404 for it from the next request, the hub never fetches it again while it is blocked, and keeps the same bytes under no other path either (one that has them is blocked with it, and one fetched later with them is not kept), and every tile that names it says on its board that the server's operator took it down. A proxy in front that kept it serves it on until you purge it there, and a browser that has it keeps it. `mirror list` shows what is blocked, what the hub keeps and fetched today against its bounds, and the accounts that hold the most (their tiles and their previews) and fetched the most; `mirror unblock <path>` lifts a block, with the paths blocked for having its bytes. The widget host serves any file the hub keeps and has not blocked, whoever names it. Suspending an account (`suspend <handle>`), or the start of its deletion, makes the hub drop what only that account names within seconds, at the round of its collector that the suspension starts; until then such a file is still served.
+**A notice about a mirrored file.** When you are told that a script the hub serves there is unlawful or harmful, take it down with `docker exec board-hub tilee-hub admin mirror block <path>`, the path as it stands after the widget host (`/npm/<package>@<version>/<file>`, `/gh/…`, `/ajax/libs/…`). This is the immediate tool: its bytes leave the disk at once, the widget host answers 404 for it from the next request, the hub never fetches it again while it is blocked, and keeps the same bytes under no other path either (one that has them is blocked with it, and one fetched later with them is not kept), and every tile that names it says on its board that the server's operator took it down. A proxy in front that kept it serves it on until you purge it there, and a browser that has it keeps it. `mirror list` shows what is blocked, what the hub keeps and fetched today against its bounds, and the accounts that hold the most (their tiles and their previews) and fetched the most; `mirror unblock <path>` lifts a block, with the paths blocked for having its bytes. The widget host serves any file the hub keeps and has not blocked, whoever names it. Suspending an account (`suspend <handle>`), or the start of its deletion, makes the hub drop what only that account names within seconds, at the round of its collector that the suspension starts; until then such a file is still served.
 
 ## Optional parts
 
@@ -296,8 +304,8 @@ Mail is set up when `MAIL_FROM`, `SMTP_HOST`, `SMTP_USER` and `SMTP_PASSWORD_FIL
 **Trying it**, before anyone registers:
 
 ```sh
-docker exec board-hub node hub/dist/admin.js mail-test you@example.org
-docker exec board-hub node hub/dist/admin.js mail-status
+docker exec board-hub tilee-hub admin mail-test you@example.org
+docker exec board-hub tilee-hub admin mail-status
 ```
 
 `mail-test` sends one mail straight from the command and prints the relay's whole answer, or the step that failed and what the relay said; it registers nobody. `mail-status` shows the hub's last check of the relay, whether mail counts as down, and its last 20 sends with their kind, outcome and the relay's reply code, never an address. Then open an invitation link in a private window and register once yourself.
@@ -394,7 +402,7 @@ It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM
 
 ### Notifications on devices
 
-Each person can allow notifications on their own phones and computers, in Settings, Notifications, with "Allow on this device"; on an iPhone or iPad the board has to be added to the home screen and opened from there first. What goes there is what goes to Telegram: the results of the routines they choose, what the assistant tells them if they switch that on, the Today lines of the tiles they switch on, and questions from people they share tiles with (a switch of its own, on with their first device), each as a notification with the tile's name and the first line, at most 40 a day per account. Every notification carries the number of what waits for the person in the bell, which the phone shows on the board's icon where it can. With the person's switch "When something waits for me" (on with their first device), their devices are also told when something else that is new in the bell's group Waiting still waits two minutes after the hub first saw it, one notification for what began together; the hub works this out only for accounts with a device and one of the two switches on, at each change of their notices and in a slow look every 10 minutes for what begins by time alone. Nothing comes back from a device.
+Each person can allow notifications on their own phones and computers, in Settings, Notifications, with "Turn on"; on an iPhone or iPad the board has to be added to the home screen and opened from there first. What goes there is what goes to Telegram: the results of the routines they choose, what the assistant tells them if they switch that on, the Today lines of the tiles they switch on, and questions from people they share tiles with (a switch of its own, on with their first device), each as a notification with the tile's name and the first line, at most 40 a day per account. Every notification carries the number of what waits for the person in the bell, which the phone shows on the board's icon where it can. With the person's switch "When something waits for me" (on with their first device), their devices are also told when something else that is new in the bell's group Waiting still waits two minutes after the hub first saw it, one notification for what began together; the hub works this out only for accounts with a device and one of the two switches on, at each change of their notices and in a slow look every 10 minutes for what begins by time alone. Nothing comes back from a device.
 
 It is on by default and needs nothing from you but https: the hub makes its own key pair (VAPID, P-256) at its first start and keeps it in its data, as `/data/vapid-key.pem` (readable by the hub alone), so the backup of the hub's data holds it ([Backups](#backups)). **A hub restored without that file makes a new key, and every device's subscription is then lost**: nothing reaches them, and each person has to allow notifications on each device again. Keep the file with the rest of `/data`.
 
@@ -463,7 +471,7 @@ A person can let an AI app of their own, such as Claude or ChatGPT, use their bo
 
 **Gemini** returns to Google's relay host, `oauth-redirect.googleusercontent.com`, which passes the code on to whichever Google project the address's path names (`/r/<project>`). That host is not in the default, so Gemini needs its entry added by you, best with the path of the project Gemini's registration names, such as `oauth-redirect.googleusercontent.com/r/<project>` (one entry for each of its return addresses; the log names a refused one with its path). The bare host admits every address on it, so any Google project, anybody's, could register here and get a person's consent sent to it, while the consent page shows only that host. Nobody has tried Gemini with this hub yet.
 
-**Behind a CDN or WAF.** Caddy and Traefik as set up here need no change. A CDN or WAF in front must let the vendors' servers reach `/api/mcp`, `/api/oauth/*` and `/.well-known/oauth-*` (Anthropic publishes the range `160.79.104.0/21` its calls come from): a bot challenge on those paths breaks the sign-in and every call. A tool call that waits for the assistant holds its request open for at most 55 seconds, under Cloudflare's cut of an idle request at 100 seconds. A workspace that sleeps is woken inside that time; when it is not awake by then, the call answers `workspace_waking`, nothing is kept of the message, and the app tries again.
+**Behind a CDN or WAF.** Caddy and Traefik as set up here need no change. A CDN or WAF in front must let the vendors' servers reach `/api/mcp`, `/api/oauth/*` and `/.well-known/oauth-*` (Anthropic's calls come from `160.79.104.0/21` and `153.61.216.0/21`, by [its own list](https://platform.claude.com/docs/en/api/ip-addresses)): a bot challenge on those paths breaks the sign-in and every call. A tool call that waits for the assistant holds its request open for at most 55 seconds, under Cloudflare's cut of an idle request at 100 seconds. A workspace that sleeps is woken inside that time; when it is not awake by then, the call answers `workspace_waking`, nothing is kept of the message, and the app tries again.
 
 **Your privacy notice.** With `MCP=on`, what an app reads goes to its vendor, whom the person chose: tile data, Today, routines and the assistant's answers, and the data of tiles **others shared with that person**, with the names and handles of other people (who changed a tile, who shares a tile). Say so in your privacy notice, and that the hub cannot see or limit what a vendor does with it.
 
@@ -485,6 +493,36 @@ The app opens the board's consent page, `https://BOARD_HOST/oauth/authorize`, wh
 **What the log shows.** `oauth.redirect-host-refused host=<host>` for a return host not in the list; `oauth.reuse grant=<id>` when a used refresh token came again and the grant ended. Never a token, a code or a secret.
 
 **Switching it off.** Set `MCP=off` (or take it out) and run `scripts/up --no-build`. The endpoint, the documents and the consent page are gone, and the apps people let in stop working.
+
+### Sharing with other servers
+
+A person can share a tile with somebody on another Tilee server, by their full address such as `mira@mira.example`. That person can look at it on their own board and change nothing, and either side ends it with one press. What the servers say to each other, how they know each other and who may take part is in [Between servers](../docs/between-servers.md).
+
+**Switching it on.** Set `SERVERS=on` in `.env` and run `scripts/up --no-build`. It needs `PUBLIC_ORIGIN` on https with a name, which a proxy variant always gives, and other servers must reach it from the internet: a board that only your home network or a VPN reaches can neither offer a tile nor take one. The people on the server then type a full address where they type a handle, and find what others offer them under "Shared with me".
+
+**Before you do**, settle on the server's name. `BOARD_HOST` is the name by which other servers know this one and its people: after a change of name it is another server to them, and what was shared under the old name no longer reaches them.
+
+**What it opens.** Two addresses at `BOARD_HOST`, which every proxy variant here passes on as it is: `/.well-known/tilee-server` and `/api/servers/inbox`. A CDN or WAF in front must let both through without a challenge, and must change neither the body nor the headers `Content-Digest`, `Signature-Input` and `Signature`. The hub itself goes to the other servers on https, and once a day to GitHub for the list of official releases.
+
+**Official or unproven.** A server with an image from a release counts as official to the others for a year after that release; one that built its image itself is marked "unproven" there, and both can share. A hub built from code you changed says so (`BUILD_SOURCE`) and cannot take part ([Official builds](#official-builds)). It works as before for its own people, and tells them so when they want to share with somebody elsewhere.
+
+**Your privacy notice.** What a person shares this way is copied to the other server, together with their name and full address, and whoever runs that server can read it. Say so, and that ending a share does not take back what was seen.
+
+**Looking after it**, with the admin CLI:
+
+```sh
+docker exec board-hub tilee-hub admin servers                       # who is known, and how each stands
+docker exec board-hub tilee-hub admin servers block bad.example     # every share with it ends, and it is not heard
+docker exec board-hub tilee-hub admin servers trust mira.example    # take the new key it shows, after asking its operator
+```
+
+A server that shows another key than before is in doubt, and nothing is exchanged with it. Often its operator lost the old key; it can also be somebody else at the same name. Ask them, not through Tilee, for the key's id that `servers` shows on their side, compare it, and only then say `trust`.
+
+**The key** of this server is `server-key` in the hub's data, and `scripts/backup` has it. Without it, every server that knows this one would be in doubt about it. If somebody else may have it, `servers new-key` makes another that the old one vouches for: restart the hub after it (`docker restart board-hub`), and make a backup, since an older one brings the old key back.
+
+**What the log shows.** `docker logs board-hub 2>&1 | grep '^servers\.'`: messages that could not be sent or read, never what was in them.
+
+**Switching it off.** Set `SERVERS=off` (or take it out) and run `scripts/up --no-build`. Both addresses are gone, tiles from other servers leave the boards, and other servers show theirs for up to seven days more. Nothing is deleted, and everything goes on when you switch it on again. To end the shares for good, block the servers first, wait a minute until they have been told, and then switch it off.
 
 ### Finding widgets by meaning
 
@@ -514,9 +552,39 @@ The hub's `EMBED_URL` is set by `compose.embed.yaml` (`http://board-embed:8080`)
 
 **Switching it off.** Take `compose.embed.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-embed && docker network rm board-embed`, and if you like `docker image rm board-embed:latest`. The hub keeps the vectors it made (about 3 KB per part of a tile in `hub.sqlite`) and uses them again when the service comes back with the same model.
 
+### Speaking to Tilee
+
+With the speech service a chat has a microphone beside its field: somebody speaks to the assistant or the builder, a pause sends what they said, and the answer is read to them. What they say becomes words on this server, by a small model, Moondream's Parakeet Ultra (CC BY 4.0), which knows 25 European languages and hears by itself which one is spoken. It works with every AI, because the AI gets the words like any typed message.
+
+**Where the voice goes.** From the page to the hub and from there to the service, phrase by phrase, and nowhere else. Neither keeps the sound, and neither writes it or its words into a log. What is quiet never leaves the device. The words are then a message in the chat, which goes to the person's AI like any other. The answer is read by a voice of the device itself; a voice that a browser's maker speaks on its own servers is not used, and a device without a voice of its own reads nothing aloud.
+
+**Switching it on.**
+
+```sh
+# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.speech.yaml
+docker build -f docker/speech.Dockerfile -t board-speech:latest .    # once, and after a change of speech/
+scripts/up --no-build
+```
+
+The build downloads the model's files from Hugging Face (about 670 MB, no account), checks each against its SHA-256 in `speech/model.json`, and fails when the model does not understand a spoken example. The running container fetches nothing. `docker logs board-speech` says `ready` a few seconds after the start; until then, and whenever the service does not answer, the chat says that the server can't hear and one types. Browsers give a page the microphone only over `https://`, or on the computer that the hub runs on.
+
+**What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 900 MB on disk. The service holds up to about 1.1 GB of memory, of which 630 MB are the model's file, which the system may drop and read again when memory is short. A sentence of 4 seconds takes about half a second, the longest phrase (28 seconds) about 3. Of 150 recordings each of the public test set [FLEURS](https://huggingface.co/datasets/google/fleurs), it got 5.5 % of the words wrong in German and 5.4 % in English, a number written in another way than expected counted as wrong. The service listens to one phrase after the other. `docker logs board-speech` shows the time of each on your server.
+
+| Setting (read only with `compose.speech.yaml`) | What it does | When not set |
+|---|---|---|
+| `SPEECH_MEMORY` | The service's memory limit, as Docker writes it | `2g` |
+| `SPEECH_CPUS` | How many processors it may use (`2`, `1.5`); words take longer with fewer | `2` |
+| `SPEECH_BACKEND` | `model`. `length` (says how long a sound was, without the model) is for the tests | `model` |
+
+The hub's `SPEECH_URL` is set by `compose.speech.yaml` (`http://board-speech:8080`) and never written into `.env`; without it no chat has a microphone. An account may send 150 seconds of speech a minute.
+
+**What is reachable.** The service runs as its own user with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its log holds lengths and times, never a word. Its network `board-speech` is internal (no way out of the server) and holds only the hub and the service.
+
+**Switching it off.** Take `compose.speech.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-speech && docker network rm board-speech`, and if you like `docker image rm board-speech:latest`.
+
 ### Metrics for Prometheus
 
-The hub can give a [Prometheus](https://prometheus.io) its numbers: the main loop's delay, open streams, connected runners, waiting triggers, the worker threads' tasks, boards held in memory, answers by status, refusals by a limit, workspaces by sleep state, and the process's memory and age, all named `tilee_…`. Counts and times only: nothing names an account, a person, a tile, a path or an address. They are what `load` in the admin CLI shows, as a time series. Each counter starts at 0 when the hub starts.
+The hub can give a [Prometheus](https://prometheus.io) its numbers: how late its own work runs and how long the storage takes, open streams, connected runners, waiting triggers, boards held in memory, its answers by status, refusals by a limit, workspaces by sleep state, and the process's memory and age, all named `tilee_…`. Counts and times only: nothing names an account, a person, a tile, a path or an address. They are what `load` in the admin CLI shows, as a time series. Each counter starts at 0 when the hub starts.
 
 They are served on a listener of their own, never on the board's or the tiles' address. **The one supported way** to let a Prometheus container read them is `compose.metrics.yaml`: the hub joins the internal network `board-metrics` with a fixed address (`METRICS_ADDRESS`, `192.168.241.14` in `METRICS_NETWORK_SUBNET`, `192.168.241.0/28`) and listens there alone, on `METRICS_PORT` (`9464`), and every request needs the token. Never set `METRICS_HOST=0.0.0.0`: the hub's container is on every workspace's network, so the listener would be reachable from every workspace. With `METRICS_PORT` alone and without the file, the hub listens on 127.0.0.1 inside its own container, which no other container reaches. No port of it is ever published.
 
@@ -568,6 +636,10 @@ A scrape reads only memory. The workspaces' sleep states are read from the datab
 
 **Switching it off.** Take `compose.metrics.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, and remove the network once your Prometheus has left it: `docker network rm board-metrics`.
 
+### What happens on the server, for a monitoring program
+
+The numbers above say how much happens; the events say what: accounts, sign-ins, shares, other servers, and runs that ended, each as a fixed word with the account under a made-up name, and never what is in a tile or a message. A program of your own can read them to draw charts, raise an alarm or notice misuse. [`compose.events.yaml`](../compose.events.yaml) switches this on beside `compose.metrics.yaml`, with a token of its own in the file `events-token` (`EVENTS_TOKEN_FILE`). **[What happens on a server](../docs/events.md)** lists every event and field, and says how to switch it on, read it and switch it off.
+
 ### A site at a host name of its own
 
 A public site of an account (`sites/<name>/` in its workspace, with its tile on the account's page) is at `https://WIDGET_HOST/sites/<handle>/<name>/`. It can also answer at a host name of its own, such as the address of a site that used to be served elsewhere: the hub then answers that host with that site alone, at the root of the host, under the same policy, and only while the site is public; otherwise the host answers 404. Two steps, in this order:
@@ -575,9 +647,9 @@ A public site of an account (`sites/<name>/` in its workspace, with its tile on 
 1. **The hub's side**, which says which host shows which site:
 
    ```sh
-   docker exec board-hub node hub/dist/admin.js site-host ann notes notes.example.org
-   docker exec board-hub node hub/dist/admin.js site-host                        # lists them
-   docker exec board-hub node hub/dist/admin.js site-host --remove notes.example.org
+   docker exec board-hub tilee-hub admin site-host ann notes notes.example.org
+   docker exec board-hub tilee-hub admin site-host                        # lists them
+   docker exec board-hub tilee-hub admin site-host --remove notes.example.org
    ```
 
    The command writes `site-hosts.json` into the hub's data; the running hub reads it again within a second. The board's and the tiles' host names are refused.
@@ -602,10 +674,10 @@ The page's gallery shows the starters that come with the product, ideas in words
 `GALLERIES` ([The hub's settings](#the-hubs-settings)) names the galleries the hub follows: `product`, and the https addresses of other galleries (the folder where their `index.json` is). An address with a name and password, a query or a fragment, one that is not https, a gallery named twice and more than 8 stop the hub's start. With `PRODUCT_GALLERY_URL` set, `product` also fetches the published product gallery, and a fetched idea of a higher version replaces the build's. The hub fetches each gallery with an address 1 minute after its start and every 6 hours, only from public addresses, following no redirect, within fixed bounds, and judges every idea before it lists it. The hub's container needs to reach the internet for this.
 
 ```sh
-docker exec board-hub node hub/dist/admin.js galleries              # each gallery's last fetch, and every idea that failed
-docker exec board-hub node hub/dist/admin.js galleries fetch        # fetch now
-docker exec board-hub node hub/dist/admin.js galleries hide <gallery>    # or show; product, or its id as listed
-docker exec board-hub node hub/dist/admin.js library remove gi_<gallery>_<name>   # hide one idea; library restore brings it back
+docker exec board-hub tilee-hub admin galleries              # each gallery's last fetch, and every idea that failed
+docker exec board-hub tilee-hub admin galleries fetch        # fetch now
+docker exec board-hub tilee-hub admin galleries hide <gallery>    # or show; product, or its id as listed
+docker exec board-hub tilee-hub admin library remove gi_<gallery>_<name>   # hide one idea; library restore brings it back
 ```
 
 What is hidden stays hidden across fetches and updates. People share an idea of their own from a tile they offered to the server's library: with a GitHub App of the server's own installed on the gallery's repository, the last step of "Copies for others" in the tile's Share dialog proposes it here, and an administrator sends it ([Proposing tiles to the gallery](#proposing-tiles-to-the-gallery)). Without the App, the page offers no way to the gallery for everyone, and a tile goes no further than the server's library.
@@ -636,7 +708,7 @@ It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GAL
 
 **The repository.** The product's gallery, unless `GALLERY_PROPOSE_REPOSITORY` in `.env` names another as `<owner>/<name>`, for a server that keeps a gallery of its own.
 
-**Switching it on.** Set `GALLERY_APP_ID` in `.env`, add `compose.gallery.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. `docker exec board-hub node hub/dist/admin.js galleries` then says the repository, the App's id, the name it acts under once GitHub said it, whether it works, and the proposals by state; the list in Settings, Proposed for everyone says it too. The log has `gallery.proposed`, `gallery.proposal-sent <id> pull <n>`, `gallery.proposal-not-sent <id> <kind> <status>`, `gallery.proposal-replaced <old> <new>` (a new version took the place of a proposal that had not ended), `gallery.proposal-replaced-closed <id>` or `gallery.proposal-not-closed <id> <kind>` (its pull request closed at the gallery after the new one was sent, or not), `gallery.account-failed <kind> <status>`, never a key or token.
+**Switching it on.** Set `GALLERY_APP_ID` in `.env`, add `compose.gallery.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. `docker exec board-hub tilee-hub admin galleries` then says the repository, the App's id, the name it acts under once GitHub said it, whether it works, and the proposals by state; the list in Settings, Proposed for everyone says it too. The log has `gallery.proposed`, `gallery.proposal-sent <id> pull <n>`, `gallery.proposal-not-sent <id> <kind> <status>`, `gallery.proposal-replaced <old> <new>` (a new version took the place of a proposal that had not ended), `gallery.proposal-replaced-closed <id>` or `gallery.proposal-not-closed <id> <kind>` (its pull request closed at the gallery after the new one was sent, or not), `gallery.account-failed <kind> <status>`, never a key or token.
 
 **Switching it off.** Take `compose.gallery.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`: the Share dialog then ends at this server's gallery, and the proposals stay stored until the file is back. Uninstall the App on GitHub, or delete its key there, when you no longer use it.
 
@@ -692,7 +764,7 @@ Each person signs in to their own agent through the vendor's own sign-in: the CL
 | Grok Build (`grok`) | A link on cursor.com, without a code: Grok's sign-in goes through Cursor, and the page may say Cursor | `scripts/ws ann --as grok grok login --device-auth`, and on its menu choose "Sign in with Grok" | The image's requirements file makes the program offer that menu (`sign_in_chooser`); the page chooses Grok's row by itself. Its sign-in is one file, `~/.grok/auth.json` (its user guide; not yet seen after a real sign-in). Its runtime (about 390 MB) is in the image, `/opt/grok/runtime`, unpacked once at build and root's: nothing of it goes into the home volume, and the home program removes a `~/.grok/runtime` it finds (the program would otherwise unpack into it, and leave each earlier version's beside the next). An API key in `XAI_API_KEY` on the container is not supported: it would reach every user of the workspace |
 | OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login` | In a server's image only when built with `--build-arg WITH_OPENCODE=1`. A model is always `provider/model` |
 
-The users of Claude Code, Codex, GitHub Copilot CLI, the Antigravity CLI, Grok Build and OpenCode have no shell (Grok Build's may run `/bin/sh` alone, which it starts its background service with): name the command on the same line, as above. The runner checks each CLI's version and sign-in state at its start, after every sign-in or sign-out, and every hour, without using any of the person's allowance, and reports it to the hub; `docker exec board-hub node hub/dist/admin.js agents ann` prints the last report.
+The users of Claude Code, Codex, GitHub Copilot CLI, the Antigravity CLI, Grok Build and OpenCode have no shell (Grok Build's may run `/bin/sh` alone, which it starts its background service with): name the command on the same line, as above. The runner checks each CLI's version and sign-in state at its start, after every sign-in or sign-out, and every hour, without using any of the person's allowance, and reports it to the hub; `docker exec board-hub tilee-hub admin agents ann` prints the last report.
 
 In the page a person can also limit how long an agent stays signed in, and pause it. A sign-out removes the sign-in from the workspace but does not end the session at the vendor: [`docs/operator-guide.md`, "Sign-ins and secrets"](../docs/operator-guide.md#sign-ins-and-secrets) says what that means when a sign-in may have leaked.
 
@@ -701,8 +773,8 @@ In the page a person can also limit how long an agent stays signed in, and pause
 Secrets, Connect, "Check", the database, jobs and uploads are offered for a workspace on the server only when two things say it runs with separate users: your mark in the hub's database, and its runner's last report. The report alone counts for nothing, since in a workspace without separate users an agent could send it itself. `scripts/add-workspace` sets the mark once the workspace has started; `separate-users ann off` takes it away.
 
 ```sh
-docker exec board-hub node hub/dist/admin.js separate-users            # the marked workspaces
-docker exec board-hub node hub/dist/admin.js separate-users ann on     # or off; an open page follows within seconds
+docker exec board-hub tilee-hub admin separate-users            # the marked workspaces
+docker exec board-hub tilee-hub admin separate-users ann on     # or off; an open page follows within seconds
 ```
 
 Mark by hand only a workspace you know runs with separate users: `docker exec board-ws-ann ps -eo user,args` shows `runner` as the first process and each CLI under its own user. A workspace on its person's own computer needs no mark: there its runner's own report counts, once made since the account's newest workspace token.
@@ -711,7 +783,7 @@ Mark by hand only a workspace you know runs with separate users: `docker exec bo
 
 A person with an account on a hub whose `WORKSPACE_MODE` is `byo` or `hybrid` can run their workspace on their own computer instead of the server: the same container, with the same users kept apart, started by Docker Compose from `compose.workspace.yaml`, connected to the hub by outgoing HTTPS only. Nothing else runs a workspace: the runner refuses to start outside the image, because everything it starts (an agent, a tile's script, a tile someone else made) would run as the person, with their files, keys and sign-ins in reach. It needs Docker Engine 26 or later and Docker Compose 2.26 or later (the first that mounts a sub-path of a volume), on 64-bit Linux or Docker Desktop, x86-64 or arm64 ([What it needs](../README.md#what-it-needs)).
 
-1. **Get the token** in the page: Settings, Workspace, "Connect your own workspace". It is shown once.
+1. **Get the token** in the page: Settings, Where your AI runs, "Run it on your own computer". The page calls it a key, and shows it once.
 2. **Get this repository**, and in its folder save the token in the file `workspace-token`, readable only by you. Never put it on a command line, where the shell's history and other users' `ps` would see it:
 
    ```sh
@@ -724,13 +796,13 @@ A person with an account on a hub whose `WORKSPACE_MODE` is `byo` or `hybrid` ca
    BOARD_HUB_URL=https://board.example.org docker compose -f compose.workspace.yaml up -d --build
    ```
 
-   This builds the image here from `docker/workspace.Dockerfile` as `tilee-workspace:local` (`TILEE_WORKSPACE_IMAGE` names another); it is never pulled from a registry. Every agent CLI is built in, OpenCode too; `WITH_<CLI>=0` leaves one out, and `WITH_AGENTS=0` leaves them all out (a `WITH_<CLI>=1` beside it builds that one in): a smaller image, which builds faster and suits a workspace that only runs its tiles' scripts. The settings can live in `.env.workspace` (start with `--env-file .env.workspace`; `.env.workspace.example` lists them); it holds no secret.
+   This builds the image here from `docker/workspace.Dockerfile` as `tilee-workspace:local` (`TILEE_WORKSPACE_IMAGE` names another); it is never pulled from a registry. Every agent CLI is built in, OpenCode too; `WITH_<CLI>=0` leaves one out, and `WITH_AGENTS=0` leaves them all out (a `WITH_<CLI>=1` beside it builds that one in): a smaller image, which builds faster and suits a workspace that only runs its tiles' scripts. With any agent comes a browser without a window, about 350 MB, in which a builder looks at the tile that it makes (`bin/board see`); `WITH_BROWSER=0` leaves it out. The settings can live in `.env.workspace` (start with `--env-file .env.workspace`; `.env.workspace.example` lists them); it holds no secret.
 4. **Stop** with `docker compose -f compose.workspace.yaml stop`, start again with `… up -d`. `down` removes the containers and keeps the four volumes (the repository, the agents' homes and sign-ins, the database, the file space); `down -v` deletes them.
 5. **Sign in an agent** in the page, or in a terminal, always in that CLI's home: `docker compose -f compose.workspace.yaml exec --user <the CLI's user> --workdir /home/<the CLI's user> workspace <its command>` (the users and commands are in [Signing in to an agent](#signing-in-to-an-agent)), for OpenCode `docker compose -f compose.workspace.yaml exec --user opencode --workdir /home/opencode workspace opencode auth login`. Never in `/workspace`: a CLI started there may take files of the repository for its own settings, and any builder's run can write them. A terminal without `--workdir` starts in `/`.
-6. **A new token** (Settings, Workspace): write it into `workspace-token` and run `up -d` again; the preparing container puts it in place before the workspace starts.
-7. **Updating**: `git pull`, then `up -d --build`. Compose makes the workspace's container again when the image or its part of `compose.workspace.yaml` changed (as when the assistant's notes, `memory/`, got a mount of their own; until then the runner logs `workspace.memory-not-a-mount` at every start), after the preparing container has run again. The runner and the hub need not be of one release: a newer runner's agent that the hub does not know is left out, and a request an older runner does not know is refused with a sentence in the page.
+6. **A new token** (Settings, Where your AI runs, "Replace key"): write it into `workspace-token` and run `up -d` again; the preparing container puts it in place before the workspace starts.
+7. **Updating**: `git pull`, then `up -d --build`. Compose makes the workspace's container again when the image or its part of `compose.workspace.yaml` changed, after the preparing container has run again. The runner and the hub need not be of one release: a newer runner's agent that the hub does not know is left out, and a request an older runner does not know is refused with a sentence in the page.
 
-How it compares with a workspace on the server (`runner/test/own-machine.test.ts` compares the two):
+How it compares with a workspace on the server (`e2e/scripts/compose.test.ts` compares the two):
 
 | | Server (`scripts/add-workspace`) | Own computer (`compose.workspace.yaml`) |
 |---|---|---|
@@ -750,7 +822,7 @@ A model on a server of one's own (Ollama, LM Studio) is not reachable from the w
 
 A tile whose `widget.json` names a connector (`"runsAt": "home"`) has its refresh script run on a computer in the person's home network, such as a Raspberry Pi or a NAS, never in the workspace: there it can read a device that only the home network reaches. The connector is the workspace's image without agent programs, started from `compose.connector.yaml` (`board-start --connector`), connected to the hub by outgoing HTTPS only. It runs only the tiles the person said yes to, each at the files they saw, each as a user of its own (`home1` to `home4`) whose processes reach exactly the addresses the person gave for its places and nothing else, no name lookup and no internet either. It holds no repository, agent, database or file space.
 
-1. **Get the token** in the page: Settings, Connectors, "Make a connector" (a name such as `home`, the one the tiles name in `runsAt`). It is shown once.
+1. **Get the token** in the page: Settings, Connectors, "New connector" (a name such as `home`, the one the tiles name in `runsAt`). It is shown once.
 2. **Get this repository** on that computer, and in its folder save the token in the file `connector-token`, readable only by you, never on a command line:
 
    ```sh
@@ -905,9 +977,9 @@ With `PROVISION_SLEEP=on` and `SLEEP_AFTER` above 0, a workspace's container sto
 - A workspace on its person's own computer never sleeps.
 
 ```sh
-docker exec board-hub node hub/dist/admin.js workspaces          # each workspace's state, since when, why it last woke
-docker exec board-hub node hub/dist/admin.js sleep ann           # now, when nothing runs; --anyway for an account that switched sleeping off
-docker exec board-hub node hub/dist/admin.js wake ann            # waits up to 90 seconds for the runner
+docker exec board-hub tilee-hub admin workspaces          # each workspace's state, since when, why it last woke
+docker exec board-hub tilee-hub admin sleep ann           # now, when nothing runs; --anyway for an account that switched sleeping off
+docker exec board-hub tilee-hub admin wake ann            # waits up to 90 seconds for the runner
 ```
 
 `status` of the provisioner says whether sleeping is on, which workspaces may sleep, and the last starts and stops; its log says `workspace.stopped` and `workspace.started`.
@@ -922,11 +994,61 @@ docker exec board-hub node hub/dist/admin.js wake ann            # waits up to 9
 - **Updating**: `scripts/up` replaces its container with the image of the new commit. Build the workspace image of the same commit too and update the workspaces with `scripts/update-workspaces` ([Updating](#updating)), which keeps the provisioner's workspaces its own. A job cut off by the update is reported to the hub at the next start, and the hub tries it again.
 - **Switching it off**: take `PROVISIONER_SOCKET` out of `.env` and run `scripts/up`. It removes `board-provisioner`, the hub no longer listens on the socket, and you make workspaces by hand again. The volumes `board-provisioner-state` and `board-provisioner-token` stay, and with them any pending deletion, which nothing carries out while it is off; `docker volume rm board-provisioner-state board-provisioner-token` removes them.
 
+## Workspaces on other machines
+
+Workspaces need far more memory than the hub, so a server that grows fills up with them first. They can then run on further machines, each with its own Docker. The hub, its data and the page stay where they are, and people notice nothing. A server with one machine needs none of this.
+
+On each further machine two containers run: the provisioner, as on the hub's machine, and one end of the link, a small program that stands in for the hub there. It has the hub's name, `board-hub`, so the provisioner finds the hub's socket and the workspaces find `http://hub:4400` as they do beside the real one. It carries every connection, encrypted, to the link's other end, `board-link` beside the hub.
+
+### Adding a machine
+
+On the hub's machine, once:
+
+1. Set `PROVISIONER_SOCKET` in `.env` ([The provisioner](#the-provisioner)), and add `compose.link.yaml` to `COMPOSE_FILE`.
+2. Open port 4443 (TCP) for the other machines in the firewall. Behind Cloudflare or another proxy of web pages the page's name does not lead to this port: set `LINK_ADDRESS` to a name or address that reaches the machine itself, such as `link.example.org:4443`.
+3. `scripts/up`
+
+Then for each machine:
+
+```sh
+# on the hub's machine: prints the machine's code, once
+scripts/machines add east
+
+# on the other machine, in a copy of this repository at the same commit
+docker build -f docker/workspace.Dockerfile -t board-workspace .
+scripts/join-hub                       # asks for the code
+```
+
+The other machine needs what [a server for workspaces](#how-much-a-server-needs) needs, and no open port: it calls the hub. Its own `.env` holds the `PROVISION_…` settings for its workspaces ([Its settings](#its-settings)), such as `PROVISION_MAX_WORKSPACES`, `PROVISION_MEMORY_BUDGET` and `PROVISION_SLEEP`; the machine's name and the socket come from the code. `scripts/join-hub` waits until the provisioner has reached the hub, and `docker exec board-hub tilee-hub admin jobs` at the hub then lists the machine with its room.
+
+**The code** is a secret: it holds the machine's key and its provisioner's token. Hand it over as you would a password. `scripts/machines add` for a machine that is in already makes a new one, and the earlier one stops working.
+
+| Setting on the hub's machine | What it does | When not set |
+|---|---|---|
+| `LINK_ADDRESS` | Where the other machines call this hub, as `host:port` | the page's host with `LINK_PORT` |
+| `LINK_PORT`, `LINK_BIND_ADDRESS` | The port the link is published on, and the address | `4443`, `0.0.0.0` |
+
+### Which machine a workspace is on
+
+A new workspace goes to the connected machine with the most room, by the provisioners' `PROVISION_MAX_WORKSPACES` and `PROVISION_MEMORY_BUDGET`. When that one has filled up meanwhile, the next one is asked. With `PROVISION_MAX_WORKSPACES=0` on the hub's machine, that machine makes no more. A workspace then stays on its machine: every later job of it goes there, and waits while that machine is away.
+
+### Updating, removing, looking
+
+- **Updating.** Update the hub's machine first, then on each other machine `git pull` and `scripts/join-hub`: it builds both images and starts them again as the same machine. The workspaces there run on and connect again within seconds. Then build the workspace image there and run `scripts/update-workspaces`, as on the hub's machine.
+- **Single workspaces.** `scripts/add-workspace <handle> --recreate`, `scripts/remove-workspace` and `scripts/backup` work there too, for the workspaces on that machine. What they need from the hub they ask through the provisioner (`docker exec board-provisioner board-provisioner hub-admin <command>`), and the hub answers a machine only about the workspaces it had made there. So a new workspace comes from the hub, never from `scripts/add-workspace` on such a machine.
+- **Backups.** Each machine backs up its own workspaces; the hub's data is backed up on the hub's machine.
+- **Not on other machines yet:** `scripts/export-workspace` and `scripts/import-workspace`. An archive holds the account from the hub and the workspace's volumes, and the scripts need both on one machine.
+- **Removing.** `scripts/machines remove east` cuts the machine off within two seconds, and its token ends. Its workspaces and their volumes stay on it, without a hub, and the hub keeps their jobs waiting. When the machine is gone for good, `docker exec board-hub tilee-hub admin forget-inventory east` ends that waiting, 15 minutes after the machine was last heard.
+- **Leaving**, on the other machine: `scripts/join-hub --leave` removes the two containers and keeps the volumes and workspaces.
+- **Looking.** `scripts/machines list` names the machines that are let in. `docker logs board-link` says when each one connects (`machine.connected`), and on the other machine `docker logs board-hub` says whether it reaches the hub (`hub.reached`, or `hub.away` with the reason).
+
+What a machine that you add could do in the wrong hands is in [`docs/operator-guide.md`](../docs/operator-guide.md#networks).
+
 ## Day to day
 
 ### The admin CLI
 
-`docker exec board-hub node hub/dist/admin.js <command>` works on the hub's database directly, also while the hub is stopped. What a script needs (a link or a token) is the only thing on standard output; explanations go to standard error. Exit codes: 0 ok, 1 failed, 2 wrong use; `busy` and `sleep` say 3 for "in use".
+`docker exec board-hub tilee-hub admin <command>` works on the hub's database directly, also while the hub is stopped. What a script needs (a link or a token) is the only thing on standard output; explanations go to standard error. Exit codes: 0 ok, 1 failed, 2 wrong use; `busy` and `sleep` say 3 for "in use".
 
 | Command | What it does |
 |---|---|
@@ -953,8 +1075,10 @@ docker exec board-hub node hub/dist/admin.js wake ann            # waits up to 9
 | `library list`, `library remove <id>`, `library restore <id>` | The library: entries people offered (`le_…`), starters (`st_<name>`) and gallery ideas (`gi_<gallery>_<name>`). `remove` withdraws an entry or hides a starter or idea for everyone; copies already taken stay |
 | `mirror [list]`, `mirror block <path>`, `mirror unblock <path>` | The scripts the hub keeps for tiles: what it keeps and fetched today against its bounds, the accounts that hold and fetched the most, what is blocked; taking one file down ([Tiles' libraries](#tiles-libraries)) |
 | `galleries`, `galleries fetch`, `galleries hide\|show <gallery>` | [Galleries of tile ideas](#galleries-of-tile-ideas) |
+| `servers [list]`, `servers block\|unblock <server>`, `servers trust <server>`, `servers new-key` | The other Tilee servers this one knows, shutting one out, taking a server's new key, and a new key for this one ([Sharing with other servers](#sharing-with-other-servers)) |
+| `event-account <handle>`, `event-account acc_…` | What an account is called in the events for a monitoring program, or whose such a name is ([What happens on a server](../docs/events.md)) |
 | `site-host [<handle> <name> <host> \| --remove <host>]` | [A site at a host name of its own](#a-site-at-a-host-name-of-its-own) |
-| `load` | What the running hub wrote of its load in the last 10 seconds: its main loop's delay, open streams, connected runners, waiting triggers, the index's and the mail's waiting work, its worker threads' tasks. Exit code 1 when the hub has not written it for 30 seconds. The hub's log has the same every hour (`load.hour`) and after a minute with a pause over 200 ms (`load.slow`) |
+| `load` | What the running hub wrote of its load in the last 10 seconds: what is open and what waits now, what it counted since it started, and how long things took in the last 10 minutes. Exit code 1 when the hub has not written it for 30 seconds. The hub's log has its levels every hour (`load.hour`), and after a minute in which its own work or the storage waited over 250 ms, which it was (`load.slow`) |
 | `gc-snapshots` | Removes the board files no board uses any more (the hub does this itself every hour; safe while it runs) and says whether boards can share files on this disk |
 | `export-account`, `import-account`, `archive-target`, `hold` | Used by `scripts/export-workspace` and `scripts/import-workspace` |
 
@@ -965,15 +1089,15 @@ There is no command for sharing: only the people themselves change who sees thei
 People delete their own account in the page (Settings, Download and delete), with their password and their handle typed again; a page account whose only manager they are goes with them, and they can delete one alone where page accounts are made. A page account's owner is its longest-standing manager, at first whoever made it: only the owner removes other managers or deletes it, any manager can leave it but the last, and when the owner leaves or is deleted the next longest-standing manager is the owner. A person's own deletion takes them off the page accounts they manage with others at once; nothing is handed to anyone and nobody is mailed of it. A person makes at most 5 page accounts in 24 hours. The admin CLI is bound by none of this: its `delete-account` deletes a page account whoever manages it, and `page-account … --manager` adds a manager. A passkey does not replace the password: a person who forgot it sets a new one first ("Forgot your password?" with mail, or `reset-password`). An administrator deletes another account in the page (Settings, Accounts, "Delete" in its row), or you do with the admin CLI:
 
 ```sh
-docker exec -it board-hub node hub/dist/admin.js delete-account ann                        # asks for the handle again
-docker exec -it board-hub node hub/dist/admin.js delete-account ann --with-page-accounts   # and the page accounts only ann manages
+docker exec -it board-hub tilee-hub admin delete-account ann                        # asks for the handle again
+docker exec -it board-hub tilee-hub admin delete-account ann --with-page-accounts   # and the page accounts only ann manages
 ```
 
 Both are the same deletion, and refuse the same, in the same words: an unknown handle, an account being deleted already, an account named in `ADMINS` (the administrator's own too: take it out of `ADMINS` and restart the hub first, then delete it), and a person who is the last manager of page accounts unless those go with them (`--with-page-accounts`; in the page, "Delete these page accounts too", which names the ones it showed, so that a change meanwhile refuses). The page shows first what goes with the account: those page accounts, a workspace the server made, and how many of its tiles are shared with others. It then asks for the administrator's own password, under the limits of a sign-in, and the handle typed again. The person gets the mail of a deletion by the person who runs the server, as with the CLI; the hub's log says `account.deleting @<handle> by admin @<administrator>`, and never an address. The list in the page shows every account newest first, with its address, so only an administrator's own session gets it; one that acts for a page account does not.
 
 - **At once** the account is marked as being deleted: nobody signs in to it, its page, links and sites answer as if they did not exist, and its place in `MAX_ACCOUNTS` is free; a workspace the server made keeps its place in `MAX_WORKSPACES` until it is removed. The running hub then ends its agents' sign-ins in a workspace the server made (a `logout`, at most 30 seconds; nothing reaches into a workspace of the person's own computer), its tokens and its runner, asks the provisioner to remove a workspace the server made, deletes it from its database, its disk and the search index, and sends one mail to a confirmed address. Its log says `account.deleting`, an `account.step` for each step, and `account.deleted`. A hub stopped in between finishes at its next start.
 - **Its handle** cannot be taken for 12 months, also not with `invite --handle` or `page-account`. The hub keeps it as a hash in its database and in `/data/retired-handles`; an address is not kept, and its person may come back with it.
-- **A workspace the server made** is removed by the provisioner, and its volumes go `PROVISION_GRACE_DAYS` later. Where the provisioner does not remove it (none is connected, `PROVISION_REMOVE` is off, the workspace is not one it made or adopted, or it has not taken the removal within an hour), the workspace waits for you: the administrators' list (Settings, Admin, Accounts) shows it under "Workspaces to remove" with its command, the log says `account.workspace-waits`, and `ADMIN_MAIL` gets one mail. The person's mail said its files are removed within 7 days, so by the day the entry names: run the command it shows, `scripts/remove-workspace <handle> --delete-volumes --no-dump` (no dump of a deleted person's database is kept), then press "Removed" in the entry, which is the last place that names the handle. Press it only once the workspace and its volumes are gone: when the handle is free again, a new account of it would get the old volumes, since a workspace is made on the volumes of its name that it finds. The hub refuses "Removed" while a provisioner's last report of its machine still names the workspace, and no account takes a handle that such a report or an entry names; without a provisioner it has only your word. The refusal names the machine and when it last reported. A provisioner reports every 5 minutes while it is connected; when one is gone for good (switched off, its machine renamed or replaced) its last report would refuse "Removed" for ever: once its workspaces are gone, forget that report with `docker exec board-hub node hub/dist/admin.js forget-inventory <machine>`, which the refusal names then. It is refused while the machine reported within the last 15 minutes, and if the provisioner comes back, its next report names its workspaces again. A workspace of the person's own computer is only disconnected; a board on the hub has no workspace.
+- **A workspace the server made** is removed by the provisioner, and its volumes go `PROVISION_GRACE_DAYS` later. Where the provisioner does not remove it (none is connected, `PROVISION_REMOVE` is off, the workspace is not one it made or adopted, or it has not taken the removal within an hour), the workspace waits for you: the administrators' list (Settings, Admin, Accounts) shows it under "Workspaces to remove" with its command, the log says `account.workspace-waits`, and `ADMIN_MAIL` gets one mail. The person's mail said its files are removed within 7 days, so by the day the entry names: run the command it shows, `scripts/remove-workspace <handle> --delete-volumes --no-dump` (no dump of a deleted person's database is kept), then press "Removed" in the entry, which is the last place that names the handle. Press it only once the workspace and its volumes are gone: when the handle is free again, a new account of it would get the old volumes, since a workspace is made on the volumes of its name that it finds. The hub refuses "Removed" while a provisioner's last report of its machine still names the workspace, and no account takes a handle that such a report or an entry names; without a provisioner it has only your word. The refusal names the machine and when it last reported. A provisioner reports every 5 minutes while it is connected; when one is gone for good (switched off, its machine renamed or replaced) its last report would refuse "Removed" for ever: once its workspaces are gone, forget that report with `docker exec board-hub tilee-hub admin forget-inventory <machine>`, which the refusal names then. It is refused while the machine reported within the last 15 minutes, and if the provisioner comes back, its next report names its workspaces again. A workspace of the person's own computer is only disconnected; a board on the hub has no workspace.
 - **What stays:** the invitation's row, marked "Account deleted" for whoever made it; the retired handle's hash; counters that name nobody; the entry until "Removed". The copy of its file space that `scripts/backup --files` keeps (`<folder>/files/board-ws-<handle>-files/`) is never replaced: delete it once the workspace is removed. In the hub's database file what the deletion deleted is overwritten, and its write-ahead log is emptied once the person's mail went (`account.checkpoint` in the log). What the person wrote into someone else's tile stays there, and what was removed from that tile since can stay among its earlier contents, without the person's name, for up to 30 days after it was replaced, or until the tile's owner deletes them. In other people's data files the deleted person's name as a writer goes, from the earlier contents too, and a file up to 8 MB is written anew without it. A larger one is not (it would hold its owner's writes too long); earlier contents, up to 16 MB for an account, count toward that size. There the name is overwritten where it stood, and only what the file freed before the hub overwrote what it frees may still hold it (`account.scrub-large` in the log). Backups and the containers' logs keep what they hold of it until they are replaced: your privacy notice ([Mail](#mail)) should say how long a deleted account stays in them, which is how long you keep the backup folders ([Backups](#backups)) and Docker keeps a container's log.
 
 ### Logs
@@ -985,8 +1109,6 @@ Both are the same deletion, and refuse the same, in the same words: an unknown h
 
 Back up first ([Backups](#backups)): a hub migrates its database at its first start, and an older hub refuses a database a newer one has migrated, so the way back to an older hub is that backup.
 
-A takedown lifted while an earlier version runs (with its admin CLI, or straight in the database) is not noted in `/data/takedowns`, which only this version's admin CLI writes, so this version takes it down again when it starts again and says so only in its log ([Restoring](#restoring)). After coming back to this version, look for `takedown.restored` in `docker logs board-hub` and lift again with this version's CLI what you meant to lift.
-
 ```sh
 git pull
 scripts/up                                                        # the hub (and Caddy, and the provisioner)
@@ -995,49 +1117,75 @@ docker build -f docker/workspace.Dockerfile -t board-workspace .  # when the wor
 scripts/update-workspaces --dry-run                               # what it will do for each workspace
 scripts/update-workspaces                                         # every workspace, one after another; volumes are kept
 docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ changed; then scripts/up --no-build
+docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose.speech.yaml, when speech/ changed; then scripts/up --no-build
 ```
 
 To have the hub's health address name the commit it runs (`/api/health` answers `{"ok":true,"revision":"<commit>"}`), build it with the commit as a build argument and start it without building: `docker build -f docker/hub.Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t board-hub:latest .`, then `scripts/up --no-build`. A deployer on the server can do all of this by itself for each new commit of a branch, once the repository's workflow passed: [`docs/deployments.md`](../docs/deployments.md).
 
 Whoever has the page open while the hub is replaced is told, once their page connects again, that the server was updated and to reload the page; a tab that comes back into view with nothing unsent reloads by itself.
 
-The hub runs without Redis and the repository has no `compose.redis.yaml`: take it out of `COMPOSE_FILE` if it is there (Compose stops with "no such file" while it is named), then remove its container, network and volume with `docker rm -f board-redis && docker network rm board-redis && docker volume rm board-redis-secret`; a `REDIS_URL` left in `.env` is ignored.
-
 `scripts/update-workspaces` goes through the workspaces in the order of their names and skips one that runs the image already. It wakes sleeping workspaces through the hub first, and leaves one stopped for another reason alone. For each, it asks the hub whether it is busy (a busy one goes to the end), notes which agents are signed in, makes it again with `scripts/add-workspace <handle> --recreate` with the limits and allowance its container has now (and `--managed <machine>` for the provisioner's), waits until its runner is connected and has reported, and compares the sign-ins. It pauses the provisioner while it works and resumes it at the end, however it ends. It neither builds nor moves a tag: it takes `board-workspace:latest`, or `--image <image>`.
 
 - **It stops** (exit code 5) at the first workspace that does not come back within 3 minutes, or that lost a sign-in it had, and touches no further one. Look at that workspace (`docker logs board-ws-<handle>`), then either let its person sign in again, or put it back: `scripts/update-workspaces --image board-workspace:before --only <handle>`. Then run `scripts/update-workspaces` again for the rest. An agent whose time ran out meanwhile is not a lost sign-in.
 - **Busy workspaces** are tried again when the others are done, every 30 seconds for 10 minutes (`--wait <minutes>`); those still busy are named (exit code 4). Run it again later, or with `--only <handle>`.
 - A workspace you adopted for the provisioner is a new container afterwards: adopt it again.
-- **A container made without the mount of `memory/`** of its own (the assistant's notes; its runner logs `workspace.memory-not-a-mount` at every start) gets it when the update makes it again, as every `--recreate` does, after preparing has made the folder; one that runs the image already is skipped, so make it again with `scripts/add-workspace <handle> --recreate`. Until then the runner puts `memory/` right before each assistant or routine run ([What stays open](../docs/operator-guide.md#what-stays-open)).
-- **A home the image does not have**: preparing the volumes for this image (`board-prep`, at every `--recreate`) removes `/home/cursor` from the home volume, with its sign-in, and touches nothing else there; the log of `board-prep-<handle>` names it. A person whose chat Cursor answered finds a notice in the assistant's chat and chooses another agent.
 
 A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSISTANT.md`, `CLAUDE.md`, `examples/connect/`, `examples/package-tile/`) up to date at its start: a file that is missing or still the version the runner wrote (recorded in `.board/tooling.json`) is replaced and committed as "Update the board tooling"; a file someone changed is left alone and named in the log (`tooling.kept`; delete it and restart to get the current one). `docker logs board-ws-ann | grep tooling` shows what happened. Tiles, `board.json` and `theme.json` are never touched.
 
+### Official builds
+
+`scripts/up` builds the hub on your server from this folder. Instead, you can run the image the project published for a release. Then you, and later other servers, can see that it is the project's own build:
+
+```sh
+git fetch --tags && git checkout v0.6.0    # the release's own scripts and compose files
+scripts/official-build get                 # fetches its hub, checks the signature, names it board-hub:latest
+scripts/up --no-build                      # starts it; without --no-build, scripts/up would build again
+scripts/official-build show                # which build the hub runs
+```
+
+Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner, search by meaning or speaking to Tilee, build their images first (`docker build -f docker/provisioner.Dockerfile -t board-provisioner .`, `docker build -f docker/embed.Dockerfile -t board-embed:latest .`, `docker build -f docker/speech.Dockerfile -t board-speech:latest .`).
+
+**What is published.** `ghcr.io/andretheile/tilee-hub` and `ghcr.io/andretheile/tilee-workspace`, for x86-64 and arm64, under the version (`0.6.0`). The workspace image holds no agent programs, because it passes on no vendor's program: `scripts/official-build get hub workspace` suits a server whose workspaces run scripts only. For workspaces with an agent, build the image here as before.
+
+**What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
+
+```sh
+gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.0 --repo andretheile/tilee \
+  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.6.0
+```
+
+**What it does not prove.** The signature proves where an image comes from, not what a server runs. A hub started from an official build knows its release and the image's checksum and can name them to another server, and one built with `BUILD_SOURCE` says that it is changed; but a changed hub could name the official checksum just as well. Whoever controls the repository or GitHub itself can also publish an official build.
+
+**The list of releases.** Each release's page holds `checksums.json`, the checksums of its images, and `releases.json`, the same for every release so far, newest first, with its signature beside it (`releases.json.sigstore.json`). The newest list is at `https://github.com/andretheile/tilee/releases/latest/download/releases.json`, without an account. For a while after a new release is published the address answers 404, until its images are built: keep the last list you have.
+
 ### Raising a version
 
-The images are built from fixed versions: the base images by digest, pnpm, and in the workspace image every agent CLI. `git pull` and a rebuild bring the same versions until someone changes one here, in a commit of its own that says what was raised and why. After a change, build the image (which fails when a CLI does not report the version it should), run the runner's tests, and make one workspace again to try it before the others. `docker run --rm --entrypoint cat board-workspace /opt/board/agent-clis.txt` lists the versions and checksums of the installed programs.
+The images are built from fixed versions: the base images by digest, pnpm, and in the workspace image every agent CLI. `git pull` and a rebuild bring the same versions until someone changes one here, in a commit of its own that says what was raised and why. After a change, build the image (which fails when a CLI does not report the version it should), and make one workspace again to try it before the others. For the workspace image, let the agents' programs show first that they still do what the runner expects of them: `JOURNEYS_AGENTS=board-workspace pnpm journeys agents`, on a machine for tests, has each but Claude Code pass its check and work for a person, with a stand-in for its vendor's model. `docker run --rm --entrypoint cat board-workspace /opt/board/agent-clis.txt` lists the versions and checksums of the installed programs.
 
 | What | Where | How to find the new value |
 |---|---|---|
-| Base image | `NODE_IMAGE` in `hub.Dockerfile`, `workspace.Dockerfile` and `provisioner.Dockerfile`, the same value | `docker buildx imagetools inspect node:24.x.y-trixie-slim`: the first `Digest` (the multi-platform index); keep the exact tag next to it |
-| pnpm | `PNPM_VERSION` in the same three Dockerfiles, and `packageManager` in `package.json` | `npm view pnpm version` |
-| The provisioner's Docker client | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile` | `docker buildx imagetools inspect docker:<version>-cli`, as for the base image |
-| BuildKit, with which GitHub builds the workspace image | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/workspace-image.yml` and `workspace-image-publish.yml`, the same value in all three places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
-| sharp, with its own libvips (the hub's pictures) | `sharp` in `hub/package.json`, an exact version, and `pnpm-lock.yaml` (`pnpm --filter @tilee/hub add sharp@<version> --save-exact`) | `npm view sharp version`, and the release's list of libvips and its libraries (`gh release view v<version> -R lovell/sharp`). The hub opens only the PNG, JPEG, WebP and GIF loaders of libvips (`OPEN_LOADERS` in `hub/src/picture-rules.ts`): the hub's tests fail when a newer libvips names them otherwise |
+| Base images | `DEBIAN_IMAGE` in `hub.Dockerfile` and `provisioner.Dockerfile`, the same value | `docker buildx imagetools inspect debian:13.x-slim`: the first `Digest` (the multi-platform index); keep the exact tag next to it. The provisioner's Dockerfile checks the version of its bash |
+| Node, for the workspace and for building the page | `NODE_IMAGE` in `hub.Dockerfile` and `workspace.Dockerfile`, the same value | `docker buildx imagetools inspect node:24.x.y-trixie-slim`, as for the base images |
+| Rust | `RUST_IMAGE` in `hub.Dockerfile`, `link.Dockerfile`, `provisioner.Dockerfile` and `workspace.Dockerfile`, and in the job `older-linux` of `.github/workflows/test.yml`, the same value, and `channel` in `rust-toolchain.toml`, the same version | `docker buildx imagetools inspect rust:1.x.y-slim-trixie`, as for the base images. The libraries in Rust are fixed by `Cargo.lock` |
+| pnpm | `PNPM_VERSION` in `hub.Dockerfile`, and `packageManager` in `package.json` | `npm view pnpm version` |
+| The provisioner's Docker client | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile`, which checks its version | `docker buildx imagetools inspect docker:<version>-cli`, as for the base images |
+| BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
+| cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build` | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
 | Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1` |
 | Codex | `CODEX_VERSION` | `npm view @openai/codex version` |
-| Grok Build | `GROK_VERSION`, `GROK_SHA256_AMD64`, `GROK_SHA256_ARM64` | `curl -fsSL https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/latest` for the version; the checksums are in `agent-host-<version>-linux-x86_64.sha256` and `agent-host-<version>-linux-aarch64.sha256` beside the programs there (check them against `sha256sum` of the downloads). Read `grok --help`, `grok inspect --json` and the vendor's configuration reference of the new version against `docker/grok/requirements.toml`, `runner/exec/board-grok-home` and `runner/src/agents/grok.ts`, then run `runner/test/grok-container.test.ts`. A raise costs one build: the new runtime is unpacked into the new image, and the old one goes with the old image; the build stops when the program no longer unpacks into `GROK_AGENT_HOST_RUNTIME_DIR` or no longer marks the folder complete with `.unpacked`, and the container test when it would unpack again at a run |
+| Grok Build | `GROK_VERSION`, `GROK_SHA256_AMD64`, `GROK_SHA256_ARM64` | `curl -fsSL https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/latest` for the version; the checksums are in `agent-host-<version>-linux-x86_64.sha256` and `agent-host-<version>-linux-aarch64.sha256` beside the programs there (check them against `sha256sum` of the downloads). Read `grok --help`, `grok inspect --json` and the vendor's configuration reference of the new version against `docker/grok/requirements.toml`, `crates/workspace/src/agents.rs` and `crates/runner/src/agents/grok.rs`. A raise costs one build: the new runtime is unpacked into the new image, and the old one goes with the old image; the build stops when the program no longer unpacks into `GROK_AGENT_HOST_RUNTIME_DIR` or no longer marks the folder complete with `.unpacked`. Start a run in the new image and see that nothing is unpacked again |
 | Antigravity CLI | `ANTIGRAVITY_RELEASE`, `ANTIGRAVITY_SHA512_AMD64`, `ANTIGRAVITY_SHA512_ARM64` | `curl -fsSL <base>/manifests/linux_amd64.json` and `linux_arm64.json`, with `<base>` the `DOWNLOAD_BASE_URL` of `https://antigravity.google/cli/install.sh`: the release is the folder in `url` (such as `1.5.17-4823843970351104`), the checksum is `sha512` |
-| OpenCode | `OPENCODE_VERSION`, `OPENCODE_SHA256_AMD64`, `OPENCODE_SHA256_ARM64` | `gh api repos/anomalyco/opencode/releases/latest --jq .tag_name` (and `npm view opencode-ai dist-tags.latest`, which should agree); the checksums are the `digest` of `opencode-linux-x64-baseline.tar.gz` and `opencode-linux-arm64.tar.gz` in `gh api repos/anomalyco/opencode/releases/tags/v<version>`. Then run `runner/test/opencode-container.test.ts`: its flags, its event lines and the configuration it takes are what the adapter relies on |
-| GitHub Copilot CLI | `COPILOT_VERSION`, `COPILOT_SHA256_AMD64`, `COPILOT_SHA256_ARM64`, `COPILOT_TREE_SHA256_AMD64`, `COPILOT_TREE_SHA256_ARM64` | `gh release view --repo github/copilot-cli` for the version; the package checksums are the lines of `copilot-linux-x64.tar.gz` and `copilot-linux-arm64.tar.gz` in that release's `SHA256SUMS.txt`. The tree checksums are of the code the package unpacks: build once per architecture with the old values, and the build stops with the new one ("its tree's SHA-256 is …"); for an architecture you cannot build, unpack it in a container of that platform without network (`docker run --rm --platform linux/amd64 --network none`, with the package and `docker/copilot/build-check.mjs` mounted: `COPILOT_PKG_CACHE_HOME=/opt/copilot copilot --version`, remove the lock files, `chmod -R a-w,a+rX /opt/copilot`, `node build-check.mjs tree /opt/copilot`, as the Dockerfile does). Read `copilot help config`, `copilot help environment` and `copilot help permissions` of the new version against `runner/exec/board-copilot-home` and `runner/src/agents/copilot.ts` |
+| OpenCode | `OPENCODE_VERSION`, `OPENCODE_SHA256_AMD64`, `OPENCODE_SHA256_ARM64` | `gh api repos/anomalyco/opencode/releases/latest --jq .tag_name` (and `npm view opencode-ai dist-tags.latest`, which should agree); the checksums are the `digest` of `opencode-linux-x64-baseline.tar.gz` and `opencode-linux-arm64.tar.gz` in `gh api repos/anomalyco/opencode/releases/tags/v<version>`. Read `opencode run --help` and the vendor's configuration reference of the new version against `crates/workspace/src/agents.rs` and `crates/runner/src/agents/opencode.rs`: its flags, its event lines and the configuration it takes are what they rely on |
+| GitHub Copilot CLI | `COPILOT_VERSION`, `COPILOT_SHA256_AMD64`, `COPILOT_SHA256_ARM64`, `COPILOT_TREE_SHA256_AMD64`, `COPILOT_TREE_SHA256_ARM64` | `gh release view --repo github/copilot-cli` for the version; the package checksums are the lines of `copilot-linux-x64.tar.gz` and `copilot-linux-arm64.tar.gz` in that release's `SHA256SUMS.txt`. The tree checksums are of the code the package unpacks: build once per architecture with the old values, and the build stops with the new one ("its tree's SHA-256 is …"); for an architecture you cannot build, unpack it in a container of that platform without network (`docker run --rm --platform linux/amd64 --network none`, with the package and `docker/copilot/build-check.mjs` mounted: `COPILOT_PKG_CACHE_HOME=/opt/copilot copilot --version`, remove the lock files, `chmod -R a-w,a+rX /opt/copilot`, `node build-check.mjs tree /opt/copilot`, as the Dockerfile does). Read `copilot help config`, `copilot help environment` and `copilot help permissions` of the new version against `crates/workspace/src/agents.rs` and `crates/runner/src/agents/copilot.rs` |
 | Python environments | `PYTHON_VENV_VERSION`, `PYTHON313_VENV_VERSION` (the same as the image's `python3.13`), `PIP_WHL_VERSION`, `SETUPTOOLS_WHL_VERSION`, `PSYCOPG_VERSION` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy python3-venv python3.13-venv python3.13 python3-pip-whl python3-setuptools-whl python3-psycopg'`. When Debian updates `python3.13`, the build fails until `PYTHON313_VENV_VERSION` follows it |
 | The readers of spreadsheets (python-calamine, openpyxl, et-xmlfile) | `docker/python/requirements.txt`, each with its hashes | `https://pypi.org/pypi/<name>/<version>/json`: for python-calamine the two wheels for Python 3.13 on `manylinux` x86_64 and aarch64, for the others their one `py3-none-any` wheel, each with its `sha256`. `pip download --no-deps --require-hashes --only-binary=:all: --platform manylinux2014_x86_64 --python-version 3.13 --implementation cp --abi cp313 -r docker/python/requirements.txt` (and `manylinux2014_aarch64`) checks them on any machine. The build fails when a wheel does not match its hash or a package is not importable at its version. Read the release notes against `workspace-template/manual/spreadsheets.md`, whose example uses them |
 | PostgreSQL | `POSTGRES_VERSION` (server, client and `libpq5`) and `POSTGRES_COMMON_VERSION` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy postgresql-17 postgresql-common'`. A minor version (17.x) reads the same files: raise it, rebuild, make the workspaces again. A new major version: [A major upgrade](#a-major-upgrade) |
 | nftables | `NFTABLES_VERSION`, for `nftables` and `libnftables1` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy nftables'`. A Debian security update removes the old version from the archive; the build then fails until this is raised |
 | age (the archives' encryption) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` | The release and its files at `github.com/FiloSottile/age` |
-| The embedding service | `PYTHON_IMAGE` in `docker/embed.Dockerfile`; the packages and their hashes in `embed/requirements.txt`; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | Python: the digest of `python:3.13.x-slim-trixie`, as for the base image. Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `hub/src/embed.ts` that decides a match was measured for the current model and must be measured again |
+| The embedding service | `PYTHON_IMAGE` in `docker/embed.Dockerfile`; the packages and their hashes in `embed/requirements.txt`; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
+| The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | As for the embedding service. `e2e/scripts/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
 
-The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates.
+The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl, the browser in which a builder sees its tile, and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates. Whether that browser still draws a tile, how long it takes and with how much memory, says `docker/workspace/see-check.mjs`, which GitHub runs in the image for both architectures.
 
 ### A major upgrade
 
@@ -1058,18 +1206,18 @@ scripts/backup /srv/backups/board ann bob    # only these workspaces (and the hu
 
 It writes a folder named after the UTC time with:
 
-- `board-hub-data.tar.gz`: the hub's data (accounts, boards, tile data, history, everything in `/data`, also `vapid-key.pem`, the key every device's notifications are bound to: [Notifications on devices](#notifications-on-devices));
+- `board-hub-data.tar.gz`: the hub's data (accounts, boards, tile data, history, everything in `/data`, also `vapid-key.pem`, the key every device's notifications are bound to ([Notifications on devices](#notifications-on-devices)), and `server-key`, the key by which other servers know this one ([Sharing with other servers](#sharing-with-other-servers)));
 - one `board-ws-<handle>-repo.tar.gz` per workspace: the board's files and their git history, and the assistant's notes in `memory/`;
 - one `board-ws-<handle>-db.dump` per workspace: its database, dumped by its own server (`pg_dump` of what the workspace made, consistent without a pause: the schema `public`, the schema of each of its projects with what the project keeps there, and the large objects; not the schema `board`, the extensions or the rights, which the workspace's own set-up makes). Not in it: a project's environment, which its runner builds again, and its sign-in. For a workspace that is not running, `board-ws-<handle>-db.tar.gz` with the stopped server's files, readable only by the same major version; nothing for a workspace without a database;
 - `SHA256SUMS`.
 
 With `--files` it also brings a copy of every file space up to date in `/srv/backups/board/files/board-ws-<handle>-files/`: what is new or changed is copied, and what was deleted stays in the copy (delete the copy now and then to drop it).
 
-- Each container is paused for the few seconds its volume is read.
+- Each container is paused for the few seconds its volume is read. One whose program keeps ending, so that Docker starts it again and again, cannot be paused: its volumes are read as they are, the database's too, and the backup says so.
 - The `board-ws-*-home` volumes are never included: they hold the agents' sign-ins and the secrets for tiles' scripts. Losing one means signing in and entering secrets again. Nor are the tiles' Python environments (`.board/venvs`), which `bin/board venv` makes again.
 - The target folder, each dated folder and every file are readable only by you, also when the folder existed with wider rights; a target folder you do not own is refused.
 - The archives hold everyone's tile data and history: store them as carefully as the server itself. The hub's data can also hold a mail that waits to be sent, for at most 5 minutes, with its address and text (for a code mail, the code; such a code is of no use later).
-- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server, and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem` and `metrics-token` with them: the backup does not hold these.
+- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server, and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token` and `events-token` with them: the backup does not hold these.
 - `tar` keeps the hard links between board files; a copy without them is correct and only larger. Never keep a backup made with hard links (rsnapshot, `cp -al`) on the same disk as the hub's volume: it holds a second name of every file, so the hub can never free one and the disk only grows.
 
 ### Restoring
@@ -1089,8 +1237,10 @@ docker volume rm board-hub-data && docker volume create board-hub-data
 docker run --rm --network none --user 0 --entrypoint tar -v board-hub-data:/target -v "$B":/backup:ro \
   board-hub:latest -xzf /backup/board-hub-data.tar.gz -C /target
 docker run --rm --network none --user 0 --entrypoint sh -v board-hub-data:/target -v "$K":/keep:ro board-hub:latest \
-  -c 'for f in retired-handles takedowns; do if [ -f "/keep/$f" ]; then cp "/keep/$f" /target/ && chown node:node "/target/$f" && chmod 600 "/target/$f"; fi; done'
-scripts/up
+  -c 'for f in retired-handles takedowns; do if [ -f "/keep/$f" ]; then cp "/keep/$f" /target/ && chown 1000:1000 "/target/$f" && chmod 600 "/target/$f"; fi; done'
+docker compose up --detach --wait && scripts/connect-hub
+# Where the provisioner is on: the hub now knows only a token of the day of the backup.
+scripts/start-provisioner --new-token
 
 # One workspace's repo. remove-workspace keeps the volumes; add-workspace starts it again.
 scripts/remove-workspace ann
@@ -1100,9 +1250,9 @@ docker run --rm --network none --user 0 --entrypoint tar -v board-ws-ann-repo:/t
 scripts/add-workspace ann
 ```
 
-Restored hub data carries the workspace tokens of the day of the backup, so a runner with a newer token is refused: after restoring the hub, run `scripts/add-workspace <handle> --recreate` for every workspace, and `scripts/start-provisioner --new-token` when the provisioner is on. A runner uploads its board by itself when it starts.
+Restored hub data carries the workspace tokens of the day of the backup, so a runner with a newer token is refused: after restoring the hub, run `scripts/add-workspace <handle> --recreate` for every workspace. The provisioner's token is the same: until it has a new one, `scripts/up` ends with an error. A runner uploads its board by itself when it starts.
 
-**What was taken away since the backup** comes back with the hub's data too, as all of it is kept in `/data` (`hub.sqlite` and the mirror's files). The hub puts right by itself the accounts deleted since and what you took down since with the admin CLI (both below), and the step above puts right the workspace tokens. Run `docker exec board-hub node hub/dist/admin.js sign-out-everyone` after restoring, before people use the board again: without it, a session that ended since (signed out, or ended by a new password, a reset or a suspension) works again when it was used in the 30 days before the backup, an app whose access was removed since (by the person, a new password or the app's revocation) gets tokens again with the refresh token it holds, and a connector's token ended by a new password works again. The command ends, for every account: every session, with the devices they allowed notifications on; every link for a new password not yet used; every app's access (each grant with its tokens, and the codes not yet redeemed); and every connector's token (the connector stays, with its tiles' yes and its secrets). Everybody then signs in again, allows notifications on their devices again, lets their apps in again in Settings, Apps with access, and makes each connector a new token in its settings. It leaves the workspaces' tokens, with which runners connect (the step above replaces those of the workspaces the server made), the run tokens of runs that go, passwords, passkeys, sign-in identities, and everything people share. The running hub follows within seconds. Run it before you give anyone a link with `reset-password`, which it ends too. What still comes back, for you or the people concerned to do again: the old password signs in again (`reset-password <handle>` gives the person a link whose new password ends their sessions, passkeys, identities, apps and connectors' tokens), and so do a passkey and a sign-in identity removed since (`remove-passkeys <handle>` removes an account's passkeys); a tile's share, a list's member, a public link, a push address and a source that publishes into an account that were removed are back, and so is a Telegram chat unlinked since. There is no command for these: tell the people concerned to look at whom their tiles are shared with, their public links, their push addresses, their sources and their Telegram link. So restore an older backup only when nothing newer is left.
+**What was taken away since the backup** comes back with the hub's data too, as all of it is kept in `/data` (`hub.sqlite` and the mirror's files). The hub puts right by itself the accounts deleted since and what you took down since with the admin CLI (both below), and the step above puts right the workspace tokens. Run `docker exec board-hub tilee-hub admin sign-out-everyone` after restoring, before people use the board again: without it, a session that ended since (signed out, or ended by a new password, a reset or a suspension) works again when it was used in the 30 days before the backup, an app whose access was removed since (by the person, a new password or the app's revocation) gets tokens again with the refresh token it holds, and a connector's token ended by a new password works again. The command ends, for every account: every session, with the devices they allowed notifications on; every link for a new password not yet used; every app's access (each grant with its tokens, and the codes not yet redeemed); and every connector's token (the connector stays, with its tiles' yes and its secrets). Everybody then signs in again, allows notifications on their devices again, lets their apps in again in Settings, Apps with access, and makes each connector a new token in its settings. It leaves the workspaces' tokens, with which runners connect (the step above replaces those of the workspaces the server made), the run tokens of runs that go, passwords, passkeys, sign-in identities, and everything people share. The running hub follows within seconds. Run it before you give anyone a link with `reset-password`, which it ends too. What still comes back, for you or the people concerned to do again: the old password signs in again (`reset-password <handle>` gives the person a link whose new password ends their sessions, passkeys, identities, apps and connectors' tokens), and so do a passkey and a sign-in identity removed since (`remove-passkeys <handle>` removes an account's passkeys); a tile's share, a list's member, a public link, a push address and a source that publishes into an account that were removed are back, and so is a Telegram chat unlinked since. There is no command for these: tell the people concerned to look at whom their tiles are shared with, their public links, their push addresses, their sources and their Telegram link. So restore an older backup only when nothing newer is left.
 
 **What you took down since the backup** is taken down again at the hub's start: an account suspended (`suspend`), a file blocked in the mirror (`mirror block`), an entry removed from the library or a starter, idea or project hidden (`library remove`), and a gallery hidden (`galleries hide`). The admin CLI notes each of these, and each lifting of one (`unsuspend`, `mirror unblock`, `library restore`, `galleries show`), in `/data/takedowns`, outside the database, as the latest state of each, in at most 4 MB, so that the hub always reads what it wrote (past that, the liftings go first, the oldest first, as the file never lifts anything; then the oldest takedowns, which the fewest backups bring back). At its start the hub takes down again what the file has down and the restored database has not, and the log says so (`takedown.restored`); it does so once, and a later start finds it down. What you lifted since with this version's admin CLI stays lifted. The file is written only by that CLI: a lifting made any other way (with an earlier version's CLI after going back to it, or straight in the database) is not in it, so the next start of this version takes that thing down again and says so only in its log. After such a start, look for `takedown.restored` in `docker logs board-hub` and lift again with this version's CLI what you meant to lift. When the restored database still has it down (the backup was taken while it was), the hub leaves it so and the log names the command that lifts it (`takedown.lifted-but-down`). An account is suspended again only when it was made before its suspension, and not at all when the restored database does not have it; a file of the mirror, an idea, a project and a gallery are taken down also where the restored database does not have them, as the hub would fetch them again. A lifting is refused while the file cannot be written; a takedown is made all the same, and the hub notes at its next start what the database has taken down that the file does not name. A file that cannot be read stops no start: the log says so (`takedown.file-failed`), nothing is taken down again and the file is left as it is until it reads. Make it a file that the hub's user (`node`) can read and write, or move it aside; the next start then notes again what the database has taken down, and liftings go through again. A deleted account's suspension goes from the file with the account.
 
@@ -1110,7 +1260,7 @@ Restored hub data carries the workspace tokens of the day of the backup, so a ru
 
 Such an account is deleted as the first time, without a second mail, and a workspace the server made for it is removed again or waits in the administrators' list as above. Leave it out when you make the workspaces again with `--recreate`: `users` no longer lists it.
 
-**Accounts made since the backup** are not in it, but the provisioner's next report still names their workspaces, and a handle that such a report names is taken for every new account ([Deleting an account](#deleting-an-account)): its person cannot sign up for it again, and the page tells them only that the handle is taken (which machine lists it is said to you alone, by the admin CLI). When the workspace is that person's, invite them for it with `docker exec board-hub node hub/dist/admin.js invite --handle <handle> --take-listed` (`page-account <handle> --manager <user> --take-listed` for a page account): their new account takes the handle, and with it the workspace and its volumes as the machine has them. Without `--take-listed` the command refuses and names the machine. A handle that is retired, or whose workspace waits in the administrators' list, stays taken all the same. When the workspace is nobody's any more, remove it (`scripts/remove-workspace <handle> --delete-volumes`), or, when its machine is gone for good, forget that machine's report with `forget-inventory <machine>`.
+**Accounts made since the backup** are not in it, but the provisioner's next report still names their workspaces, and a handle that such a report names is taken for every new account ([Deleting an account](#deleting-an-account)): its person cannot sign up for it again, and the page tells them only that the handle is taken (which machine lists it is said to you alone, by the admin CLI). When the workspace is that person's, invite them for it with `docker exec board-hub tilee-hub admin invite --handle <handle> --take-listed` (`page-account <handle> --manager <user> --take-listed` for a page account): their new account takes the handle, and with it the workspace and its volumes as the machine has them. Without `--take-listed` the command refuses and names the machine. A handle that is retired, or whose workspace waits in the administrators' list, stays taken all the same. When the workspace is nobody's any more, remove it (`scripts/remove-workspace <handle> --delete-volumes`), or, when its machine is gone for good, forget that machine's report with `forget-inventory <machine>`.
 
 **A workspace's database** comes back from its dump into the running workspace:
 

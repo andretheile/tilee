@@ -1,6 +1,6 @@
-// Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, served
-// with the policy the hub gives a widget's page, with the hub's real widget SDK put in before its
-// scripts (hub/src/sdk.ts) and the board's real theme tokens (hub/src/shared/theme.ts). The page
+// Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, as the
+// document that a hub makes of it, with the SDK and the headers (gallery/starters.mjs), and with the
+// board's real theme tokens (shell/src/shared/theme.ts). The page
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
@@ -12,27 +12,37 @@
 //
 // Playwright comes from the repository root. Without its Chromium these tests are skipped.
 // `GALLERY_LOOK=terminal` before the command shows every starter in that look, with its fonts, where a
-// test names no style of its own: for whoever builds a look (hub/src/shared/looks.ts).
+// test names no style of its own: for whoever builds a look (shell/src/shared/looks.ts).
 
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { injectSdk, sdkScriptTag } from '../../hub/src/sdk.ts';
-import { STYLE_LOOKS } from '../../hub/src/shared/looks.ts';
-import { themeBase, themeTokenSet } from '../../hub/src/shared/theme.ts';
-import { replaceHosts, scriptSources } from '../../hub/src/tile-library-rules.ts';
-import { itemChangeOf, makeItemChange } from '../../rules/item-change.ts';
+import { STYLE_LOOKS, tileLook } from '../../shell/src/shared/looks.ts';
+import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
+import { itemChangeOf } from '../../shell/src/rules/item-change.ts';
+import { starters, tileeGallery } from '../starters.mjs';
 
-export const SHELL_ORIGIN = 'http://shell.test';
-export const WIDGET_ORIGIN = 'http://widgets.test';
-// Scripts come from the tiles' origin's mirror of the two code hosts, never from a
-// code host; the mirror is not served here, so a starter that names a code host's script is a request
-// that tried to leave, and its test fails.
-export const CSP = `default-src 'none'; script-src 'unsafe-inline' ${scriptSources(WIDGET_ORIGIN, 'hub')}; style-src 'unsafe-inline'; img-src data: blob: ${WIDGET_ORIGIN}/f/; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors ${SHELL_ORIGIN}`;
+const SHELL_ORIGIN = 'http://shell.test';
+// Scripts come from this origin's mirror of the two code hosts, never from a code host; the mirror is
+// not served here, so a starter that names a code host's script is a request that tried to leave, and
+// its test fails.
+const WIDGET_ORIGIN = 'http://widgets.test';
 
 /** The day the tests live on, unless a test says otherwise: a Friday, late in a month. */
 export const TODAY = '2026-11-27';
 export const NOW = new Date('2026-11-27T09:30:00+01:00');
-export const TIME_ZONE = 'Europe/Berlin';
+const TIME_ZONE = 'Europe/Berlin';
+
+// ---------------------------------------------------------------- the starters
+
+const STARTERS = starters({ at: NOW, zone: TIME_ZONE });
+export const STARTER_NAMES = Object.keys(STARTERS);
+
+/** A starter's page in a language. */
+export const starterPage = (name, lang) => STARTERS[name].pages[lang];
+/** The data its preview shows on the tests' day, for the test to change. */
+export const starterExample = (name, lang) => structuredClone(STARTERS[name].examples[lang]);
+/** The `widget.json` that a take writes. */
+export const starterManifest = (name) => JSON.parse(STARTERS[name].files.find((file) => file.path === 'widget.json').content);
 
 // ---------------------------------------------------------------- tile sizes
 
@@ -93,7 +103,7 @@ window.fakeShell = (() => {
   const frames = new Map();    // name -> { el, cfg, answered }
   const widgets = new Map();   // widget -> { data, updatedAt, by, version }
   // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
-  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [], asks: [] };
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [], empty: [], asks: [], graphs: [] };
   let hold = false;
   const queue = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -160,8 +170,16 @@ window.fakeShell = (() => {
       case 'board:ready':
         if (f.answered) return;
         f.answered = true;
-        post(f, { type: 'board:init', name: f.cfg.widget, theme: f.cfg.theme, readOnly: Boolean(f.cfg.readOnly), ...stateFor(f), ...peopleFor(f), ...asksFor(f) });
+        post(f, { type: 'board:init', name: f.cfg.widget, theme: f.cfg.theme, readOnly: Boolean(f.cfg.readOnly), ...stateFor(f), ...peopleFor(f), ...asksFor(f), ...(f.cfg.graph ? { graph: true } : {}) });
         break;
+      // The page's graph in the tile's place (cfg.graph: this frame has it), only right after a press on this frame.
+      case 'board:graph': {
+        const pressed = navigator.userActivation && navigator.userActivation.isActive && document.activeElement === f.el;
+        const code = !f.cfg.graph ? 'not_here' : !pressed ? 'no_press' : null;
+        log.graphs.push({ frame: f.cfg.name, note: m.note, refused: code });
+        later(() => post(f, { type: 'board:graph-result', id: m.id, ...(code ? { ok: false, error: code, code } : { ok: true }) }));
+        break;
+      }
       // What a tile wants to ask, only right after a press on this frame: the page opens its window and asks nobody yet.
       case 'board:ask': {
         const pressed = navigator.userActivation && navigator.userActivation.isActive && document.activeElement === f.el;
@@ -274,6 +292,8 @@ window.fakeShell = (() => {
       f.cfg.asks = { ...f.cfg.asks, asks };
       post(f, { type: 'board:asks', asks: clone(f.cfg.asks) });
     },
+    /** The person chose this note in the page's graph. */
+    openNote(name, note) { post(frames.get(name), { type: 'board:open-note', note }); },
     hold(value) { hold = value; },
     release() { hold = false; queue.splice(0).forEach(([f, m]) => store(f, m)); },
     queued: () => queue.length,
@@ -289,10 +309,23 @@ function shellPage(extraHead = '', body = '') {
 /** Where a frame's picture (board.picture) is served, under the tiles' origin's path of given files, as the hub does. */
 const pictureAddress = (widget, key) => `${WIDGET_ORIGIN}/f/${widget}.${key}`;
 
-/** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget and the page's language. */
-export function served(html, { widget, mode = 'light', theme = {}, lang, pictures }) {
-  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme), ...(lang ? { lang } : {}), ...(pictures ? { pictures: Object.fromEntries(Object.keys(pictures).map((key) => [key, pictureAddress(widget, key)])) } : {}) });
-  return injectSdk(replaceHosts(html, WIDGET_ORIGIN, 'hub'), tag);
+const documents = new Map();
+
+/** What the tiles' origin of a hub answers for this frame: the document with its headers. */
+function served(html, { widget, mode = 'light', theme, lang, pictures = {} }) {
+  const tokens = themeSet(mode, theme);
+  const tile = JSON.stringify({
+    boardOrigin: SHELL_ORIGIN,
+    tilesOrigin: WIDGET_ORIGIN,
+    name: widget,
+    page: html,
+    language: lang,
+    theme: tokens,
+    look: tileLook(tokens.light),
+    pictures: Object.fromEntries(Object.keys(pictures).map((key) => [key, pictureAddress(widget, key)])),
+  });
+  if (!documents.has(tile)) documents.set(tile, JSON.parse(tileeGallery(['document'], tile)));
+  return documents.get(tile);
 }
 
 let browserPromise = null;
@@ -326,25 +359,22 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
-  const docs = new Map();
+  const answers = new Map();
   // The page's language and locale, as the board gives them to a frame (board.lang, board.locale): the browser's.
   const lang = /^de\b/i.test(locale) ? 'de' : 'en';
   const pictures = new Map();
   for (const [name, f] of Object.entries(frames)) {
     const widget = f.widget ?? 'starter';
-    docs.set(name, served(f.html, { widget, mode: f.mode ?? 'light', theme: f.theme, lang, pictures: f.pictures }));
+    answers.set(name, served(f.html, { widget, mode: f.mode ?? 'light', theme: f.theme, lang, pictures: f.pictures }));
     for (const [key, bytes] of Object.entries(f.pictures ?? {})) pictures.set(pictureAddress(widget, key), bytes);
   }
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === SHELL_ORIGIN && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: shellPage(head, body) });
     const m = url.origin === WIDGET_ORIGIN && /^\/w\/([^/]+)\/$/.exec(url.pathname);
-    if (m && docs.has(m[1])) {
-      return route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        headers: { 'Content-Security-Policy': CSP, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' },
-        body: docs.get(m[1]),
-      });
+    if (m && answers.has(m[1])) {
+      const { headers, document } = answers.get(m[1]);
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', headers, body: document });
     }
     if (pictures.has(url.href)) {
       const body = pictures.get(url.href);
@@ -371,6 +401,7 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
       into: f.into,
       people: f.people,
       asks: f.asks,
+      graph: f.graph === true,
     });
   }
   for (const name of Object.keys(frames)) await page.waitForFunction((n) => window.fakeShell.ready(n), name);
@@ -416,13 +447,21 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
   };
 }
 
-/** What a press on the board's tick for a line of Today leaves in the tile's data: the hub's own change (rules/item-change.ts). */
+/** What a press on the board's tick for a line of Today leaves in the tile's data, as the hub makes it (crates/rules/src/item_change.rs). */
 export function pressed(data, done, day = TODAY) {
   const { change, error } = itemChangeOf(done, ['$today']);
   if (error) throw new Error(error);
-  const made = makeItemChange(data, change, { $today: day });
-  if (typeof made === 'string') throw new Error(`the line's change is ${made}`);
-  return made.data;
+  const { list, id, set, add = {}, once } = change;
+  const filled = (values) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === '$today' ? day : value]));
+  const after = structuredClone(data);
+  const items = after[list].filter((item) => String(item.id) === id);
+  if (items.length !== 1) throw new Error(`the line is about ${items.length} items`);
+  Object.assign(items[0], filled(set ?? {}));
+  for (const [key, entry] of Object.entries(add)) {
+    if (once && items[0][key]?.some((one) => one[once] === entry[once])) throw new Error("the line's change is made already");
+    items[0][key] = [...(items[0][key] ?? []), filled(entry)];
+  }
+  return after;
 }
 
 /** Waits until fn() returns something truthy, or fails after `timeout` ms. */

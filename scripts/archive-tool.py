@@ -43,7 +43,7 @@ the file space's part the kept originals come first: `kept/`, then `kept/.kept.j
 link, no `.incoming/`), and the export takes them only from the runner's own folder; the import gives
 them the runner's owner and the modes the preparing step and the runner give them. The files
 attached to chat messages, `uploads/` and below, it gives work's owner and the modes
-runner/exec/board-upload gives them, so that script and job only read them.
+board-upload gives them, so that script and job only read them.
 Its only members are files, folders and symbolic links, and the pax records path, linkpath, size
 and mtime. The archive is a tar of manifest.json and the parts, in this order: manifest.json,
 manifest.mac, hub.json, repo.tar.gz, home.tar.gz (only in an encrypted archive), files.tar.gz,
@@ -107,9 +107,6 @@ PART_OF = {'repo.tar.gz': 'repo', 'home.tar.gz': 'home', 'files.tar.gz': 'files'
 # Where each part is mounted in a workspace: a symbolic link may name its part absolutely.
 MOUNTS = {'repo': '/workspace', 'home': '/home', 'files': '/files'}
 HOME_USERS = ('runner', 'claude', 'codex', 'grok', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
-# Homes of users that earlier images had (`cursor`, the Cursor CLI's): an archive made then may hold
-# one; it is taken as checked and left out of the volume.
-GONE_HOME_USERS = ('cursor',)
 FORBIDDEN_HOME = ('runner/.board/workspace-token', 'runner/.board/mail.json')
 
 
@@ -155,7 +152,7 @@ def check_name(raw, part):
         if len(seg.encode('utf-8', 'surrogateescape')) > SEGMENT_BYTES_MAX:
             raise Refused(f'{part}: a name with a part longer than {SEGMENT_BYTES_MAX} bytes: {shown(name)}')
     if part == 'home':
-        if segments[0] not in HOME_USERS and segments[0] not in GONE_HOME_USERS:
+        if segments[0] not in HOME_USERS:
             raise Refused(f'home: {shown(segments[0])} is not the home of a user of the workspace')
         if name in FORBIDDEN_HOME or any(name.startswith(f + '/') for f in FORBIDDEN_HOME):
             raise Refused(f'home: {shown(name)} is never in an archive')
@@ -243,9 +240,9 @@ def link_problem(part, name, target):
 
 
 # What of the runner's own state in its home becomes an argument of a program. The agents'
-# session ids (runner/src/sessions.ts) go to the agent's CLI (--resume <id>, exec resume <id>): each
-# must be one, as the hub's own are (hub/src/workspace-archive.ts), never anything an option could be:
-# the runner's own rule (runner/src/sessions.ts, SESSION_ID), at most 128.
+# session ids (crates/runner/src/agents/sessions.rs) go to the agent's CLI (--resume <id>, exec resume <id>): each
+# must be one, as the hub's own are (crates/kit/src/archive.rs), never anything an option could be:
+# the runner's own rule (crates/runner/src/agents/heard.rs, is_session), at most 128.
 # Its jobs (jobs.json) are taken only with ids of their pattern by the runner itself, and nothing else
 # there is an argument or a path.
 RUNNER_SESSIONS = 'runner/.board-runner/sessions.json'
@@ -1110,7 +1107,7 @@ def write_new(path, data):
 def repo_dir_mode(rel):
     """
     memory/, memory/tiles/ and the folders of the sets of notes in them get the modes that preparing
-    the volumes and the runner give them (runner/exec/board_fs.py, settle_notes): every set closed.
+    the volumes and the runner give them: every set closed.
     What an older archive has in memory/ beside them, the preparing step moves into memory/board/.
     """
     parts = rel.split('/')
@@ -1142,7 +1139,7 @@ def kept_mode(rel, kind):
 def uploads_mode(rel, kind):
     """
     The modes of the files attached to chat messages, uploads/ and all below it, as
-    runner/exec/board-upload gives them: folders 2755, files 644, never runnable and never what the
+    board-upload gives them: folders 2755, files 644, never runnable and never what the
     archive says. work makes, moves and removes what is in them; script and job, the group files,
     only read, so that a tile's script or a job cannot change in place a file a person attached.
     None for everything else.
@@ -1193,10 +1190,7 @@ def cmd_extract(args):
             if not args.with_chown:
                 return None, None, m & 0o777
             if top == 'memory':
-                # A folder an agent made in memory/ before there were sets, by the name of one of
-                # theirs, is no set: not the runner's, it moves into memory/board/ with the rest.
-                notes = old_notes and rel.split('/')[1:2] in (['board'], ['tiles'])
-                return ids['quiet' if notes else 'runner'][0], ids['memory_gid'], 0o2770 if notes and kind == 'dir' else m
+                return ids['runner'][0], ids['memory_gid'], m
             return ids['work'][0], ids['repo_gid'], m
         if part == 'files':
             if not args.with_chown:
@@ -1226,8 +1220,6 @@ def cmd_extract(args):
         if args.with_chown:
             os.fchown(root, 0, 0)
 
-    # memory/ as it was before there were sets of notes: its group could write in it (2770).
-    old_notes = False
     rules = PartRules(part, args.allowance)
     # The folders of the current path, open: names come in name order, so a folder's entries follow it.
     stack = []  # (segment, fd)
@@ -1260,9 +1252,7 @@ def cmd_extract(args):
             if rel is None:
                 continue
             segments = rel.split('/')
-            if part == 'repo' and rel == 'memory' and m.kind == 'dir':
-                old_notes = bool(m.mode & 0o020)
-            if part == 'home' and (segments[0] in skip or segments[0] in GONE_HOME_USERS):
+            if part == 'home' and segments[0] in skip:
                 continue
             at = parent_fd(segments[:-1])
             leaf = segments[-1]
@@ -1307,7 +1297,7 @@ def cmd_extract(args):
             os.close(stack.pop()[1])
 
     if part == 'home':
-        # The marker of prepared volumes, as runner/exec/board-prep writes it for a new workspace: the
+        # The marker of prepared volumes, as board-prep writes it for a new workspace: the
         # homes are in place, and board-prep makes an empty one for each user whose home is not in
         # the archive.
         payload = (json.dumps({'layout': 'users', 'phase': 'done', 'manifest': {}}, indent=1) + '\n').encode()

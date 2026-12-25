@@ -10,9 +10,8 @@
 //
 // Exit code 0: the hub takes it; 1: it refuses it, for the reasons printed; 2: the command was wrong.
 //
-// It is the hub's own check written again (hub/src/publish-check.ts with the library's scan of
-// hub/src/library-check.ts, and hub/src/site-rules.ts), and hub/test/publish-check.test.ts holds the
-// two to the same answers on a set of good and bad folders. A reason is the hub's name for it.
+// It is the hub's own check written again (crates/check/src/published.rs), and the cases of
+// docs/test-vectors/publish.json hold the two to the same answers. A reason is the hub's name for it.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +47,7 @@ const SENTENCES = {
   missing: 'This file is missing: a published widget is index.html and widget.json.',
   embed: 'An embed cannot be published: a published widget is a page of its own.',
   site: 'A site is published at /api/publish/sites/<name>, never as a widget.',
+  script_tile: "A tile of a person's own script cannot be published: it has no page of its own.",
   memory: 'The tile that shows what the assistant knows cannot be published: it has no page of its own.',
   jobs: 'A published widget has no jobs: they would run in the workspace.',
   project: 'A published widget names no project: nothing of a workspace\'s project is published.',
@@ -66,7 +66,7 @@ const WORDS_FIELDS = { title: 80, description: 500, connect: 80, steps: 80 };
 
 const fault = (file, line, reason, message = SENTENCES[reason]) => ({ file, line, reason, message });
 
-/** The hub's check of a manifest (validate.ts, validateManifest) for the fields a published widget may have. */
+/** The hub's check of a manifest for the fields a published widget may have. */
 function manifestProblems(raw) {
   if (!isObj(raw)) return ['must be a JSON object'];
   const out = [];
@@ -78,7 +78,7 @@ function manifestProblems(raw) {
   if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 500)) out.push('description must be a string of at most 500 characters');
   if (raw.size !== undefined && (!isObj(raw.size) || !integer(raw.size.w, 1, GRID_COLUMNS) || !integer(raw.size.h, 1, MAX_ROWS))) out.push(`size must be { "w": 1 to ${GRID_COLUMNS}, "h": 1 to ${MAX_ROWS} }`);
   if (raw.dataVersion !== undefined && !integer(raw.dataVersion, 1, 1_000_000)) out.push('dataVersion must be a whole number from 1 to 1000000');
-  if (raw.kind !== undefined && !['widget', 'embed', 'site', 'memory'].includes(raw.kind)) out.push('kind must be "widget", "embed", "site" or "memory"');
+  if (raw.kind !== undefined && !['widget', 'embed', 'site', 'memory', 'script'].includes(raw.kind)) out.push('kind must be "widget", "embed", "site", "memory" or "script"');
   // Only the word that the tile is made to know its people; its owner switches it on, never a file.
   if (raw.people !== undefined && raw.people !== true) {
     out.push('"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored');
@@ -119,12 +119,13 @@ export function manifestFaults(text) {
     return [fault('widget.json', line, 'invalid_json', `widget.json is not valid JSON: ${message}`)];
   }
   const out = [];
-  const rest = isObj(raw) ? Object.fromEntries(Object.entries(raw).filter(([key]) => !NEVER_PUBLISHED.includes(key) && !(key === 'kind' && ['embed', 'site', 'memory'].includes(raw.kind)))) : raw;
+  const rest = isObj(raw) ? Object.fromEntries(Object.entries(raw).filter(([key]) => !NEVER_PUBLISHED.includes(key) && !(key === 'kind' && ['embed', 'site', 'memory', 'script'].includes(raw.kind)))) : raw;
   for (const problem of manifestProblems(rest)) out.push(fault('widget.json', null, 'widget_json', `widget.json is not accepted as it is: ${problem}`));
   if (!isObj(raw)) return out;
   if (raw.kind === 'site' || raw.site !== undefined) out.push(fault('widget.json', null, 'site'));
   else if (raw.kind === 'embed' || raw.embed !== undefined) out.push(fault('widget.json', null, 'embed'));
   else if (raw.kind === 'memory') out.push(fault('widget.json', null, 'memory'));
+  else if (raw.kind === 'script') out.push(fault('widget.json', null, 'script_tile'));
   if (raw.jobs !== undefined) out.push(fault('widget.json', null, 'jobs'));
   if (raw.queries !== undefined) out.push(fault('widget.json', null, 'queries'));
   if (raw.refresh !== undefined || raw.connect !== undefined) out.push(fault('widget.json', null, 'script'));
@@ -199,7 +200,7 @@ function linesWith(text, pattern, accept = () => true, lineOf = lineFinder(text)
   return [...lines];
 }
 
-/** The entities of HTML that a person might write instead of a character (library-check.ts). */
+/** The entities of HTML that a person might write instead of a character. */
 const ENTITIES = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', commat: '@', period: '.', hyphen: '-', dash: '-', lowbar: '_', num: '#',
   excl: '!', colon: ':', semi: ';', comma: ',', sol: '/', bsol: '\\', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lcub: '{', rcub: '}', plus: '+',
@@ -397,7 +398,7 @@ export function textFaults(files) {
 export const SITE_KINDS = ['html', 'htm', 'js', 'mjs', 'css', 'json', 'map', 'txt', 'csv', 'md', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico', 'woff', 'woff2', 'webmanifest'];
 const SEGMENT = /^[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]{0,99}$/;
 
-/** `dot`, `path` or `kind` for a path that cannot be a file of a site, else null (site-rules.ts). */
+/** `dot`, `path` or `kind` for a path that cannot be a file of a site, else null. */
 export function sitePathProblem(rel) {
   if (typeof rel !== 'string' || rel.length === 0 || rel.length > SITE_PATH_MAX) return 'path';
   const parts = rel.split('/');

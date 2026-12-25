@@ -47,6 +47,7 @@ const TREE = (version, image) => ({
   'docker/workspace.Dockerfile': `FROM scratch\n# ${version}\n`,
   'docker/provisioner.Dockerfile': `FROM scratch\n# ${version}\n`,
   'docker/embed.Dockerfile': `FROM scratch\n# ${version}\n`,
+  'docker/speech.Dockerfile': `FROM scratch\n# ${version}\n`,
   'scripts/up': `${STUB('up')}if [ -f "$HOME/say-on-up" ]; then cat "$HOME/say-on-up"; fi\nif [ -f "$HOME/kill-on-up" ]; then pkill -KILL -f -- "$(cat "$HOME/kill-on-up")"; sleep 1; exit 1; fi\ndocker compose up --detach --wait\n`,
   'scripts/backup': `${STUB('backup')}n=$(( $(cat "$HOME/backups-made" 2>/dev/null || echo 0) + 1 ))\necho "$n" > "$HOME/backups-made"\nmkdir -p "$1/2026-12-03T0000$(printf %02d "$n")Z"\n`,
   'scripts/update-workspaces': `${STUB('update-workspaces')}if [ -f "$HOME/kill-on-update" ]; then pkill -KILL -f -- "$(cat "$HOME/kill-on-update")"; sleep 1; exit 1; fi\nexit "$(cat "$HOME/update-exit" 2>/dev/null || echo 0)"\n`,
@@ -239,6 +240,7 @@ describe('a deployment', () => {
       assert.equal(d.tags[`board-${kind}:${b}`], `sha256:built-${kind}-b`);
     }
     assert.equal(d.tags['board-embed:latest'], undefined, 'the embedding service is not used here');
+    assert.equal(d.tags['board-speech:latest'], undefined, 'the speech service is not used here');
     assert.equal(d.images['sha256:built-hub-b'].revision, b);
     const builds = w.dockerCalls().filter((c) => c.args[0] === 'build');
     assert.deepEqual(builds.map((c) => c.buildkit), ['0', '0', '0'], 'the classic builder');
@@ -280,8 +282,8 @@ describe('a deployment', () => {
     assert.equal(w.apiCalls().length, 2);
   });
 
-  it('builds the embedding image when .env uses it, and leaves the provisioner alone when .env does not', () => {
-    const w = world({ env: 'COMPOSE_FILE=compose.yaml\nPROVISIONER_SOCKET=\nCOMPOSE_FILE="compose.yaml:compose.embed.yaml" # with search\n' });
+  it('builds the images of search and speech when .env uses them, and leaves the provisioner alone when .env does not', () => {
+    const w = world({ env: 'COMPOSE_FILE=compose.yaml\nPROVISIONER_SOCKET=\nCOMPOSE_FILE="compose.yaml:compose.embed.yaml:compose.speech.yaml" # with search and speech\n' });
     w.adopt();
     w.commit('b');
     w.request('b');
@@ -289,6 +291,7 @@ describe('a deployment', () => {
     assert.equal(r.code, 0, r.out);
     const d = w.docker();
     assert.equal(d.tags['board-embed:latest'], 'sha256:built-embed-b');
+    assert.equal(d.tags['board-speech:latest'], 'sha256:built-speech-b');
     assert.equal(d.images['sha256:built-embed-b'].label, `org.opencontainers.image.revision=${w.commits.b}`);
     assert.equal(d.tags['board-provisioner:latest'], 'sha256:local-prov-a');
   });
@@ -915,8 +918,8 @@ describe('modes, reads that fail, and leftovers', () => {
     assert.equal((fs.statSync(w.state).mode & 0o777).toString(8), '700');
   });
 
-  it('a read of the database\'s or the new hub\'s schema version that fails is a failure of the attempt, never a pass', () => {
-    for (const what of ['db', 'schema', 'prov']) {
+  it('a read of the database\'s version or the provisioner\'s state that fails is a failure of the attempt, never a pass', () => {
+    for (const what of ['db', 'prov']) {
       const w = world({ settings: { DEPLOY_MAX_FAILURES: '2' } });
       w.adopt();
       w.commit('b', { image: { schema: 21 } });

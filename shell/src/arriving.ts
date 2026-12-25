@@ -1,10 +1,11 @@
 // Arriving: which ready-made tiles the First steps card suggests from a person's two answers
-// (components/SuggestTiles.tsx). Only starters are suggested. A fixed table from the answers to tag
-// words, never to tile names, so that an installation without some starters suggests whatever of its
-// starters carry these words (gallery/README.md, "Tags that arriving reads"). Pure, without a DOM, so
-// that hub/test/arriving.test.ts tests it on its own.
+// (components/SuggestTiles.tsx). Only starters are suggested. The notebook stands first for everybody
+// (FIRST). The others come from a fixed table from the answers to tag words, never to tile names, so that
+// an installation without some starters suggests whatever of its starters carry these words
+// (gallery/README.md, "Tags that arriving reads"). Pure, without a DOM, so that
+// shell/test/arriving.test.ts tests it on its own.
 
-import type { Language, LibraryEntry } from '@tilee/hub/shared';
+import type { Language, LibraryEntry } from './shared/index.ts';
 
 /** Who uses the board (question 1); null: not answered. */
 export type Who = 'me' | 'family' | 'flatshare';
@@ -42,6 +43,9 @@ export const ANSWERS: {
   },
 };
 
+/** The starter that stands first whatever was answered: every board has something to write down, with an AI or without. */
+export const FIRST = 'st_notebook';
+
 /** At most this many suggestions are shown; the first TICKED of them are ticked. */
 export const SHOWN = 4;
 export const TICKED = 3;
@@ -61,14 +65,15 @@ export function suggestable(entry: LibraryEntry, workspaceReady: boolean): boole
 /**
  * The suggestions for `answers`, best first, at most SHOWN. Score: 2 for each chosen topic whose tags
  * meet the entry's, and 1 more when a tag question 1 wants matches; only entries with a topic hit.
- * Order: score, then the most taken, then the title in `lang`.
+ * Order: score, then the most taken, then the title in `lang`; before them all FIRST.
  */
 export function suggest(entries: readonly LibraryEntry[], answers: Answers, { workspaceReady, lang }: { workspaceReady: boolean; lang: Language }): LibraryEntry[] {
   const topics = answers.topics.length > 0 ? answers.topics : TOPICS;
   const who = answers.who ? ANSWERS.who[answers.who] : { wanted: [], unwanted: [] };
   const scored: { entry: LibraryEntry; score: number }[] = [];
+  const first = entries.filter((entry) => entry.id === FIRST && suggestable(entry, workspaceReady));
   for (const entry of entries) {
-    if (!suggestable(entry, workspaceReady)) continue;
+    if (first.includes(entry) || !suggestable(entry, workspaceReady)) continue;
     const tags = new Set(entry.tags.map((tag) => tag.toLowerCase()));
     if (who.unwanted.some((tag) => tags.has(tag))) continue;
     const hits = topics.filter((topic) => ANSWERS.topics[topic].some((tag) => tags.has(tag))).length;
@@ -82,5 +87,5 @@ export function suggest(entries: readonly LibraryEntry[], answers: Answers, { wo
       b.entry.taken - a.entry.taken ||
       collator.compare(a.entry.title, b.entry.title),
   );
-  return scored.slice(0, SHOWN).map((s) => s.entry);
+  return [...first, ...scored.map((s) => s.entry)].slice(0, SHOWN);
 }

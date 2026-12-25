@@ -1,7 +1,7 @@
 // Loads the font files of the looks for fonts.ts, each once; apart from the browser's own parts, so
-// that hub/test/looks.test.ts can run it.
+// that shell/test/looks.test.ts can run it.
 
-import type { FrameFont, LookFont } from '@tilee/hub/shared';
+import type { FrameFont, LookFont } from '../shared/index.ts';
 
 /**
  * A store of font files: `load` gets a file's bytes, `made` hears of each font once, when its bytes

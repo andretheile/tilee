@@ -1,11 +1,11 @@
 // A piece of the pattern of a board (looks/ornament.ts), in a look with `mosaic`: in the middle of the
 // top bar, and in the grid's free places. For the eye only; the look's own file colours and spaces it.
 
-import type { BoardResponse, StyleLook, ThemeTokens } from '@tilee/hub/shared';
+import type { BoardResponse, StyleLook, ThemeTokens } from '../shared/index.ts';
 import { memo, useMemo } from 'react';
 import { useLook } from '../look.ts';
+import { boardTitle } from '../tile-names.ts';
 import { MOTIFS, patternOf } from '../looks/ornament.ts';
-import { boardTitle } from './Chrome.tsx';
 
 const SPREAD = 1.03;
 

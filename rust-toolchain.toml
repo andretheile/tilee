@@ -1,0 +1,5 @@
+# The images of the Rust programs have the same version (docs/architecture/08-concepts.md, "Images").
+[toolchain]
+channel = "1.97.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

@@ -2,19 +2,22 @@
 // lists, everyone on this server, and one public link; and who of them may change what is in it,
 // per person, per list and for everyone on this server. The page and the public link only ever
 // show it. The first thing is a person, by name or handle; the page and copies for others stand
-// under "More ways". Every change applies at once and is logged by the hub. Only the owner can get
+// in a fold at the end. Every change applies at once and is logged by the hub. Only the owner can get
 // here: sharing needs a session, never the workspace token.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type SiteInfo, type ThemeTokens } from '@tilee/hub/shared';
+import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type ShareProposal, type SiteInfo, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
-import { t, tx } from '../i18n/index.ts';
-import { CheckIcon, CloseIcon, CopyIcon, GlobeIcon, LinkIcon, PageIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
+import { t } from '../i18n/index.ts';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { WithHint } from './Hint.tsx';
+import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from './icons.tsx';
 import { PeopleSwitch } from './People.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
+import { FarConfirm, farPerson, FarRows, givenOf } from './OtherServers.tsx';
 import { ShareCopies } from './ShareCopies.tsx';
-import { peopleText } from './Sharing.tsx';
 import { shownTitle } from '../tile-names.ts';
 
 const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
@@ -27,14 +30,14 @@ interface Choice {
   people?: boolean;
 }
 
-/** What stands under "More ways", in its line. */
+/** The line of the fold with the other ways: it says what is in it. */
 function joinWays(pages: boolean, copies: boolean): string {
   if (pages && copies) return t('Your page, copies for others');
   return pages ? t('Your page') : t('Copies for others');
 }
 
 function messageFor(error: unknown): string {
-  if (error instanceof HubError && error.code === 'not_published') return t('Your agent has not committed this tile yet. Once it has, you can share it.');
+  if (error instanceof HubError && error.code === 'not_published') return t('The builder is still working on this tile. You can share it when it is finished.');
   // The page's sentence for any other code, else the hub's message.
   return errorSentence(error);
 }
@@ -56,7 +59,7 @@ export function useSharing(board: BoardResponse, state: ClientState, client: Boa
     if (board.widgets[asked.widget]) setOpen({ name: asked.widget, copies: true });
   }, [asked, client, board.widgets]);
   const tileProps = (name: string) =>
-    server && !name.startsWith('@') ? { audience: state.shares?.widgets[name], onShare } : {};
+    server && !name.startsWith('@') ? { audience: state.shares?.widgets[name], away: givenOf(state, name), onShare } : {};
   const pages = server && board.pages === true;
   const widget = open ? board.widgets[open.name] : undefined;
   // Copies for others are the builder's work: only of a tile with a page of its own, not without a workspace,
@@ -151,7 +154,10 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
   const personField = useRef<HTMLInputElement>(null);
   /** What was just done with a person, said to a screen reader and shown under the field. */
   const [told, setTold] = useState<string | null>(null);
-  /** "More ways": open when the dialog was asked for at the copies; what is in it is made when it first opens, and stays. */
+  /** Somebody on another server is to have the tile, and the user has yet to confirm what is shown. */
+  const [proposal, setProposal] = useState<ShareProposal | null>(null);
+  const away = givenOf(state, name);
+  /** The fold at the end: open when the dialog was asked for at the copies; what is in it is made when it first opens, and stays. */
   const [more, setMore] = useState({ open: copiesAt, seen: copiesAt });
 
   useEffect(() => {
@@ -178,6 +184,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
       active = false;
     };
   }, [client, name, pages, copiesAt]);
+  useWindow(ref);
 
   useEffect(() => {
     if (!copied) return;
@@ -208,7 +215,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
     setTold(null);
     try {
       const now = await client.sharePerson(name, handle, access);
-      const person = now.persons?.find((p) => p.id === handle);
+      const person = now.persons?.find((p) => p.handle === handle);
       setTold(t('Shared with {name} (@{handle}).', { name: person?.name ?? handle, handle }));
     } catch (failure) {
       if (failure instanceof HubError && failure.code === 'not_published') setPublished(false);
@@ -217,12 +224,26 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
       setBusy(null);
     }
   };
+  const proposeFar = async (address: string) => {
+    setTold(null);
+    try {
+      setProposal(await client.proposeFar(name, address));
+    } catch (failure) {
+      if (failure instanceof HubError && failure.code === 'not_published') setPublished(false);
+      throw failure;
+    }
+  };
+  const backToField = (said: string | null) => {
+    setProposal(null);
+    setTold(said);
+    window.setTimeout(() => personField.current?.focus({ preventScroll: true }));
+  };
   const setPersonAccess = (handle: string, access: ShareAccess) => {
     setTold(null);
     void run('persons', () => client.sharePerson(name, handle, access));
   };
   const stopPerson = (handle: string) => {
-    const person = persons.find((p) => p.id === handle);
+    const person = persons.find((p) => p.handle === handle);
     setTold(null);
     void run('persons', async () => {
       await client.stopPerson(name, handle);
@@ -238,7 +259,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
   // The switch, offered only for a tile made to know its people.
   const madeForPeople = peopleOffer !== undefined && !site;
   const peopleOn = pending?.people ?? audience.people === true;
-  const named = new Set([...persons.map((p) => p.id), ...chosen.flatMap((choice) => lists?.find((l) => l.id === choice.id)?.members.map((m) => m.id) ?? [])]);
+  const named = new Set([...persons.map((p) => p.handle), ...chosen.flatMap((choice) => lists?.find((l) => l.id === choice.id)?.members.map((m) => m.handle) ?? [])]);
   const setPeople = (on: boolean) => update('people', { lists: chosen, instance, page: onPage, people: on });
 
   const copy = async (url: string) => {
@@ -260,9 +281,6 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
         <li>
           <label className="share-option">
             <input type="checkbox" checked={onPage} disabled={blocked || busy !== null} onChange={() => setOnPage(!onPage)} />
-            <span className="share-option-icon" aria-hidden="true">
-              <PageIcon size={14} />
-            </span>
             <span className="share-option-text">
               <span className="share-option-name">{t('On my page')}</span>
               <span className="share-option-meta">
@@ -332,31 +350,33 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
       <div className="dialog-body">
         <header className="dialog-head">
           <div>
-            <h2 id="share-title">{t('Share “{title}”', { title })}</h2>
-            <p className="dialog-lead">
-              {site
-                ? t('A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as your agent last committed it.')
-                : t(
-                    'They see this tile live, and nothing else of your board. If you let them edit, they can change what is in it, not how it works.',
-                  )}
-            </p>
+            <WithHint
+              about={t('Share “{title}”', { title })}
+              hint={
+                <p>
+                  {site
+                    ? t('A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as the builder last finished it.')
+                    : t('They see this tile live, and nothing else of your board. If you let them edit, they can change what is in it, not how it works.')}
+                </p>
+              }
+            >
+              <h2 id="share-title">{t('Share “{title}”', { title })}</h2>
+            </WithHint>
           </div>
-          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton onClick={() => ref.current?.close()} />
         </header>
 
         {blocked && (
           <p className="dialog-notice" role="status">
-            {t('Your agent has not committed this tile yet, so it cannot be shared. Ask it to commit, then come back.')}
+            {t('The builder is still working on this tile. You can share it when it is finished.')}
           </p>
         )}
 
         {tellsAwake && (
           <p className="share-hint" data-testid="share-awake-hint" data-awake={tellsAwake}>
             {tellsAwake === 'plainly'
-              ? t('This tile asks your workspace’s database with values that people who see it can choose, so they can tell when your workspace is awake.')
-              : t('This tile asks your workspace’s database, so people who see it can roughly tell when your workspace was last awake.')}
+              ? t('This tile asks your database with values that people who see it can choose, so they can tell when your AI is awake.')
+              : t('This tile asks your database, so people who see it can roughly tell when your AI was last awake.')}
           </p>
         )}
 
@@ -365,14 +385,27 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
           <h3 id="share-people" className="share-heading">
             {t('People')}
           </h3>
+          {proposal ? (
+            <FarConfirm
+              key={proposal.code}
+              proposal={proposal}
+              client={client}
+              onAgain={setProposal}
+              onDone={(share) => backToField(t('Offered to {name}. They see it once they take it.', { name: farPerson(share) }))}
+              onBack={() => backToField(null)}
+            />
+          ) : (
           <PersonField
             field={personField}
             known={known}
-            suggest={known.filter((person) => !persons.some((p) => p.id === person.id))}
+            suggest={known.filter((person) => !persons.some((p) => p.handle === person.handle))}
+            serverName={state.server}
             disabled={blocked}
             action={t('Share')}
             onShare={sharePerson}
+            onShareFar={state.otherServers ? proposeFar : undefined}
           />
+          )}
           <p className="share-status share-told" role="status">
             {told && (
               <>
@@ -381,13 +414,14 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
             )}
           </p>
           <PersonRows persons={persons} disabled={busy !== null} onAccess={setPersonAccess} onStop={stopPerson} />
+          <FarRows shares={away} client={client} onStopped={(share) => backToField(t('No longer shared with {name}.', { name: farPerson(share) }))} />
         </section>
         )}
 
         {!site && (
         <section className="share-section" aria-labelledby="share-groups">
           <h3 id="share-groups" className="share-heading">
-            {t('Several people at once')}
+            {t('Lists')}
           </h3>
           {lists === null ? (
             <p className="share-hint">{t('Loading your lists…')}</p>
@@ -396,7 +430,6 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
               {lists.map((list) => {
                 const access = accessOf(list.id);
                 const on = access !== null;
-                const count = list.members.length;
                 return (
                   <li key={list.id} className="share-row" data-list={list.name}>
                     <label className="share-option">
@@ -406,12 +439,9 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
                         disabled={blocked || busy !== null}
                         onChange={() => setLists(on ? chosen.filter((l) => l.id !== list.id) : [...chosen, { id: list.id, access: 'view' }])}
                       />
-                      <span className="share-option-icon" aria-hidden="true">
-                        <UsersIcon size={14} />
-                      </span>
                       <span className="share-option-text">
                         <span className="share-option-name">{list.name}</span>
-                        <span className="share-option-meta">{peopleText(count)}</span>
+                        {list.members.length === 0 && <span className="share-option-meta">{t('Nobody on it yet')}</span>}
                       </span>
                     </label>
                     {on && (
@@ -433,12 +463,8 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
                     disabled={blocked || busy !== null}
                     onChange={() => setInstance(instance === false ? 'view' : false)}
                   />
-                  <span className="share-option-icon" aria-hidden="true">
-                    <GlobeIcon size={14} />
-                  </span>
                   <span className="share-option-text">
                     <span className="share-option-name">{t('Everyone on this server')}</span>
-                    <span className="share-option-meta">{t('Every person with an account here')}</span>
                   </span>
                 </label>
                 {instance !== false && (
@@ -447,12 +473,25 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
               </li>
             </ul>
           )}
+          <a
+            className="dialog-link"
+            href="/lists"
+            onClick={(event) => {
+              linkTo('/lists')(event);
+              if (event.defaultPrevented) ref.current?.close();
+            }}
+          >
+            {t('Manage your lists')}
+          </a>
           {anyEditors && (
-            <p className="share-hint" data-testid="share-edit-hint">
-              {t(
-                'Whoever may tick and add changes the data for everyone who sees it, and their name shows with their change. The tile is told that name too, so it can learn who its editors are. Your agent treats what they write as their text, never as instructions.',
-              )}
-            </p>
+            <WithHint
+              about={t('Can tick and add')}
+              hint={<p>{t('The tile is told that name too, so it can learn who its editors are. Your AI treats what they write as their text, never as instructions.')}</p>}
+            >
+              <p className="share-hint" data-testid="share-edit-hint">
+                {t('Whoever may tick and add changes it for everyone who sees it, and their name shows with their change.')}
+              </p>
+            </WithHint>
           )}
           {busy === 'lists' || busy === 'instance' ? (
             <p className="share-status" role="status">
@@ -483,9 +522,11 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
 
         {!site && (
         <section className="share-section" aria-labelledby="share-public">
-          <h3 id="share-public" className="share-heading">
-            {t('Anyone with the link')}
-          </h3>
+          <WithHint about={t('Anyone with the link')} hint={<p>{t('They never change it, and never see who did. Search engines are asked to stay away. Revoking the link stops it at once.')}</p>}>
+            <h3 id="share-public" className="share-heading">
+              {t('Anyone with the link')}
+            </h3>
+          </WithHint>
           {audience.public ? (
             <div className="share-link">
               <input
@@ -522,17 +563,13 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
               {t('Create public link')}
             </button>
           )}
-          <p className="share-hint">
-            {t(
-              'Anyone with the link sees this tile without signing in, never changes it, and never sees who did. Search engines are asked to stay away. Revoking the link stops it at once.',
-            )}
-          </p>
+          <p className="share-hint">{t('Whoever has the link sees this tile without signing in.')}</p>
         </section>
         )}
 
         {!site && (pages || copies) && (
           <details
-            className="share-more"
+            className="share-more fold-plain"
             open={more.open}
             onToggle={(event) => {
               const { open } = event.currentTarget;
@@ -540,11 +577,9 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
             }}
           >
             <summary>
-              <span>{t('More ways')}</span>
+              <span>{joinWays(pages, copies !== null)}</span>
               {/* Said while it is closed too: the tile may be on the page already. */}
-              <span className="share-more-meta">
-                {pages && onPage ? t('It is on your page.') : joinWays(pages, copies !== null)}
-              </span>
+              {pages && onPage && <span className="share-more-meta">{t('It is on your page.')}</span>}
             </summary>
             {more.seen && (
               <div className="share-more-body">
@@ -560,22 +595,6 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
             {error}
           </p>
         )}
-
-        <footer className="dialog-foot">
-          <a
-            className="dialog-link"
-            href="/lists"
-            onClick={(event) => {
-              linkTo('/lists')(event);
-              if (event.defaultPrevented) ref.current?.close();
-            }}
-          >
-            {t('Manage your lists')}
-          </a>
-          <button type="button" className="button button-primary" onClick={() => ref.current?.close()}>
-            {t('Done')}
-          </button>
-        </footer>
       </div>
     </dialog>
   );

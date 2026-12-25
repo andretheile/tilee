@@ -9,12 +9,14 @@
 // when something was looked at.
 
 import { Fragment, useEffect, useState } from 'react';
-import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '@tilee/hub/shared';
+import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '../shared/index.ts';
+import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { AlertIcon, CheckIcon, CloseIcon, FitsIcon, RefreshIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** The days a result names. */
 const DAYS_NAMED = 5;
@@ -214,23 +216,11 @@ function Doubts({ info: { rule, result } }: { info: FitRuleInfo }) {
  * Once the person watches it, the card in the chat says so.
  */
 export function FitProposal({ info, state, client }: { info: FitRuleInfo; state: ClientState; client: BoardClient }) {
-  const [busy, setBusy] = useState<'watch' | 'no' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const { rule } = info;
   const app = state.board?.appName ?? '';
   const replaced = info.replaces === null ? undefined : state.fits?.rules.find((one) => one.id === info.replaces);
-  const act = async (which: 'watch' | 'no') => {
-    setBusy(which);
-    setError(null);
-    try {
-      if (which === 'watch') await client.watchRule(info.id);
-      else await client.deleteRule(info.id);
-    } catch (failure) {
-      setError(errorSentence(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const act = (which: 'watch' | 'no') => run(() => (which === 'watch' ? client.watchRule(info.id) : client.deleteRule(info.id)), which);
   if (info.watched) {
     return (
       <div className="routine-proposal" data-state="allowed" data-rule={info.id}>
@@ -282,7 +272,7 @@ export function FitProposal({ info, state, client }: { info: FitRuleInfo; state:
 export function repairRule(state: ClientState, client: BoardClient, rule: { id: string; say: string }): (() => void) | null {
   if (state.workspaceMode === 'hub') return null;
   return () => {
-    client.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can. bin/board rule list shows what is missing.', { rule: rule.say, id: rule.id }));
+    client.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can.', { rule: rule.say, id: rule.id }));
     navigate('/');
   };
 }
@@ -311,16 +301,13 @@ export function FitsPanel({ state, client }: { state: ClientState; client: Board
     <div className="settings-body routines-panel">
       {rules && state.workspaceMode === 'hub' && (
         <p className="dialog-notice" role="status">
-          {t("You don't have a workspace yet. The assistant, whom you tell a rule, works there with your AI.")}
+          {t("You have no AI yet. You tell your assistant a rule, and it works with your AI.")}
         </p>
       )}
       {!rules ? (
-        <p className="share-hint">{state.fitsError ?? t('Loading…')}</p>
+        state.fitsError ? <p className="share-hint">{state.fitsError}</p> : <LoadingRows />
       ) : rules.length === 0 ? (
         <div className="routines-empty">
-          <span className="chat-empty-icon" aria-hidden="true">
-            <FitsIcon size={18} />
-          </span>
           <p className="chat-empty-title">{t('No rules yet')}</p>
           <p>{t('Tell your assistant in the chat what must fit, for example: every match has four cars. Its answer shows what the rule reads and what it finds today, and “Watch this” there switches it on.')}</p>
         </div>

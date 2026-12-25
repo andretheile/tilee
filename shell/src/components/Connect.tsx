@@ -9,7 +9,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BoardClient, ConnectView } from '../client.ts';
 import { t } from '../i18n/index.ts';
-import { AlertIcon, CheckIcon, CloseIcon, ExternalIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { AlertIcon, CheckIcon, ExternalIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { saidText, toldText } from '../i18n/said.ts';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { settingsPlace } from '../settings-place.ts';
@@ -36,10 +38,7 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
   // A start sent while the workspace wakes waits for it at the hub, and says so.
   const waking = useWaking(client);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useWindow(ref);
 
   // A fresh key means the script asks (again): the field starts empty and gets the focus.
   const key = connect.publicKey?.x;
@@ -65,20 +64,18 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
           <div>
             <h2 id="connect-title">{connect.title}</h2>
             <p className="dialog-lead">
-              {t('Your tile “{title}” brings a script that connects it to a service. It runs in your workspace, and what it stores stays there.', {
+              {t('Your tile “{title}” brings a script that connects it to a service. It runs for you alone, and what it stores is never shown here.', {
                 title: connect.widgetTitle,
               })}
             </p>
           </div>
-          <button type="button" className="icon-button" aria-label={ended ? t('Close') : t('Cancel connection')} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <CloseButton label={ended ? undefined : t('Cancel connection')} onClick={close} />
         </header>
 
         {!ended && !connect.url && !wantsCode && (
           <p className="signin-waiting" role="status" data-waiting={connect.phase === 'starting' && waking ? '' : undefined}>
             <SpinnerIcon size={13} />{' '}
-            {connect.phase === 'starting' && waking ? waitingWord() : t('Starting the connect script of “{title}” in your workspace…', { title: connect.widgetTitle })}
+            {connect.phase === 'starting' && waking ? waitingWord() : t('Starting the connect script of “{title}”…', { title: connect.widgetTitle })}
           </p>
         )}
 
@@ -171,7 +168,7 @@ export function ConnectDialog({ connect, client }: { connect: ConnectView; clien
                   )}
                   <p className="signin-note signin-where">
                     <LockIcon size={11} />{' '}
-                    {t('What you paste is encrypted here in your browser so that only your workspace can read it; the hub passes it on unread, and the script gets it once.')}
+                    {t('What you paste is encrypted here in your browser; the server passes it on unread, and the script gets it once.')}
                   </p>
                 </div>
               </li>

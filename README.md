@@ -13,7 +13,7 @@
 
 </div>
 
-> **Status: beta, version 0.5.1.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
+> **Status: beta, version 0.6.0.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
 
 ## What it is
 
@@ -30,7 +30,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 ### Tiles
 
 - **Ready-made or your own.** The gallery has starters (weather, calendar, to-do, shopping, budget, chores, birthdays, contracts, a photo slideshow and more), tiles that people on your server offered, and tiles from the [shared gallery](https://github.com/andretheile/tilee-gallery). Try one before you take it, use it as it is, or have your agent change it. Taking one needs no AI.
-- **Current without AI.** A small script fetches a tile's fresh data on a schedule and uses no AI model.
+- **Current without AI.** A small script fetches a tile's fresh data on a schedule and uses no AI model. You can write one yourself on the page, in Python, JavaScript or for the shell, and its tile shows what it prints.
 - **Files.** Give a tile a spreadsheet, a photo or a duty roster. You see what would change, and nothing is written until you say so.
 - **A way back.** Undo a change to a tile's contents for up to 30 days. Every version of a tile and of the board is in its history.
 - **Larger things.** A tile can stand on a program from PyPI, a long import that runs as a job, and a PostgreSQL database of your own.
@@ -42,7 +42,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 - **Today** stands at the top: what is due or overdue in your tiles, without any AI. Tick it there, or put it off until tomorrow.
 - **Two chats.** The *Builder* changes tiles, layout and look. The *Assistant* works with your data and your day and never changes a tile. Each tile can have a chat of its own.
 - **Routines** let the assistant do something on a schedule, such as a summary every morning. One that your agent proposes runs only after you allow it.
-- **What it knows about you** is yours to read, correct and delete, as pages or as a picture in the tile Memory. You can show single notes to other people.
+- **What it knows about you** is yours to read, correct and delete, as pages or as a picture, linked with your own notes in the tile Notebook. You can show single notes to other people.
 - **Away from the board** it reaches you by notification, Telegram or mail, and you can let your own AI app, such as Claude, use the board over MCP. Each server decides which of these it offers.
 
 ![A clip with made-up data. The tile Memory shows Emil, linked with swimming, school, a sister and a grandmother. Pressing one of them brings its page to the middle with the notes about it. Then all pages show at once, and each note can be changed or deleted.](docs/media/memory.gif)
@@ -76,11 +76,11 @@ flowchart LR
 - **A workspace** is one person's Docker container, on the hub's server or on their own computer. It holds their board as a Git repository, their agent with its sign-in, and their tiles' scripts and database. It always connects to the hub, never the other way round.
 - **Without a workspace** the hub keeps a board by itself: tiles from the gallery that need no script, sharing and the look all work, and there is no agent.
 
-[`docs/architecture.md`](docs/architecture.md) has the details.
+[`docs/architecture/`](docs/architecture/README.md) has the details.
 
 ## Try it on your computer
 
-This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10 and git. In a copy of this repository:
+This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. In a copy of this repository:
 
 ```sh
 pnpm install
@@ -121,7 +121,7 @@ docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up               # builds and starts the hub behind Caddy, and waits until it is healthy
 ```
 
-Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
+Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. Instead of building the hub, you can run the [signed image of a release](docker/README.md#official-builds) (after version 0.5.0). [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
 
 ### What it needs
 
@@ -166,7 +166,9 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 | Help, at `/help` on every server | Using the board, in short, and the full documentation, a page for each topic; in English and German |
 | [`docker/README.md`](docker/README.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
 | [`docs/operator-guide.md`](docs/operator-guide.md) | What a server keeps apart, what an agent can reach, what stays open |
-| [`docs/architecture.md`](docs/architecture.md) | The parts, what talks to what, and where each part lives in the tree |
+| [`docs/architecture/`](docs/architecture/README.md) | How Tilee is built and why, for developers, in the twelve chapters of [arc42](https://arc42.org): what it must do, its parts, what happens in them, the decisions with their reasons, the risks |
+| [`docs/between-servers.md`](docs/between-servers.md) | How two Tilee servers share a tile: keys, signed messages, who may take part |
+| [`docs/events.md`](docs/events.md) | Everything a server gives out to a monitoring program of its operator's |
 | [`docs/publishing.md`](docs/publishing.md) | Publishing a tile, its data or a static site from another repository |
 | [`docs/deployments.md`](docs/deployments.md) | Deploying a server from GitHub, branch by branch |
 | [`workspace-template/AGENTS.md`](workspace-template/AGENTS.md) | Building tiles, with chapters in [`manual/`](workspace-template/manual/) |

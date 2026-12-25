@@ -12,14 +12,15 @@
 // whole page re-renders when it changes (App subscribes), so `t` may be called anywhere a render
 // runs, also in helpers outside components.
 //
-// The German catalog is the largest part of the page and an English page never needs it, so it is
-// a file of its own, loaded when a page starts in German (`languageReady`, which main.tsx waits for
-// before it draws anything) or when someone switches to German. That makes `setLanguage` asynchronous
-// for the first switch to German only: once the catalog is there, every switch is immediate. Where
-// there is no browser (the hub's tests), `loadGerman()` makes the catalog available the same way.
+// The German catalog is large and an English page never needs it, so it is a file of its own, as is the
+// page's table of what the hub and the runner say (said-table.ts). Both are loaded when a page starts in
+// German (`languageReady`, which main.tsx waits for before it draws anything) or when someone switches to
+// German. That makes `setLanguage` asynchronous for the first switch to German only: once they are there,
+// every switch is immediate. Where there is no browser (the hub's tests), `loadGerman()` makes them
+// available the same way.
 
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from 'react';
-import type { Language } from '@tilee/hub/shared';
+import type { Language } from '../shared/index.ts';
 import { chunk } from '../chunks.ts';
 import type { de } from './de.ts';
 import { rememberLanguage, unsignedLanguage } from './which.ts';
@@ -47,8 +48,6 @@ const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
 
 // --- the page's language ----------------------------------------------------------------------
 
-/** The German sentences, once loaded (loadGerman); until then there are none to show. */
-let catalog: Record<string, string> | null = null;
 /** The language of the texts shown now. It changes together with the page's `lang` and the listeners, after the texts it needs are there. */
 let current: Language = 'en';
 /** The language asked for last: a switch whose catalog arrives after a later switch must not win. */
@@ -61,15 +60,22 @@ function notify(): void {
   for (const listener of [...listeners]) listener();
 }
 
-const fetchGerman = chunk(() => import('./de.ts').then((module) => module.de));
+/** What only a page in German needs: its sentences, and its own ones for what the hub and the runner say. */
+const german = chunk(async () => {
+  const [{ de }, { SAID_SENTENCES }] = await Promise.all([import('./de.ts'), import('./said-table.ts')]);
+  return { catalog: de as Record<string, string>, said: SAID_SENTENCES };
+});
 
 /**
- * Loads the German catalog, without switching to it. Resolves at once when it is there; a failed
- * load is asked for again by the next call. Tests without a browser call it before they switch to German.
+ * Loads what a page in German needs, without switching to it. Resolves at once when it is there; a
+ * failed load is asked for again by the next call. Tests without a browser call it before they switch to German.
  */
 export async function loadGerman(): Promise<void> {
-  catalog ??= await fetchGerman();
+  await german();
 }
+
+/** The page's sentence for each code of the hub and the runner (said-table.ts), for said.ts; null before the page was ever in German. */
+export const saidSentences = () => german.loaded?.said ?? null;
 
 function applyDocument(): void {
   if (browser.document) browser.document.documentElement.lang = current;
@@ -92,7 +98,7 @@ export function setLanguage(next: Language): Promise<void> {
   wanted = next;
   const hadTrouble = failed !== null;
   failed = null;
-  if (next === 'en' || catalog) {
+  if (next === 'en' || german.loaded) {
     if (!apply(next) && hadTrouble) notify();
     return Promise.resolve();
   }
@@ -168,7 +174,7 @@ function englishOf(key: string): string {
 }
 
 function textOf(key: string): string {
-  return current === 'de' ? (catalog?.[key] ?? englishOf(key)) : englishOf(key);
+  return current === 'de' ? (german.loaded?.catalog[key] ?? englishOf(key)) : englishOf(key);
 }
 
 /** Of `one|other`, the form for `n`. */

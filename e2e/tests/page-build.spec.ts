@@ -3,6 +3,8 @@
 // build's id when its event stream connects again, shows a notice that asks for a reload, at its foot
 // and in an open dialog, and "Reload" loads the new page. When its tab comes back into view it
 // reloads by itself, unless a dialog is open, something typed waits unsent, or a tile's change waits.
+// A part of the page that loads later (the board's code, after a sign-in) and is gone with the update
+// says so, and "Try again" brings the new page.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -194,6 +196,42 @@ test('a page that is old does not reload by itself while a change of a tile wait
     await hideAndShow(page);
     await expect.poll(() => isSamePage(page).catch(() => false)).toBe(false);
   } finally {
+    await close();
+  }
+});
+
+test('somebody who signs in on a page from before an update, whose board\'s code is gone, is told and comes to the board with "Try again"', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { hub, page: signedIn, close } = await openBoard(browser);
+  const context = await browser.newContext({ baseURL: hub.url });
+  try {
+    const page = await context.newPage();
+    const asked: string[] = [];
+    page.on('request', (request) => /\/assets\/SignedIn-/.test(request.url()) && asked.push(request.url()));
+    await page.goto('/');
+    const login = page.getByLabel(/handle/i).first();
+    await expect(login).toBeVisible();
+    // The sign-in page is there, and does without the board's code.
+    await page.waitForTimeout(500);
+    expect(asked).toEqual([]);
+
+    await update(hub, signedIn, anotherBuild('build-five'));
+    // The files of the build before are not there any more.
+    await page.route('**/assets/SignedIn-*', (route) => route.fulfill({ status: 404, body: 'not found' }));
+    await login.fill('vera');
+    await page.locator('input[type="password"]').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByText("Can't load this page")).toBeVisible();
+    await expect(page.locator('.outdated-banner')).toContainText(NOTICE);
+    expect(asked.length).toBeGreaterThan(0);
+
+    await page.unrouteAll();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+    await expect(page.locator(pinned('echo'))).toBeVisible();
+    await expect(page.getByTestId('page-outdated')).toHaveCount(0);
+  } finally {
+    await context.close();
     await close();
   }
 });

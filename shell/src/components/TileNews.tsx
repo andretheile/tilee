@@ -1,23 +1,23 @@
 // What others changed since the person last looked: one quiet line under a tile's title, "Mira added 3
 // things", and "New in Shopping list" on the cover of a folder that has such tiles. A press opens the tile
 // (or the folder), × puts the line away; either way the person has looked. The hub works it out when a
-// visit begins (hub/src/tile-news.ts), and the line stays as it is until the page is left: what changes
+// visit begins (crates/sharing), and the line stays as it is until the page is left: what changes
 // meanwhile shows by itself, and a tile does not move under the hand that uses it. Not on a wall (wall.ts).
 
 import { useSyncExternalStore } from 'react';
-import type { BoardResponse, TileNews } from '@tilee/hub/shared';
+import type { BoardResponse, TileNews } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 import { CloseIcon } from './icons.tsx';
 import type { TileSwitch } from './PushAddress.tsx';
-import { joinAnd } from './Tile.tsx';
 
 /** Whether the person is told what others change in a tile: only where others may change it, and never on a wall. */
 export const tellsNews = (board: BoardResponse | null, key: string): boolean => !wall && board?.widgets[key]?.news?.on === true;
 
 /** What a tile's line says, or null. */
-export function useTileNews(client: BoardClient, key: string): TileNews | null {
+function useTileNews(client: BoardClient, key: string): TileNews | null {
   return useSyncExternalStore(client.subscribe, () => {
     const { board, tileNews } = client.getState();
     return tellsNews(board, key) ? (tileNews[key] ?? null) : null;
@@ -37,7 +37,7 @@ function whoOf({ by, others }: TileNews): { who: string; several: boolean } {
   return { who: names, several: by.length > 1 || others };
 }
 
-export function newsText(news: TileNews): string {
+function newsText(news: TileNews): string {
   if (news.by.length === 0 && !news.others) return t('Changed since you last looked');
   const { who, several } = whoOf(news);
   const what = news.n === null || news.n === 1 ? t('something#news') : t('{n} things#news', { n: news.n });

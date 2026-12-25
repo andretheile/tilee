@@ -1,5 +1,5 @@
 // Where I am told, end to end: a hub that polls the stand-in for Telegram's API
-// (hub/test/telegram-stand-in.ts, started here, never Telegram), the fake runner answering the runs.
+// (e2e/api/support/telegram-stand-in.ts, started here, never Telegram), the fake runner answering the runs.
 // Settings shows what passes through Telegram before anything is switched on, a code to pair with,
 // then the chat as paired; a message written on Telegram becomes a run whose answer goes back there
 // and stands on the board with the message marked; a question about a tile answered there with a press, and
@@ -8,10 +8,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
+import { STAND_IN_TOKEN, TelegramStandIn } from '../api/support/telegram-stand-in.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { tileMenuEntry } from '../support/menu.ts';
+import { readHint, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, test as base } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -56,8 +56,9 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   const part = dialog.getByTestId('telegram-channel');
   // Before anything is switched on: what passes through Telegram, what is sent, how it stops.
   await expect(part).toHaveAttribute('data-state', 'unpaired');
-  await expect(part).toContainText('passes through Telegram’s servers');
-  await expect(part).toContainText('Unpair here to switch it off');
+  const said = await readHint(part, 'Telegram');
+  expect(said).toContain('passes through Telegram’s servers');
+  expect(said).toContain('Unpair here to switch it off');
   await part.getByRole('button', { name: 'Pair with Telegram' }).click();
   await expect(part).toHaveAttribute('data-state', 'pairing');
   const code = (await part.getByTestId('pairing-code').textContent())!.trim();
@@ -72,7 +73,7 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
 
   telegram.text(chat, 'Ping from my phone');
   await expect.poll(() => telegram.to(chat).map((m) => m.text)).toContain('Pong from your board.');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await panel.getByRole('tab', { name: 'Assistant' }).click();
@@ -102,8 +103,8 @@ test('a question about a tile comes to the paired chat with a button per answer,
   const chat = 424_242_077;
   telegram.text(chat, (await part.getByTestId('pairing-code').textContent())!.trim());
   await expect(part).toHaveAttribute('data-state', 'paired');
-  await expect(part).toContainText('questions from people you share tiles with');
-  const asks = part.getByRole('checkbox', { name: 'Questions from people I share tiles with' });
+  expect(await readHint(part, 'Telegram')).toContain('questions from people you share tiles with');
+  const asks = part.getByRole('switch', { name: 'Questions from people I share tiles with' });
   await expect(asks).toBeChecked();
 
   const people = (await (await mira.page.request.get(`/api/asks/${mira.handle}/echo/people`)).json()).people as { id: string }[];

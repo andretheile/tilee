@@ -4,8 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, openBoard, starterExample, starterPage, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -16,7 +15,7 @@ const people = (...names) => names.map((n) => ({ id: n.toLowerCase(), name: n })
 describe('the owes starter: the sums', () => {
   let board;
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('owes', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('owes', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -64,14 +63,14 @@ describe('the owes starter: the sums', () => {
     const pairs = { people: people('A', 'B', 'C', 'D'), expenses: [{ amount: 20, paidBy: 'a', split: ['c'] }, { amount: 20, paidBy: 'b', split: ['d'] }], settlements: [] };
     assert.equal((await settle(pairs)).length, 2);
     // The German example: Jonas pays Mia 34,33, Can pays Mia 20,55 and Lena 5,10.
-    const example = starterExample('owes', 'de', { today: TODAY, now: NOW });
+    const example = starterExample('owes', 'de');
     assert.deepEqual(await settle(example), [{ from: 'jonas', to: 'mia', amount: 3433 }, { from: 'can', to: 'mia', amount: 2055 }, { from: 'can', to: 'lena', amount: 510 }]);
   });
 });
 
 describe('the owes starter on a board', () => {
   it('shows what to pay, the balances and the newest expenses first (German example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('owes', 'de'), data: starterExample('owes', 'de', { today: TODAY, now: NOW }), width: 380, height: 700 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('owes', 'de'), data: starterExample('owes', 'de'), width: 380, height: 700 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
@@ -82,10 +81,10 @@ describe('the owes starter on a board', () => {
         first: document.querySelector('.expense').textContent,
       }));
       assert.equal(view.head, '3 Zahlungen, dann seid ihr quitt');
-      assert.equal(view.sub, '273,18 € ausgegeben · 6 Ausgaben');
+      assert.equal(view.sub, '273,18 € ausgegeben, 6 Ausgaben');
       assert.deepEqual(view.transfers, ['Jonas→Mia 34,33 €', 'Can→Mia 20,55 €', 'Can→Lena 5,10 €']);
       assert.deepEqual(view.balances, ['Lena+5,10 €', 'Jonas-34,33 €', 'Mia+54,88 €', 'Can-25,65 €']);
-      assert.equal(view.first, 'Blumen für Frau Kowalski12,99 €25. Nov. · Lena hat bezahlt');
+      assert.equal(view.first, 'Blumen für Frau Kowalski12,99 €25. Nov., Lena hat bezahlt');
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
@@ -94,7 +93,7 @@ describe('the owes starter on a board', () => {
 
   it('adds an expense for some and marks a payment as settled with the keyboard alone, each a board.update', async (t) => {
     const data = { people: people('Sam', 'Priya', 'Tom'), expenses: [], settlements: [] };
-    const board = await openBoard({ w: { html: renderStarter('owes', 'en'), data, width: 380, height: 520 } });
+    const board = await openBoard({ w: { html: starterPage('owes', 'en'), data, width: 380, height: 520 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const focused = () => board.frame('w').evaluate(() => document.activeElement.id || document.activeElement.textContent);
@@ -149,7 +148,7 @@ describe('the owes starter on a board', () => {
 
   it('sends two payments settled quickly one after another, each stored at the first try', async (t) => {
     const data = { people: people('Ann', 'Ben', 'Cy'), expenses: [{ id: 'e', what: 'Pizza', amount: 30, paidBy: 'ann', date: TODAY, split: ['ann', 'ben', 'cy'] }], settlements: [] };
-    const board = await openBoard({ w: { html: renderStarter('owes', 'en'), data, width: 380, height: 520 } });
+    const board = await openBoard({ w: { html: starterPage('owes', 'en'), data, width: 380, height: 520 } });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.frame('w').evaluate(() => document.querySelectorAll('.settle').length)) === 2, { message: 'two payments to settle' });
@@ -169,7 +168,7 @@ describe('the owes starter on a board', () => {
   });
 
   it('keeps both expenses when two friends add one at the same moment, and changes and deletes one', async (t) => {
-    const html = renderStarter('owes', 'de');
+    const html = starterPage('owes', 'de');
     const data = { people: people('Lena', 'Jonas'), expenses: [], settlements: [], trip: 'kept' };
     const board = await openBoard({ lena: { html, data, user: LENA, width: 380, height: 520 }, jonas: { html, data, user: JONAS, width: 380, height: 520 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
@@ -209,8 +208,8 @@ describe('the owes starter on a board', () => {
   });
 
   it('is read-only for a viewer: no buttons to add, settle or change', async (t) => {
-    const data = starterExample('owes', 'en', { today: TODAY, now: NOW });
-    const board = await openBoard({ eve: { html: renderStarter('owes', 'en'), data, readOnly: true, user: { id: 'u_eve', name: 'Eve' }, width: 380, height: 700 } });
+    const data = starterExample('owes', 'en');
+    const board = await openBoard({ eve: { html: starterPage('owes', 'en'), data, readOnly: true, user: { id: 'u_eve', name: 'Eve' }, width: 380, height: 700 } });
     if (!board) return t.skip('no Chromium');
     try {
       const shown = await board.frame('eve').evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.textContent));

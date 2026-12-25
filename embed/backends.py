@@ -21,7 +21,7 @@ DIM = 768
 # The most tokens of one text the service takes, the model's instruction included; a longer text is
 # cut there and marked (`truncated`). The model itself takes 8,192, but time and memory grow faster
 # than the length on a CPU: 2,048 tokens take about 8 s on two threads, and the hub's parts of a
-# widget are about 1,000 (hub/src/embed-text.ts).
+# widget are about 1,000 (crates/search).
 MAX_TOKENS = 2048
 # The model's own instructions (its config_sentence_transformers.json, prompts "SearchQuery" and
 # "Document"). A document's text comes from the hub as `title: <title> | text: <content>`, the
@@ -64,7 +64,7 @@ class HashBackend:
             truncated = len(words) > self.max_tokens
             vector = [0.0] * DIM
             for word in words[: self.max_tokens]:
-                # The first 8 bytes of SHA-256, little-endian: the hub's tests make the same (hub/test/embed-stand-in.ts).
+                # The first 8 bytes of SHA-256, little-endian: the hub's tests make the same (e2e/api/support/search-service.ts).
                 h = int.from_bytes(hashlib.sha256(word.encode("utf-8")).digest()[:8], "little")
                 vector[h % DIM] += 1.0 if (h >> 63) & 1 else -1.0
             out.append((unit(vector), truncated, min(len(words), self.max_tokens)))

@@ -1,0 +1,19 @@
+{
+  "folders": [
+    {"id":"home","name":"Haushalt","icon":"🏡"},
+    {"id":"trip","name":"Urlaub am See","icon":"⛵"},
+    {"id":"food","name":"Rezepte","icon":"🥞"}
+  ],
+  "notes": [
+    {"id":"h1","folder":"home","title":"Heizung","text":"Der Installateur war da und hat die Pumpe getauscht.\n\n- Der Druck soll zwischen **1,5 und 2 bar** bleiben\n- Nachfüllen am Hahn hinter dem Kessel\n\n- [x] Rechnung bezahlen\n- [ ] Nächste Wartung ausmachen","edited":"@hour-70h"},
+    {"id":"h2","folder":"home","title":"Wenn wir weg sind","text":"Für alle, die nach der Wohnung sehen:\n\n- Zweimal die Woche Blumen gießen\n- Die Tonnen kommen am Dienstagabend raus\n- Der Ersatzschlüssel ist bei Oma\n\nWeg sind wir in der Woche im [[Haus am See]].","edited":"@hour-20h"},
+    {"id":"t1","folder":"trip","title":"Haus am See","text":"Wir können ab 15 Uhr kommen. Der Schlüssel liegt im Kasten neben der Tür.\n\nEs gibt eine Küche, also kochen wir: am ersten Morgen [[Pfannkuchen]]. Was mitkommt, steht in der [[Packliste]].","edited":"@hour-26h"},
+    {"id":"t2","folder":"trip","title":"Packliste","text":"- [x] Badesachen\n- [ ] Brettspiele\n- [ ] Regenjacken\n- [ ] Verbandszeug\n\nIm [[Haus am See]] sind die Betten bezogen, also keine Bettwäsche.","edited":"@hour-5h"},
+    {"id":"f1","folder":"food","title":"Pfannkuchen","text":"Für vier:\n\n1. **3 Eier**, 250 g Mehl, einen halben Liter Milch und eine Prise Salz verrühren\n2. 20 Minuten stehen lassen\n3. In etwas Butter ausbacken\n\nLeo möchte sie mit Apfel.","edited":"@hour-120h"},
+    {"id":"f2","folder":"food","title":"Linsensuppe","text":"- 300 g rote Linsen, 2 Karotten, 1 Zwiebel\n- Zum Schluss Zitrone und Kreuzkümmel\n\nLässt sich gut einfrieren, etwas für den Abend nach der Fahrt zum [[Haus am See]].","edited":"@hour-145h"}
+  ],
+  "summaries": [
+    {"folder":"trip","kind":"todos","text":"- [ ] Brettspiele, Regenjacken und Verbandszeug einpacken. [[Packliste]]\n- [ ] Einkaufen, was die Pfannkuchen am ersten Morgen brauchen. [[Haus am See]]","at":"@hour-4h","of":["t1","t2"]}
+  ],
+  "wanted": []
+}

@@ -13,7 +13,8 @@
 //   changes none of them itself.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ROUTINE_DAY_MAX, type CheckedNote, type NoteChecks, type NoteQuestion, type NotesOutline, type RoutineInput } from '@tilee/hub/shared';
+import { ROUTINE_DAY_MAX, type CheckedNote, type NoteChecks, type NoteQuestion, type NotesOutline, type RoutineInput } from '../shared/index.ts';
+import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
@@ -338,7 +339,7 @@ function tidyRoutine(): RoutineInput {
 /** Whether there are enough notes for the offer, by those that were read and the files of the others, and the person did not say no to it. */
 export function offersTidying(read: ReadonlyMap<SetKey, NotesOutline>): boolean {
   const board = read.get(null);
-  if (!board?.check || board.check.noOffer) return false;
+  if (!board || board.check.noOffer) return false;
   return [...read.values()].some(({ entries }) => entries.filter((entry) => entry.page).length > MANY_PAGES) || (board.sets ?? []).some(({ key, files }) => !read.has(key) && files > MANY_PAGES);
 }
 
@@ -347,26 +348,18 @@ export function TidyOffer({ offer, state, client }: { offer: boolean; state: Cli
   const heading = useId();
   const box = useRef<HTMLElement>(null);
   const [said, setSaid] = useState<{ yes: string } | 'no' | 'runs' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const known = state.routines !== null;
   useEffect(() => {
     if (offer && !known) void client.loadRoutines();
   }, [client, offer, known]);
   // While it is being set up the routine is there already: the box stays, and the focus with it.
-  if (said === null && !busy && (!offer || !known || state.routines!.routines.some((routine) => routine.tidies))) return null;
-  const act = async (work: () => Promise<NonNullable<typeof said>>) => {
-    setBusy(true);
-    setError(null);
-    try {
+  if (said === null && busy === null && (!offer || !known || state.routines!.routines.some((routine) => routine.tidies))) return null;
+  const act = (work: () => Promise<NonNullable<typeof said>>) =>
+    run(async () => {
       setSaid(await work());
       window.requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
-    } catch (failure) {
-      setError(errorSentence(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const place = settingsPlace('routines');
   return (
     <section className="tidy-offer" ref={box} tabIndex={-1} aria-labelledby={heading} data-testid="tidy-offer">
@@ -388,16 +381,16 @@ export function TidyOffer({ offer, state, client }: { offer: boolean; state: Cli
       <span className="knows-done-actions">
         {said === null && (
           <>
-            <button type="button" className="button button-small button-primary" disabled={busy} onClick={() => void act(async () => ({ yes: (await client.createRoutine(tidyRoutine())).id }))}>
+            <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void act(async () => ({ yes: (await client.createRoutine(tidyRoutine())).id }))}>
               {busy && <SpinnerIcon size={12} />} {t('Yes, once a month')}
             </button>
-            <button type="button" className="button button-small" disabled={busy} onClick={() => void act(async () => (await client.changeNotes(null, { do: 'no-offer' }), 'no'))}>
+            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(async () => (await client.changeNotes(null, { do: 'no-offer' }), 'no'))}>
               {t('No, thanks')}
             </button>
           </>
         )}
         {typeof said === 'object' && said !== null && (
-          <button type="button" className="button button-small" disabled={busy} onClick={() => void act(async () => (await client.runRoutine(said.yes), 'runs'))}>
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(async () => (await client.runRoutine(said.yes), 'runs'))}>
             {busy && <SpinnerIcon size={12} />} {t('Look now')}
           </button>
         )}

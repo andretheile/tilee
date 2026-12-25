@@ -1,15 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, tileLook, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '@tilee/hub/shared';
-import { ChangedError, HubError, type DataEntry, type DataSource, type WriteHow } from '../client.ts';
-import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
+import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, tileLook, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '../shared/index.ts';
+import { ChangedError, type DataEntry, type DataSource, type WriteHow } from '../data-source.ts';
+import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, usedAt, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
 import { frameAddress } from '../frame-address.ts';
+import { keptSince, useRunsInView } from '../frames-in-view.ts';
 import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { lite } from '../lite.ts';
 import { sendFonts } from '../looks/fonts.ts';
+import { HubError } from '../request.ts';
 import { KeyboardIcon } from './icons.tsx';
 
-export type TileView = 'cover' | 'open';
+type TileView = 'cover' | 'open';
 
 interface FrameProps {
   /** The widget's name, as the SDK reports it in `board.name`. */
@@ -56,6 +59,16 @@ interface FrameProps {
    * the tile only gets a line above it, and the person's press on that line opens the window.
    */
   onAsk?: (request: TileAskRequest, offered: boolean) => void;
+  /**
+   * Shows the notes in the tile's data in the page's graph, in the tile's place, with this note in the
+   * middle or all of them. Only the opened tile of the board's owner has it. Whether there is one is fixed
+   * for the frame's life.
+   */
+  onGraph?: (note: string | null) => void;
+  /** The note the person chose there: told to the tile once for each such object. */
+  openNote?: { id: string } | null;
+  /** The page stands in the tile's place: its document stays as it is, out of sight, and nobody gets into it. */
+  covered?: boolean;
   /**
    * Whether a write needs the person to have just acted on the page:
    * for someone else's widget that the person may edit, which could otherwise write by itself
@@ -134,6 +147,20 @@ const NO_ASK = 'Nobody can be asked from here: only the tile\'s owner and the pe
 // i18n-ignore
 const BAD_ASK = 'board.ask takes { text, answers, need, until, change }: a text, 2 to 5 answers of which the first is the yes, need as a number or "all", until as an ISO time, and one small change of the tile\'s data.';
 
+/** What a tile is told when it wants the page's graph without the person's own press on its own frame. */
+// i18n-ignore
+const NO_PRESS_GRAPH = 'The board did not open the graph: board.openGraph works only right after the person looking pressed, tapped or typed in this tile. Call it in a click handler.';
+// i18n-ignore
+const NO_GRAPH = 'The board shows no graph here: board.canOpenGraph says whether it does.';
+
+/** The choices of a note that a tile was told: once each, also where its document starts anew. */
+const TOLD = new WeakSet<object>();
+function tellNote(note: { id: string } | null, frame: Window | null | undefined): void {
+  if (!note || !frame || TOLD.has(note)) return;
+  TOLD.add(note);
+  frame.postMessage({ type: 'board:open-note', note: note.id } satisfies ShellToWidgetMessage, '*');
+}
+
 /**
  * A board.update that met newer data tries again on it, after the answer came back: that is still
  * the change the person made, so it needs no new gesture for this long.
@@ -164,15 +191,26 @@ function stateOf(entry: DataEntry, viewer: string | null | undefined): WidgetDat
 /**
  * One sandboxed widget document, as below; and when it took the keyboard without the person's own
  * action, the line that says so in its place and "Show it
- * again", which brings it back with no pass: it gets the keyboard only as every frame does.
+ * again", which brings it back with no pass: it gets the keyboard only as every frame does. On a slow
+ * device and on a wall the document is there only while its tile is in or near view (frames-in-view.ts).
  */
 export function WidgetFrame(props: FrameProps) {
   const [stopped, setStopped] = useState(false);
   const [shown, setShown] = useState(0);
   // The tile is told the page's language when it loads (frameAddress): a switch loads it again.
   const language = useLanguage();
+  const place = useRef<HTMLDivElement>(null);
+  const held = useRef<(() => boolean) | null>(null);
+  const { source, dataKey, view } = props;
+  const runs = useRunsInView(place, {
+    always: view === 'open',
+    held,
+    heard: () => source.heardUnseen?.(dataKey) === true,
+    changes: (changed) => source.subscribeData(dataKey, changed),
+  });
+  if (!runs) return <div ref={place} className="widget-frame" data-out-of-view={dataKey} />;
   if (stopped) return <FrameStopped onShowAgain={() => (setStopped(false), setShown((n) => n + 1))} />;
-  return <WidgetDocument key={`${shown}:${language}`} {...props} onTookKeyboard={() => setStopped(true)} />;
+  return <WidgetDocument key={`${shown}:${language}`} {...props} held={held} onTookKeyboard={() => setStopped(true)} />;
 }
 
 /** In place of a frame that took the keyboard by itself: one line, and the person's way to bring it back. */
@@ -259,13 +297,17 @@ function WidgetDocument({
   people = false,
   asks,
   onAsk,
+  onGraph,
+  openNote = null,
+  covered = false,
   onOpen,
   onEmpty,
   onExtent,
   fit = false,
   onFileDrag,
+  held,
   onTookKeyboard,
-}: FrameProps & { onTookKeyboard: () => void }) {
+}: FrameProps & { held: RefObject<(() => boolean) | null>; onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [isForeign] = useState(foreign);
@@ -273,16 +315,18 @@ function WidgetDocument({
   const decideRef = useRef(use.decide);
   // The address is fixed for this frame's life. In server mode the board is fetched again for fresh
   // signed URLs; a new src would reload the widget (and count as navigating away).
-  const [src] = useState(() => frameAddress(url, view));
+  const [src] = useState(() => frameAddress(url, view, lite));
   const [coverView] = useState(view === 'cover');
   const [fits] = useState(fit);
   const tokensRef = useRef(tokens);
   const asksRef = useRef(asks);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open });
+  const noteRef = useRef(openNote);
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onAsk, onGraph, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
   const [knowsPeople] = useState(people);
+  const [hasGraph] = useState(onGraph !== undefined);
   /** When this frame's last mark changes were passed on. */
   const markTimes = useRef<number[]>([]);
   const initialized = useRef(false);
@@ -292,13 +336,23 @@ function WidgetDocument({
   const retries = useRef(0);
   /** The frame's last write, for the next one that was made of it (`after`). */
   const lastWrite = useRef<{ id: number | string; done: Promise<string> } | null>(null);
+  /** How many of its writes have no answer yet. */
+  const writing = useRef(0);
   /** board:init is sent once per frame instance; later board:ready messages are ignored. */
   const answeredReady = useRef(false);
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onAsk, onGraph, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open };
   });
+
+  // Out of view it stays while it may hold what the person began, or waits to hear of a change it sent.
+  useLayoutEffect(() => {
+    held.current = () => writing.current > 0 || (ref.current !== null && keptSince(usedAt(ref.current)));
+    return () => {
+      held.current = null;
+    };
+  }, [held]);
 
   // The keyboard only after the person's own action in or towards this frame.
   const tookKeyboard = useRef(onTookKeyboard);
@@ -389,8 +443,9 @@ function WidgetDocument({
           void Promise.all([source.ensureData(dataKey), knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : Promise.resolve(null)]).then(([entry, known]) => {
             given = known;
             const { style } = tokensRef.current;
-            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(tokensRef.current), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}), ...(fits ? { fit: true as const } : {}) });
+            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(tokensRef.current), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}), ...(fits ? { fit: true as const } : {}), ...(hasGraph ? { graph: true as const } : {}) });
             initialized.current = true;
+            tellNote(noteRef.current, ref.current?.contentWindow);
             sendFonts(style, post);
           });
           break;
@@ -467,6 +522,17 @@ function WidgetDocument({
           post({ type: 'board:ask-result', id: message.id, ok: true });
           break;
         }
+        case 'board:graph': {
+          const open = hasGraph ? callbacks.current.onGraph : undefined;
+          const code = !open ? 'not_here' : pressedOn(ref.current) ? null : 'no_press';
+          if (code !== null) {
+            post({ type: 'board:graph-result', id: message.id, ok: false, error: code === 'no_press' ? NO_PRESS_GRAPH : NO_GRAPH, code });
+            break;
+          }
+          post({ type: 'board:graph-result', id: message.id, ok: true });
+          open?.(message.note);
+          break;
+        }
         case 'board:set-data': {
           const store = readOnly ? null : callbacks.current.write;
           if (!store) {
@@ -504,6 +570,11 @@ function WidgetDocument({
             waits: (waiting) => post({ type: 'board:set-data-waits', id, waiting }),
           });
           lastWrite.current = { id, done: written };
+          writing.current += 1;
+          const settled = () => {
+            writing.current -= 1;
+          };
+          written.then(settled, settled);
           written.then(
             (updatedAt) => post({ type: 'board:set-data-result', id: message.id, ok: true, updatedAt }),
             (error: unknown) => {
@@ -634,7 +705,7 @@ function WidgetDocument({
       back?.();
       window.clearTimeout(timer);
     };
-  }, [source, name, dataKey, readOnly, needsGesture, knowsPeople]);
+  }, [source, name, dataKey, readOnly, needsGesture, knowsPeople, hasGraph]);
 
   useEffect(() => {
     if (tokensRef.current === tokens) return;
@@ -656,6 +727,12 @@ function WidgetDocument({
     frame.postMessage({ type: 'board:asks', asks } satisfies ShellToWidgetMessage, '*');
   }, [asks]);
 
+  // The note chosen in the graph: at once, or as soon as a document that is still loading has started.
+  useEffect(() => {
+    noteRef.current = openNote;
+    if (initialized.current) tellNote(noteRef.current, ref.current?.contentWindow);
+  }, [openNote]);
+
   const frameElement = (
     <iframe
       ref={ref}
@@ -666,7 +743,8 @@ function WidgetDocument({
       sandbox="allow-scripts allow-forms"
       referrerPolicy="no-referrer"
       // Another account's: out of the person's pointer and Tab until they press it into use.
-      inert={use.inert}
+      inert={use.inert || covered}
+      data-covered={covered ? '' : undefined}
       data-widget-frame={dataKey}
       onLoad={() => {
         // A widget document loads exactly once. A second load means it navigated away.

@@ -5,7 +5,7 @@
 // at a phone's width, in both languages.
 
 import type { Locator, Page } from '@playwright/test';
-import { renderStarter } from '../../gallery/render.mjs';
+import { starters } from '../../gallery/starters.mjs';
 import { G } from '../support/german.ts';
 import { moreWays, openNotices, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
@@ -20,7 +20,7 @@ function files(): Record<string, string> {
   return {
     ...all,
     'board.json': JSON.stringify(board),
-    'widgets/todo/index.html': renderStarter('todo', 'en'),
+    'widgets/todo/index.html': starters().todo!.pages.en,
     'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'To-do', de: { title: 'Aufgaben' }, size: { w: 4, h: 4 } }),
   };
 }
@@ -65,7 +65,7 @@ test('one person, without a list: a handle, what they may do, Share, Done; they 
   await expect(row(dialog, theo.handle).getByRole('combobox', { name: 'What Theo Example may do' })).toHaveValue('edit');
   await expect(dialog.locator('.share-told')).toHaveText(`Shared with Theo Example (@${theo.handle}).`);
   await expect(field(dialog)).toHaveValue('');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(mira.page.locator(`${pinned('todo')} .share-badge`)).toHaveAttribute('title', 'Shared with Theo Example. Theo Example can tick and add.');
   // No list was made for it.
   expect(((await (await mira.page.request.get('/api/lists')).json()) as { owned: unknown[] }).owned).toEqual([]);
@@ -231,7 +231,7 @@ test('someone shared with by name can leave, and is not told that the owner stop
 });
 
 for (const lang of ['en', 'de'] as const) {
-  test(`[${lang}] on a phone the window fits, its targets are 44 px high, and the page and copies wait under "More ways"`, async ({ world, server }) => {
+  test(`[${lang}] on a phone the window fits, its targets are 44 px high, and the page and copies wait in the fold`, async ({ world, server }) => {
     const { mira, theo } = await twoPeople(world, `sp5${lang}`, { viewport: { width: 390, height: 844 }, touch: true });
     const page = mira.page;
     if (lang === 'de') expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);

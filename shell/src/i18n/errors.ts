@@ -1,13 +1,16 @@
 // The page's own sentence for an error code of the hub. The hub's
 // `message` is for developers and agents and stays English; the page shows it only for a code that
 // is not here. A place that knows better words for a code (signing in, a secret, a share) keeps its
-// own and falls back to these through errorSentence (client.ts).
+// own and falls back to these through errorSentence (error-sentence.ts).
 //
 // Where the hub's message for a code is one fixed sentence for people, the English here is that
 // sentence with its first letter capitalised and a full stop at the end. Where it names values (a
 // handle, a limit, a widget), the page says it without them.
 
 import {
+  MAX_SECRETS,
+  SCRIPT_CODE_MAX,
+  SCRIPT_TITLE_MAX,
   ASK_ANSWERS_MAX,
   ASK_ANSWERS_MIN,
   ASK_DAYS_MAX,
@@ -21,8 +24,8 @@ import {
   SECRET_NAME_PATTERN,
   SECRET_RESERVED_NAMES,
   SECRET_RESERVED_PREFIXES,
-} from '@tilee/hub/shared';
-import { t } from './index.ts';
+} from '../shared/index.ts';
+import { formatNumber, t } from './index.ts';
 import { settingsPlace } from '../settings-place.ts';
 
 /**
@@ -46,25 +49,25 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_handle: () => t('That is not a valid handle: use 1 to 40 lowercase letters, digits, “_” and “-”, starting with a letter or digit.'),
   reserved_handle: () => t('That handle is reserved. Pick another one.'),
   registration_closed: () => t('Invitations are switched off on this server: no new account can be made now.'),
-  no_places_left: () => t('This server has no place left for a new workspace.'),
+  no_places_left: () => t('This server has no place left for another AI.'),
   accounts_full: () => t('This server has reached its maximum number of accounts right now.'),
-  needs_workspace: () => t('This tile includes a script and needs a workspace, which {place} sets up.', { place: settingsPlace('workspace') }),
+  needs_workspace: () => t('This tile includes a script and needs an AI of your own, which {place} sets up.', { place: settingsPlace('workspace') }),
   // A board that lives on the hub.
   entry_refused: () => t('This tile holds something no board can take from the library, so it cannot be taken.'),
-  workspace_board: () => t("This board is your workspace's: its builder removes a tile's widget. Take the tile off the board instead."),
+  workspace_board: () => t("The files of this tile are deleted by the builder. Take the tile off the board instead."),
   history_unreadable: () => t('That state of the board cannot be read any more.'),
-  managed_unavailable: () => t('This server makes no workspaces. You can run one on your own computer instead.'),
-  already_has_workspace: () => t('This account already has a workspace connected.'),
+  managed_unavailable: () => t('On this server you can run your AI only on your own computer.'),
+  already_has_workspace: () => t('A computer is already connected to this account.'),
   password_required: () => t('Enter your current password to continue.'),
   // A workspace of one's own and its token, and signing up.
-  acting_for_another: () => t('A workspace of your own is for your own account only: stop acting for the page account first.'),
-  managed_workspace: () => t('This workspace is made and run by the server. There is no token of your own to make here.'),
-  not_offered: () => t('This server makes and runs the workspaces itself: there is nothing to set up here.'),
-  too_many_tokens: () => t('Enough workspace tokens were made for this account today. Try again tomorrow.'),
+  acting_for_another: () => t('Your own computer is for your own account only: stop acting for the page account first.'),
+  managed_workspace: () => t('Your AI runs on this server, so there is no key to create here.'),
+  not_offered: () => t('This server sets this up itself: there is nothing to do here.'),
+  too_many_tokens: () => t('Enough keys were created for this account today. Try again tomorrow.'),
   too_many_signups: () => t('As many people signed up today as this server takes in a day. Try again tomorrow.'),
   board_damaged: () => t("Files of this board were damaged on the server and could not be brought back, so the change was not saved. Go back to an earlier state of the board in History, or remove the damaged tiles."),
-  workspace_uploads_full: () => t('Your workspace keeps as much on the hub as it may. Make a site or the board smaller, remove a site, or delete a file it gave you.'),
-  board_full: () => t('This board keeps as much on the hub as it may. Remove a tile to make room.'),
+  workspace_uploads_full: () => t('Your board keeps as much on the server as it may. Make a site or the board smaller, remove a site, or delete a file.'),
+  board_full: () => t('This board keeps as much on the server as it may. Remove a tile to make room.'),
   account_suspended: () => t('This account is suspended by the person who runs this server.'),
   invalid_reset: () => t('This link is not valid: it may have been used or have expired.'),
   invalid_language: () => t('This language cannot be chosen.'),
@@ -122,6 +125,19 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   workspace_still_listed: () => t('A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.'),
   unknown_page_account: () => t('You manage no page account with this handle.'),
   unknown_user: () => t('Nobody here has that handle. Ask them for it: it starts with @.'),
+  other_server: () => t('That address is on another server. Here you can only name people who have an account on this one.'),
+  // Tiles between servers.
+  no_address: () => t('Name somebody on another server by their full address, such as {example}.', { example: '@mira@tilee.example' }),
+  stays_here: () => t('Only a tile with a page of its own can go to another server.'),
+  own_build_changed: () => t('This server runs a changed Tilee, and those cannot share with others.'),
+  server_unknown: () => t('That server did not answer as a Tilee that shares with others. Check the address, or ask the person for it.'),
+  server_doubted: () => t('That server shows another key than before. The administrator of this server has to look at it first.'),
+  server_changed: () => t('That server says it runs a changed Tilee, and those cannot share with others.'),
+  server_blocked: () => t('The administrator of this server does not allow sharing with that one.'),
+  already_shared: () => t('This tile is shared with that person or offered to them already.'),
+  too_many_far: () => t('This tile is shared with as many people on other servers as it can be.'),
+  confirm_late: () => t('That took too long, so nothing was shared. Look at it once more.'),
+  confirm_changed: () => t('The tile or the other server changed meanwhile, so nothing was shared. Look at it once more.'),
   onboarding_done: () => t('The first visit is over already.'),
   // Publishing.
   source_exists: () => t('There is a source of this name already: end it first, or choose another name.'),
@@ -152,18 +168,16 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   terms_changed: () => t('The terms of use changed while this page was open: read them again, then accept them.'),
   not_from_workspace: () => t('This request must come through the board’s own address.'),
   // Agents, sign-ins, checks.
-  invalid_agent: () => t('This agent cannot be chosen here.'),
-  unknown_agent: () => t('This agent is not installed in your workspace.'),
-  not_installed: () => t('This agent is not installed in your workspace.'),
+  invalid_agent: () => t('This AI cannot be chosen here.'),
+  unknown_agent: () => t('This AI is not offered here.'),
+  not_installed: () => t('This AI is not offered here.'),
   notes_working: () => t('Your assistant is working. Try again when it has answered.'),
   notes_changed: () => t('This was changed in the meantime. You see it as it is now.'),
   notes_gone: () => t('This is no longer in the notes.'),
   notes_invalid: () => t('This cannot be written into the notes.'),
   notes_full: () => t('This is more than the notes can hold. Make it shorter, or delete something first.'),
-  notes_kept: () => t('Some of it could not be deleted: your workspace cannot open it. Your assistant can delete it when you ask it to.'),
-  notes_unavailable: () => t('Your workspace cannot read the notes now. Try again in a moment.'),
-  runner_before_notes: () => t('The notes can be shown once your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
-  runner_before_shown: () => t('Notes can be shown to others once your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
+  notes_kept: () => t('Some of it could not be deleted from here. Your assistant can delete it when you ask it to.'),
+  notes_unavailable: () => t('The notes cannot be read now. Try again in a moment.'),
   note_too_long: () => t('This note is too long to be shown. Make it shorter first.'),
   own_notes: () => t('You always see your own notes; show them to other people.'),
   not_wanted: () => t('This person does not want to be shown notes by you.'),
@@ -172,47 +186,47 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   people_only: () => t('Only a person shows their notes to somebody, not a page account.'),
   no_notes: () => t('This board has no assistant.'),
   too_many_wishes: () => t('As many assistants as can have words of their own have them. Empty those of one you no longer need.'),
-  workspace_offline: () => t('The workspace is not connected; start it and try again.'),
-  workspace_starting: () => t('Your workspace is starting. Try again in a moment.'),
-  workspace_not_protected: () => t('Your workspace does not run with separate users yet; it needs an update by your administrator first.'),
-  not_protected: () => t('This needs a workspace that runs with separate users; it needs an update by your administrator first.'),
+  workspace_offline: () => t('Your AI is offline. Try again once it is back.'),
+  workspace_starting: () => t('Your AI is starting. Try again in a moment.'),
+  workspace_not_protected: () => t('This server needs an update first. Ask your administrator.'),
+  not_protected: () => t('This server needs an update first. Ask your administrator.'),
   login_in_progress: () => t('A sign-in is already running; finish or cancel it first.'),
   login_ended: () => t('This sign-in has ended.'),
   unknown_login: () => t('This sign-in has ended. Start it again.'),
   too_many_logins: () => t('Too many sign-ins were started. Wait 10 minutes, then try again.'),
   not_waiting_for_code: () => t('This sign-in is not waiting for a code right now.'),
   code_too_large: () => t('That is too long. Paste only the code.'),
-  link_host_not_allowed: () => t('The link is not the sign-in page of the agent’s maker; the sign-in has ended.'),
-  agent_unavailable: () => t('Your agent is paused, or the time you chose for it is up.'),
-  no_active_agent: () => t('Connect an agent and choose it for the chat first.'),
-  agent_took_over: () => t('Another agent took over the chat by itself when yours was signed out; choose the agent for routines in {place} first.', { place: settingsPlace('agents') }),
+  link_host_not_allowed: () => t('The link is not the sign-in page of the AI’s maker; the sign-in has ended.'),
+  agent_unavailable: () => t('Your AI is paused, or the time you chose for it is up.'),
+  no_active_agent: () => t('Connect an AI and choose it for the chat first.'),
+  agent_took_over: () => t('Another AI took over the chat by itself when yours was signed out; choose the AI for routines in {place} first.', { place: settingsPlace('agents') }),
   check_in_progress: () => t('A check is going; wait until it is done.'),
   check_ended: () => t('This check has ended.'),
-  no_check: () => t('This agent has not been checked yet.'),
+  no_check: () => t('This AI has not been checked yet.'),
   unknown_check: () => t('There is no such check.'),
-  nothing_to_check: () => t('A check cannot confirm anything of this agent in your workspace: each point is not built yet, not possible with it, or open by your choice.'),
+  nothing_to_check: () => t('A check cannot confirm anything of this AI here: each point is not built yet, not possible with it, or open by your choice.'),
   run_in_progress: () => t('A run is going or waiting; check once it has ended.'),
   // The chat and its files.
   empty_message: () => t('Write something first.'),
   message_too_long: () => t('This message is too long.'),
-  queue_full: () => t('Messages are already waiting; send this one when the agent has caught up.'),
+  queue_full: () => t('Messages are already waiting; send this one when your AI has caught up.'),
   run_ended: () => t('This run is already over.'),
   unknown_run: () => t('There is no such run.'),
   command_with_attachments: () => t('A command of the board takes no files; send the files in a message of their own.'),
   too_many_attachments: () => t('This message carries more files than it may.'),
   too_large: () => t('This file is too large.'),
-  uploads_full: () => t('Too many files wait for your workspace already; send what is attached first, or remove some.'),
+  uploads_full: () => t('Too many files are waiting already; send what is attached first, or remove some.'),
   upload_incomplete: () => t('The file did not arrive whole; attach it again.'),
   unknown_upload: () => t('A file of this message is not waiting at the server any more; attach it again.'),
-  no_file_space: () => t('Your workspace has no file space yet, so files cannot be attached; its runner needs an update.'),
-  over_allowance: () => t('Your workspace is over its allowance for files and the database; make room first.'),
+  no_file_space: () => t('You can attach files once this server is updated. Ask your administrator.'),
+  over_allowance: () => t('Your space for files and the database is full. Make room first.'),
   // Routines.
   too_many_routines: () => t('You have as many routines as you can have.'),
   unknown_routine: () => t('There is no such routine.'),
   routine_running: () => t('A routine run is still going; wait until it ends.'),
   daily_limit: () => t('Your routines ran as often as they may today; they wait for tomorrow.'),
   not_approved: () => t('This routine waits for you to allow it in the routines panel; it does not run before that.'),
-  approval_needs_user: () => t('Only you can allow this, in the routines panel; a routine an agent makes or changes waits for that.'),
+  approval_needs_user: () => t('Only you can allow this, in Routines; a routine your AI makes or changes waits for that.'),
   writes_need_user: () => t('Only you can let a routine write a shared tile, in the routines panel.'),
   widget_has_routine: () => t('This tile is kept current by another routine already; a tile has one routine of its own.'),
   // What must fit.
@@ -221,7 +235,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   rule_watched: () => t('This rule is watched already.'),
   rule_unchecked: () => t('This rule cannot be checked as your tiles are now.'),
   // Widgets, their data, the board.
-  unknown_widget: () => t('There is no such tile in your workspace.'),
+  unknown_widget: () => t('There is no such tile.'),
   read_only: () => t('This is read-only for you.'),
   // A line of Today that was finished there.
   line_changed: () => t('This has changed. Open the tile.'),
@@ -236,10 +250,10 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   forbidden: () => t('You may no longer change this data.'),
   storage_full: () => t('There is no room left for your tiles’ data. Delete some first.'),
   no_refresh_script: () => t('This tile has no refresh script.'),
-  refresh_timeout: () => t('The workspace did not answer in time.'),
+  refresh_timeout: () => t('There was no answer in time.'),
   unknown_commit: () => t('This version is not in the history.'),
   not_in_now: () => t('This tile is not in Today.'),
-  no_connect_script: () => t('This tile has no connect script now. Ask your agent to add one.'),
+  no_connect_script: () => t('This tile has no connect script now. Ask the builder to add one.'),
   connect_in_progress: () => t('A connection is already running; finish or cancel it first.'),
   connect_ended: () => t('This connection has ended. Start it again.'),
   unknown_connect: () => t('This connection has ended. Start it again.'),
@@ -258,22 +272,30 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   own_tile: () => t('You always see your own tiles; share them with other people.'),
   too_many_persons: () => t('A tile can be shared with at most 50 people one by one. Make a list of them instead.'),
   too_many_handles: () => t('That was many handles nobody has here. Try again in an hour.'),
-  not_published: () => t('This tile is not in your published board yet. It can be shared once your agent has committed it.'),
+  not_published: () => t('The builder is still working on this tile. You can share it when it is finished.'),
   pages_off: () => t('This server has no pages.'),
   memory_there: () => t('This tile is on your board already, or it waits under + among the tiles taken off the board.'),
-  runner_before_memory: () => t('This tile can be added once your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
-  owner_only: () => t('This tile shows what your assistant knows. It is for you alone and cannot be shared.'),
+  // A script of the person's own.
+  script_title: () => t('A script has a name of 1 to {max} characters.', { max: SCRIPT_TITLE_MAX }),
+  script_language: () => t('This page is out of date. Copy what you wrote, then load it again.'),
+  script_code: () => t('Write the script first.'),
+  script_code_long: () => t('The script is too long: it can have at most {max} characters.', { max: formatNumber(SCRIPT_CODE_MAX) }),
+  script_every: () => t('This page is out of date. Copy what you wrote, then load it again.'),
+  script_secrets: () => t('A script gets at most {max} keys, each by its name.', { max: MAX_SECRETS }),
+  runner_before_scripts: () => t('Your own scripts run once this server has been updated; if your AI runs on your own computer, update it there.'),
+  owner_only: () => t('This tile is for you alone and cannot be shared.'),
   site_page_only: () => t('A site is shown to others only on your page, at its own address. Put it on your page instead.'),
   invalid_host: () => t('That is not a host name such as example.org or example.org:8443.'),
   no_data: () => t('This tile shows another site and has no data, so it cannot have a push address.'),
   too_many_pushes: () => t('Too many pushes to this address; try again in a minute.'),
   too_many_streams: () => t('Too many open views of this page; try again later.'),
   too_many_requests: () => t('Too many requests; try again in a minute.'),
+  speech_away: () => t("The server can't hear you right now. Try again in a moment, or type."),
   // Jobs.
   unknown_job: () => t('There is no such job.'),
-  job_running: () => t('A job is running in this workspace; one runs at a time.'),
+  job_running: () => t('Another job is running; one runs at a time.'),
   job_ended: () => t('This job has ended; stop it if it still runs.'),
-  job_changed: () => t('This job was changed after it was shown: its command, secrets, limit or question are not the ones you saw; look at it again.'),
+  job_changed: () => t('This job was changed after it was shown: its command, keys, limit or question are not the ones you saw; look at it again.'),
   not_running: () => t('This job is not running.'),
   invalid_input: () => t('This answer is not one the job takes. Pick another, then start it.'),
   answered: () => t('This request was answered already.'),
@@ -287,7 +309,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // A tile's instructions for the assistant.
   no_playbook: () => t('This tile has no instructions for the assistant.'),
   playbook_broken: () => t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.'),
-  playbook_busy: () => t('A switch of these instructions is on its way to your workspace. Wait for it.'),
+  playbook_busy: () => t('These instructions are being switched already. Wait for it.'),
   playbook_hidden: () => t('An administrator of this server hides the tile these instructions came with, so they stay off while it is hidden.'),
   playbook_not_seen: () => t('This tile comes with instructions for your assistant: read them and say whether your assistant may follow them.'),
   not_offerable: () => t('The copy cannot be offered as it is: the builder has to change it first.'),
@@ -305,8 +327,6 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_body: () => t('The server could not take this as it is. Check what you entered and try again.'),
   invalid_json: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_layout: () => t('The server could not read what this page sent. Load the page again and try again.'),
-  board_before_folders: () => t('The board cannot be arranged until your workspace has started with the current version; a workspace on your own computer takes it once you update it there.'),
-  runner_before_folders: () => t('Folders cannot be arranged until your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
   invalid_view: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_conversation: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_preview: () => t('The server could not read what this page sent. Load the page again and try again.'),
@@ -321,21 +341,21 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   internal_error: () => t('Something went wrong on the server. Try again in a moment.'),
   // Connectors and the tiles that run there.
   connector_not_for_page_account: () => t('A connector is for your own account only: go back to your own board first.'),
-  too_many_connector_tokens: () => t('Enough connector tokens were made for this account today. Try again tomorrow.'),
+  too_many_connector_tokens: () => t('Enough keys were created for this account today. Try again tomorrow.'),
   invalid_home_address: () => t('That is not an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.'),
-  hub_board: () => t('Your board runs on the hub, which runs no scripts, so a connector would have nothing to run.'),
+  hub_board: () => t('Your board has no AI of its own, so a connector would have nothing to run.'),
   connector_limit: () => t('An account has one connector. Remove it first to make another.'),
   name_taken: () => t('You have a connector of this name already.'),
   unknown_connector: () => t('This connector is not there any more.'),
   unknown_tile: () => t('This tile does not run at this connector any more.'),
-  connector_refused: () => t('This tile cannot run at a connector as it is. Ask your agent what keeps it.'),
-  no_files: () => t('Your workspace has not sent the files of this tile yet. Try again once it has.'),
+  connector_refused: () => t('This tile cannot run at a connector as it is. Ask the builder what keeps it.'),
+  no_files: () => t('The files of this tile have not arrived yet. Try again in a moment.'),
   digest_changed: () => t('The files of this tile changed while you were reading them. Look at them again.'),
   invalid_reaches: () => t('Enter one address for each place the tile wants to reach.'),
   connector_offline: () => t('Your connector is not connected. Start it, then try again.'),
   connector_missing: () => t('This tile runs at a connector you do not have yet. Make it in {place}.', { place: settingsPlace('connectors') }),
   connector_waits: () => t('Nothing of this tile runs at your connector until you allow its current files on the board.'),
-  connector_not_published: () => t('This tile runs at your connector once your agent has committed it.'),
+  connector_not_published: () => t('This tile runs at your connector once the builder has finished it.'),
   not_this_connector: () => t('This connector does not run this tile.'),
   // Apps with access (Authorize.tsx): why an app's request cannot be asked about or allowed.
   page_account: () => t('You are acting for a page account. An app gets access to your own account only: switch back to it first.'),
@@ -344,12 +364,12 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   app_unreadable: () => t('This server could not read what the app says about itself at its address. Try again in a while; if it goes on, the app has to fix it.'),
   return_address: () => t('This app wants to send you back to an address this server does not allow, so it gets no access. Nothing was sent to it.'),
   // Downloading one's tiles: the limit is the person's, over all their accounts, and a download the workspace did not answer counts.
-  too_many_exports: () => t('You can download tiles 6 times an hour, for all your accounts together; a download your workspace did not answer in time counts too. Try again later.'),
+  too_many_exports: () => t('You can download tiles 6 times an hour, for all your accounts together; a download that did not come in time counts too. Try again later.'),
   export_too_large: () => t('Your board holds more than one download can take (1 GB with its data).'),
 };
 
 /**
- * The hub's reasons for refusing a display name or a note (hub/src/shared/names.ts), which come as
+ * The hub's reasons for refusing a display name or a note (shell/src/shared/names.ts), which come as
  * `invalid_body`, `invalid_name` or `invalid_note`: each has the page's own sentence.
  */
 const REASONS: Record<string, () => string> = {
@@ -375,9 +395,9 @@ export function errorText(code: string, message: string): string | null {
 
 /** Why `name` cannot be a secret's name, in the page's words (the hub's secretNameProblem); null when it can. */
 export function secretNameText(name: string): string | null {
-  if (!SECRET_NAME_PATTERN.test(name)) return t('A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.');
+  if (!SECRET_NAME_PATTERN.test(name)) return t('The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.');
   const prefix = SECRET_RESERVED_PREFIXES.find((p) => name.startsWith(p));
-  if (prefix) return t("A secret name may not start with {prefix}: such a name could change how the workspace's tools run.", { prefix });
-  if (SECRET_RESERVED_NAMES.includes(name)) return t("{name} cannot be the name of a secret: it would change how the workspace's tools run.", { name });
+  if (prefix) return t("The name of a key may not start with {prefix}: such a name could change how the server's tools run.", { prefix });
+  if (SECRET_RESERVED_NAMES.includes(name)) return t("{name} cannot be the name of a key: it would change how the server's tools run.", { name });
   return null;
 }

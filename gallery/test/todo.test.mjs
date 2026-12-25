@@ -4,9 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { renderStarter } from '../render.mjs';
-import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
+import { closeBrowser, NOW, openBoard, pressed, starterPage, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -23,7 +22,7 @@ async function add(board, name, text, label) {
 
 describe('the to-do starter', () => {
   it('keeps both people\'s items when they add at the same moment (German page)', async (t) => {
-    const html = renderStarter('todo', 'de');
+    const html = starterPage('todo', 'de');
     const board = await openBoard({ ann: { html, user: ANN, width: 300, height: 400 }, bob: { html, user: BOB, width: 300, height: 400 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
@@ -55,7 +54,7 @@ describe('the to-do starter', () => {
   });
 
   it('sends one person\'s quick taps one after another: each shows at once and is stored in its order at the first try', async (t) => {
-    const html = renderStarter('todo', 'en');
+    const html = starterPage('todo', 'en');
     const board = await openBoard({ ann: { html, user: ANN, width: 300, height: 400 } });
     if (!board) return t.skip('no Chromium');
     try {
@@ -77,7 +76,7 @@ describe('the to-do starter', () => {
   });
 
   it('goes back and says so when a save fails, and is read-only for a viewer (English page)', async (t) => {
-    const html = renderStarter('todo', 'en');
+    const html = starterPage('todo', 'en');
     const board = await openBoard({ ann: { html, user: ANN }, eve: { html, user: { id: 'u_eve', name: 'Eve' }, readOnly: true } });
     if (!board) return t.skip('no Chromium');
     try {
@@ -109,7 +108,7 @@ describe('the to-do starter: a day for a task', () => {
   const due = (board, name, list) => board.frame(name).evaluate((ul) => [...document.querySelectorAll(`#${ul} li`)].map((li) => [li.querySelector('.text').firstChild.textContent, li.querySelector('.due')?.textContent ?? null, li.classList.contains('late')]), list);
 
   it('is said in Today when it is due and when it is overdue, with how the task is done; without a day a list says nothing', async (t) => {
-    const html = renderStarter('todo', 'en');
+    const html = starterPage('todo', 'en');
     // High enough for all four tasks in every look (GALLERY_LOOK).
     const board = await openBoard({ w: { html, data: { items }, view: 'cover', width: 270, height: 300 }, plain: { html, widget: 'plain', data: { items: items.slice(0, 1) }, view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
@@ -124,7 +123,7 @@ describe('the to-do starter: a day for a task', () => {
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       assert.deepEqual(await saidBy('plain'), []);
-      assert.deepEqual(await due(board, 'w', 'first'), [['Water the plants', null, false], ['Pay the rent', 'due today', false], ['Return the parcel', 'overdue · Wed 25 Nov', true], ['Tax return', 'due Sun 31 Jan', false]]);
+      assert.deepEqual(await due(board, 'w', 'first'), [['Water the plants', null, false], ['Pay the rent', 'due today', false], ['Return the parcel', 'overdue since Wed 25 Nov', true], ['Tax return', 'due Sun 31 Jan', false]]);
       // A press on the board's tick: the task is done here too, and nothing else changed.
       const after = pressed({ items }, lines[0].done);
       assert.deepEqual(after, { items: items.map((i) => (i.id === 'c' ? { ...i, done: true } : i)) });
@@ -137,7 +136,7 @@ describe('the to-do starter: a day for a task', () => {
   });
 
   it('is set, changed and taken away in the opened tile with the keyboard; a task without a day is stored as it always was (German page)', async (t) => {
-    const board = await openBoard({ ann: { html: renderStarter('todo', 'de'), user: ANN, data: { items: [{ id: 'a', text: 'Miete zahlen', done: false }, { id: 'b', text: 'Blumen giessen', done: false }] }, width: 360, height: 500 } }, { locale: 'de-DE' });
+    const board = await openBoard({ ann: { html: starterPage('todo', 'de'), user: ANN, data: { items: [{ id: 'a', text: 'Miete zahlen', done: false }, { id: 'b', text: 'Blumen giessen', done: false }] }, width: 360, height: 500 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const frame = board.locator('ann');
@@ -180,7 +179,7 @@ describe('the todo starter fresh and emptied', () => {
       ['en', 'en-GB', { cover: 'No tasks yet Open it to add your first task.', opened: 'No tasks yet Add a task below.', emptied: 'Nothing to do', add: 'New task', del: 'Delete Milk' }],
       ['de', 'de-DE', { cover: 'Noch keine Aufgaben Öffne sie, um deine erste einzutragen.', opened: 'Noch keine Aufgaben Trag unten eine Aufgabe ein.', emptied: 'Nichts zu tun', add: 'Neue Aufgabe', del: 'Milk löschen' }],
     ]) {
-      const html = renderStarter('todo', lang);
+      const html = starterPage('todo', lang);
       const board = await openBoard({
         fresh: { html, widget: 'fresh', view: 'cover', width: 300, height: 300 },
         opened: { html, widget: 'fresh', width: 400, height: 400 },

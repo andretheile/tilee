@@ -13,7 +13,7 @@
 //   health is said there, nor anything that somebody else wrote; opened, the tile says all of it.
 // It knows nothing of the page, so the hub's tests can ask it.
 
-import { farIn, tileIn, type AccountUser, type NoteFactShown, type NotePageShown, type NotesFromOthersResponse, type NotesOutline, type PageKind } from '@tilee/hub/shared';
+import { farIn, tileIn, type AccountUser, type NoteFactShown, type NotePageShown, type NotesFromOthersResponse, type NotesOutline, type PageKind } from './shared/index.ts';
 import { aboutHealth } from './health-words.ts';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */
@@ -31,7 +31,7 @@ export interface PageLink {
 }
 
 /** A tile that a page has to do with. */
-export interface TileLink {
+interface TileLink {
   tile: string;
   why: string[];
   /** The page depends on it. */
@@ -41,21 +41,34 @@ export interface TileLink {
 }
 
 /** A link of the person's own page to a page, or a note, of somebody else's. */
-export interface FarLink {
+interface FarLink {
   /** `@handle/p-…` or `@handle/f-…`. */
   to: string;
   why: string;
   needs: boolean;
 }
 
+/** A note of the person's own, out of a tile's data (notebook.ts). */
+export interface OwnNote {
+  id: string;
+  title: string;
+  /** Markdown, as the person wrote it. */
+  text: string;
+  /** The day it was changed last, as `2026-12-22`. */
+  day: string | null;
+  /** The folder it is in, and that folder's sign, an emoji. */
+  subject: string | null;
+  icon: string | null;
+}
+
 export interface KnownPage {
   /** Its set and its file: a page is one of its set, also where another set has one of the same name. A tile is one for all sets. */
   key: string;
   set: SetKey;
-  /** Its file; a tile's name, or `@owner/name`. */
+  /** Its file; a tile's name, or `@owner/name`; the id of a note of the person's own. */
   path: string;
   title: string;
-  kind: PageKind | 'tile';
+  kind: PageKind | 'tile' | 'note';
   about: string;
   facts: number;
   others: number;
@@ -68,6 +81,8 @@ export interface KnownPage {
   far?: FarLink[];
   /** Whose it is, for a page that somebody shows the person. */
   of?: AccountUser;
+  /** The person's own note of that title: with `kind` "note" all there is, else beside the assistant's page. */
+  note?: OwnNote;
 }
 
 export type Pages = ReadonlyMap<string, KnownPage>;
@@ -103,7 +118,7 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
         if (!one) from.tiles.push((one = { tile, why: [], needs: false, facts: 0 }));
         return one;
       };
-      for (const { tile, facts } of entry.tiles ?? []) tileOf(tile).facts += facts;
+      for (const { tile, facts } of entry.tiles) tileOf(tile).facts += facts;
       for (const { to: name, page, why, needs } of entry.links) {
         const tile = page === null ? tileIn(name) : null;
         if (tile) {
@@ -128,14 +143,15 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
 }
 
 /** One more reason for `from` to be linked with `to`; `needs`: which of the two depends on the other. */
-function link(from: KnownPage, to: KnownPage, why: string, needs: 'it' | 'this' | null): void {
+export function link(from: KnownPage, to: KnownPage, why: string, needs: 'it' | 'this' | null): void {
   let one = from.links.find((each) => each.to === to.key);
   if (!one) from.links.push((one = { to: to.key, why: [], needs: null }));
   if (why && !one.why.includes(why)) one.why.push(why);
   if (needs) one.needs = one.needs === null || one.needs === needs ? needs : 'both';
 }
 
-function inOrder(pages: Pages): void {
+/** Each page's links in the picture's order. */
+export function inOrder(pages: Pages): void {
   for (const page of pages.values()) page.links.sort((a, b) => byWeight(pages.get(a.to)!, pages.get(b.to)!));
 }
 
@@ -175,9 +191,9 @@ export function withOthers(pages: Pages, from: NotesFromOthersResponse['from']):
   for (const { owner, pages: theirs } of from) {
     for (const { id, title, kind, about, facts } of theirs) {
       const newest = facts.reduce<string | null>((day, { date }) => (date !== null && (day === null || date > day) ? date : day), null);
-      const page: KnownPage = { key: othersKey(owner.id, id), set: null, path: id, title, kind, about, facts: facts.length, others: 0, newest, links: [], tiles: [], of: owner };
+      const page: KnownPage = { key: othersKey(owner.handle, id), set: null, path: id, title, kind, about, facts: facts.length, others: 0, newest, links: [], tiles: [], of: owner };
       all.set(page.key, page);
-      for (const entry of [id, ...facts.map((fact) => fact.id)]) at.set(`@${owner.id}/${entry}`, page);
+      for (const entry of [id, ...facts.map((fact) => fact.id)]) at.set(`@${owner.handle}/${entry}`, page);
     }
   }
   const both = (one: KnownPage, other: KnownPage | undefined, why: string, needs: boolean) => {
@@ -185,7 +201,7 @@ export function withOthers(pages: Pages, from: NotesFromOthersResponse['from']):
     link(one, other, why, needs ? 'it' : null);
     link(other, one, why, needs ? 'this' : null);
   };
-  for (const { owner, pages: theirs } of from) for (const { id, facts } of theirs) for (const { to, why, needs } of facts.flatMap((fact) => fact.links)) both(all.get(othersKey(owner.id, id))!, at.get(`@${owner.id}/${to}`), why, needs);
+  for (const { owner, pages: theirs } of from) for (const { id, facts } of theirs) for (const { to, why, needs } of facts.flatMap((fact) => fact.links)) both(all.get(othersKey(owner.handle, id))!, at.get(`@${owner.handle}/${to}`), why, needs);
   for (const page of pages.values()) for (const { to, why, needs } of page.far ?? []) both(all.get(page.key)!, at.get(to), why, needs);
   inOrder(all);
   return all;
@@ -204,7 +220,7 @@ export function linksByGraph(pages: Pages, page: KnownPage): LinksInto[] {
   const graphs: LinksInto[] = [{ of: page.of ?? null, same: true, links: [] }];
   for (const link of page.links) {
     const of = pages.get(link.to)!.of ?? null;
-    let graph = graphs.find((one) => one.of?.id === of?.id);
+    let graph = graphs.find((one) => one.of?.handle === of?.handle);
     if (!graph) graphs.push((graph = { of, same: false, links: [] }));
     graph.links.push(link);
   }
@@ -235,7 +251,7 @@ export interface Spot {
   y: number;
 }
 
-export interface Neighbour extends Spot {
+interface Neighbour extends Spot {
   page: KnownPage;
   link: PageLink;
   /** Its name stands above it, in the upper half, so that no line runs through it. */
@@ -253,7 +269,7 @@ export interface Box {
 }
 
 /** Another graph in the picture of a page, in a field of its own, with some of its pages; those without `link` have nothing to do with the page. */
-export interface Field extends Box {
+interface Field extends Box {
   of: AccountUser | null;
   neighbours: (Spot & { page: KnownPage; link: PageLink | null })[];
 }
@@ -271,7 +287,7 @@ export interface Around extends Spot {
   next: number;
 }
 
-export const CENTRE: Spot = { x: 50, y: 49 };
+const CENTRE: Spot = { x: 50, y: 49 };
 const REACH = { x: 33, y: 33 };
 /** How much further out the small dots stand, and how far apart, in degrees. */
 const BEHIND = { reach: 1.42, apart: 9, most: 3 };
@@ -323,12 +339,12 @@ const APART = 2.5;
 /** The fields of other graphs: those that the page is linked with, and in a wide picture of an own page also what else others show. */
 function fieldsOf(pages: Pages, centre: KnownPage, graphs: readonly LinksInto[], shape: 'wide' | 'narrow'): Field[] {
   const linked = graphs.filter((graph) => !graph.same);
-  const others = new Map<string, { of: AccountUser | null; pages: { page: KnownPage; link: PageLink | null }[] }>(linked.map(({ of, links }) => [of?.id ?? '', { of, pages: links.map((link) => ({ page: pages.get(link.to)!, link })) }]));
+  const others = new Map<string, { of: AccountUser | null; pages: { page: KnownPage; link: PageLink | null }[] }>(linked.map(({ of, links }) => [of?.handle ?? '', { of, pages: links.map((link) => ({ page: pages.get(link.to)!, link })) }]));
   if (shape === 'wide' && !centre.of) {
     for (const page of [...pages.values()].sort(byWeight)) {
       if (!page.of) continue;
-      const graph = others.get(page.of.id) ?? { of: page.of, pages: [] };
-      others.set(page.of.id, graph);
+      const graph = others.get(page.of.handle) ?? { of: page.of, pages: [] };
+      others.set(page.of.handle, graph);
       if (!graph.pages.some((one) => one.page === page)) graph.pages.push({ page, link: null });
     }
   }
@@ -379,7 +395,7 @@ export function around(pages: Pages, centre: KnownPage, most: number, shape: 'wi
   all.forEach((one, index) => {
     for (const other of all.slice(index + 1)) {
       if (!one.page.links.some((link) => link.to === other.page.key)) continue;
-      const far = one.page.of?.id !== other.page.of?.id;
+      const far = one.page.of?.handle !== other.page.of?.handle;
       // To another graph through the page in the middle: it would lie on that page's own line there, and read as one of its.
       if (!far || besideLine(place.at, one, other) > 6) sides.push({ from: { x: one.x, y: one.y }, to: { x: other.x, y: other.y }, far });
     }
@@ -423,7 +439,7 @@ const TOUCH = 44;
 /** The room of a name under its dot, in pixels from the dot's middle. */
 const NAME = { side: 62, below: 46 };
 
-export interface Star {
+interface Star {
   page: KnownPage;
   /** Pixels from the picture's top left. */
   x: number;
@@ -496,7 +512,7 @@ const FIELD = { side: 8, above: 14, name: 34, least: 110 };
 export function skies(pages: Pages, width: number, height: number): Sky & { fields: SkyField[] } {
   const graphs = new Map<string, Map<string, KnownPage>>([['', new Map()]]);
   for (const page of pages.values()) {
-    const whose = page.of?.id ?? '';
+    const whose = page.of?.handle ?? '';
     if (!graphs.has(whose)) graphs.set(whose, new Map());
     graphs.get(whose)!.set(page.key, page);
   }

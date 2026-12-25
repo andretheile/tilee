@@ -1,0 +1,100 @@
+# 7. Deployment
+
+What runs where. The commands and settings are in [Running a server](../../docker/README.md).
+
+## One server
+
+This is what almost every Tilee is: one computer with Docker. `scripts/up` starts it and updates it.
+
+```mermaid
+flowchart TB
+    Net(["Internet"])
+    subgraph Server["Linux computer with Docker"]
+        subgraph HubNet["network board-hub-net"]
+            Caddy["<b>board-caddy</b><br/>ports 80 and 443,<br/>certificates"]
+            Hub["<b>board-hub</b><br/>:4400 page and API<br/>:4401 tiles"]
+        end
+        subgraph Anna["network board-ws-anna"]
+            WA["<b>board-ws-anna</b>"]
+        end
+        subgraph Ben["network board-ws-ben"]
+            WB["<b>board-ws-ben</b>"]
+        end
+        subgraph Inner["internal networks, no way out"]
+            Embed["<b>board-embed</b><br/>(optional)"]
+            Speech["<b>board-speech</b><br/>(optional)"]
+        end
+        Prov["<b>board-provisioner</b><br/>no network"]
+        Socket["Docker's socket"]
+        Data[("board-hub-data")]
+        VA[("anna: repo, home,<br/>db, files")]
+        VB[("ben: repo, home,<br/>db, files")]
+    end
+    Net --> Caddy --> Hub
+    WA -->|"hub:4400"| Hub
+    WB -->|"hub:4400"| Hub
+    Hub --> Embed
+    Hub --> Speech
+    Hub --- Data
+    Prov -->|"socket in board-provision"| Hub
+    Prov --> Socket
+    WA --- VA
+    WB --- VB
+```
+
+- **Each workspace has a network of its own**, which only the hub joins. It reaches the hub and the internet, and no other workspace. It also reaches every address its host answers on, which [the operator has to close](../../docker/README.md#warning-workspaces-can-reach-the-host).
+- **The provisioner has no network.** It holds Docker's socket, and so whoever controls it is root on that computer. That is why it takes from the hub only a kind of job, a handle and a token.
+- **What is optional is a file.** Mail, Telegram, search by meaning, speech, numbers, events, identity providers and the link each have a `compose.<part>.yaml`, which the operator names in `.env`. A server without it runs nothing of it.
+- **What must be kept** is the hub's volume and each workspace's. `scripts/backup` copies them, except for the home volumes with the agents' sign-ins and secrets, which are in no backup.
+
+Which container has which volume is [a table in the guide](../../docker/README.md#what-runs-on-a-server), and so is [how much a server needs](../../docker/README.md#how-much-a-server-needs).
+
+## Several machines
+
+Workspaces fill a server long before the hub does. So they can stand on further machines, while the hub, its data and the page stay where they are.
+
+```mermaid
+flowchart LR
+    subgraph M1["The hub's machine"]
+        Hub["<b>board-hub</b>"]
+        Gate["<b>board-link</b> (gate)<br/>port 4443"]
+        P1["board-provisioner"]
+        W1["Workspaces"]
+        P1 --> Hub
+        W1 --> Hub
+        Gate --> Hub
+    end
+    subgraph M2["A further machine"]
+        Stand["<b>board-hub</b>: the link's other end,<br/>stands in for the hub"]
+        P2["board-provisioner"]
+        W2["Workspaces"]
+        P2 --> Stand
+        W2 -->|"hub:4400"| Stand
+    end
+    Stand ==>|"TLS 1.3, each end knows the other's key"| Gate
+```
+
+The hub gives a new workspace to the machine with the most room, and every later job to the machine that has it. A further machine has to be trusted like the first: whoever is root there reads its workspaces.
+
+**Not built yet:** several hubs side by side. [Chapter 9](09-decisions.md#put-off) says what would come first.
+
+## At people's homes
+
+- **A workspace on one's own computer** (`compose.workspace.yaml`) is the same container. It connects to its hub by HTTPS, so it needs no open port. The agents' sign-ins, keys, scripts and database stay on that computer. The board and its data still go through the hub.
+- **A connector** (`compose.connector.yaml`) is the same image without agents, on a Raspberry Pi for example. It runs only the scripts its person allowed.
+- **Without Docker,** `pnpm dev` runs a hub for one person, with a folder as the board, for whoever works on Tilee or tries it.
+
+## From a commit to a server
+
+```mermaid
+flowchart LR
+    PR["Pull request"] -->|checks| Dev["dev"]
+    Dev -->|"its machine fetches it"| Stage["dev.tilee.app"]
+    Dev -->|"a release"| Main["main"]
+    Main -->|"its machine fetches it"| Live["tilee.app"]
+    Main -->|"tag"| Release["Signed images<br/>on GitHub"]
+    Release -->|"scripts/official-build"| Others["Other people's servers"]
+```
+
+- **A stage fetches, GitHub never pushes.** GitHub holds no key of any server. A program on the stage's machine sees that a commit passed its checks, makes a backup, switches, and goes back if the hub does not come up healthy ([deployments](../deployments.md)).
+- **A release is signed.** The images of the hub and the workspace are built, tried as whole Tilees, and only then signed and published. The signature stands in a public log. Whoever would rather builds their own.
