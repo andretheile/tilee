@@ -5,11 +5,12 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
 import type { AgentName, AgentsResponse, BoardResponse, NowResponse, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from '../api/support/wait.ts';
-import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
+import { closeWorlds, type World } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
-import { Chat } from './support/chat.ts';
-import { Page } from './support/page.ts';
-import { APART, closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
+import type { Chat } from './support/chat.ts';
+import { asAlice, atHome, letAnswer } from './support/home.ts';
+import type { Page } from './support/page.ts';
+import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 afterEach(async () => {
   await closeWorkspaces();
@@ -21,37 +22,14 @@ let workspace: Workspace;
 let page: Page;
 let chat: Chat;
 
-/** Alice's workspace, in which she is signed in to these agents. The first of them answers. */
 async function open(...agents: [AgentName, ...AgentName[]]): Promise<StandIn> {
-  world = await createWorld();
-  await world.addUser('alice');
-  if (APART) await world.separateUsers('alice');
-  workspace = await newWorkspace(world, 'alice');
-  await workspace.start();
-  for (const agent of agents) await new StandIn(workspace, agent).signsIn();
-  // The runner looks at them when it starts.
-  await workspace.stop();
-  await workspace.start();
-  page = await Page.open(world, 'alice');
-  chat = new Chat(world, 'alice', page);
-  await answers(agents[0]);
+  ({ world, workspace, page, chat } = await atHome(...agents));
   return new StandIn(workspace, agents[0]);
 }
 
 const agents = async () => (await page.get<AgentsResponse>('/api/agents')).agents;
-
-/** The person has this agent answer from now on. */
-async function answers(agent: AgentName): Promise<void> {
-  await waitFor(async () => (await agents())[agent]?.signedIn === true, 15_000);
-  await does('PUT', '/api/agents/active', { agent });
-}
-
-/** The person does something at the page that the server alone answers. */
-async function does(method: string, path: string, body?: unknown) {
-  const answer = await world.api(method, path, { as: 'alice', body });
-  expect(answer.status, answer.text).toBeLessThan(300);
-  return answer.body;
-}
+const answers = (agent: AgentName) => letAnswer(world, page, agent);
+const does = (method: string, path: string, body?: unknown) => asAlice(world, method, path, body);
 
 /** The commits, latest first. */
 const commits = async () => (await workspace.sh('git log --format=%s')).trim().split('\n');

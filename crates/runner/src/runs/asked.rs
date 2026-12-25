@@ -5,12 +5,12 @@ use tilee_net::Url;
 use tilee_rules::Language;
 use tilee_rules::agents::{Agent, Effort, ModelName, RunToken};
 use tilee_rules::internet::{Level, Site};
-use tilee_rules::names::TileName;
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::run_paths::RunKind;
 use tilee_rules::text::{trim, units};
-use tilee_workspace::memory::{self, Read, RunNotes};
+use tilee_workspace::memory::RunNotes;
 
+use crate::agents::Trial;
 use crate::hub::Id;
 use crate::uploads::Upload;
 
@@ -26,7 +26,8 @@ pub struct Asked {
     pub prompt: String,
     /// It goes to the CLI as it is: a command of the CLI's own, for one.
     pub is_raw: bool,
-    pub conversation: Id,
+    /// What it goes on with. A routine begins anew every time.
+    pub conversation: Option<String>,
     /// The conversation begins anew with it.
     pub is_new: bool,
     /// What the person chose. Without, it is the CLI's own.
@@ -43,11 +44,62 @@ pub struct Asked {
     pub notes: Option<RunNotes>,
     /// Where apps get at this board.
     pub own_mcp: Option<Url>,
+    /// It is a run of a check, which the hub did not ask for as a run.
+    pub check: Option<Trial>,
 }
 
 impl Asked {
+    /// A run of a check, with nothing in its prompt that the check did not put there. The assistant's has the notes of the
+    /// board's chat.
+    pub fn of_check(run: Id, is_builders: bool, agent: Agent, prompt: String, token: RunToken, internet: (Level, Vec<Site>), trial: Trial) -> Self {
+        Self {
+            run,
+            kind: if is_builders { RunKind::Builder } else { RunKind::Assistant },
+            agent,
+            prompt,
+            is_raw: true,
+            conversation: None,
+            is_new: true,
+            model: None,
+            effort: None,
+            token,
+            internet,
+            files: Vec::new(),
+            language: None,
+            notes: (!is_builders).then_some(RunNotes::BOARD),
+            own_mcp: None,
+            check: Some(trial),
+        }
+    }
+
     pub fn is_builders(&self) -> bool {
         self.kind == RunKind::Builder
+    }
+}
+
+/// How much of the internet the hub gives, and which sites it is for.
+#[derive(Clone, Deserialize)]
+#[serde(from = "Given")]
+pub struct Internet(pub (Level, Vec<Site>));
+
+#[derive(Deserialize)]
+struct Given {
+    internet: Option<String>,
+    #[serde(default)]
+    sites: Vec<String>,
+}
+
+impl From<Given> for Internet {
+    fn from(given: Given) -> Self {
+        // A level that nobody here knows is none.
+        let level = given.internet.and_then(|level| level.parse().ok()).unwrap_or(Level::Off);
+        let mut sites: Vec<Site> = Vec::new();
+        for site in given.sites.iter().filter_map(|site| Site::try_from(site.as_str()).ok()) {
+            if level == Level::Sites && sites.len() < Site::MAX && !sites.contains(&site) {
+                sites.push(site);
+            }
+        }
+        Self((level, sites))
     }
 }
 
@@ -64,35 +116,6 @@ enum Origin {
     #[default]
     Chat,
     Routine,
-}
-
-/// Whose notes: all of them, or those of some tiles and folders.
-#[derive(Deserialize)]
-struct Notes {
-    /// The board's without one.
-    #[serde(deserialize_with = "Option::deserialize")]
-    own: Option<TileName>,
-    read: Whose,
-    #[serde(default)]
-    make: Vec<TileName>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Whose {
-    All(memory::All),
-    Of(Vec<TileName>),
-}
-
-impl From<Notes> for RunNotes {
-    fn from(Notes { own, read, make }: Notes) -> Self {
-        let texts = |names: Vec<TileName>| names.iter().map(ToString::to_string).collect();
-        let read = match read {
-            Whose::All(all) => Read::All(all),
-            Whose::Of(names) => Read::Of(texts(names)),
-        };
-        Self { own: own.map(|own| own.to_string()), read, make: texts(make) }
-    }
 }
 
 impl<'de> Deserialize<'de> for Asked {
@@ -115,14 +138,13 @@ impl<'de> Deserialize<'de> for Asked {
             #[serde(deserialize_with = "Option::deserialize")]
             effort: Option<Effort>,
             run_token: RunToken,
-            internet: Option<String>,
-            #[serde(default)]
-            sites: Vec<String>,
+            #[serde(flatten)]
+            internet: Internet,
             #[serde(default)]
             raw: bool,
             attachments: Option<Vec<Upload>>,
             language: Option<String>,
-            notes: Option<Notes>,
+            notes: Option<RunNotes>,
             own_mcp: Option<String>,
         }
         let form = Form::deserialize(deserializer)?;
@@ -144,14 +166,6 @@ impl<'de> Deserialize<'de> for Asked {
             return no("a run of the assistant needs to know its notes");
         }
         let model = form.model.map(|model| form.agent.model(&model)).transpose().map_err(serde::de::Error::custom)?;
-        // A level that nobody here knows is none.
-        let level = form.internet.and_then(|level| level.parse().ok()).unwrap_or(Level::Off);
-        let mut sites: Vec<Site> = Vec::new();
-        for site in form.sites.iter().filter_map(|site| Site::try_from(site.as_str()).ok()) {
-            if level == Level::Sites && sites.len() < Site::MAX && !sites.contains(&site) {
-                sites.push(site);
-            }
-        }
         let own_mcp = form.own_mcp.filter(|url| url.len() <= OWN_MCP_MAX).and_then(|url| Url::parse(&url).ok()).filter(|url| matches!(url.scheme(), "http" | "https"));
         Ok(Self {
             run: form.run,
@@ -160,16 +174,22 @@ impl<'de> Deserialize<'de> for Asked {
             prompt: form.prompt,
             // A routine's text begins with a line of the hub's.
             is_raw: form.raw && kind != RunKind::Routine,
-            conversation: form.conversation,
+            // The builder's and the assistant's are of their own in one conversation of the person's.
+            conversation: match kind {
+                RunKind::Builder => Some(form.conversation.to_string()),
+                RunKind::Assistant => Some(format!("assistant:{}", form.conversation)),
+                RunKind::Routine => None,
+            },
             is_new: form.new_conversation,
             model,
             effort: form.effort,
             token: form.run_token,
-            internet: (level, sites),
+            internet: form.internet.0,
             files,
             language: form.language.and_then(|language| language.parse().ok()),
-            notes: form.notes.filter(|_| kind != RunKind::Builder).map(Into::into),
+            notes: form.notes.filter(|_| kind != RunKind::Builder),
             own_mcp,
+            check: None,
         })
     }
 }

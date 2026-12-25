@@ -127,6 +127,12 @@ impl Repository {
         Built { commit: Some(commit), changed: listed(&changed) }
     }
 
+    /// It is over, and only tried something: what it left is in the next commit of the builder's.
+    pub async fn has_tried(&self, Building(_): Building) {
+        let _turn = self.turn().await;
+        self.runs.is(|going| going.builder = false);
+    }
+
     /// A run of the assistant begins.
     pub async fn begin_to_assist(&self, run: &str) {
         let _turn = self.turn().await;

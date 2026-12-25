@@ -3,22 +3,26 @@
 //! Each CLI prints lines of JSON in a form of its own. A [`Reader`] of its own says here what a line means, and what follows
 //! from that is the same for all: what the person sees of it, what the answer is, and whether there is one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem::take;
 use std::path::PathBuf;
 
 use rustix::process::Pid;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tilee_rules::agents::ErrorKind;
 use tilee_rules::said::Sentence;
-use tilee_rules::text::trim;
+use tilee_rules::text::{first_units, trim};
 
-use super::activity;
+use super::activity::{self, Does};
 
 /// The most characters that the name of a model has.
 const MODEL: usize = 100;
 /// So many calls of its tools are remembered.
 const CALLS: usize = 10_000;
+/// So much is kept of why one failed.
+const WORDS: usize = 1000;
+/// The name of a tool that changes several files at once.
+pub const PATCH: &str = "apply_patch";
 
 /// Reads the lines of one run.
 pub trait Reader: Send {
@@ -50,6 +54,24 @@ impl Wrong {
     }
 }
 
+/// One use of a tool, as the CLI tells of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Call {
+    pub tool: String,
+    pub does: Does,
+    pub input: Value,
+    /// Whether it worked, or what the CLI says of why not. Nothing for as long as that is not known.
+    pub ended: Option<Result<(), String>>,
+}
+
+/// What a check goes by beside the answer.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trace {
+    pub calls: Vec<Call>,
+    /// The tools that the CLI says it has.
+    pub offered: BTreeSet<String>,
+}
+
 pub struct Heard {
     /// Where it works.
     folder: PathBuf,
@@ -64,6 +86,8 @@ pub struct Heard {
     /// The messages that came in pieces.
     in_pieces: BTreeSet<String>,
     calls: BTreeSet<String>,
+    /// What there is for a check, with where in it the call of a name is.
+    trace: Option<(Trace, BTreeMap<String, usize>)>,
     has_begun: bool,
     session: Option<String>,
     model: Option<String>,
@@ -84,6 +108,7 @@ impl Heard {
             part: None,
             in_pieces: BTreeSet::new(),
             calls: BTreeSet::new(),
+            trace: None,
             has_begun: false,
             session: None,
             model: None,
@@ -91,6 +116,11 @@ impl Heard {
             is_over: false,
             word: None,
         }
+    }
+
+    /// The same for a check, which has to know of every use of a tool.
+    pub fn traced(folder: PathBuf) -> Self {
+        Self { trace: Some(Default::default()), ..Self::new(folder) }
     }
 
     /// A piece of a message. `block` tells the parts of one message from each other.
@@ -131,7 +161,39 @@ impl Heard {
 
     /// It uses a tool. `call` is its name for this one use, which it may speak of more than once.
     pub fn uses(&mut self, call: &str, tool: &str, input: &Value) {
+        self.traces(call, tool, || input.clone());
         self.does(call, activity::of(tool, input, &self.folder));
+    }
+
+    /// What came of a use of a tool. One that failed stays so.
+    pub fn has_used(&mut self, call: &str, ended: Result<(), &str>) {
+        if let Some((trace, at)) = &mut self.trace
+            && let Some(call) = at.get(call).and_then(|&at| trace.calls.get_mut(at))
+            && !matches!(call.ended, Some(Err(_)))
+        {
+            call.ended = Some(ended.map_err(|words| first_units(words, WORDS).to_owned()));
+        }
+    }
+
+    /// It has a tool of this name.
+    pub fn offers(&mut self, tool: &str) {
+        if let Some((trace, _)) = &mut self.trace {
+            trace.offered.insert(tool.to_owned());
+        }
+    }
+
+    fn traces(&mut self, call: &str, tool: &str, input: impl FnOnce() -> Value) {
+        let Some((trace, at)) = &mut self.trace else { return };
+        if let Some(call) = at.get(call).filter(|_| !call.is_empty()).and_then(|&at| trace.calls.get_mut(at)) {
+            // The first word of it may have come without what it was given.
+            let input = input();
+            if input.as_object().is_some_and(|input| !input.is_empty()) {
+                call.input = input;
+            }
+        } else if trace.calls.len() < CALLS {
+            at.insert(call.to_owned(), trace.calls.len());
+            trace.calls.push(Call { tool: tool.to_owned(), does: Does::by(tool), input: input(), ended: None });
+        }
     }
 
     fn does(&mut self, call: &str, what: Sentence) {
@@ -145,6 +207,7 @@ impl Heard {
 
     /// It changes several files at once.
     pub fn edits(&mut self, call: &str, files: &[&str]) {
+        self.traces(call, PATCH, || json!({ "paths": files }));
         self.does(call, activity::edits(files, &self.folder));
     }
 
@@ -220,21 +283,23 @@ impl Heard {
 
     /// What it was in the end: what it said, its answer or why there is none, if it said that, and by whom and where.
     pub(super) fn end(self) -> End {
-        let Self { said, last, word, trouble, session, model, .. } = self;
+        let Self { said, last, word, trouble, session, model, trace, .. } = self;
         let word = match word {
             Some(Ok(answer)) if answer.is_empty() => Some(Ok(trim(&said[last..]).to_owned())),
             Some(word) => Some(word),
             None => trouble.map(Err),
         };
-        End { said, word, session, model }
+        End { said, word, session, model, trace: trace.map(|(trace, _)| trace).unwrap_or_default() }
     }
 }
 
+#[derive(Default)]
 pub(super) struct End {
     pub said: String,
     pub word: Option<Result<String, Wrong>>,
     pub session: Option<String>,
     pub model: Option<String>,
+    pub trace: Trace,
 }
 
 /// Whether a text can be the name of a CLI's session: it never reads as an option.
@@ -251,7 +316,7 @@ pub fn text(part: &Value) -> &str {
 /// What a CLI makes heard with these lines, for the tests of each reader.
 #[cfg(test)]
 pub(super) fn hear(mut reader: Box<dyn Reader>, lines: &[Value]) -> (Vec<Event>, End) {
-    let mut heard = Heard::new("/repo".into());
+    let mut heard = Heard::traced("/repo".into());
     for line in lines {
         reader.line(line, &mut heard);
     }

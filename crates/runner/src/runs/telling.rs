@@ -65,18 +65,25 @@ pub struct End {
     /// Its answer, or all that it said.
     pub text: String,
     pub error: Option<RunError>,
-    /// What it left of the board, if that is another commit now.
-    pub commit: Option<String>,
     #[serde(flatten)]
-    pub built: Built,
-    #[serde(flatten)]
-    pub put_back: PutBack,
+    pub left: Left,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(rename = "effortIgnored", skip_serializing_if = "std::ops::Not::not")]
     pub is_effort_ignored: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model_as: Option<String>,
+}
+
+/// What a run left in the repository.
+#[derive(Clone, Default, Serialize)]
+pub struct Left {
+    /// Of the board, if that is another commit now.
+    pub commit: Option<String>,
+    #[serde(flatten)]
+    pub built: Built,
+    #[serde(flatten)]
+    pub put_back: PutBack,
 }
 
 /// The names of the tiles, of the prepared copies and of the tiles' playbooks that the builder changed.
@@ -148,6 +155,11 @@ impl Telling {
         let (tell, told) = unbounded_channel();
         let sending = Sending { path: format!("/api/workspace/runs/{run}/events"), run: run.clone(), hub, secrets, log, held: String::new() };
         (Self(tell), sending.send(told))
+    }
+
+    /// Of a run that the hub is not to hear of.
+    pub fn nobody() -> Self {
+        Self(unbounded_channel().0)
     }
 
     pub fn tell(&self, told: Told) {
@@ -252,7 +264,7 @@ mod tests {
         telling.tell(text("Done "));
         telling.tell(text("one-tw"));
         let why = RunError::new(ErrorKind::Crash, say!("run.memory_not_kept", error = "one-two-three"));
-        telling.tell(Told::End(Box::new(End { text: "It is one-two-three".into(), commit: Some("c".into()), ..End::failed(why) })));
+        telling.tell(Told::End(Box::new(End { text: "It is one-two-three".into(), left: Left { commit: Some("c".into()), ..Left::default() }, ..End::failed(why) })));
         sending.await.unwrap();
         let events: Vec<Value> = web.asked().iter().flat_map(|asked| serde_json::from_slice::<Value>(&asked.body).unwrap()["events"].as_array().unwrap().clone()).collect();
         let said: String = events.iter().filter_map(|event| event["text"].as_str().filter(|_| event["type"] == "text")).collect();

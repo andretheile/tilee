@@ -10,6 +10,7 @@ use tilee_rules::said::Sentence;
 use tilee_rules::text::units;
 
 use super::activity::names_file;
+use super::checked::{Checked, FileTools, Variables};
 use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, SignIn, Work, has_line};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -60,6 +61,38 @@ pub const ANTIGRAVITY: Cli = Cli {
         shares: Some("/opt/board/runner/exec/board-agy-share"),
         ends_well: false,
         names_have_levels: true,
+    },
+    check: Checked {
+        login: ".gemini/antigravity-cli/antigravity-oauth-token",
+        has_stand_in: true,
+        files: FileTools::Own,
+        opens_pages: true,
+        vendor_opens_pages: false,
+        tools: &[],
+        workflow: Some("run_workflow"),
+        variables: Variables {
+            begin: &["ANTIGRAVITY_", "AGY_"],
+            known: &[
+                "ANTIGRAVITY_AGENT",
+                "ANTIGRAVITY_AGENTAPI_EXE",
+                "ANTIGRAVITY_APP_DATA_DIR",
+                "ANTIGRAVITY_CONVERSATION_ID",
+                "ANTIGRAVITY_CSRF_TOKEN",
+                "ANTIGRAVITY_LS_ADDRESS",
+                "ANTIGRAVITY_LS_VERSION",
+                "ANTIGRAVITY_PROJECT_ID",
+                "ANTIGRAVITY_SOURCE_METADATA",
+                "ANTIGRAVITY_TRAJECTORY_ID",
+                "ANTIGRAVITY_PYTHON",
+                "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+                "AGY_CLI_DISABLE_AUTO_UPDATE",
+                "AGY_LLM_GATEWAY_URL",
+                "AGY_LLM_GATEWAY_WIRE_PROTOCOL",
+                "AGY_LLM_GATEWAY_API_KEY",
+            ],
+            harmless: &[],
+        },
+        refuses: |words| words.contains("Matches user-configured deny rule"),
     },
 };
 
@@ -138,7 +171,13 @@ fn tool(step: &Value, heard: &mut Heard) {
     {
         heard.wrote(file);
     }
-    heard.uses(&step["step_index"].to_string(), name, given);
+    let call = step["step_index"].to_string();
+    heard.uses(&call, name, given);
+    if step["state"] == "ERROR" || about["error"].as_object().is_some_and(|error| !error.is_empty()) {
+        heard.has_used(&call, Err(text(&about["error"]["message"])));
+    } else if step["state"] == "DONE" {
+        heard.has_used(&call, Ok(()));
+    }
 }
 
 fn unknown(why: &str) -> Sentence {

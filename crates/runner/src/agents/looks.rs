@@ -45,7 +45,7 @@ struct Listed {
 #[serde(rename_all = "camelCase")]
 pub(super) struct State {
     installed: bool,
-    version: Option<String>,
+    pub(super) version: Option<String>,
     signed_in: Option<bool>,
     method: Option<Method>,
     expires_at: Option<Time>,
