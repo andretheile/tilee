@@ -1,3 +1,4 @@
+apps/assistant.test.ts
 apps/day.test.ts
 apps/documents.test.ts
 apps/endpoint.test.ts
