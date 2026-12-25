@@ -245,17 +245,21 @@ async fn whoever_has_a_tile_hears_when_it_looks_different() {
     hub.publishes("anna", todo("TODO", "one", json!({}))).await;
     hub.told();
     hub.publishes("anna", todo("TODO", "two", json!({}))).await;
-    let revision = revision().await;
-    let shown = [format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{revision}"}}"#), format!(r#"link: widget {{"revision":"{revision}"}}"#)];
-    assert_eq!(told(), [&*shown[0], &*shown[1], "page: page"]);
+    let shown = async || {
+        let revision = revision().await;
+        [format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{revision}"}}"#), format!(r#"link: widget {{"revision":"{revision}"}}"#)]
+    };
+    let before = shown().await;
+    assert_eq!(told(), [&*before[0], &*before[1], "page: page"]);
     // Another picture, on the same board.
-    hub.others.pictures.lock().unwrap().insert("todo".to_owned(), "+2");
+    hub.sql("UPDATE given_files SET id = 'two'").await;
+    let shown = shown().await;
+    assert_ne!(shown, before);
     let shown_anew = async |name: &str| {
         hub.kit.tell(&ShownAnew(TileId { owner: "anna".into(), name: name.to_owned().try_into().unwrap() }));
         hub.settles().await;
         told()
     };
-    let shown = shown.map(|line| line.replace("+1", "+2"));
     assert_eq!(shown_anew("todo").await, shown);
     // The draft is its owner's alone.
     assert!(shown_anew("draft").await.is_empty());

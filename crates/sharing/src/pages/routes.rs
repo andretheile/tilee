@@ -79,7 +79,7 @@ async fn events(State(this): State<Arc<Sharing>>, caller: Option<Caller>, client
     let mut saw = visit.saw.lock().await;
     *saw = this.sight(&owner, &visitor).await?.ok_or_else(no_page)?.mark()?;
     drop(saw);
-    Ok(this.needs.greets(stream))
+    Ok((this.greets)(stream))
 }
 
 async fn nothing() -> Refusal {

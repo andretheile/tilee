@@ -1,6 +1,11 @@
 //! Tiles that know their people.
 
-use serde_json::{Value, json};
+use axum::body::to_bytes;
+use http_body_util::BodyExt as _;
+use serde_json::{Map, Value, json};
+use tilee_boards::origins::Origin;
+use tilee_boards::{Edit, Take};
+use tilee_kit::{By, Caller};
 
 use crate::hub::{Hub, page, poll};
 
@@ -48,9 +53,6 @@ async fn the_owner_switches_it_on_for_a_tile_that_was_made_for_it() {
     assert_eq!(refused("poll", switch(true)).await, "409 people_need_list");
     assert_eq!(refused("poll", json!({ "lists": [], "instance": "view", "people": true })).await, "409 people_named_only");
     hub.does("anna", "PUT", "/api/shares/poll/people/ben", json!({ "access": "view" })).await;
-    hub.others.arriving.lock().unwrap().insert("poll".into());
-    assert_eq!(refused("poll", switch(true)).await, "409 people_wait");
-    hub.others.arriving.lock().unwrap().clear();
     hub.told();
 
     let shared = hub.does("anna", "PUT", "/api/shares/poll", switch(true)).await;
@@ -63,6 +65,81 @@ async fn the_owner_switches_it_on_for_a_tile_that_was_made_for_it() {
     assert_eq!(hub.refuses("anna", "POST", "/api/shares", json!({ "widgets": ["poll"], "lists": [], "instance": "view" })).await, "409 people_named_only");
     assert_eq!(hub.does("anna", "PUT", "/api/shares/poll", everyone(json!(false))).await["people"], NOTHING);
     assert_eq!(log(&hub).await[..2], ["share.people_off", "share.instance_shared"]);
+}
+
+/// Who made the page, as Ben is told before he sees it.
+async fn author(hub: &Hub) -> Value {
+    hub.does("ben", "GET", "/api/shared", NOTHING).await["widgets"][0]["people"]["author"].clone()
+}
+
+/// A workspace can show a tile before it says that it has it. A switch for a page that nobody knows would end by itself once
+/// the hub knows whose it is.
+#[tokio::test]
+async fn the_switch_waits_until_the_hub_knows_whose_page_it_is() {
+    let hub = Hub::new().await;
+    let publishes = async |entry: &str| {
+        let mut copy = poll();
+        copy["from"] = json!({ "entry": entry, "version": 1, "by": "Whoever it says" });
+        hub.publishes("anna", [("poll", copy)]).await;
+        hub.gives("poll", "ben", "view").await;
+    };
+    let switched = async || hub.refuses("anna", "PUT", "/api/shares/poll", switch(true)).await;
+    assert_eq!(hub.comes("workspace", "bw_anna", "/api/workspace/triggers", 1).await, 200);
+
+    let origin = Origin::Entry { entry: "le_abcdefghijkl".into(), by: Some("Ben".into()), account: Some("ben".into()) };
+    let take = Take { id: "take".into(), origin, version: 1, title: "Poll".into(), name: "poll".try_into().unwrap(), files: Vec::new(), place: true, besides: Map::new() };
+    let anna = Caller::new("anna", By::Session { person: "anna".into(), session: "anna".into() }, |_| Ok(true));
+    let on_its_way = hub.boards.change(&anna, Edit::Take(take)).await.unwrap();
+    hub.settles().await;
+    let told = hub.told();
+    let trigger: Value = serde_json::from_str(told.iter().find_map(|line| line.strip_prefix("workspace: trigger ")).unwrap()).unwrap();
+    publishes("le_abcdefghijkl").await;
+    assert_eq!(switched().await, "409 people_wait");
+    let result = format!("/api/workspace/triggers/{}/result", trigger["id"].as_str().unwrap());
+    hub.does("bw_anna", "POST", &result, json!({ "ok": true, "widget": "poll" })).await;
+    assert_eq!(on_its_way.tile().await.as_deref(), Some("poll"));
+    assert_eq!(switched().await, "200 done");
+    assert_eq!(author(&hub).await, json!({ "kind": "gallery", "name": "Ben" }));
+
+    // Nobody takes what this one says it is a copy of, so nothing more will be known of it.
+    publishes("le_another00000").await;
+    assert_eq!(switched().await, "200 done");
+    assert_eq!(author(&hub).await, json!({ "kind": "unknown" }));
+}
+
+/// The hub has its own work with one that a source publishes until its workspace has it, so that nothing here waits for that.
+#[tokio::test]
+async fn the_switch_waits_while_a_source_publishes_the_page() {
+    let hub = Hub::empty().await;
+    let sends = async |who: &str, method: &str, path: &str, body: Value| {
+        let (parts, body) = hub.asks.sent(who, method, path, body).await.into_parts();
+        let answer: Value = serde_json::from_slice(&to_bytes(body, 100_000).await.unwrap()).unwrap();
+        (parts.status.as_u16(), answer["error"]["code"].as_str().unwrap_or_default().to_owned())
+    };
+    hub.sql("INSERT INTO separate_users (user_id, marked_at) VALUES ('anna', '')").await;
+    let source = hub.does("anna", "POST", "/api/sources", json!({ "name": "polls", "widgets": ["poll"] })).await;
+    let mut published = poll();
+    published["from"] = json!({ "source": "polls", "version": "v1" });
+    hub.publishes("anna", [("poll", published)]).await;
+    hub.gives("poll", "ben", "view").await;
+
+    // Hers is told of each step, and here two of them come together.
+    hub.leaves("anna");
+    let mut workspace = hub.asks.sent("bw_anna", "GET", "/api/workspace/triggers", NOTHING).await.into_body();
+    let new = json!({ "files": { "index.html": "<p>", "widget.json": poll().to_string() }, "version": "v1" });
+    assert_eq!(sends(source["token"].as_str().unwrap(), "PUT", "/api/publish/widgets/poll", new).await.0, 202);
+    assert_eq!(sends("anna", "PUT", "/api/shares/poll", switch(true)).await, (409, "people_wait".into()));
+    let trigger: Value = loop {
+        let told = workspace.frame().await.unwrap().unwrap().into_data().unwrap();
+        if let Some(trigger) = std::str::from_utf8(&told).unwrap().strip_prefix("event: trigger\ndata: ") {
+            break serde_json::from_str(trigger).unwrap();
+        }
+    };
+    let done = format!("/api/workspace/publish/{}/done", trigger["id"].as_str().unwrap());
+    assert_eq!(sends("bw_anna", "POST", &done, json!({ "ok": true, "commit": "c".repeat(40) })).await.0, 200);
+    hub.settles().await;
+    hub.does("anna", "PUT", "/api/shares/poll", switch(true)).await;
+    assert_eq!(author(&hub).await, json!({ "kind": "source", "name": "polls" }));
 }
 
 #[tokio::test]

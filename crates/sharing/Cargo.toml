@@ -17,12 +17,14 @@ serde_json.workspace = true
 tilee-boards.workspace = true
 tilee-channels.workspace = true
 tilee-chat.workspace = true
+tilee-day.workspace = true
 tilee-kit.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-servers.workspace = true
 tilee-storage.workspace = true
 tilee-tiles.workspace = true
+tilee-workbench.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 
@@ -32,7 +34,6 @@ tempfile.workspace = true
 tilee-mail.workspace = true
 tilee-scripts.workspace = true
 tilee-stand-ins.workspace = true
-tilee-workbench.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tower-service = "0.3"
 

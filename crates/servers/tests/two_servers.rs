@@ -346,6 +346,35 @@ fn what_changes_arrives_and_only_that() {
     assert_eq!(net.said("read"), 4);
 }
 
+/// A page of a board looks at a tile more than once.
+#[test]
+fn a_tile_is_asked_for_once_while_several_look() {
+    let net = Net::pair();
+    net.shared();
+    let look = || net.servers("mira.example", |servers| servers.look(&id("mira.example", "mira"), &name("tilee.app"), "andi", "budget")).unwrap().unwrap();
+    let asks = || net.servers("mira.example", |servers| servers.due()).unwrap().sendings.pop();
+    let hears = |asked: &Sending, answer: Option<Answer>| net.servers("mira.example", |servers| servers.sent(&asked.id, answer.as_ref())).unwrap();
+    net.later(MINUTE);
+    look();
+    let asked = asks().unwrap();
+    look();
+    hears(&asked, net.carry(&asked));
+    look();
+    assert!(asks().is_none());
+
+    // What changes before the answer is here is asked for as well.
+    net.later(MINUTE);
+    look();
+    let asked = asks().unwrap();
+    let answer = net.carry(&asked);
+    net.tile("tilee.app", "andi", "budget", "<p>1</p>", Some("1"));
+    net.settle();
+    look();
+    hears(&asked, answer);
+    net.settle();
+    assert_eq!(net.looks(), seen("<p>1</p>", "1"));
+}
+
 #[test]
 fn a_change_while_the_word_of_another_is_on_its_way_is_not_lost() {
     let net = Net::pair();

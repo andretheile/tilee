@@ -16,14 +16,15 @@ use tempfile::TempDir;
 use tilee_boards::Boards;
 use tilee_channels::{Channel, Channels};
 use tilee_chat::{Chat, Ended};
+use tilee_day::Day;
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, By, Caller, Clock, Console, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_kit::{By, Caller, Clock, Console, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts, Reach};
 use tilee_scripts::Scripts;
-use tilee_sharing::{Later, Needs, On, Sharing, commands};
+use tilee_sharing::{On, Sharing, commands};
 use tilee_tiles::Tiles;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -38,8 +39,8 @@ pub struct Hub {
     pub kit: Arc<Kit>,
     pub clock: Clock,
     pub sharing: Arc<Sharing>,
+    pub boards: Boards,
     pub channels: Channels,
-    pub others: Arc<Others>,
     pub phones: Option<Phones>,
     pub asks: Asks,
     /// The live connections that are open, each with whose it is.
@@ -73,34 +74,6 @@ impl Asks {
             who => request.header(header::COOKIE, format!("__Host-board_session={who}")),
         };
         self.router.clone().call(request.extension(from).body(body).unwrap()).await.unwrap()
-    }
-}
-
-/// What other areas say, and what they are asked to do.
-#[derive(Default)]
-pub struct Others {
-    /// The tiles whose page's origin is not recorded yet.
-    pub arriving: Mutex<BTreeSet<String>>,
-    pub pushed: Mutex<Vec<String>>,
-}
-
-impl Needs for Others {
-    fn is_arriving(&self, _: &Everyone<'_>, _: &str, name: &str) -> Answer<bool> {
-        Ok(self.arriving.lock().unwrap().contains(name))
-    }
-
-    fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
-        Ok(self.pushed.lock().unwrap().clone())
-    }
-
-    fn greets(&self, stream: Stream) -> Stream {
-        stream.line().tell(&Event::changed("build"));
-        stream
-    }
-
-    fn routine(&self, _: &str, routine: &str) -> Later<Option<String>> {
-        let title = format!("The {routine}");
-        Box::pin(async { Ok(Some(title)) })
     }
 }
 
@@ -151,7 +124,7 @@ impl Hub {
         let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin), ("EVENTS_TOKEN_FILE", "x")];
         let env: Env = env.iter().chain(more).copied().collect();
         let clock = Clock::new();
-        let gathers = HashMap::from([("device-waits-gather".to_owned(), Duration::ZERO)]);
+        let waits = ["device-waits-gather", "publish-answer"].map(|wait| (wait.to_owned(), Duration::ZERO)).into();
         let warned = Arc::<Mutex<Vec<String>>>::default();
         let warns = Arc::clone(&warned);
         let log = Log::new(Box::new(move |line| {
@@ -159,24 +132,30 @@ impl Hub {
                 warns.lock().unwrap().push(line);
             }
         }));
-        let kit = Kit::open(&env, Tuning::trial(HashMap::new(), gathers, HashMap::new()), clock.clone(), log).unwrap();
+        let kit = Kit::open(&env, Tuning::trial(HashMap::new(), waits, HashMap::new()), clock.clone(), log).unwrap();
         let post = Post::open(&kit, &env, net).unwrap();
         let channels = Channels::open(&kit, &env, net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let others = Arc::new(Others::default());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap()));
+        let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let scripts = Scripts::new(&kit, &env, net.clone()).unwrap();
         let tiles = Arc::new(Tiles::new(&kit, &env, &channels, &boards, &chat, &scripts).unwrap());
-        let needs = Arc::clone(&others) as Arc<dyn Needs>;
-        let sharing = Sharing::new(&env, On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, tiles: &tiles, needs }).unwrap();
-        let router = sharing.routes().and(tiles.routes()).and(channels.routes()).and(boards.routes()).and(workspaces.routes()).and(runs(&chat)).serve(&kit);
+        let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
+        let greets = Box::new(|stream: Stream| {
+            stream.line().tell(&Event::changed("build"));
+            stream
+        });
+        let on = On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, workbench: &workbench, chat: &chat, tiles: &tiles, day: &day, greets };
+        let sharing = Sharing::new(&env, on).unwrap();
+        let areas = [sharing.routes(), tiles.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
+        let router = areas.into_iter().fold(Routes::new(), Routes::and).serve(&kit);
         let hub = Self {
             kit,
             clock,
             sharing,
+            boards,
             channels,
-            others,
             phones: None,
             asks: Asks { router, at: at.to_owned() },
             pages: Mutex::default(),
@@ -423,9 +402,10 @@ fn nowhere() -> Net {
 /// `br_anna_…`: a run of hers, by which kind it is.
 fn runs() -> Routes {
     Routes::new().takes("br_", move |Token { secret, .. }| async move {
-        let [_, account, run] = secret.split('_').collect::<Vec<_>>()[..] else { panic!("{secret}") };
+        let [_, account, run] = secret.splitn(3, '_').collect::<Vec<_>>()[..] else { panic!("{secret}") };
         let kind = match run {
-            "routine" => RunKind::Routine("week".into()),
+            "routine" => RunKind::Routine("gone".into()),
+            routine if routine.starts_with("r_") => RunKind::Routine(routine.into()),
             "builder" => RunKind::Builder,
             _ => RunKind::Assistant,
         };

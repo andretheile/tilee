@@ -24,7 +24,6 @@ use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 use crate::for_apps::ForApps;
-use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::scripts::{SaysMissing, read_boards};
 use crate::{archive, monitoring};
@@ -67,11 +66,11 @@ impl Areas {
         let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &chat, &scripts)?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
-        let for_sharing = ForSharing { says_build: SaysBuild::new(page, kit), day: day.clone(), workbench: Arc::clone(&workbench) };
-        let sharing = Sharing::new(
-            env,
-            tilee_sharing::On { kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, tiles: &tiles, needs: Arc::new(for_sharing) },
-        )?;
+        let says_build = SaysBuild::new(page, kit);
+        let greets = Box::new(move |stream| says_build.greets(stream));
+        let on =
+            tilee_sharing::On { kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, workbench: &workbench, chat: &chat, tiles: &tiles, day: &day, greets };
+        let sharing = Sharing::new(env, on)?;
         let areas = [
             channels.routes(),
             workspaces.routes(),

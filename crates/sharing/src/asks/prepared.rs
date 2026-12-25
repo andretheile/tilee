@@ -165,7 +165,7 @@ impl Sharing {
     pub(super) async fn prepare(self: &Arc<Self>, caller: &Caller, wish: Wish) -> Answer<Done<Prepared>> {
         let By::Run(run) = &caller.by else { return Err(Refusal::impossible("a question is prepared without a run")) };
         let (run, routine) = match &run.kind {
-            RunKind::Routine(routine) => (run.id.to_string(), Some((routine.to_string(), self.needs.routine(&caller.account, routine).await?.unwrap_or_default()))),
+            RunKind::Routine(routine) => (run.id.to_string(), Some((routine.to_string(), self.day.routine_title(&caller.account, routine).await?.unwrap_or_default()))),
             _ => (run.id.to_string(), None),
         };
         let (person, address) = (caller.account.to_string(), wish.widget.clone());

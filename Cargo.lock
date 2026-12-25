@@ -2450,6 +2450,7 @@ dependencies = [
  "tilee-boards",
  "tilee-channels",
  "tilee-chat",
+ "tilee-day",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",

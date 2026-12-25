@@ -15,6 +15,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::said::{HUB, Said};
 use tilee_storage::sharing::{LISTS, ListShare, PERSONS, Share, Shared};
 use tilee_storage::{Access, Named};
+use tilee_workbench::Workbench;
 
 use super::no_list;
 use crate::tells::{Again, Tells};
@@ -441,10 +442,9 @@ impl From<tilee_storage::sharing::Audience> for Counted {
 }
 
 async fn for_workspace(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
-    let sharing = Arc::clone(&this);
     let found = this.kit.look_at_all(move |everyone| {
         let mut tiles: BTreeMap<String, Counted> = everyone.audiences(&caller.account)?.into_iter().map(|(tile, audience)| (tile, audience.into())).collect();
-        for tile in sharing.needs.pushed(everyone, &caller.account)? {
+        for tile in Workbench::pushed(everyone, &caller.account)? {
             tiles.entry(tile).or_default().push = true;
         }
         Ok(tiles)

@@ -139,6 +139,13 @@ impl Boards {
         self.0.workspaces.gives_up(account, take.known(), why);
     }
 
+    /// Whether the account's workspace was asked for a copy of this entry, and did not answer yet. Until then nobody knows of
+    /// a tile that says it is one whether that is so.
+    #[must_use]
+    pub fn is_taking(&self, account: &str, entry: &str) -> bool {
+        self.0.copies.has(account, entry)
+    }
+
     /// Makes the first board of a new account, with nothing on it yet. Whoever made the account goes on in any case: without
     /// one, the first change begins with it.
     pub async fn begin(&self, account: &str) {
@@ -153,6 +160,7 @@ impl Boards {
             edit => edit,
         };
         let kept = if let Edit::Take(_) = edit { self.0.kit.look(account, |own| Ok(own.tiles_with_data()?)).await? } else { Vec::new() };
+        let copied = if let Edit::Take(take) = &edit { Some(self.0.copies.begin(account, &take.origin)) } else { None };
         let asked = self.0.workspaces.ask(account, edit.trigger(&kept)?).await?;
         let trigger = asked.id.clone();
         let Edit::Take(take) = edit else { return Ok(Changed(Made::Asked { trigger, tile: None })) };
@@ -165,6 +173,7 @@ impl Boards {
             if let Err(error) = boards.0.kit.change_all(move |everyone| origins::note(everyone, &of, &named, &take.origin)).await {
                 boards.0.kit.log.warn("boards.origin-lost", &[("account", &format_args!("@{account}")), ("tile", &tile), ("error", &error)]);
             }
+            drop(copied);
             Some(tile)
         });
         Ok(Changed(Made::Asked { trigger, tile: Some(tile) }))
