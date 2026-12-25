@@ -1,10 +1,13 @@
 //! The scripts of tiles: those that fetch a tile's contents again and again, and those that connect it to a service.
 //!
 //! They all run as one user, one after another: that user keeps nothing from one to the next, so none can wait for
-//! another's secrets. Those that run by themselves begin once the hub has said how they were before this start.
+//! another's secrets. Those that run by themselves begin once the hub has said how they were before this start. The long
+//! ones that a person starts, the jobs, run beside them as another user.
 
 mod connect;
 mod declared;
+mod jobs;
+mod lines;
 mod runs;
 mod schedule;
 
@@ -31,6 +34,7 @@ use crate::reports::{Kind, NotSent, Report, Reports};
 use crate::secrets::News;
 use crate::triggers::{Answer, Kinds};
 use declared::Tiles;
+pub use jobs::Jobs;
 pub use runs::Starter;
 pub use schedule::NoWindow;
 use schedule::{Came, Schedules, Status};
@@ -44,7 +48,7 @@ const LOOK: Duration = Duration::from_secs(60);
 pub struct Scripts(Arc<Inner>);
 
 struct Inner {
-    starter: Starter,
+    starter: Arc<Starter>,
     schedules: Mutex<Schedules>,
     /// Something changed when the next one is due.
     changed: Notify,
@@ -70,7 +74,7 @@ enum Stage {
 }
 
 impl Scripts {
-    pub fn new(starter: Starter, hub: Hub, reports: Reports, log: Log) -> Self {
+    pub fn new(starter: Arc<Starter>, hub: Hub, reports: Reports, log: Log) -> Self {
         Self(Arc::new(Inner {
             starter,
             schedules: Mutex::default(),
@@ -321,7 +325,14 @@ pub mod tests {
 
     /// The scripts of a workspace, none of which runs before they are kept.
     pub fn scripts(workspace: &Workspace, callers: Callers, secrets: Secrets, hub: &Hub, reports: Reports) -> Scripts {
-        let starter = Starter {
+        Scripts::new(starter(workspace, callers, secrets, hub), hub.clone(), reports, Log::new(Box::new(drop)))
+    }
+
+    fn starter(workspace: &Workspace, callers: Callers, secrets: Secrets, hub: &Hub) -> Arc<Starter> {
+        for user in ["script", "job"] {
+            std::fs::create_dir_all(workspace.path(&format!("../{user}-out"))).unwrap();
+        }
+        Arc::new(Starter {
             repository: Arc::clone(&workspace.repository),
             users: Users::together(),
             callers,
@@ -331,14 +342,14 @@ pub mod tests {
             person: Person::default(),
             env: [("PATH".into(), std::env::var("PATH").unwrap())].into(),
             writable: workspace.path(".."),
-        };
-        Scripts::new(starter, hub.clone(), reports, Log::new(Box::new(drop)))
+        })
     }
 
     /// A workspace whose scripts run, and what its hub is asked.
     pub struct Stand {
         pub workspace: Workspace,
         pub scripts: Scripts,
+        pub jobs: Jobs,
         pub callers: Callers,
         pub secrets: Secrets,
         pub hub: Hub,
@@ -365,16 +376,19 @@ pub mod tests {
             let (tell, news) = unbounded_channel();
             let secrets = Secrets::open(workspace.path("../secrets.json"), true, tell, reports.clone(), log.clone()).unwrap();
             let callers = Callers::default();
-            let scripts = scripts(&workspace, callers.clone(), secrets.clone(), &hub, reports.clone());
+            let starter = starter(&workspace, callers.clone(), secrets.clone(), &hub);
+            let jobs = Jobs::open(Arc::clone(&starter), workspace.path("../jobs.json"), hub.clone(), log.clone()).unwrap();
+            let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log);
             let mut reporter = Reporter::new(reports.clone(), hub.clone());
             reporter.add(Kind::Scripts, scripts.report());
             reporter.add(Kind::Secrets, secrets.report());
             let mut kinds = Kinds::default();
             scripts.answer(&mut kinds);
+            jobs.answer(&mut kinds);
             secrets.answer(&mut kinds);
             let going = vec![tokio::spawn(reporter.send()).abort_handle(), tokio::spawn(scripts.clone().keep(news)).abort_handle()];
             reports.changed(Kind::Draft);
-            Self { workspace, scripts, callers, secrets, hub, web, kinds, _going: going }
+            Self { workspace, scripts, jobs, callers, secrets, hub, web, kinds, _going: going }
         }
 
         /// What the hub asks for is carried out.

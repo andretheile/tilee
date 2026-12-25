@@ -49,6 +49,8 @@ pub enum User {
     Work,
     /// As whom the scripts of tiles run. It keeps nothing from one to the next.
     Script,
+    /// As whom a job of a tile runs, the only one there is.
+    Job,
     /// As whom the commands of the assistant's runs go. It may change nothing in the repository but some of the notes.
     Quiet,
     /// Whose home has the login of an agent's CLI, which only that CLI itself gets at.
@@ -61,6 +63,7 @@ impl User {
         match self {
             Self::Work => "work",
             Self::Script => "script",
+            Self::Job => "job",
             Self::Quiet => "quiet",
             Self::Agent(Agent::Antigravity) => "agy",
             Self::Agent(agent) => agent.as_str(),
@@ -393,11 +396,16 @@ impl Program {
 
     /// Asks it to end, and ends it when it has not after a while. One that has ended already is as it was.
     pub async fn stop(&mut self) -> Result<i32> {
+        self.stop_within(GRACE).await
+    }
+
+    /// The same for one that has so long for it.
+    pub async fn stop_within(&mut self, grace: Duration) -> Result<i32> {
         if let Some(exit) = self.ended {
             return Ok(exit);
         }
         self.how.signal(Signal::TERM, "SIGTERM").await;
-        if let Ok(ended) = timeout(GRACE, self.end()).await {
+        if let Ok(ended) = timeout(grace, self.end()).await {
             return ended;
         }
         self.how.signal(Signal::KILL, "SIGKILL").await;

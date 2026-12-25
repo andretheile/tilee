@@ -8,9 +8,11 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use super::scripts::JOBS_MAX;
 use super::window::Window;
 use super::{Every, Kind, project};
 use crate::clock::Zone;
+use crate::jobs::{Ask, Shown, digest};
 use crate::json;
 use crate::secrets::{MAX, SecretName};
 use crate::text::{first_units, trim};
@@ -88,6 +90,46 @@ impl Script {
     }
 }
 
+/// A long script, which only the person starts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LongScript {
+    pub script: Script,
+    pub title: String,
+    /// It may run so long.
+    pub limit: Every,
+    /// What the person answers when they start it.
+    pub ask: Option<Ask>,
+    /// Whose user runs it.
+    project: Option<String>,
+}
+
+impl LongScript {
+    /// What the `widget.json` of the tile in this folder says of its job with this name; `None` when it has none.
+    pub fn of(manifest: &Object, name: &str, folder: &Path) -> Option<Result<Self, String>> {
+        let jobs = manifest.get("jobs").and_then(Value::as_object)?;
+        if jobs.len() > JOBS_MAX {
+            return Some(Err(format!("\"jobs\" may name at most {JOBS_MAX} jobs")));
+        }
+        let job = jobs.get(name)?;
+        Some(Self::read(&Declared { what: &format!("jobs.{name}"), script: job.as_object(), manifest }, name, folder))
+    }
+
+    fn read(declared: &Declared, name: &str, folder: &Path) -> Result<Self, String> {
+        let script = declared.script(folder)?;
+        let limit = Every::limit(declared.get("limit")).ok_or_else(|| format!("\"{}.limit\" must be a number followed by m or h, from 1m to 12h", declared.what))?;
+        let ask = declared.get("ask").map(Ask::read).transpose().map_err(|problem| format!("\"{}.{}\" {}", declared.what, problem.field, problem.rule))?;
+        let title = declared.get("title").and_then(Value::as_str).map(trim).filter(|title| !title.is_empty());
+        let project = declared.manifest.get("project").and_then(Value::as_str).map(str::to_owned);
+        Ok(Self { script, title: first_units(title.unwrap_or(name), 80).to_owned(), limit, ask, project })
+    }
+
+    /// Whether this is what the page showed the person, by its [digest](crate::jobs::digest).
+    pub fn is(&self, shown: &str) -> bool {
+        let Self { script: Script { command, secrets, .. }, limit, ask, project, .. } = self;
+        digest(Shown { command, limit_ms: limit.ms(), secrets, project: project.as_deref(), ask: ask.as_ref() }) == shown
+    }
+}
+
 /// Whether something of the tile uses the workspace's database: its queries, or one of its scripts. Nothing of a tile whose
 /// scripts run at a connector does.
 pub fn uses_database(manifest: &Object) -> bool {
@@ -100,7 +142,7 @@ pub fn uses_database(manifest: &Object) -> bool {
 
 /// A script as a widget.json has it: `what` it is there, and what is said of it.
 struct Declared<'a> {
-    what: &'static str,
+    what: &'a str,
     script: Option<&'a Object>,
     manifest: &'a Object,
 }
@@ -145,7 +187,7 @@ impl Declared<'_> {
         let mut words = command.split_whitespace().map(str::to_owned);
         let program = below(folder, &words.next().unwrap_or_default()).ok_or_else(|| {
             let (what, tile) = (self.what, folder.file_name().unwrap_or_default().display());
-            format!("the {what} script must be inside widgets/{tile}/, such as ./{what}.mjs")
+            format!("the {what} script must be inside widgets/{tile}/, such as ./{}.mjs", what.trim_start_matches("jobs."))
         })?;
         Ok(Script { command: command.to_owned(), program, args: words.collect(), secrets, uses_database })
     }
@@ -221,6 +263,36 @@ mod tests {
         for manifest in [json!({}), json!({ "queries": {}, "refresh": { "database": false }, "jobs": [script] }), json!({ "refresh": script, "runsAt": "home" })] {
             assert!(!uses(manifest.clone()), "{manifest}");
         }
+    }
+
+    #[test]
+    fn a_job_is_what_the_page_showed() {
+        let ask = json!({ "type": "date", "label": "Since", "max": "today" });
+        let job = json!({ "command": " ./import.py all ", "title": " Import everything ", "secrets": ["TOKEN", "KEY"], "limit": "90m", "ask": ask });
+        let mut manifest = object(json!({ "project": "coach", "jobs": { "import": job, "plain": { "command": "./import.py" } } }));
+        let read = |manifest: &Object, name: &str| LongScript::of(manifest, name, Path::new("/w/widgets/a"));
+        let import = read(&manifest, "import").unwrap().unwrap();
+        assert_eq!((&*import.script.command, import.script.args.len(), &*import.title, import.limit.ms()), ("./import.py all", 1, "Import everything", 90 * 60_000));
+        let shown = |project| {
+            let secrets: [SecretName; 2] = ["KEY", "TOKEN"].map(|name| name.try_into().unwrap());
+            digest(Shown { command: "./import.py all", limit_ms: 90 * 60_000, secrets: &secrets, project, ask: import.ask.as_ref() })
+        };
+        assert!(import.is(&shown(Some("coach"))) && !import.is(&shown(None)));
+        let plain = read(&manifest, "plain").unwrap().unwrap();
+        assert_eq!((&*plain.title, plain.limit.ms(), &plain.ask), ("plain", 60 * 60_000, &None));
+        assert_eq!(read(&manifest, "other"), None);
+
+        for (job, why) in [
+            (json!("./a.sh"), "\"jobs.a.command\" must be a non-empty string"),
+            (json!({ "command": "./a.sh", "limit": "13h" }), "\"jobs.a.limit\" must be a number followed by m or h, from 1m to 12h"),
+            (json!({ "command": "./a.sh", "ask": { "type": "text" } }), "\"jobs.a.ask.type\" must be \"choice\" or \"date\""),
+            (json!({ "command": "/bin/sh" }), "the jobs.a script must be inside widgets/a/, such as ./a.mjs"),
+        ] {
+            manifest.insert("jobs".into(), json!({ "a": job }));
+            assert_eq!(read(&manifest, "a"), Some(Err(why.into())));
+        }
+        manifest.insert("jobs".into(), (0..=JOBS_MAX).map(|n| (format!("j{n}"), json!({}))).collect::<Object>().into());
+        assert_eq!(read(&manifest, "j0"), Some(Err("\"jobs\" may name at most 10 jobs".into())));
     }
 
     #[test]

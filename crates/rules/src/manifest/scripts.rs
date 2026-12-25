@@ -17,7 +17,7 @@ use crate::{json, say};
 
 const MINUTE: u64 = 60_000;
 const HOUR: u64 = 60 * MINUTE;
-const JOBS_MAX: usize = 10;
+pub(super) const JOBS_MAX: usize = 10;
 const JOB_LONGEST: u64 = 12 * HOUR;
 const PLACES_MAX: usize = 8;
 
@@ -105,6 +105,12 @@ impl Every {
 
     pub(super) fn read(text: &str) -> Result<Self, String> {
         Self::of(text, &[('m', MINUTE), ('h', HOUR), ('d', 24 * HOUR)]).ok_or_else(|| "must be a number followed by m, h or d, at least 1m (e.g. \"15m\")".into())
+    }
+
+    /// How long a job may run, by what its `limit` says.
+    pub(super) fn limit(said: Option<&Value>) -> Option<Self> {
+        let limit = Self::of(said.map_or(Some("1h"), Value::as_str)?, &[('m', MINUTE), ('h', HOUR)])?;
+        (limit.ms <= JOB_LONGEST).then_some(limit)
     }
 
     fn of(text: &str, units: &[(char, u64)]) -> Option<Self> {
@@ -205,8 +211,7 @@ impl Reading<'_> {
         let text = |name: &str| short(object.get(name)?, usize::MAX);
         let command = text("command").ok_or(" needs \"command\", such as \"./backfill.mjs\"")?;
         let title = text("title").ok_or(" needs \"title\": what the tile offers to start, such as \"Import everything since 2020\"")?;
-        let limit = object.get("limit").map_or(Some("1h"), Value::as_str).and_then(|limit| Every::of(limit, &[('m', MINUTE), ('h', HOUR)])).filter(|limit| limit.ms <= JOB_LONGEST);
-        let limit = limit.ok_or(" has a \"limit\" that is not a number followed by m or h of at most 12 hours, such as \"6h\"")?;
+        let limit = Every::limit(object.get("limit")).ok_or(" has a \"limit\" that is not a number followed by m or h of at most 12 hours, such as \"6h\"")?;
         let ask = object.get("ask").map(Ask::read).transpose().map_err(|problem| format!(".{} {}", problem.field, problem.rule))?;
         Ok(Job { command, title: button(&title, 80), secrets: self.secrets(object.get("secrets"), &format!("{part}.secrets")), limit, ask })
     }
