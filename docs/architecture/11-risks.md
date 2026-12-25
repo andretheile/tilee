@@ -4,11 +4,11 @@ What can go wrong, and what we owe. Ordered by how much it would hurt. What stay
 
 ## Risks
 
-### The hub in Rust is young
+### Tilee is young
 
-It came in one step, and nobody lived with it before. Something the tests do not hold will be found by people.
+Few people have lived with it, and not for long. Something the tests do not hold will be found by people.
 
-**What we do:** the tests from outside passed on the old hub and on this one before the change. What is on the disk and on the wire stayed as it was, so that going back is starting the old image. The dev stage has each change first, and the live server gets a fresh backup.
+**What we do:** tests from outside for everything it promises. The dev stage has each change first, the live server is backed up before an update, and one that does not come up goes back by itself.
 
 ### An agent does what somebody else wrote
 
@@ -59,6 +59,6 @@ Much of Tilee was written in a short time by coding agents, for one owner.
 | **Two runners.** The image of the workspace has the one in TypeScript while the one in Rust grows beside it | What changes in one has to change in the other | The new one does all of it ([what is built](05-building-blocks.md#what-is-built)) |
 | **Rules in Rust and in TypeScript**, where the page decides too | Two places to change, held together by cases both have to pass | It stays, but should stay small |
 | **Open sign-up has no cost** for whoever asks for a code, and accounts that nobody uses stay | On a server for strangers an administrator has to watch it | Not planned yet |
-| **Three numbers in chapter 10 are the old hub's** (M3, M4 and M6), as no benchmark measures them | We know how the new hub does elsewhere, and only assume it there | Not planned yet |
+| **Three scenarios of chapter 10 are not measured** (M3, M4 and M6) | That they hold is only assumed | Not planned yet |
 | **The types of the API** are written twice, by hand: in the areas of the hub, and for the page in `shell/src/shared/types.ts` | Only the tests from outside and in a browser notice when the two differ | Not planned yet |
 | **The base images in `docker/`** are raised by hand | Somebody has to remember it | Not planned yet |

@@ -488,7 +488,7 @@ async fn one_script_loads_fifty_others_at_most() {
     assert_eq!(told, [format!("https://cdn.jsdelivr.net{D3} loads more scripts in turn than the server follows for one script (50 at most), so the tile goes without the rest")]);
     assert_eq!(hub.asked().len(), 51);
 
-    // The hub before this one stored some of them in another place, and one that it was fetching as such.
+    // One that was kept long ago has some of them in a text of its own, and one was being fetched when the hub stopped.
     let hub = self::hub().await;
     hub.stores("anna", &page(&[CHART])).await;
     hub.sql("UPDATE tile_library_files SET parts_left = '/npm/d3-array@3.2.4/+esm' || char(10) || ? WHERE state = 'kept'", THREE).await;

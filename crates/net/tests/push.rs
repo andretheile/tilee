@@ -114,8 +114,8 @@ fn the_key_is_made_once_and_for_the_hub_alone() {
     assert!(open().err().unwrap().to_string().contains("must be a regular file"));
 }
 
-/// A key as version 0.5 wrote its file. With it nobody has to allow notifications
-/// again. TEST VALUES ONLY, made for this test.
+/// A key as its file has it. While it stays, nobody has to allow notifications again.
+/// TEST VALUES ONLY, made for this test.
 #[test]
 fn a_key_that_was_there_before_stays_the_same() {
     const KEY: &str = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgxOK6Me9w3ec6IIyypjhtzHz/hYdDcqgFyKiLo77nFB6hRANCAASXY/ah6xO8Jo6pSqmIo/l4OnkpeiP2xwlNye0fhcjrIn5kEh0wn/0JAqKACRJjfvGNnybj+Yo0AtBz5aSMkDsO";

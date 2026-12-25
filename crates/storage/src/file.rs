@@ -366,10 +366,11 @@ fn without_waiting(db: &Connection, work: impl FnOnce(&Connection) -> rusqlite::
 
 /// How many of the steps the file has taken: none where it is empty.
 fn steps_of(db: &Connection, name: &str) -> Result<usize> {
-    let form: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    let tables: i64 = db.query_one("SELECT COUNT(*) FROM sqlite_schema", [], |row| row.get(0))?;
+    // One statement, so that the steps another process takes meanwhile are seen whole or not at all.
+    let look = "SELECT user_version, EXISTS (SELECT 1 FROM sqlite_schema) FROM pragma_user_version";
+    let (form, tables): (i64, bool) = db.query_one(look, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
     usize::try_from(form)
         .ok()
-        .filter(|&steps| steps <= STEPS.len() && (steps > 0) == (tables > 0))
+        .filter(|&steps| steps <= STEPS.len() && (steps > 0) == tables)
         .ok_or_else(|| Error::OtherForm { file: name.to_owned(), found: format!("form {form}, not {}", STEPS.len()) })
 }
