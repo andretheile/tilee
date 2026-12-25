@@ -4,10 +4,11 @@
 //   old     the runner in TypeScript, as the user who runs the tests (unset means this one)
 //   new     the runner in Rust, in a workspace's container with the image's users. It needs root.
 
-import { waitFor } from '../../api/support/wait.ts';
+import { waitFor } from './wait.ts';
 import type { World } from '../../api/support/world.ts';
 import { runAlone } from './alone.ts';
 import { runInContainer } from './container.ts';
+import type { MailServer } from './mail-server.ts';
 import type { OutThere } from './out-there.ts';
 
 export const RUNNER: 'old' | 'new' = process.env.TILEE_RUNNER === 'new' ? 'new' : 'old';
@@ -41,6 +42,8 @@ export interface Setting {
   more: Record<string, string>;
   /** What stands for the hosts out there that its projects come from. Only one with users of its own keeps projects. */
   outThere?: OutThere;
+  /** What stands for the server of its person's mailbox, which only one with users of its own reads. */
+  mailServer?: MailServer;
 }
 
 export class Workspace {
@@ -51,6 +54,8 @@ export class Workspace {
   readonly settings: Record<string, string> = {};
   /** What its projects find out there from its next start on. */
   outThere?: OutThere;
+  /** The server of its person's mailbox, from its next start on. */
+  mailServer?: MailServer;
   #running: Running | null = null;
 
   constructor(world: World, handle: string, start: (setting: Setting) => Promise<Running>) {
@@ -70,7 +75,8 @@ export class Workspace {
   /** The same without waiting for the server. */
   async begin(token?: string): Promise<void> {
     // Where it finds the server is another address than people have.
-    this.#running = await this.#start({ hub: `http://localhost:${this.#world.env.PORT}`, token: token ?? (await this.#world.tokenFor(this.#handle)), more: this.settings, outThere: this.outThere });
+    const { settings: more, outThere, mailServer } = this;
+    this.#running = await this.#start({ hub: `http://localhost:${this.#world.env.PORT}`, token: token ?? (await this.#world.tokenFor(this.#handle)), more, outThere, mailServer });
   }
 
   get log(): string[] {

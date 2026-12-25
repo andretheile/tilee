@@ -22,6 +22,8 @@ mod hub;
 #[cfg(target_os = "linux")]
 mod kept;
 #[cfg(target_os = "linux")]
+mod mail;
+#[cfg(target_os = "linux")]
 mod notes;
 #[cfg(target_os = "linux")]
 mod own_file;

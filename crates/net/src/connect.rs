@@ -102,7 +102,7 @@ pub(crate) enum Unconnected {
     Tls(&'static str),
 }
 
-/// Why [`Net::open`] gave no connection.
+/// Why [`Net::open`] gave no connection, or [`Net::address`] no address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotOpened {
     /// One address of the host at least is none that may be reached.
@@ -110,6 +110,16 @@ pub enum NotOpened {
     /// No address was found.
     Unknown,
     Unreachable,
+}
+
+impl From<Unconnected> for NotOpened {
+    fn from(why: Unconnected) -> Self {
+        match why {
+            Unconnected::NotPublic => Self::NotPublic,
+            Unconnected::Lookup => Self::Unknown,
+            Unconnected::Refused(_) | Unconnected::Tls(_) => Self::Unreachable,
+        }
+    }
 }
 
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -140,15 +150,23 @@ impl Net {
     /// A connection to a host whose addresses are all public, for a program that speaks with it itself: TLS, and what goes
     /// there, are that program's.
     pub async fn open(&self, host: &str, port: u16) -> Result<TcpStream, NotOpened> {
-        self.connect(host, port, true).await.map_err(|why| match why {
-            Unconnected::NotPublic => NotOpened::NotPublic,
-            Unconnected::Lookup => NotOpened::Unknown,
-            Unconnected::Refused(_) | Unconnected::Tls(_) => NotOpened::Unreachable,
-        })
+        Ok(self.connect(host, port, true).await?)
+    }
+
+    /// Where a host is whose addresses are all public, for a program that connects by itself and is to look up nothing.
+    pub async fn address(&self, host: &str, port: u16) -> Result<SocketAddr, NotOpened> {
+        let addresses = self.addresses(host, port, true).await?;
+        addresses.first().copied().ok_or(NotOpened::Unknown)
     }
 
     /// Connects to `host`; with `guarded`, only where all of its addresses may be reached.
     pub(crate) async fn connect(&self, host: &str, port: u16, guarded: bool) -> Result<TcpStream, Unconnected> {
+        let addresses = self.addresses(host, port, guarded).await?;
+        TcpStream::connect(&addresses[..]).await.map_err(|error| Unconnected::Refused(code_of(&error)))
+    }
+
+    /// Where `host` is; with `guarded`, only when all of its addresses may be reached.
+    async fn addresses(&self, host: &str, port: u16, guarded: bool) -> Result<Vec<SocketAddr>, Unconnected> {
         let mut addresses = self.lookup.addresses(host, port).await.map_err(|_| Unconnected::Lookup)?;
         if addresses.is_empty() {
             return Err(Unconnected::Lookup);
@@ -159,7 +177,7 @@ impl Net {
         for address in &mut addresses {
             *address = self.stands.get(address).copied().unwrap_or(*address);
         }
-        TcpStream::connect(&addresses[..]).await.map_err(|error| Unconnected::Refused(code_of(&error)))
+        Ok(addresses)
     }
 
     /// Begins TLS on a connection. The certificate must be one for `host`.

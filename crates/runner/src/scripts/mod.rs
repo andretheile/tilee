@@ -8,6 +8,7 @@ mod connect;
 mod declared;
 mod jobs;
 mod lines;
+mod readers;
 mod runs;
 mod schedule;
 
@@ -36,6 +37,7 @@ use crate::triggers::{Answer, Kinds};
 use declared::Tiles;
 pub use declared::secrets as declared_secrets;
 pub use jobs::Jobs;
+pub use readers::{NotProposed, Parts as ReaderParts, Readers, is_in_files};
 pub use runs::Starter;
 pub use schedule::NoWindow;
 use schedule::{Came, Schedules, Status};

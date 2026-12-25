@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { encryptLoginCode } from '../../shell/src/login-crypto.ts';
 import type { AgentInfo, AgentName, AgentsResponse, LoginEvent } from '../api/support/types.ts';
-import { waitFor } from '../api/support/wait.ts';
+import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
 import { Page } from './support/page.ts';
