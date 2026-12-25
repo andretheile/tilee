@@ -255,7 +255,7 @@ mod tests {
     fn the_script_has_at_most_so_many_bytes() {
         let (before, after) = &*SCRIPT;
         let bytes = before.len() + SETTINGS.len() + after.len();
-        assert!(bytes <= 55_100, "{bytes}");
+        assert!(bytes <= 58_500, "{bytes}");
     }
 
     #[test]

@@ -39,6 +39,8 @@ A tile with nothing to show sets the class `is-empty` on its `<body>` where it d
 
 Its empty state is an element of class `t-empty`: a `<strong>` title and a line that names the first step. Opened, the base shows it in the upper third of the sheet, so say there what to do: "Add a task below." where the add field is, or "It appears after the first refresh." for a tile a script fills. A cover's invitation needs no field: a press on the cover opens the tile.
 
+Nothing on the cover moves without end: no pulsing dot, no `infinite` animation, no loop of `requestAnimationFrame`. The board is on all day, also on an old tablet on a wall, and one dot that pulses keeps that tablet busy all day. Say "live" or "new" by a colour or a word; what changes may move once. On a slow device (the board's drawing "Lite") the base lets nothing on a cover move by itself: an animation or a transition is at its end at once, and what a script draws again and again goes on once a second. In the opened tile everything moves as the page says.
+
 The cover does not scroll: the base keeps its page still, so a swipe on it moves the board, on a phone too. A list in a scrolling box of its own that is longer than its box on the cover would take that swipe: cut it, as above.
 
 ## The parts

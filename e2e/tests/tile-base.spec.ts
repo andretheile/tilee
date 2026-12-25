@@ -211,6 +211,79 @@ test.describe('the view a tile is shown in', () => {
   });
 });
 
+test.describe('a cover on a slow device', () => {
+  /** A dot that pulses for ever and a card that comes in, both by CSS; a halo of an SVG's own; a curve and a number that scripts draw again and again. */
+  const restless = page(
+    `@keyframes pulse { to { opacity: 0; } } @keyframes enter { from { opacity: 0; } to { opacity: 0.8; } }
+    #dot { animation: pulse 1s infinite alternate !important; } #card { animation: enter 60s forwards; } #bar { width: 10px; transition: width 60s; }`,
+    `<i id="dot">.</i><p id="card">Card</p><p id="bar"></p>
+    <svg><circle id="halo" r="4"><animate attributeName="r" values="4;9" dur="1s" repeatCount="indefinite"/></circle>
+      <rect id="line" width="10" height="1"><animate attributeName="width" from="10" to="100" dur="60s" fill="freeze"/></rect></svg>
+    <script>
+      const ran = { frames: 0, ticks: 0, slowTicks: 0 };
+      const draw = () => { ran.frames++; requestAnimationFrame(draw); };
+      draw();
+      setInterval((by) => { ran.ticks += by; }, 20, 1);
+      setInterval(() => { ran.slowTicks++; }, 500);
+      const never = requestAnimationFrame(() => { ran.cancelled = true; });
+      cancelAnimationFrame(never);
+      const swing = document.getElementById('card').animate({ rotate: ['0deg', '5deg'] }, { duration: 1000, iterations: Infinity });
+      const arrival = document.getElementById('card').animate({ left: ['0px', '50px'] }, { duration: 60000, fill: 'forwards' });
+    </script>`,
+  );
+  const running = `document.getAnimations().filter((animation) => animation.playState === 'running').length`;
+  /** How often the scripts drew in this time. */
+  const during = async (tile: TileFrame, ms: number) => {
+    const before = await tile.is<Record<string, number>>('({ ...ran })');
+    await tile.page.waitForTimeout(ms);
+    const after = await tile.is<Record<string, number>>('({ ...ran })');
+    return { frames: after.frames! - before.frames!, ticks: after.ticks! - before.ticks!, slowTicks: after.slowTicks! - before.slowTicks! };
+  };
+  const atRest = (tile: TileFrame) => expect.poll(async () => (await during(tile, 400)).frames, { timeout: 10_000 }).toBeLessThanOrEqual(1);
+
+  test('stands still: what moves by itself is where its motion ends, and what a script draws again and again goes on once a second', async ({ page: browser }) => {
+    const tile = await TileFrame.open(browser, restless, { view: 'cover&still', answer: init() });
+    expect(await tile.is('document.documentElement.dataset.view')).toBe('cover');
+    await expect.poll(() => tile.is(running)).toBe(0);
+    expect(await tile.is(`getComputedStyle(document.getElementById('card')).opacity`)).toBe('0.8');
+    expect(await tile.is(`getComputedStyle(document.getElementById('card')).left`)).toBe('50px');
+    expect(await tile.is(`[swing.playState, arrival.playState]`)).toEqual(['paused', 'finished']);
+    expect(await tile.is(`document.querySelector('svg').animationsPaused()`)).toBe(true);
+    expect(await tile.is(`document.getElementById('line').width.animVal.value`)).toBe(100);
+    await tile.is(`document.getElementById('bar').style.width = '90px'`);
+    await expect.poll(() => tile.is(`document.getElementById('bar').offsetWidth`)).toBe(90);
+
+    await atRest(tile);
+    const quiet = await during(tile, 2500);
+    expect(quiet.frames).toBeGreaterThanOrEqual(1);
+    expect(quiet.frames).toBeLessThanOrEqual(4);
+    expect(quiet.ticks).toBeGreaterThanOrEqual(1);
+    expect(quiet.ticks).toBeLessThanOrEqual(4);
+    expect(quiet.slowTicks).toBeGreaterThanOrEqual(4);
+    expect(await tile.is('ran.cancelled')).toBeUndefined();
+  });
+
+  test('draws at full speed for a moment when its data changed or somebody pressed something in it', async ({ page: browser }) => {
+    const tile = await TileFrame.open(browser, restless, { view: 'cover&still', answer: init() });
+    await atRest(tile);
+    await tile.tell({ type: 'board:data', data: { price: 2 }, updatedAt: '2026-12-25T10:00:00.000Z' });
+    expect((await during(tile, 500)).frames).toBeGreaterThan(5);
+    await atRest(tile);
+    await tile.frame.locator('#card').click();
+    expect((await during(tile, 500)).frames).toBeGreaterThan(5);
+  });
+
+  test('moves as its page says everywhere else', async ({ page: browser }) => {
+    for (const view of ['cover', 'open', 'open&still']) {
+      const tile = await TileFrame.open(browser, restless, { view, answer: init() });
+      expect(await tile.is(running), view).toBeGreaterThanOrEqual(4);
+      expect(await tile.is(`document.querySelector('svg').animationsPaused()`), view).toBe(false);
+      await browser.waitForTimeout(3200);
+      expect((await during(tile, 500)).frames, view).toBeGreaterThan(5);
+    }
+  });
+});
+
 test.describe('a press on a cover', () => {
   // A free spot, a button, a field, an element the page listens to, one marked, and a listener on the body, which hears them all.
   const cover = (onBody = '') =>

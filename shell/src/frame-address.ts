@@ -10,10 +10,11 @@ import { language, locale } from './i18n/index.ts';
  * from which the hub tells the tile `board.lang` and `board.locale` and fills its strings) and the
  * view the board shows it in after `#view=`. The query is outside the address's signature, so it
  * carries nothing else. Every tile frame is made with it; the frame loads again when the page's
- * language changes, as its callers key it by the language.
+ * language changes, as its callers key it by the language. `still`: the cover is on a slow device,
+ * where the tile base lets nothing in it move by itself.
  */
-export function frameAddress(url: string, view: 'cover' | 'open'): string {
+export function frameAddress(url: string, view: 'cover' | 'open', still = false): string {
   const own = locale();
   const tag = FRAME_LOCALE_PATTERN.test(own) ? own : language();
-  return `${url}${url.includes('?') ? '&' : '?'}locale=${encodeURIComponent(tag)}#view=${view}`;
+  return `${url}${url.includes('?') ? '&' : '?'}locale=${encodeURIComponent(tag)}#view=${view}${still && view === 'cover' ? '&still' : ''}`;
 }
