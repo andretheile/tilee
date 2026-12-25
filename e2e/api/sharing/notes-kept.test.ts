@@ -134,14 +134,14 @@ describe('on the disk', () => {
     await deleted(deleting, 'nora');
     expect((await world.api('GET', '/api/shown-notes', { as: 'ann' })).body.from).toEqual([]);
     expect(await ann.shows()).toEqual([['ben', 'Christmas in Lindau: 1']]);
-    expect(holding('SCARF', 'WISHES', 'sledge')).toEqual([]);
+    // The server's database writes its log back in its own time.
+    await waitFor(() => holding('SCARF', 'WISHES', 'sledge').length === 0, 20_000);
     // Ben still sees his.
     expect(await ben.reads()).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.'] });
 
     ann.workspace.close();
     await deleted(deleting, 'ann');
     expect((await ben.shown()).from).toEqual([]);
-    // The server's database writes its log back in its own time.
     await waitFor(() => holding('Lindau', 'at nine', 'SCARF', 'p-lindau01', TRAIN, 'p-noraxmas').length === 0, 20_000);
   });
 });
