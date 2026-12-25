@@ -11,7 +11,8 @@ use aws_lc_rs::hkdf::{HKDF_SHA256, Salt};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
-use tilee_rules::secrets::{SecretName, VALUE_MAX_BYTES};
+use tilee_rules::addresses::MailServer;
+use tilee_rules::secrets::{MAILBOX_MAX_BYTES, SecretName, VALUE_MAX_BYTES};
 
 /// The length of a coordinate of a P-256 key.
 const COORDINATE: usize = 32;
@@ -28,6 +29,8 @@ pub enum Purpose<'a> {
     Secret(&'a SecretName),
     /// What the person pastes for the connection or the sign-in with this id.
     Pasted(&'a str),
+    /// The name and the password for the mailbox on this server.
+    Mailbox(&'a MailServer),
 }
 
 impl<'a> Purpose<'a> {
@@ -36,6 +39,7 @@ impl<'a> Purpose<'a> {
         match self {
             Self::Secret(name) => ("board-secret", name, VALUE_MAX_BYTES),
             Self::Pasted(id) => ("board-login-code", id, PASTED_MAX_BYTES),
+            Self::Mailbox(server) => ("board-mail", server, MAILBOX_MAX_BYTES),
         }
     }
 }

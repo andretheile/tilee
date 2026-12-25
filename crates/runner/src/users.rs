@@ -100,6 +100,10 @@ pub enum User {
     Project(Slot),
     /// As whom the commands of a project run that an assistant calls. It reaches no network.
     Command(Slot),
+    /// Who reads the person's mailbox. It keeps nothing, and reaches mail servers alone.
+    Mail,
+    /// As whom the reader of a tile reads a file. It reaches no network.
+    Reader,
 }
 
 const PROJECTS: [&str; MAX] = ["project1", "project2", "project3", "project4"];
@@ -117,6 +121,8 @@ impl User {
             Self::Agent(agent) => agent.as_str(),
             Self::Project(slot) => PROJECTS[slot.0 as usize - 1],
             Self::Command(slot) => COMMANDS[slot.0 as usize - 1],
+            Self::Mail => "imap",
+            Self::Reader => "intake",
         }
     }
 }
@@ -185,6 +191,11 @@ impl Users {
 
     /// Runs a program to its end.
     pub async fn run(&self, user: User, command: Command, input: Vec<u8>) -> Result<Output> {
+        self.run_saying(MOST, user, command, input).await
+    }
+
+    /// The same for one that says no more than `most` bytes.
+    pub async fn run_saying(&self, most: u64, user: User, command: Command, input: Vec<u8>) -> Result<Output> {
         let name = command.program.clone();
         let Running { input: to, out, errors, mut program } = self.start(user, command).await?;
         let give = async {
@@ -194,12 +205,12 @@ impl Users {
         };
         let take = async {
             let mut all = Vec::new();
-            out.take(MOST + 1).read_to_end(&mut all).await.map(|_| all)
+            out.take(most + 1).read_to_end(&mut all).await.map(|_| all)
         };
         let ((), out, errors, exit) = tokio::join!(give, take, last_of(errors, ERRORS), program.end());
         let (out, exit) = (out?, exit?);
-        if out.len() as u64 > MOST {
-            return Err(Refusal::new("EFBIG", format!("{name}: it said more than {} MB", MOST >> 20)));
+        if out.len() as u64 > most {
+            return Err(Refusal::new("EFBIG", format!("{name}: it said more than {} MB", most >> 20)));
         }
         Ok(Output { exit, out, errors: String::from_utf8_lossy(&errors).into_owned() })
     }

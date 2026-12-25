@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer};
 use tilee_rules::clock::Date;
 
 use super::{Fail, line};
@@ -31,26 +31,27 @@ const PATIENCE: Duration = Duration::from_secs(15);
 const HEADS: &str = "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE)])";
 
 /// Where a mailbox is, and who it belongs to.
-#[derive(Deserialize)]
-pub(super) struct Server {
+#[derive(Serialize, Deserialize)]
+pub struct Server {
     /// The address that the runner looked up and judged: this program looks no name up.
-    address: IpAddr,
-    port: u16,
+    pub address: IpAddr,
+    pub port: u16,
     /// The name that its certificate has to be for.
     #[serde(deserialize_with = "line")]
-    host: String,
+    pub host: String,
     #[serde(deserialize_with = "line")]
-    user: String,
+    pub user: String,
     #[serde(deserialize_with = "line")]
-    password: String,
+    pub password: String,
     /// In tests: the authority that is trusted, and no other.
-    ca: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ca: Option<PathBuf>,
 }
 
 /// Which message: its number, which counts in this state of its folder alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(try_from = "String")]
-pub(super) struct Id {
+pub struct Id {
     validity: u64,
     uid: u64,
 }
@@ -61,13 +62,19 @@ impl fmt::Display for Id {
     }
 }
 
+impl Serialize for Id {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_str(self)
+    }
+}
+
 impl TryFrom<String> for Id {
     type Error = &'static str;
 
     fn try_from(text: String) -> Result<Self, Self::Error> {
         let number = |text: &str| if (1..=10).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit()) { text.parse().ok() } else { None };
         let id = text.split_once('-').and_then(|(validity, uid)| Some(Self { validity: number(validity)?, uid: number(uid)? }));
-        id.ok_or("a message is known by two numbers with a dash between them")
+        id.ok_or("an id is as bin/board mail list shows it, such as 4711-12")
     }
 }
 

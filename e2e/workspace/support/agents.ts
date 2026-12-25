@@ -1,7 +1,7 @@
 // What the program of an agent does in a test, and what is seen of it. Each is a stand-in that knows the real
 // one's words (runner/test/fixtures/fake-cli/fake-cli.mjs) and reads what a test wants of it from its home.
 
-import { waitFor } from '../../api/support/wait.ts';
+import { waitFor } from './wait.ts';
 import type { AgentName } from '../../api/support/types.ts';
 import type { Workspace, WorkspaceUser } from './workspace.ts';
 

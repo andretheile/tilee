@@ -85,6 +85,14 @@ pub struct Passed {
     pub body: Vec<u8>,
 }
 
+impl Passed {
+    /// The word with which the hub refused it, if it did; empty when it said none.
+    pub fn refused_with(&self) -> Option<String> {
+        let word = || Some(serde_json::from_slice::<serde_json::Value>(&self.body).ok()?["error"]["code"].as_str()?.to_owned());
+        (!self.status.is_success()).then(|| word().unwrap_or_default())
+    }
+}
+
 /// The way to the hub. A copy of it is the same one.
 #[derive(Clone)]
 pub struct Hub(Arc<Inner>);

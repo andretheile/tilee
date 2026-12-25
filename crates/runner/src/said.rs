@@ -30,6 +30,25 @@ pub const RUNNER: Table = tilee_rules::table! {
     "job.exit": "The job exited with code {code}.",
     "job.exit_output": "The job exited with code {code}: {output}",
 
+    // --- The person's mailbox ------------------------------------------------------------------------
+    "mail.server_name": "The mail server is a host name, such as imap.example.org. Nothing was stored.",
+    "mail.not_decrypted": "The mailbox's sign-in could not be read, because its encryption changed while the page was open. Reload the page and enter it again.",
+    "mail.not_a_connection": "What arrived is not a user name and a password. Nothing was stored.",
+    "mail.user_name": "The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.",
+    "mail.password": "The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.",
+    "mail.not_connected": "No mailbox is connected.",
+    "mail.busy": "The mailbox is being read right now; try again in a moment.",
+    "mail.test_wait": "The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.",
+    "mail.test_ok": "{server} took the sign-in, and the inbox can be read.",
+    "mail.failed.auth": "The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.",
+    "mail.failed.certificate": "The mail server's certificate is not valid for its name, so nothing was sent to it.",
+    "mail.failed.timeout": "The mail server did not answer in time.",
+    "mail.failed.lookup": "The mail server's name could not be looked up.",
+    "mail.failed.not_public": "The mail server's name leads to an address that is not public, so it is not reached.",
+    "mail.failed.unavailable": "The mail server is not available right now; try again later.",
+    "mail.failed.connect": "The mail server could not be reached on port 993 with TLS.",
+    "mail.failed.protocol": "The mail server gave an answer that cannot be read here.",
+
     // --- The agents, and how each is signed in -------------------------------------------------------
     "agent.not_installed": "{agent} is not installed here.",
     "agent.no_answer": "{agent} did not answer in time.",
