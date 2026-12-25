@@ -30,8 +30,9 @@ impl Profile {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AccountKind")]
 pub enum Kind {
     Person,
     /// It stands for a thing and never signs in: its managers act for it.

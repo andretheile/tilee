@@ -59,7 +59,7 @@ impl From<KeptFile> for String {
 }
 
 /// Who published a tile or a site from outside, and in which version: `from` in its manifest.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PublishedFrom {
     /// The source's name, which is of a tile's form.

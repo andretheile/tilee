@@ -4,6 +4,7 @@
 //! It decides by what a server says of its own build, which a dishonest one can make up. So nothing but
 //! the amounts below hangs on it: what a server gets is decided by what people shared with its people.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use tilee_clock::Time;
 
@@ -73,8 +74,9 @@ impl Releases {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ServerStanding")]
 pub enum Standing {
     /// It says that it runs an official release.
     Official,

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Access;
@@ -23,8 +24,9 @@ pub enum Visitor {
 }
 
 /// A way in which a tile is shared with a visitor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "SharedWay")]
 pub enum Way {
     /// With them alone.
     Person,

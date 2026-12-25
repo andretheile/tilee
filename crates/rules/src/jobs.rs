@@ -62,7 +62,7 @@ pub enum Ask {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "JobChoice")]
+#[schemars(rename = "JobAskChoice")]
 pub struct Choice {
     /// What the script gets, as it is.
     pub value: String,
