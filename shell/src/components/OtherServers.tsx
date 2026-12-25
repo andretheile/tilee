@@ -16,8 +16,8 @@ import { CloseIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
 import { initials } from './people.ts';
 
 /** What the account shares with people on other servers and has not ended, of one tile. */
-export function givenOf(state: ClientState, widget: string): GivenAway[] {
-  return (state.otherServers?.given ?? []).filter((share) => share.widget === widget && share.state !== 'ended');
+export function givenOf({ otherServers }: Pick<ClientState, 'otherServers'>, widget: string): GivenAway[] {
+  return (otherServers?.given ?? []).filter((share) => share.widget === widget && share.state !== 'ended');
 }
 
 /** Who somebody on another server is: their name once they took a tile, and their address always, since anybody chooses any name. */

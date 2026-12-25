@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::secrets::random;
 use tilee_kit::{Account, Answer, RunKind, Time};
@@ -12,8 +13,9 @@ use crate::message::{Message, Under};
 use crate::settings::Setting;
 
 /// What an agent does once: it answers a message, or does a routine. This is what a page sees of it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ChatRun")]
 pub struct Run {
     pub id: String,
     pub conversation: Conversation,
@@ -32,15 +34,17 @@ pub struct Run {
     pub internet: Option<Internet>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RunOrigin")]
 pub enum Origin {
     Chat,
     Routine,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RunStatus")]
 pub enum Status {
     /// It waits for its turn.
     Queued,
@@ -51,15 +55,16 @@ pub enum Status {
 }
 
 /// The routine that a run does.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RoutineRef {
     pub id: String,
     pub title: String,
 }
 
 /// How much internet a run was to have, and what its agent could give it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "RunInternet")]
 pub struct Internet {
     pub asked: Level,
     pub given: Option<Level>,

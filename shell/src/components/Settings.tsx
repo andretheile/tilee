@@ -47,6 +47,7 @@ import { canReach, chosenTheme, editWaits, errorSentence, HubError, type BoardCl
 import { loadPage, navigate, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
+import { kept, useKept } from '../server/index.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { LoadingRows } from './Skeleton.tsx';
@@ -1012,6 +1013,7 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
   const [status, setStatus] = useState<{ kind: InternetKind; text: string; error: boolean } | null>(null);
   // The level just chosen shows at once, before the hub has answered; a refusal puts it back.
   const [chosen, setChosen] = useState<Partial<Record<InternetKind, InternetLevel>>>({});
+  const { value: routines } = useKept(kept('GET /api/routines'));
   if (!models) return null;
   const internet = { ...models.internet, ...chosen };
   // What the workspace really does: the active agent's runner says which levels it can give.
@@ -1022,7 +1024,7 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
   // A level the agent gives less of is a note; one at which its runs do not start, a warning.
   const fit = (level: InternetLevel) => (given ? internetFit(level, given)?.kind : undefined);
   // A routine of its own at `sites` uses the list too.
-  const routineSites = (state.routines?.routines ?? []).some((r) => r.internet === 'sites');
+  const routineSites = (routines?.routines ?? []).some((r) => r.internet === 'sites');
   const showSites = internet.assistant === 'sites' || internet.routine === 'sites' || routineSites || internet.sites.length > 0;
 
   const choose = async (kind: InternetKind, level: InternetLevel) => {

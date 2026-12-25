@@ -8,8 +8,9 @@ use aws_lc_rs::digest::{SHA256, digest};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::civil::Date;
-use serde::{Deserialize, Serialize, Serializer};
-use serde_json::{Value, json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tilee_kit::{Record, Time, secrets};
 use tilee_rules::board::TileRef;
 use tilee_rules::clock::{Zone, days_after};
@@ -66,16 +67,66 @@ pub(crate) struct Reads {
     pub version: u32,
 }
 
-/// In the file and for the page it has a `can` besides, which says which of the two it is.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(untagged)]
+/// A rule as the page and an assistant's run have it.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "FitRuleInfo")]
+pub(crate) struct ShownRule {
+    id: String,
+    rule: Rule,
+    /// The tiles that it reads, the one it is about first.
+    tiles: Vec<ShownTile>,
+    /// The person allowed it. Until then it is what an assistant proposes.
+    watched: bool,
+    /// The person's switch.
+    on: bool,
+    /// What the last look came to. There is none before the first, and while it is off.
+    result: Option<Outcome>,
+    proposed_run: Option<String>,
+    /// The watched one in whose place this proposal comes.
+    replaces: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "FitTile")]
+struct ShownTile {
+    /// As the person's board names it.
+    tile: TileRef,
+    /// What it was called at the last look.
+    title: String,
+    /// The name of whoever shares it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged, into = "Written")]
+#[schemars(rename = "FitResult")]
 enum Outcome {
     Found(Found),
     Cannot(Cannot),
 }
 
+/// In the file and for the page it has a `can` besides, which says which of the two it is.
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged)]
+enum Written {
+    Found {
+        #[schemars(extend("const" = true))]
+        can: bool,
+        #[serde(flatten)]
+        what: Found,
+    },
+    Cannot {
+        #[schemars(extend("const" = false))]
+        can: bool,
+        #[serde(flatten)]
+        what: Cannot,
+    },
+}
+
 /// It cannot be told whether all fits.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Cannot {
     pub why: WhyNot,
     pub tile: String,
@@ -84,8 +135,9 @@ pub(crate) struct Cannot {
     pub since: Time,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "FitWhyNot")]
 pub(crate) enum WhyNot {
     /// It is not on the board any more, or is shared no longer.
     Tile,
@@ -95,17 +147,11 @@ pub(crate) enum WhyNot {
     Holds(Why),
 }
 
-impl Serialize for Outcome {
-    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        #[derive(Serialize)]
-        struct Out<'a, T> {
-            can: bool,
-            #[serde(flatten)]
-            what: &'a T,
-        }
-        match self {
-            Self::Found(what) => Out { can: true, what }.serialize(to),
-            Self::Cannot(what) => Out { can: false, what }.serialize(to),
+impl From<Outcome> for Written {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
+            Outcome::Found(what) => Self::Found { can: true, what },
+            Outcome::Cannot(what) => Self::Cannot { can: false, what },
         }
     }
 }
@@ -321,11 +367,10 @@ impl Kept {
     }
 
     /// As the page and an agent get it.
-    pub fn shown(&self) -> Value {
-        let Self { id, rule, watched, on, result, proposed_run, replaces, .. } = self;
-        let mut tiles = json!(self.tiles);
-        tiles.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut).for_each(|tile| _ = tile.remove("version"));
-        json!({ "id": id, "rule": rule, "watched": watched, "on": on, "tiles": tiles, "result": result, "proposedRun": proposed_run, "replaces": replaces })
+    pub fn shown(self) -> ShownRule {
+        let Self { id, rule, tiles, watched, on, proposed_run, replaces, result, .. } = self;
+        let tiles = tiles.into_iter().map(|Reads { tile, title, owner, .. }| ShownTile { tile, title, owner }).collect();
+        ShownRule { id, rule, tiles, watched, on, result, proposed_run, replaces }
     }
 }
 

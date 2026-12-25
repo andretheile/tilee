@@ -29,6 +29,8 @@ import { changeRequest } from '../gallery.ts';
 import { focusByPage } from '../focus.ts';
 import { fullTime, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
+import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
+import { ask } from '../server/index.ts';
 import { initials } from './people.ts';
 import {
   AlertIcon,
@@ -53,7 +55,7 @@ import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
 import { EmbedBody, EmbedNote } from './Embed.tsx';
 import { EmbedConsentDialog } from './EmbedConsent.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
-import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone, type TileSwitch } from './PushAddress.tsx';
+import { PushAddressDialog, TileMenu, type TilePhone, type TileSwitch } from './PushAddress.tsx';
 import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
@@ -507,7 +509,7 @@ function OwnTile({
   const hasJobs = useHasJobs(client, name);
   const jobRunning = useJobRunning(client, name);
   const refreshRun = useRefreshRun(name, client);
-  const routineRun = useRoutineRun(client, setRoutineError);
+  const routineRun = useRoutineRun(setRoutineError);
   const now = useNow();
   const view = board.view ?? 'draft';
   // Where its script runs at the person's connector: the owner's draft board.
@@ -1557,13 +1559,13 @@ function RefreshStatus({ view }: { view: RefreshView }) {
 }
 
 /** A run of a tile's routine the person starts, from the tile's menu. */
-function useRoutineRun(client: BoardClient, onError: (message: string | null) => void) {
+function useRoutineRun(onError: (message: string | null) => void) {
   const [sending, setSending] = useState(false);
   const run = async (id: string) => {
     setSending(true);
     onError(null);
     try {
-      await client.runRoutine(id);
+      await ask('POST /api/routines/{id}/run', { id });
     } catch (error) {
       onError(
         error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error)

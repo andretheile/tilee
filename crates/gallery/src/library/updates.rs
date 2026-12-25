@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{Board, View};
@@ -23,16 +24,17 @@ use tilee_workbench::projects::{Standing, standing};
 use tilee_workspaces::{Trigger, Why};
 
 use super::arriving::{Coming, OnItsWay};
-use super::changes::Changes;
+use super::changes::{Change, Changes};
 use super::entry::{Reader, Shown};
 use super::on_board::source;
 use super::takes::{Agreed, NotYet, changed, needs_workspace};
 use super::{Instructions, Library, Whole};
 use crate::ids::Id;
 
-/// What a person says yes to: `TileUpdateRequest` in the page's types.
-#[derive(Deserialize)]
+/// What a person says yes to when their tile gets a newer version.
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileUpdateRequest")]
 pub struct Yes {
     #[serde(flatten)]
     agreed: Agreed,
@@ -40,6 +42,7 @@ pub struct Yes {
     base: Sha256,
     /// The hash of the instructions that the assistant followed then, or null. Missing when none were shown.
     #[serde(default, deserialize_with = "there")]
+    #[schemars(with = "Option<Sha256>", extend("null" = true))]
     playbook_base: Option<Option<Sha256>>,
 }
 
@@ -48,16 +51,18 @@ fn there<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<Sha2
     Option::deserialize(from).map(Some)
 }
 
-/// What an update changes: `TileUpdate` in the page's types.
-#[derive(Serialize)]
+/// What an update changes in a tile.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileUpdate")]
 pub struct Update {
     widget: TileName,
     title: String,
-    kind: &'static str,
+    kind: IsFrom,
     /// The versions. The number of a starter says nothing.
     from: Option<u32>,
     to: Option<u32>,
+    #[schemars(with = "Shown<'static>")]
     source: Value,
     #[serde(flatten)]
     changes: Changes,
@@ -72,25 +77,41 @@ pub struct Update {
     playbook: Option<ShownPlaybook>,
 }
 
+/// What a tile was taken from: something that somebody here offers, a starter, or an idea of a gallery.
+#[derive(Clone, Copy, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum IsFrom {
+    Entry,
+    Starter,
+    Idea,
+}
+
 /// A project of packages that the new version needs otherwise than it is in the workspace.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 struct SetsUp {
-    change: &'static str,
+    change: Change,
     view: ShownProject,
 }
 
 /// What becomes of the instructions that the assistant follows for the tile.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileUpdatePlaybook")]
 struct ShownPlaybook {
-    change: Option<&'static str>,
+    change: Option<Change>,
     before: Option<String>,
     after: Option<String>,
+    /// What it follows now is not what came with the tile.
     edited_by_builder: bool,
     /// The text stays, but the project whose commands it names is another one.
     reask: bool,
+    /// The person's yes or no is needed.
     asked: bool,
+    /// What names the new text, for the yes.
     sha: Option<String>,
+    /// What names the text that is followed now, for the yes as well.
     base: Option<String>,
 }
 
@@ -129,9 +150,9 @@ impl Library {
         let changes = Changes::between(&now, &facts);
         let is_strange = whole.is_a_strangers(&reader.account);
         let (kind, is_starter) = match whole.entry.id {
-            Id::Starter(_) => ("starter", true),
-            Id::Offer(_) => ("entry", false),
-            Id::Idea(..) | Id::Project(..) => ("idea", false),
+            Id::Starter(_) => (IsFrom::Starter, true),
+            Id::Offer(_) => (IsFrom::Entry, false),
+            Id::Idea(..) | Id::Project(..) => (IsFrom::Idea, false),
         };
         let source: Shown<'_> = whole.entry.shown(reader, None, Vec::new(), None);
         Ok(Update {
@@ -225,8 +246,8 @@ impl Library {
             let hosts = |project: &tilee_check::Project| project.hosts.iter().map(ToString::to_string).collect::<BTreeSet<_>>();
             Ok(match standing(own, &project.name)? {
                 Standing::Packages { project: there, .. } if there.packages.lock().sha256() == project.packages.lock().sha256() && hosts(&there) == hosts(&project) => None,
-                Standing::Packages { .. } => Some("changed"),
-                Standing::None => Some("added"),
+                Standing::Packages { .. } => Some(Change::Changed),
+                Standing::None => Some(Change::Added),
                 Standing::Repository => {
                     let why = format!("your workspace has a project named {0} from a repository; this version of the tile sets up one of that name from packages", &*project.name);
                     return Err(Refusal::conflict("project_in_the_way", why));
@@ -257,9 +278,9 @@ impl Library {
         let before = off.or_else(|| there.as_ref().map(|there| (there.text.to_owned(), there.sha256.to_owned())));
         let is_edited = before.as_ref().is_some_and(|(_, sha256)| from.as_ref().map(|from| &from.sha256) != Some(sha256));
         let change = match (&before, &after) {
-            (None, Some(_)) => Some("added"),
-            (Some(_), None) => Some("removed"),
-            (Some((_, before)), Some(after)) if *before != after.sha256 => Some("changed"),
+            (None, Some(_)) => Some(Change::Added),
+            (Some(_), None) => Some(Change::Removed),
+            (Some((_, before)), Some(after)) if *before != after.sha256 => Some(Change::Changed),
             _ => None,
         };
         let reask = change.is_none() && after.is_some() && is_other_project && !is_off;

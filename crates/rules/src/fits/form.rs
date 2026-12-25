@@ -1,8 +1,10 @@
 //! The form of a rule: what it may say, and why one is refused. The reasons are for the agent that wrote it.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use schemars::JsonSchema;
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -30,11 +32,13 @@ type Object = Map<String, Value>;
 type Read<T> = Result<T, String>;
 
 /// The name of a list or of a field in a tile's contents.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline, with = "String")]
 pub(super) struct Field(String);
 
 /// Entries of one list of a tile.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "FitEntries")]
 pub(super) struct Entries {
     /// As a board names it.
     pub tile: String,
@@ -44,14 +48,15 @@ pub(super) struct Entries {
     /// One field and the value it has, which is no list and no object; false is also a field that is missing, null one
     /// that is empty.
     #[serde(rename = "where", skip_serializing_if = "Option::is_none")]
-    pub only: Option<Pair<Value>>,
+    pub only: Option<Pair<Plain>>,
 }
 
 /// The fields with an entry's day, and with its end if it has one.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub(super) struct When {
     pub day: Field,
     #[serde(flatten)]
+    #[schemars(with = "Ends")]
     pub end: Option<End>,
 }
 
@@ -64,8 +69,21 @@ pub(super) enum End {
     Before(Field),
 }
 
+/// An [`End`] as it stands beside the day.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+struct Ends {
+    /// The last day still belongs to it.
+    #[schemars(skip_serializing_if = "Option::is_none")]
+    until: Option<Field>,
+    /// That day no longer does.
+    #[schemars(skip_serializing_if = "Option::is_none")]
+    before: Option<Field>,
+}
+
 /// The entries that a rule is about.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "FitEach")]
 pub(super) struct Each {
     #[serde(flatten)]
     pub entries: Entries,
@@ -77,7 +95,7 @@ pub(super) struct Each {
 }
 
 /// The weekdays that must have an entry, but for the days on which one of the entries `except` is.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub(super) struct Every {
     #[serde(rename = "every")]
     pub days: Vec<Weekday>,
@@ -85,8 +103,9 @@ pub(super) struct Every {
     pub except: Option<Entries>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged, rename_all_fields = "camelCase")]
+#[schemars(rename = "FitMust")]
 pub(super) enum Must {
     Filled {
         filled: Vec<Field>,
@@ -109,7 +128,8 @@ pub(super) enum Must {
 }
 
 /// The other list, tied to an entry by its day, by `same` or by both.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "FitOther")]
 pub(super) struct Other {
     #[serde(flatten)]
     pub entries: Entries,
@@ -119,8 +139,14 @@ pub(super) struct Other {
 }
 
 /// An object with one key.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, JsonSchema)]
+#[schemars(inline, with = "BTreeMap<String, T>")]
 pub(super) struct Pair<T>(pub Field, pub T);
+
+/// A value that `where` can compare with: no list and no object.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "PlainValue", extend("type" = ["string", "number", "boolean", "null"]))]
+pub(super) struct Plain(pub Value);
 
 impl Field {
     pub fn as_str(&self) -> &str {
@@ -292,15 +318,16 @@ fn read_pair<T>(value: &Value, which: &str, read: impl Fn(&Value) -> Option<T>, 
     Ok(Pair(field, read(value).ok_or_else(|| format!("{which}: {wants}"))?))
 }
 
-/// A value that `where` can compare with; a text of nothing but white space is the same as none.
-fn plain(value: &Value) -> Option<Value> {
-    match value {
+/// A text of nothing but white space is the same as none.
+fn plain(value: &Value) -> Option<Plain> {
+    let plain = match value {
         Value::String(text) if code_points(text) > VALUE_MAX || text.contains(is_hidden_in_name) => None,
         Value::String(text) => Some(Some(trim(text)).filter(|text| !text.is_empty()).into()),
         Value::Number(number) => number.as_f64().map(shortest),
         Value::Null | Value::Bool(_) => Some(value.clone()),
         Value::Array(_) | Value::Object(_) => None,
-    }
+    };
+    plain.map(Plain)
 }
 
 /// A number in the one form it has in JavaScript, where `7.0` is `7`.

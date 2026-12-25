@@ -352,7 +352,7 @@ function Noted({
           />
         </section>
       )}
-      {set === null && <TidyOffer offer={outline !== null && offersTidying(new Map([[null, outline]]))} state={state} client={client} />}
+      {set === null && <TidyOffer offer={outline !== null && offersTidying(new Map([[null, outline]]))} client={client} />}
       <section className="share-section" aria-labelledby={headingId} data-testid="knows-noted">
         <h3 className="share-heading" id={headingId}>
           {t('What it noted')}

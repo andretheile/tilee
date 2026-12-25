@@ -24,6 +24,7 @@
     "looks": "playwright test -c e2e/looks/playwright.config.ts",
     "films": "playwright test -c e2e/films/playwright.config.ts",
     "typecheck": "pnpm --filter @tilee/shell typecheck && tsc -p crates/document/src/sdk/tsconfig.json && tsc -p e2e/tsconfig.json",
+    "api:types": "WRITE_API=1 cargo test -q --locked -p tilee-hub --test hub the_page_knows_what_it_may_ask",
     "shell:test": "pnpm --filter @tilee/shell test",
     "scripts:test": "pnpm native && vitest run -c e2e/scripts/vitest.config.ts",
     "gallery:check": "cargo run -q --locked -p tilee-gallery -- check",

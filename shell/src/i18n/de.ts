@@ -1853,7 +1853,7 @@ export const de = {
     'PNG, JPEG oder WebP, bis 5 MB. Nur du siehst es; es erreicht nie eine Kachel oder eine geteilte Seite.',
   'Board controls': 'Board-Steuerung',
 
-  // --- Settings: Arrange each morning (ArrangeMorning.tsx) ---------------------------------------
+  // --- Settings: Arrange each morning (day/ArrangeMorning.tsx) ---------------------------------------
   'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
     'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
   'morning day summary order arrange routine automatic sort#search': 'Morgen Tag Überblick Reihenfolge anordnen Routine automatisch sortieren',
@@ -5533,7 +5533,7 @@ export const de = {
   'A question was not opened. The board opens one only right after the person looking pressed, tapped or typed in this tile. Ask in answer to what they do, in a click or submit handler.':
     'Eine Frage wurde nicht geöffnet. Das Board öffnet eine nur direkt nachdem die Person, die hinschaut, in dieser Kachel geklickt, getippt oder geschrieben hat. Frag als Antwort auf das, was sie tut, in einem click- oder submit-Handler.',
 
-  // --- What must fit (Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
+  // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
   'Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something does not fit.':
     'Regeln, die du deinem Assistenten gesagt hast, etwa „Jedes Spiel hat vier Autos“. {app} prüft sie selbst, ohne KI, und sagt in „Heute“, wenn etwas nicht passt.',
   '“{name}”': '„{name}“',

@@ -2,14 +2,14 @@
 
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
-import type { FitCannot, FitDays, FitGap, FitRule } from '../rules/fits.ts';
+import type { FitCannot } from '../rules/fits.ts';
 import { intakeTakes, type Intake, type IntakeFailure, type Unsure } from '../rules/intake.ts';
 import { canBeSeen, itemChangeOf, type ItemChange } from '../rules/item-change.ts';
 import type { JobAsk } from '../rules/job-ask.ts';
 import type { DeclaredSetting, SettingWords } from '../rules/project-settings.ts';
 import type { NOTE_LIMITS, NotePageShown, NotesOutline, PageKind, ShownFact, ShownHead } from '../rules/note-types.ts';
 
-export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '../rules/fits.ts';
+export { FIT_LIST_MAX, FIT_WEEK } from '../rules/fits.ts';
 
 import { AGENT_NAMES, INTERNET_LEVELS, type AgentName, type AssistantDbPrivilege, type InternetLevel, type SeparationPoint, type StaySignedIn } from '../rules/agent-words.ts';
 export { AGENT_NAMES, INTERNET_LEVELS, SEPARATION_POINTS, STAY_SIGNED_IN } from '../rules/agent-words.ts';
@@ -221,49 +221,6 @@ export interface NowLine extends NowLineInput {
   rule?: string;
   /** With `rule`: when it last had something new to tell, which may lie ahead; what the phone goes by. */
   news?: string;
-}
-
-/** The answer to `POST /api/now-lines/done`. */
-export interface NowDoneResponse {
-  /** What `POST /api/now-lines/undo` takes, for some minutes; null when somebody else had just done it. */
-  undo: string | null;
-}
-
-/** A tile a rule reads, as it was called when the rule was last checked; `owner` is the name of who shares it. */
-export interface FitTile {
-  tile: string;
-  title: string;
-  owner?: string;
-}
-
-/**
- * What a rule's last check found. `can: false`: it could not be checked, and nothing is known: `why`, the
- * `tile` it is about, the `name` of the list or field ('' where it is about the tile itself), and `since`
- * when. `tile`, it is not on the board (any more), or no longer shared; `version`, the tile's data has
- * another form (`dataVersion`) than when the person allowed the rule.
- */
-export type FitResult =
-  | { can: true; looked: number; count: number; gaps: Omit<FitGap, 'key'>[]; unread: number; days?: FitDays; alone?: true }
-  | { can: false; why: FitCannot | 'tile' | 'version'; tile: string; name: string; since: string };
-
-/** A rule of the person's (fits.ts), in `GET /api/rules`: watched, or an assistant's proposal that waits for "Watch this". */
-export interface FitRuleInfo {
-  id: string;
-  rule: FitRule;
-  watched: boolean;
-  /** A watched rule can be switched off, and is not checked then. */
-  on: boolean;
-  tiles: FitTile[];
-  /** Null while it is switched off. */
-  result: FitResult | null;
-  /** The run that proposed it, for the card under its answer. */
-  proposedRun: string | null;
-  /** The person's rule this one takes the place of once they watch it. */
-  replaces: string | null;
-}
-
-export interface FitRulesResponse {
-  rules: FitRuleInfo[];
 }
 
 /** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
@@ -4322,93 +4279,8 @@ export interface RoutineLastRun {
   internet?: { asked: InternetLevel; given: InternetLevel | null };
 }
 
-export interface Routine {
-  id: string;
-  title: string;
-  prompt: string;
-  schedule: RoutineSchedule;
-  enabled: boolean;
-  /** An answer that is empty or the single word NOTHING stores no message. */
-  quiet: boolean;
-  /** null while disabled. */
-  nextRun: string | null;
-  lastRun: RoutineLastRun | null;
-  /** The widget this routine keeps current, or null. */
-  widget: string | null;
-  /** Widgets whose data its runs may write even while they are shared; only the user adds to it. */
-  writes: string[];
-  /** Widgets it asked to write, waiting for the user's answer. */
-  wantsWrites: string[];
-  /** Its widget left the draft, so it was switched off; the user decides whether to delete it. */
-  orphaned: boolean;
-  /**
-   * The user allowed it. A routine an agent made, or whose prompt or schedule
-   * an agent changed, is a proposal: it does not run until the user allows it.
-   */
-  approved: boolean;
-  /** The run during which an agent made it or last changed what it does, for the card under that run's answer. */
-  proposedRun: string | null;
-  /**
-   * While it waits (`approved` false): what the user allowed last, so that the page can show what an
-   * agent changed. Null for a routine the user never allowed, and
-   * while it is allowed.
-   */
-  lastAllowed: RoutineAllowed | null;
-  /** What a run proposes that a routine the user allowed does instead. It goes on as it is until the user says yes; left out when nothing is proposed. */
-  change?: { run: string | null; at: string; does: RoutineAllowed };
-  /** Its own level of internet, part of what the user allows; null for the user's level for routines. */
-  internet: InternetLevel | null;
-  /**
-   * Its widget's refresh script or job may ask for a run of it. Only the user
-   * switches it on; a builder asks with `wantsOnEvent`. Always false for a routine without a widget.
-   */
-  onEvent: boolean;
-  /** A builder asked for `onEvent`; it waits for the user's answer in the routines panel. */
-  wantsOnEvent: boolean;
-  /** At most this many runs a day that its widget asks for: 1 to EVENT_RUNS_MAX, default EVENT_RUNS_DEFAULT; the user's to set. */
-  maxEventRuns: number;
-  /** The runs its widget asked for today, in the user's time zone. */
-  eventRunsToday: number;
-  /** Its last runs (at most RECENT_RUNS_KEPT), newest first, each with what asked for it. */
-  recentRuns: RoutineRunEntry[];
-  /**
-   * Since when it waits for its turn, having come due while another
-   * routine's run was going or waiting; null when it does not wait. It starts as soon as nothing is
-   * in its way, or is skipped ROUTINE_WAIT_MINUTES after this time.
-   */
-  waitingSince: string | null;
-  /** The channels its result is told on, besides the board. Only the user sets it; a builder asks with `wantsTell`. */
-  tell: ChannelName[];
-  /** Channels a builder asked to tell its result on, waiting for the user's answer. */
-  wantsTell: ChannelName[];
-  /**
-   * It arranges the person's board for the day: its runs are told how, and may send the
-   * day's order. At most one routine of a person; only the user marks it, with a session.
-   */
-  arranges: boolean;
-  /**
-   * It goes through the assistants' notes (chat.ts, TIDY_PARAGRAPH): its runs suggest what the person
-   * could tidy and change none. At most one routine of a person, which belongs to no tile; only the
-   * user marks it, with a session.
-   */
-  tidies: boolean;
-}
-
 /** How long a routine that came due waits for its turn behind another routine's run before it is skipped. */
 export const ROUTINE_WAIT_MINUTES = 30;
-
-/** What asked for a routine's run: its schedule, the user (run now), or its widget's refresh script or job. */
-export type RoutineAsker = 'schedule' | 'user' | 'refresh' | 'job';
-/** One of a routine's last runs. */
-export interface RoutineRunEntry {
-  at: string;
-  run: string;
-  by: RoutineAsker;
-  /** null while it is going, or when the hub did not see its end. */
-  ok: boolean | null;
-  /** The one line its widget's script gave with its request: plain text, never markup; null without one. */
-  note: string | null;
-}
 
 /** The runs a day that a routine's widget may ask for, by default and at most. */
 export const EVENT_RUNS_DEFAULT = 6;
@@ -4444,59 +4316,6 @@ export function cleanEventNote(note: string): string | null {
     .replace(/\s+/gu, ' ')
     .trim();
   return clean === '' ? null : clean;
-}
-
-/** The part of a routine that the user allows: what it does, when, how loudly, for which widget. */
-export interface RoutineAllowed {
-  title: string;
-  prompt: string;
-  schedule: RoutineSchedule;
-  quiet: boolean;
-  widget: string | null;
-  /** Its own level of internet; null for the user's level for routines. */
-  internet: InternetLevel | null;
-}
-
-/** `GET /api/routines` */
-export interface RoutinesResponse {
-  routines: Routine[];
-  /** Routine runs started today, in the user's time zone. */
-  runsToday: number;
-  dailyLimit: number;
-  /** The time zone the schedules use: the user's, or UTC while it is not set. */
-  timezone: string;
-}
-
-/** `POST /api/routines`; `PATCH /api/routines/:id` takes any part of it. */
-export interface RoutineInput {
-  title: string;
-  prompt: string;
-  schedule: RoutineSchedule;
-  enabled?: boolean;
-  quiet?: boolean;
-  widget?: string | null;
-  /** Session only. */
-  writes?: string[];
-  /** From a token: asks the user; from a session: replaces the open requests. */
-  wantsWrites?: string[];
-  /** Session only: allows a routine that an agent proposed. */
-  approved?: boolean;
-  /** Its own level of internet; null for the user's level for routines. */
-  internet?: InternetLevel | null;
-  /** True from a session only (a token may switch it off); needs a widget. */
-  onEvent?: boolean;
-  /** From a builder: asks the user for `onEvent`. From a session: replaces the open question (false declines it). */
-  wantsOnEvent?: boolean;
-  /** Session only: 1 to EVENT_RUNS_MAX. */
-  maxEventRuns?: number;
-  /** The channels its result is told on; a token may only take one away. */
-  tell?: ChannelName[];
-  /** From a builder: asks the user for channels. From a session: replaces the open question. */
-  wantsTell?: ChannelName[];
-  /** Session only: it arranges the board each morning; true takes the mark from the user's other routines. */
-  arranges?: boolean;
-  /** Session only: it goes through the assistants' notes; true takes the mark from the user's other routines. */
-  tidies?: boolean;
 }
 
 /** On a widget in `GET /api/board`: the routine that keeps it current. */
@@ -4689,7 +4508,7 @@ export type NoticeFacts =
   | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
   | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
   /** A rule of what must fit that the hub can no longer check; `tile` is the one it is about, or the other it reads, whichever is the cause. */
-  | { kind: 'rule-unchecked'; rule: { id: string; say: string }; tile: NoticeTile; why: (FitResult & { can: false })['why'] }
+  | { kind: 'rule-unchecked'; rule: { id: string; say: string }; tile: NoticeTile; why: FitCannot | 'tile' | 'version' }
   /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
   | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.

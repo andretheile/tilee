@@ -1,0 +1,84 @@
+// The live stream of the page (`GET /api/events`): the one connection by which the hub says what changed. The
+// browser opens a stream again by itself after a short gap; one that it gave up is opened anew here.
+
+import { reconnectPause } from '../reach.ts';
+import { whenSignedOut } from './session.ts';
+
+/** Whoever has the session: opens the stream, and is told how it is. */
+export interface StreamHolder {
+  /** The stream is up; `again`: what the hub said since the page loaded its state went past it. */
+  up(again: boolean): void;
+  /** It is not up: never was yet, comes back by itself, or was given up by the browser. */
+  down(how: 'connecting' | 'reconnecting' | 'offline'): void;
+  /** The browser gave it up, as the hub is away or ended the session: whether it is to be opened anew. */
+  stillWanted(): Promise<boolean>;
+}
+
+let source: EventSource | null = null;
+let retry: number | undefined;
+let wasUp = false;
+/**
+ * A stream failed before any was up: what the hub sent meanwhile went past this page, which loaded its state
+ * before. Chromium, for one, fails a request in flight with ERR_NETWORK_CHANGED when the machine's network changes
+ * (a phone between networks).
+ */
+let missedFirst = false;
+
+const heard: { name: string; listen: (event: Event) => void }[] = [];
+const missed: (() => void)[] = [];
+const firstUp: (() => void)[] = [];
+
+/** `handle` gets every event `name` of the stream, from now on and through every gap, with what it carries. */
+export function hear<T>(name: string, handle: (data: T) => void): void {
+  const listen = (event: Event) => handle(JSON.parse((event as MessageEvent<string>).data) as T);
+  heard.push({ name, listen });
+  source?.addEventListener(name, listen);
+}
+
+/** `again` runs whenever the stream is up after a gap, in which anything may have changed. */
+export function whenMissed(again: () => void): void {
+  missed.push(again);
+}
+
+/** `then` runs when the stream is up the first time since the person signed in, with no gap before. */
+export function whenFirstUp(then: () => void): void {
+  firstUp.push(then);
+}
+
+export const streamOpen = (): boolean => source !== null;
+
+export function closeStream(): void {
+  window.clearTimeout(retry);
+  source?.close();
+  source = null;
+}
+
+/** Opens the stream, in place of one that is there. */
+export function openStream(holder: StreamHolder): void {
+  closeStream();
+  const events = new EventSource('/api/events');
+  source = events;
+  events.onopen = () => {
+    const again = wasUp || missedFirst;
+    wasUp = true;
+    missedFirst = false;
+    holder.up(again);
+    for (const load of again ? missed : firstUp) load();
+  };
+  events.onerror = () => {
+    if (!wasUp) missedFirst = true;
+    if (events.readyState !== EventSource.CLOSED) return holder.down(wasUp ? 'reconnecting' : 'connecting');
+    holder.down('offline');
+    window.clearTimeout(retry);
+    void holder.stillWanted().then((wanted) => {
+      if (wanted && source === events) retry = window.setTimeout(() => openStream(holder), reconnectPause());
+    });
+  };
+  for (const { name, listen } of heard) events.addEventListener(name, listen);
+}
+
+whenSignedOut(() => {
+  closeStream();
+  wasUp = false;
+  missedFirst = false;
+});
