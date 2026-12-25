@@ -344,6 +344,19 @@ async fn what_somebody_names_while_a_round_goes_on_does_not_go_with_it() {
 }
 
 #[tokio::test]
+async fn what_a_suspended_account_names_goes_also_when_its_board_is_read_while_the_round_goes_on() {
+    let hub = hub().await;
+    let keeper = &hub.scripts.keeper;
+    hub.stores("anna", &page(&[D3])).await;
+    hub.sql("UPDATE users SET suspended_at = '2026-01-01T00:00:00.000Z' WHERE id = ?", "anna").await;
+    hub.hours_pass(2);
+    let marks = round::Marks::of(keeper);
+    hub.stores("anna", &page(&[D3])).await;
+    assert_eq!(round::drop_scripts(keeper, hub.kit.clock.now(), HashSet::new()).await.unwrap(), 2);
+    drop(marks);
+}
+
+#[tokio::test]
 async fn what_only_a_suspended_or_deleted_account_names_goes_at_once() {
     let hub = hub().await;
     let all = page(&[CHART, D3]);
