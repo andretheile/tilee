@@ -45,10 +45,12 @@ async fn a_picture_is_what_its_bytes_are_and_goes_when_it_is_taken_away() {
     // Another picture has another address.
     assert_eq!(hub.asks("anna", "PUT", PATH, PNG).await.0, 200);
     let second = address(&hub, "anna").await;
+    let backdrop = hub.area.backdrop("anna").await.unwrap().unwrap();
+    assert!(backdrop.address == second && second.contains(&backdrop.version));
     assert_eq!((hub.gets(&first, &[]).await.refused(), hub.gets(&second, &[]).await.header("content-type")), (404, "image/png"));
     assert_eq!(hub.asks("anna", "DELETE", PATH, "").await, (200, json!({ "ok": true })));
     assert_eq!((address(&hub, "anna").await.as_str(), hub.gets(&second, &[]).await.refused()), ("", 404));
-    assert_eq!(hub.asks("anna", "DELETE", PATH, "").await.0, 200);
+    assert_eq!((hub.asks("anna", "DELETE", PATH, "").await.0, hub.area.backdrop("anna").await.unwrap()), (200, None));
     assert_eq!(std::fs::read_dir(hub.data().join("users/anna/assets")).unwrap().count(), 0);
 }
 

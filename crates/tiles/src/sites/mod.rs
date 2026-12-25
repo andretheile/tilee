@@ -19,12 +19,14 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use serde_json::{Value, json};
-use tilee_boards::{Boards, View};
+use tilee_boards::{Board, Boards, TileId, View};
 use tilee_kit::clients::Client;
 use tilee_kit::limits::{Rate, Wait};
+use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::names::TileName;
 
+use crate::others::{ShownAnew, ToOthers, revision_with};
 use hosts::Hosts;
 use kept::{Kept, Which};
 use upload::Upload;
@@ -84,6 +86,34 @@ impl Sites {
         )
     }
 
+    /// What others see of a tile that shows this site of an account, whose published board this is.
+    pub async fn to_others(&self, owner: &Arc<str>, published: &Arc<Board>, site: &TileName, revision: &str) -> Answer<ToOthers> {
+        let public = self.kept.public(owner, Arc::clone(published), site).await?;
+        let version = public.as_ref().map_or("-", |public| &public.index.version);
+        Ok(ToOthers { revision: revision_with(revision, version), site: public.as_ref().map(|public| public.address.clone()) })
+    }
+
+    /// Has everybody who sees a site learn that it is another one, or gone.
+    fn told(self: &Arc<Self>, which: &Which) -> impl FnOnce() + Send + 'static {
+        let (sites, Which { account, view, name }) = (Arc::clone(self), which.clone());
+        move || {
+            sites.kit.live.tell(&Topic::Account(Arc::clone(&account)), &Event::new("board", &json!({ "view": view })));
+            if view == View::Draft {
+                return;
+            }
+            let work = sites.kit.work.clone();
+            work.begin(async move {
+                let published = match sites.boards.board(&account, view).await {
+                    Ok(published) => published,
+                    Err(error) => return sites.kit.log.warn("sites.not-told", &[("error", &error)]),
+                };
+                for (tile, _) in published.tiles.iter().filter(|(_, about)| about.manifest.site.as_ref() == Some(&name)) {
+                    sites.kit.tell(&ShownAnew(TileId { owner: Arc::clone(&account), name: tile.clone() }));
+                }
+            });
+        }
+    }
+
     pub fn hosts(&self) -> &Hosts {
         &self.hosts
     }
@@ -109,12 +139,13 @@ async fn take(State(sites): State<Arc<Sites>>, caller: Caller, Path((view, name)
     let (version, bytes) = (new.index().version.clone(), new.index().bytes);
     let replaced = sites.kept.find(&which).await?.map_or(0, |index| index.bytes);
     space.fits(&caller.account, replaced, bytes).await?;
-    sites.kept.put(&caller, &which, new).await?;
+    sites.kept.put(&caller, &which, new, sites.told(&which)).await?;
     Ok(Json(json!({ "ok": true, "version": version })))
 }
 
 async fn remove(State(sites): State<Arc<Sites>>, caller: Caller, Path((view, name)): Path<(String, String)>) -> Answer<Json<Value>> {
-    sites.kept.remove(&caller, &which(&caller, &view, name)?).await?;
+    let which = which(&caller, &view, name)?;
+    sites.kept.remove(&caller, &which, sites.told(&which)).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

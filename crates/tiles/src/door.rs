@@ -33,6 +33,20 @@ pub(crate) fn around(routes: Routes, kit: &Arc<Kit>, document: HeaderMap) -> Rou
     nothing.serve_elsewhere(kit).layer(from_fn_with_state(Arc::new(door), enter))
 }
 
+/// What a file carries that is no document of a tile, with this policy: it is what it is said to be, whatever might take it
+/// for a page, and any page may show it. The page's is at another address, which may be another site, and a tile's frame is of
+/// no site at all. Who may see it is in its address.
+pub(crate) fn file_headers(policy: &'static str) -> HeaderMap {
+    let headers = [
+        (header::CONTENT_SECURITY_POLICY, policy),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (HeaderName::from_static("x-robots-tag"), "noindex, nofollow"),
+        (HeaderName::from_static("cross-origin-resource-policy"), "cross-origin"),
+    ];
+    headers.map(|(name, value)| (name, HeaderValue::from_static(value))).into_iter().collect()
+}
+
 async fn enter(State(door): State<Arc<Door>>, request: Request, next: Next) -> Response {
     let is_a_site = is_below(&SITES, &request);
     let mut answer = if is_to_stand_alone(&request) && !is_below(&STANDS_ALONE, &request) {
