@@ -120,7 +120,7 @@ function optionsOf({ every = {}, waits = {}, most = {}, reach }: TrialSettings):
     otherServers: { net: network, releases: false },
     events: { countForMs: 0 },
     libraryFetch: { bases: { ...CODE_HOSTS }, ...network },
-    libraryBounds: defined({ requestMs: waits.library }),
+    libraryBounds: defined({ requestMs: waits.library, suspensionsMs: every.suspensions }),
     libraryCollect: { firstMs: every.libraries ?? never, everyMs: every.libraries ?? never },
     mailTimes: defined({ downMs: waits['mail-down'], stepMs: waits.patience }),
     mailCa: reach?.authority,
@@ -206,6 +206,8 @@ const ROUNDS: Record<Round, (hub: Hub) => unknown> = {
     for (const owner of showing) await context.server!.entryShares.sweep(owner);
   },
   deletions: ({ context }) => context.server!.deletions.sync(),
+  // Only the scripts of tiles look for these.
+  suspensions: ({ context }) => context.libraries.collect(),
   mail: ({ context }) => context.server!.mail?.tick(),
 };
 

@@ -17,7 +17,8 @@ pub struct Deleted {
     pub account: Arc<str>,
 }
 
-/// An account was suspended: until that is taken back it is for everybody as if it were not there.
+/// An account was suspended: until that is taken back it is for everybody as if it were not there. An operator does it with
+/// a command, so this is told a few seconds later.
 #[derive(Clone, Debug)]
 pub struct Suspended {
     pub account: Arc<str>,
