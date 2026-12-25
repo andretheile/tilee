@@ -53,8 +53,7 @@ fn type_of(schema: &Value) -> String {
     let schema = schema.as_object().unwrap_or(&nothing);
     let one_of = ["oneOf", "anyOf"].into_iter().find_map(|key| schema.get(key)?.as_array());
     let one_of = one_of.map(|some| some.iter().map(type_of).collect::<Vec<_>>().join(" | "));
-    if let Some(name) = schema.get("$ref").and_then(Value::as_str) {
-        let name = name.trim_start_matches("#/$defs/");
+    if let Some(name) = schema.get("$ref").and_then(name_in) {
         // Beside its name stands what an enum says of which it is.
         let beside = schema.get("properties").and_then(Value::as_object).map(|fields| object(fields, schema.get("required")));
         beside.map_or(name.to_owned(), |beside| format!("{beside} & {name}"))
@@ -81,6 +80,11 @@ fn type_of(schema: &Value) -> String {
             }
         }
     }
+}
+
+/// The name of the type that a schema is of, as its `$ref` has it.
+pub(super) fn name_in(is: &Value) -> Option<&str> {
+    is.as_str()?.strip_prefix("#/$defs/")
 }
 
 /// This, or null where the schema has that among its kinds.
