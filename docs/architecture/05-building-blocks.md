@@ -267,6 +267,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `lets_build`: lets a person's agent build for them, or no longer | In which accounts it does, and that what it still builds ends |
 | `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
 | `asks_offered`: where the gallery says whether a tile is in it | Which tiles the builder changed, and how many of them an answer names |
+| `shows_files`: where the tiles say which files an answer names, and where a session finds them | Where such an answer is shown, and that each page hears the addresses of its own session |
 | `was_led_here`: whether somebody who came to the tiles' origin was sent there by a check | Which checks go, and what each found |
 | `asks_routines`, `asks_settled`: where a later area says how a routine stands and on which ways it tells its person what came of it, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
 | `Ended`: news that a run is over, with its answer or why there is none, and on which ways its person was told | What its agent said on the way, and what is told a person of a run that was not started as they chose |
@@ -284,7 +285,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `change`, `look`; `change_if`: a change of one account that depends on something between accounts | The [three rules of order](08-concepts.md#order) |
 | `Refusal`: why something is not done | The form of every error, and that what broke is in the log and not in the answer |
 | `Sent`: the body of a request, up to a size | Bytes counted as they arrive, and slow senders |
-| `live`: telling pages, workspaces and connectors something as it happens | Who hears it, slow readers, and that a stream ends with its session or token |
+| `live`: telling pages, workspaces and connectors something as it happens, the same to all or to each what is for them alone | Who hears it, slow readers, and that a stream ends with its session or token |
 | `tell` and `on`: news from one area to others | Who listens. The area that tells it does not know |
 | `Work`: tasks beside a request, and rounds that come again | Never two rounds at once, a fault that ends only its round, stopping |
 | `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |

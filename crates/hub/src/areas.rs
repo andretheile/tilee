@@ -61,7 +61,7 @@ impl Areas {
         let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })?;
-        let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
+        let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &chat, &scripts)?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
         let for_sharing = ForSharing { says_build: SaysBuild::new(page, kit), boards: boards.clone(), tiles: Arc::clone(&tiles), day: day.clone() };

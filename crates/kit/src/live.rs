@@ -43,21 +43,37 @@ const COME_BACK_ENDED: Duration = Duration::from_secs(120);
 /// How long a page waits whose connection had to make room for a newer one of the same person.
 const COME_BACK_REPLACED: Duration = Duration::from_secs(60);
 
-/// Something that happened, in the form in which it goes out, whoever hears it.
+/// Something that happened, in the form in which it goes out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub name: &'static str,
     /// What in the account it is about, such as a tile, for those in the hub who look at it.
     pub about: Option<Arc<str>>,
-    bytes: Bytes,
+    says: Says,
+}
+
+type ForOne = dyn Fn(Option<&Caller>) -> Bytes + Send + Sync;
+
+#[derive(Clone)]
+enum Says {
+    /// The same to whoever hears it.
+    Same(Bytes),
+    /// To each what is for them alone.
+    Each(Arc<ForOne>),
 }
 
 impl Event {
     /// `data` is something that can always be written as JSON.
     #[must_use]
     pub fn new(name: &'static str, data: &impl Serialize) -> Self {
-        let data = serde_json::to_string(data).unwrap_or_else(|_| "null".to_owned());
-        Self { name, about: None, bytes: format!("event: {name}\ndata: {data}\n\n").into() }
+        Self { name, about: None, says: Says::Same(written(name, data)) }
+    }
+
+    /// One whose data is not the same for all who hear it, such as an address that holds for one session. `data` is asked
+    /// where the event is told, for each connection with the caller that it is [of](Stream::of), so it has to be quick.
+    #[must_use]
+    pub fn for_each<T: Serialize>(name: &'static str, data: impl Fn(Option<&Caller>) -> T + Send + Sync + 'static) -> Self {
+        Self { name, about: None, says: Says::Each(Arc::new(move |caller| written(name, &data(caller)))) }
     }
 
     /// Something of this name changed, and whoever shows it asks for it again.
@@ -69,6 +85,33 @@ impl Event {
     #[must_use]
     pub fn about(self, what: &str) -> Self {
         Self { about: Some(what.into()), ..self }
+    }
+}
+
+fn written(name: &str, data: &impl Serialize) -> Bytes {
+    let data = serde_json::to_string(data).unwrap_or_else(|_| "null".to_owned());
+    format!("event: {name}\ndata: {data}\n\n").into()
+}
+
+impl Says {
+    fn to(&self, caller: Option<&Caller>) -> Bytes {
+        match self {
+            Self::Same(bytes) => bytes.clone(),
+            Self::Each(says) => says(caller),
+        }
+    }
+}
+
+impl fmt::Debug for Says {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}", self.to(None))
+    }
+}
+
+/// Those are alike that say the same to whoever is not known.
+impl PartialEq for Says {
+    fn eq(&self, other: &Self) -> bool {
+        self.to(None) == other.to(None)
     }
 }
 
@@ -161,7 +204,7 @@ impl Live {
         let left = {
             let mut table = self.table();
             let to: Vec<_> = table.hears.get(topic).map(|hears| hears.iter().map(|(id, tells)| (*id, Arc::clone(tells))).collect()).unwrap_or_default();
-            to.into_iter().filter_map(|(id, tells)| tells(event).and_then(|event| table.send(id, &event.bytes))).collect::<Vec<_>>()
+            to.into_iter().filter_map(|(id, tells)| tells(event).and_then(|event| table.send(id, &event))).collect::<Vec<_>>()
         };
         drop(left);
     }
@@ -265,7 +308,7 @@ impl Live {
         let left = {
             let mut table = self.table();
             let ids: Vec<u64> = table.open.keys().copied().collect();
-            ids.into_iter().filter_map(|id| table.send(id, &event.bytes)).collect::<Vec<_>>()
+            ids.into_iter().filter_map(|id| table.send(id, event)).collect::<Vec<_>>()
         };
         drop(left);
     }
@@ -293,13 +336,14 @@ fn come_back(open: usize, latest: Duration) -> Duration {
 
 impl Table {
     /// Gives it to one connection; what is left of the connection when its reader fell behind.
-    fn send(&mut self, id: u64, bytes: &Bytes) -> Option<Open> {
+    fn send(&mut self, id: u64, event: &Event) -> Option<Open> {
         let open = self.open.get_mut(&id).filter(|open| !open.last)?;
+        let bytes = event.says.to(open.caller.as_ref());
         if open.size + bytes.len() > BACKLOG {
             return self.remove(id);
         }
         open.size += bytes.len();
-        open.waiting.push_back(bytes.clone());
+        open.waiting.push_back(bytes);
         open.wake();
         None
     }
@@ -426,7 +470,7 @@ pub struct Line {
 
 impl Line {
     pub fn tell(&self, event: &Event) {
-        let left = self.live.table().send(self.id, &event.bytes);
+        let left = self.live.table().send(self.id, event);
         drop(left);
     }
 

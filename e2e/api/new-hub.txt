@@ -10,10 +10,12 @@ boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
 boards/given-files-limits.test.ts
+boards/given-files-merge.test.ts
 boards/given-pictures.test.ts
 boards/history.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts
+boards/probe.test.ts
 boards/tile-collapse.test.ts
 boards/tile-documents.test.ts
 boards/tile-takes.test.ts

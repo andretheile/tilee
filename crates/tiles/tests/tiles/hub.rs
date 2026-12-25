@@ -11,6 +11,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 use tilee_boards::{Address, Boards, TileId, View};
 use tilee_channels::Channels;
+use tilee_chat::Chat;
 use tilee_kit::clients::Client;
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Routes, Token, Tuning, secrets};
@@ -20,6 +21,7 @@ use tilee_scripts::Scripts;
 use tilee_storage::State;
 use tilee_tiles::Tiles;
 use tilee_views::{File, Head, Views};
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
@@ -98,8 +100,9 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let scripts = Scripts::new(&kit, &env, net).unwrap();
-        let tiles = Tiles::new(&kit, &env, &channels, &boards, &scripts).unwrap();
-        let page = tiles.routes().and(boards.routes()).and(tokens()).serve(&kit);
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
+        let tiles = Tiles::new(&kit, &env, &channels, &boards, &chat, &scripts).unwrap();
+        let page = tiles.routes().and(boards.routes()).and(chat.routes()).and(tokens()).serve(&kit);
         Self { page, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, channels, clock, log, data }
     }
 

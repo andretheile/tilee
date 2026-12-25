@@ -13,6 +13,7 @@ use tilee_rules::said::{Part, Said, Sentence};
 use tilee_rules::say;
 use tilee_rules::text::{first_units, spaced, trim, units};
 
+use crate::given::FileShown;
 use crate::going::ANSWER;
 use crate::heard::{UpTo, from_outside};
 use crate::message::{Message, Notice, UNDER, Under, one_of};
@@ -53,6 +54,9 @@ pub(crate) struct End {
     effort_ignored: bool,
     /// The name that stood in for the chosen model's, which ends in another thinking level than the chosen one.
     model_as: Option<String>,
+    /// The files that the answer names.
+    #[serde(skip)]
+    files: Vec<FileShown>,
 }
 
 #[derive(Deserialize)]
@@ -108,6 +112,12 @@ impl End {
         Ok(())
     }
 
+    /// Finds the files that the answer names, so that it is shown with them.
+    pub fn finds_files(&mut self, named: impl Fn(&str) -> Answer<Vec<FileShown>>) -> Answer<()> {
+        self.files = named(trim(&self.text))?;
+        Ok(())
+    }
+
     /// Why it did not end well, if it did not.
     pub fn error(&self) -> Option<RunError> {
         let why = |Why { kind, message, message_said }: &Why| {
@@ -136,7 +146,7 @@ impl Told<'_> {
 impl Chat {
     /// A run is over: its token holds no longer, its answer and what went wrong stand in its conversation, and the next
     /// one goes.
-    pub(crate) fn end(&self, own: &Own<'_>, mut kept: Kept, error: Option<RunError>, end: End) -> Answer<Run> {
+    pub(crate) fn end(&self, own: &Own<'_>, mut kept: Kept, error: Option<RunError>, mut end: End) -> Answer<Run> {
         let had_gone = kept.run.status == Status::Running;
         kept.token = None;
         kept.run.ended_at = Some(own.now());
@@ -152,7 +162,9 @@ impl Chat {
         let has_answer = answer.is_some();
         let text = answer.as_ref().map(|(words, _)| words.text.clone());
         if let Some((words, under)) = answer {
-            told.messages.push(Message::answer(&kept.run, words, under, model(&end), own.now()));
+            let mut message = Message::answer(&kept.run, words, under, model(&end), own.now());
+            message.files = mem::take(&mut end.files);
+            told.messages.push(message);
         }
         about_setting(&mut told, &kept, &end, has_answer);
         about_files(&mut told, &end);

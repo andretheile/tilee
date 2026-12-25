@@ -1,8 +1,10 @@
 //! What is asked of the agents goes to the workspace, and comes back as an answer.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
-use tilee_chat::{Conversation, Notice, OfferCard, Routine, Standing, Status};
-use tilee_kit::{By, Caller, RunKind};
+use tilee_chat::{Conversation, FileShown, HasFiles, Notice, OfferCard, Routine, Standing, Status};
+use tilee_kit::{Answer, By, Caller, Everyone, RunKind, secrets};
 use tilee_rules::internet::Level;
 use tilee_rules::say;
 use tilee_storage::Json;
@@ -48,6 +50,39 @@ async fn a_message_goes_to_the_workspace_at_once() {
     assert_eq!((&state["run"]["id"], &state["run"]["text"], &state["run"]["activity"]), (&run["id"], &so_far["text"], &so_far["activity"]));
     let line = format!("chat.dispatched run={} agent=claude mode=builder origin=chat ms=0", run["id"].as_str().unwrap());
     assert!(hub.log().iter().any(|written| written.ends_with(&line)), "{:?}", hub.log());
+}
+
+/// Has every file that is called `file:` and a letter.
+struct Letters;
+
+impl HasFiles for Letters {
+    fn named(&self, _: &Everyone<'_>, account: &str, text: &str) -> Answer<Vec<FileShown>> {
+        let file = |id: &str| FileShown { id: id.into(), name: format!("{account}'s {id}"), size: 1, is_picture: true, kind: "image/png".into(), is_over: id == "x" };
+        Ok(text.split_whitespace().filter_map(|word| word.strip_prefix("file:")).map(file).collect())
+    }
+
+    fn address(&self, account: &Arc<str>, id: &str, session: &Arc<str>) -> String {
+        format!("{account}/{id}/{session}")
+    }
+}
+
+#[tokio::test]
+async fn an_answer_is_shown_with_the_files_that_it_names_to_each_session_with_its_own_addresses() {
+    let hub = Hub::new().await;
+    hub.chat.shows_files(Arc::new(Letters));
+    let _runner = hub.runner().await;
+    let run = hub.run("assistant", "Plot file:a").await;
+    let session = |name: &str| Caller::new("anna", By::Session { person: "anna".into(), session: name.into() }, |_| Ok(true));
+    let mut pages = [hub.page_as(&session("phone")), hub.page_as(&session("laptop")), hub.page()];
+    hub.ends(&run, "file:b and file:x").await;
+    let file = |id: &str, url: Value| json!({ "id": id, "name": format!("anna's {id}"), "size": 1, "picture": true, "type": "image/png", "url": url });
+    for (page, url) in pages.iter_mut().zip([json!("anna/b/phone"), json!("anna/b/laptop"), Value::Null]) {
+        let mut over = file("x", Value::Null);
+        over["expired"] = true.into();
+        assert_eq!(page.hears().await["message"]["files"], json!([file("b", url), over]));
+    }
+    let messages = &hub.reads("assistant").await["messages"];
+    assert_eq!((messages[0].get("files"), &messages[1]["files"][0]), (None, &file("b", format!("anna/b/{}", secrets::hash("annas")).into())));
 }
 
 #[tokio::test]
