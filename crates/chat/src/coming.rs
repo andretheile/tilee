@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use serde_json::json;
 use tilee_channels::Channel;
 use tilee_kit::{Answer, Own, Refusal};
 use tilee_rules::names::TileName;
@@ -161,7 +160,7 @@ impl Chat {
             let message = of(conversation, text, None);
             let kept = Json::of(&message)?;
             own.post(&kept, key.as_deref(), None, "")?;
-            self.show(own, &json!({ "conversation": message.conversation, "message": message }));
+            self.show_message(own, &message);
             let notice = self.obeys(own, &message.conversation, &command)?;
             return Ok(Received { message: kept, by: By::Hub(Json::of(&notice)?) });
         }
@@ -178,7 +177,7 @@ impl Chat {
         let kept = Json::of(&message)?;
         own.post(&kept, key.as_deref(), Some(&Json::of(&Kept::answering(&message, run.clone(), agent.as_str(), sent_by))?), &new_session())?;
         self.files.go_with(own, &message.attachments, &message.id)?;
-        self.show(own, &json!({ "conversation": message.conversation, "message": message }));
+        self.show_message(own, &message);
         Ok(Received { message: kept, by: By::New(self.will_go(own, run)) })
     }
 

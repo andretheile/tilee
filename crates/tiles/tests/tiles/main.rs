@@ -4,5 +4,7 @@ mod background;
 mod frames;
 mod given;
 mod hub;
+mod led;
 mod mirror;
+mod previews;
 mod sites;
