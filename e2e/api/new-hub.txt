@@ -14,13 +14,10 @@ boards/first.test.ts
 boards/given-files-limits.test.ts
 boards/given-pictures.test.ts
 boards/history.test.ts
-boards/local-folder-changes.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
 boards/tile-documents.test.ts
-boards/tile-libraries-named.test.ts
-boards/tile-libraries.test.ts
 boards/tile-readers.test.ts
 boards/tile-takes.test.ts
 boards/too-many-tiles.test.ts
@@ -70,14 +67,9 @@ entry/sameness.test.ts
 entry/signup.test.ts
 entry/workspace-tokens.test.ts
 gallery/builder.test.ts
-gallery/checked.test.ts
 gallery/covers.test.ts
-gallery/followed-changes.test.ts
-gallery/followed-projects.test.ts
 gallery/for-everyone.test.ts
 gallery/instructions.test.ts
-gallery/projects.test.ts
-gallery/proposals-host.test.ts
 gallery/proposals-projects.test.ts
 gallery/told.test.ts
 operator/agents.test.ts
@@ -97,7 +89,6 @@ sharing/pages.test.ts
 sharing/people.test.ts
 sharing/shown.test.ts
 sharing/told.test.ts
-web/connections.test.ts
 web/hosts.test.ts
 web/page.test.ts
 web/slow-readers.test.ts
@@ -146,7 +137,6 @@ workspaces/needed-meanwhile.test.ts
 workspaces/provisioner.test.ts
 workspaces/runner.test.ts
 workspaces/sleep-operator.test.ts
-workspaces/sleep-visitors.test.ts
 workspaces/sleeping.test.ts
 workspaces/staying-awake.test.ts
 workspaces/stopping.test.ts
