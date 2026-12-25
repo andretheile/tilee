@@ -29,13 +29,14 @@ const PARTS = {
 
   tile: `
     contents-words data-source file-reading fit frame-address frames frames-in-view looked marks preview tile-names tile-writes
-    components/ChatContents components/Embed components/EmbedConsent components/FileReading components/Preview components/SampleBoard components/Site
+    components/ChatContents components/Embed components/EmbedConsent components/FileReading components/Preview components/Site
     components/TileContents components/TileFiles components/TileNews components/WidgetFrame
   `,
   entry: `
-    arriving chosen-tile first-steps login-crypto signin-options components/Account components/AccountMenu components/Accounts components/Apps
-    components/ArriveExamples components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FirstSteps
-    components/Foot components/Mail components/NewAccounts components/PageAccounts components/Passkeys components/SignIns components/Terms components/Welcome
+    arriving chosen-tile first-steps login-crypto login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
+    components/ArriveExamples components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
+    components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
+    components/SignIns components/Terms components/Welcome
   `,
 
   board: `
@@ -88,7 +89,7 @@ const LEFT: Readonly<Record<string, number>> = {
   'chat > workbench': 3,
   'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 2, 'client > notes': 1, 'client > tile': 4,
   'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > gallery': 2, 'day > notes': 1, 'day > sharing': 4, 'day > workbench': 2,
-  'entry > board': 1, 'entry > chat': 3, 'entry > client': 16, 'entry > gallery': 2, 'entry > workbench': 1,
+  'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
   'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > notes': 2, 'gallery > sharing': 1, 'gallery > workbench': 4,
   'look > client': 2, 'look > tile': 1,
   'notes > board': 2, 'notes > client': 10, 'notes > day': 1, 'notes > gallery': 1, 'notes > sharing': 1,
