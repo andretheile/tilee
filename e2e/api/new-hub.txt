@@ -5,13 +5,16 @@ apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
 boards/api.test.ts
+boards/arriving.test.ts
 boards/assets.test.ts
 boards/compression-caching.test.ts
+boards/documents-hub-board.test.ts
 boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
 boards/given-files-limits.test.ts
 boards/given-pictures.test.ts
+boards/handover-end.test.ts
 boards/history.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts
