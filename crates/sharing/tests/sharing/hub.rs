@@ -170,19 +170,8 @@ impl Hub {
         let sharing = Sharing::new(&env, on).unwrap();
         let areas = [sharing.routes(), tiles.routes(), gallery.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
         let router = areas.into_iter().fold(Routes::new(), Routes::and).serve(&kit);
-        let hub = Self {
-            kit,
-            clock,
-            sharing,
-            channels,
-            phones: None,
-            asks: Asks { router, at: at.to_owned() },
-            pages: Mutex::default(),
-            told: Mutex::default(),
-            warned,
-            env,
-            data,
-        };
+        let hub =
+            Self { kit, clock, sharing, channels, phones: None, asks: Asks { router, at: at.to_owned() }, pages: Mutex::default(), told: Mutex::default(), warned, env, data };
         for (handle, name) in [("anna", "Anna"), ("ben", "Ben"), ("carl", "Carl"), ("dora", "Dora")] {
             hub.has_person(handle, name).await;
             hub.opens(handle, Topic::Account(handle.into()));
