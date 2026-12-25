@@ -1,0 +1,7 @@
+{
+  "about": "The parts of the help, each a page of its own at /help/<part>, which search engines may show on an open server with SEARCH_ENGINES=on. The page has the list (shell/src/help.ts, held to this one by shell/test/help.test.ts), and so has the hub (crates/hub/src/page/search_engines.rs). e2e/api/web/search-engines.test.ts asks a server for each.",
+  "pages": [
+    "tiles", "gallery", "arranging", "folders", "look", "wall", "chats", "now", "notices", "agent", "own-computer", "sharing",
+    "who-reads-what", "account", "keyboard", "more-help"
+  ]
+}

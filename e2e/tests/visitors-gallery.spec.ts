@@ -38,8 +38,11 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    // The browser's title says what this is, for whoever finds the page in a search.
+    await expect(page).toHaveTitle('Example · Small apps for you and the people around you, built by your own AI');
     await page.getByRole('link', { name: 'See what you can build' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/gallery`);
+    await expect(page).toHaveTitle('Gallery · Example');
     await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible();
     await expect(page.getByText(LEAD)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();

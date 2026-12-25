@@ -4,6 +4,8 @@
 //! exactly the hosts that the tiles on it embed. The page finds them in the document too (`board-frame-hosts`), so it knows
 //! when it needs another one, and loads itself again.
 
+mod search_engines;
+
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -23,11 +25,15 @@ use tilee_rules::addresses::Handle;
 use tilee_sharing::{Document as Shown, Sharing};
 use tilee_web::{Build, Document};
 
+use search_engines::Leave;
+
 const ROBOTS: HeaderName = HeaderName::from_static("x-robots-tag");
 
 pub(crate) struct Page {
     build: Build,
     settings: Settings,
+    /// For search engines to show the hub's own pages.
+    leave: Option<Leave>,
 }
 
 /// What a document shows.
@@ -62,7 +68,7 @@ impl<'a> Shows<'a> {
 impl Page {
     pub fn read(env: &Env, settings: &Settings) -> Result<Arc<Self>, Wrong> {
         let build = Build::new(env.folder("SHELL_DIST_DIR", "shell/dist")?).and("/manifest.webmanifest", "application/manifest+json", manifest(&settings.name));
-        Ok(Arc::new(Self { build, settings: settings.clone() }))
+        Ok(Arc::new(Self { build, settings: settings.clone(), leave: Leave::read(env, settings)? }))
     }
 
     /// The hub's own routes with the page around them. A file of the build is answered before anything asks who somebody
@@ -76,7 +82,7 @@ impl Page {
         routes.and(page).serve(kit).layer(from_fn_with_state(Arc::clone(self), file))
     }
 
-    /// The headers of all that is the page's. No page of a board is for search engines.
+    /// The headers of all that is the page's, which is not for search engines but where somebody says so.
     fn headers(&self, frames: &BTreeSet<String>) -> HeaderMap {
         let mut headers = HeaderMap::new();
         if let Ok(policy) = HeaderValue::try_from(self.policy(frames)) {
@@ -160,6 +166,9 @@ struct Filled {
 type Asked = Query<HashMap<String, String>>;
 
 async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, caller: Option<Caller>, client: Client, Query(asked): Asked, uri: Uri) -> Answer<Response> {
+    // Signed in, the addresses of the hub's own pages are a person's board and their gallery.
+    let is_visitor = caller.as_ref().is_none_or(|caller| caller.person().is_none());
+    let own = page.leave.as_ref().filter(|_| is_visitor).and_then(|leave| leave.page(uri.path()));
     let kept_by_nobody = [(header::CACHE_CONTROL, "no-store")];
     let name = uri.path().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     // What has a file's name and is none is not found: a page that was built anew has other files.
@@ -178,13 +187,16 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
         (Shows::Page(handle), caller) => sharing.page_document(handle, caller.as_ref(), asked.get("as").map(String::as_str)).await?,
         (Shows::Link(secret), _) => sharing.link_document(secret).await?,
         (Shows::App, Some(caller)) if caller.person().is_some() => Shown { frames: boards.frames(caller).await?, is_findable: false },
-        (Shows::App, _) => Shown::default(),
+        (Shows::App, _) => Shown { is_findable: own.is_some(), ..Shown::default() },
     };
     let mut headers = page.headers(&frames);
     if is_findable {
         headers.remove(ROBOTS);
     }
-    let html = fill(&document, &page.settings.name, shows, &frames, is_findable);
+    let mut html = fill(&document, &page.settings.name, shows, &frames, is_findable);
+    if let Some(own) = own {
+        html = own.written_into(&html);
+    }
     Ok((headers, kept_by_nobody, axum::response::Html(html)).into_response())
 }
 
@@ -202,11 +214,16 @@ fn fill(Document { html, build }: &Document, name: &str, shows: Shows<'_>, frame
     }
 }
 
-/// Puts `with` in the place of the tag that begins so. Without one, the line goes too.
+/// Puts `with` in the place of the tag that begins so.
 fn change_tag(html: &str, begins: &str, with: &str) -> String {
+    replace(html, begins, ">", with)
+}
+
+/// Puts `with` in the place of what begins and ends so. If that is nothing, the line goes too.
+fn replace(html: &str, begins: &str, ends: &str, with: &str) -> String {
     let Some(from) = html.find(begins) else { return html.to_owned() };
-    let Some(length) = html[from..].find('>') else { return html.to_owned() };
-    let (mut before, after) = (&html[..from], &html[from + length + 1..]);
+    let Some(length) = html[from..].find(ends) else { return html.to_owned() };
+    let (mut before, after) = (&html[..from], &html[from + length + ends.len()..]);
     if with.is_empty() {
         before = before.trim_end();
     }

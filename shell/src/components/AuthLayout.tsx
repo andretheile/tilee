@@ -12,11 +12,12 @@ import { SampleBoard } from './SampleBoard.tsx';
 /**
  * `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page.
  * `sample`: a page a person arrives on, whose panel shows a small board (SampleBoard.tsx).
+ * `tab`: the browser's title where it is not the card's.
  */
-export function AuthLayout({ title, lead, children, wide = false, sample = false, more }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
+export function AuthLayout({ title, tab = title, lead, children, wide = false, sample = false, more }: { title: string; tab?: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    document.title = tab;
+  }, [tab]);
   return (
     <div className="auth-page">
       <div className="auth-column">
