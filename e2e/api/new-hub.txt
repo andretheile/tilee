@@ -54,6 +54,7 @@ boards/tile-takes.test.ts
 boards/too-many-tiles.test.ts
 boards/widget-history.test.ts
 boards/widget-server.test.ts
+boards/woken.test.ts
 channels/bell-entries.test.ts
 channels/bell.test.ts
 channels/devices.test.ts
