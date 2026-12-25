@@ -107,8 +107,7 @@ impl Shelf {
     /// Below the hub's data folder. What an earlier hub left there is removed: its sources publish it again.
     pub fn new(data: &Path) -> io::Result<Self> {
         let folder = data.join("publish");
-        tilee_disk::remove(&folder)?;
-        std::fs::create_dir_all(&folder)?;
+        tilee_disk::start_anew(&folder)?;
         Ok(Self(folder))
     }
 
