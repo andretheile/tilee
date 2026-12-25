@@ -8,9 +8,10 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use jiff::civil::Date;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use tilee_rules::notes::{EntryId, EntryLink, FactId, Head, PageEntries, PageId};
+use tilee_rules::notes::{EntryId, EntryLink, FactId, Head, PageEntries, PageId, PageKind};
 
 use super::entry::{Entry, Fact, Set, Words};
 
@@ -28,8 +29,9 @@ pub(super) struct Choice {
     pub beside: Option<Beside>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NotesBeside")]
 pub(super) struct Beside {
     /// The page's title, kind and first words are given in their new words too.
     pub head: bool,
@@ -44,8 +46,41 @@ pub(super) enum CannotShow {
     TooMany,
 }
 
+/// A page as its reader gets it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ShownNotePage")]
+pub(super) struct PageSeen {
+    id: EntryId,
+    #[serde(flatten)]
+    head: Head,
+    /// From the oldest to the newest.
+    facts: Vec<FactSeen>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ShownNoteFact")]
+struct FactSeen {
+    id: EntryId,
+    #[schemars(with = "Option<String>")]
+    date: Option<Date>,
+    text: String,
+    /// Those that lead to a page that the reader sees.
+    links: Vec<EntryLink>,
+}
+
+/// A page as its owner gets it, who looks what somebody is shown.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NotePageOfReader")]
+pub(super) struct PageGiven {
+    id: EntryId,
+    set: Set,
+    title: String,
+    kind: PageKind,
+    facts: usize,
+}
+
 /// How a page stands for somebody who sees something of it, beside how it is now.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
 pub(super) struct Standing {
     /// The head that they still see, when it has other words now.
     head: Option<Head>,
@@ -122,21 +157,24 @@ impl Sight {
         fact.links.iter().filter(|link| self.get(&link.to).is_some()).collect()
     }
 
-    /// The pages as their reader gets them, the facts of each from the oldest to the newest.
-    pub fn pages(&self) -> Vec<Value> {
+    pub fn pages(&self) -> Vec<PageSeen> {
+        let fact = |(entry, fact): (&Entry, &Fact)| {
+            let links = self.links(fact).into_iter().cloned().collect();
+            FactSeen { id: entry.id.clone(), date: fact.date, text: fact.text.clone(), links }
+        };
         let page = |(entry, head): (&Entry, &Head)| {
-            let mut facts: Vec<_> = self.facts_of(&entry.page).collect();
-            facts.sort_by_key(|(_, fact)| fact.date);
-            let facts: Vec<_> = facts.into_iter().map(|(entry, fact)| json!({ "id": entry.id, "date": fact.date, "text": fact.text, "links": self.links(fact) })).collect();
-            json!({ "id": entry.id, "title": head.title, "kind": head.kind, "about": head.about, "facts": facts })
+            let mut facts: Vec<_> = self.facts_of(&entry.page).map(fact).collect();
+            facts.sort_by_key(|fact| fact.date);
+            PageSeen { id: entry.id.clone(), head: head.clone(), facts }
         };
         self.heads().map(page).collect()
     }
 
-    /// The pages as their owner gets them, who looks what this person is shown.
-    pub fn overview(&self) -> Vec<Value> {
-        let page =
-            |(entry, head): (&Entry, &Head)| json!({ "id": entry.id, "set": entry.set, "title": head.title, "kind": head.kind, "facts": self.facts_of(&entry.page).count() });
+    pub fn overview(&self) -> Vec<PageGiven> {
+        let page = |(entry, head): (&Entry, &Head)| {
+            let (id, set, facts) = (entry.id.clone(), entry.set.clone(), self.facts_of(&entry.page).count());
+            PageGiven { id, set, title: head.title.clone(), kind: head.kind, facts }
+        };
         self.heads().map(page).collect()
     }
 
@@ -211,6 +249,7 @@ impl Sight {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use tilee_rules::notes::FACT_MAX;
 
     use super::*;
@@ -226,7 +265,7 @@ mod tests {
     }
 
     fn texts(sight: &Sight) -> Vec<String> {
-        sight.pages().iter().flat_map(|page| page["facts"].as_array().unwrap()).map(|fact| fact["text"].as_str().unwrap().to_owned()).collect()
+        sight.pages().into_iter().flat_map(|page| page.facts).map(|fact| fact.text).collect()
     }
 
     /// Of somebody who sees the train of the trip, what they see after the owner made `now` of `was`.

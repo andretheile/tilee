@@ -6,8 +6,9 @@ import { client } from '../../board-client.ts';
 import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from '../../components/AskOthers.tsx';
 import { PreparedAskWindow } from '../../components/AskPrepared.tsx';
 import { SharedFolderDialog } from '../../components/FolderShare.tsx';
-import { NoNotesDialog, NotesOfDialog } from '../../components/OthersNotes.tsx';
 import { t } from '../../i18n/index.ts';
+import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../../notes/index.ts';
+import { kept } from '../../server/index.ts';
 import { joinAnd, sharedTitle, shownTitle } from '../../tile-names.ts';
 import { goTo, onTheTile, tileTitle, type WordsOf } from './words.ts';
 
@@ -62,11 +63,12 @@ export const sharingNotices: WordsOf<Kind> = {
       label: t('Look#notes'),
       stays: true,
       run: async () => {
-        await client.answerShownNotes(owner.handle, 'look');
-        opens((close) => <NotesOfDialog client={client} owner={owner.handle} onClose={close} />);
+        await answerShownNotes(owner.handle, 'look');
+        void kept('GET /api/notices').again();
+        opens((close) => <NotesOfDialog owner={owner.handle} onClose={close} />);
       },
     },
-    also: { label: t('No…'), run: () => opens((close) => <NoNotesDialog client={client} owner={owner} onClose={close} />) },
+    also: { label: t('No…'), run: () => opens((close) => <NoNotesDialog owner={owner} onClose={close} />) },
   }),
   'tile-offer': ({ offer }) => {
     const from = t('From @{address}.', { address: offer.owner.handle });

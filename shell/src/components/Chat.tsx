@@ -50,8 +50,10 @@ import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
 import { useLook } from '../look.ts';
+import { KnowsWindow } from '../parts/knows-window.ts';
 import { offers } from '../parts/offers.ts';
 import { settingsOfPath } from '../settings-place.ts';
+import { hasAssistantHere } from '../rules/assistants.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { useVoice } from '../voice/use-voice.ts';
@@ -62,7 +64,6 @@ import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { ChatLook } from './TryLook.tsx';
-import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
@@ -828,7 +829,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         </div>
         <div className="chat-head-actions">
           {/* What this assistant knows: the board's, or the tile's or folder's whose chat this is. */}
-          {mode === 'assistant' && hasAssistantHere(board, state) && (
+          {mode === 'assistant' && hasAssistantHere(board, state.workspaceMode === 'hub') && (
             <button type="button" className="icon-button" aria-label={knows} title={knows} aria-haspopup="dialog" onClick={() => setKnowsOpen(true)} data-testid="chat-knows">
               <TermsIcon size={15} />
             </button>
@@ -889,7 +890,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         tokens={tokens}
         draftKey={draftKey.conversation === tab ? draftKey.n : 0}
       />
-      {knowsOpen && <KnowsDialog set={tileChat?.widget ?? null} client={client} onClose={() => setKnowsOpen(false)} />}
+      {knowsOpen && <KnowsWindow set={tileChat?.widget ?? null} onClose={() => setKnowsOpen(false)} />}
     </aside>
   );
 }

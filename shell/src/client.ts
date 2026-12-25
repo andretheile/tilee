@@ -10,7 +10,6 @@ import {
   conversationMode,
   DEFAULT_CONVERSATION,
   parseWidgetRef,
-  tileOfConversation,
   TILE_CHATS_MAX,
   widgetRef,
   type Said,
@@ -99,18 +98,9 @@ import {
   type ProjectsResponse,
   type ProjectSettingsBody,
   type ProjectSettingsResponse,
-  type AssistantWish,
-  type AssistantWishesResponse,
-  type NoteChange,
-  type NotePageResponse,
-  type NoteReadersResponse,
   type ScriptWrittenResponse,
   type ShownScript,
   type TileScript,
-  type NotePageShown,
-  type NotesFromOthersResponse,
-  type NotesListResponse,
-  type NotesOutline,
   type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
@@ -154,8 +144,6 @@ import {
   type OtherServersResponse,
   type ShareProposal,
   type TakenIn,
-  type ShownAnswer,
-  type ShownNotesResponse,
   type ShareAccess,
   type StaySignedIn,
   type ThemeFile,
@@ -212,7 +200,6 @@ import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
 import { loadPage } from './hooks.ts';
-import type { NotesNews } from './notes-reader.ts';
 
 // What an error of the client's calls is and says: whoever calls the client gets it here too.
 export { errorSentence, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError };
@@ -447,10 +434,6 @@ export interface ClientState {
   connectors: ConnectorsResponse | null;
   /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
   connectorsStamp: number;
-  /** Server mode: what may have changed the assistants' notes last (a run of one ended, the person changed them), so that what shows them asks again. */
-  notesNews: NotesNews | null;
-  /** Server mode: counts the `shown-notes` events, so that what shows others' notes, or who sees the person's own, asks again. */
-  shownNotesStamp: number;
   /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
   apps: AppGrantsResponse | null;
   /** Server mode: a widget's connect script the dialog shows, if any. */
@@ -1051,8 +1034,6 @@ function firstState(): ClientState {
     mailbox: null,
     connectors: null,
     connectorsStamp: 0,
-    notesNews: null,
-    shownNotesStamp: 0,
     apps: null,
     connect: null,
     pushAddresses: null,
@@ -1404,7 +1385,6 @@ export class BoardClient implements DataSource {
       void this.loadConnectors();
       if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) this.#boardMoved();
     });
-    hear('shown-notes', () => this.#set({ shownNotesStamp: this.#state.shownNotesStamp + 1 }));
     hear<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     // The first visit and the workspace; for administrators, new accounts and the accounts.
     hear<OnboardingResponse>('onboarding', (view) => {
@@ -3492,9 +3472,6 @@ export class BoardClient implements DataSource {
       const asked = Object.entries(this.#state.copyAsks).find(([, ask]) => ask.run === run && !ask.ended);
       if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
     }
-    // Whatever an assistant wrote down is in its files when its run has ended: a tile's or a folder's in
-    // its own notes and in no others, the board's perhaps in anybody's.
-    if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') this.#set({ notesNews: { set: tileOfConversation(conversation) ?? undefined } });
     const chat = this.#state.chats[conversation];
     if ('run' in event && typeof event.run === 'object' && event.run.origin !== 'routine') {
       const { status } = event.run;
@@ -3877,59 +3854,6 @@ export class BoardClient implements DataSource {
     await this.#call('POST', '/api/kept/verify', {});
   }
 
-  // --- what the assistants know --------------------------------------------------------------
-
-  /** One set of notes: a tile's or a folder's by its key, the board's for null. None of it is kept here, but for the page the person changed last (`notesNews`). */
-  async loadNotes(set: string | null): Promise<NotesOutline> {
-    return (await this.#call<NotesListResponse>('POST', '/api/notes/list', { set })).outline;
-  }
-
-  async loadNotePage(set: string | null, path: string): Promise<NotePageResponse> {
-    return this.#call<NotePageResponse>('POST', '/api/notes/page', { set, path });
-  }
-
-  /** Changes a page; refused with `notes_changed` when it is another one now, which the error's details then hold. */
-  async changeNotes(set: string | null, change: NoteChange): Promise<NotePageResponse> {
-    const changed = await this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
-    this.#set({ notesNews: 'path' in change ? { set, page: { path: change.path, now: changed } } : { set } });
-    return changed;
-  }
-
-  /**
-   * `person` sees these notes of a page, in the words it has here (`shown`): exactly these, or with
-   * `beside` these as well as what they see of it already (and its new title and first words, with `head`).
-   */
-  async showNotes(set: string | null, shown: NotePageResponse & { page: NotePageShown }, show: { person: string; facts: string[]; beside?: { head: boolean } }): Promise<NotePageResponse> {
-    const { path, sha } = shown.page;
-    const { readers } = await this.#call<NoteReadersResponse>('POST', '/api/notes/show', { set, path, sha, ...show });
-    const now = { ...shown, readers };
-    // Whether somebody still sees older words stands with the notes, which are read again.
-    this.#set({ notesNews: { set, page: { path, now } } });
-    return now;
-  }
-
-  /** `person` sees a note no more, or with a page's id all of that page; null is everything. It needs no workspace. */
-  async unshowNotes(person: string, entry: string | null, set?: string | null): Promise<void> {
-    await this.#call('POST', '/api/notes/unshow', { person, entry });
-    this.#set({ notesNews: { set } });
-  }
-
-  /** Whom the person shows notes to, and whom else they know. Kept by whoever asks, as all of the notes. */
-  async loadShownNotes(): Promise<ShownNotesResponse> {
-    return this.#call<ShownNotesResponse>('GET', '/api/notes/shown');
-  }
-
-  /** What others show the person of their notes, and who asks to. */
-  async loadNotesFromOthers(): Promise<NotesFromOthersResponse> {
-    return this.#call<NotesFromOthersResponse>('GET', '/api/shown-notes');
-  }
-
-  async answerShownNotes(owner: string, answer: ShownAnswer): Promise<NotesFromOthersResponse> {
-    const now = await this.#call<NotesFromOthersResponse>('PUT', `/api/shown-notes/${encodeURIComponent(owner)}`, { answer });
-    void kept('GET /api/notices').load();
-    return now;
-  }
-
   /** Puts a script of the person's own on the board: the name of its tile, once the workspace wrote it. */
   addScript(script: TileScript): Promise<string> {
     return this.#writeScript('POST', '/api/scripts', { script });
@@ -3951,15 +3875,6 @@ export class BoardClient implements DataSource {
     if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     await this.refreshBoard();
     return outcome.widget;
-  }
-
-  async loadWishes(): Promise<AssistantWish[]> {
-    return (await this.#call<AssistantWishesResponse>('GET', '/api/notes/wishes')).wishes;
-  }
-
-  /** How an assistant should be, in the person's words; an empty text takes them away. */
-  async setWish(set: string | null, text: string): Promise<AssistantWish[]> {
-    return (await this.#call<AssistantWishesResponse>('PUT', '/api/notes/wish', { set, text })).wishes;
   }
 
   /** Opens the chat on one conversation. */

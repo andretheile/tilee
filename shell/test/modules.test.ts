@@ -51,17 +51,14 @@ const PARTS = {
     components/ChatCopies components/ChatTopics components/OfferCards components/Separation components/SettingsCards components/SuggestTiles
     components/Voice
   `,
-  notes: `
-    memory-map memory-notes notebook notes-reader others-notes components/Knows components/Memory components/MemoryCard components/NoteParts
-    components/NotebookGraph components/OthersNotes components/ShowNotes components/ToCheck
-  `,
+  notes: '',
   sharing: `
     ask-words asks components/AskOthers components/AskPrepared components/Explore components/FolderShare components/OtherServers components/PageView
     components/People components/PublicPage components/ShareDialog components/SharePerson components/Sharing components/Visitor
     components/VisitorBoard
   `,
   gallery: `
-    gallery components/Gallery components/GalleryCards components/Place components/Proposals components/ShareCopies components/StartersToTry components/Take
+    gallery components/Gallery components/GalleryCards components/OwnCards components/Place components/Proposals components/ShareCopies components/StartersToTry components/Take
     components/TileUpdate components/VisitorGallery
   `,
   workbench: `
@@ -82,23 +79,22 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'ga
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > chat': 3, 'board > client': 9, 'board > gallery': 2, 'board > notes': 5, 'board > page': 1, 'board > settings': 1,
+  'board > chat': 3, 'board > client': 9, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
   'board > sharing': 7, 'board > workbench': 7,
-  'chat > board': 3, 'chat > client': 12, 'chat > gallery': 6, 'chat > notes': 1, 'chat > settings': 2, 'chat > sharing': 1,
+  'chat > board': 3, 'chat > client': 12, 'chat > gallery': 6, 'chat > settings': 2, 'chat > sharing': 1,
   'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > notes': 1, 'client > tile': 4,
+  'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > tile': 4,
   'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
-  'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > notes': 2, 'gallery > sharing': 1, 'gallery > workbench': 4,
+  'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 4,
   'look > client': 2, 'look > tile': 1,
-  'notes > board': 2, 'notes > client': 10, 'notes > day': 1, 'notes > gallery': 1, 'notes > sharing': 1,
   'page > client': 3,
   'parts > client': 5, 'parts > entry': 1,
   'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1, 'settings > sharing': 1,
   'settings > workbench': 9,
-  'sharing > board': 7, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > notes': 1, 'sharing > page': 1,
+  'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7, 'tile > workbench': 1,
   'words > help': 2,
-  'workbench > board': 1, 'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 3,
+  'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 3,
 };
 
 const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));

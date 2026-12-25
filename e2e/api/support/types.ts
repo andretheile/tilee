@@ -5,19 +5,31 @@ import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
+  AssistantWishes as AssistantWishesResponse,
   ChannelsResponse,
   DeviceAllowedResponse,
   FinishedLine as NowDoneResponse,
   FitRuleInfo,
   FitRules as FitRulesResponse,
+  NoteFactShown,
+  NotePage as NotePageResponse,
+  NoteReader,
+  NotesFromOthers as NotesFromOthersResponse,
+  NotesList as NotesListResponse,
   NoticeGroup,
   PlaybookInfo,
   PlaybooksResponse,
   Routine,
   Routines as RoutinesResponse,
+  ShownNotes as ShownNotesResponse,
   TelegramPairingResponse,
 } from '../../../shell/src/server/api.ts';
 
 /** An entry behind the bell with the facts of its kind. */
 export type Notice = NoticeEntry & NoticeFacts;
 export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
+
+/** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
+export interface MemoryTileResponse {
+  trigger: string;
+}

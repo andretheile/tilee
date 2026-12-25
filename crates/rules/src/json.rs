@@ -9,12 +9,37 @@
 
 use std::borrow::Cow;
 use std::fmt::Write;
+use std::marker::PhantomData;
 
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Number, Value};
 
 /// What is nested so deep is not read into a [`Value`].
 const DEEPEST: usize = 128;
+
+/// Reads what may be `null`, but has to be there. Its field is described as [`OrNull`].
+pub fn said<'de, D: Deserializer<'de>, T: Deserialize<'de>>(from: D) -> Result<Option<T>, D::Error> {
+    Option::deserialize(from)
+}
+
+/// How a field that [`said`] reads is described: `#[schemars(with = "OrNull<T>")]`. An `Option` could be left out.
+pub struct OrNull<T>(PhantomData<T>);
+
+impl<T: JsonSchema> JsonSchema for OrNull<T> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        Option::<T>::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        Option::<T>::json_schema(generator)
+    }
+}
 
 /// A JSON text read as `JSON.parse` does.
 pub fn parse(text: &str) -> serde_json::Result<Value> {
