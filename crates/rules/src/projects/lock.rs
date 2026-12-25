@@ -6,6 +6,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::is_word;
@@ -15,7 +16,7 @@ use crate::text::hides_in_lines;
 
 /// The name of a package of PyPI, as somebody wrote it. Two are equal when PyPI takes them for the same package:
 /// `Flask_Login` is `flask-login`.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct PackageName(String);
 
@@ -78,7 +79,8 @@ impl fmt::Display for PackageName {
 }
 
 /// A package and its exact version, as a lock names them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PackageVersion")]
 pub struct Locked {
     pub name: PackageName,
     pub version: String,
@@ -111,7 +113,8 @@ pub enum NoLock {
 }
 
 /// What changes from one lock to another.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PackageChanges")]
 pub struct Changes {
     pub added: Vec<Locked>,
     pub removed: Vec<Locked>,
@@ -119,7 +122,8 @@ pub struct Changes {
 }
 
 /// A package that another version takes the place of.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PackageMoved")]
 pub struct Moved {
     pub name: PackageName,
     pub from: String,

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::response::{IntoResponse, Response};
+use schemars::JsonSchema;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
@@ -21,8 +22,9 @@ pub(super) struct Rows {
     more: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "SaidColumn")]
+#[schemars(rename = "DbColumn", !try_from)]
 pub(super) struct Column {
     name: String,
     #[serde(rename = "type")]
@@ -153,7 +155,8 @@ pub(super) struct Contents {
     pub present: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "DbTable")]
 pub(super) struct Table {
     name: String,
     columns: Vec<Column>,

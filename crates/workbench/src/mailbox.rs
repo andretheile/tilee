@@ -8,10 +8,12 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
-use axum::routing::{get, post, put};
+use axum::routing::put;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who};
 use tilee_rules::addresses::MailServer;
 use tilee_rules::said::Said;
@@ -21,7 +23,7 @@ use tokio::sync::oneshot;
 
 use crate::is_on_hub;
 use crate::sealed::{Limit, PublicKey, Sealed};
-use crate::secrets::Secrets;
+use crate::secrets::{Secrets, WhyNot};
 
 pub(crate) struct Mailboxes {
     kit: Arc<Kit>,
@@ -49,8 +51,9 @@ impl Record for Mailbox {
 }
 
 /// How the runner says it, and the page gets it.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(rename = "MailboxHeld")]
 struct Shown {
     server: MailServer,
     set_at: Time,
@@ -93,8 +96,9 @@ impl Mailbox {
 }
 
 /// The runner's word, and the mailbox as it is after it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "MailboxAnswer")]
 struct Answered {
     ok: bool,
     message: String,
@@ -172,18 +176,18 @@ pub(crate) fn routes(this: &Arc<Mailboxes>) -> Routes {
         return Routes::new();
     }
     let state = || Arc::clone(this);
-    Routes::new().at("/api/mailbox", Who::PERSON, get(show).put(set).delete(delete).with_state(state())).at("/api/mailbox/test", Who::PERSON, post(test).with_state(state())).at(
-        "/api/workspace/mailbox",
-        Who::WORKSPACE,
-        put(held).with_state(state()),
-    )
+    Routes::new()
+        .at("/api/mailbox", Who::PERSON, typed::get(show).put(set).delete(delete).with_state(state()))
+        .at("/api/mailbox/test", Who::PERSON, typed::post(test).with_state(state()))
+        .at("/api/workspace/mailbox", Who::WORKSPACE, put(held).with_state(state()))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "MailboxStands")]
 struct Stands {
     available: bool,
-    reason: Option<&'static str>,
+    reason: Option<WhyNot>,
     mailbox: Option<Shown>,
     public_key: Option<PublicKey>,
     workspace: Status,
@@ -198,9 +202,25 @@ async fn show(State(this): This, caller: Caller) -> Answer<Json<Stands>> {
     Ok(Json(Stands { available: state.keeps(), reason: state.why_not(), mailbox, public_key: state.key().cloned(), workspace }))
 }
 
-async fn set(State(this): This, caller: Caller, sent: Sent) -> Answer<Json<Answered>> {
-    let (sealed, server) = Sealed::read_beside(sent, Some("server"), &SIGN_IN).await?;
-    let server: MailServer = serde_json::from_value(server).map_err(|_| Refusal::invalid("invalid_server", "the server is a host name in lower case, such as imap.example.org"))?;
+/// The name of the server, and beside it the user name and the password for the runner alone.
+#[derive(JsonSchema)]
+#[schemars(rename = "MailboxSignIn")]
+struct SignIn {
+    #[schemars(flatten)]
+    sealed: Sealed,
+    server: MailServer,
+}
+
+impl SignIn {
+    async fn read(sent: Body<Self>) -> Answer<Self> {
+        let (sealed, server) = Sealed::read_beside(sent, Some("server"), &SIGN_IN).await?;
+        let server = serde_json::from_value(server).map_err(|_| Refusal::invalid("invalid_server", "the server is a host name in lower case, such as imap.example.org"))?;
+        Ok(Self { sealed, server })
+    }
+}
+
+async fn set(State(this): This, caller: Caller, sent: Body<SignIn>) -> Answer<Json<Answered>> {
+    let SignIn { sealed, server } = SignIn::read(sent).await?;
     this.is_for(&caller).await?;
     this.secrets.held(&caller.account).await?;
     let trigger = sealed.on(Trigger::new("mail-set")).with("server", &server);

@@ -7,14 +7,13 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, Done, get, post};
+use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Who};
 use tilee_rules::hash::Sha256;
 use tilee_rules::names::{KeptFile, KeptName, TileName};
 use tilee_workspaces::{Trigger, Unanswered, Why, Workspaces};
@@ -74,7 +73,7 @@ pub(crate) fn routes(this: &Arc<Kept>) -> Routes {
 }
 
 /// A page of the list, as the workspace gives it and the page gets it.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Files {
     files: Vec<File>,
@@ -88,8 +87,9 @@ struct Files {
     last_check: Option<Check>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(rename = "KeptFileInfo")]
 struct File {
     /// The tile whose script or job kept it.
     widget: TileName,
@@ -103,8 +103,9 @@ struct File {
     checked_at: Option<String>,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "KeptStatus")]
 enum Status {
     Unchecked,
     Ok,
@@ -112,8 +113,9 @@ enum Status {
     Missing,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "KeptCheck")]
 struct Check {
     at: String,
     checked: u64,
@@ -122,8 +124,9 @@ struct Check {
 }
 
 /// Why the page gets no list.
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "NoKeptFiles")]
 enum NoList {
     WorkspaceOffline,
     NotProtected,
@@ -131,13 +134,24 @@ enum NoList {
     Unavailable,
 }
 
-#[derive(Deserialize)]
-struct Which {
+/// Which page of the list: from which file on, and how many at most.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "KeptPart")]
+struct Part {
     offset: Option<String>,
     limit: Option<String>,
 }
 
-async fn look(State(this): This, caller: Caller, Query(Which { offset, limit }): Query<Which>) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Kept")]
+struct Shown {
+    available: bool,
+    reason: Option<NoList>,
+    #[serde(flatten)]
+    files: Files,
+}
+
+async fn look(State(this): This, caller: Caller, Query(Part { offset, limit }): Query<Part>) -> Answer<Json<Shown>> {
     let number = |given: Option<String>, else_is| given.map_or(Some(else_is), |given| given.parse::<u32>().ok());
     let (offset, limit) = number(offset, 0).zip(number(limit, 50).filter(|limit| (1..=PAGE as u32).contains(limit))).ok_or_else(|| {
         let message = format!("offset is a whole number, limit 1 to {PAGE}");
@@ -154,38 +168,34 @@ async fn look(State(this): This, caller: Caller, Query(Which { offset, limit }):
     } else {
         Err(NoList::NotProtected)
     };
-    #[derive(Serialize)]
-    struct Shown {
-        available: bool,
-        reason: Option<NoList>,
-        #[serde(flatten)]
-        files: Files,
-    }
     Ok(Json(Shown { available: found.is_ok(), reason: found.as_ref().err().copied(), files: found.unwrap_or_default() }))
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "KeptFiles")]
 struct These {
     refs: Vec<KeptFile>,
 }
 
 /// What a workspace says that it removed.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "KeptRemoved")]
 struct Removed {
     removed: Vec<KeptFile>,
     failed: Vec<Left>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "KeptNotRemoved")]
 struct Left {
     r#ref: String,
     message: String,
 }
 
-async fn remove(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoResponse> {
+async fn remove(State(this): This, caller: Caller, sent: Body<These>) -> Answer<Json<Removed>> {
     let These { refs } = sent.json(BODY).await?;
     if !(1..=PAGE).contains(&refs.len()) {
         return Err(Refusal::invalid("invalid_body", format!("expected {{ \"refs\": [\"<widget>/<name>\", ...] }}, 1 to {PAGE} kept files")));
@@ -204,14 +214,15 @@ async fn remove(State(this): This, caller: Caller, sent: Sent) -> Answer<impl In
     Ok(Json(removed))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "KeptToCheck")]
 struct Checks {
     refs: Option<Vec<KeptFile>>,
 }
 
 /// The workspace says when it began, and shows on the page how far it is.
-async fn verify(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoResponse> {
+async fn verify(State(this): This, caller: Caller, sent: Body<Checks>) -> Answer<(StatusCode, Json<Done>)> {
     let Checks { refs } = sent.json(BODY).await?;
     if refs.as_ref().is_some_and(|refs| refs.len() > CHECKED) {
         return Err(Refusal::invalid("invalid_body", format!("at most {CHECKED} kept files are checked at once, or all")));
@@ -227,5 +238,5 @@ async fn verify(State(this): This, caller: Caller, sent: Sent) -> Answer<impl In
         let message = Some(outcome.message.text).filter(|message| !message.is_empty()).unwrap_or_else(|| "the check did not start".to_owned());
         return Err(Refusal::conflict("not_started", message));
     }
-    Ok((StatusCode::ACCEPTED, Json(json!({ "ok": true }))))
+    Ok((StatusCode::ACCEPTED, Json(Done::IT_IS)))
 }

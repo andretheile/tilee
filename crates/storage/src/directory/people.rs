@@ -56,7 +56,7 @@ impl FromSql for Kind {
 }
 
 /// Where an account's board lives.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum WorkspaceMode {
     Hub,

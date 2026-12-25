@@ -39,6 +39,7 @@ import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
+import { hasAssistantHere } from '../rules/assistants.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { boardTitle, nameWithout, shownTitle } from '../tile-names.ts';
 import { openEntries, openRows, saidNow, tilesDueToday, type LineAway } from '../list.ts';
@@ -49,7 +50,7 @@ import { PageFoot } from './Foot.tsx';
 import { BarOrnament, Ornament } from './Ornament.tsx';
 import { ArrangeBar, useArrangeGrid, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { chatAboutRun, useChatDock } from './Chat.tsx';
-import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
+import { KnowsDialog } from './Knows.tsx';
 import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
@@ -62,7 +63,7 @@ import { useSharing } from './ShareDialog.tsx';
 import { graphShown } from './NotebookGraph.tsx';
 import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
-import { TileMenu } from './PushAddress.tsx';
+import { TileMenu } from './TileMenu.tsx';
 import { TakenOffNotice, type TakenOff } from './TakenOff.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
@@ -576,7 +577,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         inHead={inHead}
         // The folder's chat, as the list in the chat's head opens it.
         onChat={chatAboutRun(client, folder.folder, name)}
-        onKnows={hasAssistantHere(board, state) ? { label: t('What “{title}” knows', { title: name }), open: () => setKnows(folder.folder) } : undefined}
+        onKnows={hasAssistantHere(board, state.workspaceMode === 'hub') ? { label: t('What “{title}” knows', { title: name }), open: () => setKnows(folder.folder) } : undefined}
         // Its own tiles shared with the same people in one go; the folder itself is not shared.
         onShare={published ? undefined : ask('share')}
         places={[

@@ -23,15 +23,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import {
   farIn,
   folderByKey,
-  folderName,
-  folderOf,
   NOTE_FACT_MAX,
   stampOf,
   thingIn,
   tileIn,
   WISH_MAX,
   type AssistantWish,
-  type BoardResponse,
   type NoteEntry,
   type NoteFactShown,
   type NoteLeft,
@@ -49,7 +46,6 @@ import { t } from '../i18n/index.ts';
 import type { NotesNews } from '../notes-reader.ts';
 import { pageOfOthers, useOthersNotes, type FromOthers } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
-import { shownTitle } from '../tile-names.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { Facts } from './Facts.tsx';
@@ -63,22 +59,6 @@ import { useWaking, WaitingForWorkspace } from './Waking.tsx';
 
 /** Pages shown before "Show all", and from how many on they can be searched. */
 const PAGES_FIRST = 12;
-
-/** The set of notes a tile's assistant has: its own, or its folder's, as they share one chat. */
-export function notesOfTile(board: BoardResponse, tile: string): string {
-  return folderOf(board.board.pinned, tile)?.folder ?? tile;
-}
-
-/** Whose assistant a tile of the board has, by name: its own, or its folder's. */
-export function assistantName(board: BoardResponse, tile: string, title: string): string {
-  const folder = folderOf(board.board.pinned, tile);
-  return folder ? folderName(folder, (each) => shownTitle(board.widgets[each]?.manifest)) : title;
-}
-
-/** Whether this board has an assistant whose notes its person can look into: their own board as they edit it, with a workspace. */
-export function hasAssistantHere(board: BoardResponse, state: ClientState): boolean {
-  return board.mode === 'server' && (board.view ?? 'draft') === 'draft' && state.workspaceMode !== 'hub';
-}
 
 /** Why a file of the notes cannot be shown. */
 const LEFT: Record<NoteLeft['why'], () => string> = {

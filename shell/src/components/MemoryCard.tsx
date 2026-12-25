@@ -3,25 +3,16 @@
 // with the person's own notes (NotebookGraph.tsx). It stands among the tiles that come ready-made and is drawn
 // by the page: the tile is for its owner alone, so it is no entry of the library, which others take from.
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { EMPTY_OUTLINE, hasPinnedWidget, type BoardResponse, type PageKind } from '../shared/index.ts';
 import { canReach, errorSentence, type BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { around, knownPages } from '../memory-map.ts';
-import { firstSentence } from './GalleryCards.tsx';
+import { hasAssistantHere } from '../rules/assistants.ts';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { SmallPicture } from './Memory.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
-
-const memoryTitle = () => t('Memory');
-const memoryText = () => t('What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.');
-
-/** Whether the search's words fit the card. */
-export function memoryFits(query: string): boolean {
-  const words = `${memoryTitle()} ${memoryText()}`.toLocaleLowerCase();
-  return query.toLocaleLowerCase().split(/\s+/).filter(Boolean).every((word) => words.includes(word));
-}
 
 /** Made-up pages, as on every card of the gallery. */
 function example() {
@@ -35,14 +26,27 @@ function example() {
 }
 
 /** The tile Memory of this board, on it or taken off. */
-export const memoryTile = (board: BoardResponse): string | undefined => Object.keys(board.widgets).find((name) => board.widgets[name]!.manifest.kind === 'memory');
+const memoryTile = (board: BoardResponse): string | undefined => Object.keys(board.widgets).find((name) => board.widgets[name]!.manifest.kind === 'memory');
 
-export function MemoryCard({ board, client, there }: { board: BoardResponse; client: BoardClient; there: string }) {
-  const titleId = useId();
+/** The card's words, and whom it is offered (OwnCards.tsx, `ownCards`). */
+export const memoryCard = {
+  title: () => t('Memory'),
+  text: () => t('What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.'),
+  shown: ({ board, onHub }: { board: BoardResponse; onHub: boolean }) => memoryTile(board) !== undefined && hasAssistantHere(board, onHub),
+  Picture: () => (
+    <div className="preview memory-example">
+      <SmallPicture around={example()} />
+    </div>
+  ),
+};
+
+/** The card's button, which puts the tile back on the board. */
+export function PutMemoryBack({ board, client, titleId }: { board: BoardResponse; client: BoardClient; titleId: string }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waking = useWaking(client);
+  const there = memoryTile(board)!;
   const onBoard = hasPinnedWidget(board.board.pinned, there);
   const reachable = canReach(board.workspace);
   const add = async () => {
@@ -58,18 +62,7 @@ export function MemoryCard({ board, client, there }: { board: BoardResponse; cli
     }
   };
   return (
-    <article className="gallery-card" aria-labelledby={titleId} data-testid="memory-card">
-      <div className="gallery-card-head">
-        <h3 id={titleId} className="gallery-card-title">
-          {memoryTitle()}
-        </h3>
-      </div>
-      <p className="gallery-card-desc">{firstSentence(memoryText())}</p>
-      <div className="tile gallery-preview">
-        <div className="preview memory-example">
-          <SmallPicture around={example()} />
-        </div>
-      </div>
+    <>
       <div className="gallery-actions">
         {onBoard ? (
           <p className="gallery-added" role={added ? 'status' : undefined}>
@@ -97,6 +90,6 @@ export function MemoryCard({ board, client, there }: { board: BoardResponse; cli
           {error}
         </p>
       )}
-    </article>
+    </>
   );
 }
