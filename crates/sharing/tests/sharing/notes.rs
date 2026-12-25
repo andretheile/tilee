@@ -642,7 +642,8 @@ async fn only_what_is_shown_is_kept_and_only_as_long() {
     };
     let of_hers = holds(&["at nine"]).await;
     assert!(!of_hers.is_empty() && of_hers.iter().all(|file| file.starts_with("users/anna/")), "{of_hers:?}");
-    assert_eq!(holds(&["FLU", "SEEHOF", "red sledge"]).await, [""; 0]);
+    // Words with spaces: three capitals alone may stand in a key that was made by chance.
+    assert_eq!(holds(&["has the FLU", "SEEHOF", "red sledge"]).await, [""; 0]);
     world.unshow("ben", Some("f-gift0001")).await;
     assert_eq!(holds(&["CELLAR"]).await, [""; 0]);
     world.unshow("ben", None).await;
