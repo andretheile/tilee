@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Refusal};
+use tilee_kit::{Answer, Caller, Refusal, Time};
 use tilee_rules::json;
 use tilee_rules::names::TileName;
 use tilee_rules::text::first_units;
@@ -76,6 +76,12 @@ impl<'de> Deserialize<'de> for Sha {
 /// A date and time as git gives it, with its time zone.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct When(pub String);
+
+impl When {
+    pub fn time(&self) -> Option<Time> {
+        Some(Time(self.0.parse::<jiff::Timestamp>().ok()?.as_millisecond()))
+    }
+}
 
 impl<'de> Deserialize<'de> for When {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

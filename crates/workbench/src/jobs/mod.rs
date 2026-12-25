@@ -10,6 +10,7 @@ mod request;
 mod routes;
 mod run;
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,9 +18,10 @@ use std::time::Duration;
 use tilee_boards::{Board, Boards, Stored, View};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Kit, Own};
+use tilee_kit::{Account, Answer, Kit, Own};
 use tilee_workspaces::Workspaces;
 
+use crate::notices::List;
 use crate::secrets::Secrets;
 use declared::Declared;
 
@@ -126,6 +128,21 @@ impl Jobs {
             self.kit.live.tell(&Topic::Account(Arc::clone(account)), &Event::changed(what));
         }
     }
+}
+
+/// The jobs that the builder asks for, and how each did that ended last.
+pub(crate) fn lists(own: &Account<'_>, list: &mut List) -> Answer<()> {
+    let now = own.now();
+    let requests = own.all::<request::Kept>()?;
+    list.add(requests.iter().rev().filter(|kept| kept.waits(now)).map(|kept| kept.request.notice(list)).collect::<Vec<_>>());
+    let mut newest = HashMap::new();
+    for run::Kept { run, .. } in own.all()? {
+        newest.insert((run.widget.clone(), run.job.clone()), run);
+    }
+    let mut ended: Vec<_> = newest.values().filter_map(|run| run.notice(list, now)).collect();
+    ended.sort_by_key(|(at, _)| Reverse(*at));
+    list.add(ended.into_iter().map(|(_, notice)| notice));
+    Ok(())
 }
 
 /// What each job of a board is, by its tile and its name.

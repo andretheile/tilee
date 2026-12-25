@@ -186,7 +186,7 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let others = Arc::new(Others::default());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap()));
         let needs = Arc::clone(&others) as Arc<dyn Needs>;
         let sharing = Sharing::new(&env, On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs }).unwrap();
         let router = sharing.routes().and(channels.routes()).and(boards.routes()).and(workspaces.routes()).and(runs(&chat)).serve(&kit);

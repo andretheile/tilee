@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use tilee_log::Log;
 use tilee_rules::said::{Said, Sentence};
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use crate::hub::{Hub, Id, Patience, Trigger};
@@ -71,7 +72,49 @@ pub async fn aside(work: impl FnOnce() -> Answer + Send + 'static) -> Answer {
 
 /// What the runner does for each kind of trigger. Every part of the runner adds its own.
 #[derive(Default)]
-pub struct Kinds(HashMap<&'static str, Kind>);
+pub struct Kinds {
+    kinds: HashMap<&'static str, Kind>,
+    working: Working,
+}
+
+/// How much of what the hub asked for is being carried out. A copy of it is the same one.
+#[derive(Clone, Default)]
+pub struct Working(Arc<watch::Sender<Count>>);
+
+#[derive(Default)]
+struct Count {
+    begun: u64,
+    ended: u64,
+}
+
+impl Working {
+    pub fn going(&self) -> u64 {
+        let count = self.0.borrow();
+        count.begun - count.ended
+    }
+
+    /// How much there ever was.
+    pub fn begun(&self) -> u64 {
+        self.0.borrow().begun
+    }
+
+    /// Waits until there ever was more than that.
+    pub async fn more_than(&self, begun: u64) {
+        let _ = self.0.subscribe().wait_for(|count| count.begun > begun).await;
+    }
+
+    /// One thing more, until this is dropped.
+    fn begin(&self) -> impl Drop + use<> {
+        struct One(Working);
+        impl Drop for One {
+            fn drop(&mut self) {
+                self.0.0.send_modify(|count| count.ended += 1);
+            }
+        }
+        self.0.send_modify(|count| count.begun += 1);
+        One(self.clone())
+    }
+}
 
 struct Kind {
     carry_out: Box<dyn Fn(Trigger) -> BoxFuture<'static, Answer> + Send + Sync>,
@@ -80,6 +123,10 @@ struct Kind {
 }
 
 impl Kinds {
+    pub fn working(&self) -> Working {
+        self.working.clone()
+    }
+
     /// What a trigger of this kind carries is read as `T`.
     pub fn add<T: DeserializeOwned, F: Future<Output = Answer> + Send + 'static>(&mut self, kind: &'static str, run: impl Fn(T) -> F + Send + Sync + 'static) {
         self.insert(kind, false, move |_, carried| run(carried));
@@ -101,11 +148,11 @@ impl Kinds {
             (id, Ok(carried)) => run(id, carried).boxed(),
             (_, Err(error)) => std::future::ready(Answer::failed(format!("the hub asked for {kind:?} with something that the runner cannot read: {error}"))).boxed(),
         };
-        self.0.insert(kind, Kind { carry_out: Box::new(carry_out), answers_itself });
+        self.kinds.insert(kind, Kind { carry_out: Box::new(carry_out), answers_itself });
     }
 
-    fn carry_out(&self, trigger: Trigger) -> BoxFuture<'static, Answer> {
-        match self.0.get(trigger.kind.as_str()) {
+    pub fn carry_out(&self, trigger: Trigger) -> BoxFuture<'static, Answer> {
+        match self.kinds.get(trigger.kind.as_str()) {
             Some(kind) => (kind.carry_out)(trigger),
             // A newer hub's.
             None => std::future::ready(Answer::failed(format!("unknown trigger type {:?}", trigger.kind))).boxed(),
@@ -144,7 +191,7 @@ impl Triggers {
             answer
         });
         let (hub, log) = (self.hub.clone(), self.log.clone());
-        let answers_itself = self.kinds.0.get(name.0.as_str()).is_some_and(|kind| kind.answers_itself);
+        let answers_itself = self.kinds.kinds.get(name.0.as_str()).is_some_and(|kind| kind.answers_itself);
         self.going.spawn(async move {
             let (answer, id) = (answer.await, name.1);
             if answers_itself {
@@ -162,7 +209,10 @@ async fn carry_out(kinds: Arc<Kinds>, trigger: Trigger, log: Log) -> Answer {
     let begun = Instant::now();
     let (kind, id, about) = (trigger.kind.clone(), trigger.id.clone(), trigger.about());
     log.info("trigger.received", &[("id", &id), ("type", &kind), ("about", &about)]);
-    let answer = kinds.carry_out(trigger).await;
+    let answer = {
+        let _one = kinds.working.begin();
+        kinds.carry_out(trigger).await
+    };
     let ms = begun.elapsed().as_millis();
     let fields: [(&str, &dyn std::fmt::Display); 4] = [("id", &id), ("type", &kind), ("ms", &ms), ("message", &answer.message)];
     if answer.ok {
