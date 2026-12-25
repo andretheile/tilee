@@ -219,8 +219,9 @@ import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
-import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
+import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
+import { closeStream, hear, openStream, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
@@ -1263,18 +1264,9 @@ export class BoardClient implements DataSource {
   #mailboxOpen = false;
   /** How many parts of the page keep the connectors' list (their settings, the Secrets settings, a tile's set-up card). */
   #connectorsHolders = 0;
-  #events: EventSource | null = null;
-  #retry: number | undefined;
   /** The wait before the second half of a resync (#resyncRest). */
   #restSoon: number | undefined;
   #urlTimer: number | undefined;
-  #wasLive = false;
-  /**
-   * A stream failed before any was live: what the hub sent meanwhile went past this page, which
-   * loaded its state before. Chromium, for one, fails a request in flight with
-   * ERR_NETWORK_CHANGED when the machine's network changes (a phone between networks).
-   */
-  #missedFirst = false;
   #boardRequest = 0;
   /** The next answer for the person's own board begins a visit and is asked what others changed; never a wall's (wall.ts). */
   #visitDue = !wall;
@@ -1310,6 +1302,11 @@ export class BoardClient implements DataSource {
   /** The wait after a `notices` event, and the hourly ask. */
   #noticesSoon: number | undefined;
   #noticesHourly: number | undefined;
+
+  constructor() {
+    sendsBy((method, url, body) => this.#call(method, url, body));
+    this.#hears();
+  }
 
   // --- store protocol for useSyncExternalStore -------------------------------------------
 
@@ -1350,7 +1347,6 @@ export class BoardClient implements DataSource {
     this.#running = false;
     this.settleToday(true);
     this.#forgetDone();
-    window.clearTimeout(this.#retry);
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
     window.clearTimeout(this.#noticesSoon);
@@ -1359,7 +1355,8 @@ export class BoardClient implements DataSource {
     window.clearInterval(this.#ranLook);
     document.removeEventListener('visibilitychange', this.#onVisibility);
     window.removeEventListener('storage', this.#onStorage);
-    this.#disconnect();
+    window.clearTimeout(this.#restSoon);
+    closeStream();
   }
 
   /** Another tab of this browser showed a report, or got one: the dot follows it. */
@@ -1399,68 +1396,47 @@ export class BoardClient implements DataSource {
   readonly reconnect = (): void => {
     if (!this.#running) return;
     if (this.#state.auth === 'unknown') return void this.refreshBoard();
-    window.clearTimeout(this.#retry);
     this.#set({ connection: 'reconnecting' });
     this.#connect();
   };
 
-  #disconnect(): void {
-    window.clearTimeout(this.#restSoon);
-    this.#events?.close();
-    this.#events = null;
+  #connect(): void {
+    if (this.#running && this.#state.auth !== 'signed-out') openStream(this.#stream);
   }
 
-  #connect(): void {
-    if (!this.#running || this.#state.auth === 'signed-out') return;
-    this.#events?.close();
-    const events = new EventSource('/api/events');
-    this.#events = events;
-
-    events.onopen = () => {
-      const resync = this.#wasLive || this.#missedFirst;
-      this.#wasLive = true;
-      this.#missedFirst = false;
+  readonly #stream: StreamHolder = {
+    up: (again) => {
       this.#set({ connection: 'live' });
       // Anything may have changed while the stream was down, also before it was ever up.
-      if (resync) this.#resync();
-      else {
-        // The first time the stream is up: what the hub said between the page's first reads and now
-        // went past it. The board changes the most then (the page's own first requests make the
-        // hub tell it), and so does the data its tiles read. Whom a tile is shared with must not be an
-        // older state either; the rest loads again with the next event.
-        void this.refreshBoard();
-        this.#reloadData();
-        this.#reloadSharing();
-      }
-    };
-    events.onerror = () => {
-      if (!this.#wasLive) this.#missedFirst = true;
-      if (events.readyState === EventSource.CLOSED) {
-        // The browser gave up: the hub is down, or it refused the stream because the session
-        // ended (signed out elsewhere, or a new password). Asking for the board tells which: a 401
-        // shows the sign-in page, and only a client that is still signed in reconnects.
-        this.#set({ connection: 'offline' });
-        window.clearTimeout(this.#retry);
-        void this.refreshBoard().then(() => {
-          if (!this.#running || this.#state.auth !== 'signed-in' || this.#events !== events) return;
-          this.#retry = window.setTimeout(() => this.#connect(), reconnectPause());
-        });
-      } else {
-        this.#set({ connection: this.#wasLive ? 'reconnecting' : 'connecting' });
-      }
-    };
-    const on = <T>(name: string, handle: (data: T) => void) =>
-      events.addEventListener(name, (event) => handle(JSON.parse((event as MessageEvent<string>).data) as T));
+      if (again) return this.#resync();
+      // The first time the stream is up: what the hub said between the page's first reads and now
+      // went past it. The board changes the most then (the page's own first requests make the
+      // hub tell it), and so does the data its tiles read. Whom a tile is shared with must not be an
+      // older state either; the rest loads again with the next event.
+      void this.refreshBoard();
+      this.#reloadData();
+      this.#reloadSharing();
+    },
+    down: (connection) => this.#set({ connection }),
+    // Asking for the board tells whether the hub is down or the session ended (signed out elsewhere, or a new
+    // password): a 401 shows the sign-in page, and only a client that is still signed in reconnects.
+    stillWanted: async () => {
+      await this.refreshBoard();
+      return this.#running && this.#state.auth === 'signed-in';
+    },
+  };
 
+  /** What the hub says as it happens. */
+  #hears(): void {
     // Which build of the page the hub serves (page-build.ts).
-    on<{ id: string }>('build', ({ id }) => heardPageBuild(id));
-    on('board', () => {
+    hear<{ id: string }>('build', ({ id }) => heardPageBuild(id));
+    hear('board', () => {
       this.#boardMoved();
       // What the widgets want follows the draft, and so do their instructions for the assistant.
       void this.loadSecrets();
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
-    on<{ name: string; revision: string; view?: BoardView }>('widget', ({ name, revision, view }) => {
+    hear<{ name: string; revision: string; view?: BoardView }>('widget', ({ name, revision, view }) => {
       const board = this.#state.board;
       if (view !== undefined && view !== board?.view) return;
       const widget = board?.widgets[name];
@@ -1468,13 +1444,13 @@ export class BoardClient implements DataSource {
       this.#boardHeard++;
       this.#set({ board: { ...board, widgets: { ...board.widgets, [name]: { ...widget, revision } } } });
     });
-    on<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => {
+    hear<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => {
       this.#apply(name, { data, updatedAt, by: by ?? null });
       this.#linesFollow(name);
       this.#proposedMoved(name);
       if (this.#state.widgetContents?.name === name) void this.loadWidgetContents();
     });
-    on<WorkspaceStatus>('workspace', (workspace) => {
+    hear<WorkspaceStatus>('workspace', (workspace) => {
       this.#setWorkspace(workspace);
       // Another tab, or the hub, may have changed how this account's workspace
       // runs (a token made or ended, a request that ended): the Workspace tab asks again.
@@ -1483,16 +1459,16 @@ export class BoardClient implements DataSource {
       // The runner's key belongs to the runner that is connected: ask for the current one.
       void this.loadSecrets();
     });
-    on<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets: statuses }) => {
+    hear<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets: statuses }) => {
       Object.assign(this.#refreshedSince, statuses);
       const board = this.#state.board;
       if (board) this.#set({ board: withRefreshes(board, statuses) });
     });
-    on<TriggerOutcome>('trigger', (outcome) => this.#settleTrigger(outcome));
+    hear<TriggerOutcome>('trigger', (outcome) => this.#settleTrigger(outcome));
 
     // Sharing.
-    on('shares', () => this.#reloadSharing());
-    on('shared', () => {
+    hear('shares', () => this.#reloadSharing());
+    hear('shared', () => {
       // Something was shared or unshared: forget cached data of other people's widgets, so a
       // widget shared again starts from what the hub says now.
       for (const key of [...this.#data.keys()]) if (key.startsWith('@')) this.#data.delete(key);
@@ -1503,7 +1479,7 @@ export class BoardClient implements DataSource {
       for (const key of [...this.#people.keys()]) if (key.startsWith('@')) void this.#reloadPeople(key);
     });
     // One key's marks changed, or something else of a tile that knows its people.
-    on<{ ref: string; key?: string; marks?: TileMark[] }>('people', ({ ref, key, marks }) => {
+    hear<{ ref: string; key?: string; marks?: TileMark[] }>('people', ({ ref, key, marks }) => {
       if (key !== undefined && marks) {
         this.#applyMarks(ref, key, marks);
         return;
@@ -1513,7 +1489,7 @@ export class BoardClient implements DataSource {
       if (this.#state.shared) void this.loadShared();
       if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
     });
-    on<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) => {
+    hear<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) => {
       const { board, shared } = this.#state;
       const widget = board?.widgets[ref];
       if (board && widget) this.#boardHeard++;
@@ -1522,65 +1498,65 @@ export class BoardClient implements DataSource {
         shared: shared ? { widgets: shared.widgets.map((w) => (w.ref === ref ? { ...w, revision } : w)) } : shared,
       });
     });
-    on<{ ref: string; data: unknown; updatedAt: string; by?: DataBy }>('shared-data', ({ ref, data, updatedAt, by }) => {
+    hear<{ ref: string; data: unknown; updatedAt: string; by?: DataBy }>('shared-data', ({ ref, data, updatedAt, by }) => {
       this.#apply(ref, { data, updatedAt, by: by ?? null });
       this.#linesFollow(ref);
       this.#proposedMoved(ref);
     });
 
     // Agents, sign-in and chat.
-    on('agents', () => void this.loadAgents());
-    on<LoginEvent>('login', (event) => this.#loginEvent(event));
-    on<ChatEvent>('chat', (event) => this.#chatEvent(event));
+    hear('agents', () => void this.loadAgents());
+    hear<LoginEvent>('login', (event) => this.#loginEvent(event));
+    hear<ChatEvent>('chat', (event) => this.#chatEvent(event));
     // The tiles' instructions for the assistant: switched, under way, written again or gone; the
     // board says which tiles have them.
-    on('playbooks', () => {
+    hear('playbooks', () => {
       this.#boardMoved();
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
 
-    on<IntakeReading>('intake', (reading) => this.#readingMoved(reading));
+    hear<IntakeReading>('intake', (reading) => this.#readingMoved(reading));
 
     // The Now zone, as data: the board carries it.
-    on('now', () => this.#boardMoved());
+    hear('now', () => this.#boardMoved());
     // Secrets and connect scripts.
-    on('secrets', () => {
+    hear('secrets', () => {
       void this.loadSecrets();
       // The runner's key comes with its report of the secrets.
       void this.loadMailbox();
     });
-    on('mailbox', () => void this.loadMailbox());
+    hear('mailbox', () => void this.loadMailbox());
     // A connector was made, removed, connected or went away, or its tiles, their yes or its secrets
     // changed: its list, and the board's word on the tiles that run there.
-    on('connectors', () => {
+    hear('connectors', () => {
       this.#set({ connectorsStamp: this.#state.connectorsStamp + 1 });
       void this.loadConnectors();
       if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) this.#boardMoved();
     });
-    on('shown-notes', () => this.#set({ shownNotesStamp: this.#state.shownNotesStamp + 1 }));
-    on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
+    hear('shown-notes', () => this.#set({ shownNotesStamp: this.#state.shownNotesStamp + 1 }));
+    hear<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     // The first visit and the workspace; for administrators, new accounts and the accounts.
-    on<OnboardingResponse>('onboarding', (view) => {
+    hear<OnboardingResponse>('onboarding', (view) => {
       this.#onboardingHeard++;
       this.#onboardingEvent(view);
     });
-    on('invitations', () => this.#reloadAdmin());
+    hear('invitations', () => this.#reloadAdmin());
     // An administrator switched the builder of the person signed in off or on.
-    on('builder', () => void this.#builderChanged());
+    hear('builder', () => void this.#builderChanged());
     // The library and the gallery: an entry was offered or withdrawn, or one of the account's
     // prepared copies changed.
-    on('library', () => this.#set({ libraryStamp: this.#state.libraryStamp + 1 }));
-    on<{ widget: string }>('offers', ({ widget }) => this.#set({ offersStamp: { widget, n: (this.#state.offersStamp?.n ?? 0) + 1 } }));
+    hear('library', () => this.#set({ libraryStamp: this.#state.libraryStamp + 1 }));
+    hear<{ widget: string }>('offers', ({ widget }) => this.#set({ offersStamp: { widget, n: (this.#state.offersStamp?.n ?? 0) + 1 } }));
     // The assistant's tables, or the kept originals, changed.
-    on('assistant-grants', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
-    on('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
+    hear('assistant-grants', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
+    hear('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
     // The account's notices may have changed: the page asks for them again.
-    on('notices', () => this.#loadNoticesSoon());
+    hear('notices', () => this.#loadNoticesSoon());
     // The views that an event only loads again.
     for (const key of LOAD_KEYS) {
       const { event, on: when } = LOAD[key];
       if (event)
-        on(event, () => {
+        hear(event, () => {
           if (this.#due(key, when)) void this.#load(key);
         });
     }
@@ -1654,7 +1630,7 @@ export class BoardClient implements DataSource {
 
   /** The session ended or never existed: forget everything that belongs to the user. */
   #signedOut(): void {
-    this.#disconnect();
+    window.clearTimeout(this.#restSoon);
     // A tile's change that still waits is never sent for whoever signs in next; the person is told.
     const lost = this.#state.waitingTiles.length > 0;
     this.#writes.dropAll();
@@ -1667,10 +1643,9 @@ export class BoardClient implements DataSource {
     window.clearTimeout(this.#proposedSoon);
     this.#data.clear();
     this.#people.clear();
-    this.#wasLive = false;
-    this.#missedFirst = false;
     // The first state; the two stamps go on counting, so that an open view still sees the next change.
     this.#set({ ...firstState(), auth: 'signed-out', libraryStamp: this.#state.libraryStamp, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
+    signedOut();
     if (lost) this.#set({ editNotice: { edit: 'data', message: () => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.') } });
     this.#visitDue = !wall;
     this.#welcomeDecided = false;
@@ -1715,7 +1690,7 @@ export class BoardClient implements DataSource {
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
       this.#reconcileEdits();
       this.#flushOutbox();
-      if (firstLoad || !this.#events) this.#connect();
+      if (firstLoad || !streamOpen()) this.#connect();
       if (board.mode === 'server') {
         if (firstLoad || !this.#state.assets) void this.loadAssets();
         if (!this.#state.me) void this.#loadMe();
