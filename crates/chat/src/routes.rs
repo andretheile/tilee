@@ -1,6 +1,6 @@
 //! What a page asks of the chat.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -43,6 +43,7 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))
         .at("/api/chat/runs/{run}/cancel", Who::PERSON, post(cancel).with_state(chat.clone()))
+        .at("/api/workspace/conversations", Who::WORKSPACE, get(conversations).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/events", Who::WORKSPACE, post(events).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/next", Who::WORKSPACE, post(next).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/intake", Who::WORKSPACE, post(intake).with_state(chat.clone()))
@@ -87,6 +88,17 @@ async fn signed_in(chat: Chat, Token { secret, .. }: Token) -> Answer<Caller> {
     let asks = caller.clone();
     chat.kit.look_at_all(move |everyone| asks.still(everyone)).await?;
     Ok(caller)
+}
+
+/// The agent sessions that a run may still go on with, by the names under which the workspace was told of them. What an
+/// agent has written down of any other is of no use to anybody.
+async fn conversations(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
+    let look = chat.kit.look(&caller.account, |own| {
+        let kept = own.sessions()?.into_iter().map(|kept| kept.session);
+        let conversations: BTreeSet<_> = kept.chain(Underway::of(own)?.all().map(|kept| kept.session)).collect();
+        Ok(Json(json!({ "conversations": conversations })))
+    });
+    look.await
 }
 
 #[derive(Deserialize)]

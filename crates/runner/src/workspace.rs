@@ -36,6 +36,7 @@ use crate::see::{self, Sees};
 use crate::settings::Settings;
 use crate::sleep;
 use crate::socket::{self, Door, Socket};
+use crate::tidy::{self, Tidy};
 use crate::triggers::{Kinds, Triggers};
 use crate::uploads::Uploads;
 use crate::users::{Slot, User, Users};
@@ -180,6 +181,8 @@ pub async fn run(
     };
     let runs = Runs::open(parts, memory.clone(), &settings.home, log.clone())?;
     runs.close_notes().await;
+    let parts = tidy::Parts { agents: agents.clone(), runs: runs.clone(), repository: Arc::clone(&repository), users: users.clone(), hub: hub.clone(), log: log.clone() };
+    let tidy = Tidy::open(parts, &work)?;
     let checks = Checks::new(check::Parts { agents: agents.clone(), runs: runs.clone(), repository, users, hub: hub.clone(), log: log.clone() });
     let notes = NotesPage::new(memory, runs.clone(), person, hub.clone(), log.clone());
 
@@ -242,6 +245,7 @@ pub async fn run(
     beside.spawn(projects.clone().keep());
     beside.spawn(kept.keep_order());
     beside.spawn(jobs.clone().keep());
+    beside.spawn(tidy.keep());
     log.info("socket.listening", &[("path", &path.display())]);
     beside.spawn(socket::serve(socket, front));
     loop {

@@ -246,6 +246,7 @@ docker run --detach ${PULL[@]+"${PULL[@]}"} \
   --network "$NETWORK" \
   --restart unless-stopped \
   --stop-timeout 30 \
+  --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
   --memory "$MEMORY" --memory-swap "$MEMORY" \
   --cpus "$CPUS" \
   --pids-limit "$PIDS" \

@@ -10,7 +10,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::text::trim;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, SignIn, TO_END, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, TO_END, Work, says};
 use super::failures::{kind_in, kind_of_status};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -49,6 +49,13 @@ pub const CLAUDE: Cli = Cli {
         shares: None,
         ends_well: false,
         names_have_levels: false,
+    },
+    // Those that it removes after 30 days itself (https://code.claude.com/docs/en/claude-directory, "Application data"). Its
+    // memory of a project is beside them, and is no session's.
+    records: Records {
+        of_sessions: &[".claude/projects/*/*", ".claude/file-history/*", ".claude/tasks/*", ".claude/session-env/*", ".claude/debug/*"],
+        removes_old_ones: true,
+        of_starts: &[],
     },
     check: Checked {
         login: ".claude/.credentials.json",

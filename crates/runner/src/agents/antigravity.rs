@@ -11,7 +11,7 @@ use tilee_rules::text::units;
 
 use super::activity::names_file;
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, SignIn, Work, has_line};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Records, SignIn, Work, has_line};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
 use crate::users::Output;
@@ -61,6 +61,12 @@ pub const ANTIGRAVITY: Cli = Cli {
         shares: Some("/opt/board/runner/exec/board-agy-share"),
         ends_well: false,
         names_have_levels: true,
+    },
+    // Seen with 1.5.17.
+    records: Records {
+        of_sessions: &[".gemini/antigravity-cli/conversations/*", ".gemini/antigravity-cli/brain/*"],
+        removes_old_ones: false,
+        of_starts: &[".gemini/antigravity-cli/log/*"],
     },
     check: Checked {
         login: ".gemini/antigravity-cli/antigravity-oauth-token",

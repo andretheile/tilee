@@ -28,6 +28,11 @@ services:
         BUILD_SOURCE: ${BUILD_SOURCE:-}
     container_name: board-hub
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     init: true
     environment:
       # Fixed for the container: server mode, the listeners on every interface of the container

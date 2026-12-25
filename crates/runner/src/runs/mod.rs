@@ -36,7 +36,7 @@ use tilee_workspace::refusal::Result as Done;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use tokio::time::timeout;
 
-pub use self::asked::{Asked, Internet};
+pub use self::asked::{Asked, Internet, name_in_the_hub};
 use self::notes::Keeper;
 use self::telling::{Built, End, Left, PutBack, Telling, Told};
 use crate::agents::{Agents, Event, Outcome, Stop, Task, Use};
@@ -48,6 +48,7 @@ use crate::projects::Projects;
 use crate::repo::Repository;
 use crate::said::say;
 use crate::secrets::Secrets;
+use crate::tidy;
 use crate::triggers::{Answer, Kinds};
 use crate::uploads::Uploads;
 use crate::users::User;
@@ -56,8 +57,8 @@ use crate::users::User;
 /// is done with what it left.
 const PLACE: Duration = Duration::from_secs(36);
 const REMEMBERED: usize = 100;
-/// Each kind of run has a folder there for what it needs only while it goes.
-const PASSING: &str = "/tmp/board";
+/// Each kind of run has a folder there for what it needs only while it goes. It is emptied after each.
+pub const PASSING: &str = "/tmp/board";
 const SUBJECT_MAX: usize = 72;
 /// The hub takes so many of what a run changed, and no longer paths than this.
 const NAMED: usize = 50;
@@ -201,6 +202,11 @@ impl Runs {
     /// Closes the notes that a run may have left open when the runner was ended.
     pub async fn close_notes(&self) {
         self.0.notes.close(None).await;
+    }
+
+    /// Has no run begin for as long as this is held. None when one goes, or is about to.
+    pub fn pause(&self) -> Option<impl Sized + use<'_>> {
+        Some((self.0.builder.try_lock().ok()?, self.0.assistant.try_lock().ok()?))
     }
 
     /// Lets the owner of the notes change them while no run uses them; none when one goes.
@@ -429,8 +435,12 @@ impl Runs {
             users.end_all(hands).await
         };
         match ended.await {
-            Ok(0) => {}
-            Ok(ended) => self.0.log.warn("run.commands-ended", &[("run", &asked.run), ("user", &hands.name()), ("processes", &ended)]),
+            Ok(ended) => {
+                if ended > 0 {
+                    self.0.log.warn("run.commands-ended", &[("run", &asked.run), ("user", &hands.name()), ("processes", &ended)]);
+                }
+                tidy::after_run(users, hands, asked.agent, mode(asked), &self.0.log).await;
+            }
             Err(refusal) => self.0.log.error("run.commands-not-ended", &[("run", &asked.run), ("user", &hands.name()), ("error", &refusal)]),
         }
         uploads.allowance.was_written();

@@ -52,6 +52,25 @@ impl Sessions {
         self.write();
     }
 
+    /// The conversations that it has any of.
+    pub fn conversations(&self) -> Vec<String> {
+        self.kept.conversations.keys().cloned().collect()
+    }
+
+    /// Every session with an agent that a conversation goes on in.
+    pub fn with(&self, agent: Agent) -> Vec<String> {
+        self.kept.conversations.keys().filter_map(|conversation| self.of(conversation, agent)).map(str::to_owned).collect()
+    }
+
+    /// These conversations are over, and nothing of them is known any more.
+    pub fn drop_all(&mut self, over: &[String]) {
+        let before = self.kept.conversations.len();
+        self.kept.conversations.retain(|conversation, _| !over.contains(conversation));
+        if self.kept.conversations.len() < before {
+            self.write();
+        }
+    }
+
     /// The conversation begins anew with an agent.
     pub fn forget(&mut self, conversation: &str, agent: Agent) {
         self.forget_where(agent, |other| other == conversation);
@@ -106,6 +125,21 @@ mod tests {
         sessions.keep("c1", Agent::Claude, "s");
         sessions.keep("new", Agent::Claude, "s");
         assert_eq!((sessions.of("c1", Agent::Claude), sessions.of("c2", Agent::Claude), sessions.kept.conversations.len()), (Some("s"), None, MOST));
+    }
+
+    #[test]
+    fn a_conversation_that_is_over_leaves_no_session() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("sessions.json");
+        let open = || Sessions::open(file.clone(), Log::new(Box::new(drop))).unwrap();
+        let mut sessions = open();
+        for (conversation, agent, session) in [("a", Agent::Claude, "s-1"), ("a", Agent::Codex, "s-2"), ("b", Agent::Claude, "s-3")] {
+            sessions.keep(conversation, agent, session);
+        }
+        assert_eq!((sessions.conversations(), sessions.with(Agent::Claude)), (vec!["a".into(), "b".into()], vec!["s-1".into(), "s-3".into()]));
+        sessions.drop_all(&["a".into(), "never there".into()]);
+        let sessions = open();
+        assert_eq!((sessions.conversations(), sessions.with(Agent::Claude), sessions.with(Agent::Codex)), (vec!["b".into()], vec!["s-3".into()], vec![]));
     }
 
     #[test]

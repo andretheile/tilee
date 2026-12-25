@@ -125,8 +125,8 @@ fn a_service_refuses_who_and_what_it_does_not_know() {
     assert_eq!(refusal("quiet", "script", &sh("id")), "uid 1007 may not ask the script service");
     assert_eq!(refusal("root", "script", &sh("id")), "uid 0 may not ask the script service");
 
-    // The runner has as `work` only git and its own helpers started, and as `quiet` the board's command.
-    assert_eq!(refusal("runner", "quiet", &sh("id")), "uid 1001 may start only /workspace/bin/board as quiet, not /bin/sh");
+    // The runner has as `work` only git and its own helpers started, and as `quiet` the board's command and what tidies up.
+    assert_eq!(refusal("runner", "quiet", &sh("id")), "uid 1001 may start only /workspace/bin/board, /opt/board/runner/exec/board-tidy as quiet, not /bin/sh");
     assert!(refusal("runner", "quiet", &program(&["/workspace/bin/../bin/board"])).ends_with("not /workspace/bin/../bin/board"));
     assert!(refusal("runner", "work", &sh("id")).starts_with("uid 1001 may start only /usr/bin/git, "));
     assert!(refusal("runner", "work", &program(&["git", "--version"])).ends_with("not git"));
@@ -268,11 +268,38 @@ fn a_run_of_a_script_starts_with_nothing_of_the_one_before() {
 #[ignore = "needs root"]
 fn no_run_starts_in_a_home_that_cannot_be_emptied() {
     let container = Container::workspace();
-    container.sh("mkdir -p /home/script/closed/in && chown script:script /home/script/closed");
+    // An empty folder of somebody else's goes with the one it is in. One that holds something does not.
+    container.sh("mkdir -p /home/script/open/in && chown script:script /home/script/open");
+    assert_eq!(container.script("script", "ls -A ~").out, "tmp\n");
+    container.sh("mkdir -p /home/script/closed/in && touch /home/script/closed/in/file && chown script:script /home/script/closed");
     let refusal = container.ask("runner", "script", &sh("id")).refusal();
     assert!(refusal.starts_with("the script service did not start the run: what the last run left in its home could not be removed (/home/script/closed"), "{refusal}");
     container.sh("rm -r /home/script/closed");
     assert_eq!(container.script("script", "id -un").out, "script\n");
+}
+
+#[test]
+#[ignore = "needs root"]
+fn whoever_left_something_in_a_folder_of_the_runs_removes_it_and_nobody_else() {
+    let container = Container::workspace();
+    let tidy = |user, folder: &str| container.helper(user, "board-tidy", &json!({ "sweeps": [{ "folder": folder, "paths": ["*", ".*"], "unwritten_for": 0 }] }));
+    let left = || container.sh("cd /tmp/board/builder && find . -mindepth 1 | sort");
+    assert_eq!(container.run("work", &["sh", "-euc", "umask 0002; cd /tmp/board/builder; mkdir both see .hidden; echo x > see/paint.png; echo x > .hidden/file"]).err, "");
+    // The CLIs' users have no shell.
+    let writes = "import os; os.umask(0o002); os.chdir('/tmp/board/builder'); os.makedirs('claude-1002/deep'); os.mkdir('both/of-claude'); os.symlink('/home/claude', 'home')\n\
+                  for path in ['claude-1002/deep/file', 'both/of-claude/file']: open(path, 'w').write('x')";
+    assert_eq!(container.run("claude", &["python3", "-c", writes]).err, "");
+    container.sh("echo x > /home/claude/kept && chown claude:claude /home/claude/kept");
+
+    // The assistant's commands reach nothing of a builder's run.
+    let refused = tidy("quiet", "/tmp/board/builder");
+    assert_eq!((&refused["removed"], &refused["left"]), (&json!(0), &json!(1)), "{refused}");
+    // What somebody made goes with everything that others put into it. The rest is somebody else's.
+    assert_eq!(tidy("work", "/tmp/board/builder"), json!({ "ok": true, "removed": 3, "left": 0, "why": [] }));
+    assert_eq!(left(), "./claude-1002\n./claude-1002/deep\n./claude-1002/deep/file\n./home\n");
+    assert_eq!(tidy("claude", "/tmp/board/builder"), json!({ "ok": true, "removed": 2, "left": 0, "why": [] }));
+    assert_eq!(left(), "");
+    assert_eq!(container.sh("cat /home/claude/kept; stat -c '%a %U %G' /tmp/board/builder"), "x\n3770 root tmp-builder\n");
 }
 
 #[test]

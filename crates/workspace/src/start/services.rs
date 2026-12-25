@@ -64,11 +64,11 @@ fn of_a_workspace() -> Result<Vec<Service>> {
     all.push(service("script", Rules { fresh: true, ..any.clone() }, Some(1343)));
     all.push(service("job", Rules { fresh: true, ..any.clone() }, Some(1344)));
     // An agent's commands: a builder's as work, an assistant's as quiet. The runner has git and its own helpers
-    // run as work, and as quiet the board's command, for what an assistant's run begins with. It says when a run of
-    // either kind begins and ends.
+    // run as work, and as quiet the board's command, for what an assistant's run begins with; what either leaves it has
+    // removed. It says when a run of either kind begins and ends.
     let commands = |starts: &[&str]| Rules { agents: clis.clone(), ends_when_idle: false, ..only(starts) };
-    all.push(service("work", commands(&["/usr/bin/git", &own("board-repo"), &own("board-upload")]), Some(1341)));
-    all.push(service("quiet", commands(&[&format!("{REPO}/bin/board")]), Some(1342)));
+    all.push(service("work", commands(&["/usr/bin/git", &own("board-repo"), &own("board-upload"), &own("board-tidy")]), Some(1341)));
+    all.push(service("quiet", commands(&[&format!("{REPO}/bin/board"), &own("board-tidy")]), Some(1342)));
     all.push(service(MAIL, only(&[&own("board-mail")]), None));
     all.extend(PROJECTS.into_iter().zip(1301..).map(|(user, keeper)| again(user, any.clone(), keeper)));
     all.extend(COMMANDS.into_iter().zip(1321..).map(|(user, keeper)| again(user, only(&[&own("board-command")]), keeper)));
