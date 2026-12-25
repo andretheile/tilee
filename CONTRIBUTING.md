@@ -1,5 +1,28 @@
 # Contributing
 
+## Your first change to the code
+
+Tilee needs people who work on the program itself: the server and the workspaces, written in Rust, and the page, written in TypeScript with React. You need to know only the one your change is in.
+
+1. **Pick something small.** The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) say what is there today, in which files to start and which tests to run. Say on the issue that you are on it. A fault you met yourself or a sentence that is wrong is as good a beginning.
+2. **Get it running** on your own computer, as [the next section](#getting-the-tree-running) says. For most changes you need neither Docker nor an AI.
+3. **Find the place** in the table below. Each crate begins with a comment that says what it is for, and [chapter 5 of the architecture](docs/architecture/05-building-blocks.md) shows how they belong together.
+4. **Change it, with a test** that fails without your change. While you work, run the tests in the table. You need not run every suite: the pull request does.
+5. **Open a pull request against `dev`** and say what a person notices ([more on that](#proposing-a-change)).
+
+| What you want to change | Where it is | Tests while you work |
+|---|---|---|
+| What people see and press | `shell/src/components/`, one file for each part of the page | `pnpm shell:test`, and the browser test of that part in `e2e/tests/` |
+| A sentence on the page | In `t('…')` where it is shown, in English; its German in `shell/src/i18n/de.ts` | `pnpm shell:test`, which also finds a sentence without its German |
+| What the server does, keeps or answers | The crate of that area in `crates/`, such as `entry` for signing in or `day` for routines | `cargo test -p tilee-<crate>`, then `pnpm api:test <file>` |
+| How agents, scripts and jobs run | `crates/runner` and `crates/workspace` | `cargo test -p tilee-runner`; `pnpm workspace:test <file>` needs Linux |
+| What the agents are told, and `bin/board` | `workspace-template/` | `pnpm template:test` |
+| Installing, updating and backing up a server | `scripts/`, `docker/`, `compose*.yaml` | `pnpm scripts:test <file>` |
+
+Every sentence that a person sees is there in English and in German. If you speak only one of them, write the other as well as you can and say so in the pull request.
+
+For something larger, look at the [open ideas](https://github.com/andretheile/tilee/issues/34) and say on the issue what you have in mind before you start.
+
 ## Getting the tree running
 
 You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. The hub is written in Rust ([the rules it follows](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)) and the page in TypeScript. Docker is needed only for the images and for the tests that start containers.
