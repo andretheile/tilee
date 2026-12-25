@@ -175,16 +175,16 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
     if name.rfind('.').is_some_and(|at| at > 0) {
         return Ok((StatusCode::NOT_FOUND, page.headers(&BTreeSet::new()), kept_by_nobody, "Not found").into_response());
     }
+    let shows = Shows::at(uri.path());
+    if matches!(shows, Shows::Page(_)) {
+        kit.count_stranger(client)?;
+    }
     let Some(document) = page.build.document().await? else {
         let missing = format!("The page is not built yet ({}). Run \"pnpm build\".", page.build.folder().display());
         return Ok((StatusCode::SERVICE_UNAVAILABLE, page.headers(&BTreeSet::new()), kept_by_nobody, missing).into_response());
     };
-    let shows = Shows::at(uri.path());
     let Shown { frames, is_findable } = match (shows, caller) {
-        (Shows::Page(handle), caller) => {
-            kit.count_stranger(client)?;
-            sharing.page_document(handle, caller.as_ref(), asked.get("as").map(String::as_str)).await?
-        }
+        (Shows::Page(handle), caller) => sharing.page_document(handle, caller.as_ref(), asked.get("as").map(String::as_str)).await?,
         (Shows::Link(secret), _) => sharing.link_document(secret).await?,
         (Shows::App, Some(caller)) if caller.person().is_some() => Shown { frames: boards.frames(caller).await?, is_findable: false },
         (Shows::App, _) => Shown { is_findable: own.is_some(), ..Shown::default() },

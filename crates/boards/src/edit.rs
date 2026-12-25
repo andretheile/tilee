@@ -16,7 +16,7 @@ use tilee_rules::say;
 use tilee_rules::snapshot::{Path, TILES_MAX};
 use tilee_rules::taken::File;
 use tilee_rules::theme::Theme;
-use tilee_workspaces::Trigger;
+use tilee_workspaces::{Trigger, Why};
 
 use crate::Both;
 use crate::origins::Origin;
@@ -69,20 +69,25 @@ impl Take {
 }
 
 impl Edit {
-    /// As a workspace is asked for it. `kept` are the names that a new tile is not to have.
+    /// As a workspace is asked for it, which is woken for what a person does on their board. `kept` are the names that a new tile is not to have.
     pub(crate) fn trigger(&self, kept: &[String]) -> Answer<Trigger> {
-        let edit = |edit: &str| json!({ "edit": edit });
+        let edit = |edit: &str| Trigger::new("board-edit").for_pages(json!({ "edit": edit })).wakes(Why::Edit);
         Ok(match self {
-            Self::Layout(layout) => Trigger::new("board-edit").with("layout", json!({ "pinned": layout })).for_pages(edit("layout")),
-            Self::Page(order) => Trigger::new("board-edit").with("page", order.as_ref().map(|order| json!({ "pinned": order }))).for_pages(edit("page")),
-            Self::Theme(theme) => Trigger::new("board-edit").with("theme", theme).for_pages(edit("theme")),
+            Self::Layout(layout) => edit("layout").with("layout", json!({ "pinned": layout })),
+            Self::Page(order) => edit("page").with("page", order.as_ref().map(|order| json!({ "pinned": order }))),
+            Self::Theme(theme) => edit("theme").with("theme", theme),
             Self::Take(take) => {
                 let trigger = take.known().with("entry", take.origin.reference()).with("version", take.version).with("title", &take.title).with("name", &take.name);
                 let trigger = trigger.with("avoid", kept).with("files", &take.files).with("place", take.place);
                 take.besides.iter().fold(trigger, |trigger, (name, what)| trigger.with(name, what))
             }
-            Self::Restore { state, tile: None } => Trigger::new("restore").with("sha", state).for_pages(json!({ "sha": state })),
-            Self::Restore { state, tile: Some(tile) } => Trigger::new("restore").with("sha", state).with("widget", tile).for_pages(json!({ "sha": state, "widget": tile })),
+            Self::Restore { state, tile } => {
+                let restore = Trigger::new("restore").with("sha", state).wakes(Why::Restore);
+                match tile {
+                    None => restore.for_pages(json!({ "sha": state })),
+                    Some(tile) => restore.with("widget", tile).for_pages(json!({ "sha": state, "widget": tile })),
+                }
+            }
             Self::Remove(_) => return Err(in_a_workspace()),
         })
     }

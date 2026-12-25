@@ -102,6 +102,14 @@ impl Lines {
         lines
     }
 
+    /// Has the hub's numbers say how many runners there are, and for how many answers of theirs somebody waits.
+    pub(crate) fn counted(&self) {
+        let sum = |of: fn(&Runner) -> usize| move |lines: &Inner| lines.runners.lock().unwrap_or_else(PoisonError::into_inner).values().map(of).sum::<usize>() as f64;
+        let numbers = &self.0.kit.numbers;
+        numbers.level("tilee_runners_connected", "Runners of workspaces that are connected.", &self.0, sum(|runner| runner.open.is_some().into()));
+        numbers.level("tilee_triggers_waiting", "What the hub asked workspaces and has no answer to yet.", &self.0, sum(|runner| runner.asked.len() + runner.questions.len()));
+    }
+
     /// The line that the runner of `id` opens, as the answer to its request. It takes the place of an older one, and is over
     /// when its caller may no longer act for the account.
     pub fn open(&self, id: &str, caller: &Caller, can: Abilities) -> Stream {

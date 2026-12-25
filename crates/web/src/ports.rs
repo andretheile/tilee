@@ -67,6 +67,12 @@ impl Ports {
         })
     }
 
+    /// The numbers of both.
+    #[must_use]
+    pub fn numbers(&self) -> [u16; 2] {
+        [self.page.number, self.tiles.number]
+    }
+
     /// What the operator set of it, for the lines that the hub begins with.
     #[must_use]
     pub fn settings(&self) -> Vec<(&'static str, String)> {
