@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use tilee_kit::live::{Event, Line, Stream};
@@ -140,8 +141,9 @@ pub(crate) enum Said {
 }
 
 /// Where the workspace of an account is, for its person and for those who run the server.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WorkspaceSetup")]
 pub struct Setup {
     pub state: SetupState,
     /// How far it is while it is made.
@@ -156,8 +158,9 @@ pub struct Setup {
     pub message_said: Option<tilee_rules::said::Said>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "WorkspaceSetupState")]
 pub enum SetupState {
     /// Nobody has begun to make one.
     None,

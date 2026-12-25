@@ -10,27 +10,27 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Json;
 use axum::extract::{Path, RawQuery, State};
-use axum::response::IntoResponse;
-use axum::{Json, routing};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use tilee_kit::{Answer, Asks, Caller, Password, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, Done, delete, get};
+use tilee_kit::{Answer, Asks, Caller, Confirmed, Password, Place, Refusal, Routes, Time, Who};
 use url::Url;
 use url::form_urlencoded::{Serializer, parse};
 
 use crate::Apps;
 use crate::app::{App, OFFLINE, RIGHTS, ReturnAddress, problem_of_address};
-use crate::store::{MOST_LET_IN, Store, Yes};
+use crate::store::{Grant, MOST_LET_IN, Store, Yes};
 
 /// How long a document is gone by before it is read again.
 const DOCUMENT_HOLDS: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) fn routes(apps: &Arc<Apps>) -> Routes {
     Routes::new()
-        .at("/api/oauth/authorization", Who::PERSON, routing::get(look).post(decide).with_state(Arc::clone(apps)))
-        .at("/api/oauth/grants", Who::PERSON, routing::get(list).with_state(Arc::clone(apps)))
-        .at("/api/oauth/grants/{id}", Who::PERSON, routing::delete(take_away).with_state(Arc::clone(apps)))
+        .at("/api/oauth/authorization", Who::PERSON, get(look).post(decide).with_state(Arc::clone(apps)))
+        .at("/api/oauth/grants", Who::PERSON, get(list).with_state(Arc::clone(apps)))
+        .at("/api/oauth/grants/{id}", Who::PERSON, delete(take_away).with_state(Arc::clone(apps)))
 }
 
 /// What an app asks a person for.
@@ -51,8 +51,9 @@ struct Problem {
     back: Option<(WayBack, &'static str)>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "AuthorizationProblem")]
 enum Kind {
     UnknownApp,
     AppUnreadable,
@@ -260,33 +261,91 @@ fn asked_for(scope: &str) -> (Vec<&'static str>, bool) {
     (RIGHTS.into_iter().filter(|&right| names_none || right == RIGHTS[0] || names(right)).collect(), names(OFFLINE))
 }
 
-async fn look(State(apps): State<Arc<Apps>>, caller: Caller, RawQuery(query): RawQuery) -> Answer<Json<Value>> {
+/// One of [`RIGHTS`].
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AppScope", extend("enum" = RIGHTS))]
+struct Right(&'static str);
+
+fn named(rights: Vec<&'static str>) -> Vec<Right> {
+    rights.into_iter().map(Right).collect()
+}
+
+/// What the page shows of an app's request, or why the person cannot let that one in.
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+#[schemars(rename = "AuthorizationView")]
+enum View {
+    Asks {
+        #[schemars(extend("const" = true))]
+        ok: bool,
+        app: ShownApp,
+        returns_to: ReturnsTo,
+        asked: Vec<Right>,
+    },
+    Cannot {
+        #[schemars(extend("const" = false))]
+        ok: bool,
+        problem: Kind,
+        message: Cow<'static, str>,
+        /// Where they go back to, once that can be trusted.
+        back: Option<String>,
+    },
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline)]
+struct ShownApp {
+    name: String,
+    /// The app is of whoever has this host, as its document is there.
+    confirmed_host: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct ReturnsTo {
+    host: String,
+    /// It is this very computer.
+    loopback: bool,
+}
+
+async fn look(State(apps): State<Arc<Apps>>, caller: Caller, RawQuery(query): RawQuery) -> Answer<Json<View>> {
     apps.count_look(&caller)?;
     Ok(Json(match apps.read_request(query.as_deref().unwrap_or_default(), &caller).await? {
         Ok(Request { app, address, rights, .. }) => {
-            // Its document is at that host, so the app is of whoever has the host.
-            let host = app.read_at.and_then(|_| Url::parse(&app.id).ok()).map(|url| url.authority().to_owned());
-            json!({ "ok": true, "app": { "name": app.name, "confirmedHost": host }, "returnsTo": { "host": address.host(), "loopback": address.is_here() }, "asked": rights })
+            let confirmed_host = app.read_at.and_then(|_| Url::parse(&app.id).ok()).map(|url| url.authority().to_owned());
+            let returns_to = ReturnsTo { host: address.host().to_owned(), loopback: address.is_here() };
+            View::Asks { ok: true, app: ShownApp { name: app.name, confirmed_host }, returns_to, asked: named(rights) }
         }
         Err(Problem { kind, message, back }) => {
             let back = back.map(|(way, error)| way.refused(error, &message));
-            json!({ "ok": false, "problem": kind, "message": message, "back": back })
+            View::Cannot { ok: false, problem: kind, message, back }
         }
     }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AuthorizationDecision")]
 struct Decision {
     /// What the app asked for, as the page has it in its address.
     query: String,
     allow: bool,
+    /// Otherwise all that it asked for.
+    #[schemars(with = "Option<Vec<Right>>")]
     scopes: Option<Vec<String>>,
     #[serde(default)]
     password: Password,
 }
 
-async fn decide(State(apps): State<Arc<Apps>>, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+/// Where the browser goes next, back to the app.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AuthorizationAnswer")]
+struct Onward {
+    back: String,
+}
+
+async fn decide(State(apps): State<Arc<Apps>>, asks: Asks, sent: Body<Decision>) -> Answer<(Confirmed, Json<Onward>)> {
     apps.count_look(&asks.caller)?;
     let invalid = |what: String| Refusal::invalid("invalid_body", what);
     let Decision { query, allow, scopes, password } = sent.json(16 * 1024).await?;
@@ -298,11 +357,11 @@ async fn decide(State(apps): State<Arc<Apps>>, asks: Asks, sent: Sent) -> Answer
     }
     let request = match apps.read_request(query.strip_prefix('?').unwrap_or(&query), &asks.caller).await? {
         Ok(request) => request,
-        Err(Problem { back: Some((way, _)), .. }) if !allow => return Ok((None, back(way.not_allowed()))),
+        Err(Problem { back: Some((way, _)), .. }) if !allow => return Ok(not_confirmed(way.not_allowed())),
         Err(problem) => return Err(problem.refusal()),
     };
     if !allow {
-        return Ok((None, back(request.way.not_allowed())));
+        return Ok(not_confirmed(request.way.not_allowed()));
     }
     let allows = |right: &&str| scopes.as_ref().is_none_or(|scopes| scopes.iter().any(|scope| scope == right));
     if !allows(&RIGHTS[0]) {
@@ -328,28 +387,52 @@ async fn decide(State(apps): State<Arc<Apps>>, asks: Asks, sent: Sent) -> Answer
         let store = Store::of(everyone);
         if store.has_room(&yes.account, &yes.app.id)? { store.code_for(&yes) } else { Err(Refusal::conflict("too_many_apps", too_many())) }
     });
-    Ok((Some(confirmed), back(request.way.with(&[("code", &code.await?)]))))
+    Ok((confirmed, Json(Onward { back: request.way.with(&[("code", &code.await?)]) })))
 }
 
-fn back(address: String) -> Json<Value> {
-    Json(json!({ "back": address }))
+/// Nobody has to confirm that they do not let an app in.
+fn not_confirmed(back: String) -> (Confirmed, Json<Onward>) {
+    (Confirmed::default(), Json(Onward { back }))
 }
 
-async fn list(State(apps): State<Arc<Apps>>, caller: Caller) -> Answer<Json<Value>> {
+/// The apps that a person let in.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AppGrants")]
+struct LetIn {
+    /// Where an app finds the board.
+    address: String,
+    grants: Vec<ShownGrant>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "AppGrant")]
+struct ShownGrant {
+    id: String,
+    app: String,
+    returns_to: String,
+    scopes: Vec<Right>,
+    created_at: Time,
+    last_used_at: Option<Time>,
+}
+
+impl From<Grant> for ShownGrant {
+    fn from(Grant { id, app_name, host, rights, given, used }: Grant) -> Self {
+        Self { id, app: app_name, returns_to: host, scopes: named(rights), created_at: given, last_used_at: used }
+    }
+}
+
+async fn list(State(apps): State<Arc<Apps>>, caller: Caller) -> Answer<Json<LetIn>> {
     let grants = apps.kit.look_at_all(move |everyone| Store::of(everyone).grants(&caller.account)).await?;
-    let grants: Vec<_> = grants
-        .into_iter()
-        .map(|grant| json!({ "id": grant.id, "app": grant.app_name, "returnsTo": grant.host, "scopes": grant.rights, "createdAt": grant.given, "lastUsedAt": grant.used }))
-        .collect();
-    Ok(Json(json!({ "address": apps.settings.resource, "grants": grants })))
+    Ok(Json(LetIn { address: apps.settings.resource.clone(), grants: grants.into_iter().map(ShownGrant::from).collect() }))
 }
 
-async fn take_away(State(apps): State<Arc<Apps>>, caller: Caller, Path(grant): Path<String>) -> Answer<Json<Value>> {
+async fn take_away(State(apps): State<Arc<Apps>>, caller: Caller, Path(grant): Path<String>) -> Answer<Json<Done>> {
     let was_there = apps.kit.change_all(move |everyone| {
         caller.still(everyone)?;
         Store::of(everyone).take_away(&caller.account, &grant)
     });
-    if was_there.await? { Ok(Json(json!({ "ok": true }))) } else { Err(Refusal::missing("not_found", "this app has no access to your board (any more)")) }
+    if was_there.await? { Ok(Json(Done::IT_IS)) } else { Err(Refusal::missing("not_found", "this app has no access to your board (any more)")) }
 }
 
 #[cfg(test)]

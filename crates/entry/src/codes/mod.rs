@@ -18,21 +18,24 @@ use std::time::Duration;
 use axum::extract::State;
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Json};
-use axum::routing::{get, post};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use axum::response::{AppendHeaders, Json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::Asker;
 use tilee_kit::secrets::{hash, random_secret};
-use tilee_kit::{Answer, Cookie, Deleting, Everyone, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::typed::{Body, Done, get, post};
+use tilee_kit::{Answer, Cookie, Deleting, Everyone, Refusal, Routes, Time, Who};
 use tilee_mail::{CodeFor, Posted};
+use tilee_rules::Language;
 use tilee_rules::email::EmailAddress;
+use tilee_rules::mails::Purpose;
 use tilee_storage::State as Standing;
 
-use crate::entry::{Entry, FromOutside, address_of, language_of};
+use crate::entry::{Entry, FromOutside, WithCookies, address_of, language_of};
 use crate::joining::Joining;
-use challenge::{Challenge, Gets, LIFE, name};
+use challenge::{Challenge, Gets, LIFE};
 use limits::Limits;
 
 pub(crate) use challenge::{Claim, Shown, Wants, Whose};
@@ -70,18 +73,65 @@ pub(crate) struct Proven {
     ends: Time,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(rename = "CodeWanted", !default)]
 struct Asked {
+    #[schemars(with = "WantedFor")]
     purpose: Value,
+    #[schemars(with = "String")]
     address: Value,
+    #[schemars(default, with = "Language")]
     language: Value,
     /// The code of an invitation, for an account.
+    #[schemars(default, with = "String")]
     invite: Value,
 }
 
+/// What somebody wants a code for who is not signed in.
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum WantedFor {
+    SignUp,
+    Reset,
+}
+
+/// A code is on its way, as far as anybody is told.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "CodeStarted")]
+struct Started {
+    purpose: Purpose,
+    address: String,
+    expires_at: Time,
+    /// Null when it is not sent again.
+    resend_at: Option<Time>,
+    sends_left: u32,
+}
+
+/// It is on its way once more.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "CodeResent")]
+pub(crate) struct Resent {
+    resend_at: Option<Time>,
+    sends_left: u32,
+}
+
+/// It was the right one.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "CodeVerified")]
+struct Verified {
+    purpose: Purpose,
+    address: String,
+    /// Of the account, or the only one that the invitation is for.
+    handle: Option<String>,
+}
+
 /// What is sent with a code: `{"code":"1234 5678"}`.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "CodeTyped")]
 pub(crate) struct Typed {
     code: String,
 }
@@ -110,7 +160,7 @@ impl Codes {
             .at("/api/codes/current/verify", Who::ANYBODY, post(Self::prove).with_state(state()))
     }
 
-    async fn ask(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn ask(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Body<Asked>) -> Answer<(StatusCode, WithCookies<Json<Started>>)> {
         this.can_be_sent()?;
         let Asked { purpose, address, language, invite } = sent.json(BODY).await?;
         let signs_up = match purpose.as_str() {
@@ -139,8 +189,8 @@ impl Codes {
             this.claimed().remove(&earlier);
         }
         let Shown { purpose, address, expires_at, resend_at, sends_left, .. } = shown;
-        let started = json!({ "purpose": purpose, "address": address, "expiresAt": expires_at, "resendAt": resend_at, "sendsLeft": sends_left });
-        Ok((StatusCode::ACCEPTED, [(SET_COOKIE, this.cookie.keep(&secret, LIFE))], Json(started)))
+        let started = Started { purpose, address, expires_at, resend_at, sends_left };
+        Ok((StatusCode::ACCEPTED, (AppendHeaders(vec![(SET_COOKIE, this.cookie.keep(&secret, LIFE))]), Json(started))))
     }
 
     async fn show(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<Json<Shown>> {
@@ -149,25 +199,25 @@ impl Codes {
         shown.map(Json).ok_or_else(no_challenge)
     }
 
-    async fn give_up(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> impl IntoResponse {
+    async fn give_up(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<WithCookies<Json<Done>>> {
         if let Ok(holder) = this.of_browser(&headers) {
             this.claimed().remove(&holder);
         }
-        ([(SET_COOKIE, this.cookie.forget())], Json(json!({ "ok": true })))
+        Ok((AppendHeaders(vec![this.forget()]), Json(Done::IT_IS)))
     }
 
-    async fn ask_again(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<impl IntoResponse> {
+    async fn ask_again(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<(StatusCode, Json<Resent>)> {
         this.send_again(this.of_browser(&headers)?).await
     }
 
-    async fn prove(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn prove(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Body<Typed>) -> Answer<WithCookies<Json<Verified>>> {
         let typed = sent.json(BODY).await?;
         let Proven { claim, ends, .. } = this.check(this.of_browser(&headers)?, &typed, from)?;
         // It holds for a while from now on, and so does the cookie.
         let left = Duration::from_millis((ends.0 - this.entry.kit.clock.now().0).max(0).unsigned_abs());
         let cookie = this.cookie.keep(this.cookie.of(&headers).unwrap_or_default(), left);
-        let proven = json!({ "purpose": name(claim.purpose()), "address": claim.address.to_string(), "handle": claim.handle() });
-        Ok(([(SET_COOKIE, cookie)], Json(proven)))
+        let verified = Verified { purpose: claim.purpose(), address: claim.address.to_string(), handle: claim.handle().map(str::to_owned) };
+        Ok((AppendHeaders(vec![(SET_COOKIE, cookie)]), Json(verified)))
     }
 
     /// Refuses on a server that sends no mail.
@@ -203,7 +253,7 @@ impl Codes {
     }
 
     /// Sends the same once more.
-    pub(crate) async fn send_again(self: &Arc<Self>, holder: Holder) -> Answer<(StatusCode, Json<Value>)> {
+    pub(crate) async fn send_again(self: &Arc<Self>, holder: Holder) -> Answer<(StatusCode, Json<Resent>)> {
         let this = Arc::clone(self);
         let send = self.entry.kit.change_all(move |everyone| {
             let now = everyone.now();
@@ -221,7 +271,7 @@ impl Codes {
             Ok(challenge.shown())
         });
         let Shown { resend_at, sends_left, .. } = send.await?;
-        Ok((StatusCode::ACCEPTED, Json(json!({ "resendAt": resend_at, "sendsLeft": sends_left }))))
+        Ok((StatusCode::ACCEPTED, Json(Resent { resend_at, sends_left })))
     }
 
     /// Whether what somebody typed is the code of what they claimed.
@@ -292,7 +342,7 @@ impl Codes {
     }
 
     fn say(&self, event: &str, claim: &Claim, more: &[(&str, &dyn Display)]) {
-        let (purpose, reference) = (name(claim.purpose()), self.entry.post.reference(&claim.address));
+        let (purpose, reference) = (claim.purpose(), self.entry.post.reference(&claim.address));
         let fields: [(&str, &dyn Display); 2] = [("purpose", &purpose), ("ref", &reference)];
         self.entry.kit.log.info(event, &[&fields, more].concat());
     }

@@ -75,7 +75,11 @@ fn build(folder: &Path) {
 async fn the_page_knows_what_it_may_ask() {
     let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
     let world = World::new().await;
-    let api = api(&world.env(&[]), world.parts()).unwrap();
+    // What a server has only where whoever runs it switched it on is there too.
+    let providers = world.folder.path().join("providers.json");
+    fs::write(&providers, r#"{"providers":[{"id":"club","name":"Club","issuer":"https://club.example","clientId":"tilee","clientSecret":"none"}]}"#).unwrap();
+    let switches = [("PASSKEYS", "on"), ("MCP", "on"), ("OIDC_FILE", providers.to_str().unwrap())];
+    let api = api(&world.env(&switches), world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }

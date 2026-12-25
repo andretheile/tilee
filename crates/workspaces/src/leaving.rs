@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time};
 use tilee_rules::mails::Report;
@@ -26,7 +27,8 @@ const NO_MACHINE: &str = "no_provisioner";
 pub struct RemovalsChanged;
 
 /// The workspace of a deleted account that waits for somebody to remove it by hand.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "WorkspaceRemoval")]
 pub struct Removal {
     #[serde(flatten)]
     is: storage::Removal,

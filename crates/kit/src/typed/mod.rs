@@ -39,16 +39,17 @@ mod typescript;
 use std::marker::PhantomData;
 
 use axum::Json;
-use axum::extract::{FromRequest, Path, Query, Request, State};
+use axum::extract::{FromRequest, Path, Query, RawQuery, Request, State};
 use axum::handler::Handler;
 use axum::http::{HeaderMap, HeaderName, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::{AppendHeaders, IntoResponse, Response};
 use axum::routing::MethodRouter;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::clients::Client;
 use crate::refusal::{Answer, Refusal};
 use crate::{Asks, Caller, Confirmed, Sent};
 
@@ -178,6 +179,7 @@ pub trait Takes {
 
 impl Takes for Asks {}
 impl Takes for Caller {}
+impl Takes for Client {}
 impl Takes for HeaderMap {}
 impl<S> Takes for State<S> {}
 /// The path itself names its parts.
@@ -192,6 +194,13 @@ impl<T: Takes> Takes for Option<T> {
 impl<T: JsonSchema> Takes for Query<T> {
     fn says(form: &mut Form) {
         form.query = Some(form.types.read.subschema_for::<T>());
+    }
+}
+
+/// All of it, as it came: the page passes on what was in its own address.
+impl Takes for RawQuery {
+    fn says(form: &mut Form) {
+        form.query = Some(form.types.read.subschema_for::<String>());
     }
 }
 
@@ -242,6 +251,12 @@ impl<G: Gives, const HEADERS: usize> Gives for ([(HeaderName, &'static str); HEA
     }
 }
 
+impl<I, G: Gives> Gives for (AppendHeaders<I>, G) {
+    fn says(form: &mut Form) {
+        G::says(form);
+    }
+}
+
 impl<G: Gives> Gives for Result<G, Refusal> {
     fn says(form: &mut Form) {
         G::says(form);
@@ -263,17 +278,19 @@ macro_rules! typed {
         {
             fn says(form: &mut Form) {
                 $($part::says(form);)*
-                Fut::Output::says(form);
+                <Fut::Output as Gives>::says(form);
             }
         }
     };
 }
 
+typed!();
 typed!(A);
 typed!(A B);
 typed!(A B C);
 typed!(A B C D);
 typed!(A B C D E);
+typed!(A B C D E G);
 
 impl<S> From<MethodRouter<S>> for Methods<S> {
     fn from(router: MethodRouter<S>) -> Self {

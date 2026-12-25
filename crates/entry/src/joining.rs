@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::Wait;
@@ -28,7 +29,7 @@ const PER_CLIENT: i64 = 5;
 const AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
 
 /// Who may have an account: `REGISTRATION`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Registration {
     /// Whoever has an invitation.
@@ -216,8 +217,19 @@ impl Joining {
 /// Why nobody can have a handle, as the page asks it while somebody types one.
 #[derive(Debug)]
 pub(crate) struct Problem {
-    pub what: &'static str,
+    pub what: Unfit,
     pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "HandleProblem")]
+pub(crate) enum Unfit {
+    /// It has not the form of one.
+    Invalid,
+    /// No account may have it.
+    Reserved,
+    Taken,
 }
 
 impl Problem {
@@ -255,9 +267,11 @@ impl Problem {
 
     pub fn new(handle: &str, refused: &Refused) -> Self {
         let (what, message) = match refused {
-            Refused::Invalid => ("invalid", format!("\"{handle}\" is not a valid handle: use 1 to 40 lowercase letters, digits, \"_\" and \"-\", starting with a letter or digit")),
-            Refused::Reserved => ("reserved", format!("\"{handle}\" is reserved")),
-            _ => ("taken", format!("the handle \"{handle}\" is already taken")),
+            Refused::Invalid => {
+                (Unfit::Invalid, format!("\"{handle}\" is not a valid handle: use 1 to 40 lowercase letters, digits, \"_\" and \"-\", starting with a letter or digit"))
+            }
+            Refused::Reserved => (Unfit::Reserved, format!("\"{handle}\" is reserved")),
+            _ => (Unfit::Taken, format!("the handle \"{handle}\" is already taken")),
         };
         Self { what, message }
     }
@@ -266,8 +280,9 @@ impl Problem {
 impl From<Problem> for Refusal {
     fn from(Problem { what, message }: Problem) -> Self {
         match what {
-            "taken" => Self::conflict("handle_taken", message),
-            what => Self::invalid(&format!("{what}_handle"), message),
+            Unfit::Taken => Self::conflict("handle_taken", message),
+            Unfit::Invalid => Self::invalid("invalid_handle", message),
+            Unfit::Reserved => Self::invalid("reserved_handle", message),
         }
     }
 }
