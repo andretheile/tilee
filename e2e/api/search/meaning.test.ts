@@ -80,14 +80,18 @@ describe('by its words', () => {
     await publish(world, 'alice', tiles({ choir: CHOIR }));
     await world.round('index');
     expect((await search(ABOUT_HIVES)).body.by).toBe('meaning');
+    service.holdsDocuments = true;
     await publish(world, 'alice', tiles({ choir: CHOIR, hives: HIVES }));
     expect((await search('honey')).body).toEqual(byWords);
     // Somebody else's search is as before.
     expect((await search(ABOUT_HIVES, 'bob')).body.by).toBe('meaning');
+    service.holdsDocuments = false;
     await world.round('index');
+    service.holdsDocuments = true;
     const { id } = await new Library(world).offer('bob', 'glucose', tally({}, GLUCOSE));
     const { by, matches } = (await search('insulin')).body;
     expect([by, found(matches)]).toEqual(['words', [id]]);
+    service.holdsDocuments = false;
     await world.round('index');
     expect((await search(ABOUT_GLUCOSE)).body.by).toBe('meaning');
   });
@@ -108,6 +112,7 @@ describe('what others have', () => {
     await publish(world, 'alice', tiles({ glucose: GLUCOSE, choir2: CHOIR, ...many }));
     await world.round('index');
     // One of hers that is not read yet changes nothing for him either.
+    service.holdsDocuments = true;
     await publish(world, 'alice', tiles({ glucose: GLUCOSE, choir2: CHOIR, ...many, extra: HIVES }));
     expect(await answers()).toEqual(alone);
     expect(JSON.stringify((await search(ABOUT_HIVES)).body)).not.toContain('Bienen');

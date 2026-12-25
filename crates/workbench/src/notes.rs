@@ -145,7 +145,7 @@ async fn tile(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     }
     // The name of a tile that is gone is not given again while its contents are kept.
     let avoid = this.kit.look(account, |own| Ok(own.tiles_with_data()?)).await?;
-    let asked = this.workspaces.ask(account, Trigger::new("memory-tile").with("avoid", avoid)).await?;
+    let asked = this.workspaces.ask(account, Trigger::new("memory-tile").with("avoid", avoid).for_pages(json!({}))).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
 }
 
