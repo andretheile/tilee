@@ -3591,6 +3591,7 @@ export const de = {
   'Reading files': 'Liest Dateien',
   'Running {command}': 'Führt {command} aus',
   'Running a command': 'Führt einen Befehl aus',
+  'Looking at the tile {tile}': 'Sieht sich die Kachel {tile} an',
   'Searching for {what}': 'Sucht nach {what}',
   'Searching your files': 'Durchsucht deine Dateien',
   'Searching the web for {query}': 'Sucht im Web nach {query}',

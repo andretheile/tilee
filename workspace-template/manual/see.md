@@ -40,6 +40,7 @@ The faults are looked for in light and dark, in both languages where `widget.jso
 |---|---|
 | is cut off at its side | Let it wrap, or end it with an ellipsis (`text-overflow: ellipsis`, `min-width: 0` in a flex row) |
 | is cut in the middle of its line | `board.fitRows` for a list, which shows only whole rows; fewer parts at this height (`@media (max-height: ...)`) |
+| is broken in its middle | A wider column, or one column fewer; a shorter word; `hyphens: auto` for longer texts. `overflow-wrap: anywhere` lets a column of a grid or a table become narrower than its words: `break-word` does not |
 | wider than its frame | `flex-wrap: wrap`, `minmax(0, 1fr)`; drop what is secondary below a width (`manual/phone.md`) |
 | written in ... px | No size of your own under the base's (`--t-xs` is 11 px). In a chart, draw for the box's own pixels, never a fixed `viewBox` that shrinks |
 | a contrast of ...:1 | Only the board's colours: `--board-fg`, `--board-muted`, and `--board-accent-fg` on the accent. No opacity on text |

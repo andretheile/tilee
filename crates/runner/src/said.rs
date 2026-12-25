@@ -143,6 +143,7 @@ pub const RUNNER: Table = tilee_rules::table! {
     "activity.reading_files": "Reading files",
     "activity.running": "Running {command}",
     "activity.running_command": "Running a command",
+    "activity.looking": "Looking at the tile {tile}",
     "activity.searching": "Searching for {what}",
     "activity.searching_workspace": "Searching your files",
     "activity.searching_web_for": "Searching the web for {query}",

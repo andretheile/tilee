@@ -178,7 +178,7 @@ export async function converse(hub, task, log) {
       seen.firstEventAt ??= Date.now();
       if (data.event.type === 'activity') {
         seen.activity += 1;
-        if (/\bbin\/board see /.test(data.event.label)) seen.looks += 1;
+        if (data.event.labelSaid?.code === 'activity.looking') seen.looks += 1;
       } else if (data.event.type === 'text' && String(data.event.text ?? '').trim()) seen.firstWordsAt ??= Date.now();
     }
   };
