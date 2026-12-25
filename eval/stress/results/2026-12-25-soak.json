@@ -1,10 +1,9 @@
 {
   "format": 2,
-  "label": "new-soak",
+  "label": "soak",
   "date": "2026-12-25",
   "startedAt": "2026-12-25T04:32:47.297Z",
   "endedAt": "2026-12-25T05:04:44.089Z",
-  "server": "new",
   "commit": {
     "sha": "80db4866bea1f4de562d334c3d33eaf14e44092d",
     "hubChanged": false
@@ -17,7 +16,6 @@
     "node": "v22.24.0"
   },
   "options": {
-    "server": "new",
     "accounts": 1000,
     "runners": 100,
     "pages": 100,
@@ -26,7 +24,7 @@
     "tiles": 4,
     "rate": 0.1,
     "runMs": 12000,
-    "label": "new-soak",
+    "label": "soak",
     "scenarios": [
       "soak"
     ]

@@ -58,7 +58,7 @@ Beside the programs:
 | `e2e/` | Tests from outside: the API, the browser, whole Tilees, the operator's scripts |
 | `eval/` | The benchmark for agents, and the hub under load |
 
-The hub runs as a server with accounts, or on a developer's computer without any (`pnpm dev`). The second is a server with exactly one account ([decision 12](09-decisions.md#12-a-hub-without-accounts-is-a-server-with-one)), whose board is a folder on that computer.
+The hub runs as a server with accounts, or on a developer's computer without any (`pnpm dev`). The second is a server with exactly one account ([decision 11](09-decisions.md#11-a-hub-without-accounts-is-a-server-with-one)), whose board is a folder on that computer.
 
 ## Inside the hub
 
@@ -508,4 +508,4 @@ What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).
 
 ## What is built
 
-All of it but one: **the runner in Rust**. `crates/runner` and `crates/workspace` have what [Inside a workspace](#inside-a-workspace) says they have, and the image of the workspace still has the runner in TypeScript (`runner/`), which does all of it. The new one takes its place as the hub's did, in one step, once `e2e/workspace` passes on both.
+All of it but one: **the runner in Rust**. `crates/runner` and `crates/workspace` have what [Inside a workspace](#inside-a-workspace) says they have. The image of the workspace still has the runner in TypeScript (`runner/`), which does all of it, until the one in Rust passes `e2e/workspace` too.

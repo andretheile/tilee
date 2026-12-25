@@ -86,7 +86,7 @@ async fn passkeys_of_the_old_server_sign_in_with_what_it_had_asked() {
     assert!(expected.iter().all(|(name, synced)| own.contains(&(json!(name), json!(synced), json!(true)))), "{own:?}");
 }
 
-/// Stores a passkey as version 0.5 had it stored.
+/// Stores a passkey as it lies on the disk.
 fn insert(world: &World, row: &Map<String, Value>) {
     let (columns, places) = (row.keys().cloned().collect::<Vec<_>>().join(", "), vec!["?"; row.len()].join(", "));
     let values = row.iter().map(|(column, value)| match value {

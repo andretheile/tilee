@@ -86,10 +86,25 @@ jobs:
           echo "tree ${id:-unknown}, passed before: $passed"
           { echo "id=$id"; echo "passed=$passed"; } >> "$GITHUB_OUTPUT"
 
-  # Builds the hub for the tests, or finds it built, for the jobs below. It runs on every push
-  # to dev, checked before or not: what it keeps there, the next pull requests start from.
+  # Builds the hub for the tests, or finds it built, for the jobs below.
   native:
     name: The hub, built
+    needs: [tree]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native
+
+  # The same for a push to dev that was checked before: what it keeps there, the next pull requests start
+  # from. No job waits for it, so the stage has the commit minutes earlier.
+  native-kept:
+    name: The hub, kept for the next ones
+    needs: [tree]
+    if: ${{ needs.tree.outputs.passed == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

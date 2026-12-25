@@ -118,7 +118,7 @@ impl Hub {
         self.kit.change_all(move |everyone| Ok(everyone.db().execute_batch(&sql)?)).await.unwrap();
     }
 
-    /// Stores a view of an account's board, as the hub before this one left it.
+    /// Stores a view of an account's board as it lies on the disk, past the hub.
     pub fn has(&self, account: &str, view: View, files: &[(&str, &str)]) {
         store(self.data.path(), account, view, files, "[]");
     }

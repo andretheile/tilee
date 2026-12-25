@@ -172,7 +172,7 @@ mod tests {
         cookie.to_str().unwrap().split_once('=').unwrap().1.split_once(';').unwrap().0.to_owned()
     }
 
-    // Made by the hub before this one with the same secret and at the same time.
+    // Made with the same secret and at the same time. A browser may bring one from before an update.
     const FLOW: &str = "hs256.eyJ2IjoxLCJwIjoiZXhhbXBsZSIsInMiOiJnd2tLZ3lmbXM3R3hnbE42YXZ6c1V5WXZnS1JqTlp6SXRkbkVCRGpzTGVRIiwibiI6IlRDVHdmZ2xHTnZmd2JSdENVVnlBekFZTHRSZEV0Nk5MUm9uWjQ4MG5NQjQiLCJrIjoiak1LbTVIVnBnYmNwMmY3QW9SeURudWlud3Y4WXdQbnZ2UHZHRHI1ZVJEdyIsImUiOjE3OTgwOTk4MDAsInUiOnsia2luZCI6ImNvbmZpcm0iLCJzZXNzaW9uIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInBlcnNvbiI6IjEiLCJiYWNrIjoicGFnZS1hY2NvdW50cyJ9fQ.Kru3FiBbwcyAPcxeVsWHWdhNpUjvpasRx2Gb1VX83QY";
     const NEWCOMER: &str = "hs256.eyJ2IjoxLCJwIjoiZXhhbXBsZSIsImkiOiJodHRwczovL2lkLmV4YW1wbGUub3JnIiwicyI6InN1YmplY3Qtb2YtYW5uYSIsImEiOiJBbm5hQGV4YW1wbGUub3JnIiwiYyI6bnVsbCwiZSI6MTc5ODEwMDEwMH0.MNYMLVubG9tmkUKpYe7SkINl1Hy0McZjVkbhH6suc14";
 
