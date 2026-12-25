@@ -533,10 +533,10 @@ export class RunnerUploads {
         known.set(widget, run.digest);
         log.info('upload.tile-run', { widget, files: run.files.length, digest: run.digest.slice(0, 12) });
       } catch (error) {
-        // The hub refuses the files of a tile its published view does not mark (yet): not again until they change.
+        // The hub refuses the files of a tile its published view does not mark yet: a commit made between the
+        // two uploads. The next look at HEAD sends the published view, and then these files again.
         if (error instanceof HubError && !error.retryable) {
           log.warn('upload.tile-run-rejected', { widget, error: errorText(error) });
-          known.set(widget, run.digest);
           continue;
         }
         throw error;
