@@ -12,7 +12,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { haveClaude, publish } from '../support/board.ts';
 import type { Round } from '../support/trial.ts';
-import { createWorld, DAY_MS, type World } from '../support/world.ts';
+import { createMailWorld, type MailWorld } from '../support/mail-world.ts';
+import { DAY_MS } from '../support/world.ts';
 
 /** The tables that stay small however many accounts there are, and why. */
 const SMALL: Record<string, string> = {
@@ -34,6 +35,8 @@ const SHARED_BY_MANY = new Set(['approved', 'channel', 'enabled', 'ending', 'kin
 /** The statements that read the whole of a table that grows, by a part of their text, and why they may. */
 const ON_PURPOSE: Record<string, string> = {
   'FROM instance_shares WHERE owner_id <> ?': 'what is shared with everyone on this server is shown to each of them',
+  'FROM instance_shares s JOIN users u ON u.id = ?1': 'the same, and since when it is',
+  'FROM library_entries e JOIN standing u ON u.id = e.user_id WHERE e.removed_at IS NULL': 'the library is shown whole',
 };
 
 /** Every round there is. A name that is missing here is a mistake of types. */
@@ -45,7 +48,7 @@ const ROUNDS = Object.keys({
 /** What a page asks as it opens. */
 const OPENS = ['me', 'board', 'now', 'notices', 'chat?conversation=assistant', 'agents', 'routines', 'jobs', 'asks', 'shares', 'lists', 'channels', 'shown-notes', 'data/todo', 'library'];
 
-let world: World;
+let world: MailWorld;
 afterEach(() => world.close());
 
 /** What these statements read whole of the tables that may grow, as SQLite says it; a step that is not understood here counts too. */
@@ -73,7 +76,8 @@ function readWhole(plans: Record<string, string[]>): string[] {
 
 describe('no table that grows with the accounts is read whole', () => {
   it('in a round, nor for what a page asks as it opens and a message to the assistant', async () => {
-    world = await createWorld({ at: '2026-12-24T10:00:00Z' });
+    // With mail and notifications, so that it has every round.
+    world = await createMailWorld({ at: '2026-12-24T10:00:00Z', env: { DEVICE_NOTIFICATIONS: 'on', PUBLIC_ORIGIN: 'https://board.example.org' } });
     await world.addUsers('alice', 'bob');
     for (const handle of ['alice', 'bob']) await publish(world, handle);
     await haveClaude(world, 'alice', 'bob');
