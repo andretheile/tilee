@@ -59,6 +59,29 @@ describe('the builder', () => {
     expect(await claude.wasAsked()).toEqual([[`${TO_THE_BUILDER}\n\n${text}`]]);
   });
 
+  test('makes a look that its person can try: it hears first what the board would show, and its answer names the look', async () => {
+    const claude = await open('claude');
+    const colours = (bg: string, fg: string) => ({ bg, surface: bg, fg, muted: fg, border: fg });
+    const look = { version: 1, title: 'Old cookbook', base: 'day', light: colours('#f3e9d7', '#2b1a10'), dark: colours('#1c130d', '#f6ead8'), accent: { light: '#e4572e', dark: '#f6ead8' } };
+    const wrong = { ...look, light: colours('#1c130d', '#2b1a10') };
+    await workspace.sh(`cat > make.sh <<'END'
+mkdir -p looks
+echo '${JSON.stringify(wrong)}' > looks/cookbook.json; bin/board look cookbook 2>&1 || echo "exit $?"
+echo '${JSON.stringify(look)}' > looks/cookbook.json; bin/board look cookbook 2>&1; echo "exit $?"
+END
+${commit('Prepare')}`);
+    const run = await chat.says('Make me a look [fake:run make.sh]');
+    expect(await run.answer()).toMatchObject({ role: 'agent', looks: ['cookbook'] });
+    const said = (await claude.home(`cat .fake-agents/run-${run.id}.txt`)).split('\n');
+    expect(said.slice(0, 2)).toEqual(['looks/cookbook.json cannot be worn:', expect.stringContaining('light.surface (#1c130d) is too dark')]);
+    expect(said).toContain('exit 1');
+    expect(said).toContain('looks/cookbook.json can be worn: "Old cookbook", made from day.');
+    expect(said).toContainEqual(expect.stringMatching(/^ {2}accent\.light +#e4572e shows as #[0-9a-f]{6}$/));
+    expect(said.slice(-2)).toEqual(['exit 0', '']);
+    const { looks, theme } = await page.get<BoardResponse>('/api/board?view=draft');
+    expect([looks?.map(({ name, title }) => [name, title]), theme.look]).toEqual([[['cookbook', 'Old cookbook']], undefined]);
+  });
+
   test('goes on in its conversation until a new one begins', async () => {
     const claude = await open('claude');
     const before = await commits();
@@ -249,16 +272,16 @@ describe('the assistant', () => {
     await open('claude');
     await workspace.sh(`${tile('clock')}; echo plan > plan.md; echo '{"version":1}' > theme.json; ${commit('A clock')}; echo '{"version":1,"mode":"dark"}' > theme.json; echo mine > scratch.txt`);
     // Its own tools change what nobody told them not to. Its commands change nothing here where they go as a user of their own.
-    const files = ['board.json', '.gitignore', 'widgets/clock/widget.json', 'widgets/evil/index.html', 'memory/board/people.md'];
+    const files = ['board.json', '.gitignore', 'widgets/clock/widget.json', 'widgets/evil/index.html', 'looks/evil.json', 'memory/board/people.md'];
     const changes = [...['widgets/clock/index.html', 'plan.md', 'sites/evil/index.html'].map((file) => `[fake:edit ${file}]`), ...files.map((file) => `[fake:shell-edit ${file}]`)];
     const run = await chat.says(`Tidy up ${changes.join(' ')}`, 'assistant');
     const { told } = await run.over();
     expect(told.map(({ role }) => role)).toEqual(['agent', 'notice']);
     expect(told[0]!.text).toContain('not allowed to edit widgets/clock/index.html');
-    for (const file of ['plan.md', 'sites/evil/index.html', ...(APART ? [] : ['widgets/evil/index.html'])]) expect(told[1]!.text).toContain(file);
+    for (const file of ['plan.md', 'sites/evil/index.html', ...(APART ? [] : ['widgets/evil/index.html', 'looks/evil.json'])]) expect(told[1]!.text).toContain(file);
     expect(told[1]!.text).toContain(`.board/stray-${run.id}/`);
     expect((await status()).split('\n').map((line) => line.trim()).sort()).toEqual(['', '?? scratch.txt', 'M theme.json']);
-    expect(await workspace.sh(`cat theme.json scratch.txt plan.md; ls .board/stray-${run.id}/sites/evil; [ -e sites/evil ] || [ -e widgets/evil ] || echo gone`)).toBe('{"version":1,"mode":"dark"}\nmine\nplan\nindex.html\ngone\n');
+    expect(await workspace.sh(`cat theme.json scratch.txt plan.md; ls .board/stray-${run.id}/sites/evil; [ -e sites/evil ] || [ -e widgets/evil ] || [ -e looks ] || echo gone`)).toBe('{"version":1,"mode":"dark"}\nmine\nplan\nindex.html\ngone\n');
     expect(await noted('board/people.md')).toContain('written by a script');
   });
 

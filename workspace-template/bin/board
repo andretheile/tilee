@@ -1828,7 +1828,8 @@ async function look(name, extra) {
   try {
     judged = await api('POST', '/api/workspace/look', text);
   } catch (err) {
-    if (err.status !== 404) throw err;
+    // Such a server knows neither the path nor that a builder run may ask for it.
+    if (err.status !== 404 && !(err.code === 'token_not_allowed' && process.env.BOARD_RUN_MODE === 'builder')) throw err;
     throw new CliError(`The board's server is older than this workspace and knows no looks of the user's own yet, so ${rel} would not show. Tell the user; whoever runs the server can update it.`);
   }
   if (!isObj(judged.look)) {
