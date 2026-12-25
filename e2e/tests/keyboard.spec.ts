@@ -222,8 +222,10 @@ test('a preview gets the pointer and the keyboard only after "Try it", one at a 
   await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator(`article.gallery-card[data-entry="${other}"]`).getByRole('button', { name: 'Done trying: Memo' })).toHaveAttribute('aria-pressed', 'true');
 
-  // Out of sight ends it too (and far away its frame goes; back, it is not tried).
-  await page.getByRole('radiogroup', { name: 'Show' }).getByText('All', { exact: true }).click();
+  // Out of sight ends it too (and far away its frame goes; back, it is not tried). With
+  // the keyboard: the page scrolls to the filter, and right after a scroll the browser can still give a
+  // pointer's press to a frame that was there before.
+  await page.getByRole('radio', { name: 'All', exact: true }).press('Space');
   await card.getByRole('button', { name: 'Try it: Note' }).click();
   await expect(card.getByRole('button', { name: 'Done trying: Note' })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

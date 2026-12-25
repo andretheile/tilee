@@ -111,7 +111,7 @@ export function thingText(thing: Thing): string {
     const text = /^\d{4}-\d{2}-\d{2}$/.test(words) && !Number.isNaN(Date.parse(words)) ? dayText(words) : words.slice(0, 2 * THING_MOST).replace(HIDDEN, ' ').trim();
     return text ? [{ first, text }] : [];
   });
-  const line = [...said.sort((a, b) => a.first - b.first).map((one) => one.text).join(' · ')];
+  const line = [...said.sort((a, b) => a.first - b.first).map((one) => one.text).join(', ')];
   return line.length > THING_MOST ? `${line.slice(0, THING_MOST - 1).join('').trimEnd()}…` : line.join('');
 }
 

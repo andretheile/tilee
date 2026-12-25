@@ -5,7 +5,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { hexToRgb, resolveTheme, themeBase } from '../../hub/src/shared/theme.ts';
-import { adjustLook, chooseInMenu, openSetting, tileMenuEntry } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint, tileMenuEntry } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -146,7 +146,7 @@ test('arranging orders the list on a desk too, and leaves the places of the othe
   await mark(page, 'things');
   const before = JSON.parse(runner.head!.files['board.json']!) as { pinned: { widget: string; x: number; y: number; w: number; h: number }[] };
   await chooseInMenu(page, 'Arrange');
-  await expect(page.locator('.arrange-bar')).toContainText('The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
   await expect(page.locator('.arrange-bar').getByRole('button', { name: 'Close gaps' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Move Things up' }).click();
   await page.getByRole('button', { name: 'Move Things up' }).click();

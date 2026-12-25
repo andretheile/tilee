@@ -10,7 +10,8 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { FakeRunner, PinnedEntry } from '../support/fake-runner.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
-import { chooseInMenu, takeOff, takenOff, tileMenuEntry } from '../support/menu.ts';
+import { chooseInMenu, readHint, takeOff, takenOff, tileMenuEntry } from '../support/menu.ts';
+import { G } from '../support/german.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONE = { width: 390, height: 844 };
@@ -63,7 +64,7 @@ test('on a phone: Arrange moves tiles up and down in the column; one taken off i
   await page.keyboard.press('Escape');
   await chooseInMenu(page, 'Arrange');
   const bar = page.getByRole('region', { name: 'Arranging the board' });
-  await expect(bar).toContainText('The arrows move a tile up or down.');
+  expect(await readHint(bar, 'Arranging the board')).toContain('The arrows move a tile up or down.');
   // No day's order stood: nothing about it.
   await expect(bar).not.toContainText('today’s order');
   // Nothing of the wide grid: no gaps to close, no layer to drag, no corner to resize.
@@ -161,7 +162,7 @@ test('on a phone: a folder is one entry of the column to move, and in the open f
   await expect(page).toHaveURL(/\/folder\/plan$/);
   expect(await column(page)).toEqual(['echo', 'version']);
   await chooseInMenu(page, 'Arrange');
-  await expect(page.locator('.arrange-bar')).toContainText('Arranging the folder “Plan”.');
+  await expect(page.locator('.arrange-bar')).toContainText('Arranging the folder “Plan”');
   await button(page, 'Move Version up').click();
   expect(await column(page)).toEqual(['version', 'echo']);
   await expect
@@ -207,7 +208,7 @@ test('on a phone in German: the words of arranging, and nothing scrolls sideways
   await page.goto('/');
   await chooseInMenu(page, 'Anordnen');
   const bar = page.getByRole('region', { name: 'Board anordnen' });
-  await expect(bar).toContainText('Die Pfeile schieben eine Kachel nach oben oder unten.');
+  expect(await readHint(bar, 'Board anordnen', G)).toContain('Die Pfeile schieben eine Kachel nach oben oder unten.');
   await expect(bar.getByRole('button', { name: 'Lücken schließen' })).toHaveCount(0);
   await expect(button(page, 'Version nach oben schieben')).toHaveAttribute('title', 'Nach oben');
   await button(page, 'Echo nach unten schieben').click();

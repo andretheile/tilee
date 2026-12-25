@@ -262,15 +262,17 @@ test('a new account gets the language of its invitation page', async ({ browser,
 });
 
 test('dates, numbers and plurals are in the language of the page', async ({ world }) => {
-  const friend = await world.user('freund', { name: 'Friend One' });
-  const other = await world.user('freundin', { name: 'Friend Two' });
   const { page } = await world.user('daten', { name: 'Dora Daten' });
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Account: Dora Daten' })).toBeVisible();
-  const one = (await api(page, 'POST', '/api/lists', { name: 'Family' })).body.id as string;
-  const two = (await api(page, 'POST', '/api/lists', { name: 'Club' })).body.id as string;
-  expect((await api(page, 'PUT', `/api/lists/${one}/members/${friend.handle}`)).status).toBe(200);
-  for (const handle of [friend.handle, other.handle]) expect((await api(page, 'PUT', `/api/lists/${two}/members/${handle}`)).status).toBe(200);
+  // A search in the gallery that finds one tile, and one that finds two: the hub's list, cut on its way.
+  await page.route('**/api/library?*q=xx*', async (route) => {
+    const url = new URL(route.request().url());
+    const n = Number(url.searchParams.get('q')!.slice(2));
+    url.searchParams.delete('q');
+    const answer = (await (await route.fetch({ url: url.href })).json()) as { entries: unknown[] };
+    await route.fulfill({ json: { ...answer, entries: answer.entries.slice(0, n) } });
+  });
 
   // The tiles' data near its limit, so that the settings say how much it takes: the hub's answer, changed on its way.
   await page.route('**/api/me/storage', async (route) => {
@@ -286,19 +288,20 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
     await expect(page.getByTestId('storage')).toBeVisible();
     const storage = (await page.getByTestId('storage').textContent()) ?? '';
     await page.keyboard.press('Escape');
-    await page.goto('/lists');
-    await expect(page.locator('html')).toHaveAttribute('lang', language);
-    const family = page.locator('.list-card').filter({ hasText: 'Family' });
-    const club = page.locator('.list-card').filter({ hasText: 'Club' });
-    await expect(family).toBeVisible();
-    return { date, storage, family: (await family.textContent()) ?? '', club: (await club.textContent()) ?? '' };
+    const found: string[] = [];
+    for (const n of [1, 2]) {
+      await page.goto(`/gallery?q=xx${n}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await expect(page.locator('article.gallery-card')).toHaveCount(n);
+      found.push((await page.getByRole('main').getByRole('status').first().textContent()) ?? '');
+    }
+    return { date, storage, found };
   };
 
   const english = await look('en');
   expect(english.date).toMatch(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}$/);
   expect(english.storage).toMatch(/^Tile data: \d+\.\d MB of \d+ MB$/);
-  expect(english.family).toContain('1 person');
-  expect(english.club).toContain('2 people');
+  expect(english.found).toEqual(['1 tile found', '2 tiles found']);
 
   expect((await api(page, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
   const german = await look('de');
@@ -307,8 +310,7 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
   const sizes = /(\d+,\d MB)\D+(\d+ MB)$/.exec(german.storage);
   expect(sizes, german.storage).not.toBeNull();
   expect(german.storage).toBe(G('Tile data: {used} of {limit}', { used: sizes![1]!, limit: sizes![2]! }));
-  expect(german.family).toContain(G('{n} person|{n} people', { n: 1 }));
-  expect(german.club).toContain(G('{n} person|{n} people', { n: 2 }));
+  expect(german.found).toEqual([1, 2].map((n) => G('{n} tile found|{n} tiles found', { n })));
   // A relative time: the list page of an English browser in German says when, in German.
   await page.goto('/');
   await expect(await boardHistory(page, G('Board history'))).toContainText(new RegExp(`${G('just now')}|vor \\d+ (Sekunden|Minuten?)`));

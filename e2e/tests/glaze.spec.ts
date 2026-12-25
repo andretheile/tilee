@@ -39,7 +39,7 @@ test('the day is the first tile of the grid: what it covers moves down, the stor
 
   await chooseInMenu(page, 'Arrange');
   await expect(today(page)).toHaveCount(0);
-  await expect(page.locator('.arrange-bar')).toContainText('In this look the day stands at the top left. What it covers moves down.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look the day stands at the top left. What it covers moves down.');
   const [first, last] = await Promise.all([box(cell(page, 'echo')), box(cell(page, 'weather'))]);
   expect(first.y).toBeCloseTo(last.y, 0);
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();

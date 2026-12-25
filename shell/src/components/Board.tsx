@@ -1213,7 +1213,7 @@ function TodayPart({
     const info = board.widgets[widget];
     // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
     const owner = info?.shared?.owner;
-    if (info && owner) return tileNameOutside(board, widget, t('{title} · shared by {name}', { title: shownTitle(info.manifest), name: owner.name }));
+    if (info && owner) return tileNameOutside(board, widget, t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: owner.name }));
     return tileNameOutside(board, widget, shownTitle(info?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === widget)?.manifest) ?? nameWithout(board, widget));
   };
 
@@ -1437,7 +1437,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
           const collapsed = isCollapsed(entry);
           const isDue = !isFolder(entry) && due.has(entry.widget);
           /** The page's words on its line, where the tile has no form of one line: what it says in Today, or a folder's tiles; undefined for one that is open, or in a grid. */
-          const line = !listed || listed.open ? undefined : isFolder(entry) ? phoneCover(entry).map((tile) => titleOf(tile.widget)).join(' · ') : list?.words.get(entry.widget)?.text || t('Open');
+          const line = !listed || listed.open ? undefined : isFolder(entry) ? phoneCover(entry).map((tile) => titleOf(tile.widget)).join(', ') : list?.words.get(entry.widget)?.text || t('Open');
           return (
             <div
               className="cell"
@@ -1532,7 +1532,6 @@ function ArrangedLine({ arranged, onOwn }: { arranged: ArrangedShown; onOwn: () 
   return (
     <p className="arranged-line" data-testid="arranged-line">
       <span className="arranged-line-text">{t('Arranged for today by {routine}', { routine: arranged.routine })}</span>
-      <span aria-hidden="true">·</span>
       <button type="button" className="link-button arranged-line-own" onClick={onOwn}>
         {t('Use my own order')}
       </button>
@@ -1586,7 +1585,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
       <p className="folder-foot" onClick={open}>
         {tiles.map((tile, index) => (
           <Fragment key={tile.widget}>
-            {index > 0 && ' · '}
+            {index > 0 && ', '}
             {index === 0 ? <strong>{titleOf(tile.widget)}</strong> : titleOf(tile.widget)}
           </Fragment>
         ))}
@@ -1642,7 +1641,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
             <TileLine name={tile.widget} board={board} tokens={tokens} client={client} />
           </div>
         ))}
-        {rest.length > 0 && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest.join(' · ') }) : rest.join(' · ')}</p>}
+        {rest.length > 0 && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest.join(', ') }) : rest.join(', ')}</p>}
       </div>
       <LineWords line={line} />
     </article>

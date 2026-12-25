@@ -52,6 +52,7 @@ import { openFromTile } from '../sheet.ts';
 import { shownTitle } from '../tile-names.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
+import { Facts } from './Facts.tsx';
 import { BackIcon, ChatIcon, PencilIcon, SearchIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { askAssistant, changePage, conversationOf, dayText, DoneNotice, Loading, nameOfSet, pageKind, pageName, sourceText, thingText, tilesOnBoard, type Done, type SetKey } from './NoteParts.tsx';
 import { NotesOfDialog } from './OthersNotes.tsx';
@@ -514,14 +515,13 @@ function Entries({ entries, onOpen }: { entries: readonly NoteEntry[]; onOpen: (
   return (
     <ul className="knows-list">
       {entries.map((entry) => {
-        const meta = [entry.page ? pageKind(entry.kind) : null, entry.facts > 0 ? t('{n} note|{n} notes', { n: entry.facts }) : null, entry.newest ? dayText(entry.newest) : null];
         return (
           <li key={entry.path}>
             <button type="button" className="knows-entry" data-path={entry.path} onClick={() => onOpen(entry.path)}>
               <span className="knows-entry-title" dir="auto">
                 {entry.title}
               </span>
-              <span className="knows-entry-meta">{meta.filter(Boolean).join(' · ')}</span>
+              <Facts className="knows-entry-meta" of={[entry.page && pageKind(entry.kind), entry.newest && dayText(entry.newest)]} />
               {entry.about && (
                 <span className="knows-entry-about" dir="auto">
                   {entry.about}
@@ -707,7 +707,7 @@ export function NotePage({
       <h3 dir="auto" tabIndex={beside ? -1 : undefined}>
         {named.title}
       </h3>
-      <p className="knows-entry-meta">{[kind, beside?.whose].filter(Boolean).join(' · ')}</p>
+      <Facts className="knows-entry-meta" of={[kind, beside?.whose]} />
     </div>
   );
   if (gone || !page) {

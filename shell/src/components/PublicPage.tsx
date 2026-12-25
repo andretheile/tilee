@@ -113,7 +113,7 @@ export function PublicPage({ token }: { token: string }) {
   const reopened = useCallback(() => void load(), [load]);
   useVisitorStream(`/api/public/${encodeURIComponent(token)}/events`, load, setConnection, listen, reopened);
 
-  const title = info ? t('{title} · shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name }) : t('Shared tile');
+  const title = info ? t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name }) : t('Shared tile');
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -147,7 +147,7 @@ export function PublicPage({ token }: { token: string }) {
         </span>
         <div className="public-heading">
           <h1 className="public-title">{shownTitle(info.manifest)}</h1>
-          <p className="public-by">{tx('Shared by {name} · made by a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
+          <p className="public-by">{tx('Shared by {name}, a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
         </div>
         <ConnectionIndicator connection={connection} />
         <HelpMark />

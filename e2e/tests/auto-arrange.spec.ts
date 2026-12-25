@@ -178,13 +178,13 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   await expect.poll(() => arrangedOf(page, origin)).toMatchObject({ order: ['linker', 'weather', 'echo', 'version'], routine: 'Morning' });
   await expect.poll(() => placeOf(page, 'linker')).toEqual({ x: 0, y: 0, w: 6, h: 2 });
   expect(await placeOf(page, 'echo')).toEqual({ x: 0, y: 2, w: 4, h: 2 });
-  await expect(page.getByTestId('arranged-line')).toHaveText('Arranged for today by Morning·Use my own order');
+  await expect(page.getByTestId('arranged-line')).toHaveText('Arranged for today by MorningUse my own order');
 
   // On a phone the column stands in the day's order, with the line and its way back.
   await page.setViewportSize(PHONE);
   await expect.poll(() => column(page)).toEqual(['linker', 'weather', 'echo', 'version']);
   const line = page.getByTestId('arranged-line');
-  await expect(line).toHaveText('Arranged for today by Morning·Use my own order');
+  await expect(line).toHaveText('Arranged for today by MorningUse my own order');
   const own = line.getByRole('button', { name: 'Use my own order' });
   const box = (await own.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
@@ -236,10 +236,7 @@ test('on a phone: Arrange shows the person’s own order; finishing without a ch
   // Done without a change leaves today's.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
-  await expect(page.locator('.arrange-lead')).toHaveText('Arranging.');
-  await expect(page.locator('.arrange-how p')).toHaveText(
-    'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. You are changing your own order; today’s order ends.',
-  );
+  await expect(page.locator('.arrange-how p')).toHaveText('You are changing your own order; today’s order ends.');
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
   await expect(line).toHaveCount(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -343,12 +340,12 @@ test('in German: the entry, its form, the routine Morgenroutine with its prompt,
   await settingsWindow(page).getByRole('button', { name: 'Schließen', exact: true }).click();
   // The line on a wide screen too.
   await page.setViewportSize(WIDE);
-  await expect(page.getByTestId('arranged-line')).toHaveText('Für heute angeordnet von Morgenroutine·Meine Anordnung nehmen');
+  await expect(page.getByTestId('arranged-line')).toHaveText('Für heute angeordnet von MorgenroutineMeine Anordnung nehmen');
   await expect.poll(() => placeOf(page, 'weather')).toEqual({ x: 0, y: 0, w: 4, h: 2 });
   await page.setViewportSize(PHONE);
   await expect.poll(() => column(page)).toEqual(['weather', 'echo', 'version', 'linker']);
   const line: Locator = page.getByTestId('arranged-line');
-  await expect(line).toHaveText('Für heute angeordnet von Morgenroutine·Meine Anordnung nehmen');
+  await expect(line).toHaveText('Für heute angeordnet von MorgenroutineMeine Anordnung nehmen');
   // Arranging on the phone says that today's order ends.
   await chooseInMenu(page, 'Anordnen');
   await expect(page.getByRole('region', { name: 'Board anordnen' })).toContainText('Du änderst deine eigene Anordnung; die Anordnung von heute endet.');
@@ -476,7 +473,7 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   };
   await expect.poll(() => places(page)).toEqual(day);
   const line = page.getByTestId('arranged-line');
-  await expect(line).toHaveText('Arranged for today by Morning·Use my own order');
+  await expect(line).toHaveText('Arranged for today by MorningUse my own order');
   const own = line.getByRole('button', { name: 'Use my own order' });
   expect((await own.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect((await own.boundingBox())!.y).toBeLessThan((await page.locator('.zone-pinned').boundingBox())!.y);

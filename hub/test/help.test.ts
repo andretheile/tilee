@@ -280,7 +280,7 @@ describe('true for this server', () => {
         // Connecting an AI from the First steps card, by where its workspace comes from: made on request, on the person's own computer, or there already.
         const shownAs = (key: keyof typeof de) => (language === 'de' ? de[key] : key);
         const agent = text.parts.agent.body;
-        expect(agent, `${said}: the offer`).toContain(shownAs('Want tiles made just for you?'));
+        expect(agent, `${said}: the offer`).toContain(shownAs('Connect your AI'));
         expect(/minute/i.test(agent), `${said}: the server makes the workspace`).toBe(options.workspaceMode === 'hybrid');
         expect(agent.includes(shownAs('Show me the steps')), `${said}: a workspace of one's own first`).toBe(options.workspaceMode === 'byo');
         expect(text.parts['own-computer'].body.includes(shownAs('Keep my board here')), `${said}: the way back`).toBe(options.workspaceMode !== 'provisioned');

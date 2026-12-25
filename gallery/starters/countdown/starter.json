@@ -5,10 +5,10 @@
   "tags": ["countdown", "date", "trip", "move", "milestones", "plan"],
   "en": {
     "title": "Countdown",
-    "description": "Days to go until one big date, a trip, a move or a due date, with the milestones on the way: the next one stands out and the ones you let slip are marked."
+    "description": "Days to go until a big date, with the milestones on the way. For a trip, a move or a due date: the next milestone stands out and the ones you let slip are marked."
   },
   "de": {
     "title": "Countdown",
-    "description": "Die Tage bis zu einem großen Datum, einer Reise, einem Umzug oder einem Geburtstermin, mit den Meilensteinen davor: der nächste fällt auf, und was liegen geblieben ist, ist markiert."
+    "description": "Die Tage bis zu einem großen Datum, mit den Meilensteinen davor. Für eine Reise, einen Umzug oder einen Geburtstermin: Der nächste Meilenstein fällt auf, und was liegen geblieben ist, ist markiert."
   }
 }

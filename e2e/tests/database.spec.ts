@@ -509,7 +509,7 @@ test('a job on the tile: start, progress with the note, stop; how it ended is in
   await (await tileMenuEntry(tile, 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Weekly distance' });
   await expect(list.locator('.jobs-item-title')).toHaveText(['Import everything since 2020', 'Sync the last month']);
-  await expect(list.locator('[data-job="backfill"] .jobs-item-meta')).toHaveText('Not run yet · may run 6 h');
+  await expect(list.locator('[data-job="backfill"] .jobs-item-meta')).toHaveText('Not run yet');
   await inBoth(page, 'job-idle', page);
   await list.locator('[data-job="backfill"]').getByRole('button', { name: 'Start' }).click();
   const started = await runner.waitForTrigger('job-start');

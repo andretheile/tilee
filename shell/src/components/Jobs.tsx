@@ -344,8 +344,6 @@ function JobsItem({ job: j, now, busy, waiting, blocked, title, onStart }: JobsI
         <p className="jobs-item-title">{j.title}</p>
         <p className="jobs-item-meta">
           {running ? t('Running since {when}', { when: relativeTime(j.run!.startedAt, now) }) : j.run ? lastText(j.run, now) : t('Not run yet')}
-          {' · '}
-          {t('may run {limit}', { limit: limitText(j.limit) })}
         </p>
         <JobDefinitionView definition={{ command: j.command, secrets: j.secrets, limit: j.limit }} />
         {!running && <JobAskField answer={answer} disabled={busy !== null} />}

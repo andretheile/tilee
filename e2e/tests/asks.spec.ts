@@ -105,7 +105,8 @@ test('from the menu: the window shows what the others will see and who sees the 
   for (const box of await window.getByRole('checkbox').all()) await expect(box).toBeChecked();
   await expect(window.getByTestId('ask-send')).toHaveText('Ask 2 people');
   await window.getByLabel('Your question').fill('Who can drive on Saturday?');
-  await expect(window.getByTestId('ask-preview')).toContainText('Mira Example asks · Rides');
+  await expect(window.getByTestId('ask-preview')).toContainText('Mira Example asks');
+  await expect(window.getByTestId('ask-preview').locator('.facts > *').last()).toHaveText('Rides');
   await expect(window.getByTestId('ask-preview')).toContainText('Who can drive on Saturday?');
   await expect(window.getByTestId('ask-who-sees')).toHaveText('You see who answered what. The others see only numbers, never who was asked.');
   // Enter in the question asks nobody.

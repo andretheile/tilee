@@ -160,7 +160,6 @@ import {
   type ConnectorsResponse,
   type ConnectorTokenResponse,
   type TileRunResponse,
-  type ShareLogEntry,
   type SharedResponse,
   type SharePersonBody,
   type SharesResponse,
@@ -384,8 +383,6 @@ export interface ClientState {
   /** What the user's frames marked in their name lately. */
   markNotice: MarkNoticeState | null;
   sharedError: string | null;
-  /** Server mode: the owner's audience changes, loaded with the lists view. */
-  shareLog: ShareLogEntry[] | null;
   /** Server mode: the agents the runner reported, the one that answers the chat, a sign-in in progress. */
   agents: AgentsResponse | null;
   /** Server mode: the guided sign-in the dialog shows, if any. */
@@ -1008,7 +1005,6 @@ const LOADS = {
   // Sharing: the `shares` event and a resync load these three again (#reloadSharing).
   shares: { path: '/api/shares' },
   lists: { path: '/api/lists' },
-  shareLog: { path: '/api/shares/log' },
   // The `shared` and `people` events load it again with more.
   shared: { path: '/api/shared', error: 'sharedError', resync: 'loaded' },
   // What goes to other servers and comes from them: the `shares` and `shared` events load it again too.
@@ -1074,7 +1070,6 @@ function firstState(): ClientState {
     markNotice: null,
     otherServers: null,
     sharedError: null,
-    shareLog: null,
     agents: null,
     login: null,
     chats: NO_CHATS,
@@ -1614,7 +1609,6 @@ export class BoardClient implements DataSource {
     if (!this.#server) return;
     void this.loadShares();
     if (this.#state.lists) void this.loadLists();
-    if (this.#state.shareLog) void this.loadShareLog();
     if (this.#state.otherServers) void this.#load('otherServers');
   }
 
@@ -2865,10 +2859,6 @@ export class BoardClient implements DataSource {
 
   loadShared(): Promise<void> {
     return this.#load('shared');
-  }
-
-  loadShareLog(): Promise<void> {
-    return this.#load('shareLog');
   }
 
   /** Whether a widget is in the published snapshot, which is what can be shared. */

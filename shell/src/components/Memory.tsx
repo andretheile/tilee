@@ -26,6 +26,7 @@ import { around, atRest, byWeight, linksByGraph, newestPage, pageKey, skies, sma
 import { pagesOf, useKnown, type Known } from '../memory-notes.ts';
 import { useOthersNotes } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
+import { Facts } from './Facts.tsx';
 import { BackIcon, SearchIcon } from './icons.tsx';
 import { KnowsDialog, NotePage } from './Knows.tsx';
 import { conversationOf, DoneNotice, Loading, nameOfAssistant, nameOfSet, pageKind, tilesOnBoard, type Done } from './NoteParts.tsx';
@@ -152,7 +153,7 @@ function useRest({ client, board, state }: MemoryProps, active: boolean) {
         : isWaking(board.workspace)
           ? t('Your AI is starting.')
           : t('Your AI is offline.'));
-  const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+  const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(': ');
   return { quiet, waits: none === null && !known.outlines, line: known.line, pages: rest.pages, count: countText(rest.fresh, checksCount(checksIn(known)), known.pages.size), short };
 }
 
@@ -535,7 +536,7 @@ function Find({ pages, state, several, onGo }: { pages: Pages; state: ClientStat
                     <span className="knows-entry-title" dir="auto">
                       {page.title}
                     </span>
-                    <span className="knows-entry-meta">{[pageKind(page.kind), page.of ? t('Notes of {name}', { name: page.of.name }) : several ? nameOfAssistant(state, page.set) : null].filter(Boolean).join(' · ')}</span>
+                    <Facts className="knows-entry-meta" of={[pageKind(page.kind), page.of ? t('Notes of {name}', { name: page.of.name }) : several && nameOfAssistant(state, page.set)]} />
                   </button>
                 </li>
               ))}
@@ -704,7 +705,6 @@ function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; o
         <ul className="knows-list" aria-labelledby={`${heading}-${index}`}>
           {links.map((link) => {
             const other = pages.get(link.to)!;
-            const about = [needsText(link, page), link.facts ? t('{n} note comes from it|{n} notes come from it', { n: link.facts }) : null].filter(Boolean).join(' · ');
             return (
               <li key={link.to}>
                 <button type="button" className="knows-entry" data-kind={other.kind} data-page={link.to} data-theirs={other.of ? '' : undefined} onClick={() => (other.kind === 'tile' ? onTile(other.path) : onGo(link.to))}>
@@ -718,7 +718,7 @@ function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; o
                       {link.why.join(', ')}
                     </span>
                   )}
-                  {about && <span className="knows-entry-about">{about}</span>}
+                  <Facts className="knows-entry-about" of={[needsText(link, page), Boolean(link.facts) && t('{n} note comes from it|{n} notes come from it', { n: link.facts! })]} />
                 </button>
               </li>
             );

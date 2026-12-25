@@ -186,7 +186,7 @@ export const helpEn: HelpWriter = (f) => {
           `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, signed in with your own subscription or key. Your AI does what the builder and the assistant in the chat do. It has a place of its own on the server or on your computer, where your tiles’ scripts run too.`,
           'Until you connect one, your board has no builder, no assistant and no routines.',
           h('connecting', 'Connecting your AI'),
-          `The quickest way is ${b(t('First steps'))} on your board. Once it has asked about your first tiles and your look, you can pick the AI you already use under ${b(t('Want tiles made just for you?'))} and go on, for example with ${b(t('Continue with {agent}', { agent: 'Claude' }))}. ${by(
+          `The quickest way is ${b(t('First steps'))} on your board. Once it has asked about your first tiles and your look, you can pick the AI you already use under ${b(t('Connect your AI'))} and go on, for example with ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
             f.managedOnRequest,
             'The server then sets up a place for your AI, which takes about a minute. ',
             'If your AI has no place to run yet, it says first how your server offers one. ',
@@ -231,7 +231,7 @@ export const helpEn: HelpWriter = (f) => {
           'Under the newest answer, your AI may offer what you would likely say next as buttons. A press sends exactly the words on it as your message; the buttons go once anything newer is said in that chat. They are only words to your AI: a consent or an offer is always a button of the page’s own.',
           `When the assistant has an idea for your board, ${b(t('Ask the builder'))} passes it on. The chats need your AI, and a message cannot be sent while it is offline.`,
           h('tile-chats', 'The chat of a tile'),
-          `A tile can have a chat of its own: under ${b(t('Assistant'))}, ${b(t('+ Tile chat…'))} lists your tiles, and ${b(t('Chat'))} in an open tile opens its own. Such a chat is the assistant's, with its own history and its own notes about you, and keeps to that tile; the tile’s routines answer there. ${b(t('Board'))} goes back to the assistant of your whole board, which can also read what each tile’s chat noted and pass something on to it when you ask. In the menu beside the chips, ${b(t('Remove this tile chat'))} asks first, then ends its messages, and the answers that wait or run; opened again, it starts afresh and finds what it noted about you. When a tile leaves your board, its chat stays and says so; a tile of the same name that comes back goes on in it.`,
+          `A tile can have a chat of its own: under ${b(t('Assistant'))}, the menu ${b(t('Whole board'))} lists your tiles, and ${b(t('Chat'))} in an open tile opens its own. Such a chat is the assistant's, with its own history and its own notes about you, and keeps to that tile; the tile’s routines answer there. ${b(t('Whole board'))} goes back to the assistant of your whole board, which can also read what each tile’s chat noted and pass something on to it when you ask. In the same menu, ${b(t('Remove this tile chat'))} asks first, then ends its messages, and the answers that wait or run; opened again, it starts afresh and finds what it noted about you. When a tile leaves your board, its chat stays and says so; a tile of the same name that comes back goes on in it.`,
           h('knows', 'What your assistant knows about you'),
           `What an assistant knows about you, you can read and correct. ${b(t('What “{title}” knows', { title: '…' }))} in a tile’s ${b(t('More'))} menu, and the button with the sheet of paper at the top of its chat, open it for that tile; ${b(t('What your assistant knows'))} is the board’s, and leads to those of your tiles. These are its parts:`,
           list(
@@ -372,7 +372,7 @@ export const helpEn: HelpWriter = (f) => {
             'Nobody else sees your picture, unless you show it on your page, where your server offers pages.',
             'Nobody else sees your picture.',
           ),
-          `On a new board, after the first tiles, ${b(t('First steps'))} asks once which look you like. A press shows one on your board, and only ${b(t('Continue with this look'))} keeps it.`,
+          `On a new board, after the first tiles, ${b(t('First steps'))} asks once which look you like. A press shows one on your board, and only ${b(t('Use this look'))} keeps it.`,
           'You can also ask the builder to change the look. While your AI is offline, the look cannot be changed.',
           h('language', 'The language'),
           `The page speaks English and German. ${b(at('language'))} changes it for your account, on every device, and your AI is asked to answer in it too. On the pages you see before you sign in, and on this help, the link at the foot of the page changes the language for this browser.`,
