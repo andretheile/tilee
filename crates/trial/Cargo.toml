@@ -12,7 +12,6 @@ base64.workspace = true
 scrypt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tilee-document.workspace = true
 tilee-hub.workspace = true
 tilee-kit.workspace = true
 tilee-net.workspace = true

@@ -1,15 +1,18 @@
 //! What there is to know of the CLI of an agent. All that differs between them is in a file of its own for each, and nowhere
 //! else in the runner.
 
+use std::path::Path;
 use std::time::Duration;
 
 use serde::Serialize;
 use tilee_clock::Time;
+use tilee_net::Url;
 use tilee_rules::agents::Agent;
-use tilee_rules::internet::Level;
+use tilee_rules::internet::{Level, Site};
 use tilee_rules::said::Sentence;
 use tilee_workspace::login::State;
 
+use super::heard::Reader;
 use super::{antigravity::ANTIGRAVITY, claude::CLAUDE, codex::CODEX, copilot::COPILOT, grok::GROK, opencode::OPENCODE};
 use crate::said::say;
 use crate::users::Output;
@@ -37,6 +40,101 @@ pub struct Cli {
     /// How a person signs in to it at the page.
     pub sign_in: Option<SignIn>,
     pub sign_out: Option<Call>,
+    pub work: Work,
+}
+
+/// How it works on something by itself, with nobody at a terminal.
+pub struct Work {
+    pub asks: fn(&Ask<'_>) -> Asked,
+    pub reader: fn() -> Box<dyn Reader>,
+    /// The program of the image that sets its home before each run: what an earlier one left there, or an agent put there,
+    /// could make it start a program as itself.
+    pub home: Option<&'static str>,
+    /// What it would take from the repository to start a program as itself, beside its login. It does not run while one of
+    /// these is there.
+    pub refuses: &'static [&'static str],
+    /// When it is given the workspace's manual, `AGENTS.md`.
+    pub manual: Manual,
+    /// Whether it can be told which files its own tools must not change.
+    pub can_be_kept_off: bool,
+    /// Its tools work through a program that the user of the run's commands runs, for which it asks once it has started.
+    pub is_bridged: bool,
+    /// What it says when it waits for somebody to sign in, for as long as nobody does.
+    pub waits_for_login: Option<&'static str>,
+    /// The program of the image that lets everybody who works in the repository change the files that its own tools wrote.
+    pub shares: Option<&'static str>,
+    /// Its answer is one only if it then ends well too.
+    pub ends_well: bool,
+    /// A level of thinking is a part of its models' names, as in `gemini-3-pro-high`, and it takes no other one beside it.
+    pub names_have_levels: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Manual {
+    /// It reads it by itself.
+    Never,
+    WithEveryPrompt,
+    /// What a conversation begins with stays in it.
+    WithTheFirst,
+}
+
+/// What a run is to be, for a CLI to be asked for it in its own way.
+#[derive(Clone, Copy)]
+pub struct Ask<'a> {
+    pub prompt: &'a str,
+    /// The repository.
+    pub folder: &'a Path,
+    /// The session that it goes on with.
+    pub session: Option<&'a str>,
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    /// How much of the internet its own tools have in a run of the assistant. The builder's have all of it.
+    pub internet: Option<(Level, &'a [Site])>,
+    /// What its own tools must not change: files, and folders with a slash at their end.
+    pub kept: &'a [String],
+    /// The folder of another run, which they must not read.
+    pub hidden: Option<&'a str>,
+    pub manual: Option<&'a str>,
+    /// Where apps get at this board. A person may have added it to their account at the vendor's, and an agent that came in
+    /// there would have the rights of an app instead of its run's.
+    pub own_mcp: Option<&'a Url>,
+}
+
+impl Ask<'_> {
+    pub fn level(&self) -> Level {
+        self.internet.map_or(Level::Open, |(level, _)| level)
+    }
+}
+
+/// What a CLI gets for a run.
+#[derive(Debug, Default)]
+pub struct Asked {
+    pub args: Vec<String>,
+    /// What it reads.
+    pub input: String,
+    pub env: Vec<(&'static str, String)>,
+}
+
+/// The arguments of a CLI, one after another.
+#[derive(Default)]
+pub struct Args(pub Vec<String>);
+
+impl Args {
+    pub fn of(args: &[&str]) -> Self {
+        Self(args.iter().map(|&arg| arg.to_owned()).collect())
+    }
+
+    pub fn add(&mut self, arg: impl Into<String>) {
+        self.0.push(arg.into());
+    }
+
+    /// An option with its value, if there is one.
+    pub fn option(&mut self, option: &str, value: Option<&str>) {
+        if let Some(value) = value {
+            self.add(option);
+            self.add(value);
+        }
+    }
 }
 
 /// A short command of its own.
@@ -146,4 +244,14 @@ pub fn says(text: &str, words: &str) -> bool {
 /// Whether a line of a text begins so.
 pub fn has_line(text: &str, start: &str) -> bool {
     text.lines().any(|line| line.starts_with(start))
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    /// The builder's run at its simplest.
+    pub fn ask() -> Ask<'static> {
+        Ask { prompt: "Hello", folder: Path::new("/repo"), session: None, model: None, effort: None, internet: None, kept: &[], hidden: None, manual: None, own_mcp: None }
+    }
 }

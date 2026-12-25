@@ -1,14 +1,20 @@
 //! A sign-out, by the CLI's own way for it: when the person asks for it at the page, and when the time to stay signed in is up.
 //! What it is afterwards is looked at, whatever the CLI says of its sign-out.
 
+use std::time::Duration;
+
 use tilee_rules::agents::Agent;
 use tilee_rules::said::Sentence;
+use tokio::time::timeout;
 
 use super::cli::of;
 use super::{Agents, Silent};
 use crate::said::say;
 use crate::triggers::Answer;
 use crate::users::User;
+
+/// So long the runs of an agent have for their end.
+const RUNS: Duration = Duration::from_secs(30);
 
 /// What came of a sign-out.
 enum SignedOut {
@@ -25,9 +31,15 @@ enum SignedOut {
 }
 
 impl Agents {
-    /// Has a CLI forget its login, and looks whether it has.
-    async fn sign_out(&self, agent: Agent) -> SignedOut {
-        let _one = self.0.each[&agent].signing_out.lock().await;
+    /// Has a CLI forget its login, and looks whether it has. Its runs are told `why` they stop.
+    async fn sign_out(&self, agent: Agent, why: &Sentence) -> SignedOut {
+        let each = &self.0.each[&agent];
+        let _one = each.signing_out.lock().await;
+        self.stop_runs(agent, why);
+        // One that does not stop must not keep the login.
+        let _no_run = timeout(RUNS, each.in_use.write()).await.ok();
+        // Whoever signs in next may be somebody else, whose the conversations are not.
+        self.sessions().forget_all(agent);
         let cli = of(agent);
         let Some(call) = &cli.sign_out else { return SignedOut::NoWay };
         let said = self.ask(cli, call).await;
@@ -52,7 +64,7 @@ impl Agents {
     /// The person signs out at the page.
     pub(super) async fn sign_out_as_asked(self, agent: Agent) -> Answer {
         let (name, user) = (agent.label(), User::Agent(agent).name());
-        match self.sign_out(agent).await {
+        match self.sign_out(agent, &say!("access.stopped_signed_out", agent = name)).await {
             SignedOut::Gone(None | Some(0)) => Answer::yes(),
             SignedOut::Gone(Some(exit)) => Answer::yes_with(say!("logout.exit_but_out", agent = name, code = exit.to_string())),
             SignedOut::NoWay => Answer::no(say!("logout.no_command", agent = name, user = user)),
@@ -67,7 +79,7 @@ impl Agents {
     /// Its time to stay signed in is up.
     pub(super) async fn time_is_up(&self, agent: Agent) {
         let (name, user) = (agent.label(), User::Agent(agent).name());
-        let (why, can_be_tried_again) = match self.sign_out(agent).await {
+        let (why, can_be_tried_again) = match self.sign_out(agent, &say!("access.stopped_time", agent = name)).await {
             SignedOut::Gone(_) => return,
             SignedOut::NoWay => (say!("access.no_sign_out_left", agent = name, user = user), false),
             SignedOut::Missing => (say!("access.missing_left", agent = name, user = user), false),

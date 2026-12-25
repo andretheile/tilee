@@ -215,6 +215,7 @@ jobs:
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm scripts:test
+      # As `pnpm gallery:check`, with the program that is built already.
       - run: target/trial/tilee-gallery check
       - run: pnpm gallery:test
 

@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { renderStarter, starterExample, starterWidgetJson } from '../../gallery/render.mjs';
+import { starters } from '../../gallery/starters.mjs';
 import type { ThemeFile } from '../../shell/src/shared/types.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { ROOT } from '../support/hub.ts';
@@ -36,16 +36,16 @@ function pinned(de: boolean) {
 /** The board's files, and what its tiles hold. */
 export function sampleBoard(lang: Lang, theme: ThemeFile): { files: Files; data: Record<string, unknown> } {
   const de = lang === 'de';
-  const today = new Date().toLocaleDateString('en-CA');
   const files: Files = {
     'board.json': JSON.stringify({ version: 1, title: de ? 'Zuhause' : 'Our home', pinned: pinned(de) }),
     'theme.json': JSON.stringify(theme),
   };
   const data: Record<string, unknown> = {};
+  const gallery = starters();
   for (const name of STARTERS) {
-    files[`widgets/${name}/index.html`] = renderStarter(name, lang);
-    files[`widgets/${name}/widget.json`] = JSON.stringify(starterWidgetJson(name));
-    data[name] = starterExample(name, lang, { today });
+    const starter = gallery[name]!;
+    for (const file of starter.files) files[`widgets/${name}/${file.path}`] = file.content;
+    data[name] = starter.examples[lang];
   }
   for (const name of SHARED) {
     const from = path.join(ROOT, 'gallery', 'shared', 'tiles', name);

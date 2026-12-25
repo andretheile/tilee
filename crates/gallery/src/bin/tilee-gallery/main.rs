@@ -10,6 +10,9 @@
 //!                               writes the index.json of a gallery; with --out, all that is served goes there
 //! pull <checkout> [--into <folder>] [--repository <address>]
 //!                               makes the copy in gallery/shared anew from a commit of the gallery's repository
+//! starters [--at <moment>] [--zone <name>]
+//!                               the starters as a hub gives and shows them, in JSON, their examples as at that moment
+//! document                      the document that shows a tile, in JSON, for the tile that standard input tells of
 //! ```
 //!
 //! It judges as a hub does: what passes here a hub shows, and what a hub would leave out is a fault here. It only reads
@@ -18,23 +21,31 @@
 //! when all is well, 1 with a fault, and 2 when the command was not understood.
 
 mod folder;
+mod pages;
 mod source;
 
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use jiff::Timestamp;
 use tilee_check::Copy;
 use tilee_check::gallery::Index;
 use tilee_gallery::Starters;
+use tilee_rules::clock::{self, Zone};
 use tilee_rules::text;
 
 use folder::Gallery;
 use source::{Source, commit_of};
 
-const USAGE: &str = "usage: tilee-gallery check [--dir <folder> [--published]] | index <folder> [--out <folder>] | pull <checkout> [--into <folder>] [--repository <address>]";
+const USAGE: &str = "usage: tilee-gallery check [--dir <folder> [--published]] | index <folder> [--out <folder>] | pull <checkout> [--into <folder>] [--repository <address>] \
+                     | starters [--at <moment>] [--zone <name>] | document";
+
+/// Whom a tile that is taken from a starter is from.
+const PRODUCT: &str = "Tilee";
 
 /// Why a command ends without what it was given for.
 enum Stopped {
@@ -90,6 +101,18 @@ fn run(words: &[String]) -> Result<String, Stopped> {
             let given = Given::read(rest, 1, &["--into", "--repository"], &[])?;
             pull(Path::new(given.folder), &given.path("--into").unwrap_or_else(copy), given.options.get("--repository").copied())
         }
+        "starters" => {
+            let given = Given::read(rest, 0, &["--at", "--zone"], &[])?;
+            let now = given.value("--at", clock::moment, "a moment such as 2026-12-24T18:00:00Z")?;
+            let zone = given.value("--zone", Zone::named, "a time zone such as Europe/Berlin")?;
+            let now = now.unwrap_or_else(|| Timestamp::now().as_millisecond());
+            Ok(pages::starters(&Starters::read(&product(), PRODUCT), now, &zone.unwrap_or_else(Zone::utc)))
+        }
+        "document" => {
+            Given::read(rest, 0, &[], &[])?;
+            let shown = io::read_to_string(io::stdin()).map_err(|error| Stopped::because(format!("standard input: {error}")))?;
+            pages::document(&shown).map_err(Stopped::Misgiven)
+        }
         other => Err(Stopped::Misgiven(format!("there is no command {other}"))),
     }
 }
@@ -130,6 +153,11 @@ impl<'a> Given<'a> {
     fn path(&self, option: &str) -> Option<PathBuf> {
         self.options.get(option).map(PathBuf::from)
     }
+
+    /// What `read` makes of the option's text, which is to be `like` this.
+    fn value<T>(&self, option: &str, read: impl FnOnce(&str) -> Option<T>, like: &str) -> Result<Option<T>, Stopped> {
+        self.options.get(option).map(|text| read(text).ok_or_else(|| Stopped::Misgiven(format!("{option} is to be {like}")))).transpose()
+    }
 }
 
 /// What a folder is, by which it has an `index.json` or none.
@@ -164,7 +192,7 @@ fn read(folder: &Path, beside: &[&str]) -> Result<Gallery, Stopped> {
 }
 
 fn check_product() -> Result<String, Stopped> {
-    let starters = Starters::read(&product(), "Tilee");
+    let starters = Starters::read(&product(), PRODUCT);
     for starter in starters.iter() {
         let tile = Copy::read(starter.files().to_vec(), &[], starter.name(), |_| Ok(None));
         tile.warnings().iter().for_each(|warning| note(&folder::told(&format!("starters/{}", starter.name()), warning)));

@@ -1,12 +1,11 @@
 // A hub that follows a gallery made up by the test: a folder with ideas and projects as in the gallery's
-// repository, checked and given its index by the gallery's own tool (crates/gallery), and published at
+// repository, checked and given its index by the gallery's own program (crates/gallery), and published at
 // an address in the test's network. The hub fetches it from there, as it does every gallery's newer ideas.
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { tileeGallery } from '../../gallery/starters.mjs';
 import { galleryStandIn } from '../api/support/gallery-stand-in.ts';
-import { built } from '../api/support/trial.ts';
 import { startServerHub, type ServerHub } from './hub.ts';
 import { test as base } from './server.ts';
 import { tempFolder } from './temp.ts';
@@ -33,7 +32,7 @@ export async function startGalleryHub(env: Record<string, string> = {}): Promise
         fs.mkdirSync(path.join(dir, folder), { recursive: true });
         for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, folder, file), text);
       }
-      execFileSync(built('tilee-gallery'), ['index', dir], { stdio: ['ignore', 'ignore', 'inherit'] });
+      tileeGallery(['index', dir]);
       gallery.serveFolder(dir, '/gallery');
       await round('galleries');
     },

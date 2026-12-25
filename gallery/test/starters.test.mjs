@@ -9,12 +9,13 @@
 //   node --test gallery/test/          (or: pnpm gallery:test)
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, describe, it } from 'node:test';
-import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
 import { fileProblems, keyboardProblems, layoutProblemsInPage, oneLineProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
-import { BASE_SIZE, closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
+import { BASE_SIZE, closeBrowser, openBoard, sizesFor, STARTER_NAMES, starterExample, starterManifest, starterPage, tokens, until } from './harness.mjs';
 
 const LOCALES = { en: 'en-GB', de: 'de-DE' };
+const LANGUAGES = Object.keys(LOCALES);
 const DATA_CASES = (example) => [
   ['its example', example],
   ['no data', null],
@@ -31,32 +32,33 @@ function emptied(name, example) {
   return Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, Array.isArray(value) ? [] : value]));
 }
 
+/** A file of a starter as it is written, for both languages. */
+const written = (name, file) => readFileSync(new URL(`../starters/${name}/${file}`, import.meta.url), 'utf8');
+
 const hex = (color) => {
   const n = parseInt(color.slice(1), 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 };
 
 /** Words of a language that the other one does not use: what would show that a page was not translated. */
-function wordsOnlyIn(lang, starter) {
-  const words = (value) => new Set((JSON.stringify(value).toLowerCase().match(/\p{L}{4,}/gu) ?? []));
-  const other = LANGUAGES.find((l) => l !== lang);
-  const mine = words([starter.strings[lang], starter.examples[lang]]);
-  const theirs = words([starter.strings[other], starter.examples[other]]);
-  return [...mine].filter((w) => !theirs.has(w));
+function wordsOnlyIn(lang, name) {
+  const strings = JSON.parse(written(name, 'strings.json'));
+  const words = (l) => new Set(JSON.stringify([strings[l], starterExample(name, l)]).toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+  const theirs = words(LANGUAGES.find((l) => l !== lang));
+  return [...words(lang)].filter((w) => !theirs.has(w));
 }
 
-for (const name of listStarters()) {
-  const starter = loadStarter(name);
-  const sizes = sizesFor(starter.manifest.size);
+for (const name of STARTER_NAMES) {
+  const sizes = sizesFor(starterManifest(name).size);
 
   describe(`starter "${name}"`, { concurrency: 4 }, () => {
     it('keeps every word of its page in strings.json', () => {
-      assert.deepEqual(unlocalizedText(starter.html), [], 'text in index.html outside {{t.…}}');
+      assert.deepEqual(unlocalizedText(written(name, 'index.html')), [], 'text in index.html outside {{t.…}}');
     });
 
     for (const lang of LANGUAGES) {
-      const html = renderStarter(name, lang, { starter });
-      const example = starterExample(name, lang, { starter, today: TODAY, now: NOW });
+      const html = starterPage(name, lang);
+      const example = starterExample(name, lang);
 
       it(`${lang}: follows the rules for a widget's page in its file`, () => {
         assert.deepEqual(fileProblems(html), []);
@@ -124,7 +126,7 @@ for (const name of listStarters()) {
       });
 
       it(`${lang}: shows no words of the other language`, async (t) => {
-        const foreign = wordsOnlyIn(LANGUAGES.find((l) => l !== lang), starter);
+        const foreign = wordsOnlyIn(LANGUAGES.find((l) => l !== lang), name);
         for (const data of [example, null]) {
           const board = await openBoard({ w: { html, data, width: 900, height: 700 } }, { locale: LOCALES[lang] });
           if (!board) return t.skip('Playwright has no Chromium here');
@@ -143,13 +145,13 @@ for (const name of listStarters()) {
     }
 
     it('has the same shape in German and in English', async (t) => {
-      const en = renderStarter(name, 'en', { starter });
-      const de = renderStarter(name, 'de', { starter });
+      const en = starterPage(name, 'en');
+      const de = starterPage(name, 'de');
       // At its own width, and so high that every row has room: at its own height longer words can wrap, and
       // the language with more lines shows fewer rows (board.fitRows).
       const roomy = { ...sizes.own, height: 2400 };
       const leftOut = () => (document.getElementById('more')?.getClientRects().length ?? 0) > 0;
-      for (const data of [starterExample(name, 'en', { starter, today: TODAY, now: NOW }), null]) {
+      for (const data of [starterExample(name, 'en'), null]) {
         const board = await openBoard({ en: { html: en, data, ...roomy }, de: { html: de, data, ...roomy } });
         if (!board) return t.skip('Playwright has no Chromium here');
         try {
@@ -174,7 +176,7 @@ describe('a starter shared only to look at draws its marks flat', () => {
   for (const [name, selector] of Object.entries(MARKS)) {
     it(name, async (t) => {
       // In a look that draws the box as a box.
-      const w = { html: renderStarter(name, 'en'), data: starterExample(name, 'en', { today: TODAY, now: NOW }), theme: { style: 'day' }, ...sizesFor(loadStarter(name).manifest.size).opened };
+      const w = { html: starterPage(name, 'en'), data: starterExample(name, 'en'), theme: { style: 'day' }, ...sizesFor(starterManifest(name).size).opened };
       const board = await openBoard({ look: { ...w, readOnly: true, user: { id: 'u_eve', name: 'Eve' } }, own: { ...w, widget: 'own' } });
       if (!board) return t.skip('Playwright has no Chromium here');
       // How many marks can be seen, how many of them have a line around them, and how many are filled with a colour.

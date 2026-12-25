@@ -2,8 +2,8 @@
 // its headers are the server's own, so its script interface (`board`) and its base are the real ones.
 
 import { expect, type Frame, type Page } from '@playwright/test';
+import { tileeGallery } from '../../gallery/starters.mjs';
 import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
-import { documentOf } from '../api/support/files.ts';
 
 export const BOARD = 'http://board.test';
 export const TILES = 'http://tiles.test';
@@ -49,7 +49,8 @@ export class TileFrame {
 
   /** Shows a tile whose page is `html` on this page, and waits until it asked its board for its data. */
   static async open(page: Page, html = BARE, { name = 'todo', language, theme = TOKENS, look, view, query = '', width = 400, height = 300, answer }: TileOptions = {}): Promise<TileFrame> {
-    const { document, headers } = documentOf({ boardOrigin: BOARD, tilesOrigin: TILES, name, page: html, language, theme, look, pictures: {} });
+    const tile = { boardOrigin: BOARD, tilesOrigin: TILES, name, page: html, language, theme, look, pictures: {} };
+    const { document, headers } = JSON.parse(tileeGallery(['document'], JSON.stringify(tile)));
     const address = `${TILES}/w/${name}`;
     const board = `<!doctype html><iframe src="${address}${query}${view ? `#view=${view}` : ''}" sandbox="allow-scripts allow-forms" width="${width}" height="${height}"></iframe><script>
       const said = [];
@@ -65,11 +66,11 @@ export class TileFrame {
     await page.route((url) => url.origin + url.pathname === address, (route) => route.fulfill({ contentType: 'text/html', headers, body: document }));
     await page.goto(`${BOARD}/`);
     const frame = page.frames().find((one) => one.url().startsWith(address))!;
-    const tile = new TileFrame(page, frame);
-    await tile.hears('board:ready');
+    const shown = new TileFrame(page, frame);
+    await shown.hears('board:ready');
     // Later than the listener of the tile's own script interface: what was said before a mark has been heard by the tile.
     await frame.evaluate('addEventListener("message", ({ data }) => { if (data.type === "test:mark") window.testMark = data.mark; })');
-    return tile;
+    return shown;
   }
 
   /** What the tile has said to its board so far. */

@@ -5,9 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
 import { nowLinesOf } from '../../shell/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, pressed, starterExample, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -21,7 +20,7 @@ describe('the contracts starter', () => {
   const run = (expr) => board.frame('w').evaluate(expr);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('contracts', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('contracts', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -83,7 +82,7 @@ describe('the contracts starter', () => {
 
 describe('the contracts starter on a board', () => {
   it('shows the total, marks the next 30 days and sorts by the cancel-by date (German example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('contracts', 'de'), data: starterExample('contracts', 'de', { today: TODAY, now: NOW }), width: 380, height: 600 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('contracts', 'de'), data: starterExample('contracts', 'de'), width: 380, height: 600 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
@@ -108,7 +107,7 @@ describe('the contracts starter on a board', () => {
   });
 
   it('says in Now the last days to cancel, from 14 days before, the soonest first, and clears them', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('contracts', 'en'), data: starterExample('contracts', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('contracts', 'en'), data: starterExample('contracts', 'en'), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
     try {
@@ -123,7 +122,7 @@ describe('the contracts starter on a board', () => {
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       // A press on the board's tick for the first: notice was given, and nothing else about it changed.
-      const example = starterExample('contracts', 'en', { today: TODAY, now: NOW });
+      const example = starterExample('contracts', 'en');
       const after = pressed(example, lines[0].done);
       assert.deepEqual(after, { ...example, contracts: example.contracts.map((c) => (c.id === 'c1' ? { ...c, cancelled: true } : c)) });
       await board.frame('w').evaluate((next) => board.setData(next), after);
@@ -146,7 +145,7 @@ describe('the contracts starter on a board', () => {
 
   it('says its lines in German', async (t) => {
     const data = { contracts: [{ id: 'b', name: 'Handy', end: '2027-01-04', notice: { n: 4, unit: 'weeks' }, renews: null }] };
-    const board = await openBoard({ w: { html: renderStarter('contracts', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('contracts', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -161,7 +160,7 @@ describe('the contracts starter on a board', () => {
   });
 
   it('adds, changes and deletes a contract with the keyboard alone, each a board.update', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('contracts', 'en'), data: null, width: 380, height: 500 } });
+    const board = await openBoard({ w: { html: starterPage('contracts', 'en'), data: null, width: 380, height: 500 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const type = (text) => board.page.keyboard.type(text);
@@ -231,7 +230,7 @@ describe('the contracts starter on a board', () => {
 
   it('keeps what an agent stored beside the contracts, and refuses a contract without an end of term', async (t) => {
     const data = { owner: 'kept', contracts: [{ id: 'a', name: 'Gym', end: '2027-03-31', notice: { n: 1, unit: 'months' }, renews: null, account: 'K-123' }] };
-    const board = await openBoard({ w: { html: renderStarter('contracts', 'de'), data, width: 380, height: 500 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('contracts', 'de'), data, width: 380, height: 500 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await board.locator('w').getByRole('button', { name: /^Gym/ }).click();

@@ -26,7 +26,7 @@ impl Account {
 
     /// Turns this process, which is root's, into one of this user's for good: no way leads back, and no right of
     /// root's is left.
-    pub fn enter(&self, keeper: Option<u32>) -> Result<Ids> {
+    pub(crate) fn enter(&self, keeper: Option<u32>) -> Result<Ids> {
         let name = CString::new(self.name.as_str()).map_err(|_| Refusal::new("EINVAL", "a user's name holds no zero byte"))?;
         let gid = Gid::from_raw(self.gid);
         setgroups(&nix::unistd::getgrouplist(&name, gid)?)?;
@@ -44,13 +44,13 @@ impl Account {
 }
 
 /// The number of a group of the image.
-pub fn group(name: &str) -> Result<u32> {
+pub(crate) fn group(name: &str) -> Result<u32> {
     let group = Group::from_name(name).about(name)?.ok_or_else(|| Refusal::new("ENOENT", format!("the group {name} is missing from this image")))?;
     Ok(group.gid.as_raw())
 }
 
 /// A line of numbers of this process's in `/proc/self/status`, which are hexadecimal for a set of rights.
-pub fn status(name: &str) -> Result<u64> {
+pub(crate) fn status(name: &str) -> Result<u64> {
     let text = std::fs::read_to_string("/proc/self/status").about("/proc/self/status")?;
     let value = text.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix(":\t"));
     value.and_then(|value| u64::from_str_radix(value.trim(), 16).ok()).ok_or_else(|| Refusal::new("EIO", format!("/proc/self/status says nothing of {name}")))
@@ -61,7 +61,7 @@ pub fn status(name: &str) -> Result<u64> {
 /// With a keeper it acts as the user, whose id is only its effective one; its real and saved ones are the
 /// keeper's, which no file and no other process has. So no process of that user can signal, stop or trace it.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub struct Ids {
+pub(crate) struct Ids {
     pub user: u32,
     pub keeper: Option<u32>,
 }

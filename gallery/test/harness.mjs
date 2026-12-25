@@ -1,6 +1,6 @@
 // Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, as the
-// document that the hub makes of a widget's page, with its headers and the real widget SDK
-// (crates/document), and the board's real theme tokens (shell/src/shared/theme.ts). The page
+// document that a hub makes of it, with the SDK and the headers (gallery/starters.mjs), and with the
+// board's real theme tokens (shell/src/shared/theme.ts). The page
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
@@ -16,18 +16,33 @@
 
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { documentOf } from '../../e2e/api/support/files.ts';
-import { STYLE_LOOKS } from '../../shell/src/shared/looks.ts';
+import { STYLE_LOOKS, tileLook } from '../../shell/src/shared/looks.ts';
 import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
 import { itemChangeOf, makeItemChange } from '../../rules/item-change.ts';
+import { starters, tileeGallery } from '../starters.mjs';
 
-export const SHELL_ORIGIN = 'http://shell.test';
-export const WIDGET_ORIGIN = 'http://widgets.test';
+const SHELL_ORIGIN = 'http://shell.test';
+// Scripts come from this origin's mirror of the two code hosts, never from a code host; the mirror is
+// not served here, so a starter that names a code host's script is a request that tried to leave, and
+// its test fails.
+const WIDGET_ORIGIN = 'http://widgets.test';
 
 /** The day the tests live on, unless a test says otherwise: a Friday, late in a month. */
 export const TODAY = '2026-11-27';
 export const NOW = new Date('2026-11-27T09:30:00+01:00');
-export const TIME_ZONE = 'Europe/Berlin';
+const TIME_ZONE = 'Europe/Berlin';
+
+// ---------------------------------------------------------------- the starters
+
+const STARTERS = starters({ at: NOW, zone: TIME_ZONE });
+export const STARTER_NAMES = Object.keys(STARTERS);
+
+/** A starter's page in a language. */
+export const starterPage = (name, lang) => STARTERS[name].pages[lang];
+/** The data its preview shows on the tests' day, for the test to change. */
+export const starterExample = (name, lang) => structuredClone(STARTERS[name].examples[lang]);
+/** The `widget.json` that a take writes. */
+export const starterManifest = (name) => JSON.parse(STARTERS[name].files.find((file) => file.path === 'widget.json').content);
 
 // ---------------------------------------------------------------- tile sizes
 
@@ -284,14 +299,23 @@ function shellPage(extraHead = '', body = '') {
 /** Where a frame's picture (board.picture) is served, under the tiles' origin's path of given files, as the hub does. */
 const pictureAddress = (widget, key) => `${WIDGET_ORIGIN}/f/${widget}.${key}`;
 
-/**
- * The page as the hub sends it, with its headers: configured for this frame's widget and the page's language. A code
- * host's address becomes the tiles' origin's mirror of it, which is not served here, so a starter that names a code
- * host's script is a request that tried to leave, and its test fails.
- */
-export function served(html, { widget, mode = 'light', theme = {}, lang, pictures = {} }) {
-  const addresses = Object.fromEntries(Object.keys(pictures).map((key) => [key, pictureAddress(widget, key)]));
-  return documentOf({ boardOrigin: SHELL_ORIGIN, tilesOrigin: WIDGET_ORIGIN, name: widget, page: html, language: lang, theme: themeSet(mode, theme), pictures: addresses });
+const documents = new Map();
+
+/** What the tiles' origin of a hub answers for this frame: the document with its headers. */
+function served(html, { widget, mode = 'light', theme, lang, pictures = {} }) {
+  const tokens = themeSet(mode, theme);
+  const tile = JSON.stringify({
+    boardOrigin: SHELL_ORIGIN,
+    tilesOrigin: WIDGET_ORIGIN,
+    name: widget,
+    page: html,
+    language: lang,
+    theme: tokens,
+    look: tileLook(tokens.light),
+    pictures: Object.fromEntries(Object.keys(pictures).map((key) => [key, pictureAddress(widget, key)])),
+  });
+  if (!documents.has(tile)) documents.set(tile, JSON.parse(tileeGallery(['document'], tile)));
+  return documents.get(tile);
 }
 
 let browserPromise = null;
@@ -325,25 +349,22 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
-  const docs = new Map();
+  const answers = new Map();
   // The page's language and locale, as the board gives them to a frame (board.lang, board.locale): the browser's.
   const lang = /^de\b/i.test(locale) ? 'de' : 'en';
   const pictures = new Map();
   for (const [name, f] of Object.entries(frames)) {
     const widget = f.widget ?? 'starter';
-    docs.set(name, served(f.html, { widget, mode: f.mode ?? 'light', theme: f.theme, lang, pictures: f.pictures }));
+    answers.set(name, served(f.html, { widget, mode: f.mode ?? 'light', theme: f.theme, lang, pictures: f.pictures }));
     for (const [key, bytes] of Object.entries(f.pictures ?? {})) pictures.set(pictureAddress(widget, key), bytes);
   }
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === SHELL_ORIGIN && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: shellPage(head, body) });
     const m = url.origin === WIDGET_ORIGIN && /^\/w\/([^/]+)\/$/.exec(url.pathname);
-    if (m && docs.has(m[1])) {
-      return route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        headers: { ...docs.get(m[1]).headers, 'cache-control': 'no-store' },
-        body: docs.get(m[1]).document,
-      });
+    if (m && answers.has(m[1])) {
+      const { headers, document } = answers.get(m[1]);
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', headers, body: document });
     }
     if (pictures.has(url.href)) {
       const body = pictures.get(url.href);

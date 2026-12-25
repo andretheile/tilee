@@ -20,7 +20,7 @@ use tilee_rules::text::is_hidden;
 
 use crate::find::{self, Found, Type};
 use crate::folder::{Entry, Folder, Kind, OpenFile, Writing};
-use crate::memory::{self, Kept, MEMORY, Notes, Owners, Settled};
+use crate::memory::{self, MEMORY, MemoryKept, Notes};
 use crate::refusal::{About as _, Refusal, Result};
 
 /// The image's repository, in which `memory/` must be the runner's.
@@ -170,14 +170,6 @@ pub struct Strayed {
 pub struct NotMoved {
     pub path: String,
     pub code: String,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct MemoryKept {
-    #[serde(flatten)]
-    pub kept: Kept,
-    #[serde(flatten)]
-    pub settled: Settled,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -427,14 +419,7 @@ impl Repo {
     }
 
     fn memory(&self, group: u32, notes: &Notes) -> Result<MemoryKept> {
-        let owners = Owners { runner: rustix::process::geteuid().as_raw(), group };
-        let kept = memory::keep(&self.root, owners)?;
-        let folder = self.root.enter(MEMORY).about(MEMORY)?;
-        // `work` may have put another folder there again meanwhile.
-        if folder.entry()?.uid() != owners.runner {
-            return Err(Refusal::new("EAGAIN", "memory/ changed while the notes were being put in order"));
-        }
-        Ok(MemoryKept { kept, settled: memory::settle(&folder, owners, Some(notes))? })
+        memory::open_in(&self.root, group, notes)
     }
 
     fn notes(&self, path: &str, room: Room) -> Result<NotesFound> {

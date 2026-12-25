@@ -14,9 +14,9 @@ use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 
 use crate::folder::{Entry, Folder};
-use crate::refusal::{Refusal, Result};
+use crate::refusal::{About as _, Refusal, Result};
 
-pub const MEMORY: &str = "memory";
+pub(crate) const MEMORY: &str = "memory";
 /// The set of the board's own chat, and the folder with a set per tile's or folder's chat.
 const BOARD: &str = "board";
 const TILES: &str = "tiles";
@@ -30,19 +30,19 @@ const CLOSED: u32 = 0o2700;
 
 /// Whose the notes are: the runner, and the group of those who may read and write an open set.
 #[derive(Clone, Copy)]
-pub struct Owners {
+pub(crate) struct Owners {
     pub runner: u32,
     pub group: u32,
 }
 
 /// Whether a text is the key of a tile or a folder, whose chat has a set of its own.
-pub fn is_key(text: &str) -> bool {
+pub(crate) fn is_key(text: &str) -> bool {
     let plain = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
     matches!(text.as_bytes(), [first, rest @ ..] if plain(*first) && rest.len() < 40 && rest.iter().all(|c| plain(*c) || *c == b'-'))
 }
 
 /// Whether a path in the repository is `memory/` or one of the folders in it that this module opens and closes.
-pub fn is_place(path: &Path) -> bool {
+pub(crate) fn is_place(path: &Path) -> bool {
     let parts: Vec<_> = path.iter().collect();
     match parts.as_slice() {
         [memory] => *memory == MEMORY,
@@ -139,6 +139,32 @@ fn shown(name: &OsStr) -> String {
     name.to_string_lossy().into_owned()
 }
 
+/// What was done to put the notes right and to open some of them.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct MemoryKept {
+    #[serde(flatten)]
+    pub kept: Kept,
+    #[serde(flatten)]
+    pub settled: Settled,
+}
+
+/// Puts `memory/` in the image's repository right, and opens the notes of one run or closes all of them. The runner calls
+/// this itself, as whose they are.
+pub fn open(repository: &Path, notes: &Notes) -> Result<MemoryKept> {
+    open_in(&Folder::trusted(repository)?, crate::ids::group("memory")?, notes)
+}
+
+pub(crate) fn open_in(repository: &Folder, group: u32, notes: &Notes) -> Result<MemoryKept> {
+    let owners = Owners { runner: rustix::process::geteuid().as_raw(), group };
+    let kept = keep(repository, owners)?;
+    let folder = repository.enter(MEMORY).about(MEMORY)?;
+    // `work` may have put another folder there again meanwhile.
+    if folder.entry()?.uid() != owners.runner {
+        return Err(changed("memory/ changed while the notes were being put in order"));
+    }
+    Ok(MemoryKept { kept, settled: settle(&folder, owners, Some(notes))? })
+}
+
 /// Makes `memory/` in the repository the folder of the notes.
 ///
 /// `work` cannot enter it, but may rename it and make a folder of its own by that name; it cannot move it
@@ -152,7 +178,7 @@ fn shown(name: &OsStr) -> String {
 ///
 /// Each step is checked to be about what was looked at, so that a user who renames meanwhile makes it fail,
 /// and never gets a folder of theirs under the name.
-pub fn keep(repo: &Folder, owners: Owners) -> Result<Kept> {
+pub(crate) fn keep(repo: &Folder, owners: Owners) -> Result<Kept> {
     let mut done = Kept::default();
     if let Ok(memory) = repo.enter(MEMORY)
         && memory.entry()?.uid() == owners.runner
@@ -265,7 +291,7 @@ fn runners_or_new(parent: &Folder, name: &str, owners: Owners) -> Result<Folder>
 ///
 /// Without `notes` (the volumes are being prepared, perhaps beside a running workspace) every set stays as open
 /// as it is. What is to be closed is closed first.
-pub fn settle(memory: &Folder, owners: Owners, notes: Option<&Notes>) -> Result<Settled> {
+pub(crate) fn settle(memory: &Folder, owners: Owners, notes: Option<&Notes>) -> Result<Settled> {
     let run = match notes {
         Some(Notes::Of(run)) => Some(run),
         _ => None,

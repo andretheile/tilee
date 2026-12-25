@@ -20,20 +20,3 @@ export function readManifest(manifest: unknown, file: string): { manifest: Widge
 export function boardProblems(board: unknown, tiles: readonly string[]): Problem[] {
   return asked<{ problems: Problem[] }>({ board: { text: JSON.stringify(board), tiles } }).problems.map(told);
 }
-
-/** A tile as somebody looks at it. */
-export interface Shown {
-  boardOrigin: string;
-  tilesOrigin: string;
-  name: string;
-  page: string;
-  language?: string;
-  theme: unknown;
-  /** The CSS of the look that the board is drawn in. */
-  look?: string;
-  /** The addresses of the pictures kept for the tile. */
-  pictures: Record<string, string>;
-}
-
-/** The document that shows a tile in its frame, and the headers a hub sends with it. */
-export const documentOf = (tile: Shown): { document: string; headers: Record<string, string> } => asked({ document: tile });

@@ -7,8 +7,9 @@
 //! An account takes one thing at a time, and so many in an hour: what waits for a workspace is in memory.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::Json;
 use axum::http::StatusCode;
@@ -19,12 +20,12 @@ use tilee_boards::origins::Origin;
 use tilee_boards::{Changed, Edit, Take};
 use tilee_chat::Came;
 use tilee_kit::secrets::random_id;
-use tilee_kit::{Answer, Caller, Refusal};
+use tilee_kit::{Answer, Caller, Refusal, Time, moment};
 use tilee_rules::hash::Sha256;
 use tilee_rules::manifest::TakenFrom;
 use tilee_rules::names::TileName;
 use tilee_rules::taken::Tile;
-use tilee_workspaces::Why;
+use tilee_workspaces::{Need, When, Why};
 
 use super::arriving::Coming;
 use super::entry::{Of, Reader};
@@ -80,7 +81,35 @@ impl From<Refusal> for NotYet {
 
 /// The accounts that take something at this moment.
 #[derive(Default)]
-pub struct Takes(Mutex<HashSet<Arc<str>>>);
+pub struct Takes(Mutex<HashMap<Arc<str>, Taking>>);
+
+struct Taking {
+    entry: String,
+    since: Time,
+    is_on_hub: bool,
+}
+
+impl Takes {
+    fn table(&self) -> MutexGuard<'_, HashMap<Arc<str>, Taking>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn is_taking(&self, account: &str, entry: &str) -> bool {
+        self.table().get(account).is_some_and(|taking| taking.entry == entry)
+    }
+
+    /// What workspaces are used for by it, of all accounts or of one.
+    pub fn needs(&self, only: Option<&Arc<str>>) -> Vec<Need> {
+        let table = self.table();
+        let there = table.iter().filter(|(account, taking)| !taking.is_on_hub && only.is_none_or(|only| only == *account));
+        let needs = there.map(|(account, Taking { entry, since, .. })| Need {
+            account: Arc::clone(account),
+            when: When::Now,
+            what: format!("a take waits for the workspace's answer ({entry}, since {})", moment(Some(&since.to_string()))),
+        });
+        needs.collect()
+    }
+}
 
 /// An account takes something until this is dropped.
 pub struct Turn {
@@ -108,7 +137,7 @@ impl Turn {
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        self.library.takes.0.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.account);
+        self.library.takes.table().remove(&self.account);
     }
 }
 
@@ -272,8 +301,11 @@ impl Library {
     /// there, or it turns out now that nobody may have it.
     pub(super) async fn begins(self: &Arc<Self>, caller: &Caller, whole: &Whole, is_on_hub: bool) -> Answer<Turn> {
         let account = &caller.account;
-        if !self.takes.0.lock().unwrap_or_else(PoisonError::into_inner).insert(Arc::clone(account)) {
-            return Err(Refusal::conflict("take_pending", "a take or an update of this account is still on its way to the workspace; wait for its answer"));
+        match self.takes.table().entry(Arc::clone(account)) {
+            Entry::Occupied(_) => {
+                return Err(Refusal::conflict("take_pending", "a take or an update of this account is still on its way to the workspace; wait for its answer"));
+            }
+            Entry::Vacant(free) => _ = free.insert(Taking { entry: whole.entry.id.to_string(), since: self.kit.clock.now(), is_on_hub }),
         }
         let turn = Turn { library: Arc::clone(self), account: Arc::clone(account) };
         let of = Arc::clone(account);

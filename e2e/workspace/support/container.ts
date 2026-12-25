@@ -36,8 +36,13 @@ async function makeImage(): Promise<ChildProcess> {
   ended.catch(() => {});
   // bin/board still starts today's helper by its name. With the runner in TypeScript that goes, and bin/board starts the new one.
   const pipe = "import os, sys; os.execv('/opt/board/runner/exec/board-pipe', ['board-pipe', sys.argv[2]])";
-  const rest = `echo "$4" > /mnt/image/opt/board/runner/exec/board_exec.py; install -m 0755 "$1" /mnt/image/opt/board/bin/tilee-runner; cp -R "$2" /mnt/image/opt/board/workspace-template; install -D -m 0755 "$3" /mnt/image/usr/local/bin/node; cp -R "$5" /mnt/image/opt/fake-cli; chown -R root:root /mnt/image/opt; chmod -R go=u-w /mnt/image/opt/board/workspace-template /mnt/image/opt/fake-cli`;
-  await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS]);
+  // What the agents' homes are set up from, and Codex by the full path by which its tools work as another user.
+  const rest = `cd /mnt/image/opt; echo "$4" > board/runner/exec/board_exec.py; install -m 0755 "$1" board/bin/tilee-runner; cp -R "$2" board/workspace-template; cp -R "$5" fake-cli
+    install -D -m 0755 "$3" ../usr/local/bin/node; install -m 0755 "$5/codex-image" ../usr/local/bin/codex
+    for agent in antigravity codex copilot; do cp -R "$6/$agent" board/; done
+    chown -R root:root .; chmod -R go=u-w board/workspace-template board/antigravity board/codex board/copilot fake-cli`;
+  const given = [built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS, path.join(ROOT, 'docker')];
+  await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', ...given]);
   return made;
 }
 
@@ -74,7 +79,8 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
     return {
       log,
       ended,
-      sh: (script) => run('nsenter', [...within, ...like('work', '--init-groups'), ...env(), 'sh', '-euc', script]),
+      // As every command of `work` has it: others who may write in the repository can change what it makes.
+      sh: (script) => run('nsenter', [...within, ...like('work', '--init-groups'), ...env(), 'sh', '-euc', `umask 002; ${script}`]),
       asRoot: (script) => run('nsenter', [...within, ...env(), 'sh', '-euc', script]),
       // Most of them may run no shell, so the one of this script is let in to it.
       as: (user, script) => unlessEnded(() => run('nsenter', [...within, ...like(user, '--groups=posix-sh'), ...env(user), 'sh', '-euc', `cd; ${script}`])),

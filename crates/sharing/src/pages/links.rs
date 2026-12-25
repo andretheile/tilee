@@ -18,7 +18,7 @@ use tilee_storage::Visitor;
 
 use super::Document;
 use crate::Sharing;
-use crate::needs::Look;
+use crate::others::Look;
 
 pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
     let this = || Arc::clone(sharing);
@@ -94,5 +94,5 @@ async fn events(State(this): State<Arc<Sharing>>, client: Client, Path(token): P
     let topic = Topic::Link(hash.as_str().into());
     let stream = this.visits.open(&this.kit.live, &topic, client, "pages for this link")?.hearing(topic);
     this.behind(&hash).await?.ok_or_else(gone)?;
-    Ok(this.needs.greets(stream))
+    Ok((this.greets)(stream))
 }

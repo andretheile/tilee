@@ -110,6 +110,11 @@ impl Secrets {
         Values::in_files(self.kept().secrets.iter().map(|(name, secret)| (name, secret.value.as_str())))
     }
 
+    /// The same for what an agent says, in which also a short one is looked for.
+    pub fn values_in_speech(&self) -> Values<String> {
+        Values::in_speech(self.kept().secrets.iter().map(|(name, secret)| (&**name, secret.value.as_str())))
+    }
+
     /// Which there are, and the key that the page seals a value with.
     pub fn report(&self) -> impl Report + use<> {
         let this = self.clone();

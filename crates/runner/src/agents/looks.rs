@@ -28,6 +28,8 @@ const DETAIL: usize = 200;
 pub(super) struct Looked {
     begun: Option<Instant>,
     models: Option<Listed>,
+    /// The login with which its last run was asked to sign in.
+    refused: Option<String>,
 }
 
 /// The models that an account has.
@@ -83,7 +85,7 @@ impl Agents {
         }
         let begun = Instant::now();
         looked.begun = Some(begun);
-        let state = self.state(of(agent), &mut looked.models).await;
+        let state = self.state(of(agent), &mut looked).await;
         if let Some(is_signed_in) = state.signed_in.filter(|_| state.installed) {
             self.times().seen(agent, is_signed_in, begun);
         }
@@ -94,7 +96,21 @@ impl Agents {
         is_signed_in()
     }
 
-    async fn state(&self, cli: &'static Cli, listed: &mut Option<Listed>) -> State {
+    /// A run of it was asked to sign in although there is a login. It counts for none until there is another.
+    pub(super) async fn login_does_not_work(&self, agent: Agent) {
+        let (asks, reads) = &of(agent).login;
+        let login = self.ask(of(agent), asks).await.ok().and_then(|said| reads(&said));
+        self.0.each[&agent].looking.lock().await.refused = login.and_then(|login| login.stamp);
+        self.look(agent).await;
+    }
+
+    /// The models that its account had when it was looked at.
+    pub(super) fn models_of(&self, agent: Agent) -> Vec<ModelName> {
+        let state = self.0.each[&agent].state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.as_ref().map(|state| state.models.clone()).unwrap_or_default()
+    }
+
+    async fn state(&self, cli: &'static Cli, looked: &mut Looked) -> State {
         let name = cli.agent.label();
         let state = |installed, version, login: Login, models| State {
             installed,
@@ -119,14 +135,19 @@ impl Agents {
         let (asks, reads) = &cli.login;
         let login = self.ask(cli, asks).await.ok().and_then(|said| reads(&said));
         let mut login = login.unwrap_or_else(|| Login::unknown(say!("agent.unreadable", agent = name)));
+        looked.refused.take_if(|refused| login.stamp.as_ref() != Some(&*refused));
+        if looked.refused.is_some() {
+            login = Login::none(say!("agent.needs_sign_in"));
+        }
         if login.expires_at.is_some_and(|at| at <= SystemTime::now().into()) {
             login.detail = Some(say!("agent.login_may_have_ended"));
         }
-        let models = self.models(cli, &login, listed).await;
+        let models = self.models(cli, &login, &mut looked.models).await;
         state(true, version, login, models)
     }
 
-    /// The models of the account that is signed in. A CLI is asked for them only while it may run.
+    /// The models of the account that is signed in. A CLI is asked for them only while it may run, and not beside a run of it:
+    /// it might renew its login under the run's feet.
     async fn models(&self, cli: &'static Cli, login: &Login, listed: &mut Option<Listed>) -> Vec<ModelName> {
         let mut last = listed.take().filter(|last| login.signed_in == Some(true) && last.stamp == login.stamp);
         let is_due = last.as_ref().is_none_or(|last| last.until <= Instant::now());
@@ -134,6 +155,7 @@ impl Agents {
             && login.signed_in == Some(true)
             && is_due
             && self.times().may_run(cli.agent)
+            && let Ok(_no_run) = self.0.each[&cli.agent].in_use.try_write()
         {
             let given = self.ask(cli, asks).await.ok().and_then(|said| reads(&said));
             let until = Instant::now() + if given.is_some() { MODELS } else { NO_MODELS };

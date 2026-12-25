@@ -6,6 +6,7 @@ import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { built } from '../api/support/trial.ts';
 import { cleanupTmp, ROOT, tmpDir, until } from './support/docker.ts';
 
 let dev: ChildProcess;
@@ -41,7 +42,7 @@ const open = (path: string, host = `localhost:${port}`) =>
 beforeAll(async () => {
   port = await freeRow();
   dev = spawn(process.execPath, [path.join(ROOT, 'tools', 'dev', 'start.mjs')], {
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, MODE: 'server', DATA_DIR: tmpDir('tilee-dev-'), PORT: String(port), TILEE_HUB: path.join(ROOT, 'target', 'release', 'tilee-hub') },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, MODE: 'server', DATA_DIR: tmpDir('tilee-dev-'), PORT: String(port), TILEE_HUB: built('tilee-hub') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (const from of [dev.stdout!, dev.stderr!]) from.on('data', (chunk: Buffer) => (said += chunk.toString()));

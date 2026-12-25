@@ -6,9 +6,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample, starterWidgetJson } from '../render.mjs';
 import { nowLinesOf } from '../../shell/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, pressed, starterExample, starterManifest, starterPage, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -22,7 +21,7 @@ const PEOPLE = [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Ben' }, { id: 'c', n
 describe('the chores starter: whose turn it is', () => {
   let board;
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('chores', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('chores', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -91,7 +90,7 @@ describe('the chores starter: whose turn it is', () => {
 
 describe('the chores starter on a board', () => {
   it('says in Now whose turn it is for each turn not done, until its last day, and clears it when ticked', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('chores', 'en'), data: starterExample('chores', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('chores', 'en'), data: starterExample('chores', 'en'), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
     try {
@@ -127,7 +126,7 @@ describe('the chores starter on a board', () => {
 
   it('says its lines in German', async (t) => {
     const data = { people: [{ id: 'a', name: 'Lena' }], chores: [{ id: 'c', name: 'Bad putzen', every: { n: 1, unit: 'weeks' }, start: '2026-11-23', done: [] }] };
-    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('chores', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -138,7 +137,7 @@ describe('the chores starter on a board', () => {
   });
 
   it('shows the German example: whose turn, until when, and the last turn', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data: starterExample('chores', 'de', { today: TODAY, now: NOW }), width: 380, height: 700 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('chores', 'de'), data: starterExample('chores', 'de'), width: 380, height: 700 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
@@ -162,8 +161,8 @@ describe('the chores starter on a board', () => {
   });
 
   it('a week later, the turns have moved on by themselves, without a write', async (t) => {
-    const data = starterExample('chores', 'de', { today: TODAY, now: NOW });
-    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, width: 380, height: 700 } }, { locale: 'de-DE', now: new Date('2026-12-04T09:30:00+01:00') });
+    const data = starterExample('chores', 'de');
+    const board = await openBoard({ w: { html: starterPage('chores', 'de'), data, width: 380, height: 700 } }, { locale: 'de-DE', now: new Date('2026-12-04T09:30:00+01:00') });
     if (!board) return t.skip('no Chromium');
     try {
       const who = await board.frame('w').evaluate(() => [...document.querySelectorAll('#list .chore .turn b')].map((b) => b.textContent));
@@ -176,7 +175,7 @@ describe('the chores starter on a board', () => {
 
   it('ticks and unticks a turn with the keyboard alone, and adds a person and a chore, each a board.update', async (t) => {
     const data = { people: PEOPLE, chores: [{ id: 'k', name: 'Kitchen', every: { n: 1, unit: 'weeks' }, start: '2026-11-02', order: ['a', 'b', 'c'], done: [] }] };
-    const board = await openBoard({ w: { html: renderStarter('chores', 'en'), data, width: 380, height: 500 } });
+    const board = await openBoard({ w: { html: starterPage('chores', 'en'), data, width: 380, height: 500 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const focused = () => board.frame('w').evaluate(() => document.activeElement.className || document.activeElement.id);
@@ -220,8 +219,8 @@ describe('the chores starter on a board', () => {
   });
 
   it('keeps both ticks when two people tick different chores at the same moment', async (t) => {
-    const html = renderStarter('chores', 'de');
-    const data = starterExample('chores', 'de', { today: TODAY, now: NOW });
+    const html = starterPage('chores', 'de');
+    const data = starterExample('chores', 'de');
     const board = await openBoard({ lena: { html, data, user: LENA, width: 380, height: 700 }, jonas: { html, data, user: JONAS, width: 380, height: 700 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     const done = async (name) => (await board.stored()).chores.find((c) => c.name === name).done.some((d) => d.period === '2026-11-23');
@@ -245,8 +244,8 @@ describe('the chores starter on a board', () => {
   });
 
   it('is read-only for a viewer', async (t) => {
-    const data = starterExample('chores', 'en', { today: TODAY, now: NOW });
-    const board = await openBoard({ eve: { html: renderStarter('chores', 'en'), data, readOnly: true, user: { id: 'u_eve', name: 'Eve' }, width: 380, height: 700 } });
+    const data = starterExample('chores', 'en');
+    const board = await openBoard({ eve: { html: starterPage('chores', 'en'), data, readOnly: true, user: { id: 'u_eve', name: 'Eve' }, width: 380, height: 700 } });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('eve').evaluate(() => ({
@@ -266,16 +265,16 @@ describe('the chores starter with its people', () => {
   const ALEX = { id: 'pp_alexAAAAAAAAAAAAA', name: 'Alex M.', owner: true };
   const JORDAN = { id: 'pp_jordanJJJJJJJJJJJ', name: 'Jordan' };
   const SOPHIE = { id: 'pp_sophieSSSSSSSSSSS', name: 'Sophie' };
-  const example = () => starterExample('chores', 'en', { today: TODAY, now: NOW });
+  const example = () => starterExample('chores', 'en');
   const said = async (board, frame) => (await board.log()).now.filter((n) => n.frame === frame).at(-1)?.lines.map((line) => line.text);
   const ties = async (board) => Object.fromEntries((await board.stored()).people.map((p) => [p.id, p.is ?? null]));
 
   it('says in its widget.json that it is made to know its people', () => {
-    assert.equal(starterWidgetJson('chores').people, true);
+    assert.equal(starterManifest('chores').people, true);
   });
 
   it('ties a name to one of its people and unties it, one person to one name, and says "Your turn" to them', async (t) => {
-    const board = await openBoard({ alex: { html: renderStarter('chores', 'en'), data: example(), user: { id: 'alex', name: 'Alex' }, people: { list: [ALEX, JORDAN, SOPHIE], me: ALEX.id, owner: true }, width: 380, height: 700 } });
+    const board = await openBoard({ alex: { html: starterPage('chores', 'en'), data: example(), user: { id: 'alex', name: 'Alex' }, people: { list: [ALEX, JORDAN, SOPHIE], me: ALEX.id, owner: true }, width: 380, height: 700 } });
     if (!board) return t.skip('no Chromium');
     const alex = board.locator('alex');
     const tie = async (name, to) => {
@@ -322,7 +321,7 @@ describe('the chores starter with its people', () => {
   });
 
   it('says to each person looking their own turns, nothing of turns tied to someone else, and the old line for an untied name, an unnamed person and where it knows no people', async (t) => {
-    const html = renderStarter('chores', 'en');
+    const html = starterPage('chores', 'en');
     const data = example();
     // Alex is tied to Alex M.; Sophie to someone no longer among its people, so to nobody.
     data.people = data.people.map((p) => (p.id === 'alex' ? { ...p, is: ALEX.id } : p.id === 'sophie' ? { ...p, is: 'pp_goneGGGGGGGGGGGGG' } : p));
@@ -352,7 +351,7 @@ describe('the chores starter with its people', () => {
   });
 
   it('"Can someone swap?" hands the question to the board, whose first yes is entered as the swap; the rota and Today follow', async (t) => {
-    const html = renderStarter('chores', 'en');
+    const html = starterPage('chores', 'en');
     const data = example();
     data.people = data.people.map((p) => (p.id === 'alex' ? { ...p, is: ALEX.id } : p));   // Jordan and Sophie are tied to nobody
     const list = [ALEX, SOPHIE];
@@ -401,7 +400,7 @@ describe('the chores starter with its people', () => {
   it('a question stays within its length and its time, also for long names and a turn of many months (German page)', async (t) => {
     const long = 'Treppenhaus und Keller gründlich putzen!';
     const data = { people: [{ id: 'a', name: 'Maximiliane-Charlotte Mustermeier', is: ALEX.id }, { id: 'b', name: 'Ben' }], chores: [{ id: 'c', name: long, every: { n: 6, unit: 'months' }, start: '2026-11-23', done: [] }, { name: 'Ohne Kennung', every: { n: 1, unit: 'weeks' }, start: '2026-11-23', done: [] }] };
-    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, people: { list: [JORDAN], me: JORDAN.id }, asks: { asks: [], can: true }, width: 380, height: 700 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('chores', 'de'), data, people: { list: [JORDAN], me: JORDAN.id }, asks: { asks: [], can: true }, width: 380, height: 700 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       // A chore without an id of its own has no place a yes could be entered at.
@@ -420,7 +419,7 @@ describe('the chores starter with its people', () => {
 
   it('says "Your turn" in German', async (t) => {
     const data = { people: [{ id: 'a', name: 'Lena', is: ALEX.id }], chores: [{ id: 'c', name: 'Bad putzen', every: { n: 1, unit: 'weeks' }, start: '2026-11-23', done: [] }] };
-    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, people: { list: [ALEX], me: ALEX.id, owner: true }, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('chores', 'de'), data, people: { list: [ALEX], me: ALEX.id, owner: true }, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Today' });

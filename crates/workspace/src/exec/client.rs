@@ -14,7 +14,7 @@ use rustix::event::{PollFd, PollFlags, poll};
 use rustix::net::sockopt::socket_peercred;
 use rustix::process::Resource;
 
-use super::{Answer, DIR, Pass, Program, Reason};
+use super::{Answer, Control, DIR, Pass, Program, Reason};
 use crate::follow::limit;
 use crate::refusal::{Refusal, Result};
 use crate::wire;
@@ -48,6 +48,13 @@ fn connect(socket: &Path) -> Result<UnixStream> {
 pub fn ask(service: &str, program: &Program, files: &[impl AsFd]) -> Result<UnixStream> {
     let stream = to_service(service)?;
     wire::send(&stream, program, &wire::borrowed(files))?;
+    Ok(stream)
+}
+
+/// Asks a service for something that is no program. One [`Answer`] comes on the connection.
+pub fn control(service: &str, asked: &Control) -> Result<UnixStream> {
+    let stream = to_service(service)?;
+    wire::send(&stream, asked, &[])?;
     Ok(stream)
 }
 

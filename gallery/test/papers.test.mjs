@@ -5,9 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
 import { nowLinesOf } from '../../shell/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, starterExample, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -16,7 +15,7 @@ describe('the papers starter', () => {
   const run = (fn, ...args) => board.frame('w').evaluate(([f, a]) => globalThis[f](...a), [fn, args]);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('papers', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('papers', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -63,7 +62,7 @@ describe('the papers starter', () => {
 
 describe('the papers starter on a board', () => {
   it('leads with the paper to renew, sorts by the day each runs out, and marks the states (English example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('papers', 'en'), data: starterExample('papers', 'en', { today: TODAY, now: NOW }), width: 420, height: 600 } });
+    const board = await openBoard({ w: { html: starterPage('papers', 'en'), data: starterExample('papers', 'en'), width: 420, height: 600 } });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
@@ -88,7 +87,7 @@ describe('the papers starter on a board', () => {
   });
 
   it('says in Now, from the day renewing starts, which papers to renew, at most 30 days ahead', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('papers', 'en'), data: starterExample('papers', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('papers', 'en'), data: starterExample('papers', 'en'), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -109,7 +108,7 @@ describe('the papers starter on a board', () => {
 
   it('puts an expired paper first, in German', async (t) => {
     const data = { items: [{ id: 'a', name: 'Reisepass', who: 'Jonas', expires: '2027-01-15', renewAhead: { n: 8, unit: 'weeks' } }, { id: 'b', name: 'Bibliotheksausweis', expires: '2026-11-18', renewAhead: { n: 2, unit: 'weeks' } }] };
-    const board = await openBoard({ w: { html: renderStarter('papers', 'de'), data, width: 420, height: 300 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('papers', 'de'), data, width: 420, height: 300 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => [document.getElementById('headline').textContent, document.getElementById('sub').textContent, document.querySelector('#list li .state').textContent]);
@@ -120,7 +119,7 @@ describe('the papers starter on a board', () => {
   });
 
   it('adds, changes and deletes a paper with the keyboard alone, each a board.update', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('papers', 'en'), data: null, width: 390, height: 420 } });
+    const board = await openBoard({ w: { html: starterPage('papers', 'en'), data: null, width: 390, height: 420 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const type = (text) => board.page.keyboard.type(text);
@@ -178,7 +177,7 @@ describe('the papers starter on a board', () => {
 
   it('changes a paper and keeps what an agent stored beside it', async (t) => {
     const data = { owner: 'kept', items: [{ id: 'a', name: 'Reisepass', who: 'Jonas', expires: '2027-01-15', renewAhead: { n: 8, unit: 'weeks' }, number: 'C01X00T47' }] };
-    const board = await openBoard({ w: { html: renderStarter('papers', 'de'), data, width: 390, height: 420 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('papers', 'de'), data, width: 390, height: 420 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await board.locator('w').getByRole('button', { name: /^Reisepass \(Jonas\)/ }).click();

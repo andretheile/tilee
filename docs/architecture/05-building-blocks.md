@@ -65,7 +65,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, meaning, boards, workspaces,<br/>channels, scripts"]
+    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, boards, workspaces,<br/>channels, scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -96,8 +96,8 @@ flowchart TB
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There** |
 | **day** | Today, routines, and the rules of what must fit. **There** |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, what they changed since somebody looked, pages of accounts, notes shown to others, tiles between this server and other ones, and what stands of all that behind the bell and in Telegram |
 | **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
@@ -186,6 +186,22 @@ What is decided between accounts is decided in one change of what is between the
 A **deletion** is one row, written in the change in which it is decided. From then on nobody can sign in to the account and nobody sees it. All the rest goes on by itself, one step after the other, also after the hub ended in between: agents are signed out, the workspace is given up, tiles and files go, and the name is taken out of what others have. At last the files of the database are written anew, so that nothing of it is left in their bytes. The handle stays nobody's for a year, which also holds when the database comes back from a backup.
 
 A **page account** has no way in of its own. Those who manage it act for it from their own session, and it is asked at every request whether they still may.
+
+### Sharing
+
+**There.** `crates/sharing` has who sees what of whom, and what follows from it. Whether somebody may see a tile is not asked here but of [storage](#storage), by every area alike.
+
+| Offers | Hides |
+|---|---|
+| `routes`: lists and whom a tile is shared with, links, an account's page, notes shown to others, the people of a tile, questions, and tiles between servers | What ends with a change. When a share, a list or a tile goes, so do the answers, the marks, the open pages and the questions that hung on it, in the same step. Who is told what, and that a guest is told nothing that names somebody |
+| `page_document`: what the page's document needs to know of whoever opens a page or a link | Which sites its frames may come from, and that a page that is not there looks like one that nobody may see |
+| `commands`: the other servers, for an operator | Keys, signed messages, second tries, and what an official build is |
+
+All of it is decided between the accounts, in one function on the directory's thread with the owner's published board at hand. One way changes something there: it makes the change, looks at what follows from it, and tells pages and phones once all of it is kept. So nobody sees a tile for a moment longer than its share lasts.
+
+A tile can know its people: their names, what each of them marked, and who changed it last. The owner switches that on for one page, by whoever made that page. It ends by itself when the page is somebody else's. Whose page it is the hub knows from its own record of what was taken and published, and never from what the tile says. As long as that record is on its way, the switch waits.
+
+A question to a tile's people is settled here too. It goes to their bell and their phones, is reminded of by each one's own clock, and enters what was agreed into the tile with the right that its asker has at that moment. One that an assistant prepared goes to nobody until its person sends it.
 
 ### Day
 
@@ -423,7 +439,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts of tiles and the agents' sign-ins are there; the agents' runs and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts of tiles, and the agents with their runs in the chat are there; the check of a tile, the page of the notes, jobs and the connector come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -434,8 +450,9 @@ flowchart LR
 | **board** | What the hub shows is what the repository holds: the draft, the published board, sites, history and the tiles for elsewhere. Carries out each change the page asks for, and answers with a sentence once the page can see it | When something changed and what of it goes up, that an edit of the page waits a minute for the next one, that a change is one commit or none, that nothing with a secret's value in it leaves |
 | **secrets** | The keys and tokens of tiles' scripts. A run is given those it declares, and what it renewed is kept | How the page seals a value, where it is kept, and in how many forms one may stand in what a script says |
 | **scripts** | Tiles' scripts: each runs when its time has come, when a secret it waited for is entered or when its person asks, and one that connects its tile to a service does so while its person looks on | Which one is next, the hours of a day in which one runs more often, what a failure changes, how it was before this start, and that they run one after another, each with its own tile's folder, words and secrets |
-| **socket** | What a script may have the hub do with `bin/board`: its tile's data and lines, its routine, files for its tile | How a program without a token is known as the script that it is, and what it may not ask for |
-| **agents** | Which agents there are and how each is; signing in to one at the page and out of it, and out by itself when the time that the person chose is up | How each CLI is asked, what of its screen is for the person, that no link goes to the page but its vendor's, a clock that is set, a hub that is away, a record that cannot be read, a sign-out that does not work |
+| **socket** | What a script or a run of an agent may have the hub do with `bin/board` | How a program without a token is known as the script or the run that it belongs to, and what each kind may not ask for |
+| **runs** | What the hub asks an agent for: a message of the person's, or a routine. One of the builder's and one of the assistant's go at a time | That the builder's work is committed and what the assistant may not change is put back, whose commands they are and that none outlives its run, which notes are open, the files that came with a message, and that the hub hears of everything without a secret in it, however long it was away |
+| **agents** | Which agents there are and how each is; signing in to one at the page and out of it, and out by itself when the time that the person chose is up; having one do a task and hearing what it says and does | How each CLI is started and asked, what each of its lines means, its session, what it is told not to touch, that it is started again without what its version does not know, why it failed, what of its screen is for the person, that no link goes to the page but its vendor's, a clock that is set, a hub that is away, a record that cannot be read, a sign-out that does not work |
 | **guided** | What is done step by step while the person looks on and is asked for a code: connecting a tile, signing in to an agent | That there is one at a time, that each step is on the page before the next, how the code is sealed, how often it may be wrong, how long it all may take, and that it can be called off |
 | **sleep** | Whether this is a moment to stop the workspace | All that would be cut off or not be sent, and that nothing begins once it said yes |
 | **users** | Starting a program as another user, also one that wants a terminal | The services |
@@ -500,7 +517,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | boards | **There** | `hub/src/` |
 | meaning | **There**, for the gallery to come | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
-| sharing | **Begun** | `hub/src/` |
+| sharing | **There** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
 | tiles | **There** | `hub/src/` |
 | day | **There** | `hub/src/` |
