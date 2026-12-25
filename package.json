@@ -17,7 +17,7 @@
     "hub:admin": "node hub/src/admin.ts",
     "test": "pnpm --filter @tilee/hub test",
     "api:test": "pnpm native && vitest run -c e2e/api/vitest.config.ts",
-    "api:new": "TILEE_TRIAL=new pnpm api:test $(cat e2e/api/new-hub.txt)",
+    "api:new": "TILEE_TRIAL=new pnpm api:test",
     "workspace:test": "pnpm native && vitest run -c e2e/workspace/vitest.config.ts",
     "workspace:new": "TILEE_RUNNER=new pnpm workspace:test",
     "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
