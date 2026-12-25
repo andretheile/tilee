@@ -16,6 +16,7 @@ import { errorSentence, HubError, type BoardClient, type ClientState } from '../
 import { aboutHealth } from '../health-words.ts';
 import { t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
+import { Facts } from './Facts.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { dayText, Loading, pageKind, sourceText, type SetKey } from './NoteParts.tsx';
@@ -321,9 +322,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
                       </span>
                       <span className="member-names">
                         <span className="member-name">{one.name}</span>
-                        <span className="member-handle">
-                          @{one.handle} · {t('{n} of {all} notes', { n: facts.filter((fact) => seesFact(one, fact)).length, all: facts.length })}
-                        </span>
+                        <Facts className="member-handle" of={[`@${one.handle}`, t('{n} of {all} notes', { n: facts.filter((fact) => seesFact(one, fact)).length, all: facts.length })]} />
                       </span>
                       <button type="button" className="button button-small" aria-label={t('Choose what {name} sees', { name: one.name })} onClick={() => choose(one.handle)}>
                         {t('Choose…')}

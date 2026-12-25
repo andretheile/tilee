@@ -29,7 +29,7 @@ export function tileNameOutside(board: BoardResponse, widget: string, title: str
   const folder = folderOf(board.board.pinned, widget);
   if (!folder) return title;
   const name = folderName(folder, (each) => shownTitle(board.widgets[each]?.manifest));
-  return name === title ? title : t('{folder} · {tile}', { folder: name, tile: title });
+  return name === title ? title : t('{tile} ({folder})', { folder: name, tile: title });
 }
 
 /** The title of somebody else's tile that came without its manifest, in the page's language. */

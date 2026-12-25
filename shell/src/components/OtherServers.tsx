@@ -319,7 +319,6 @@ export function FarRecord({ state }: { state: ClientState }) {
       <h2 id="far-record" className="sub-heading">
         {t('With other servers')}
       </h2>
-      <p className="sub-text">{t('Every tile you shared with somebody on another server or were offered from one. The other server keeps the same list.')}</p>
       <ol className="log">
         {all.map(({ share, given, sentence }) => {
           const [at, what] =

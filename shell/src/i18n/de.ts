@@ -186,9 +186,9 @@ export const de = {
 
   // --- The account menu and the settings' entries (Account.tsx, settings-entries.ts) ---------------
   Account: 'Konto',
+  'Page account': 'Seitenkonto',
   'Account: {name}': 'Konto: {name}',
   'Account: {name}, a page account (you are {actor})': 'Konto: {name}, ein Seitenkonto (du bist {actor})',
-  '@{handle} · page account': '@{handle} · Seitenkonto',
   'This account’s name on other servers. It is not an e-mail address.': 'So heißt dieses Konto auf anderen Servern. Es ist keine E-Mail-Adresse.',
   'You are {name} {handle}': 'Du bist {name} {handle}',
   'The data your tiles keep on this server, of what it keeps for you':
@@ -351,24 +351,19 @@ export const de = {
   Sharing: 'Teilen',
   Admin: 'Admin',
   'Your lists': 'Deine Listen',
-  'Tiles other people share with you. They update live. To put one on your board, press {put}.':
-    'Kacheln, die andere mit dir teilen. Sie aktualisieren sich live. Um eine auf dein Board zu legen, drück {put}.',
   'Nothing is shared with you yet': 'Mit dir ist noch nichts geteilt',
   'When someone shares a tile with you, or with everyone on this server, it shows up here.':
     'Wenn jemand eine Kachel mit dir oder mit allen auf diesem Server teilt, erscheint sie hier.',
   'Shared by {name}': 'Geteilt von {name}',
-  'Shared with you': 'Mit dir geteilt',
-  'Shared with everyone here': 'Mit allen hier geteilt',
   'This tile is not shared with you, or there is none at this address.': 'Diese Kachel ist nicht mit dir geteilt, oder unter dieser Adresse gibt es keine.',
 
   // --- Your lists (Sharing.tsx) --------------------------------------------------------------------
   'A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.':
     'Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Teilst du eine Kachel mit einer Liste, sehen sie alle darauf. Nur du siehst, wie eine Liste heißt und wer darauf steht.',
-  'No lists yet.': 'Noch keine Listen.',
   'Who shares with you by name': 'Wer namentlich mit dir teilt',
-  'People who share with you alone, or have you on a list of theirs. Only they see what a list is called. Leave, and you stop seeing what they share this way.':
-    'Leute, die mit dir allein teilen oder dich auf einer ihrer Listen haben. Wie eine Liste heißt, sehen nur sie. Trittst du aus, siehst du nicht mehr, was sie so mit dir teilen.',
-  'Nobody shares with you by name yet.': 'Noch teilt niemand namentlich mit dir.',
+  'People who share with you alone, or have you on a list of theirs. Only they see what a list is called.':
+    'Leute, die mit dir allein teilen oder dich auf einer ihrer Listen haben. Wie eine Liste heißt, sehen nur sie.',
+  'You stop seeing what they share this way.': 'Du siehst dann nicht mehr, was diese Person so mit dir teilt.',
   '“{title}”': '„{title}“',
   'With you alone: {tiles}': 'Mit dir allein: {tiles}',
   'Through a list: {tiles}': 'Über eine Liste: {tiles}',
@@ -379,8 +374,7 @@ export const de = {
   'Create list': 'Liste anlegen',
   'New name for {name}': 'Neuer Name für {name}',
   'Nobody on it yet': 'Noch niemand darauf',
-  '{n} person|{n} people': '{n} Person|{n} Personen',
-  'sees {widgets}': 'sieht {widgets}',
+  'Sees {widgets}': 'Sieht {widgets}',
   'Rename {name}': '{name} umbenennen',
   Rename: 'Umbenennen',
   'Delete {name}': '{name} löschen',
@@ -391,13 +385,10 @@ export const de = {
   'Remove {person} from {list}': '{person} von {list} entfernen',
   'Remove from the list': 'Von der Liste entfernen',
   'Add someone to {list} by handle': 'Jemanden per Benutzername zu {list} hinzufügen',
-  'Add someone by handle': 'Jemanden per Benutzername hinzufügen',
+  'Add someone by handle': 'Benutzername',
   Leave: 'Austreten',
   Stay: 'Bleiben',
   'Leave what {name} shares: {tiles}': 'Aus dem austreten, was {name} teilt: {tiles}',
-  'What you changed': 'Was du geändert hast',
-  'Every change to who sees your tiles, newest first.': 'Jede Änderung daran, wer deine Kacheln sieht, die neueste zuerst.',
-  'You have not shared anything yet.': 'Du hast noch nichts geteilt.',
   'You always see your own tiles; add other people.': 'Deine eigenen Kacheln siehst du sowieso; füge andere Leute hinzu.',
   'You already have a list with that name.': 'Du hast schon eine Liste mit diesem Namen.',
 
@@ -426,7 +417,6 @@ export const de = {
   'Has not answered yet': 'Hat noch nicht geantwortet',
   'Offered to {name}. They see it once they take it.': 'Für {name} angeboten. Zu sehen ist sie dort, sobald sie angenommen ist.',
   'No longer shared with {name}.': 'Nicht mehr mit {name} geteilt.',
-  'Shared with you from another server': 'Von einem anderen Server mit dir geteilt',
   'Offered from other servers': 'Von anderen Servern angeboten',
   'Anybody may offer you a tile and choose any name, so look at the address. If you take it, your server fetches it from theirs, and they learn that you took it.':
     'Jeder kann dir eine Kachel anbieten und sich dabei nennen, wie er will, darum schau auf die Adresse. Nimmst du sie an, holt dein Server sie vom anderen, und die Person erfährt, dass du sie angenommen hast.',
@@ -444,8 +434,6 @@ export const de = {
   '{name} offers you “{title}”': '{name} bietet dir „{title}“ an',
   'From @{address}.': 'Von @{address}.',
   'With other servers': 'Mit anderen Servern',
-  'Every tile you shared with somebody on another server or were offered from one. The other server keeps the same list.':
-    'Jede Kachel, die du mit jemandem auf einem anderen Server geteilt oder von einem angeboten bekommen hast. Der andere Server führt dieselbe Liste.',
   '{title} to {person}': '{title} an {person}',
   '{title} from {person}': '{title} von {person}',
   offered: 'angeboten',
@@ -566,12 +554,11 @@ export const de = {
   '{title}, by {name} (@{handle})': '{title}, von {name} (@{handle})',
 
   // --- A public link (PublicPage.tsx) --------------------------------------------------------------
-  '{title} · shared by {name}': '{title} · geteilt von {name}',
   'Shared tile': 'Geteilte Kachel',
   'Its owner may have stopped sharing it. Ask them for a new link.':
     'Vielleicht wird es nicht mehr geteilt. Bitte die Person, die es geteilt hat, um einen neuen Link.',
-  'Shared by {name} · made by a user of {app}': 'Geteilt von {name} · erstellt von jemandem auf {app}',
   '{title}, shared by {name}': '{title}, geteilt von {name}',
+  'Shared by {name}, a user of {app}': 'Geteilt von {name}, auf {app}',
 
   // --- Explore (Explore.tsx) -----------------------------------------------------------------------
   Explore: 'Entdecken',
@@ -778,10 +765,8 @@ export const de = {
   'Arranging the page': 'Seite anordnen',
   'What to arrange': 'Was du anordnest',
   Board: 'Board',
-  'Arranging your page.': 'Du ordnest deine Seite an.',
   "Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.":
     'Besucher sehen die Kacheln, die sie sehen dürfen, in dieser Reihenfolge; die übrigen fallen weg, und der Rest rückt auf. Wer was sieht, legst du weiter im Teilen-Dialog jeder Kachel fest.',
-  'Arranging.': 'Anordnen.',
   'Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.':
     'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um die Größe zu ändern. Mit der Tastatur: Die Pfeiltasten verschieben die ausgewählte Kachel, Umschalt und die Pfeiltasten ändern ihre Größe.',
   'Hold a tile a moment, then drag it to move it; drag its corner to resize it.':
@@ -1041,7 +1026,6 @@ export const de = {
   'Running since {when}': 'Läuft, gestartet {when}',
   'Jobs of {title}': 'Jobs von {title}',
   Jobs: 'Jobs',
-  'may run {limit}': 'darf {limit} laufen',
   'Another job is running; one runs at a time': 'Ein anderer Job läuft; es läuft immer nur einer',
   'Start again': 'Neu starten',
   Start: 'Starten',
@@ -1124,15 +1108,11 @@ export const de = {
   'Tiles that fit': 'Passende Kacheln',
   'No tile here fits “{q}”.': 'Keine Kachel hier passt zu „{q}“.',
   'From people here': 'Von Leuten hier',
-  'Tiles the people of this server offered to each other.': 'Kacheln, die die Leute auf diesem Server einander anbieten.',
   'Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.':
     'Hier hat noch niemand eine Kachel angeboten. Du kannst eine deiner Kacheln in ihrem Teilen-Dialog anbieten.',
   Starters: 'Starter',
-  'They come with {app} and work without an account or a key.': 'Sie kommen mit {app} und funktionieren ohne Konto und ohne Schlüssel.',
   'No starters are shown on this server.': 'Auf diesem Server werden keine Starter gezeigt.',
   Ideas: 'Ideen',
-  'Things the builder can make for you, often with your own accounts or data. Ask, and it builds one of your own.':
-    'Was der Builder für dich bauen kann, oft mit deinen eigenen Konten oder Daten. Frag, und er baut dir ein eigenes.',
   'No idea fits “{q}”.': 'Keine Idee passt zu „{q}“.',
   'No ideas here yet.': 'Noch keine Ideen hier.',
   'That was many searches in a short time. Wait a minute, then search again.': 'Das waren viele Suchen in kurzer Zeit. Warte eine Minute und such dann noch einmal.',
@@ -1167,11 +1147,10 @@ export const de = {
   'The gallery would not take it as it is': 'So würde die Galerie sie nicht nehmen',
   'Change the card’s texts, or have the builder change the copy and offer it again; then try once more.': 'Ändere die Texte der Karte, oder lass den Builder die Kopie ändern und biete sie neu an; dann versuch es noch einmal.',
   'Every file of {name}/': 'Jede Datei von {name}/',
-  'What a board can hold: tiles people here offered, starters to take as they are, and tiles people gave to everyone. Each tile shows made-up data, never anybody’s own.':
-    'Was ein Board alles zeigen kann: Kacheln, die Leute hier anbieten, Starter, die du so übernehmen kannst, und Kacheln, die Leute allen geschenkt haben. Jede Kachel zeigt ausgedachte Daten, nie die von jemandem.',
-  'What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.': 'Was ein Board alles zeigen kann: Kacheln, die Leute hier anbieten, Starter, die du so übernehmen kannst, Kacheln, die Leute allen geschenkt haben, und Ideen, um die du den Builder bitten kannst. Jede Kachel zeigt ausgedachte Daten, nie die von jemandem.',
+  'All tiles here show example data.': 'Alle Kacheln hier zeigen Beispieldaten.',
   'From galleries': 'Aus Galerien',
-  'Tiles that people gave to everyone, from the galleries this server follows. Each card says which gallery it comes from; its page was written by someone outside this server.': 'Kacheln, die Leute allen geschenkt haben, aus den Galerien, denen dieser Server folgt. Jede Karte sagt, aus welcher Galerie sie kommt; ihre Seite hat jemand außerhalb dieses Servers geschrieben.',
+  'Tiles that people gave to everyone, from the galleries this server follows. Someone outside this server wrote them.':
+    'Kacheln, die Leute für alle freigegeben haben, aus den Galerien, denen dieser Server folgt. Geschrieben hat sie jemand außerhalb dieses Servers.',
   'No tile of a gallery is shown on this server.': 'Auf diesem Server wird keine Kachel einer Galerie gezeigt.',
   'Change the gallery copy offers/{name}/ so that it can be shared with everyone: give every script it loads from a CDN an exact version, and integrity with crossorigin="anonymous" (manual/library.md says how).': 'Ändere die Kopie für die Galerie offers/{name}/ so, dass sie mit allen geteilt werden kann: Gib jedem Skript, das sie von einem CDN lädt, eine genaue Version und integrity mit crossorigin="anonymous" (manual/library.md sagt, wie).',
   'A tile shared with everyone loads scripts from elsewhere only at an exact version and with their hash, so that what was checked is what runs. Your builder can add both.': 'Eine Kachel, die mit allen geteilt wird, lädt Skripte von anderswo nur in einer genauen Version und mit ihrem Hash, damit läuft, was geprüft wurde. Dein Builder kann beides ergänzen.',
@@ -1197,7 +1176,6 @@ export const de = {
   'Add to my board': 'Hinzufügen',
   'Start from this': 'Damit anfangen',
   'Take it as it is': 'So übernehmen',
-  'Need ideas?': 'Brauchst du Ideen?',
   'Open the gallery': 'Galerie öffnen',
   'Nothing here yet.': 'Hier ist noch nichts.',
   'Suggest tiles': 'Kacheln vorschlagen',
@@ -1388,19 +1366,14 @@ export const de = {
 
   // --- Chat: an empty conversation -----------------------------------------------------------------
   'Ask about your day': 'Frag nach deinem Tag',
-  'Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.':
-    'Zum Beispiel „Was steht heute auf meiner Liste?“ oder „Zeig das Wetter bis heute Abend unter Heute“. Der Assistent liest und ändert deine Daten und was unter „Heute“ steht. Deine Kacheln ändert er nie, und er schlägt dem Builder etwas vor, wenn sich dort etwas ändern sollte.',
+  'What is on my list today?': 'Was steht heute auf meiner Liste?',
+  'Put the weather into Today until tonight': 'Zeig das Wetter bis heute Abend unter „Heute“',
   'Ask the builder for something': 'Bitte den Builder um etwas',
   'An admin of this server has switched the builder off for your account. The assistant reads and changes your data and Today, and the gallery has tiles to take.':
     'Ein Admin dieses Servers hat den Builder für dein Konto ausgeschaltet. Der Assistent liest und ändert deine Daten und Heute, und in der Galerie gibt es Kacheln zum Übernehmen.',
-  'Such as “add a tile with tomorrow\'s weather” or “move the todo list to the top”. The board changes as the builder saves.':
-    'Zum Beispiel „Füg eine Kachel mit dem Wetter von morgen hinzu“ oder „Schieb die To-do-Liste nach oben“. Das Board ändert sich, sobald der Builder speichert.',
   // The same, for a board without a workspace.
-  'It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It uses your own AI.':
-    'Er antwortet zu deinen Daten und deinem Tag und kann deine Daten und was unter „Heute“ steht ändern, aber nie deine Kacheln. Er nutzt deine eigene KI.',
   'What the builder does': 'Was der Builder tut',
-  'It builds and changes your tiles and how your board looks. It uses your own AI.':
-    'Er baut und ändert deine Kacheln und wie dein Board aussieht. Er nutzt deine eigene KI.',
+  'It builds and changes your tiles and how your board looks.': 'Er baut und ändert deine Kacheln und wie dein Board aussieht.',
 
   // --- Chat: messages and runs ---------------------------------------------------------------------
   'What your AI is doing': 'Was deine KI gerade tut',
@@ -2474,6 +2447,8 @@ export const de = {
   Answers: 'Antworten',
   'Keeps current': 'Hält aktuell',
   'What the assistant does': 'Was der Assistent tut',
+  'It answers questions about your tiles and your day, and changes what is in them.':
+    'Er beantwortet Fragen zu deinen Kacheln und deinem Tag und ändert, was darin steht.',
   'Change its internet with Edit.': 'Ändere sein Internet mit „Bearbeiten“.',
   'It follows your level for routines, in {place}.': 'Sie folgt deiner Stufe für Routinen, unter {place}.',
   '{schedule}, quiet': '{schedule}, still',
@@ -2864,8 +2839,6 @@ export const de = {
   'Not possible yet': 'Noch nicht möglich',
   // Step 1: two questions, and tiles suggested from them (SuggestTiles.tsx).
   'Choose your first tiles': 'Such dir deine ersten Kacheln aus',
-  'Answer two questions and {app} suggests a few ready-made tiles. They work without any AI.':
-    'Beantworte zwei Fragen, und {app} schlägt dir ein paar fertige Kacheln vor. Sie funktionieren ganz ohne KI.',
   'Who uses your board?': 'Wer nutzt dein Board?',
   'Just me': 'Nur ich',
   'Me and my family': 'Ich und meine Familie',
@@ -2875,16 +2848,13 @@ export const de = {
   Money: 'Geld',
   'Dates and deadlines': 'Termine und Fristen',
   'Habits and learning': 'Gewohnheiten und Lernen',
-  'Continue to the suggestions': 'Weiter zu den Vorschlägen',
+  'Show suggestions': 'Vorschläge zeigen',
   Skip: 'Überspringen',
   'Suggested for you': 'Vorschläge für dich',
   'Examples with made-up data': 'Beispiele mit ausgedachten Daten',
-  'Each starts empty, ready for your own entries.': 'Jede startet leer, bereit für deine eigenen Einträge.',
-  'Your board is being set up, which takes about a minute. You can choose already.':
-    'Dein Board wird gerade eingerichtet, das dauert etwa eine Minute. Aussuchen kannst du schon.',
   'Your board is still being set up. Your tiles come onto it by themselves as soon as it is ready.':
     'Dein Board wird noch eingerichtet. Deine Kacheln kommen von selbst darauf, sobald es bereit ist.',
-  'Continue with 1 tile|Continue with {n} tiles': 'Weiter mit 1 Kachel|Weiter mit {n} Kacheln',
+  'Add 1 tile|Add {n} tiles': '1 Kachel hinzufügen|{n} Kacheln hinzufügen',
   'Change answers': 'Antworten ändern',
   'More in the gallery': 'Mehr in der Galerie',
   'Adding “{title}”… ({i} of {n})': '„{title}“ wird hinzugefügt … ({i} von {n})',
@@ -2893,25 +2863,13 @@ export const de = {
     '1 Kachel hinzugefügt. Drück darauf und trag etwas ein.|{n} Kacheln hinzugefügt. Drück auf eine und trag etwas ein.',
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
   'Choose your look': 'Wähle dein Aussehen',
-  'Press one and your board shows it at once.': 'Drück auf eins, und dein Board zeigt es sofort.',
-  'You can change this any time in {place}.': 'Jederzeit änderbar unter {place}.',
-  'Continue with this look': 'Weiter mit diesem Aussehen',
+  'Use this look': 'Dieses Aussehen nehmen',
   'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
-  'Your board is ready': 'Dein Board ist fertig',
-  'Want tiles made just for you?': 'Möchtest du Kacheln nur für dich?',
   "Say what you'd like to see, and your own AI builds it.": 'Sag, was du sehen möchtest, und deine eigene KI baut es.',
-  'Pick the one you already use: you sign in on its own website, and {app} never sees your password.':
-    'Wähl die, die du schon nutzt: Du meldest dich auf ihrer eigenen Website an, und {app} sieht dein Passwort nie.',
-  '{app} sets up a private place for it on its server, which takes about a minute.':
-    '{app} richtet ihr dafür auf dem Server einen privaten Ort ein. Das dauert etwa eine Minute.',
-  'Your AI’s place is still being set up. The sign-in starts by itself as soon as it is ready.':
-    'Der Ort für deine KI wird noch eingerichtet. Die Anmeldung startet von selbst, sobald er bereit ist.',
-  'You stay signed in until you sign out; {place} changes that.': 'Du bleibst angemeldet, bis du dich abmeldest; ändern kannst du das unter {place}.',
   'Then you sign in to {agent}: the page for it opens here by itself.':
     'Danach meldest du dich bei {agent} an: Die Seite dafür öffnet sich hier von selbst.',
   'Everything is ready for your sign-in.': 'Alles ist bereit für deine Anmeldung.',
   'Setting it up did not work last time. You can try again.': 'Das Einrichten hat beim letzten Mal nicht geklappt. Du kannst es noch einmal versuchen.',
-  "I'd rather run it on my own computer": 'Lieber auf meinem eigenen Computer',
   '{app} offers no place for your own AI to this account at the moment. Ask the person who runs it. Ready-made tiles work without one.':
     '{app} bietet diesem Konto gerade keinen Platz für eine eigene KI an. Frag die Person, die den Server betreibt. Fertige Kacheln funktionieren auch ohne.',
   'Your board waits for your computer': 'Dein Board wartet auf deinen Computer',
@@ -2939,11 +2897,6 @@ export const de = {
   'How it works': 'So funktioniert es',
 
   // --- /welcome, the first visit -------------------------------------------------------------------
-  'included in Claude Pro and Max': 'in Claude Pro und Max enthalten',
-  'included in paid ChatGPT plans': 'in bezahlten ChatGPT-Abos enthalten',
-  'included in GitHub Copilot plans': 'in den Abos von GitHub Copilot enthalten',
-  'sign in with your Google account': 'Anmeldung mit deinem Google-Konto',
-  'included in SuperGrok and X Premium Plus': 'in SuperGrok und X Premium Plus enthalten',
   'Claude Pro or Max': 'Claude Pro oder Max',
   'a paid ChatGPT plan': 'ein bezahltes ChatGPT-Abo',
   'GitHub Copilot#plan': 'GitHub Copilot',
@@ -2952,7 +2905,6 @@ export const de = {
   'Welcome · {app}': 'Willkommen · {app}',
   Steps: 'Schritte',
   'Your account': 'Dein Konto',
-  'Your AI’s place is ready': 'Der Ort für deine KI ist bereit',
   'Your AI’s place couldn\'t be set up': 'Der Ort für deine KI konnte nicht eingerichtet werden',
   "The person who runs {app} has been told and will fix it. You don't need to do anything.":
     'Die Person, die {app} betreibt, weiß Bescheid und kümmert sich darum. Du musst nichts tun.',
@@ -2962,15 +2914,15 @@ export const de = {
   "The person who runs {app} has been told and will fix it. We'll e-mail you when it's ready. You don't need to do anything.":
     'Die Person, die {app} betreibt, weiß Bescheid und kümmert sich darum. Wir schreiben dir, sobald er bereit ist. Du musst nichts tun.',
   'Setting up a place for your AI': 'Ein Ort für deine KI wird eingerichtet',
+  'This usually takes less than a minute.': 'Das dauert meist weniger als eine Minute.',
   'The private place on the server where your AI builds your board. This usually takes less than a minute.':
     'Der private Ort auf dem Server, an dem deine KI dein Board baut. Das dauert meist weniger als eine Minute.',
   'Which AI do you use?': 'Welche KI nutzt du?',
-  "{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.":
-    '{app} arbeitet mit einem KI-Abo, das du schon hast. Wähle deins: Du meldest dich auf dessen eigener Website an, und {app} sieht dein Passwort nie.',
+  '{app} works with an AI subscription you already have.': '{app} arbeitet mit einem KI-Abo, das du schon hast.',
+  'It works with one of these: {plans}.': 'Es geht mit einem von diesen: {plans}.',
   'From {vendor}': 'Von {vendor}',
   'Runs {program}, from {vendor}': 'Läuft mit {program} von {vendor}',
   "I don't have any of these": 'Ich habe keins davon',
-  'Continue with {agent}': 'Weiter mit {agent}',
   '{list}, or {last}': '{list} oder {last}',
   "You'll need one of these to chat": 'Zum Chatten brauchst du eins davon',
   "{app} doesn't come with an AI of its own. It works with your own subscription to one of these: {plans}.":
@@ -3113,7 +3065,6 @@ export const de = {
   'One take is under way already. Try again once it is done.': 'Ein Übernehmen läuft schon. Versuch es noch einmal, wenn es fertig ist.',
   'The handle or the password is wrong.': 'Benutzername oder Passwort stimmt nicht.',
   "That handle and password don't match.": 'Benutzername und Passwort passen nicht zusammen.',
-  '{n} tile|{n} tiles': '{n} Kachel|{n} Kacheln',
   'Other passwords are being checked right now; try again in a moment.': 'Gerade werden andere Passwörter geprüft; versuch es gleich nochmal.',
   'Too many sign-in attempts. Try again in 15 minutes.': 'Zu viele Anmeldeversuche. Versuch es in 15 Minuten nochmal.',
   'Sign in first.': 'Melde dich zuerst an.',
@@ -4224,7 +4175,6 @@ export const de = {
     'Der erste Start dauert mehrere Minuten. Sobald sich dein Computer verbunden hat, kann sich dein Board wieder ändern, und du kannst deine KI verbinden.',
   'From then on your board waits for your computer: nothing on it can change until your computer has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect your computer”, here, ends the wait at any time.':
     'Ab dann wartet dein Board auf deinen Computer: Nichts darauf kann sich ändern, bis er sich verbunden hat, auch keine fertige Kachel kommt dazu. Halte also Docker und die Dateien bereit. „Computer trennen“ beendet das Warten hier jederzeit.',
-  'an API key of a model provider, such as OpenRouter': 'einen API-Schlüssel eines Modell-Anbieters, etwa OpenRouter',
   'OpenCode#plan': 'OpenCode',
   'OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.':
     'OpenCode hat noch keinen API-Schlüssel. Trage einen in einem Terminal ein: opencode auth login, als Benutzer opencode.',
@@ -4320,7 +4270,7 @@ export const de = {
   'its columns are in another order':
     'ihre Spalten stehen in anderer Reihenfolge',
   'Close {title}': '{title} schließen',
-  'Arranging the folder “{folder}”.': 'Der Ordner „{folder}“ wird angeordnet.',
+  'Arranging the folder “{folder}”': 'Ordner „{folder}“ anordnen',
   'Drag a tile to move it, its corner to resize it.':
     'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um ihre Größe zu ändern.',
   'Folder {title}, {place}. Arrow keys move it, Shift and arrow keys resize it.':
@@ -4375,7 +4325,7 @@ export const de = {
   'Its chat stays in the list of chats, marked as not on the board.': 'Sein Chat bleibt in der Liste der Chats, markiert als nicht auf dem Board.',
   'The folder “{folder}” is dissolved; its tiles are on the board.': 'Der Ordner „{folder}“ ist aufgelöst; seine Kacheln sind auf dem Board.',
   'A folder does not go into a folder.': 'Ein Ordner kommt in keinen Ordner.',
-  '{folder} · {tile}': '{folder} · {tile}',
+  '{tile} ({folder})': '{tile} ({folder})',
   'Full screen': 'Vollbild',
   'Leave full screen': 'Vollbild verlassen',
   'Open {title} in full screen': '{title} im Vollbild öffnen',
@@ -4470,7 +4420,6 @@ export const de = {
   'picture "{key}" of the tile {widget}': 'Bild „{key}“ der Kachel {widget}',
   'in the chat, removed after 30 days': 'im Chat, nach 30 Tagen entfernt',
   'in the chat, until {date}': 'im Chat, bis {date}',
-  '{name} · {size}': '{name} · {size}',
   'Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days.':
     'Eine gelöschte Datei ist aus dem Chat oder der Kachel für immer weg; eine Datei des Chats geht nach 30 Tagen von selbst.',
 
@@ -4834,9 +4783,11 @@ export const de = {
   // Die Chats von Kacheln, unter dem Reiter des Assistenten.
   'New conversation in this tile chat: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung in diesem Kachel-Chat: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
-  'Assistant chats': 'Chats des Assistenten',
-  'Open a chat for one tile': 'Einen Chat für eine Kachel öffnen',
-  '+ Tile chat…': '+ Kachel-Chat …',
+  '{title} (not on the board)': '{title} (nicht auf dem Board)',
+  'Open a chat for {title}': 'Einen Chat für {title} öffnen',
+  'Chat about: {title}': 'Chat über: {title}',
+  'Chat about': 'Chat über',
+  'Whole board': 'Ganzes Board',
   'Remove this tile chat?': 'Diesen Kachel-Chat entfernen?',
   'Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it; its Telegram topic stays, marked as removed, for you to delete there if you like.':
     'Den Chat von {title} entfernen? Seine Nachrichten hier und seine wartenden und laufenden Antworten enden, und deine KI vergisst ihn; sein Thema in Telegram bleibt, als entfernt gekennzeichnet, und du kannst es dort löschen, wenn du möchtest.',
@@ -4855,15 +4806,10 @@ export const de = {
   'Remove this tile chat': 'Diesen Kachel-Chat entfernen',
   'You have as many tile chats as you can have. Remove one to start another.':
     'Du hast so viele Kachel-Chats, wie du haben kannst. Entferne einen, um einen neuen anzufangen.',
-  'More for the chat of {title}': 'Mehr zum Chat von {title}',
   'Chat of the tile {title}': 'Chat der Kachel {title}',
   'Ask about {title}': 'Frag zu {title}',
   'What it noted about you stays, and a new chat of this tile finds it.': 'Was er sich notiert hat, bleibt, und ein neuer Chat dieser Kachel findet es wieder.',
   'What it noted about you stays, and a new chat of this folder finds it.': 'Was er sich notiert hat, bleibt, und ein neuer Chat dieses Ordners findet es wieder.',
-  'This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.':
-    'Dieser Chat hat seinen eigenen Verlauf und eigene Notizen und bleibt bei diesem Ordner; die Routinen seiner Kacheln antworten hier und lesen, was du zurückschreibst. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
-  'This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.':
-    'Dieser Chat hat seinen eigenen Verlauf und eigene Notizen und bleibt bei dieser Kachel; die Routinen der Kachel antworten hier und lesen, was du zurückschreibst. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
   'Message in the chat of {title}': 'Nachricht im Chat von {title}',
   'Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.':
     'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
@@ -5331,11 +5277,9 @@ export const de = {
   'See what you can build': 'Sieh dir an, was du bauen kannst',
   'Sign up': 'Registrieren',
   'Sign up to take it': 'Registrieren, um sie zu nehmen',
-  'Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.':
-    'Fertige Kacheln, die du auf dein Board nehmen kannst, sobald du eins hast. Jede zeigt ausgedachte Daten, nie die von jemandem.',
   // Die drei Kacheln unter dem Formular der Anmeldeseite (StartersToTry.tsx).
   'Try a few tiles': 'Probier ein paar Kacheln aus',
-  'This is only for trying out: the data is made up, and nothing is saved.': 'Das ist nur zum Ausprobieren: Die Daten sind ausgedacht, und nichts wird gespeichert.',
+  'They show example data, and nothing is saved.': 'Sie zeigen Beispieldaten, und nichts wird gespeichert.',
   'Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.':
     'Zum Benutzen brauchst du keine KI. Um eigene Kacheln zu bauen, verbindest du eine eigene KI; ein neues Board startet hier ohne.',
   'See the whole gallery': 'Zur ganzen Galerie',
@@ -5644,7 +5588,6 @@ export const de = {
   'The assistants of your tiles': 'Die Assistenten deiner Kacheln',
   'Nothing noted yet': 'Noch nichts notiert',
   '{n} page|{n} pages': '{n} Seite|{n} Seiten',
-  '{n} note|{n} notes': '{n} Notiz|{n} Notizen',
   'Person#note': 'Person',
   'Place#note': 'Ort',
   'Plan#note': 'Plan',

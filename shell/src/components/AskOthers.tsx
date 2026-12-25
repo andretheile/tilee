@@ -37,6 +37,7 @@ import type { BoardClient } from '../client.ts';
 import { fullTime, useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
+import { Facts } from './Facts.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { ChevronIcon, CloseIcon, PlusIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
@@ -129,8 +130,7 @@ export function TileAsks({ client, dataKey, title, asking, onAsking }: TileAsksP
       {first && (
         <section className="tile-ask" aria-label={t('A question for you')} data-ask={first.id} data-testid="tile-ask">
           <p className="tile-ask-who">
-            {t('{name} asks', { name: first.asker })}
-            {waiting.length > 1 && ` · ${t('{n} more after this|{n} more after this', { n: waiting.length - 1 })}`}
+            <Facts of={[t('{name} asks', { name: first.asker }), waiting.length > 1 && t('{n} more after this|{n} more after this', { n: waiting.length - 1 })]} />
           </p>
           <p className="tile-ask-text">{first.text}</p>
           <AskAnswers ask={first} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => client.answerAsk(first.id, answer), `answer:${answer}`)} />
@@ -433,7 +433,7 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
           </h3>
           <div className="tile-ask ask-preview" data-testid="ask-preview">
             <p className="tile-ask-who">
-              {t('{name} asks', { name: me })} · {title}
+              <Facts of={[t('{name} asks', { name: me }), title]} />
             </p>
             <p className="tile-ask-text">{draft.text.trim() === '' ? '…' : draft.text}</p>
             <div className="ask-answers">
@@ -583,7 +583,7 @@ function AskItem({ ask, client, onAskAnew }: { ask: Ask; client: BoardClient; on
   return (
     <li className="ask-item" aria-labelledby={headId} data-ask={ask.id} data-open={open ? '' : undefined}>
       <p className="tile-ask-who">
-        {ask.byMe ? t('You asked') : t('{name} asks', { name: ask.asker })} · <time dateTime={ask.at}>{fullTime(ask.at)}</time>
+        <Facts of={[ask.byMe ? t('You asked') : t('{name} asks', { name: ask.asker }), <time dateTime={ask.at}>{fullTime(ask.at)}</time>]} />
       </p>
       <h3 className="tile-ask-text" id={headId}>
         {ask.text}

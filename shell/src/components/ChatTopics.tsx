@@ -11,6 +11,7 @@ import type { ChatMessage } from '../shared/index.ts';
 import { SUGGESTION_PREFIX } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { still } from '../lite.ts';
+import { Facts } from './Facts.tsx';
 import { CloseIcon, ListIcon, MoveDownIcon } from './icons.tsx';
 
 /** A place to jump to: a message of the person, or a routine's report. */
@@ -83,7 +84,7 @@ function dayText(at: string): string {
 /** When it was said: the day and the time, and for a routine's report that it is one. */
 function whenText(topic: Topic): string {
   const when = `${dayText(topic.at)}, ${formatDate(topic.at, { timeStyle: 'short' })}`;
-  return topic.kind === 'routine' ? `${t('Routine')} · ${when}` : when;
+  return topic.kind === 'routine' ? `${t('Routine')}, ${when}` : when;
 }
 
 function jumpLabel(topic: Topic): string {
@@ -362,7 +363,7 @@ export function ChatTopics({ logRef, messages, atBottom, onNewest, show, onShown
               const heading = headings.get(topic.id);
               return (
                 <li key={topic.id}>
-                  {heading && <p className="chat-topics-day">{heading === 'conversation' ? `${dayText(topic.at)} · ${t('New conversation')}` : dayText(topic.at)}</p>}
+                  {heading && <Facts className="chat-topics-day" of={[dayText(topic.at), heading === 'conversation' && t('New conversation')]} />}
                   <button
                     type="button"
                     className="chat-topics-item"
@@ -374,7 +375,7 @@ export function ChatTopics({ logRef, messages, atBottom, onNewest, show, onShown
                     }}
                   >
                     <span className="chat-topics-title">{topic.title}</span>
-                    <span className="chat-topics-when">{topic.kind === 'routine' ? `${t('Routine')} · ${formatDate(topic.at, { timeStyle: 'short' })}` : formatDate(topic.at, { timeStyle: 'short' })}</span>
+                    <Facts className="chat-topics-when" of={[topic.kind === 'routine' && t('Routine'), formatDate(topic.at, { timeStyle: 'short' })]} />
                   </button>
                 </li>
               );

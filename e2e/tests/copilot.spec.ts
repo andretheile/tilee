@@ -100,7 +100,8 @@ for (const [kind, viewport, touch] of [
     // A chat message: GitHub Copilot CLI answers it.
     await page.getByRole('button', { name: 'Chat' }).click();
     const panel = page.getByRole('complementary', { name: 'Chat' });
-    await expect(panel.locator('.chat-agent')).toHaveText('GitHub Copilot');
+    // The one AI there is needs no name in the chat.
+    await expect(panel.locator('.chat-agent')).toHaveCount(0);
     const input = page.getByLabel('Message to the assistant');
     await input.fill('Hello');
     await input.press('Enter');
@@ -127,9 +128,8 @@ for (const [kind, viewport, touch] of [
     await settings.getByRole('button', { name: 'Close' }).first().click();
     await expect(settings).toBeHidden();
 
-    // The sign-out, from the chat's agent: what it ends and what it does not, and where that is done.
-    await page.getByRole('button', { name: 'Chat' }).click();
-    await panel.locator('.chat-agent').click();
+    // The sign-out: what it ends and what it does not, and where that is done.
+    await openSetting(page, 'Your AI');
     await expect(agents).toBeVisible();
     const signOut = copilot.getByRole('button', { name: 'Sign out now' });
     await expect(signOut).toHaveAttribute('title', SIGN_OUT_TEXT);

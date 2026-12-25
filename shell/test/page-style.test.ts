@@ -23,32 +23,6 @@ const rules = files
   );
 const where = (declaration: RegExp) => rules.filter(([, declarations]) => declaration.test(declarations)).map(([rule]) => rule);
 
-/**
- * The files that still join words with "·", and how often. A number only goes down: a new one is laid
- * out with a gap or as a sentence. (Titles of browser tabs are no part of the page.)
- */
-const JOINED: Record<string, number> = {
-  'components/AccountMenu.tsx': 1,
-  'components/AskOthers.tsx': 3,
-  'components/Board.tsx': 6,
-  'components/Chat.tsx': 2,
-  'components/ChatTopics.tsx': 3,
-  'components/Jobs.tsx': 1,
-  'components/Knows.tsx': 2,
-  'components/Memory.tsx': 3,
-  'components/NoteParts.tsx': 1,
-  'components/OthersNotes.tsx': 3,
-  'components/ProjectParts.tsx': 1,
-  'components/Proposed.tsx': 2,
-  'components/PublicPage.tsx': 2,
-  'components/Sharing.tsx': 1,
-  'components/ShowNotes.tsx': 1,
-  'components/Take.tsx': 1,
-  'components/TileUpdate.tsx': 1,
-  'components/TodayLine.tsx': 1,
-  'tile-names.ts': 1,
-};
-
 describe('the page', () => {
   it('reads its stylesheets', () => {
     expect(rules.length).toBeGreaterThan(1000);
@@ -74,15 +48,16 @@ describe('the page', () => {
   });
 
   it('joins no words with "·"', () => {
-    const found: Record<string, number> = {};
-    for (const file of files.filter((f) => /\.tsx?$/.test(f) && !/^(?:i18n|shared)\//.test(f))) {
-      const code = read(file)
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/document\.title = [\s\S]*?;\n/g, '');
-      const n = code.split('·').length - 1;
-      if (n > 0) found[file] = n;
-    }
-    expect(found).toEqual(JOINED);
+    // Titles of browser tabs are no part of the page.
+    const joined = files
+      .filter((f) => /\.tsx?$/.test(f) && !/^(?:i18n|shared)\//.test(f))
+      .filter((f) =>
+        read(f)
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/^\s*\/\/.*$/gm, '')
+          .replace(/document\.title = [\s\S]*?;\n/g, '')
+          .includes('·'),
+      );
+    expect(joined).toEqual([]);
   });
 });

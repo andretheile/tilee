@@ -10,7 +10,9 @@ test('a person moves to another server with their board, their data and their AI
 
   const there = await journey.invited('Mira', { at: next });
   await there.accept();
-  await expect(there.page.getByTestId('workspace-strip')).toHaveText('Your AI’s place is ready', { timeout: 90_000 });
+  // The welcome page does not say when the workspace is ready, and the operator puts the old one in its place only then.
+  const workspace = () => there.page.evaluate(async () => ((await (await fetch('/api/onboarding')).json()) as { workspace: { state: string } }).workspace.state);
+  await expect.poll(workspace, { timeout: 90_000 }).toBe('ready');
   const archive = await old.exportWorkspace(mira.handle, test.info().outputPath('mira.archive'));
   await next.importWorkspace(there.handle, archive);
 

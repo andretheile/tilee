@@ -10,7 +10,7 @@ import { HubError, isWaking, notWokenSentence, wakeFailure, type BoardClient, ty
 import { t } from '../i18n/index.ts';
 import { sizeText } from './AccountMenu.tsx';
 import { littleLeft, WithHint } from './Hint.tsx';
-import { DatabaseIcon, FileIcon, ImageIcon, ReloadIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { FileIcon, ImageIcon, ReloadIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { AssistantTables, KeptOriginals } from './TablesAndKept.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
@@ -128,9 +128,6 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
           </div>
           {info.tables.length === 0 ? (
             <div className="routines-empty database-empty">
-              <span className="chat-empty-icon" aria-hidden="true">
-                <DatabaseIcon size={18} />
-              </span>
               <p>
                 {info.present === false
                   ? t('No database yet. It is made the first time the builder or a script of a tile uses it; until then nothing is stored in it.')

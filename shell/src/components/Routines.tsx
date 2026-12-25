@@ -538,9 +538,6 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
               <p className="share-hint">{state.routinesError ?? t('Loading…')}</p>
             ) : data.routines.length === 0 ? (
               <div className="routines-empty">
-                <span className="chat-empty-icon" aria-hidden="true">
-                  <ClockIcon size={18} />
-                </span>
                 <p className="chat-empty-title">{t('No routines yet')}</p>
                 <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.')}</p>
               </div>

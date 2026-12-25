@@ -23,6 +23,7 @@ import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { Head, useModal } from './FolderDialogs.tsx';
+import { firstSentence } from './GalleryCards.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 
@@ -278,16 +279,14 @@ export function ScriptCard({ board, client }: { board: BoardResponse; client: Bo
           {cardTitle()}
         </h3>
       </div>
-      <p className="gallery-card-desc" title={cardText()}>
-        {cardText()}
-      </p>
+      <p className="gallery-card-desc">{firstSentence(cardText())}</p>
       <div className="tile gallery-preview">
         <div className="preview script-example" aria-hidden="true">
           <pre>{t('Backup: done, 03:12\nDisk: 61 % used\nWebsite: up for 41 days')}</pre>
         </div>
       </div>
       <div className="gallery-actions">
-        <button type="button" className="button button-primary" aria-describedby={titleId} disabled={!reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => setOpen(true)}>
+        <button type="button" className="button" aria-describedby={titleId} disabled={!reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => setOpen(true)}>
           {t('Write a script')}
         </button>
         {added !== null && (

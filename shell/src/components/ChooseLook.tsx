@@ -8,7 +8,6 @@ import type { ThemeFile, ThemeStyle } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { settingsPlace } from '../settings-place.ts';
 import { tidyTheme, withStyle } from '../theme-file.ts';
 import { LookCards, lookText } from './StylePicker.tsx';
 import { Onward } from './Steps.tsx';
@@ -48,15 +47,13 @@ export function ChooseLook({ client, own, shown, waiting, onDone }: Props) {
 
   return (
     <>
-      <p>{t('Press one and your board shows it at once.')}</p>
       <div className="first-step-looks">
         <LookCards theme={shown} label={t('Look')} onPick={show} />
       </div>
-      <p>{t('You can change this any time in {place}.', { place: settingsPlace('look') })}</p>
       {waiting && <WaitingForWorkspace />}
       <div className="first-step-actions">
         <Onward busy={saving} disabled={saving} onClick={() => void take()}>
-          {t('Continue with this look')}
+          {t('Use this look')}
         </Onward>
         <button type="button" className="link-button" disabled={saving} onClick={() => onDone(null)}>
           {t('Skip')}

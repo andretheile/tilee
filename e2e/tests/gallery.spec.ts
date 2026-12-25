@@ -13,6 +13,7 @@ import type { Locator, Page, Request } from '@playwright/test';
 import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../shell/src/shared/types.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
+import { openCard } from '../support/gallery.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { chooseToAdd, moreWays, noticeOf, openNotices } from '../support/menu.ts';
 import { api } from '../support/page.ts';
@@ -127,12 +128,16 @@ for (const lang of ['en', 'de'] as const) {
     await expect(entry.locator('.gallery-card-title')).toHaveText('Tally');
     await expect(entry.locator('.gallery-card-desc')).toHaveText('Counts what you tap, and fetches the count of the day');
     await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'by {name}', { name: 'Ottilie Owner' }));
-    await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.example.org' }));
     await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Needs {name}', { name: 'TALLY_TOKEN' }));
     await expect(entry.getByRole('button', { name: say(lang, 'Add to my board') })).toBeVisible();
-    await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toBeVisible();
     // The preview is the widget itself, fed with its example.
     await expect(entry.frameLocator('iframe').locator('#v')).toHaveText('count 7');
+    // A press on the card opens the tile in it, and with it stands the rest.
+    await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toHaveCount(0);
+    await expect(entry.locator('.gallery-facts')).not.toContainText('api.example.org');
+    await openCard(entry);
+    await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.example.org' }));
+    await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toBeVisible();
 
     // The page's own two tiles first, then 18 starters, in the page's language, which their heading calls so; the To-do shows its example.
     const starters = page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card');
@@ -144,8 +149,8 @@ for (const lang of ['en', 'de'] as const) {
     await todo.scrollIntoViewIfNeeded();
     // Its first task, ticked off with a press: the cover and the opened list both hold it, and only one shows.
     await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: lang === 'de' ? 'Vermieterin wegen der Heizung anrufen' : 'Ring the landlord about the radiator' })).toBeVisible();
-    // The weather starter names the one host its script contacts.
-    await expect(card(page, 'st_weather').locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.open-meteo.com' }));
+    // The weather starter, opened, names the one host its script contacts.
+    await expect((await openCard(card(page, 'st_weather'))).locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.open-meteo.com' }));
 
     // Ideas: title, sentence, what they need, and "Ask for this".
     const ideas = page.locator('section[aria-labelledby="gallery-ideas"] article.gallery-idea');
@@ -203,7 +208,7 @@ test('the gallery is reached from an empty board and from the empty builder chat
     await page.getByRole('button', { name: say(lang, 'Chat') }).click();
     await page.getByRole('tab', { name: say(lang, 'Builder') }).click();
     const chat = page.locator('#chat-view-builder');
-    await expect(chat.locator('.chat-empty-gallery')).toHaveText(`${say(lang, 'Need ideas?')} ${say(lang, 'Open the gallery')}`);
+    await expect(chat.locator('.chat-empty-gallery')).toHaveText(say(lang, 'Open the gallery'));
     await chat.getByRole('link', { name: say(lang, 'Open the gallery') }).click();
     await expect(page).toHaveURL(/\/gallery$/);
   }
@@ -283,7 +288,7 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   // Start from this: taken, then the builder's chat with "Change <name>: ", the name the take gave
   // the copy (weather and weather-2 are taken), never the entry's title; nothing sent.
   await page.goto('/gallery');
-  await card(page, 'st_weather').getByRole('button', { name: 'Start from this' }).click();
+  await (await openCard(card(page, 'st_weather'))).getByRole('button', { name: 'Start from this' }).click();
   await expect.poll(() => viewer.runner.received.filter((t) => t.type === 'library-take').length).toBe(2);
   await expect(page).toHaveURL(/\/\?chat=builder$/);
   const input = page.getByRole('textbox', { name: 'Message to the builder' });
@@ -472,8 +477,9 @@ test('a copy with instructions for the assistant shows them to its owner before 
   const page = viewer.page;
   await page.goto('/gallery');
   const without = say('de', 'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
-  await expect(card(page, entry).getByTestId('gallery-playbook')).toHaveText(without);
-  await card(page, entry).getByRole('button', { name: say('de', 'Add to my board') }).click();
+  await expect((await openCard(card(page, entry))).getByTestId('gallery-playbook')).toHaveText(without);
+  // By key: a click right after the scroll to it can still land in the opened tile's frame.
+  await card(page, entry).getByRole('button', { name: say('de', 'Add to my board') }).press('Enter');
   const step = page.locator('dialog.take-dialog');
   await expect(step.getByTestId('take-playbook')).toHaveText(without);
   await step.getByRole('button', { name: say('de', 'Add to my board') }).click();
@@ -519,7 +525,7 @@ test('a starter needs no script step, and a script that declares a secret not se
   await viewer.runner.waitForTrigger('library-take', (t) => t.entry === 'st_weather');
   // A starter has no step at all.
   await expect(page.locator('dialog.take-dialog')).toHaveCount(0);
-  await card(page, tally).getByRole('button', { name: 'Start from this' }).click();
+  await (await openCard(card(page, tally))).getByRole('button', { name: 'Start from this' }).click();
   const dialog = page.locator('dialog.script-dialog');
   await expect(dialog.getByTestId('script-sentence')).toBeVisible();
   await expect(dialog.getByTestId('script-secrets')).toHaveCount(0);
@@ -1014,7 +1020,7 @@ test('one take at a time: while one waits every take button waits; a take the hu
   await card(page, 'st_weather').getByRole('button', { name: 'Add to my board' }).click();
   await viewer.runner.waitForTrigger('library-take');
   await expect(card(page, 'st_todo').getByRole('button', { name: 'Add to my board' })).toBeDisabled();
-  await expect(card(page, 'st_todo').getByRole('button', { name: 'Start from this' })).toBeDisabled();
+  await expect((await openCard(card(page, 'st_todo'))).getByRole('button', { name: 'Start from this' })).toBeDisabled();
   release();
   await expect(card(page, 'st_weather').locator('.gallery-added')).toBeVisible();
   await expect(card(page, 'st_todo').getByRole('button', { name: 'Add to my board' })).toBeEnabled();

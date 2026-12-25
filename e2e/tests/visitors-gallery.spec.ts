@@ -24,7 +24,7 @@ function tileRequests(page: Page): string[] {
   return asked;
 }
 
-const LEAD = 'Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.';
+const LEAD = 'All tiles here show example data.';
 
 test('a visitor looks through the gallery of an open hub, searches it, and signs up to take a tile, which their gallery then shows marked', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo' } });
@@ -202,7 +202,7 @@ test('the sign-in page of an open hub has three starters to try under its form, 
     await page.mouse.wheel(0, 300);
     const part = page.getByRole('region', { name: 'Try a few tiles' });
     await expect(part.locator('.gallery-card-title')).toHaveText(['Shopping list', 'Shared costs', 'Chores']);
-    await expect(part.getByText('This is only for trying out: the data is made up, and nothing is saved.')).toBeVisible();
+    await expect(part.getByText('They show example data, and nothing is saved.')).toBeVisible();
     await expect(part.getByText('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')).toBeVisible();
     await expect(part.getByRole('link', { name: 'See the whole gallery' })).toHaveAttribute('href', '/gallery');
     expect(asked.filter((path) => path === '/api/visitors/gallery')).toHaveLength(1);

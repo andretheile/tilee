@@ -14,7 +14,6 @@ import { t } from '../i18n/index.ts';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { Head, NameField, useModal } from './FolderDialogs.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
-import { peopleText } from './Sharing.tsx';
 import { joinAnd, shownTitle } from '../tile-names.ts';
 
 /** A size for a tile whose manifest names none. */
@@ -134,7 +133,7 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
                       />
                       <span className="share-option-text">
                         <span className="share-option-name">{list.name}</span>
-                        {list.members.length === 0 && <span className="share-option-meta">{peopleText(0)}</span>}
+                        {list.members.length === 0 && <span className="share-option-meta">{t('Nobody on it yet')}</span>}
                       </span>
                     </label>
                     {access !== null && (

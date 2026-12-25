@@ -9,6 +9,7 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { chooseChat } from '../support/chat.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { tapArea, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { boardFiles, expect, test } from '../support/server.ts';
@@ -90,7 +91,7 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   // Its pages, the newest first, each with what it is; older notes and what cannot be shown apart.
   const noted = dialog.getByTestId('knows-noted');
   await expect(noted.locator('.knows-list').first().locator('.knows-entry-title')).toHaveText(['Left knee', 'The long run', 'Physio practice', 'Half marathon in April']);
-  await expect(noted.locator('[data-path="knee.md"] .knows-entry-meta')).toHaveText('Topic · 2 notes · Dec 18');
+  await expect(noted.locator('[data-path="knee.md"] .knows-entry-meta')).toHaveText('TopicDec 18');
   await expect(noted.getByTestId('knows-older').locator('.knows-entry-title')).toHaveText(['Training']);
   await expect(noted.getByTestId('knows-left')).toContainText('plan.pdf');
   await expect(noted.getByTestId('knows-left')).toContainText('It is no text file.');
@@ -268,7 +269,7 @@ test('how it should be reaches that chat’s runs; a note opens the answer that 
   expect(runner.notes.files.has('memory/tiles/coach/training.txt')).toBe(true);
 
   // The board's assistant has its own, and leads to those of the tiles.
-  await panel.getByRole('group', { name: 'Assistant chats' }).getByRole('button', { name: 'Board' }).click();
+  await chooseChat(panel, 'Whole board');
   await panel.getByRole('button', { name: 'What your assistant knows' }).click();
   const board = page.getByRole('dialog', { name: 'What your assistant knows' });
   await expect(board.getByTestId('knows-wish')).toHaveValue('');

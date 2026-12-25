@@ -207,7 +207,7 @@ test('on a phone a strip adds to its tile, a card is as high as it is, a folder 
   // A folder with a cover tile: its band and the foot that names its tiles.
   const covered = p.locator('.cell[data-folder="covered"]');
   await expect.poll(async () => heightOf(covered.locator('.tile-body'))).toBeLessThan(60);
-  await expect(covered.locator('.folder-foot')).toHaveText('Three · Four');
+  await expect(covered.locator('.folder-foot')).toHaveText('Three, Four');
   expect(await heightOf(covered)).toBeLessThan(46 + 60 + 50);
 
   // The folder's page: its tiles in a column, each as high as it draws.

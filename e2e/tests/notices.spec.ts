@@ -268,7 +268,7 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   const problems = panel.locator('section[data-group="problems"]');
   // The tile that cannot be shown, with its folder's name; one sentence, one thing to do.
   const broken = problems.locator('.notice').filter({ hasText: 'can’t be shown' });
-  await expect(broken.locator('.notice-title')).toHaveText('The tile “Extra · owes” can’t be shown');
+  await expect(broken.locator('.notice-title')).toHaveText('The tile “owes (Extra)” can’t be shown');
   await expect(broken.locator('.notice-sentence')).toHaveText('A file of it is broken.');
   await expect(broken.locator('.notice-action')).toHaveText('Ask the builder to fix it');
   // The look: what the person sees, and where to choose one.
@@ -277,8 +277,8 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   await expect(look.locator('.notice-sentence')).toHaveText('It shows the standard look until you choose one in Settings, Look.');
   await expect(look.locator('.notice-action')).toHaveText('Choose a look');
   // The folder Extra takes its cover tile's name: the tile is named once.
-  await expect(problems.locator('.notice-title').filter({ hasText: 'Extra' })).toHaveText(['Something is wrong in “Extra”', 'The tile “Extra · owes” can’t be shown']);
-  await expect(panel).not.toContainText('Extra · Extra');
+  await expect(problems.locator('.notice-title').filter({ hasText: 'Extra' })).toHaveText(['Something is wrong in “Extra”', 'The tile “owes (Extra)” can’t be shown']);
+  await expect(panel).not.toContainText('Extra (Extra)');
   await expect(panel).not.toContainText('widget.json');
   await expect(panel).not.toContainText('theme.json');
   await expect(panel).not.toContainText('JSON');
@@ -292,7 +292,7 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.goto('/');
   panel = await openNotices(page);
-  await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('The tile “{tile}” can’t be shown', { tile: 'Extra · owes' }));
+  await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('The tile “{tile}” can’t be shown', { tile: 'owes (Extra)' }));
   await expect(panel.getByRole('button', { name: G('Ask the builder to fix it') })).toBeVisible();
   await expect(panel.getByText(G('It shows the standard look until you choose one in {place}.', { place: 'Einstellungen, Aussehen' }))).toBeVisible();
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'en' })).toBe(200);

@@ -18,7 +18,6 @@ import { PeopleSwitch } from './People.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
 import { FarConfirm, farPerson, FarRows, givenOf } from './OtherServers.tsx';
 import { ShareCopies } from './ShareCopies.tsx';
-import { peopleText } from './Sharing.tsx';
 import { shownTitle } from '../tile-names.ts';
 
 const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
@@ -442,7 +441,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
                       />
                       <span className="share-option-text">
                         <span className="share-option-name">{list.name}</span>
-                        {list.members.length === 0 && <span className="share-option-meta">{peopleText(0)}</span>}
+                        {list.members.length === 0 && <span className="share-option-meta">{t('Nobody on it yet')}</span>}
                       </span>
                     </label>
                     {on && (

@@ -7,9 +7,10 @@
 // scrolls with a swipe and moves a tile that was held.
 
 import type { Locator } from '@playwright/test';
+import { chooseChat } from '../support/chat.ts';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
-import { agentChecks, chooseInMenu, openSetting, openSettings, settingsList, tapArea } from '../support/menu.ts';
+import { agentChecks, chooseInMenu, openHint, openSetting, openSettings, settingsList, tapArea } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONES = [
@@ -232,8 +233,10 @@ test('arranging with a finger: a swipe over the tiles scrolls the board, and a t
   test.skip(browserName !== 'chromium', 'touches are sent through the DevTools protocol');
   const { page, runner } = await phone(world, { width: 844, height: 390 });
   await chooseInMenu(page, 'Arrange');
-  await expect(page.locator('.arrange-hint-touch')).toBeVisible();
-  await expect(page.locator('.arrange-hint-pointer')).toBeHidden();
+  const how = await openHint(page.locator('.arrange-bar'), 'Arranging the board');
+  await expect(how.locator('.arrange-hint-touch')).toBeVisible();
+  await expect(how.locator('.arrange-hint-pointer')).toBeHidden();
+  await page.keyboard.press('Escape');
   const layer = page.locator('.arrange-layer[data-widget="echo"]');
   await layer.scrollIntoViewIfNeeded();
   const cdp = await page.context().newCDPSession(page);
@@ -421,7 +424,7 @@ test('the back gesture with the chat open closes the chat and leaves the board w
 
   // A tile chat shown in it counts the same; the way back in the chat goes back over the same entry.
   await chatButton.click();
-  await panel.getByRole('group', { name: 'Assistant chats' }).getByRole('combobox', { name: 'Open a chat for one tile' }).selectOption({ label: 'Echo' });
+  await chooseChat(panel, 'Echo');
   await expect(page.getByLabel('Message in the chat of Echo')).toBeVisible();
   await page.goBack();
   await expect(panel).toHaveCount(0);

@@ -5,7 +5,7 @@ import type { BoardClient } from '../client.ts';
 import { focusByPage } from '../focus.ts';
 import { t } from '../i18n/index.ts';
 import type { TodayDone } from '../today.ts';
-import { CheckIcon, ClockIcon, CloseIcon, MoreIcon } from './icons.tsx';
+import { CheckIcon, ChevronIcon, ClockIcon, CloseIcon, MoreIcon } from './icons.tsx';
 import { TileMenuPopover, type TileMenuEntry } from './PushAddress.tsx';
 
 /** One line of Today: where it comes from and what it says, as shown. */
@@ -86,12 +86,9 @@ export function TodayLineItem({ line, name, client, onOpen }: { line: TodayLine;
       >
         <span className="today-line-name">
           <span className="today-line-title">{name}</span>
-          {line.by && (
-            <>
-              {' · '}
-              <span className="today-line-by">{line.by}</span>
-            </>
-          )}
+          {line.by && <span className="today-line-by">{line.by}</span>}
+          {/* That a press opens the tile. */}
+          <ChevronIcon size={12} />
         </span>
         {line.text && <span className="today-line-text">{line.text}</span>}
       </button>

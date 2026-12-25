@@ -120,7 +120,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
     );
   }
 
-  const title = state.noBuilder ? t('Connect your AI') : t('Want tiles made just for you?');
+  const title = t('Connect your AI');
 
   if (chosen) {
     return section(
@@ -144,7 +144,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
 
   const ownComputer = (
     <button type="button" className="link-button" onClick={() => onWorkspaceSettings()}>
-      {t("I'd rather run it on my own computer")}
+      {t('Run it on your own computer')}
     </button>
   );
   const lead = state.noBuilder
@@ -214,16 +214,9 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         void go();
       }}
     >
-      <p>
-        {lead} {t('Pick the one you already use: you sign in on its own website, and {app} never sees your password.', { app })}
-      </p>
+      <p>{lead}</p>
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
       <AgentChoices agents={reported.length > 0 ? reported : ONBOARDING_AGENTS} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
-      <p>
-        {workspace.kind === 'ask' && `${t('{app} sets up a private place for it on its server, which takes about a minute.', { app })} `}
-        {workspace.kind === 'making' && `${t('Your AI’s place is still being set up. The sign-in starts by itself as soon as it is ready.')} `}
-        {t('You stay signed in until you sign out; {place} changes that.', { place: settingsPlace('agents') })}
-      </p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -231,7 +224,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
       )}
       <div className="first-step-actions" ref={actionsRef}>
         <Onward type="submit" busy={busy} disabled={!picked || busy}>
-          {picked ? t('Continue with {agent}', { agent: AGENT_SERVICES[picked] }) : t('Continue')}
+          {picked ? t('Connect {agent}', { agent: AGENT_SERVICES[picked] }) : t('Connect')}
         </Onward>
         {notNow()}
         {workspace.kind === 'ask' && ownComputer}

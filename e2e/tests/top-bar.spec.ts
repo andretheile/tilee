@@ -11,6 +11,7 @@
 // moves the board.
 
 import type { Locator, Page } from '@playwright/test';
+import { chatAbout } from '../support/chat.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
@@ -330,8 +331,8 @@ test('on a phone the chat is the whole screen, and Board at its start goes back 
   const b = await box(back);
   expect(b.x).toBeLessThan(40);
   expect(b.height).toBeGreaterThanOrEqual(44);
-  // The chips of the tile chats are on the screen.
-  await expect(panel.getByRole('group', { name: 'Assistant chats' })).toBeInViewport();
+  // What the chat is about is on the screen.
+  await expect(chatAbout(panel)).toBeInViewport();
   await back.tap();
   await expect(panel).toHaveCount(0);
   // The board is where it was.
@@ -682,9 +683,10 @@ test('at rest the bar\'s hidden buttons take no room: a title two columns wide i
   await expect(shopping.getByRole('button', { name: 'More for Shopping list' })).toHaveCSS('opacity', '1');
   expect(await boxes()).toEqual(before);
   await page.mouse.move(1, 1);
-  // In Arrange the size badge and the remove button stand at the bar's end, where no mark shows.
+  // In Arrange the remove button stands at the bar's end, where no mark shows; the size only while it changes.
   await chooseInMenu(page, 'Arrange');
-  await expect(page.locator('.arrange-size').first()).toBeVisible();
+  await expect(page.locator('.arrange-layer').first()).toBeVisible();
+  await expect(page.locator('.arrange-size')).toHaveCount(0);
   await expect(weather.locator('.tile-mark')).toBeHidden();
   await expect(weather.locator('.share-badge')).toBeHidden();
 });

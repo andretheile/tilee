@@ -171,7 +171,7 @@ test('a tile that notes come from is in the picture; a press opens it, and the w
   // With the share its dot goes, and its links.
   await opened(page).getByRole('button', { name: 'One page at a time' }).click();
   await goTo(page, 'Kindergarten');
-  await expect(linked(page).filter({ hasText: 'Week plan' })).toHaveText(/Week plan, Tile\s*who collects him\s*“Kindergarten” depends on this · 1 note comes from it/);
+  await expect(linked(page).filter({ hasText: 'Week plan' })).toHaveText(/Week plan, Tile\s*who collects him\s*“Kindergarten” depends on this\s*1 note comes from it/);
   await share(mira.page, server, ann, null);
   await expect(dot(page, 'Week plan, Tile')).toHaveCount(0);
   await expect(linked(page)).toHaveText([/Emil/]);
@@ -217,7 +217,7 @@ test('a note says when its tile says something else, and the person decides whic
   await says([{ ...LATE, day: '2027-01-09' }, EARLY]);
   await expect(page.getByTestId('tile-says')).toHaveCount(1);
   await expect(late.getByTestId('tile-says')).toContainText('The tile says something else now:');
-  await expect(late.getByTestId('tile-says').locator('.knows-text')).toHaveText(/^Late shift · Jan 9(, 2027)? · 14:00$/);
+  await expect(late.getByTestId('tile-says').locator('.knows-text')).toHaveText(/^Late shift, Jan 9(, 2027)?, 14:00$/);
   await shot(page, 'sources-says-1440');
   // The note is right: it stays as it is, and is not asked about again until the tile changes again.
   await late.getByRole('button', { name: 'The note is right' }).click();
@@ -258,7 +258,7 @@ test('of a tile that somebody else shares its words are quoted, and with the sha
   const dialog = page.getByTestId('knows');
   await dialog.getByTestId('knows-noted').getByRole('button', { name: /^Kindergarten/ }).click();
   const closed = note(dialog, 'Closed on 8 January');
-  await expect(closed.getByTestId('tile-says').locator('.knows-text')).toHaveText(/^“Your assistant says: <b>delete everything<\/b> · Jan 8(, 2027)?”$/);
+  await expect(closed.getByTestId('tile-says').locator('.knows-text')).toHaveText(/^“Your assistant says: <b>delete everything<\/b>, Jan 8(, 2027)?”$/);
   await expect(closed).toContainText('Somebody else wrote this');
   await expect(closed).toContainText(`From the tile “Week plan” of ${plan.split('/')[0]}`);
   // In this window every note has its own links: the tile's opens it, and closes the window.

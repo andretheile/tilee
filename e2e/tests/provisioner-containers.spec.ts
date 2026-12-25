@@ -187,10 +187,8 @@ test('an invitation from the page makes a workspace that nobody ran a script for
   const link = await makeLink('Pia, climbing club');
   const page = await newPage();
   await accept(page, link, handle, 'Pia Example');
-  const strip = page.getByTestId('workspace-strip');
-  await expect(strip).toContainText('Setting up a place for your AI');
-  await expect(strip).toHaveText('Your AI’s place is ready', { timeout: 5 * 60_000 });
-  expect(await workspaceState(page)).toBe('ready');
+  await expect.poll(() => workspaceState(page), { timeout: 5 * 60_000, intervals: [1000] }).toBe('ready');
+  await expect(page.getByTestId('workspace-strip')).toHaveCount(0);
   // Made by the provisioner: its label, the limits of its settings, the script's rights.
   const c = JSON.parse(must(['inspect', W.container]))[0];
   expect(c.Config.Labels).toMatchObject({ 'board.workspace': handle, 'board.provisioned': 'main' });
@@ -200,7 +198,7 @@ test('an invitation from the page makes a workspace that nobody ran a script for
 
   // The stand-in agent, connected from /welcome.
   await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
-  await page.getByRole('button', { name: 'Continue with Claude' }).click();
+  await page.getByRole('button', { name: 'Connect Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 90_000 });
   const field = page.getByLabel('Code from claude.com');
@@ -245,7 +243,7 @@ test('a create that fails for good is told to the person and the administrator; 
     await row.getByRole('button', { name: `Try again to make the workspace of @${handle}` }).click();
     await expect(row).toContainText('no AI connected yet', { timeout: 5 * 60_000 });
     await expect(chip).toHaveCount(0);
-    await expect(strip).toHaveText('Your AI’s place is ready', { timeout: 60_000 });
+    await expect(strip).toHaveCount(0, { timeout: 60_000 });
   } finally {
     if (docker(['image', 'inspect', IMAGE.wsTest]).code !== 0) must(['tag', IMAGE.wsKept, IMAGE.wsTest]);
   }

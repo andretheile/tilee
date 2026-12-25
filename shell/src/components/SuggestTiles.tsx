@@ -11,6 +11,7 @@ import type { BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { language, t } from '../i18n/index.ts';
 import { ArriveExamples } from './ArriveExamples.tsx';
+import { firstSentence } from './GalleryCards.tsx';
 import { Onward } from './Steps.tsx';
 import { outcomeText, takeErrorText } from './Take.tsx';
 
@@ -138,8 +139,6 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
   if (view.kind === 'questions' || view.kind === 'loading' || view.kind === 'failed') {
     return beside(
       <>
-        <p>{t('Answer two questions and {app} suggests a few ready-made tiles. They work without any AI.', { app })}</p>
-        {making && <p>{t('Your board is being set up, which takes about a minute. You can choose already.')}</p>}
         <div className="arrive-question">
           <p className="arrive-ask" id={whoLabel}>
             {t('Who uses your board?')}
@@ -181,7 +180,7 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
         )}
         <div className="first-step-actions">
           <Onward busy={view.kind === 'loading'} disabled={view.kind === 'loading'} onClick={() => void show()}>
-            {t('Continue to the suggestions')}
+            {t('Show suggestions')}
           </Onward>
           <button type="button" className="link-button" onClick={onSkip}>
             {t('Skip')}
@@ -230,17 +229,12 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
               />
               <span className="arrive-row-text">
                 <span className="arrive-title">{entry.title}</span>
-                {entry.description && (
-                  <span className="arrive-desc" title={entry.description}>
-                    {entry.description}
-                  </span>
-                )}
+                {entry.description && <span className="arrive-desc">{firstSentence(entry.description)}</span>}
               </span>
             </label>
           </li>
         ))}
       </ul>
-      <p>{t('Each starts empty, ready for your own entries.')}</p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -248,7 +242,7 @@ export function SuggestTiles({ client, tokens, app, workspaceReady, making, onCh
       )}
       <div className="first-step-actions">
         <Onward busy={adding !== null || held} disabled={count === 0 || adding !== null || held} onClick={() => press(entries)}>
-          {t('Continue with 1 tile|Continue with {n} tiles', { n: count })}
+          {t('Add 1 tile|Add {n} tiles', { n: count })}
         </Onward>
       </div>
       {held && (

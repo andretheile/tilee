@@ -107,7 +107,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
         <div className="sub-intro">
           <h1 className="sub-title">{title}</h1>
           <p className="sub-lead">{t('Small apps for you and the people around you, built by your own AI.')}</p>
-          <p className="sub-lead">{t('Ready-made tiles you can take onto your board once you have one. Each one shows made-up data, never anybody’s own.')}</p>
+          <p className="sub-lead">{t('All tiles here show example data.')}</p>
           {full && (
             <p className="sub-lead" data-testid="accounts-left">
               {noBoardLeft()}
@@ -139,16 +139,17 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
           </GallerySection>
         )}
         {entries && !q && (filter === 'all' || filter === 'starters') && (
-          <GallerySection heading={t('Starters')} text={t('They come with {app} and work without an account or a key.', { app })} empty={t('No starters are shown on this server.')} count={starters.length} id="gallery-starters">
+          <GallerySection heading={t('Starters')} alone={filter === 'starters'} empty={t('No starters are shown on this server.')} count={starters.length} id="gallery-starters">
             {starters.map((entry) => (
-              <VisitorCard key={entry.id} entry={entry} {...cardProps} starterSaid />
+              <VisitorCard key={entry.id} entry={entry} {...cardProps} />
             ))}
           </GallerySection>
         )}
         {entries && !q && (filter === 'all' || filter === 'galleries') && (
           <GallerySection
             heading={t('From galleries')}
-            text={t('Tiles that people gave to everyone, from the galleries this server follows. Each card says which gallery it comes from; its page was written by someone outside this server.')}
+            alone={filter === 'galleries'}
+            hint={t('Tiles that people gave to everyone, from the galleries this server follows. Someone outside this server wrote them.')}
             empty={t('No tile of a gallery is shown on this server.')}
             count={shared.length}
             id="gallery-shared"
@@ -174,23 +175,21 @@ interface VisitorCardProps {
   appName: string;
   /** No place is left on the server: the card says so in place of its action. */
   full: boolean;
-  /** What stands above the card says that it is a starter. */
-  starterSaid?: boolean;
 }
 
-export function VisitorCard({ entry, tokens, live, observe, onStale, appName, full, starterSaid }: VisitorCardProps) {
+export function VisitorCard({ entry, tokens, live, observe, onStale, appName, full }: VisitorCardProps) {
   const titleId = useId();
   return (
     <article className="gallery-card" aria-labelledby={titleId} data-entry={entry.id} data-starter={entry.starter ? '' : undefined} data-gallery={entry.gallery ? entry.gallery.id : undefined}>
       {/* A new account starts with a board on the hub: open registration never makes a workspace by itself. */}
-      <CardFace entry={entry} titleId={titleId} live={live.has(entry.id)} example={{ value: entry.example }} tokens={tokens} observe={observe} onStale={onStale} appName={appName} needsWorkspace={needsWorkspace(entry, true)} hubBoard starterSaid={starterSaid} />
+      <CardFace entry={entry} titleId={titleId} live={live.has(entry.id)} example={{ value: entry.example }} tokens={tokens} observe={observe} onStale={onStale} appName={appName} needsWorkspace={needsWorkspace(entry, true)} hubBoard />
       <div className="gallery-actions">
         {full ? (
           <p className="field-hint">{noBoardLeft()}</p>
         ) : (
           <button
             type="button"
-            className="button button-primary"
+            className="button"
             aria-describedby={titleId}
             onClick={() => {
               keepChosenTile(entry.id);

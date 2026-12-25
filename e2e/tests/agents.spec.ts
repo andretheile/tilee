@@ -515,7 +515,6 @@ async function chatting(world: World, prefix: string, onRun: NonNullable<Paramet
   await user.page.getByRole('button', { name: 'Chat' }).click();
   const panel = user.page.getByRole('complementary', { name: 'Chat' });
   await expect(panel).toBeVisible();
-  await expect(panel.locator('.chat-agent')).toHaveText('Claude');
   await panel.getByRole('tab', { name: 'Builder' }).click();
   return { ...user, panel };
 }

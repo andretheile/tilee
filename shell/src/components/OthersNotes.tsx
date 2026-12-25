@@ -14,6 +14,7 @@ import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { useOthersNotes } from '../others-notes.ts';
 import { Head, useModal } from './FolderDialogs.tsx';
+import { WithHint } from './Hint.tsx';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
 import { Loading, pageKind } from './NoteParts.tsx';
 import { initials } from './people.ts';
@@ -52,7 +53,7 @@ function TheirPages({ pages, onOpen }: { pages: readonly ShownNotePage[]; onOpen
             <span className="knows-entry-title" dir="auto">
               {page.title}
             </span>
-            <span className="knows-entry-meta">{[pageKind(page.kind), t('{n} note|{n} notes', { n: page.facts.length })].join(' · ')}</span>
+            <span className="knows-entry-meta">{pageKind(page.kind)}</span>
             {page.about && (
               <span className="knows-entry-about" dir="auto">
                 {page.about}
@@ -202,7 +203,7 @@ export function PageOfOthers<Own extends { key: string; set: string | null; path
             </option>
             {left.map((one) => (
               <option key={one.key} value={one.key}>
-                {[one.title, whose(one)].filter(Boolean).join(' · ')}
+                {whose(one) ? `${one.title} (${whose(one)})` : one.title}
               </option>
             ))}
           </select>
@@ -285,10 +286,11 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
     <>
       {offers.length + from.length + never.length > 0 && (
         <section className="sub-section notes-shared" aria-labelledby={`${headingId}-theirs`} data-testid="notes-shown-me">
-          <h2 className="sub-heading" id={`${headingId}-theirs`}>
-            {t('Notes others show you')}
-          </h2>
-          {(offers.length > 0 || from.length > 0) && <p className="sub-text">{t('Pages of what their assistant knows, as far as they show you them. Only to look.')}</p>}
+          <WithHint about={t('Notes others show you')} hint={(offers.length > 0 || from.length > 0) && t('Pages of what their assistant knows, as far as they show you them. Only to look.')}>
+            <h2 className="sub-heading" id={`${headingId}-theirs`}>
+              {t('Notes others show you')}
+            </h2>
+          </WithHint>
           {offers.map(({ owner, pages }) => (
             <div key={owner.handle} className="notes-shared-person" data-owner={owner.handle}>
               <Person who={owner} />
@@ -342,10 +344,11 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
       )}
       {mine.length > 0 && (
         <section className="sub-section notes-shared" aria-labelledby={`${headingId}-mine`} data-testid="notes-i-show">
-          <h2 className="sub-heading" id={`${headingId}-mine`}>
-            {t('Notes you show others')}
-          </h2>
-          <p className="sub-text">{t('Which notes of a page somebody sees stands on the page itself. You can stop here also while your AI sleeps.')}</p>
+          <WithHint about={t('Notes you show others')} hint={t('Which notes of a page somebody sees stands on the page itself. You can stop here also while your AI sleeps.')}>
+            <h2 className="sub-heading" id={`${headingId}-mine`}>
+              {t('Notes you show others')}
+            </h2>
+          </WithHint>
           {mine.map((person) => (
             <div key={person.handle} className="notes-shared-person" data-reader={person.handle}>
               <Person who={person}>
@@ -360,7 +363,7 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
                       <span className="row-title" dir="auto">
                         {page.title}
                       </span>
-                      <span className="member-handle">{[pageKind(page.kind), t('{n} note|{n} notes', { n: page.facts })].join(' · ')}</span>
+                      <span className="member-handle">{pageKind(page.kind)}</span>
                     </span>
                     <button type="button" className="button button-small" disabled={busy !== null} aria-label={t('Stop showing {name}: {title}', { name: person.name, title: page.title })} onClick={() => stop(person.handle, page.id)}>
                       {t('Stop showing')}

@@ -4,7 +4,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import { adjustLook, chooseInMenu, openSetting } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -58,7 +58,7 @@ test('the day takes three columns at the top left; Arrange and the wall are with
 
   await chooseInMenu(page, 'Arrange');
   await expect(today(page)).toHaveCount(0);
-  await expect(page.locator('.arrange-bar')).toContainText('In this look the day stands at the top left.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look the day stands at the top left.');
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();
   await expect(leaf(page)).toBeVisible();
   await page.goto('/?wall=1');

@@ -284,7 +284,7 @@ function UpdateBody({ update, gets }: { update: TileUpdate; gets: string[] | nul
       <section className="share-section" aria-label={t('What it is now')} data-testid="update-source">
         <p className="tile-update-source">
           <strong>{source.title}</strong>
-          {by && <span className="field-hint"> · {t('by {name}', { name: by })}</span>}
+          {by && <span className="field-hint"> {t('by {name}', { name: by })}</span>}
         </p>
         {source.description && <p className="field-hint">{source.description}</p>}
       </section>

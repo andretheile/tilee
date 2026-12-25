@@ -22,13 +22,13 @@ import {
   type StaySignedIn,
   type WorkspaceSetup,
 } from '../shared/index.ts';
-import { agentRuns } from '../agent-names.ts';
 import { STAY_LABELS } from '../availability.ts';
 import { errorSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { useNowUntil } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { SignInProgress, SIGN_IN_TEXT, STAY_NOTE, VENDORS } from './Agents.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
+import { WithHint } from './Hint.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, LockIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
@@ -36,17 +36,7 @@ import { settingsPlace } from '../settings-place.ts';
 /** After this long, the strip says that setting up the workspace takes longer than usual. */
 const SLOW_MS = 2 * 60_000;
 
-// What each AI needs, in the page's words: AGENT_PLANS' `needs` and `plan` in English, in both
-// languages here. The vendor's name stays as it is.
-
-const PLAN_NEEDS: Record<AgentName, () => string> = {
-  claude: () => t('included in Claude Pro and Max'),
-  codex: () => t('included in paid ChatGPT plans'),
-  copilot: () => t('included in GitHub Copilot plans'),
-  antigravity: () => t('sign in with your Google account'),
-  grok: () => t('included in SuperGrok and X Premium Plus'),
-  opencode: () => t('an API key of a model provider, such as OpenRouter'),
-};
+// What each AI needs, in the page's words: AGENT_PLANS' `plan` in English, in both languages here.
 
 const PLAN_NAMES: Record<AgentName, () => string> = {
   claude: () => t('Claude Pro or Max'),
@@ -137,18 +127,20 @@ function Stepper({ done }: { done: boolean }) {
   );
 }
 
-/** Where the person's workspace is, in plain words; also on the board's First steps card (FirstSteps.tsx). */
-export function WorkspaceStrip({ workspace, appName, mailed = false }: { workspace: WorkspaceSetup; appName: string; mailed?: boolean }) {
+/**
+ * Where the person's workspace is, in plain words, while it is not ready; also on the board's First steps card
+ * (AiOffer.tsx). `quiet`: only once it takes long or did not work, for a person who has something to do meanwhile.
+ */
+export function WorkspaceStrip({ workspace, appName, mailed = false, quiet = false }: { workspace: WorkspaceSetup; appName: string; mailed?: boolean; quiet?: boolean }) {
   const started = Date.parse(workspace.requestedAt ?? workspace.since ?? '');
   const now = useNowUntil(Number.isFinite(started) ? [started + SLOW_MS] : []);
   const slow = Number.isFinite(started) && now >= started + SLOW_MS;
-  const kind = workspace.state === 'ready' ? 'ready' : workspace.state === 'failed' ? 'failed' : slow ? 'slow' : 'making';
+  const kind = workspace.state === 'failed' ? 'failed' : slow ? 'slow' : 'making';
+  if (workspace.state === 'ready' || (quiet && kind === 'making')) return null;
   return (
     <div className="ws" data-s={kind} role="status" data-testid="workspace-strip">
-      {kind === 'ready' ? <CheckIcon size={16} /> : kind === 'failed' ? <AlertIcon size={16} /> : kind === 'slow' ? <ClockIcon size={16} /> : <SpinnerIcon size={16} />}
-      {kind === 'ready' ? (
-        <p className="ws-title">{t('Your AI’s place is ready')}</p>
-      ) : kind === 'failed' ? (
+      {kind === 'failed' ? <AlertIcon size={16} /> : kind === 'slow' ? <ClockIcon size={16} /> : <SpinnerIcon size={16} />}
+      {kind === 'failed' ? (
         <>
           <p className="ws-title">{t("Your AI’s place couldn't be set up")}</p>
           {/* Without an address (or without mail), the sentence about an e-mail is left out. */}
@@ -166,7 +158,7 @@ export function WorkspaceStrip({ workspace, appName, mailed = false }: { workspa
       ) : (
         <>
           <p className="ws-title">{t('Setting up a place for your AI')}</p>
-          <p className="ws-text">{t('The private place on the server where your AI builds your board. This usually takes less than a minute.')}</p>
+          <p className="ws-text">{t('This usually takes less than a minute.')}</p>
         </>
       )}
     </div>
@@ -182,10 +174,6 @@ export function AgentChoices({ agents = ONBOARDING_AGENTS, picked, name, labelle
           <input type="radio" name={name} value={agent} checked={picked === agent} onChange={() => onPick(agent)} />
           <span className="choice-text">
             <span className="choice-name">{AGENT_SERVICES[agent]}</span>
-            <span className="choice-sub">
-              <span>{agentRuns(agent)}</span>
-              <span>{PLAN_NEEDS[agent]()}</span>
-            </span>
           </span>
           <span className="choice-radio" aria-hidden="true" />
         </label>
@@ -234,13 +222,12 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
         void go();
       }}
     >
-      <WorkspaceStrip workspace={workspace} appName={appName} mailed={mailed} />
-      <h1 className="auth-title" id="welcome-title" tabIndex={-1} ref={headingRef}>
-        {t('Which AI do you use?')}
-      </h1>
-      <p className="auth-lead">
-        {t("{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.", { app: appName })}
-      </p>
+      <WithHint about={t('Which AI do you use?')} hint={t('It works with one of these: {plans}.', { plans: planNames() })}>
+        <h1 className="auth-title" id="welcome-title" tabIndex={-1} ref={headingRef}>
+          {t('Which AI do you use?')}
+        </h1>
+      </WithHint>
+      <p className="auth-lead">{t('{app} works with an AI subscription you already have.', { app: appName })}</p>
       <AgentChoices picked={picked} name="welcome-agent" labelledBy="welcome-title" onPick={setPicked} />
       {error && (
         <p className="form-error" role="alert">
@@ -253,12 +240,16 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
         </button>
         <button type="submit" className="button button-primary" disabled={!picked || busy}>
           {busy && <SpinnerIcon size={13} />}
-          {picked ? t('Continue with {agent}', { agent: AGENT_SERVICES[picked] }) : t('Continue')}
+          {picked ? t('Connect {agent}', { agent: AGENT_SERVICES[picked] }) : t('Connect')}
         </button>
       </div>
+      <WorkspaceStrip workspace={workspace} appName={appName} mailed={mailed} quiet />
     </form>
   );
 }
+
+/** The subscriptions a person needs one of. */
+const planNames = () => listText(ONBOARDING_AGENTS.map((agent) => PLAN_NAMES[agent]()));
 
 /** "A, B, C, or D". */
 function listText(items: readonly string[]): string {
@@ -295,14 +286,13 @@ function NoSubscription({
   };
   return (
     <div className="onb-step">
-      <WorkspaceStrip workspace={workspace} appName={appName} mailed={mailed} />
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>
         {t("You'll need one of these to chat")}
       </h1>
       <p className="auth-lead">
         {t("{app} doesn't come with an AI of its own. It works with your own subscription to one of these: {plans}.", {
           app: appName,
-          plans: listText(ONBOARDING_AGENTS.map((agent) => PLAN_NAMES[agent]())),
+          plans: planNames(),
         })}
       </p>
       <p className="auth-lead">{t('Without one you can still use your board and see what other people share with you. You can connect an AI later, in {place}.', { place: settingsPlace('agents') })}</p>
@@ -320,6 +310,7 @@ function NoSubscription({
           {t('Go to my board')}
         </button>
       </div>
+      <WorkspaceStrip workspace={workspace} appName={appName} mailed={mailed} quiet />
     </div>
   );
 }
