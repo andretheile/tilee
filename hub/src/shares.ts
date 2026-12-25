@@ -17,26 +17,33 @@
 // pageFor() builds a page from that check alone: the owner's order, with the tiles the check
 // refuses taken out. "View as" calls it with a stand-in.
 //
+// A tile from another Tilee server (`@andi@tilee.example/budget`) is not in this server's snapshots and
+// has no audience here: its owner's server decides who has it, at every read. sharedWidget() knows none
+// of them; the board, the list of what is shared with a user, the tile's data and its document ask
+// other-servers.ts for it.
+//
 // Events about a widget go only to the users and page streams that check admits at the moment of
 // sending; a share that ends therefore ends its events at once.
 
 import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
+import { isAccountId, refOf, tileIn, toldOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
-import { problemOf, say, type Sentence } from './said.ts';
+import { problemOf, say } from './said.ts';
 import { shownRevision } from './given-files.ts';
 import { assetUrl, pageWidgetUrl, sharedWidgetUrl, type HubContext, type ServerParts } from './context.ts';
-import { USER_ID_PATTERN } from './config.ts';
 import { boardNow } from './now.ts';
 import { embedHost } from './pages.ts';
-import { asUser, isEmptyAudience, VIA_PAGE, type Visitor } from './sharing.ts';
+import { asUser, isEmptyAudience, type Visitor } from './sharing.ts';
 import { peopleInfo, settlePeople, writerOf } from './people.ts';
 import type { StoredData } from './store.ts';
+import type { OtherServers, ReceivedTile } from './other-servers.ts';
 import { DEFAULT_THEME } from './shared/theme.ts';
 import {
   allPinnedWidgets,
   boardOrderForPage,
   compactLayout,
   WIDGET_NAME_PATTERN,
+  isFarOwner,
   manifestTitle,
   parseWidgetRef,
   widgetRef,
@@ -63,6 +70,8 @@ import { othersSiteInfo } from './site-server.ts';
 
 export interface SharedTarget {
   ref: string;
+  /** Whose it is: the account's id, and how it is named. */
+  ownerId: string;
   owner: AccountUser;
   name: string;
   via: string[];
@@ -114,7 +123,7 @@ export function embedInfo(server: ServerParts, owner: string, manifest: WidgetMa
 export async function sharedWidget(ctx: HubContext, visitor: Visitor | string, owner: string, name: string): Promise<SharedTarget | null> {
   const server = ctx.server;
   if (!server || visitor === '') return null;
-  if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
+  if (!isAccountId(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
   // Read from disk if the hub does not hold it, and held for the check below.
   const release = await server.snapshots.hold(owner, 'published');
   try {
@@ -133,9 +142,7 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   const server = ctx.server;
   if (!server || visitor === '') return null;
   const who: Visitor = typeof visitor === 'string' ? asUser(visitor) : visitor;
-  if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
-  // What a suspended account shares is shown to nobody.
-  if (server.accounts.suspended(owner)) return null;
+  if (!isAccountId(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
   const admission = server.sharing.admission(who, owner, name);
   if (!admission) return null;
   const widget = server.snapshots.current(owner, 'published')?.snapshot.widgets[name];
@@ -143,12 +150,13 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   if (widget.manifest.kind === 'embed' && !embedInfo(server, owner, widget.manifest)?.allowed) return null;
   // How far it may go: a site is shown to others on its owner's page only, at its public address.
   const reach = tileReach(widget.manifest);
-  if (reach === 'owner' || (reach === 'page' && !admission.via.includes(VIA_PAGE))) return null;
+  if (reach === 'owner' || (reach === 'page' && !admission.via.includes('page'))) return null;
   const ownerRecord = server.accounts.user(owner);
   if (!ownerRecord) return null;
   return {
-    ref: widgetRef(owner, name),
-    owner: { id: ownerRecord.id, name: ownerRecord.name },
+    ref: widgetRef(ownerRecord.handle, name),
+    ownerId: owner,
+    owner: toldOf(ownerRecord),
     name,
     via: admission.via,
     manifest: viewerManifest(widget.manifest),
@@ -164,7 +172,7 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
 function byOf(ctx: HubContext, id: string | null): DataBy {
   if (!id || !ctx.server) return null;
   const user = ctx.server.accounts.user(id);
-  return user ? { id: user.id, name: user.name } : null;
+  return user ? { id: user.handle, name: user.name } : null;
 }
 
 /**
@@ -184,13 +192,24 @@ function byOfTile(ctx: HubContext, tile: { owner: string; widget: string } | und
   return tile ? writerOf(ctx, tile.owner, tile.widget, id).tell : byOf(ctx, id);
 }
 
+/**
+ * A tile that somebody else shares with `user`, here or from another server: whose it is, what it is
+ * called and what `user` may do with it. For what names a tile or puts it somewhere.
+ */
+export async function othersTile(ctx: HubContext, user: string, { owner, name }: { owner: string; name: string }): Promise<Pick<SharedTarget, 'owner' | 'manifest' | 'access'> | null> {
+  if (owner === user) return null;
+  if (!isFarOwner(owner)) return sharedWidget(ctx, user, owner, name);
+  const received = await ctx.server?.others?.tile(user, owner, name);
+  return received ? { owner: received.owner, manifest: received.manifest, access: 'view' } : null;
+}
+
 /** Everything other users share with `viewer` that can be shown, by owner name and then title. */
 export async function sharedWithMe(ctx: HubContext, viewer: string): Promise<SharedTarget[]> {
   const server = ctx.server;
   if (!server) return [];
   const out: SharedTarget[] = [];
-  for (const { owner, widget } of server.sharing.sharedWith(viewer)) {
-    const target = await sharedWidget(ctx, viewer, owner, widget);
+  for (const { owner, tile } of server.sharing.sharedWith(viewer)) {
+    const target = await sharedWidget(ctx, viewer, owner, tile);
     if (target) out.push(target);
   }
   // By the titles the viewer reads, in their language.
@@ -198,10 +217,31 @@ export async function sharedWithMe(ctx: HubContext, viewer: string): Promise<Sha
   return out.sort(
     (a, b) =>
       a.owner.name.localeCompare(b.owner.name) ||
-      a.owner.id.localeCompare(b.owner.id) ||
+      a.owner.handle.localeCompare(b.owner.handle) ||
       manifestTitle(a.manifest, lang).localeCompare(manifestTitle(b.manifest, lang)) ||
       a.name.localeCompare(b.name),
   );
+}
+
+/** Every tile from other servers that `viewer` took and that can be shown, as the list has them. */
+export async function receivedWidgets(ctx: HubContext, viewer: string): Promise<SharedWidget[]> {
+  const server = ctx.server;
+  if (!server?.others) return [];
+  const tiles = await server.others.tiles(viewer);
+  return Promise.all(tiles.map(async (tile) => ({ ref: tile.ref, name: tile.share.widget, ...(await receivedBody(ctx, server.others!, viewer, tile)) })));
+}
+
+/** What the board and the list say alike of a tile from another server: it is there to look at, and says where it is from. */
+async function receivedBody(ctx: HubContext, others: OtherServers, viewer: string, { owner, manifest, revision, share }: ReceivedTile) {
+  return {
+    owner,
+    manifest,
+    revision,
+    url: sharedWidgetUrl(ctx.server as ServerParts, ctx.config, viewer, owner.handle, share.widget),
+    via: ['server'],
+    access: 'view' as const,
+    server: { name: share.server, standing: await others.standing(share.server) },
+  };
 }
 
 export function sharedWidgetBody(ctx: HubContext, viewer: string, target: SharedTarget): SharedWidget {
@@ -212,7 +252,7 @@ export function sharedWidgetBody(ctx: HubContext, viewer: string, target: Shared
     name: target.name,
     manifest: target.manifest,
     revision: target.revision,
-    url: target.manifest.kind === 'embed' ? (target.manifest.embed?.url ?? '') : sharedWidgetUrl(server, ctx.config, viewer, target.owner.id, target.name),
+    url: target.manifest.kind === 'embed' ? (target.manifest.embed?.url ?? '') : sharedWidgetUrl(server, ctx.config, viewer, target.ownerId, target.name),
     via: target.via,
     access: target.access,
     ...peopleOf(ctx, viewer, target),
@@ -221,7 +261,7 @@ export function sharedWidgetBody(ctx: HubContext, viewer: string, target: Shared
 
 /** `people` for a viewer who is one of the tile's people, while it knows them. */
 function peopleOf(ctx: HubContext, viewer: string, target: SharedTarget): { people?: TilePeople } {
-  const people = peopleInfo(ctx, target.owner.id, target.name, viewer);
+  const people = peopleInfo(ctx, target.ownerId, target.name, viewer);
   return people ? { people } : {};
 }
 
@@ -243,7 +283,7 @@ export async function resolveReferences(
   const refs = new Set([...allPinnedWidgets(board.pinned), ...board.now.map((e) => e.widget)].filter((w) => w.startsWith('@')));
   ctx.server?.sharing.keepTitles(user, refs);
   for (const ref of refs) {
-    const parsed = parseWidgetRef(ref);
+    const parsed = tileIn(ctx.server?.db, ref);
     if (!parsed) continue;
     if (!ctx.server) {
       problems.push(problemOf('warning', 'board.json', say('problem.not_shared_local', { ref })));
@@ -251,6 +291,18 @@ export async function resolveReferences(
     }
     if (parsed.owner === user) {
       problems.push(problemOf('warning', 'board.json', say('problem.own_ref', { ref, name: parsed.name })));
+      continue;
+    }
+    const received = await ctx.server.others?.tile(user, parsed.owner, parsed.name);
+    if (received) {
+      const { manifest, revision, url, ...shared } = await receivedBody(ctx, ctx.server.others!, user, received);
+      widgets[ref] = { manifest, revision, url, shared };
+      continue;
+    }
+    if (isFarOwner(parsed.owner)) {
+      const absent = await ctx.server.others?.absent(user, parsed.owner, parsed.name);
+      problems.push(problemOf('warning', 'board.json', say(absent?.waits ? 'problem.server_waits' : 'problem.not_shared', { ref })));
+      if (absent) ended[ref] = absent;
       continue;
     }
     const target = await sharedWidget(ctx, user, parsed.owner, parsed.name);
@@ -261,23 +313,23 @@ export async function resolveReferences(
       continue;
     }
     ctx.server.sharing.noteTitle(user, parsed.owner, parsed.name, titleOnly(target.manifest));
-    const embed = embedInfo(ctx.server, target.owner.id, target.manifest);
+    const embed = embedInfo(ctx.server, target.ownerId, target.manifest);
     widgets[ref] = {
       manifest: target.manifest,
       revision: target.revision,
-      url: embed ? embed.url : sharedWidgetUrl(ctx.server, ctx.config, user, target.owner.id, target.name),
+      url: embed ? embed.url : sharedWidgetUrl(ctx.server, ctx.config, user, target.ownerId, target.name),
       shared: { owner: target.owner, via: target.via, access: target.access },
       ...peopleOf(ctx, user, target),
       ...(embed ? { embed } : {}),
       // Someone else's site, put on this board from their page: its public address.
-      ...(target.manifest.kind === 'site' ? await othersSiteInfo(ctx, target.owner.id, target.manifest, target.revision) : {}),
+      ...(target.manifest.kind === 'site' ? await othersSiteInfo(ctx, target.ownerId, target.manifest, target.revision) : {}),
     };
   }
   return { widgets, problems, ended };
 }
 
 /** What a tile is called, in each language its manifest has. */
-function titleOnly(manifest: WidgetManifest): SharedTitle {
+export function titleOnly(manifest: WidgetManifest): SharedTitle {
   const en = manifest.en?.title;
   const de = manifest.de?.title;
   return { title: manifest.title, ...(en !== undefined ? { en: { title: en } } : {}), ...(de !== undefined ? { de: { title: de } } : {}) };
@@ -288,6 +340,7 @@ function titleOnly(manifest: WidgetManifest): SharedTitle {
  * their own embeds whose host they allowed, in either view, and the embeds of others
  * that they may see (on their board or shared with them), which the check only admits while their
  * owner allows the host. Nothing else, so the policy never lists a host only another account uses.
+ * Every load of the board asks it, so it looks only at the tiles of owners who allow a host.
  */
 export async function boardFrameHosts(ctx: HubContext, user: string): Promise<string[]> {
   const server = ctx.server;
@@ -300,17 +353,21 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
       const embed = embedInfo(server, user, widget.manifest);
       if (embed?.allowed) hosts.add(embed.host);
     }
-    for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) if (parseWidgetRef(widget)) refs.add(widget);
+    for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) refs.add(widget);
   }
-  for (const entry of boardNow(ctx, user)) if (parseWidgetRef(entry.widget)) refs.add(entry.widget);
-  const targets = await sharedWithMe(ctx, user);
-  for (const ref of refs) {
-    const parsed = parseWidgetRef(ref);
-    const target = parsed && parsed.owner !== user ? await sharedWidget(ctx, user, parsed.owner, parsed.name) : null;
-    if (target) targets.push(target);
-  }
-  for (const target of targets) {
-    const embed = embedInfo(server, target.owner.id, target.manifest);
+  for (const entry of boardNow(ctx, await ctx.store.today(user))) refs.add(entry.widget);
+  const others = new Map(
+    [...[...refs].flatMap((ref) => tileIn(server.db, ref) ?? []), ...server.sharing.sharedWith(user).map(({ owner, tile }) => ({ owner, name: tile }))]
+      .filter(({ owner }) => owner !== user)
+      .map((tile) => [`${tile.owner}/${tile.name}`, tile]),
+  );
+  // The check reads the owner's published board, for each tile. An owner who allows no host has no embed
+  // that the check admits, and most owners of what is shared with everyone on the server allow none.
+  const allowing = server.pages.allowingHosts([...others.values()].map(({ owner }) => owner));
+  for (const { owner, name } of others.values()) {
+    if (!allowing.has(owner)) continue;
+    const target = await sharedWidget(ctx, user, owner, name);
+    const embed = target && embedInfo(server, owner, target.manifest);
     if (embed?.allowed) hosts.add(embed.host);
   }
   return [...hosts].sort();
@@ -319,25 +376,34 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
 // --- live updates -------------------------------------------------------------------------------
 
 /**
- * The users who may see the widget right now and could hear about it: whom it is shared with by name, and,
- * when it is shared with everyone, every user with an open stream. Each one passes the same check
- * as a read.
+ * Who to ask about when a widget's event goes out: whom it is shared with by name and, when it is shared
+ * with everyone, every user with an open stream. Nobody else could hear of it.
  */
-export function audienceViewers(ctx: HubContext, owner: string, widget: string): string[] {
-  return audienceOf(ctx, owner, widget).map((v) => v.user);
+function listening(ctx: HubContext, server: ServerParts, owner: string, widget: string): string[] {
+  const { accounts, everyone } = server.sharing.viewers(owner, widget);
+  return everyone ? [...accounts, ...ctx.bus.users()] : accounts;
 }
 
+/**
+ * The users who may see at least one of these widgets right now and could hear about it, each once. They
+ * pass the same check as a read; whoever may see one of the widgets is not asked about the next.
+ */
+export function audienceViewers(ctx: HubContext, owner: string, ...widgets: string[]): string[] {
+  const server = ctx.server;
+  if (!server) return [];
+  const out = new Set<string>();
+  for (const widget of widgets) {
+    const left = listening(ctx, server, owner, widget).filter((user) => !out.has(user));
+    for (const user of server.sharing.admittedAmong(owner, widget, left).keys()) out.add(user);
+  }
+  return [...out];
+}
+
+/** The users of one widget (audienceViewers), each with whether they may be told who changes it. */
 export function audienceOf(ctx: HubContext, owner: string, widget: string): { user: string; named: boolean }[] {
   const server = ctx.server;
   if (!server) return [];
-  const { users, instance } = server.sharing.viewers(owner, widget);
-  const candidates = new Set(users);
-  if (instance) for (const user of ctx.bus.users()) candidates.add(user);
-  candidates.delete(owner);
-  return [...candidates].flatMap((user) => {
-    const admission = server.sharing.admission(asUser(user), owner, widget);
-    return admission ? [{ user, named: admission.named }] : [];
-  });
+  return [...server.sharing.admittedAmong(owner, widget, listening(ctx, server, owner, widget))].map(([user, { named }]) => ({ user, named }));
 }
 
 async function inPublished(server: ServerParts, owner: string, widget: string): Promise<boolean> {
@@ -351,13 +417,14 @@ async function inPublished(server: ServerParts, owner: string, widget: string): 
 export async function dataChanged(ctx: HubContext, owner: string, widget: string, data: unknown, updatedAt: string, by: DataBy = null): Promise<void> {
   ctx.bus.publish(owner, { event: 'data', data: { name: widget, data, updatedAt, by } });
   const server = ctx.server;
+  server?.others?.tileChanged(owner, widget);
   if (!server || !(await inPublished(server, owner, widget))) return;
-  const ref = widgetRef(owner, widget);
+  const ref = refOf(server.db, owner, widget);
   // Two events for all viewers, not one each: every stream then sends the same bytes (sse.ts).
   const named = { event: 'shared-data' as const, data: { ref, data, updatedAt, by } };
   const unnamed = { event: 'shared-data' as const, data: { ref, data, updatedAt, by: null } };
   for (const viewer of audienceOf(ctx, owner, widget)) ctx.bus.publish(viewer.user, viewer.named ? named : unnamed);
-  const link = server.sharing.audience(owner, widget).public;
+  const { link } = server.sharing.audience(owner, widget);
   if (link) server.publicBus.publish(link.hash, { event: 'data', data: { data, updatedAt, by: null } });
   // Page streams pass it on only to visitors the check admits, and name the writer only to some (pages-api.ts).
   server.pageBus.publish(owner, { kind: 'data', name: widget, data, updatedAt, by });
@@ -410,15 +477,13 @@ export function changeAudience<T>(ctx: HubContext, owner: string, widget: string
 }
 
 /** Ends a widget's whole audience, public link included. */
-function unshare(ctx: HubContext, owner: string, widget: string, change: Sentence): boolean {
+function unshare(ctx: HubContext, owner: string, widget: string, reason: Parameters<ServerParts['sharing']['removeAudience']>[2]): boolean {
   const server = ctx.server;
   if (!server) return false;
-  const removed = changeAudience(ctx, owner, widget, () => server.sharing.removeAudience(owner, widget, change));
-  if (removed?.public) server.publicBus.disconnect(removed.public.hash);
+  const removed = changeAudience(ctx, owner, widget, () => server.sharing.removeAudience(owner, widget, reason));
+  if (removed?.link) server.publicBus.disconnect(removed.link.hash);
   return removed !== null;
 }
-
-const UNPUBLISHED_CHANGE = say('share.unpublished');
 
 /**
  * After a published snapshot arrived: widgets that left it lose
@@ -440,28 +505,34 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     const after = current.widgets[widget];
     // One that became what the assistant knows is shared with nobody any more, as if it had left.
     if (!after || tileReach(after.manifest) === 'owner') {
-      unshare(ctx, owner, widget, UNPUBLISHED_CHANGE);
+      unshare(ctx, owner, widget, 'share.unpublished');
       continue;
     }
     const before = previous?.widgets[widget];
     const manifestChanged = JSON.stringify(before?.manifest ?? null) !== JSON.stringify(after.manifest);
     const revisionChanged = before?.revision !== after.revision;
-    const viewers = audienceOf(ctx, owner, widget).map((v) => v.user);
     const shown = shownRevision(server.givenFiles, owner, widget, after.revision);
+    // Who may see it is asked only for a widget that changed: most commits change one of the board's.
     if (manifestChanged) {
+      const viewers = audienceViewers(ctx, owner, widget);
       // Title or size changed: the list and the boards change; the notices name the title.
       if (!before || (['en', 'de'] as const).some((lang) => manifestTitle(before.manifest, lang) !== manifestTitle(after.manifest, lang))) notifySharedNotices(ctx, viewers);
       else notifyShared(ctx, viewers);
     } else if (revisionChanged) {
-      const ref = widgetRef(owner, widget);
-      for (const viewer of viewers) ctx.bus.publish(viewer, { event: 'shared-widget', data: { ref, revision: shown } });
+      const ref = refOf(server.db, owner, widget);
+      for (const viewer of audienceViewers(ctx, owner, widget)) ctx.bus.publish(viewer, { event: 'shared-widget', data: { ref, revision: shown } });
     }
-    if (audience.public && (manifestChanged || revisionChanged || themeChanged)) {
-      server.publicBus.publish(audience.public.hash, { event: 'widget', data: { revision: shown } });
+    if (audience.link && (manifestChanged || revisionChanged || themeChanged)) {
+      server.publicBus.publish(audience.link.hash, { event: 'widget', data: { revision: shown } });
     }
     if (revisionChanged && !manifestChanged) server.pageBus.publish(owner, { kind: 'widget', name: widget, revision: shown });
   }
-  server.sharing.dropPageShares(owner, new Set(Object.keys(current.widgets).filter((name) => tileReach(current.widgets[name]!.manifest) !== 'owner')), UNPUBLISHED_CHANGE);
+  for (const [widget, before] of Object.entries(server.others ? (previous?.widgets ?? {}) : {})) {
+    const after = current.widgets[widget];
+    if (!after || !hasOwnPage(after.manifest) || tileReach(after.manifest) !== 'anyone') server.others!.tileGone(owner, widget);
+    else if (before.revision !== after.revision || JSON.stringify(before.manifest) !== JSON.stringify(after.manifest)) server.others!.tileChanged(owner, widget);
+  }
+  server.sharing.dropPageShares(owner, Object.keys(current.widgets).filter((name) => tileReach(current.widgets[name]!.manifest) !== 'owner'), 'share.unpublished');
   // A switch whose published page changed hands or no longer asks for it goes.
   settlePeople(ctx, owner);
   // A push address goes with its widget too, and one without contents has none.
@@ -491,7 +562,7 @@ export async function pageFor(
   viewer: PageViewer,
 ): Promise<{ page: PageResponse; fingerprint: string } | null> {
   const server = ctx.server;
-  if (!server || !USER_ID_PATTERN.test(owner)) return null;
+  if (!server || !isAccountId(owner)) return null;
   const account = server.accounts.user(owner);
   if (!account || !server.pages.isOn(owner)) return null;
   const settings = server.pages.settings(owner);
@@ -530,7 +601,7 @@ export async function pageFor(
   const frameHosts = [...new Set(Object.values(widgets).flatMap((w) => (w.embed ? [w.embed.host] : [])))].sort();
   const page: PageResponse = {
     appName: ctx.config.appName,
-    owner: { id: account.id, name: account.name, about: settings.about, kind: account.kind },
+    owner: { handle: account.handle, name: account.name, about: settings.about, kind: account.kind },
     theme,
     layout,
     widgets,

@@ -1,6 +1,6 @@
 // Making workspaces, over a real Unix socket in a temporary folder with a stand-in provisioner
 // (stand-in-provisioner.ts): the setting and the listener, who gets in, the job stream and its
-// tokens, every report and every refusal of the three paths, the 404 on TCP, the times (with a clock
+// tokens, every report and every refusal of the four paths, the 404 on TCP, the times (with a clock
 // the tests move, and once with real timers), trying again and failing for good, the restart of the
 // hub in every state, at most one open job per handle, the first visit's and the administrators'
 // view of it, the mail that is only logged, and the admin CLI.
@@ -9,22 +9,22 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { EVENT_BODY_MAX, INVENTORY_BODY_MAX, ProvisionerSocketError } from '../src/provisioner-api.ts';
-import { insertCreateJob, PROVISION_TIMES, type JobRow } from '../src/provisioning.ts';
+import { newJobId, PROVISION_TIMES, type JobRow } from '../src/provisioning.ts';
 import { hashSecret } from '../src/secrets.ts';
-import type { AdminAccountsResponse, NewInvitationResponse, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
-import { cookiesFrom, freePort, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import type { AdminAccountsResponse, NewInvitationResponse, Notice, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
+import { cookiesFrom, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { inventoryOf, oversizedRequest, socketRequest, StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const PASSWORD = 'correct horse battery staple';
 const MIN = 60_000;
-const FAILED_TEXT = "Your workspace couldn't be set up. The person who runs Tilee has been told and will fix it.";
+const FAILED_TEXT = "Your board couldn't be set up. The person who runs Tilee has been told and will fix it.";
 
 let world: World;
 let socket: string;
@@ -46,7 +46,7 @@ async function startWorld(config: Partial<HubConfig> = {}, options: HubOptions =
     now,
     provisionSyncMs: 0,
     ...options,
-    config: { ...ports, admins: ['root'], maxWorkspaces: 100, provisionerSocket: socket, ...config },
+    config: { ...ports, admins: ['ruth'], maxWorkspaces: 100, provisionerSocket: socket, ...config },
   });
   await created.hub.start();
   return created;
@@ -57,7 +57,7 @@ beforeEach(async () => {
   socket = path.join(await tempDir('hub-prov-'), 'hub.sock');
   ports = { port: await freePort(), widgetPort: await freePort() };
   world = await startWorld();
-  world.addUser('root');
+  world.addUser('ruth');
 });
 
 afterEach(async () => {
@@ -94,7 +94,7 @@ async function provisioner(machine?: string, token = provisionerToken(machine)):
 
 /** A new account made by an invitation from the page; its cookie. */
 async function invited(handle: string): Promise<string> {
-  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'root', body: { note: handle } });
+  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'ruth', body: { note: handle } });
   expect(made.status, made.text).toBe(201);
   const res = await world.request('POST', `/api/invites/${made.body.link.split('/').at(-1)}/accept`, { body: { handle, name: 'Pia Example', password: PASSWORD } });
   expect(res.status).toBe(201);
@@ -107,7 +107,7 @@ async function call<T = any>(cookie: string, method: string, url: string, body?:
 }
 
 const workspaceOf = async (cookie: string): Promise<WorkspaceSetup> => (await call<OnboardingResponse>(cookie, 'GET', '/api/onboarding')).body.workspace;
-const listed = async (handle: string) => (await world.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'root' })).body.accounts.find((a) => a.handle === handle)!.workspace;
+const listed = async (handle: string) => (await world.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'ruth' })).body.accounts.find((a) => a.handle === handle)!.workspace;
 
 /** The runner of a workspace, holding its trigger stream with the token a create carried. */
 async function runnerWith(token: string): Promise<EventStream> {
@@ -128,7 +128,7 @@ async function pageStream(cookie: string): Promise<EventStream> {
 }
 
 function rows(sql: string, ...params: (string | number | null)[]): any[] {
-  const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
     return db.prepare(sql).all(...params);
@@ -139,7 +139,7 @@ function rows(sql: string, ...params: (string | number | null)[]): any[] {
 
 const jobsOf = (handle: string): JobRow[] => rows('SELECT * FROM workspace_jobs WHERE handle = ? ORDER BY created_at, rowid', handle) as JobRow[];
 const jobOf = (handle: string): JobRow => jobsOf(handle).at(-1)!;
-const tokenWorks = (token: string) => server().accounts.tokenUser(token) !== null;
+const tokenWorks = (token: string) => server().accounts.tokenAccount(token) !== null;
 
 /** Accepts an invitation with a provisioner connected; the job it got. */
 async function created(handle: string, stand: StandInProvisioner): Promise<{ cookie: string; job: StandInJob }> {
@@ -156,7 +156,7 @@ async function restart(): Promise<void> {
   for (const stream of streams.splice(0)) stream.close();
   await world.close();
   world = await startWorld({ dataDir });
-  world.session('root');
+  world.session('ruth');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -176,13 +176,13 @@ describe('the setting PROVISIONER_SOCKET', () => {
     const dataDir = world.hub.config.dataDir;
     await world.close();
     world = await startWorld({ dataDir, provisionerSocket: null });
-    world.session('root');
+    world.session('ruth');
     expect(fs.existsSync(socket)).toBe(false);
     expect(server().provisioning).toBeNull();
     const pia = await invited('pia');
     expect(jobsOf('pia')).toEqual([]);
     expect((await workspaceOf(pia)).state).toBe('none');
-    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
     expect(retry.status).toBe(409);
     expect(retry.body.error.code).toBe('no_provisioner');
     // The provisioner's paths do not exist on TCP either.
@@ -257,17 +257,18 @@ describe('the listener', () => {
   it('the hub’s own start says why and stops, without listening anywhere', async () => {
     const dir = await tempDir('hub-prov-main-');
     const missing = path.join(dir, 'no-such-folder', 'hub.sock');
-    const started = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(import.meta.dirname, '..', 'src', 'main.ts')], {
+    const started = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'src', 'main.ts')], {
       env: { ...process.env, MODE: 'server', DATA_DIR: path.join(dir, 'data'), PORT: String(await freePort()), WIDGET_PORT: String(await freePort()), PROVISIONER_SOCKET: missing },
       encoding: 'utf8',
       timeout: 30_000,
     });
     expect(started.status).toBe(1);
-    expect(started.stderr.trim()).toBe(`PROVISIONER_SOCKET: the hub cannot listen on ${missing}: its folder ${path.dirname(missing)} does not exist (on a server, the volume board-provision)`);
+    // A line of its own: a part that got ready beside it may have logged one too.
+    expect(started.stderr.trim().split('\n')).toContain(`PROVISIONER_SOCKET: the hub cannot listen on ${missing}: its folder ${path.dirname(missing)} does not exist (on a server, the volume board-provision)`);
     expect(started.stdout).not.toMatch(/Board/);
   });
 
-  it('serves the three paths and nothing else; on both TCP listeners they answer 404', async () => {
+  it('serves the four paths and nothing else; on both TCP listeners they answer 404', async () => {
     const token = provisionerToken();
     for (const [method, url] of [
       ['GET', '/api/health'],
@@ -284,6 +285,7 @@ describe('the listener', () => {
       ['GET', '/api/provisioner/jobs'],
       ['POST', '/api/provisioner/jobs/pj_AAAAAAAAAAAAAAAAAAAAAA/events'],
       ['PUT', '/api/provisioner/inventory'],
+      ['POST', '/api/provisioner/admin'],
       ['GET', '/api/provisioner'],
     ] as const) {
       for (const port of [ports.port, ports.widgetPort]) {
@@ -291,7 +293,7 @@ describe('the listener', () => {
         expect(res.status, `${method} ${url} on ${port}`).toBe(404);
       }
       // Also signed in, and through the app itself.
-      expect((await world.api(method, url, { as: 'root', body: method === 'GET' ? undefined : {} })).status).toBe(404);
+      expect((await world.api(method, url, { as: 'ruth', body: method === 'GET' ? undefined : {} })).status).toBe(404);
     }
   });
 });
@@ -299,13 +301,13 @@ describe('the listener', () => {
 describe('who gets in', () => {
   it('only a provisioner’s token: none, a wrong one, a workspace token or a session get 401', async () => {
     provisionerToken();
-    world.tokenFor('root');
-    const session = `board_session=${server().accounts.createSession('root')}`;
+    world.tokenFor('ruth');
+    const session = `board_session=${server().accounts.createSession(idFor('ruth'))}`;
     const tries: [string, Record<string, string>][] = [
       ['token_required', {}],
       ['invalid_token', { authorization: `Bearer bp_${'A'.repeat(43)}` }],
       ['invalid_token', { authorization: 'Bearer bp_short' }],
-      ['invalid_token', { authorization: `Bearer ${world.tokenFor('root')}` }],
+      ['invalid_token', { authorization: `Bearer ${world.tokenFor('ruth')}` }],
       ['invalid_token', { authorization: `Basic ${Buffer.from('a:b').toString('base64')}` }],
       ['token_required', { cookie: session }],
     ];
@@ -357,9 +359,9 @@ describe('the job stream', () => {
     const row = jobOf('pia');
     expect(row).toMatchObject({ id: job.id, type: 'create', state: 'sent', machine: 'main', attempts: 0, token_hash: hashSecret(job.token!) });
     // The job was made with the account: at the same moment.
-    expect(row.created_at).toBe(server().accounts.user('pia')!.createdAt);
+    expect(row.created_at).toBe(server().accounts.user(idFor('pia'))!.createdAt);
     // The token is the account's workspace token, kept only as its hash, and never logged.
-    expect(server().accounts.tokenUser(job.token!)).toBe('pia');
+    expect(server().accounts.tokenAccount(job.token!)).toMatchObject({ account: idFor('pia') });
     expect(JSON.stringify(rows('SELECT * FROM workspace_jobs'))).not.toContain(job.token);
     expect(JSON.stringify(rows('SELECT * FROM workspace_tokens'))).not.toContain(job.token);
     expect(world.log.join('\n')).not.toContain(job.token);
@@ -395,9 +397,8 @@ describe('the job stream', () => {
 
   it('at most one job per handle is open', async () => {
     await invited('pia');
-    const db = server().db;
-    expect(() => insertCreateJob(db, 'pia', new Date().toISOString())).toThrow(/UNIQUE/);
-    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+    expect(() => server().db.ask({ workspaces: { queueCreate: { handle: 'pia', job: newJobId() } } }, Date.now())).toThrow(/UNIQUE/);
+    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
     expect(retry.status).toBe(409);
     expect(retry.body.error.code).toBe('not_failed');
     expect(jobsOf('pia')).toHaveLength(1);
@@ -489,7 +490,7 @@ describe('what the provisioner reports', () => {
     const stand = await provisioner();
     const { cookie, job } = await created('pia', stand);
     const page = await pageStream(cookie);
-    const admins = await world.shell('root');
+    const admins = await world.shell('ruth');
     expect((await stand.step(job.id, 'accepted')).body).toEqual({ ok: true });
     expect(await workspaceOf(cookie)).toMatchObject({ state: 'making', step: 'accepted' });
     await page.waitFor((e) => e.event === 'onboarding' && (e.data as OnboardingResponse).workspace.state === 'making');
@@ -515,9 +516,9 @@ describe('what the provisioner reports', () => {
     const stand = await provisioner();
     const { cookie, job } = await created('pia', stand);
     await stand.steps(job.id);
-    expect(server().secretReports.marked('pia')).toBe(false);
+    expect(server().secretReports.marked(idFor('pia'))).toBe(false);
     expect((await stand.done(job.id, true, null, 'started board-ws-pia', 'board-workspace@sha256:0123')).status).toBe(200);
-    expect(server().secretReports.marked('pia')).toBe(true);
+    expect(server().secretReports.marked(idFor('pia'))).toBe(true);
     expect(jobOf('pia')).toMatchObject({ state: 'done', code: null, message: 'started board-ws-pia', image: 'board-workspace@sha256:0123', ready_at: null });
     const done = jobOf('pia').updated_at;
     expect(await workspaceOf(cookie)).toEqual({ state: 'starting', step: null, requestedAt: jobOf('pia').created_at, since: done, message: null });
@@ -570,7 +571,7 @@ describe('what the provisioner reports', () => {
     expect(kept).not.toMatch(/[\u0000-\u001f‮]/);
     expect(kept).toContain('disk');
     const person = JSON.stringify((await call(cookie, 'GET', '/api/onboarding')).body);
-    const admins = JSON.stringify((await world.api('GET', '/api/admin/accounts', { as: 'root' })).body);
+    const admins = JSON.stringify((await world.api('GET', '/api/admin/accounts', { as: 'ruth' })).body);
     for (const shown of [person, admins]) {
       expect(shown).not.toContain('disk');
       expect(shown).not.toContain('memory_budget');
@@ -673,7 +674,7 @@ describe('a job whose script may run', () => {
       expect(res.body.error.code).toBe('not_accepted');
     }
     expect(kept('pia')).toEqual(before);
-    expect(server().secretReports.marked('pia')).toBe(false);
+    expect(server().secretReports.marked(idFor('pia'))).toBe(false);
     // Held before it runs, and then accepted with its token.
     expect((await stand.held(job.id, null)).status).toBe(200);
     expect(jobOf('pia').state).toBe('held');
@@ -705,7 +706,7 @@ describe('a job whose script may run', () => {
   });
 
   it('a removal carries no token, and its accepted names none; the same order holds', async () => {
-    const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
     const id = 'pj_RemovalRemovalRemova22';
     const at = new Date(now()).toISOString();
     db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?, 'gone', 'remove', 'queued', ?, ?)").run(id, at, at);
@@ -780,6 +781,150 @@ describe('the inventory', () => {
     expect([0, 413]).toContain((await oversizedRequest(socket, 'PUT', '/api/provisioner/inventory', stand.token, 2 * INVENTORY_BODY_MAX, true)).status);
     // What was kept is still the good one.
     expect(JSON.parse(rows('SELECT inventory FROM provisioners WHERE machine = ?', 'main')[0].inventory)).toEqual(inventoryOf('main', ['pia', 'quinn']));
+  });
+});
+
+describe('several machines', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+  /** An inventory of a machine with `places`, of which `handles` take some, and memory for them all. */
+  const roomFor = (machine: string, places: number, handles: string[] = []) => {
+    const inventory = inventoryOf(machine, handles) as { capacity: object };
+    return { ...inventory, capacity: { ...inventory.capacity, maxWorkspaces: places, memoryBudget: `${places * 1536}m` } };
+  };
+  /** Two machines that have reported how much room they have. */
+  async function two(main: Record<string, unknown>, east: Record<string, unknown>): Promise<{ main: StandInProvisioner; east: StandInProvisioner }> {
+    const stands = { main: await provisioner('main'), east: await provisioner('east') };
+    expect((await stands.main.inventory(main)).status).toBe(200);
+    expect((await stands.east.inventory(east)).status).toBe(200);
+    return stands;
+  }
+  const machineOf = (handle: string) => jobOf(handle).machine;
+  /** A create that ended well on whichever of the two it went to. */
+  async function made(handle: string, stands: { main: StandInProvisioner; east: StandInProvisioner }): Promise<void> {
+    await invited(handle);
+    await waitFor(() => (machineOf(handle) === null ? undefined : true));
+    const stand = stands[machineOf(handle) as 'main' | 'east'];
+    const job = await stand.waitForJob((j) => j.handle === handle);
+    await stand.steps(job.id);
+    expect((await stand.done(job.id, true)).status).toBe(200);
+  }
+
+  it('a new workspace goes where most more fit, counting those on their way there', async () => {
+    const stands = await two(roomFor('main', 3, ['a', 'b']), roomFor('east', 4, ['c']));
+    for (const handle of ['pia', 'quinn', 'rosa', 'sam']) await invited(handle);
+    // Three fit on east and one on main: east has more room until one is left on each, then the first connected.
+    expect(['pia', 'quinn', 'rosa', 'sam'].map(machineOf)).toEqual(['east', 'east', 'main', 'east']);
+    // The jobs travel to the machines on their own streams.
+    await stands.main.waitForJob();
+    expect(stands.main.jobs.map((j) => j.handle)).toEqual(['rosa']);
+  });
+
+  it('memory counts as much as places', async () => {
+    const full = roomFor('main', 8, ['a']);
+    await two({ ...full, capacity: { ...full.capacity, memoryBudget: '2g' } }, roomFor('east', 2));
+    await invited('pia');
+    expect(machineOf('pia')).toBe('east');
+  });
+
+  it('a start, a stop and a removal go to the machine that has the workspace, and wait while it is away', async () => {
+    const stands = await two(roomFor('main', 2), roomFor('east', 4));
+    await made('pia', stands);
+    // Since then main has more room, and east names the workspace.
+    expect((await stands.main.inventory(roomFor('main', 9))).status).toBe(200);
+    expect((await stands.east.inventory(roomFor('east', 4, ['pia']))).status).toBe(200);
+    await stands.east.disconnect();
+    await waitFor(() => (provisioning().connectedTo('east') ? undefined : true));
+    expect(provisioning().noStopOf('pia')).toBe("its machine's provisioner is not connected");
+    expect(provisioning().queueRemove('pia', true)).toMatch(/^pj_/);
+    provisioning().sync();
+    await settle();
+    expect(stands.main.jobs).toEqual([]);
+    expect(jobOf('pia')).toMatchObject({ type: 'remove', state: 'queued', machine: null });
+    const back = await provisioner('east', stands.east.token);
+    expect(await back.waitForJob()).toMatchObject({ type: 'remove', handle: 'pia' });
+  });
+
+  it('without an inventory that names it, the machine its create ran on has it', async () => {
+    const stands = await two(roomFor('main', 2), roomFor('east', 9));
+    await made('pia', stands);
+    expect(machineOf('pia')).toBe('east');
+    const queued = provisioning().queueSleepJob('pia', 'stop');
+    expect(queued.ok).toBe(true);
+    expect(await stands.east.waitForJob((j) => j.type === 'stop')).toMatchObject({ handle: 'pia' });
+    expect(stands.main.jobs).toEqual([]);
+  });
+
+  it('a machine that connects gets no job of a workspace of another one that is away, until that one is forgotten', async () => {
+    const { east } = await two(roomFor('main', 2), roomFor('east', 4));
+    await provisioners[0]!.disconnect();
+    const { job } = await created('pia', east);
+    // Its script had begun when it failed, so east may hold a part of the workspace: the next try is for east.
+    await east.steps(job.id);
+    await east.inventory(roomFor('east', 4, ['pia']));
+    await east.disconnect();
+    await waitFor(() => (provisioning().connectedTo('east') ? undefined : true));
+    advance(16 * MIN);
+    provisioning().tick();
+    expect(jobOf('pia')).toMatchObject({ state: 'queued', code: 'timeout' });
+    advance(2 * MIN);
+    const main = await provisioner('main');
+    await settle();
+    expect(main.jobs).toEqual([]);
+    expect(admin('forget-inventory', 'east').code).toBe(0);
+    await main.disconnect();
+    provisioning().sync();
+    const again = await provisioner('main', main.token);
+    expect(await again.waitForJob()).toMatchObject({ type: 'create', handle: 'pia' });
+  });
+
+  it("a machine's scripts may ask the hub about the workspaces it had made there, whatever the machine reports", async () => {
+    const stands = await two(roomFor('main', 2), roomFor('east', 4));
+    await made('pia', stands);
+    await stands.east.disconnect();
+    await waitFor(() => (provisioning().connectedTo('east') ? undefined : true));
+    await made('quinn', { main: stands.main, east: stands.main });
+    expect(['pia', 'quinn'].map(machineOf)).toEqual(['east', 'main']);
+    // East says that it has both.
+    await socketRequest(socket, 'PUT', '/api/provisioner/inventory', { token: stands.east.token, body: roomFor('east', 4, ['pia', 'quinn']) });
+    const ask = async (...args: string[]) => {
+      const answer = await socketRequest(socket, 'POST', '/api/provisioner/admin', { token: stands.east.token, body: { args } });
+      expect(answer.status).toBe(200);
+      return answer.body as { code: number; out: string[]; err: string[] };
+    };
+    expect(await ask('busy', 'pia')).toEqual({ code: 0, out: [], err: [] });
+    expect((await ask('agents', 'pia')).out).toEqual(['reported never']);
+    const token = await ask('workspace-token', 'pia');
+    expect(token.code).toBe(0);
+    expect(server().accounts.tokenAccount(token.out[0]!)).toMatchObject({ account: idFor('pia') });
+    for (const command of ['workspace-token', 'busy', 'hold', 'revoke-token']) {
+      expect(await ask(command, 'quinn'), command).toEqual({ code: 1, out: [], err: ['the hub had no workspace of "quinn" made on this machine'] });
+    }
+    for (const args of [['invite'], ['reset-password', 'pia'], ['provisioner-token', 'main'], ['agents']]) expect((await ask(...args)).code, args[0]).toBe(2);
+    // The list of all says nothing of the others.
+    for (const handle of ['pia', 'quinn']) expect(admin('wake', handle).code).toBe(0);
+    const names = (lines: string[]) => lines.map((line) => line.split(' ')[0]).sort();
+    expect(names(admin('workspaces').out)).toEqual(['pia', 'quinn']);
+    expect(names((await ask('workspaces')).out)).toEqual(['pia']);
+    expect((await socketRequest(socket, 'POST', '/api/provisioner/admin', { token: stands.east.token, body: { args: [] } })).status).toBe(400);
+  });
+
+  it('a create a machine had no room for goes to the next one, and fails for good only when none has room', async () => {
+    const stands = await two(roomFor('main', 5), roomFor('east', 4));
+    const { cookie } = await created('pia', stands.main);
+    const id = jobOf('pia').id;
+    const first = stands.main.jobs[0]!.token!;
+    expect((await stands.main.done(id, false, 'memory_budget', 'no room here')).status).toBe(200);
+    const moved = await stands.east.waitForJob((j) => j.id === id);
+    expect(jobOf('pia')).toMatchObject({ state: 'sent', machine: 'east', attempts: 0 });
+    expect(tokenWorks(first)).toBe(false);
+    expect(tokenWorks(moved.token!)).toBe(true);
+    expect((await workspaceOf(cookie)).state).toBe('queued');
+    expect((await stands.east.done(id, false, 'full', 'no room here either')).status).toBe(200);
+    expect(jobOf('pia')).toMatchObject({ state: 'failed', code: 'full', machine: 'east', attempts: 1 });
+    expect(await workspaceOf(cookie)).toMatchObject({ state: 'failed', message: FAILED_TEXT });
+    // The administrators' retry asks both again: a machine that had no room holds nothing of it.
+    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' })).status).toBe(202);
+    expect(await stands.main.waitForJob((j) => j.id !== id)).toMatchObject({ handle: 'pia' });
   });
 });
 
@@ -897,7 +1042,7 @@ describe('the times', () => {
     const dataDir = world.hub.config.dataDir;
     await world.close();
     world = await startWorld({ dataDir }, { now: undefined, provisionTimes: { sentMs: 500, acceptedMs: 1500, connectMs: 300, retryMs: 300 } });
-    world.session('root');
+    world.session('ruth');
     const stand = await provisioner();
     const { job } = await created('pia', stand);
     // Sent, not accepted: back to queued.
@@ -928,12 +1073,16 @@ describe('trying again', () => {
   it('the retry path: 202 with a new job for a create that failed for good; 409 not_failed while it is open, once it ended well, or without one', async () => {
     const stand = await provisioner();
     const { cookie, job } = await failedFor('pia', stand);
+    // The administrators' notices say so until it is tried again.
+    const failures = async () => (await world.api('GET', '/api/notices', { as: 'ruth' })).body.notices.filter((n: Notice) => n.kind === 'admin-workspace-failed');
+    expect(await failures()).toMatchObject([{ key: 'admin-workspace-failed:pia', group: 'admin', handle: 'pia' }]);
     const page = await pageStream(cookie);
-    const res = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+    const res = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
     expect(res.status).toBe(202);
     expect(res.body).toEqual({ job: expect.stringMatching(/^pj_[A-Za-z0-9_-]{22}$/) });
     expect(res.body.job).not.toBe(job.id);
     const retry = await stand.waitForJob((j) => j.id === res.body.job);
+    expect(await failures()).toEqual([]);
     await page.waitFor((e) => e.event === 'onboarding' && (e.data as OnboardingResponse).workspace.state === 'queued');
     // requestedAt stays when the first create was queued.
     expect((await workspaceOf(cookie)).requestedAt).toBe(jobsOf('pia')[0]!.created_at);
@@ -943,7 +1092,7 @@ describe('trying again', () => {
         expect((await stand.done(retry.id, true)).status).toBe(200);
       }
       if (state === 'ready') await runnerWith(retry.token!);
-      const refused = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+      const refused = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
       expect(refused.status, state).toBe(409);
       expect(refused.body.error.code).toBe('not_failed');
     }
@@ -951,17 +1100,17 @@ describe('trying again', () => {
     expect(world.log).toContain('mail.not-set-up workspace-ready @pia');
     // Never had one: an account made without provisioning.
     world.addUser('olds');
-    expect((await world.api('POST', '/api/admin/workspaces/olds/retry', { as: 'root' })).body.error.code).toBe('not_failed');
-    expect((await world.api('POST', '/api/admin/workspaces/nobody/retry', { as: 'root' })).body.error.code).toBe('unknown_account');
+    expect((await world.api('POST', '/api/admin/workspaces/olds/retry', { as: 'ruth' })).body.error.code).toBe('not_failed');
+    expect((await world.api('POST', '/api/admin/workspaces/nobody/retry', { as: 'ruth' })).body.error.code).toBe('unknown_account');
   });
 
   it('a workspace made by hand after a failure is ready, and is not tried again', async () => {
     const stand = await provisioner();
     const { cookie } = await failedFor('pia', stand);
     // The administrator makes it with scripts/add-workspace, which asks for a token.
-    await runnerWith(server().accounts.createWorkspaceToken('pia'));
+    await runnerWith(server().accounts.createWorkspaceToken(idFor('pia')));
     expect((await workspaceOf(cookie)).state).toBe('ready');
-    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' })).body.error.code).toBe('not_failed');
+    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' })).body.error.code).toBe('not_failed');
   });
 
   it('the admin CLI’s provision does the same, and the hub gives the job out within its next look', async () => {

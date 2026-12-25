@@ -111,7 +111,7 @@ describe("GitHub Copilot CLI's login file", () => {
     writeState(home, { loggedInUsers: [USER] });
     const unknown = await adapter.status(run);
     expect(unknown.signedIn).toBeNull();
-    expect(unknown.detail).toContain('names an account but keeps no login');
+    expect(unknown.detail).toContain('names an account but keeps no sign-in');
     expect(adapter.signOut).toEqual({ command: python, args: ['-I', '-B', LOGIN, 'sign-out', '--home', home] });
   });
 });
@@ -282,7 +282,7 @@ describe("GitHub Copilot CLI's JSON lines", () => {
     // The hub's words always there for an organisation's refusal (it says so instead of asking for a sign-in).
     expect(end('policy', 'Copilot CLI is disabled by your organization.').error).toEqual({ kind: 'auth', message: 'Access denied by policy settings: Copilot CLI is disabled by your organization.' });
     expect(end('authorization', 'You are not authorized to use Copilot.').error).toEqual({ kind: 'auth', message: 'Access denied by policy settings: You are not authorized to use Copilot.' });
-    expect(end('authorization', '').error).toEqual({ kind: 'auth', message: 'Access denied by policy settings: GitHub Copilot CLI reported an error (authorization)' });
+    expect(end('authorization', '').error).toEqual({ kind: 'auth', message: 'Access denied by policy settings: GitHub Copilot reported an error (authorization)' });
     expect(end('authentication', 'No authentication information found.').error?.message).toBe('No authentication information found.');
     expect(end('rate_limit', 'Sorry, you have been rate-limited.').error).toMatchObject({ kind: 'rate_limit' });
     expect(end('quota', 'You have used up your premium requests.').error).toMatchObject({ kind: 'rate_limit' });

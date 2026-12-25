@@ -103,7 +103,6 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
 
     await page.goto('/settings/sign-ins');
     const settings = page.getByTestId('sign-ins-settings');
-    await expect(settings.getByText('None yet.')).toBeVisible();
     await settings.getByRole('button', { name: 'Add a sign-in with Example ID' }).click();
     // The password is asked first, as adding a passkey asks.
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();
@@ -160,7 +159,7 @@ test('an open sign-up with a provider that proves the address: no password, no c
     // No code was sent: the provider proved the address.
     expect(sso.mail.relay.to(address).filter((mail) => /^\d{4} \d{4} /.test(mail.subject))).toHaveLength(0);
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-    expect(me).toMatchObject({ user: { id: handle }, address, noPassword: true });
+    expect(me).toMatchObject({ user: { handle }, address, noPassword: true });
     skipFirstVisit(sso.mail.server, handle);
 
     // A new address asks for the password again: this account confirms through its provider instead.
@@ -221,7 +220,7 @@ test('an invitation accepted with a provider: its address and code, then name an
     await page.getByRole('button', { name: 'Create my board' }).click();
     await expect(page).not.toHaveURL(/invite/);
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-    expect(me).toMatchObject({ user: { id: handle }, noPassword: true });
+    expect(me).toMatchObject({ user: { handle }, noPassword: true });
   } finally {
     await page.context().close();
   }

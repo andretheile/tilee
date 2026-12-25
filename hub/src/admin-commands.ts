@@ -5,15 +5,17 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { AccountStore, handleProblemMessage, normalizeHandle, openHubDb, RESET_TTL_MS, retiredHandleKey, type HandleProblem } from './accounts.ts';
+import { handleOf, idOf } from './account-ids.ts';
+import { AccountStore, handleProblemMessage, normalizeHandle, openHubDb, RESET_TTL_MS, type HandleProblem, type UserRecord } from './accounts.ts';
 import { adminDeletionCheck, DELETION_STEPS, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, syncRetiredHandles } from './deletions.ts';
-import { loadOrCreateSecret } from './secrets.ts';
 import { maskAddress, parseAddress } from './addresses.ts';
-import type { HubConfig } from './config.ts';
+import { serverName, type HubConfig } from './config.ts';
+import { native } from './native.ts';
 import { readMailStatus, smtpSettings } from './mail.ts';
 import { adminMail, noticeMail, type NoticeKind } from './mail-texts.ts';
 import { buildMessage, sendMessage, SmtpError } from './smtp.ts';
 import { randomBytes } from 'node:crypto';
+import { parseServerName } from '@tilee/rules/addresses';
 import {
   cleanJobMessage,
   DEFAULT_MACHINE,
@@ -28,7 +30,7 @@ import {
   type ProvisionerRow,
 } from './provisioning.ts';
 import { SecretReports } from './secret-reports.ts';
-import { agentLines, busyReasons, readInProgress } from './busy.ts';
+import { agentLines, busyNow } from './busy.ts';
 import { Gallery, LibraryStore } from './library.ts';
 import { visibleText } from './library-check.ts';
 import { GALLERY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, GALLERY_PROJECT_ID_PATTERN, isLibraryId, STARTER_ID_PATTERN, WIDGET_NAME_PATTERN } from './shared/types.ts';
@@ -41,14 +43,15 @@ import { siteHostCommand } from './site-hosts.ts';
 import { PasskeyStore, PASSKEY_ID, passkeyInfo } from './passkey-store.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS, PASSKEY_ALGORITHMS } from './passkey-settings.ts';
 import { askedAnswer, askSleep, sleepListing } from './sleep.ts';
-import { DataStore } from './store.ts';
+import { AccountFiles } from './account-files.ts';
+import { AccountRecords } from './account-records.ts';
 import { archiveCounts, archiveTarget, exportAccountArchive, hubJsonMaxBytes, importAccountArchive, keptOnServer, loginsEnded, planAccountImport } from './workspace-archive.ts';
 import { ARCHIVE_MAC_ALGORITHM, ARCHIVE_MAC_KEY, archiveMac, HOLD_MAX_MS, heldNow, holdReason, holdWorkspace, releaseWorkspace } from './workspace-hold.ts';
 import { HandoverState, type LeftFile } from './handover-state.ts';
 import { readInside, realRoot } from './files.ts';
+import { readEvents } from './events-out.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { blockLibraryFile, HUB_RESERVE, libraryReport, SMALL_ACCOUNT, unblockLibraryFile } from './tile-libraries.ts';
-import { clearLeftoverFolders } from './account-stands.ts';
 import { mirrorSha, mirrorUnblocks, noteTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY, type Takedown } from './takedowns.ts';
 
 const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:admin <command>)
@@ -71,7 +74,7 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
   end-handover <handle>        End the wait for a workspace to take over the board the hub held,
                                when it cannot end by itself. The workspace's next upload is then
                                taken as it is. The board the hub held is kept for the person for 30
-                               days (Settings, Workspace), and its views stay as they are until that
+                               days (Settings, Where your AI runs), and its views stay as they are until that
                                upload.
   reset-password <handle>      Print a one-time link to set a new password, valid for 24 hours.
                                Setting it removes the account's passkeys too.
@@ -174,6 +177,19 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
                                within 30 seconds, and \`galleries\` shows how it went.
   galleries hide <gallery>     Hide a whole gallery (product, or its id as \`galleries\` lists it), or
   galleries show <gallery>     show it again; hidden stays hidden across fetches and updates.
+  servers [list]               The other Tilee servers this one knows (SERVERS=on): what each says of
+                               its build, how many tiles are shared or offered between the two, its
+                               key's id, and which are shut out or in doubt. First this server's
+                               own name and key's id, for another operator to compare.
+  servers trust <server>       Take over the key a server shows now in place of the one it had, after
+                               you asked its operator whether it is theirs: compare the key's id.
+  servers block <server>       Shut a server out: every share with it ends, and nothing it says is
+                               heard. \`servers unblock <server>\` lets it in again; what ended stays
+                               ended.
+  servers new-key              Make this server a new key, which the old one vouches for, when
+                               somebody else may have the old one. Restart the hub after it.
+  event-account <handle>       What an account is called in the events that a monitoring program
+                               reads (docs/events.md), or, given that name (acc_...), whose it is.
   site-host [<handle> <name> <host> | --remove <host>]
                                Give a public site of an account (sites/<name>/ of its workspace) a host
                                name of its own: the hub then answers that host with the site and
@@ -211,7 +227,7 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
                                every hour, and shares new files then; safe to run while it runs. It
                                never removes a file a board uses.
 
-Reads DATA_DIR, PUBLIC_ORIGIN, MAX_PAGE_ACCOUNTS, MAX_WORKSPACES, REGISTRATION, PROVISIONER_SOCKET, PASSKEYS, PASSKEY_ALGORITHMS and the mail settings like the hub. Exit codes: 0 ok, 1 failed, 2 usage error.`;
+Reads DATA_DIR, PUBLIC_ORIGIN, MAX_PAGE_ACCOUNTS, MAX_WORKSPACES, REGISTRATION, PROVISIONER_SOCKET, PASSKEYS, PASSKEY_ALGORITHMS, SERVERS and the mail settings like the hub. Exit codes: 0 ok, 1 failed, 2 usage error.`;
 
 /**
  * How to run admin `command` where this hub runs, for its start lines. With the hub's sources here
@@ -262,10 +278,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
     return 1;
   }
   try {
-    // With the key of the retired handles, so that a retired handle counts as taken here too.
-    const accounts = new AccountStore(db, now, retiredHandleKey(loadOrCreateSecret(config.dataDir)));
-    // An account made here never takes over a folder that is there already either.
-    accounts.beforeMade((user) => clearLeftoverFolders(config.dataDir, user, (line) => io.err(line)));
+    const accounts = new AccountStore(db, now);
     switch (command) {
       case 'invite': {
         // invite [--handle <handle> [--take-listed]] [--note <text>]
@@ -307,9 +320,9 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         // Does what the page's retry path does. The running hub sees the
         // new job within seconds and gives it to the provisioner.
         const handle = singleHandle(rest, 'provision');
-        if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
+        const user = accountOf(accounts, handle);
         if (!config.provisionerSocket) throw new Error(`this server has no provisioner (PROVISIONER_SOCKET is not set): make the workspace with scripts/add-workspace ${handle}`);
-        const result = queueRetry(db, accounts, handle, new Date(now()).toISOString());
+        const result = queueRetry(db, accounts, user.id, new Date(now()).toISOString());
         if (!result.ok) {
           throw new Error(`the last try to make the workspace of "${handle}" has not failed: it is still going, it ended well, or there was none (see: jobs)`);
         }
@@ -363,12 +376,13 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           io.err('No users yet. Create an invite with: invite');
           return 0;
         }
-        const rows = [['HANDLE', 'NAME', 'TOKEN', 'RUNNER LAST SEEN', 'CREATED']];
+        // The number is the name of the account's folders in the hub's data.
+        const rows = [['HANDLE', 'NAME', 'TOKEN', 'RUNNER LAST SEEN', 'CREATED', 'NUMBER']];
         // A page account is marked after its name.
         for (const u of users) {
           // An account being deleted is listed until its row goes, marked so.
           const marks = [u.kind === 'page' ? '[page account]' : '', accounts.beingDeleted(u.id) ? '[being deleted]' : accounts.suspended(u.id) ? '[suspended]' : ''].filter(Boolean).join(' ');
-          rows.push([u.id, marks ? `${u.name} ${marks}` : u.name, u.hasToken ? 'yes' : 'no', formatTime(u.lastSeen), formatTime(u.createdAt)]);
+          rows.push([u.handle, marks ? `${u.name} ${marks}` : u.name, u.hasToken ? 'yes' : 'no', formatTime(u.lastSeen), formatTime(u.createdAt), u.id]);
         }
         const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => (r[i] ?? '').length)));
         for (const row of rows) io.out(row.map((cell, i) => cell.padEnd(widths[i] ?? 0)).join('  ').trimEnd());
@@ -378,14 +392,13 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         // A token the administrator makes is for a workspace the server
         // runs: the account becomes managed, whatever it was, and a token the person made ends.
         const handle = singleHandle(rest, 'workspace-token');
-        const user = accounts.user(handle);
-        if (!user) throw new Error(`there is no user "${handle}"`);
-        const before = accounts.workspaceTokenInfo(handle);
-        io.out(accounts.createWorkspaceToken(handle));
+        const user = accountOf(accounts, handle);
+        const before = accounts.workspaceToken(user.id);
+        io.out(accounts.createWorkspaceToken(user.id));
         // From the hub, the board is marked for the managed workspace to take over.
-        accounts.moveWorkspace(handle, 'provisioned');
+        accounts.moveWorkspace(user.id, 'provisioned');
         io.err(`New workspace token for "${handle}". It is shown only this once; the previous token no longer works.`);
-        if (before.own) io.err(`It ends the token "${handle}" made for a workspace of their own; that workspace is disconnected within a few seconds.`);
+        if (before?.own) io.err(`It ends the token "${handle}" made for a workspace of their own; that workspace is disconnected within a few seconds.`);
         if (user.workspaceMode !== 'provisioned') io.err(`"${handle}" was ${user.workspaceMode === 'hub' ? 'a board on the hub' : 'an account with a workspace of its own'}; it is managed now, a workspace the server runs, and uses a place (MAX_WORKSPACES).`);
         // The runner of a workspace the server runs reads its token from its own file in the home
         // volume, which scripts/add-workspace writes; it refuses one in the container's environment.
@@ -396,12 +409,11 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         const handle = singleHandle(rest, 'revoke-token');
         // The command of the administrators' list (scripts/remove-workspace)
         // revokes the token of an account that was deleted; its token ended with it.
-        if (!accounts.user(handle) && (accounts.handleRetired(handle) || accounts.workspaceRemovals().some((removal) => removal.handle === handle))) {
+        if (!accounts.byHandle(handle) && (accounts.handleRetired(handle) || accounts.workspaceRemovals().some((removal) => removal.handle === handle))) {
           io.err(`"${handle}" was deleted; its workspace token ended with it, nothing to revoke.`);
           return 0;
         }
-        if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
-        if (accounts.revokeWorkspaceToken(handle)) {
+        if (accounts.revokeWorkspaceToken(accountOf(accounts, handle).id)) {
           io.err(`Revoked the workspace token of "${handle}". A connected runner is disconnected within a few seconds.`);
         } else {
           io.err(`"${handle}" has no workspace token; nothing to revoke.`);
@@ -430,11 +442,12 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         if (!rawHandle || rawHandle.startsWith('--') || !managerFlag) throw new UsageError('page-account needs a handle and --manager <user>');
         const handle = normalizeHandle(rawHandle);
         const manager = normalizeHandle(managerFlag);
-        if (!accounts.person(manager)) throw new Error(`there is no person "${manager}" (a manager signs in, so it cannot be a page account)`);
-        const existing = accounts.user(handle);
+        const person = accounts.byHandle(manager);
+        if (person?.kind !== 'person') throw new Error(`there is no person "${manager}" (a manager signs in, so it cannot be a page account)`);
+        const existing = accounts.byHandle(handle);
         if (existing) {
           if (existing.kind !== 'page') throw new Error(`"${handle}" is a person's account, not a page account`);
-          const added = accounts.addManager(handle, manager, config.maxPageAccounts);
+          const added = accounts.addManager(existing.id, person.id, config.maxPageAccounts);
           if (added === 'too_many') throw new Error(`"${manager}" manages ${config.maxPageAccounts} page accounts already (MAX_PAGE_ACCOUNTS)`);
           io.err(added === 'added' ? `"${manager}" now manages the page account "${handle}".` : `"${manager}" manages "${handle}" already.`);
           return 0;
@@ -443,7 +456,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         const named = checkDisplayName(options.get('--name') ?? handle);
         if (!named.ok) throw new UsageError(`--name: ${named.message}`);
         const name = named.name;
-        const result = accounts.createPageAccount(handle, name, manager, config.maxPageAccounts, undefined, { takeListed });
+        const result = accounts.createPageAccount(handle, name, person.id, config.maxPageAccounts, undefined, { takeListed });
         if (!result.ok) {
           if (result.reason === 'too_many') throw new Error(`"${manager}" manages ${config.maxPageAccounts} page accounts already (MAX_PAGE_ACCOUNTS)`);
           if (result.reason === 'not_a_person') throw new Error(`"${manager}" is not a person`);
@@ -464,14 +477,13 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         if (rest.length === 0) {
           const marks = reports.marks();
           if (marks.length === 0) io.err('No workspace is marked as running with separate users.');
-          for (const mark of marks) io.out(`${mark.user}  ${formatTime(mark.markedAt)}`);
+          for (const mark of marks) io.out(`${handleOf(db, mark.user)}  ${formatTime(mark.markedAt)}`);
           return 0;
         }
         const [rawHandle, value, ...extra] = rest;
         if (!rawHandle || (value !== 'on' && value !== 'off') || extra.length > 0) throw new UsageError('separate-users takes no arguments, or <handle> on|off');
         const handle = normalizeHandle(rawHandle);
-        if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
-        const changed = reports.setMarked(handle, value === 'on');
+        const changed = reports.setMarked(accountOf(accounts, handle).id, value === 'on');
         if (value === 'on') {
           io.err(
             changed
@@ -483,26 +495,16 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         }
         return 0;
       }
-      case 'busy':
-      case 'agents': {
-        // For scripts/update-workspaces (busy.ts): from the database and what the running hub wrote
-        // of what is in progress in its memory.
-        if (command === 'agents' || rest.length > 0) {
-          const handle = singleHandle(rest, command);
-          if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
-          if (command === 'agents') {
-            for (const line of agentLines(db, handle, now)) io.out(line);
-            return 0;
-          }
-          const reasons = busyReasons(db, config.dataDir, handle, now());
-          for (const reason of reasons) io.out(reason);
-          return reasons.length > 0 ? 3 : 0;
-        }
-        const inProgress = readInProgress(config.dataDir);
-        for (const user of accounts.users()) {
-          const reasons = busyReasons(db, config.dataDir, user.id, now(), inProgress);
-          if (reasons.length > 0) io.out(`${user.id}: ${reasons.join('; ')}`);
-        }
+      case 'event-account': {
+        // Whoever reads the events knows accounts by these names alone (docs/events.md).
+        const named = rest[0] ?? '';
+        const inEvents = rest.length === 1 && named.startsWith('acc_');
+        const handle = inEvents ? '' : singleHandle(rest, command);
+        const events = readEvents(config.dataDir);
+        if (!events) throw new Error('this server keeps no events (EVENTS_TOKEN_FILE; docs/events.md)');
+        const whose = inEvents ? accounts.users().find((user) => events.account(user.id) === named) : accounts.byHandle(handle);
+        if (!whose) throw new Error(inEvents ? `no account of this server is called ${named} in the events: it may have been deleted since` : `there is no user "${handle}"`);
+        io.out(inEvents ? whose.handle : events.account(whose.id));
         return 0;
       }
       case 'library': {
@@ -518,7 +520,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           for (const e of entries) {
             const marks = [e.removedAt ? `REMOVED ${formatTime(e.removedAt)}` : '', e.hasScript ? `script, contacts ${e.contacts.join(' ') || 'nothing it names'}` : ''].filter(Boolean);
             // What an account wrote is printed with its control characters made visible.
-            io.out(visibleText(`  ${e.id}  v${e.version}  "${e.title}" by ${e.ownerName} (${e.user}), offered ${formatTime(e.offeredAt)}, taken ${e.taken}${marks.length ? `  [${marks.join('; ')}]` : ''}`));
+            io.out(visibleText(`  ${e.id}  v${e.version}  "${e.title}" by ${e.ownerName} (${handleOf(db, e.user)}), offered ${formatTime(e.offeredAt)}, taken ${e.taken}${marks.length ? `  [${marks.join('; ')}]` : ''}`));
           }
           for (const name of starters) {
             const starter = library.gallery.get(name)!;
@@ -617,11 +619,11 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           if (report.holders.length === 0) io.out('  nobody');
           for (const h of report.holders) {
             const marks = [h.cut ? "its tiles' names reach more than their bound" : '', h.preview.cut ? "its previews' names reach more than their bound" : ''].filter(Boolean);
-            io.out(`  ${h.user}  ${h.files} files, ${mb(h.bytes)}; previews ${h.preview.files} files, ${mb(h.preview.bytes)}${marks.length ? `  [${marks.join('; ')}]` : ''}`);
+            io.out(`  ${handleOf(db, h.user)}  ${h.files} files, ${mb(h.bytes)}; previews ${h.preview.files} files, ${mb(h.preview.bytes)}${marks.length ? `  [${marks.join('; ')}]` : ''}`);
           }
           io.out(`Fetched the most today (own tiles: bound ${bounds.dayFetches} fetches, ${mb(bounds.dayBytes)}; previews: bound ${bounds.previewDayFetches} fetches, ${mb(bounds.previewDayBytes)}):`);
           if (report.fetchers.length === 0) io.out('  nobody');
-          for (const f of report.fetchers) io.out(`  ${f.user}  ${f.fetches} fetches, ${mb(f.bytes)}; previews ${f.shownFetches} fetches, ${mb(f.shownBytes)}`);
+          for (const f of report.fetchers) io.out(`  ${handleOf(db, f.user)}  ${f.fetches} fetches, ${mb(f.bytes)}; previews ${f.shownFetches} fetches, ${mb(f.shownBytes)}`);
           io.out(report.blocked.length === 0 ? 'Blocked: nothing.' : `Blocked (${report.blocked.length}):`);
           for (const blocked of report.blocked) io.out(`  ${blocked}`);
           return 0;
@@ -718,8 +720,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
       case 'remove-address': {
         // The page cannot remove an address; the administrator can.
         const handle = singleHandle(rest, 'remove-address');
-        if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
-        if (accounts.removeAddress(handle)) io.err(`Removed the e-mail address of "${handle}". It signs in with its handle; a new password comes from reset-password.`);
+        if (accounts.removeAddress(accountOf(accounts, handle).id)) io.err(`Removed the e-mail address of "${handle}". It signs in with its handle; a new password comes from reset-password.`);
         else io.err(`"${handle}" has no e-mail address; nothing to remove.`);
         return 0;
       }
@@ -743,7 +744,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         throw new UsageError('mail-test runs on its own: node hub/dist/admin.js mail-test <address>');
       case 'site-host':
         // A host name of a public site's own, kept in DATA_DIR.
-        return siteHostCommand(rest, { dataDir: config.dataDir, widgetOrigin: config.widgetOrigin, publicOrigin: config.publicOrigin, accountExists: (handle) => accounts.user(handle) !== null }, io, now);
+        return siteHostCommand(rest, { dataDir: config.dataDir, widgetOrigin: config.widgetOrigin, publicOrigin: config.publicOrigin, idOf: (handle) => accounts.byHandle(handle)?.id ?? null, handleOf: (user) => handleOf(db, user) }, io, now);
       case 'workspaces': {
         // From the database the running hub keeps.
         if (rest.length > 0) throw new UsageError('workspaces takes no arguments');
@@ -764,8 +765,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         // Asked of the running hub, which looks every few seconds; the answer is waited for by
         // runSleepCommand (admin.ts). `sleep --anyway` also for an account that switched sleeping off.
         const { handle, anyway } = sleepArgs(rest, command);
-        if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
-        askSleep(db, handle, command === 'wake' ? 'wake' : anyway ? 'sleep-anyway' : 'sleep', now());
+        askSleep(db, accountOf(accounts, handle).id, command === 'wake' ? 'wake' : anyway ? 'sleep-anyway' : 'sleep', now());
         io.err(`Asked the running hub to ${command === 'sleep' ? 'put' : 'wake'} the workspace of ${handle}${command === 'sleep' ? ' to sleep' : ''}.`);
         return 0;
       }
@@ -783,13 +783,12 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         if (rest.length === 0) {
           const summary = store.summary();
           if (summary.length === 0) io.err('No account has a passkey.');
-          for (const row of summary) io.out(`${row.userId}  ${row.passkeys} ${row.passkeys === 1 ? 'passkey' : 'passkeys'}  last used ${formatTime(row.lastUsedAt)}`);
+          for (const row of summary) io.out(`${handleOf(db, row.userId)}  ${row.passkeys} ${row.passkeys === 1 ? 'passkey' : 'passkeys'}  last used ${formatTime(row.lastUsedAt)}`);
           for (const group of store.otherAddresses(rpId)) io.out(`made for ${group.rpId}, not ${rpId}: ${group.passkeys} ${group.passkeys === 1 ? 'passkey' : 'passkeys'} of ${group.accounts} ${group.accounts === 1 ? 'account' : 'accounts'}, which no longer sign in`);
           return 0;
         }
         const handle = singleHandle(rest, 'passkeys');
-        if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
-        const own = store.forUser(handle);
+        const own = store.forUser(accountOf(accounts, handle).id);
         if (own.length === 0) {
           io.err(`"${handle}" has no passkey.`);
           return 0;
@@ -809,11 +808,11 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         // The running hub follows within seconds (its runner's stream
         // looks at the token every few seconds; every request looks at the session).
         const handle = singleHandle(rest, command);
-        if (!accounts.user(handle)) throw new Error(`there is no user "${handle}"`);
-        if (command === 'unsuspend') noteLifting(config, now, [{ kind: 'account', subject: handle }]);
-        const changed = accounts.setSuspended(handle, command === 'suspend');
+        const user = accountOf(accounts, handle);
+        if (command === 'unsuspend') noteLifting(config, now, [{ kind: 'account', subject: user.id }]);
+        const changed = accounts.setSuspended(user.id, command === 'suspend');
         if (command === 'suspend') {
-          noteTakedown(config, io, now, [{ kind: 'account', subject: handle }]);
+          noteTakedown(config, io, now, [{ kind: 'account', subject: user.id }]);
           io.err(
             changed
               ? `Suspended "${handle}": it cannot sign in, its sessions ended, its page, links and sites answer as if they did not exist, its runner is disconnected within seconds, and it gets no mail. Nothing was deleted; unsuspend ${handle} undoes it.`
@@ -836,56 +835,12 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
       }
       case 'reset-password': {
         const handle = singleHandle(rest, 'reset-password');
-        const user = accounts.user(handle);
-        if (!user) throw new Error(`there is no user "${handle}"`);
+        const user = accountOf(accounts, handle);
         if (user.kind === 'page') throw new Error(`"${handle}" is a page account: it has no password, and nobody signs in to it`);
-        const code = accounts.createPasswordReset(handle);
+        const code = accounts.createPasswordReset(user.id);
         io.out(`${config.publicOrigin}/reset/${code}`);
         io.err(`One-time link for "${handle}" to set a new password, valid for ${RESET_TTL_MS / 3_600_000} hours. Earlier links stop working.`);
         return 0;
-      }
-      case 'export-account': {
-        // The account's rows as hub.json on standard output; a line
-        // of JSON with its counts on standard error. Tokens only with --with-tokens (an encrypted
-        // archive), the agents' sessions and a sign-in's end only with --with-logins.
-        const flags = new Set(rest.filter((a) => a.startsWith('-')));
-        for (const flag of flags) if (flag !== '--with-tokens' && flag !== '--with-logins') throw new UsageError(`export-account: unknown option "${flag}"`);
-        const handle = singleHandle(rest.filter((a) => !a.startsWith('-')), 'export-account');
-        const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
-        try {
-          const { archive: rows, checked: archive } = exportAccountArchive(db, store, config.dataDir, handle, { withTokens: flags.has('--with-tokens'), withLogins: flags.has('--with-logins'), now });
-          io.out(JSON.stringify(rows));
-          io.err(
-            JSON.stringify({
-              summary: {
-                handle,
-                accountCreatedAt: archive.account.createdAt,
-                server: archive.server,
-                exportedAt: archive.exportedAt,
-                counts: archiveCounts(archive),
-                secrets: archive.secrets.names.map((n) => n.name),
-                loginsEnded: loginsEnded(archive, now()),
-                kept: keptOnServer(db, handle),
-              },
-            }),
-          );
-          return 0;
-        } finally {
-          store.close();
-        }
-      }
-      case 'archive-target': {
-        // What an account here is, as JSON, for scripts/export-workspace and
-        // scripts/import-workspace to show and judge.
-        const handle = singleHandle(rest, 'archive-target');
-        const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
-        try {
-          const target = archiveTarget(db, store, config.dataDir, handle);
-          io.out(JSON.stringify({ ...target, hubJsonMaxBytes: hubJsonMaxBytes(target.dataLimitBytes) }));
-          return 0;
-        } finally {
-          store.close();
-        }
       }
       case 'archive-mac': {
         // This server's MAC of an archive's manifest (its exact bytes on
@@ -921,8 +876,9 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         }
         if (!rawHandle) throw new UsageError('hold needs a handle');
         const handle = normalizeHandle(rawHandle);
+        const user = accounts.byHandle(handle);
         if (check) {
-          const hold = heldNow(config.dataDir, handle, now());
+          const hold = user && heldNow(config.dataDir, user.id, now());
           if (hold && hold.owner !== owner) {
             io.err(`the workspace of "${handle}" is not to be touched now: ${holdReason(hold)}`);
             return 3;
@@ -931,24 +887,141 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           return 0;
         }
         if (release) {
-          io.out(releaseWorkspace(config.dataDir, handle, owner) ? `Released the workspace of "${handle}".` : `The workspace of "${handle}" was not held${owner ? ' by you' : ''}.`);
+          io.out(user && releaseWorkspace(config.dataDir, user.id, owner) ? `Released the workspace of "${handle}".` : `The workspace of "${handle}" was not held${owner ? ' by you' : ''}.`);
           return 0;
         }
         if (!owner) throw new UsageError('hold needs --owner <word>: the script that holds renews and releases it with the same word');
         if (why !== 'export' && why !== 'import') throw new UsageError('--why is export or import');
         if (!Number.isFinite(minutes) || minutes <= 0 || minutes > HOLD_MAX_MS / 60_000) throw new UsageError(`--minutes is more than 0 and at most ${HOLD_MAX_MS / 60_000}`);
-        if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(handle)) throw new Error(`there is no account "${handle}"`);
+        if (!user) throw new Error(`there is no account "${handle}"`);
         // A job of the provisioner under way for it (a create, a start, a removal) ends first.
-        const open = heldNow(config.dataDir, handle, now())
+        const open = heldNow(config.dataDir, user.id, now())
           ? undefined
           : (db.prepare("SELECT type, state FROM workspace_jobs WHERE handle = ? AND state IN ('sent', 'accepted', 'held')").get(handle) as { type: string; state: string } | undefined);
         if (open) throw new Error(`a ${open.type} of the provisioner is under way for "${handle}" (${open.state}); try again when it has ended`);
-        const taken = holdWorkspace(config.dataDir, handle, why, minutes * 60_000, owner, now(), { renew });
+        const taken = holdWorkspace(config.dataDir, user.id, why, minutes * 60_000, owner, now(), { renew });
         if (!taken.ok) {
           io.err(taken.hold ? `the workspace of "${handle}" is held already: ${holdReason(taken.hold)}` : `the workspace of "${handle}" is not held by you any more (released, or ended); not renewed`);
           return 3;
         }
         io.out(`Held the workspace of "${handle}" until ${taken.hold.until}: the hub neither starts nor stops it, gives the provisioner no job for it, and the scripts that would change it refuse.`);
+        return 0;
+      }
+      default:
+        throw new UsageError(`unknown command "${command}"`);
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      io.err(`${error.message}\n\n${ADMIN_USAGE}`);
+      return 2;
+    }
+    io.err(`Failed: ${(error as Error).message}`);
+    return 1;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Runs any command and gives its exit code. Some talk to the mail relay, wait for the running hub's answer or
+ * read the accounts' files; the rest is done at once (runAdmin).
+ */
+export async function runCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now): Promise<number> {
+  const rest = args.slice(1);
+  switch (args[0]) {
+    case 'mail-test':
+      return runMailTest(rest, config, io, { now });
+    case 'remove-passkeys':
+      return runRemovePasskeys(rest, config, io, { now });
+    case 'sleep':
+    case 'wake':
+      return runSleepCommand(args, config, io, { now });
+    case 'end-handover':
+      return runEndHandover(rest, config, io, now);
+    case 'gc-snapshots':
+      return runGcSnapshotsCommand(rest, config, io);
+    case 'delete-account':
+      return runDeleteAccount(rest, config, io, { now });
+    case 'servers':
+      return runServersCommand(rest, config, io);
+    case 'busy':
+    case 'agents':
+    case 'export-account':
+    case 'archive-target':
+    case 'import-account':
+      return runFileCommand(args, config, io, now);
+    default:
+      return runAdmin(args, config, io, now);
+  }
+}
+
+/** Runs a command that reads or writes the accounts' files (account-files.ts): what is in use and what the agents reported (busy.ts), or one on an account's archive (workspace-archive.ts). */
+async function runFileCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now): Promise<number> {
+  const [command, ...rest] = args;
+  let db;
+  try {
+    db = openHubDb(config.dataDir);
+  } catch (error) {
+    io.err(`Cannot open the account database in ${config.dataDir}: ${(error as Error).message}`);
+    return 1;
+  }
+  const accounts = new AccountStore(db, now);
+  const files = new AccountFiles(config.dataDir, { limitBytes: config.dataLimitBytes, now });
+  try {
+    switch (command) {
+      case 'busy': {
+        // For scripts/update-workspaces: from the database, the accounts' files and what the running hub
+        // wrote of what is in progress in its memory.
+        const records = new AccountRecords(files);
+        if (rest.length > 0) {
+          const { id } = accountOf(accounts, singleHandle(rest, command));
+          const reasons = (await busyNow(records, config.dataDir, now(), id))(id);
+          for (const reason of reasons) io.out(reason);
+          return reasons.length > 0 ? 3 : 0;
+        }
+        const busy = await busyNow(records, config.dataDir, now());
+        for (const user of accounts.users()) {
+          const reasons = busy(user.id);
+          if (reasons.length > 0) io.out(`${user.handle}: ${reasons.join('; ')}`);
+        }
+        return 0;
+      }
+      case 'agents': {
+        const { id } = accountOf(accounts, singleHandle(rest, command));
+        for (const line of agentLines(await new AccountRecords(files).of(id), now)) io.out(line);
+        return 0;
+      }
+      case 'export-account': {
+        // The account's rows as hub.json on standard output; a line
+        // of JSON with its counts on standard error. Tokens only with --with-tokens (an encrypted
+        // archive), the agents' sessions and a sign-in's end only with --with-logins.
+        const flags = new Set(rest.filter((a) => a.startsWith('-')));
+        for (const flag of flags) if (flag !== '--with-tokens' && flag !== '--with-logins') throw new UsageError(`export-account: unknown option "${flag}"`);
+        const handle = singleHandle(rest.filter((a) => !a.startsWith('-')), 'export-account');
+        const { archive: rows, checked: archive } = await exportAccountArchive(db, files, config.dataDir, accountOf(accounts, handle).id, { withTokens: flags.has('--with-tokens'), withLogins: flags.has('--with-logins'), now });
+        io.out(JSON.stringify(rows));
+        io.err(
+          JSON.stringify({
+            summary: {
+              handle,
+              accountCreatedAt: archive.account.createdAt,
+              server: archive.server,
+              exportedAt: archive.exportedAt,
+              counts: archiveCounts(archive),
+              secrets: archive.secrets.names.map((n) => n.name),
+              loginsEnded: loginsEnded(archive, now()),
+              kept: keptOnServer(db, await new AccountRecords(files).of(archive.account.id)),
+            },
+          }),
+        );
+        return 0;
+      }
+      case 'archive-target': {
+        // What an account here is, as JSON, for scripts/export-workspace and
+        // scripts/import-workspace to show and judge.
+        const handle = singleHandle(rest, 'archive-target');
+        const target = await archiveTarget(db, files, config.dataDir, accountOf(accounts, handle).id);
+        io.out(JSON.stringify({ ...target, hubJsonMaxBytes: hubJsonMaxBytes(target.dataLimitBytes) }));
         return 0;
       }
       case 'import-account': {
@@ -989,18 +1062,13 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           throw new Error('hub.json is not JSON');
         }
         const evidence = { manifest, mac, hubJson: framed ? hubJson : null, openedEncrypted };
-        const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
-        try {
-          if (checkOnly) {
-            io.out(JSON.stringify(planAccountImport(db, store, config.dataDir, handle, parsed, { replace, evidence }).plan));
-            return 0;
-          }
-          const result = importAccountArchive(db, store, config.dataDir, handle, parsed, { replace, keepSince, now, evidence });
-          io.out(JSON.stringify({ ...result.plan, keptNewer: result.keptNewer }));
+        if (checkOnly) {
+          io.out(JSON.stringify((await planAccountImport(db, files, config.dataDir, accountOf(accounts, handle).id, parsed, { replace, evidence })).plan));
           return 0;
-        } finally {
-          store.close();
         }
+        const result = await importAccountArchive(db, files, config.dataDir, accountOf(accounts, handle).id, parsed, { replace, keepSince, now, evidence });
+        io.out(JSON.stringify({ ...result.plan, keptNewer: result.keptNewer }));
+        return 0;
       }
       default:
         throw new UsageError(`unknown command "${command}"`);
@@ -1013,6 +1081,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
     io.err(`Failed: ${(error as Error).message}`);
     return 1;
   } finally {
+    await files.close();
     db.close();
   }
 }
@@ -1097,6 +1166,13 @@ function singleHandle(rest: readonly string[], command: string): string {
   return normalizeHandle(rest[0]);
 }
 
+/** The account with this handle; an error that says so when there is none. */
+function accountOf(accounts: AccountStore, handle: string): UserRecord {
+  const user = accounts.byHandle(handle);
+  if (!user) throw new Error(`there is no user "${handle}"`);
+  return user;
+}
+
 /**
  * `end-handover <handle>`: ends an account's hand-over mark, as the
  * hub ends it when its workspace holds the board. The views stay as they are, so the board is the one
@@ -1119,17 +1195,18 @@ export async function runEndHandover(args: readonly string[], config: HubConfig,
   }
   try {
     const accounts = new AccountStore(db, now);
-    if (!accounts.user(handle)) {
+    const user = accounts.byHandle(handle)?.id;
+    if (user === undefined) {
       io.err(`Error: there is no user "${handle}"`);
       return 1;
     }
-    const mark = accounts.boardHandover(handle);
+    const mark = accounts.boardHandover(user);
     if (mark === null) {
       io.err(`"${handle}" has no board that waits for its workspace; nothing to end.`);
       return 0;
     }
-    const files = await heldBoard(config.dataDir, handle);
-    if (!accounts.boardHandedOver(handle, mark)) {
+    const files = await heldBoard(config.dataDir, user);
+    if (!accounts.boardHandedOver(user, mark)) {
       io.err(`The hand-over of "${handle}" ended meanwhile; nothing to end.`);
       return 0;
     }
@@ -1139,8 +1216,8 @@ export async function runEndHandover(args: readonly string[], config: HubConfig,
       return 0;
     }
     try {
-      const left = await new HandoverState(config.dataDir, now).keepLeft(handle, { id: mark, by: 'administrator', files });
-      io.err(`The board the hub held (${files.length} files) is kept for "${handle}" until ${formatTime(left.until)}: Settings, Workspace downloads it.`);
+      const left = await new HandoverState(config.dataDir, now).keepLeft(user, { id: mark, by: 'administrator', files });
+      io.err(`The board the hub held (${files.length} files) is kept for "${handle}" until ${formatTime(left.until)}: Settings, Where your AI runs, downloads it.`);
       return 0;
     } catch (error) {
       io.err(`Error: the board the hub held could not be kept for "${handle}" (${(error as Error).message}); its files stay in the hub's views until the workspace's next upload.`);
@@ -1192,7 +1269,7 @@ export async function runSleepCommand(args: readonly string[], config: HubConfig
     const db = openHubDb(config.dataDir);
     let found: ReturnType<typeof askedAnswer>;
     try {
-      found = askedAnswer(db, handle);
+      found = askedAnswer(db, idOf(db, handle));
     } finally {
       db.close();
     }
@@ -1301,7 +1378,7 @@ export async function runDeleteAccount(args: readonly string[], config: HubConfi
   // The persons among them whose workspace the server made: it keeps its place until it is removed.
   let workspaces: string[] = [];
   try {
-    const accounts = new AccountStore(db, options.now, retiredHandleKey(loadOrCreateSecret(config.dataDir)));
+    const accounts = new AccountStore(db, options.now);
     // The same refusals, in the same words, as the administrators' page (Settings, Accounts).
     const check = adminDeletionCheck(accounts, config.admins, handle);
     if (!check.ok) {
@@ -1321,16 +1398,14 @@ export async function runDeleteAccount(args: readonly string[], config: HubConfi
       return 1;
     }
     // The page accounts that were shown, so that a change meanwhile refuses.
-    const result = accounts.beginDeletion(handle, { by: 'admin', pageAccounts: last });
+    const result = accounts.beginDeletion(user.id, { by: 'admin', pageAccounts: last });
     if (!result.ok) {
       io.err(result.reason === 'last_manager' ? pageAccountsChangedWords(result.pageAccounts) : `Failed: ${result.reason}`);
       return 1;
     }
-    going = result.accounts;
-    workspaces = going.filter((account) => {
-      const mark = accounts.deletion(account);
-      return mark?.kind === 'person' && mark.workspace === 'provisioned';
-    });
+    const marks = accounts.deletions().filter((mark) => result.accounts.includes(mark.user));
+    going = result.accounts.map((id) => marks.find((mark) => mark.user === id)!.handle);
+    workspaces = marks.filter((mark) => mark.kind === 'person' && mark.workspace === 'provisioned').map((mark) => mark.handle);
     try {
       syncRetiredHandles(config.dataDir, accounts);
     } catch (error) {
@@ -1351,8 +1426,8 @@ export async function runDeleteAccount(args: readonly string[], config: HubConfi
     const check = openHubDb(config.dataDir);
     let open: string[];
     try {
-      const rows = check.prepare('SELECT user_id, step FROM account_deletions').all() as { user_id: string; step: string }[];
-      open = rows.filter((r) => going.includes(r.user_id) && DELETION_STEPS.indexOf(r.step as (typeof DELETION_STEPS)[number]) < memory).map((r) => r.user_id);
+      const rows = check.prepare('SELECT handle, step FROM account_deletions').all() as { handle: string; step: string }[];
+      open = rows.filter((r) => going.includes(r.handle) && DELETION_STEPS.indexOf(r.step as (typeof DELETION_STEPS)[number]) < memory).map((r) => r.handle);
     } finally {
       check.close();
     }
@@ -1439,13 +1514,62 @@ export async function runGcSnapshotsCommand(args: readonly string[], config: Hub
     const store = new SnapshotStore(config.dataDir, { log: (line) => io.err(line) });
     const result = await store.collect();
     io.out(
-      `store: ${result.files - result.removed} files kept; removed ${result.removed} that no board uses (${result.removedBytes} bytes) and ${result.leftovers} leftovers of interrupted uploads`,
+      `store: ${result.kept} files kept; removed ${result.removed} that no board uses (${result.removedBytes} bytes) and ${result.leftovers} leftovers of interrupted uploads`,
     );
-    // On a file system without hard links between the boards' folders and the store, nothing is shared.
-    io.out(result.noLinks ? `sharing: off (${result.noLinks}): this file system makes no hard link between the boards' folders and the store, so every board keeps its own copies` : 'sharing: on');
+    io.out(result.cannotShare === null ? 'sharing: on' : `sharing: off (${result.cannotShare}): every board keeps its own copies on this disk`);
     return 0;
   } catch (error) {
     io.err(`gc-snapshots failed: ${(error as Error).message}`);
+    return 1;
+  }
+}
+
+/**
+ * `servers`: the other Tilee servers, in the file the running hub works with, which follows within a
+ * minute. A new key counts from the hub's next start.
+ */
+export async function runServersCommand(args: readonly string[], config: HubConfig, io: AdminIo): Promise<number> {
+  const [command = 'list', named, ...more] = args;
+  const takesServer = ['trust', 'block', 'unblock'].includes(command);
+  const server = parseServerName(named ?? '');
+  if (more.length > 0 || !(takesServer ? server : named === undefined && ['list', 'new-key'].includes(command))) {
+    io.err(`servers takes list, trust <server>, block <server>, unblock <server> or new-key\n\n${ADMIN_USAGE}`);
+    return 2;
+  }
+  if (!config.servers) {
+    io.err('This server shares nothing with other ones: SERVERS is off.');
+    return 1;
+  }
+  try {
+    const servers = native.Servers.open(config.dataDir, serverName(config), config.ownBuild ?? null);
+    switch (command) {
+      case 'list': {
+        const known = await servers.known();
+        io.err(`This server is ${serverName(config)}, its key ${await servers.keyId()}.${known.length === 0 ? ' It knows no other one yet.' : ''}`);
+        for (const one of known) {
+          const state = one.blockedAt !== null ? 'shut out' : one.doubted !== null ? `IN DOUBT: it shows the key ${one.doubted}` : (one.standing ?? 'unknown');
+          io.out(`${one.server.padEnd(30)} ${state}  ${one.shares} ${one.shares === 1 ? 'share' : 'shares'}  key ${one.key ?? 'unknown'}  met ${formatTime(one.metAt === null ? null : new Date(one.metAt).toISOString())}`);
+        }
+        return 0;
+      }
+      case 'trust':
+        if (await servers.trust(server!)) io.err(`The key that ${server} shows now is its key from here on.`);
+        else throw new Error(`${server} shows no other key than the one it had`);
+        return 0;
+      case 'block':
+        await servers.block(server!);
+        io.err(`${server} is shut out: every share with it ended, and nothing it says is heard. \`servers unblock ${server}\` lets it in again.`);
+        return 0;
+      case 'unblock':
+        io.err((await servers.unblock(server!)) ? `${server} may take part again. What was shared before stays ended.` : `${server} was not shut out.`);
+        return 0;
+      default:
+        io.out(await servers.renewKey());
+        io.err('This is the id of the new key. Restart the hub: it speaks with the old one until then.');
+        return 0;
+    }
+  } catch (error) {
+    io.err(`servers ${command} failed: ${(error as Error).message}`);
     return 1;
   }
 }
@@ -1476,20 +1600,21 @@ export async function runRemovePasskeys(args: readonly string[], config: HubConf
   let kind: NoticeKind;
   try {
     const accounts = new AccountStore(db, options.now);
-    if (!accounts.user(handle)) {
+    const user = accounts.byHandle(handle);
+    if (!user) {
       io.err(`Failed: there is no user "${handle}"`);
       return 1;
     }
     const store = new PasskeyStore(db, options.now);
     if (id !== undefined) {
-      if (!store.remove(handle, id)) {
+      if (!store.remove(user.id, id)) {
         io.err(`Failed: "${handle}" has no passkey ${id}`);
         return 1;
       }
       io.out(`Removed the passkey ${id} of "${handle}".`);
       kind = 'passkey-removed';
     } else {
-      const removed = store.removeAll(handle);
+      const removed = store.removeAll(user.id);
       if (removed === 0) {
         io.err(`"${handle}" has no passkey; nothing to remove.`);
         return 0;
@@ -1500,9 +1625,9 @@ export async function runRemovePasskeys(args: readonly string[], config: HubConf
     // Removing passkeys ends no session: the reset link does both.
     io.err(`The account's sessions stay as they are. To end them too, give the person a link from reset-password ${handle}: a new password ends every session and removes every passkey and every sign-in with another service.`);
     // A suspended account gets no mail.
-    suspended = accounts.suspended(handle);
-    address = accounts.address(handle);
-    language = accounts.language(handle) ?? 'en';
+    suspended = accounts.suspended(user.id);
+    address = accounts.address(user.id);
+    language = accounts.language(user.id) ?? 'en';
   } finally {
     db.close();
   }

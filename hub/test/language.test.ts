@@ -2,9 +2,10 @@
 // with the language, the time zone or both, and the language an invitation gives the new account.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub } from '../src/hub.ts';
+import { serverName } from '../src/config.ts';
 import type { MeResponse } from '../src/shared/types.ts';
-import { cookiesFrom, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { cookiesFrom, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { createHub } from './test-hub.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -26,9 +27,9 @@ describe('the account’s language', () => {
     expect((await me()).body.language).toBeNull();
     const set = await put({ language: 'de' });
     expect(set.status).toBe(200);
-    expect(set.body).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: null, language: 'de', admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
+    expect(set.body).toEqual({ user: { handle: 'alice', name: 'Alice Example' }, server: serverName(world.hub.config), timezone: null, language: 'de', admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
     // A second browser of the same account: a session of its own.
-    const second = `board_session=${world.hub.context.server!.accounts.createSession('alice')}`;
+    const second = `board_session=${world.hub.context.server!.accounts.createSession(idFor('alice'))}`;
     const other = await world.request('GET', '/api/me', { headers: { cookie: second } });
     expect(((await other.json()) as MeResponse).language).toBe('de');
     expect((await me('bob')).body.language).toBeNull();
@@ -93,24 +94,24 @@ describe('the account’s language', () => {
   it('is the person’s while the session acts for a page account', async () => {
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'projectx', name: 'Project X' } })).status).toBe(201);
     await put({ language: 'de' });
-    const cookie = `board_session=${world.hub.context.server!.accounts.createSession('alice')}`;
+    const cookie = `board_session=${world.hub.context.server!.accounts.createSession(idFor('alice'))}`;
     const call = async (method: string, url: string, body?: unknown) => {
       const res = await world.request(method, url, { headers: { cookie }, body });
       return (await res.json()) as MeResponse;
     };
-    expect(await call('POST', '/api/session/act-as', { handle: 'projectx' })).toMatchObject({ user: { id: 'projectx' }, kind: 'page', language: 'de' });
-    expect(await call('GET', '/api/me')).toMatchObject({ user: { id: 'projectx' }, language: 'de' });
+    expect(await call('POST', '/api/session/act-as', { handle: 'projectx' })).toMatchObject({ user: { handle: 'projectx' }, kind: 'page', language: 'de' });
+    expect(await call('GET', '/api/me')).toMatchObject({ user: { handle: 'projectx' }, language: 'de' });
     // Choosing while acting chooses for the person; the page account has none of its own.
-    expect(await call('PUT', '/api/me', { language: 'en' })).toMatchObject({ user: { id: 'projectx' }, language: 'en' });
+    expect(await call('PUT', '/api/me', { language: 'en' })).toMatchObject({ user: { handle: 'projectx' }, language: 'en' });
     expect((await me()).body.language).toBe('en');
-    expect(world.hub.context.server!.accounts.language('projectx')).toBeNull();
-    expect(await call('DELETE', '/api/session/act-as')).toMatchObject({ user: { id: 'alice' }, language: 'en' });
+    expect(world.hub.context.server!.accounts.language(idFor('projectx'))).toBeNull();
+    expect(await call('DELETE', '/api/session/act-as')).toMatchObject({ user: { handle: 'alice' }, language: 'en' });
   });
 
   it('accepting an invitation gives the new account the language of its page', async () => {
     const accounts = world.hub.context.server!.accounts;
     const accept = async (body: Record<string, unknown>) => {
-      const res = await world.request('POST', `/api/invites/${accounts.createInvite(null)}/accept`, { body: { name: 'New Person', password: PASSWORD, ...body } });
+      const res = await world.request('POST', `/api/invites/${createInvite(accounts, null)}/accept`, { body: { name: 'New Person', password: PASSWORD, ...body } });
       return { status: res.status, body: (await res.json()) as MeResponse & { error: { code: string } }, cookie: cookiesFrom(res).cookie };
     };
     const german = await accept({ handle: 'greta', language: 'de' });
@@ -125,7 +126,7 @@ describe('the account’s language', () => {
     const bad = await accept({ handle: 'frida', language: 'fr' });
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe('invalid_language');
-    expect(accounts.user('frida')).toBeNull();
+    expect(accounts.user(idFor('frida'))).toBeNull();
   });
 });
 
@@ -135,7 +136,7 @@ describe('local mode', () => {
     const local = createHub({ ...serverConfig(dataDir), mode: 'local', workspaces: { local: dataDir } });
     try {
       const res = await local.shellApp.request(`${BASE}/api/me`);
-      expect(await res.json()).toEqual({ user: { id: 'local', name: 'local' }, timezone: null, language: null });
+      expect(await res.json()).toEqual({ user: { handle: 'local', name: 'local' }, timezone: null, language: null });
       const put = await local.shellApp.request(`${BASE}/api/me`, { method: 'PUT', headers: { origin: BASE, 'content-type': 'application/json' }, body: '{"language":"de"}' });
       expect(put.status).toBe(404);
     } finally {

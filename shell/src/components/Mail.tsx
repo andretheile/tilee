@@ -9,17 +9,19 @@
 // screen for a registration, whose mail tells an address that has a board so instead.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type CodeVerified, type SigninOptions, type SignupIdentityResponse } from '@tilee/hub/shared';
-import { HubError, knownSigninOptions, type BoardClient } from '../client.ts';
+import type { CodeCurrent, CodePurpose, CodeResent, CodeStarted, CodeVerified, SigninOptions, SignupIdentityResponse } from '@tilee/hub/shared';
+import { HubError, type BoardClient } from '../client.ts';
 import { chosenTile } from '../chosen-tile.ts';
 import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { AuthLayout, FormError, messageFor, PasswordField, SubmitButton } from './Account.tsx';
+import { FormError, messageFor, PasswordField, SubmitButton } from './Account.tsx';
+import { AuthLayout } from './AuthLayout.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, usePasswordAgain, useSignupIdentity, confirmationFor, type SignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 const PASSWORD_MIN = 10;
 /** After this long without the right code, the page says where the mail may be. */
@@ -88,16 +90,6 @@ function mailMessage(error: unknown, where: Where, app: string): string {
 /** Whether an answer means the code is over and a new one is needed. */
 function codeIsOver(error: unknown): boolean {
   return error instanceof HubError && (error.code === 'code_expired' || (error.code === 'wrong_code' && Number(error.details.triesLeft ?? 0) <= 0));
-}
-
-/**
- * APP_NAME as the sign-in options last said it, for the brand of the pages without a session
- * (AuthLayout): the default name until a page of this visit has loaded them. It asks for nothing.
- * Whatever asks for the options (this page's `useSigninOptions`, the foot, the operator's texts, the
- * help) fills the one store in client.ts, so every page names the product from the same answer.
- */
-export function knownAppName(): string {
-  return knownSigninOptions()?.appName || DEFAULT_APP_NAME;
 }
 
 /** Fewer boards left than this, and the pages say how many. */
@@ -813,6 +805,7 @@ export function AddressPanel({ address, appName, client }: { address: string | n
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
   const asked = usePasswordAgain(client, 'address', () => ({ address: typed }));
+  useUnsaved(!busy && step.kind === 'form' && (typed !== '' || password !== ''));
 
   const start = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -839,9 +832,8 @@ export function AddressPanel({ address, appName, client }: { address: string | n
           <p className="address-current">
             <CheckIcon size={13} /> <strong>{address}</strong>
           </p>
-          <p className="field-hint">{t('Confirmed. You can sign in with it, and get a new password by e-mail.')}</p>
           <div className="entry-actions">
-            <button type="button" className="button button-primary" onClick={() => setStep({ kind: 'form' })}>
+            <button type="button" className="button" onClick={() => setStep({ kind: 'form' })}>
               {t('Change')}
             </button>
           </div>
@@ -864,7 +856,7 @@ export function AddressPanel({ address, appName, client }: { address: string | n
             <span className="field-label">{t('E-mail address')}</span>
             <input className="input" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} required autoFocus={!opening.current} value={typed} onChange={(e) => setTyped(e.target.value)} />
           </label>
-          {asked.without ? asked.field : <PasswordField value={password} onChange={setPassword} label={t('Your password')} hint={t("To check that it's you.")} />}
+          {asked.without ? asked.field : <PasswordField value={password} onChange={setPassword} label={t('Your password')} />}
           <FormError message={failed ? mailMessage(failed, 'account', appName) : null} />
           <div className="entry-actions">
             {address && (

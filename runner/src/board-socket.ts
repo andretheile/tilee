@@ -45,6 +45,7 @@ import { AGENT_USER, EXEC_SCRIPT, pythonCommand, type UserIds } from './exec.ts'
 import { HubUnreachable, type HubClient } from './hub.ts';
 import type { InternetLevel } from './internet.ts';
 import { WIDGET_NAME } from './limits.ts';
+import { GIVEN_FILE_MAX_BYTES, PICTURE_KEY_PATTERN } from '@tilee/rules/passed-files';
 import { PACKAGE_LOCK_MAX_BYTES } from '@tilee/rules/project-request';
 import { runTokenMay } from '@tilee/rules/run-paths';
 import type { Logger } from './log.ts';
@@ -170,10 +171,8 @@ const MAIL_BODY_MAX = 8 * 1024;
 
 /** The runner's own path for `bin/board file give`. */
 export const GIVE_FILE_PATH = '/runner/files/give';
-const GIVE_FILE_MAX_BYTES = 20 * 1024 * 1024;
 /** At most this many files on their way through the runner at once (the hub takes 2 an account). */
 const GIVES_AT_ONCE = 2;
-const PICTURE_KEY = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 /** The runner's own path for `bin/board db` to lazily create and start PostgreSQL. */
 export const DB_ENSURE_PATH = '/runner/db/ensure';
 
@@ -961,7 +960,7 @@ export class BoardSocket {
         req.resume();
         return reply(400, 'invalid_widget_name', 'widget names are lowercase letters, digits and hyphens, at most 40 characters');
       }
-      if (!PICTURE_KEY.test(key)) {
+      if (!PICTURE_KEY_PATTERN.test(key)) {
         req.resume();
         return reply(400, 'invalid_key', 'picture keys are lowercase letters, digits, dots, hyphens and underscores, at most 64 characters');
       }
@@ -999,7 +998,7 @@ export class BoardSocket {
     }
 
     const declared = Number(req.headers['content-length'] ?? '');
-    if (Number.isFinite(declared) && declared > GIVE_FILE_MAX_BYTES) {
+    if (Number.isFinite(declared) && declared > GIVEN_FILE_MAX_BYTES) {
       req.resume();
       return reply(413, 'file_too_large', 'the file is larger than 20 MB');
     }
@@ -1027,7 +1026,7 @@ export class BoardSocket {
     name: string,
     reply: (status: number, code: string, message: string) => void,
   ): Promise<void> {
-    const file = await readBody(req, GIVE_FILE_MAX_BYTES);
+    const file = await readBody(req, GIVEN_FILE_MAX_BYTES);
     if (file === 'too_large') return reply(413, 'file_too_large', 'the file is larger than 20 MB');
     if (file === 'unreadable') return reply(400, 'invalid_body', 'the file could not be read');
 

@@ -5,11 +5,12 @@
 // stricter one it can, and the run's start event says so. A level never ends up more open than
 // asked: when not even `off` can be given, the run does not start.
 
+import { INTERNET_LEVELS, type InternetLevel } from '@tilee/rules/agent-words';
 import { plain, RUNNER_SAID, say, type RunnerCode, type Sentence } from './said.ts';
 import type { Adapter } from './agents/types.ts';
 
-export const INTERNET_LEVELS = ['off', 'search', 'sites', 'open'] as const;
-export type InternetLevel = (typeof INTERNET_LEVELS)[number];
+export { INTERNET_LEVELS };
+export type { InternetLevel };
 
 /** What a run is asked for: a level and, at `sites`, the hosts (`*.` in front covers subdomains). */
 export interface InternetAsk {

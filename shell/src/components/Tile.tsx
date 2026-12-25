@@ -2,13 +2,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import {
   hasOwnPage,
   hasPinnedWidget,
+  isFarOwner,
   isFolder,
   parseWidgetRef,
+  refreshes,
   type AccountUser,
   type Audience,
   type BoardResponse,
   type EmbedInfo,
   type EndedShare,
+  type GivenAway,
   type Problem,
   type SiteInfo,
   type RefreshStatus,
@@ -17,12 +20,14 @@ import {
   tokensForAnotherAccount,
   type ThemeTokens,
   type TilePeople,
+  type TileServer,
   type WidgetRoutine,
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
+import { useAsksForKey } from '../asking.ts';
 import { changeRequest } from '../gallery.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { formatDate, t, tx } from '../i18n/index.ts';
+import { formatDate, t } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
   AlertIcon,
@@ -44,31 +49,33 @@ import {
   UsersIcon,
 } from './icons.tsx';
 import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
-import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
+import { EmbedBody, EmbedNote } from './Embed.tsx';
+import { EmbedConsentDialog } from './EmbedConsent.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
 import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone, type TileSwitch } from './PushAddress.tsx';
 import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
+import { ScriptBody, ScriptDialog } from './Script.tsx';
 import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
 import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
+import { farPerson, UnprovenMark } from './OtherServers.tsx';
 import { TileAsks } from './AskOthers.tsx';
 import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
 import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
-import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
 import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
-import { endedSentence, endedText, endedTitle, shownConnect, shownTitle } from '../tile-names.ts';
+import { endedSentence, endedText, endedTitle, joinAnd, shownConnect, shownTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 
 /**
@@ -87,6 +94,8 @@ interface TileProps {
   triggers?: readonly TriggerState[];
   /** Server mode, the user's own widgets: who sees it (a badge on every shared tile). */
   audience?: Audience;
+  /** The people on other servers it is shared with or offered to; they are in no audience of this server. */
+  away?: readonly GivenAway[];
   /** Server mode, the user's own widgets: opens the share dialog. */
   onShare?: (name: string) => void;
   /** Server mode: opens the settings at Secrets, for a widget whose script misses one. */
@@ -129,7 +138,7 @@ export function LineWords({ line }: { line: string | undefined }) {
  * says), whether the control is greyed (the workspace is offline: the choice is kept with the board),
  * and the press on it.
  */
-export interface TileCollapse {
+interface TileCollapse {
   collapsed: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -184,7 +193,7 @@ function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
 }
 
 /** An opened tile's size: as large as the window or not, and the change of it. */
-export interface SheetFull {
+interface SheetFull {
   on: boolean;
   toggle: () => void;
 }
@@ -193,7 +202,7 @@ export interface SheetFull {
  * A folder whose cover is one of its tiles: its name, how it opens, the line that names its tiles,
  * and its one mark when another of its tiles has something wrong.
  */
-export interface FolderCoverOf {
+interface FolderCoverOf {
   name: string;
   open: () => void;
   foot: React.ReactNode;
@@ -207,14 +216,15 @@ export interface FolderCoverOf {
 /**
  * Whether one of the person's own tiles has something wrong, as its one mark says: its frame stopped
  * or threw (`troubled`), its refresh has a strip (tileStrips), its routine failed, or a file of it has
- * a problem. The cover of a folder carries the mark when any of its tiles has it.
+ * a problem. The cover of a folder carries the mark when any of its tiles has it. `asks`: the tile's
+ * strip is in view and asks for the key its script misses, so the mark leaves that out.
  */
-export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], troubled: boolean): boolean {
+export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], troubled: boolean, asks = false): boolean {
   if (parseWidgetRef(name)) return false;
   const info = board.widgets[name];
   // One that cannot be shown: a file of it is broken (a tile that is not there at all has no problem).
   if (!info) return problemsFor(board.problems, name).length > 0;
-  return troubled || tileTrouble(info, board, lastRefresh(triggers, name)) || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
+  return troubled || (!asks && tileTrouble(info, board, lastRefresh(triggers, name))) || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
 }
 
 /** The last refresh the person started for a tile, as the page knows it. */
@@ -230,7 +240,7 @@ type WidgetInfo = NonNullable<BoardResponse['widgets'][string]>;
  * run that failed (not while another runs). The script's own words are not on the tile: the notices
  * and the tile's menu have them.
  */
-export type RefreshStrip =
+type RefreshStrip =
   | { kind: 'secrets'; names: readonly string[] }
   | { kind: 'retrying' }
   | { kind: 'not-run'; trigger: TriggerState }
@@ -255,7 +265,7 @@ function refreshStrip(info: WidgetInfo, trigger: TriggerState | undefined, reach
  * its script runs, that it needs a workspace, a job of it that runs, a routine's error. OwnTile draws
  * them from this, and stripShown says from it whether any shows.
  */
-export interface TileStrips {
+interface TileStrips {
   refresh: RefreshStrip | null;
   runLine: string | null;
   needsWorkspace: boolean;
@@ -274,7 +284,7 @@ function runsNow(info: WidgetInfo, board: BoardResponse): boolean {
   return info.runsAt ? info.runsAt.online === true : canReach(board.workspace);
 }
 
-export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
+function tileStrips({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
   info: WidgetInfo;
   board: BoardResponse;
   onHub: boolean;
@@ -292,7 +302,7 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
     // On a board that lives on the hub, a tile whose script, query or job only a workspace runs stays as
     // it is and shows what it last had; it says so.
     needsWorkspace:
-      server && onHub && !canReach(board.workspace) && page && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined),
+      server && onHub && !canReach(board.workspace) && (page || refreshes(info.manifest)) && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined),
     // Jobs are offered on the owner's draft board only.
     job: jobRunning && server && (board.view ?? 'draft') === 'draft' && page && info.manifest.jobs !== undefined,
     routineError,
@@ -300,14 +310,8 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
 }
 
 /** Whether a strip shows under the bar: then the tile has something to tell, and never collapses by itself. */
-export function stripShown(strips: TileStrips): boolean {
+function stripShown(strips: TileStrips): boolean {
   return strips.refresh !== null || strips.runLine !== null || strips.needsWorkspace || strips.job || strips.routineError !== null;
-}
-
-/** "A", "A and B", "A, B and C": names joined as a sentence says them. */
-export function joinAnd(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? '';
-  return t('{items} and {last}', { items: items.slice(0, -1).join(', '), last: items.at(-1) ?? '' });
 }
 
 /** Problems that belong to one widget's directory. */
@@ -355,6 +359,7 @@ export function Tile(props: TileProps) {
       name={ref.name}
       title={shownTitle(info.manifest)}
       owner={info.shared.owner}
+      server={info.shared.server}
       revision={info.revision}
       url={info.url}
       tokens={tokens}
@@ -462,6 +467,7 @@ function OwnTile({
   zone,
   triggers = [],
   audience,
+  away = [],
   onShare,
   onSecrets,
   onProjects,
@@ -483,6 +489,8 @@ function OwnTile({
   const [updateOpen, setUpdateOpen] = useState(false);
   // What its assistant knows, from the tile's menu.
   const [knowsOpen, setKnowsOpen] = useState(false);
+  // The person's own script, to change it.
+  const [scriptOpen, setScriptOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -553,6 +561,8 @@ function OwnTile({
     !info ? 'card' : !hasOwnPage(info.manifest) ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
   const fit = useFit(board.user ?? '', name, zone !== 'pinned' || bodyFit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   const article = useRef<HTMLElement>(null);
+  const asksForKey = strips?.refresh?.kind === 'secrets' && !collapsed && line === undefined;
+  useAsksForKey(name, asksForKey);
   useLooked(client, name, article, { shown: framed && !collapsed && line === undefined && tellsNews(board, name), opened: zone === 'full' });
 
   if (!info) {
@@ -588,7 +598,7 @@ function OwnTile({
               icon={missing ? <SearchIcon size={15} /> : undefined}
               details={
                 missing
-                  ? [{ text: t('There is no tile called "{name}" in the workspace.', { name }) }]
+                  ? [{ text: t('There is no tile called "{name}".', { name }) }]
                   : // The board's problems: the hub's sentences in the page's language by their codes.
                     problems.map((p) => ({ text: saidText(p.message, p.messageSaid), file: p.file }))
               }
@@ -604,10 +614,11 @@ function OwnTile({
   const displayTitle = folderCover?.name ?? title;
   const currentFault = fault?.revision === info.revision ? fault.message : null;
   const currentError = runtimeError?.revision === info.revision ? runtimeError.message : null;
-  const shared = audience && (audience.persons?.length || audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page) ? audience : null;
+  const shared = isShared(audience, away);
   const embed = info.embed;
   // A site of the account: no document and no data of its own.
   const site = info.manifest.kind === 'site' ? (info.site ?? { name: info.manifest.site ?? '', public: null }) : undefined;
+  const script = info.manifest.kind === 'script';
   const server = board.mode === 'server';
   // A sleeping workspace is woken for what is sent for it (a job's start, a
   // refresh, a routine run now, a connection, a restore), which waits for it meanwhile and says so.
@@ -636,11 +647,13 @@ function OwnTile({
       : refreshProblem?.kind === 'not-run' && refreshProblem.trigger.message
         ? saidText(refreshProblem.trigger.message, refreshProblem.trigger.messageSaid)
         : null;
-  const notes = [routineShown?.label ?? refreshShown?.label, refreshWords, windowShown, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
+  const notes = [routineShown?.label ?? refreshShown?.label, refreshWords, windowShown, shared ? audienceTitle(audience, away) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
-  // Something of it is wrong: one mark in its bar; the notices say what.
-  const wrong = tileWrong(board, name, triggers, currentFault !== null || currentError !== null) || folderCover?.wrong === true;
+  // A script of the person's own is changed in its form, where the builder may change a tile too.
+  const change = changeTile(board, client, name, onHub === true);
+  // Something of it is wrong: one mark in its bar; the notices say what. A key it misses is asked for by its strip alone.
+  const wrong = tileWrong(board, name, triggers, currentFault !== null || currentError !== null, asksForKey) || folderCover?.wrong === true;
 
   return (
     <article
@@ -684,27 +697,28 @@ function OwnTile({
                   ? {
                       label: t('Run the routine “{name}” now', { name: info.routine.title }),
                       disabled: routineShown.running || routineShown.waiting || !reachable,
-                      title: routineShown.waiting ? t('Allow the routine in the routines panel first') : reachable ? undefined : t('Your workspace is offline'),
+                      title: routineShown.waiting ? t('Allow the routine in the routines panel first') : reachable ? undefined : t('Your AI is offline'),
                       run: () => void routineRun.run(info.routine!.id),
                     }
                   : refreshShown
                     ? {
                         label: t('Run the refresh script now'),
                         disabled: refreshShown.busy || !refreshOnline,
-                        title: refreshOnline ? undefined : runsAt ? t('It runs at your connector “{name}”, which does not run it now', { name: runsAt.connector }) : t('Your workspace is offline'),
+                        title: refreshOnline ? undefined : runsAt ? t('It runs at your connector “{name}”, which does not run it now', { name: runsAt.connector }) : t('Your AI is offline'),
                         run: () => void refreshRun.run(),
                       }
                     : undefined
               }
               onChat={chatAbout(board, client, name, displayTitle)}
               onFile={files?.choose}
-              onChange={changeTile(board, client, name, onHub === true)}
-              onShare={onShare ? () => onShare(name) : undefined}
+              onChange={script ? undefined : change}
+              onScript={script && change ? { disabled: !reachable, title: reachable ? undefined : t('Your AI is offline'), run: () => setScriptOpen(true) } : undefined}
+              onShare={onShare && !script ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
               phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
               news={newsSwitch(board, name, client)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}
-              connect={connect ? { label: shownConnect(info.manifest) ?? connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
+              connect={connect ? { label: shownConnect(info.manifest) ?? connect.title, disabled: !reachable, title: reachable ? undefined : t('Your AI is offline'), run: () => void client.startConnect(name) } : undefined}
               // While a step is open, the set-up card can be brought back.
               onSetup={setup?.open ? setup.showCard : undefined}
               // Its project's settings, where the package declares some: their card under Settings, Projects.
@@ -722,7 +736,7 @@ function OwnTile({
         }
       >
         {embed && <EmbedNote embed={embed} />}
-        {shared && <AudienceBadge audience={shared} />}
+        {shared && <AudienceBadge audience={audience} away={away} />}
         {routineShown && !routineShown.waiting ? <RoutineStatus view={routineShown} /> : refreshShown && <RefreshStatus view={refreshShown} />}
       </TileBar>
       {refreshProblem && <RefreshProblem title={title} strip={refreshProblem} onSecrets={onSecrets} client={client} />}
@@ -733,7 +747,7 @@ function OwnTile({
       )}
       {needsWorkspace && (
         <p className="tile-needs-workspace" role="note">
-          {t('This tile needs a workspace to stay current. It shows what it last had.')}
+          {t('This tile needs an AI of your own to stay current. It shows what it last had.')}
         </p>
       )}
       {job && <JobStrip widget={name} client={client} />}
@@ -753,14 +767,16 @@ function OwnTile({
             board.mode === 'server' ? (
               <EmbedBody key={`${name}:${info.revision}`} embed={embed} title={title} owner onAllow={() => setConsent(true)} />
             ) : (
-              <TileError heading={t('Embeds need a hub in server mode')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />
+              <TileError heading={t('This server does not show embeds')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />
             )
           ) : site ? (
             server ? (
               <SiteBody key={`${name}:${view}:${info.revision}`} url={info.url} site={site} title={title} owner problems={[...problemsFor(board.problems, name), ...siteProblems(board.problems, site.name)]} />
             ) : (
-              <TileError heading={t('Sites need a hub in server mode')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />
+              <TileError heading={t('This server does not show sites')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />
             )
+          ) : script ? (
+            <ScriptBody status={info.refresh} />
           ) : currentFault ? (
             <FaultNotice
               message={currentFault}
@@ -822,6 +838,7 @@ function OwnTile({
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
       {knowsOpen && <KnowsDialog set={notesOfTile(board, name)} client={client} onClose={() => setKnowsOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
+      {scriptOpen && <ScriptDialog client={client} widget={name} title={title} onClose={() => setScriptOpen(false)} />}
     </article>
   );
 }
@@ -875,6 +892,8 @@ interface SharedTileProps {
   name: string;
   title: string;
   owner: AccountUser;
+  /** The server it comes from, for a tile of somebody on another one. */
+  server?: TileServer;
   revision: string;
   url: string;
   tokens: ThemeTokens;
@@ -938,6 +957,7 @@ export function SharedTile({
   name,
   title,
   owner,
+  server,
   revision,
   url,
   tokens,
@@ -999,14 +1019,14 @@ export function SharedTile({
       data-widget={dataKey}
       data-zone={zone}
       data-state={currentFault ? 'error' : 'ok'}
-      data-owner={owner.id}
+      data-owner={owner.handle}
       data-access={editable ? 'edit' : 'view'}
       data-collapsed={collapsed ? '' : undefined}
       data-line={line === undefined ? undefined : ''}
       aria-label={
         editable
-          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.id })
-          : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
+          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.handle })
+          : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })
       }
     >
       <TileBar
@@ -1027,6 +1047,7 @@ export function SharedTile({
         quiet={quiet}
         menu={folderCover ? folderCover.menu : <TileMenu title={title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} news={news} places={places} />}
       >
+        {server && <UnprovenMark server={server} />}
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
@@ -1035,9 +1056,9 @@ export function SharedTile({
       {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={dataKey} title={title} onOpen={onOpen} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
-            <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
+            <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })} owner={false} />
           ) : site ? (
-            <SiteBody key={`${dataKey}:${revision}`} url={url} site={site} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
+            <SiteBody key={`${dataKey}:${revision}`} url={url} site={site} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })} owner={false} />
           ) : currentFault ? (
             <FaultNotice
               message={currentFault}
@@ -1058,7 +1079,7 @@ export function SharedTile({
               dataKey={dataKey}
               url={url}
               view={zone === 'full' ? 'open' : 'cover'}
-              title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })}
+              title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })}
               tokens={frameTokens}
               source={source}
               // Another account's widget: in use only after a press on its tile.
@@ -1145,13 +1166,13 @@ function NotSharedTile({
               <LockIcon size={15} />
             </span>
             <p className="tile-notice-heading">{ended ? endedSentence(ended) : t('This tile is not shared with you')}</p>
-            <p className="tile-notice-text">{ended ? endedText() : t('Somebody else’s tile stood here. They may have stopped sharing it.')}</p>
+            <p className="tile-notice-text">{ended ? endedText(ended) : t('Somebody else’s tile stood here. They may have stopped sharing it.')}</p>
             {takeOff && (
               <button
                 type="button"
                 className="button"
                 disabled={busy || !takeOff.possible}
-                title={takeOff.possible ? undefined : t('Your workspace is offline, so your board cannot change now')}
+                title={takeOff.possible ? undefined : t('Your AI is offline, so your board cannot change now')}
                 onClick={() => {
                   setBusy(true);
                   // The board says itself when it could not be written.
@@ -1250,7 +1271,7 @@ function TileBar({
         </span>
       )}
       {mark && !wall && (
-        <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title })} title={t('Something is wrong. The notices say what.')}>
+        <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notifications say what.', { title })} title={t('Something is wrong. The notifications say what.')}>
           <AlertIcon size={14} />
         </span>
       )}
@@ -1293,7 +1314,7 @@ function TileBar({
           className="tile-action tile-collapse"
           aria-label={collapse.collapsed ? t('Expand {title}', { title }) : t('Collapse {title}', { title })}
           aria-expanded={!collapse.collapsed}
-          title={collapse.disabled ? t('Your workspace is offline, so this cannot be changed now') : collapse.collapsed ? t('Expand') : t('Collapse')}
+          title={collapse.disabled ? t('Your AI is offline, so this cannot be changed now') : collapse.collapsed ? t('Expand') : t('Collapse')}
           disabled={collapse.disabled}
           onClick={collapse.onToggle}
         >
@@ -1307,8 +1328,8 @@ function TileBar({
 /** Who shares someone else's tile with the user, and whether they may change its data. */
 function ownerSentence(owner: AccountUser, editable: boolean): string {
   return editable
-    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.id })
-    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.id });
+    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.handle })
+    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.handle });
 }
 
 /**
@@ -1324,7 +1345,7 @@ function OwnerMark({ owner, editable = false }: { owner: AccountUser; editable?:
         {initials(owner.name)}
       </span>
       <span className="tile-owner-name">{owner.name}</span>
-      <span className="tile-owner-handle">@{owner.id}</span>
+      <span className={isFarOwner(owner.handle) ? 'tile-owner-handle far-address' : 'tile-owner-handle'}>@{owner.handle}</span>
     </span>
   );
 }
@@ -1370,6 +1391,9 @@ function TileError({ heading, details, action, icon = <AlertIcon size={16} /> }:
 
 // --- the audience badge (server mode) -------------------------------------------------------
 
+/** Nobody on this server but its owner. */
+const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
+
 /** Who of an audience may change the widget's data: people, list names, and "everyone on this server". */
 function audienceEditors(audience: Audience): string[] {
   const editors = [...(audience.persons ?? []), ...audience.lists].filter((one) => one.access === 'edit').map((one) => one.name);
@@ -1385,9 +1409,14 @@ function editorsSentence(audience: Audience): string {
   return t('{who} can tick and add.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
 }
 
+/** Whether anybody else sees one of the user's own tiles, or was offered it. */
+function isShared(audience: Audience = NOBODY, away: readonly GivenAway[]): boolean {
+  return Boolean(audience.persons?.length || audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page || away.length > 0);
+}
+
 /** "Shared with Theo Example, Family, everyone on this server and anyone with the link." */
-export function audienceSentence(audience: Audience): string {
-  const parts = [...(audience.persons ?? []), ...audience.lists].map((one) => one.name);
+export function audienceSentence(audience: Audience = NOBODY, away: readonly GivenAway[] = []): string {
+  const parts = [...[...(audience.persons ?? []), ...audience.lists].map((one) => one.name), ...away.map(farPerson)];
   // After "Shared with": German wants these in the dative.
   if (audience.instance) parts.push(t('everyone on this server#shared with'));
   if (audience.page) parts.push(t('everyone who opens your page'));
@@ -1397,8 +1426,8 @@ export function audienceSentence(audience: Audience): string {
 }
 
 /** Who sees one of the user's own tiles, and who of them may change its data. */
-function audienceTitle(audience: Audience): string {
-  return [audienceSentence(audience), editorsSentence(audience)].filter(Boolean).join(' ');
+function audienceTitle(audience: Audience = NOBODY, away: readonly GivenAway[]): string {
+  return [audienceSentence(audience, away), editorsSentence(audience)].filter(Boolean).join(' ');
 }
 
 /**
@@ -1406,9 +1435,9 @@ function audienceTitle(audience: Audience): string {
  * which (a link anyone can pass on, the page, everyone here, people and lists). Who sees it is in its name and
  * tooltip, and in the tile's menu, where Share changes it.
  */
-function AudienceBadge({ audience }: { audience: Audience }) {
+function AudienceBadge({ audience = NOBODY, away }: { audience?: Audience; away: readonly GivenAway[] }) {
   const Icon = audience.public ? LinkIcon : audience.page ? PageIcon : audience.instance ? GlobeIcon : UsersIcon;
-  const sentence = audienceTitle(audience);
+  const sentence = audienceTitle(audience, away);
   return (
     <span className="share-badge" role="img" data-public={audience.public || audience.page ? '' : undefined} aria-label={sentence} title={sentence}>
       <Icon size={13} />
@@ -1436,7 +1465,7 @@ function useRefreshRun(name: string, client: BoardClient) {
     } catch (error) {
       client.noteRefreshFailure(
         name,
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your workspace is offline, so the script cannot run now.') : errorSentence(error),
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI is offline, so the script cannot run now.') : errorSentence(error),
       );
     } finally {
       setSending(false);
@@ -1450,7 +1479,7 @@ interface RefreshView {
   busy: boolean;
   /** A refresh sent while the workspace wakes waits for it. */
   waiting: boolean;
-  /** "Updated 5 minutes ago", "Refresh failed". */
+  /** "Updated 5 minutes ago", "Refresh failed"; "Not refreshed yet" where only a key is missing, which the tile's strip asks for. */
   label: string;
   details: string[];
 }
@@ -1462,8 +1491,8 @@ function refreshView(status: RefreshStatus, trigger: TriggerState | undefined, s
   let label: string;
   if (sending && waking) label = waitingWord();
   else if (busy) label = t('Refreshing…');
-  else if (state === 'failing') label = t('Refresh failed');
-  else if (state === 'ok' && last) label = t('Updated {when}', { when: relativeTime(last, now) });
+  else if (state === 'failing' && !status.missingSecrets?.length) label = t('Refresh failed');
+  else if (last && (state === 'ok' || status.lastSuccess)) label = t('Updated {when}', { when: relativeTime(last, now) });
   else label = t('Not refreshed yet');
   const details = [
     status.lastRun &&
@@ -1482,7 +1511,7 @@ function windowLine(window: RefreshWindow, ended: string | undefined, atConnecto
   const n = Number(/^(\d+)m$/.exec(window.every)?.[1] ?? 0);
   const hours = atConnector
     ? t('Every {n} minutes from {from} to {until}', { n, from: window.from, until: window.until })
-    : t('Every {n} minutes from {from} to {until}: your workspace stays awake then', { n, from: window.from, until: window.until });
+    : t('Every {n} minutes from {from} to {until}: your AI stays awake then', { n, from: window.from, until: window.until });
   const endedAt = ended ? Date.parse(ended) : NaN;
   if (!Number.isFinite(endedAt) || new Date(endedAt).toDateString() !== new Date(now).toDateString()) return hours;
   return `${hours}. ${t('Done for today: its script found what it waited for at {time}.', { time: formatDate(endedAt, { timeStyle: 'short' }) })}`;
@@ -1513,7 +1542,7 @@ function useRoutineRun(client: BoardClient, onError: (message: string | null) =>
     } catch (error) {
       onError(
         error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error)
-          ? t('Your workspace is offline, so the routine cannot run now.')
+          ? t('Your AI is offline, so the routine cannot run now.')
           : error instanceof HubError && error.code === 'routine_running'
             ? t('A routine is running already. Try again when it is done.')
             : errorSentence(error),
@@ -1617,7 +1646,7 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
         <p>{sentence}</p>
         {onSecrets && !wall && (
           <button type="button" className="button button-small" onClick={onSecrets}>
-            {t('Enter it')}
+            {t('Enter key')}
           </button>
         )}
       </div>

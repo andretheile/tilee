@@ -9,7 +9,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { indexEntryOf, indexText, type IdeaFile, type IndexIdea } from '../src/gallery-idea.ts';
@@ -18,6 +17,7 @@ import { isChildOf } from '../src/gallery-host.ts';
 import { PROPOSAL_LIMITS } from '../src/gallery-proposals.ts';
 import { galleryId, type GallerySetting } from '../src/gallery-settings.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
+import { PROJECT } from '../src/projects.ts';
 import {
   GALLERY_PROJECT_PURPOSE_MAX,
   GALLERY_PROPOSAL_CONSENT_VERSION,
@@ -28,9 +28,10 @@ import {
   type LibraryEntryFull,
   type PreparedOffer,
 } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from './github-stand-in.ts';
-import { removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -135,14 +136,6 @@ const admin = (w: World, ...args: string[]): { code: number; out: string; err: s
   return { code, out: out.join('\n'), err: err.join('\n') };
 };
 
-const rows = (w: World, sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
-  try {
-    return db.prepare(sql).all(...params) as Record<string, any>[];
-  } finally {
-    db.close();
-  }
-};
 
 const isTrigger = (type: string, id?: string) => (e: { event: string; data: unknown }) => e.event === 'trigger' && (e.data as { type?: string }).type === type && (id === undefined || (e.data as { id?: string }).id === id);
 
@@ -299,7 +292,7 @@ describe('taking a gallery\'s tile with a project', () => {
     const files = await s.w.api('GET', `/api/library/${s.id('example-sync')}`, { as });
     return s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as, body: { version: 1, script: 'seen', project: shown?.project?.digest ?? H('1'), hash: files.body.hash ?? H('2'), ...over } });
   };
-  const records = (w: World, handle: string) => rows(w, 'SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', handle);
+  const projects = async (w: World, handle: string) => (await w.records(handle)).all(PROJECT);
 
   it('needs the yes to the lock shown and a workspace with separate users; the project is the gallery\'s, then the tile, whose from names the gallery, the idea and both versions', async () => {
     const s = await fetched();
@@ -322,7 +315,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect(apply.data).toMatchObject({ source: 'packages', kind: 'add', name: 'example_sync', package: 'example-sync', lock: LOCK1, lockSha256: sha(LOCK1), hosts: HOSTS, purpose: 'Fetches your runs from the service.' });
     expect(runner.events.some(isTrigger('library-take'))).toBe(false);
     expect((await s.w.api('POST', `/api/workspace/projects/requests/${(apply.data as { id: string }).id}/done`, { token: 'bob', body: { ok: true } })).status).toBe(200);
-    expect(records(s.w, 'bob')).toEqual([{ name: 'example_sync', source: 'packages', lock_sha256: sha(LOCK1), offered_by: 'gallery.test' }]);
+    expect(await projects(s.w, 'bob')).toMatchObject([{ name: 'example_sync', source: 'packages', lockSha256: sha(LOCK1), offered: { entry: s.id('example-sync'), gallery: 'gallery.test' } }]);
     const tileTrigger = await runner.waitFor(isTrigger('library-take'));
     const data = tileTrigger.data as { id: string; project: unknown; files: { path: string; content: string }[] };
     expect(data.project).toEqual({ name: 'example_sync', lockSha256: sha(LOCK1) });
@@ -331,7 +324,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect((await s.w.api('POST', `/api/workspace/triggers/${data.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'example-sync' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: true, widget: 'example-sync' });
-    expect(s.w.hub.context.store.get('bob', 'example-sync')).toBeNull();
+    expect(await s.w.hub.context.store.get(idFor('bob'), 'example-sync')).toBeNull();
   });
 
   it('the yes names the hosts shown: a project that gains a host under the same lock and idea version is not set up under the yes to what was shown, and the take answers with what is now so', async () => {
@@ -364,7 +357,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect((await s.w.api('POST', `/api/workspace/projects/requests/${(apply.data as { id: string }).id}/done`, { token: 'bob', body: { ok: false, message: 'no index reachable' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === failed.body.trigger);
     expect(outcome.data).toMatchObject({ ok: false });
-    expect(records(s.w, 'bob')).toEqual([]);
+    expect(await projects(s.w, 'bob')).toEqual([]);
     expect(runner.events.some(isTrigger('library-take'))).toBe(false);
     // The person's own project of that name and lock: used as it is.
     const own = async (over: Record<string, unknown> = {}) => {
@@ -380,7 +373,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect(there.body).toEqual({ trigger: expect.any(String), project: 'there' });
     expect((await s.w.api('POST', `/api/workspace/triggers/${there.body.trigger}/result`, { token: 'bob', body: { ok: false, message: 'no' } })).status).toBe(200);
     await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === there.body.trigger);
-    expect(records(s.w, 'bob')).toHaveLength(1);
+    expect(await projects(s.w, 'bob')).toHaveLength(1);
     expect((await s.w.api('DELETE', '/api/projects/example_sync', { as: 'bob' })).status).toBe(200);
     await own({ lock: LOCK2 });
     const inTheWay = await take(s);
@@ -390,21 +383,21 @@ describe('taking a gallery\'s tile with a project', () => {
 
   it('a board on the hub is told it needs a workspace; a project that fails its check at the take takes nothing and is gone with its tiles', async () => {
     const s = await fetched();
-    s.w.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(s.w.hub.context, 'alice', 'en');
+    s.w.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(s.w.hub.context, idFor('alice'), 'en');
     const onHub = await take(s, {}, 'alice');
     expect(onHub.status).toBe(409);
     expect(onHub.body.error.code).toBe('needs_workspace');
     await s.w.runner('bob');
     await protect(s.w, 'bob');
     // What the hub kept of the project changed under it: the take judges it again against its index.
-    const db = new DatabaseSync(path.join(s.w.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(s.w.dataDir, 'hub.sqlite'));
     db.prepare("UPDATE gallery_projects SET lock = ? WHERE name = 'example_sync'").run(LOCK2);
     db.close();
     const refused = await take(s);
     expect(refused.status, refused.text).toBe(422);
     expect(refused.body.error.code).toBe('entry_refused');
-    expect(records(s.w, 'bob')).toEqual([]);
+    expect(await projects(s.w, 'bob')).toEqual([]);
     expect((await listed(s.w)).map((e) => e.widget)).toEqual(['tally']);
   });
 });
@@ -458,9 +451,9 @@ async function proposing(options: { build?: GalleryFolder; main?: Record<string,
   host = await GitHubStandIn.start(keys.publicKey);
   if (options.main) host.seed({ 'README.md': '# Ideas\n', ...options.main });
   const galleryAccount = { appId: STAND_IN_APP_ID, keyFile, apiUrl: host.url, owner: host.owner, repo: host.repo };
-  world = await createWorld({ config: { admins: ['root'], galleryAccount }, galleryShared: build, triggerTimeoutMs: 60_000, routineTickMs: 0 });
+  world = await createWorld({ config: { admins: ['ruth'], galleryAccount }, galleryShared: build, triggerTimeoutMs: 60_000, routineTickMs: 0 });
   const w = world;
-  for (const handle of ['alice', 'root']) w.addUser(handle);
+  for (const handle of ['alice', 'ruth']) w.addUser(handle);
   await w.hub.context.server!.galleries.loadBuild();
   const runner: EventStream = await w.runner('alice');
   const body = { kind: 'add', source: 'packages', name: 'example_sync', package: 'example-sync', lock: options.lock ?? LOCK1, hosts: HOSTS, purpose: PURPOSE };
@@ -483,7 +476,7 @@ async function proposeAndSend(p: Proposing, purpose: { en: string; de?: string |
   expect(made.status, made.text).toBe(201);
   const proposed = await p.w.api('POST', `/api/library/${p.entry.id}/proposal`, { as: 'alice', body: { ...typed, hash: made.body.hash } });
   expect(proposed.status, proposed.text).toBe(201);
-  const sent = await p.w.api('POST', `/api/admin/proposals/${proposed.body.proposal.id}/send`, { as: 'root' });
+  const sent = await p.w.api('POST', `/api/admin/proposals/${proposed.body.proposal.id}/send`, { as: 'ruth' });
   return { made: made.body, sent };
 }
 
@@ -543,7 +536,7 @@ describe('proposing a tile with a project of the person\'s workspace', () => {
     noPersonalText([pull.title, pull.body, h.commits.get(h.refs.get(pull.head)!)!.message]);
     // The administrator's view of it has both folders.
     const id = sent.body.proposal.id;
-    const opened = await p.w.api('GET', `/api/admin/proposals/${id}`, { as: 'root' });
+    const opened = await p.w.api('GET', `/api/admin/proposals/${id}`, { as: 'ruth' });
     expect(opened.body.project).toMatchObject({ kind: 'new', name: 'example_sync', from: null, to: 1 });
     expect(opened.body.projectFiles.map((f: { path: string }) => f.path)).toEqual(['project.json', 'lock.txt']);
   });
@@ -626,7 +619,7 @@ describe('proposing a tile with a project of the person\'s workspace', () => {
     const was = PROPOSAL_LIMITS.sendMs;
     (PROPOSAL_LIMITS as { sendMs: number }).sendMs = -1;
     try {
-      const again = await p.w.api('POST', `/api/admin/proposals/${sent.body.proposal.id}/send`, { as: 'root' });
+      const again = await p.w.api('POST', `/api/admin/proposals/${sent.body.proposal.id}/send`, { as: 'ruth' });
       expect(again.body.proposal).toMatchObject({ state: 'waiting', failure: { code: 'send_time' } });
     } finally {
       (PROPOSAL_LIMITS as { sendMs: number }).sendMs = was;
@@ -677,7 +670,7 @@ describe('proposing a tile with a project of the person\'s workspace', () => {
     expect((await p.w.api('POST', `/api/library/${p.entry.id}/contribution`, { as: 'alice', body: TYPED })).body.error.code).toBe('project_not_seen');
     expect((await p.w.api('POST', `/api/library/${p.entry.id}/contribution`, { as: 'alice', body: { ...TYPED, project: H('0') } })).body.error.code).toBe('changed');
     const { sent } = await proposeAndSend(p);
-    const opened = await p.w.api('GET', `/api/admin/proposals/${sent.body.proposal.id}`, { as: 'root' });
+    const opened = await p.w.api('GET', `/api/admin/proposals/${sent.body.proposal.id}`, { as: 'ruth' });
     expect(opened.body.project.digest).toBe(digest);
     expect(opened.body.consent).toBe(GALLERY_PROPOSAL_CONSENT_VERSION);
   });

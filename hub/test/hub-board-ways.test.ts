@@ -7,7 +7,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { boardCameToHub, seedHubBoard } from '../src/hub-board.ts';
 import type { JudgedCopy } from '../src/library-check.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -64,17 +64,17 @@ async function workspaceThatTookOver(w: MailWorld, handle: string): Promise<{ br
   expect((await put(w, token, 'draft', draft, handed.id)).status).toBe(200);
   expect((await put(w, token, 'published', published, handed.id)).status).toBe(200);
   const accounts = w.hub.context.server!.accounts;
-  expect(accounts.boardHandover(handle)).toBeNull();
-  expect(accounts.user(handle)?.workspaceMode).toBe('byo');
+  expect(accounts.boardHandover(idFor(handle))).toBeNull();
+  expect(accounts.user(idFor(handle))?.workspaceMode).toBe('byo');
   return { browser, token };
 }
 
 /** What holds once the board is back on the hub: the draft is the published view, the history begins with it. */
 async function cameBack(w: MailWorld, browser: Browser, handle: string): Promise<void> {
   const accounts = w.hub.context.server!.accounts;
-  expect(accounts.user(handle)?.workspaceMode).toBe('hub');
-  expect(accounts.boardHandover(handle)).toBeNull();
-  expect(accounts.workspaceTokenInfo(handle).hasToken).toBe(false);
+  expect(accounts.user(idFor(handle))?.workspaceMode).toBe('hub');
+  expect(accounts.boardHandover(idFor(handle))).toBeNull();
+  expect(accounts.workspaceToken(idFor(handle))).toBeNull();
   expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.wip).toBeUndefined();
   expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.notes).toBeDefined();
   const history = await browser.api('GET', '/api/history');
@@ -98,18 +98,12 @@ async function hybrid(handle: string): Promise<{ browser: Browser; jobs: { id: s
 }
 
 describe('one way to change a mode', () => {
-  it('nothing but AccountStore.#move writes users.workspace_mode', () => {
-    const dir = path.join(import.meta.dirname, '..', 'src');
-    const writers: string[] = [];
-    for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
-      const text = fs.readFileSync(path.join(dir, name), 'utf8');
-      for (const m of text.matchAll(/UPDATE users SET workspace_mode/g)) writers.push(`${name}:${text.slice(0, m.index).split('\n').length}`);
-    }
-    const store = fs.readFileSync(path.join(dir, 'accounts.ts'), 'utf8');
-    const move = store.slice(store.indexOf('  #move(id: string, to: UserWorkspaceMode)'), store.indexOf('\n  }\n', store.indexOf('  #move(id: string, to: UserWorkspaceMode)')));
-    expect(writers.length).toBe(2);
-    expect(writers.every((w) => w.startsWith('accounts.ts:'))).toBe(true);
-    expect(move.match(/UPDATE users SET workspace_mode/g)).toHaveLength(2);
+  it('only the storage\'s workspaces.rs writes users.workspace_mode', () => {
+    const repo = path.join(import.meta.dirname, '..', '..');
+    const writers = ['hub/src', 'crates/storage/src/directory']
+      .flatMap((dir) => fs.readdirSync(path.join(repo, dir)).map((name) => `${dir}/${name}`))
+      .filter((file) => /\.(ts|rs)$/.test(file) && /UPDATE users SET workspace_mode/.test(fs.readFileSync(path.join(repo, file), 'utf8')));
+    expect(writers).toEqual(['crates/storage/src/directory/workspaces.rs']);
   });
 });
 
@@ -136,7 +130,7 @@ describe('the ways from a workspace back to the hub, each awaiting boardCameToHu
   it('a new password from the administrator\'s link ends it too', async () => {
     mailWorld = await createMailWorld({ config: { registration: 'open', workspaceMode: 'byo' } });
     await workspaceThatTookOver(mailWorld, 'alice');
-    const link = mailWorld.hub.context.server!.accounts.createPasswordReset('alice');
+    const link = mailWorld.hub.context.server!.accounts.createPasswordReset(idFor('alice'));
     expect((await mailWorld.browser().api('POST', `/api/password-resets/${link}`, { password: 'another long password 2' })).status).toBe(200);
     await cameBack(mailWorld, await signedInAgain(mailWorld, 'alice', 'another long password 2'), 'alice');
   });
@@ -144,14 +138,14 @@ describe('the ways from a workspace back to the hub, each awaiting boardCameToHu
   it('a managed workspace whose making fails for good: back on the hub with its mark cleared, the board and its history as the hub held them', async () => {
     const { browser } = await hybrid('alice');
     const server = mailWorld!.hub.context.server!;
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('provisioned');
-    expect(server.accounts.boardHandover('alice')).toMatch(/^[0-9a-f]{40}$/);
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('provisioned');
+    expect(server.accounts.boardHandover(idFor('alice'))).toMatch(/^[0-9a-f]{40}$/);
     const jobs: { id: string }[] = [];
     server.provisioning!.connect('main', { send: (job) => jobs.push(job), close: () => {} });
     expect(server.provisioning!.report('main', jobs[0]!.id, { kind: 'done', ok: false, code: 'full', message: 'the machine is full', image: null })).toBe('ok');
-    await server.hubBoards.serial('alice', async () => {});
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('hub');
-    expect(server.accounts.boardHandover('alice')).toBeNull();
+    await server.hubBoards.serial(idFor('alice'), async () => {});
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
+    expect(server.accounts.boardHandover(idFor('alice'))).toBeNull();
     expect((await browser.api('GET', '/api/board')).body.theme.accent).toBe('#2f9e44');
     expect((await browser.api('GET', '/api/history')).body.commits.map((c: { message: string }) => c.message)).toEqual(['Change the look of the board', 'Initial board']);
     expect((await browser.api('PUT', '/api/theme', { ...THEME, radius: 3 })).body.applied).toBe('hub');
@@ -162,9 +156,9 @@ describe('the ways from a workspace back to the hub, each awaiting boardCameToHu
     const server = mailWorld!.hub.context.server!;
     mailWorld!.clock.advance(24 * 60 * 60_000 + 1000);
     server.provisioning!.tick();
-    await server.hubBoards.serial('alice', async () => {});
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('hub');
-    expect(server.accounts.boardHandover('alice')).toBeNull();
+    await server.hubBoards.serial(idFor('alice'), async () => {});
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
+    expect(server.accounts.boardHandover(idFor('alice'))).toBeNull();
     expect((await browser.api('GET', '/api/history')).body.commits).toHaveLength(2);
   });
 
@@ -173,15 +167,15 @@ describe('the ways from a workspace back to the hub, each awaiting boardCameToHu
     const browser = await openSignUp(mailWorld, 'alice');
     expect((await browser.api('POST', '/api/me/workspace/token', { password: PASSWORD })).status).toBe(201);
     const accounts = mailWorld.hub.context.server!.accounts;
-    const mark = accounts.boardHandover('alice');
+    const mark = accounts.boardHandover(idFor('alice'));
     expect(mark).toMatch(/^[0-9a-f]{40}$/);
     const quiet = { out: () => {}, err: () => {} };
     expect(runAdmin(['revoke-token', 'alice'], mailWorld.hub.config, quiet)).toBe(0);
-    expect(accounts.user('alice')?.workspaceMode).toBe('byo');
+    expect(accounts.user(idFor('alice'))?.workspaceMode).toBe('byo');
     expect(runAdmin(['suspend', 'alice'], mailWorld.hub.config, quiet)).toBe(0);
     expect(runAdmin(['unsuspend', 'alice'], mailWorld.hub.config, quiet)).toBe(0);
-    expect(accounts.user('alice')?.workspaceMode).toBe('byo');
-    expect(accounts.boardHandover('alice')).toBe(mark);
+    expect(accounts.user(idFor('alice'))?.workspaceMode).toBe('byo');
+    expect(accounts.boardHandover(idFor('alice'))).toBe(mark);
   });
 
   it('a board that comes back before its workspace took it over keeps the hub\'s board and history; a draft the workspace sent meanwhile goes', async () => {
@@ -192,7 +186,7 @@ describe('the ways from a workspace back to the hub, each awaiting boardCameToHu
     const handed = (await handoverOf(mailWorld, token))!;
     // The workspace's folder (the hand-over and a widget of its own) went up as the draft; the published view is still the hub's.
     expect((await put(mailWorld, token, 'draft', { ...handed.files, 'widgets/wip/index.html': '<p>w</p>', 'widgets/wip/widget.json': JSON.stringify({ version: 1, title: 'W' }) }, handed.id)).status).toBe(200);
-    expect(mailWorld.hub.context.server!.accounts.boardHandover('alice')).toBe(handed.id);
+    expect(mailWorld.hub.context.server!.accounts.boardHandover(idFor('alice'))).toBe(handed.id);
     expect((await browser.api('DELETE', '/api/me/workspace/token', { password: PASSWORD })).status).toBe(200);
     expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.wip).toBeUndefined();
     expect((await browser.api('GET', '/api/history')).body.commits.map((c: { message: string }) => c.message)).toEqual(['Change the look of the board', 'Initial board']);
@@ -205,25 +199,25 @@ describe('the ways from the hub to a workspace, each marking the board', () => {
     const browser = await openSignUp(mailWorld, 'alice');
     expect((await browser.api('GET', '/api/me/workspace')).body.handover).toBe(false);
     expect((await browser.api('POST', '/api/me/workspace/token', { password: PASSWORD })).status).toBe(201);
-    expect(mailWorld.hub.context.server!.accounts.boardHandover('alice')).toMatch(/^[0-9a-f]{40}$/);
+    expect(mailWorld.hub.context.server!.accounts.boardHandover(idFor('alice'))).toMatch(/^[0-9a-f]{40}$/);
     expect((await browser.api('GET', '/api/me/workspace')).body).toMatchObject({ mode: 'byo', handover: true });
   });
 
   it('a request for a managed workspace', async () => {
     await hybrid('alice');
-    expect(mailWorld!.hub.context.server!.accounts.boardHandover('alice')).toMatch(/^[0-9a-f]{40}$/);
+    expect(mailWorld!.hub.context.server!.accounts.boardHandover(idFor('alice'))).toMatch(/^[0-9a-f]{40}$/);
   });
 
   it('`hub admin workspace-token` makes a board on the hub managed and marks it; the workspace\'s template is refused until it takes the board', async () => {
     world = await createWorld();
     world.addUser('alice');
-    world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en');
+    world.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(world.hub.context, idFor('alice'), 'en');
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
     const out: string[] = [];
     expect(runAdmin(['workspace-token', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} })).toBe(0);
     const token = out[0]!;
-    expect(world.hub.context.server!.accounts.user('alice')?.workspaceMode).toBe('provisioned');
+    expect(world.hub.context.server!.accounts.user(idFor('alice'))?.workspaceMode).toBe('provisioned');
     const template = { 'board.json': JSON.stringify({ version: 1, title: 'My board', pinned: [] }), 'theme.json': JSON.stringify({ version: 1, accent: '#4f7cff' }) };
     expect((await put(world, token, 'draft', template)).body.error?.code).toBe('handover_pending');
     expect((await world.api('GET', '/api/board', { as: 'alice' })).body.theme.accent).toBe('#2f9e44');
@@ -233,8 +227,8 @@ describe('the ways from the hub to a workspace, each marking the board', () => {
   it('a first board that cannot be made, for an invited person on a byo server, leaves the account and its session', async () => {
     mailWorld = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'byo' } });
     fs.mkdirSync(path.join(mailWorld.dataDir, 'users'), { recursive: true });
-    fs.writeFileSync(path.join(mailWorld.dataDir, 'users', 'zoe'), 'in the way');
-    const invitation = mailWorld.hub.context.server!.accounts.createInvite(null);
+    fs.writeFileSync(path.join(mailWorld.dataDir, 'users', idFor('zoe')), 'in the way');
+    const invitation = createInvite(mailWorld.hub.context.server!.accounts, null);
     const zoe = mailWorld.browser();
     expect((await zoe.api('POST', '/api/codes', { purpose: 'signup', invite: invitation, address: 'zoe@example.org' })).status).toBe(202);
     const code = codeIn((await mailWorld.mailsTo('zoe@example.org')).at(-1));
@@ -250,7 +244,7 @@ describe('what the hand-over carries', () => {
     world.addUser('mallory');
     world.addUser('alice');
     const accounts = world.hub.context.server!.accounts;
-    accounts.moveWorkspace('alice', 'byo');
+    accounts.moveWorkspace(idFor('alice'), 'byo');
     const files = {
       'board.json': JSON.stringify({ version: 1, title: 'B', pinned: [] }),
       'theme.json': JSON.stringify({ version: 1 }),
@@ -260,8 +254,8 @@ describe('what the hand-over carries', () => {
     };
     expect((await world.api('PUT', '/api/workspace/snapshot/published', { token: 'alice', body: { commit: 'abc1234', files } })).status).toBe(200);
     expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit: 'abc1234', files } })).status).toBe(200);
-    accounts.revokeWorkspaceToken('alice');
-    await boardCameToHub(world.hub.context, 'alice', accounts.moveWorkspace('alice', 'hub'));
+    accounts.revokeWorkspaceToken(idFor('alice'));
+    await boardCameToHub(world.hub.context, idFor('alice'), accounts.moveWorkspace(idFor('alice'), 'hub'));
     // On the hub, a take from the library: someone else's, and judged.
     const copy: JudgedCopy = {
       project: null,
@@ -282,10 +276,10 @@ describe('what the hand-over carries', () => {
       shown: 'x'.repeat(64),
       problems: [],
     };
-    const entry = world.hub.context.server!.library.offer('mallory', 'tally', copy, '1', 'mallory');
+    const entry = world.hub.context.server!.library.offer(idFor('mallory'), 'tally', copy, '1', idFor('mallory'));
     expect((await world.api('POST', `/api/library/${entry.id}/take`, { as: 'alice', body: { version: entry.version } })).status).toBe(202);
-    accounts.moveWorkspace('alice', 'byo');
-    const token = accounts.createWorkspaceToken('alice');
+    accounts.moveWorkspace(idFor('alice'), 'byo');
+    const token = accounts.createWorkspaceToken(idFor('alice'));
     const res = await world.request('GET', '/api/workspace/handover', { headers: bearer(token) });
     const handed = ((await res.json()) as { handover: Handed }).handover;
     expect(handed, `${res.status}`).not.toBeNull();
@@ -307,14 +301,14 @@ describe('the end of the hand-over and an upload on its way', () => {
     expect(refused.status).toBe(409);
     expect(refused.body.error?.code).toBe('handover_not_held');
     const accounts = mailWorld.hub.context.server!.accounts;
-    expect(accounts.boardHandover('alice')).toBe(handed.id);
-    expect(fs.existsSync(path.join(mailWorld.dataDir, 'users', 'alice', 'hub-history'))).toBe(true);
+    expect(accounts.boardHandover(idFor('alice'))).toBe(handed.id);
+    expect(fs.existsSync(path.join(mailWorld.dataDir, 'users', idFor('alice'), 'hub-history'))).toBe(true);
     // The workspace's draft that names it is taken, and ends nothing either.
     expect((await put(mailWorld, token, 'draft', { ...handed.files, 'widgets/x/index.html': '<p/>', 'widgets/x/widget.json': '{"version":1,"title":"X"}' }, handed.id)).status).toBe(200);
-    expect(accounts.boardHandover('alice')).toBe(handed.id);
+    expect(accounts.boardHandover(idFor('alice'))).toBe(handed.id);
     expect((await put(mailWorld, token, 'published', { ...handed.files, 'widgets/x/index.html': '<p/>', 'widgets/x/widget.json': '{"version":1,"title":"X"}' }, handed.id)).status).toBe(200);
-    expect(accounts.boardHandover('alice')).toBeNull();
-    expect(fs.existsSync(path.join(mailWorld.dataDir, 'users', 'alice', 'hub-history'))).toBe(false);
+    expect(accounts.boardHandover(idFor('alice'))).toBeNull();
+    expect(fs.existsSync(path.join(mailWorld.dataDir, 'users', idFor('alice'), 'hub-history'))).toBe(false);
   });
 
   it('an upload on its way when the person disconnects is not written', async () => {
@@ -328,19 +322,19 @@ describe('the end of the hand-over and an upload on its way', () => {
     // Something of the account's queue is going: the upload waits behind it, as one would behind an edit.
     let open!: () => void;
     const gate = new Promise<void>((resolve) => (open = resolve));
-    void mailWorld.hub.context.server!.hubBoards.serial('alice', () => gate);
+    void mailWorld.hub.context.server!.hubBoards.serial(idFor('alice'), () => gate);
     const inFlight = put(mailWorld, token, 'published', big);
     await new Promise((r) => setTimeout(r, 300));
     const disconnected = browser.api('DELETE', '/api/me/workspace/token', { password: PASSWORD });
     // The disconnect has ended the token (its password checked) before the upload's turn comes.
     const accounts = mailWorld.hub.context.server!.accounts;
-    for (let i = 0; i < 200 && accounts.workspaceTokenInfo('alice').hasToken; i++) await new Promise((r) => setTimeout(r, 20));
-    expect(accounts.workspaceTokenInfo('alice').hasToken).toBe(false);
+    for (let i = 0; i < 200 && accounts.workspaceToken(idFor('alice')); i++) await new Promise((r) => setTimeout(r, 20));
+    expect(accounts.workspaceToken(idFor('alice'))).toBeNull();
     open();
     const answer = await inFlight;
     expect((await disconnected).status).toBe(200);
     expect(answer.status).toBe(401);
-    expect(JSON.parse(fs.readFileSync(path.join(mailWorld.dataDir, 'users', 'alice', 'snapshots', 'published', 'theme.json'), 'utf8')).accent).not.toBe('#222222');
+    expect(JSON.parse(fs.readFileSync(path.join(mailWorld.dataDir, 'users', idFor('alice'), 'snapshots', 'published', 'theme.json'), 'utf8')).accent).not.toBe('#222222');
     await cameBack(mailWorld, browser, 'alice');
   }, 60_000);
 });
@@ -355,10 +349,10 @@ describe('bounds and a tile just placed', () => {
   it('an edit writes only what it changed: every other file of both views stays the file it was', async () => {
     world = await createWorld();
     world.addUser('alice');
-    world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en');
+    world.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(world.hub.context, idFor('alice'), 'en');
     await takeTodo(world);
-    const file = (view: string, rel: string) => path.join(world!.dataDir, 'users', 'alice', 'snapshots', view, ...rel.split('/'));
+    const file = (view: string, rel: string) => path.join(world!.dataDir, 'users', idFor('alice'), 'snapshots', view, ...rel.split('/'));
     const inode = (view: string, rel: string) => fs.statSync(file(view, rel)).ino;
     const before = { pubTodo: inode('published', 'widgets/todo/index.html'), draftTodo: inode('draft', 'widgets/todo/widget.json'), pubBoard: inode('published', 'board.json'), pubTheme: inode('published', 'theme.json') };
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
@@ -369,7 +363,7 @@ describe('bounds and a tile just placed', () => {
     expect(JSON.parse(fs.readFileSync(file('draft', 'theme.json'), 'utf8')).accent).toBe('#2f9e44');
     // A removal takes the folder away in both views, and nothing else.
     expect((await world.api('DELETE', '/api/widgets/todo', { as: 'alice' })).status).toBe(202);
-    for (const view of ['published', 'draft']) expect(fs.existsSync(path.join(world.dataDir, 'users', 'alice', 'snapshots', view, 'widgets', 'todo'))).toBe(false);
+    for (const view of ['published', 'draft']) expect(fs.existsSync(path.join(world.dataDir, 'users', idFor('alice'), 'snapshots', view, 'widgets', 'todo'))).toBe(false);
     // What the hub keeps in memory and on disk agree after a restart.
     const dataDir = world.dataDir;
     const theme = (await world.api('GET', '/api/board', { as: 'alice' })).body.theme;
@@ -384,8 +378,8 @@ describe('bounds and a tile just placed', () => {
     // Room for To-do in both views (some 67 KB), and not for Shopping beside it.
     world = await createWorld({ config: { uploadsLimitBytes: 72 * 1024 } });
     world.addUser('alice');
-    world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en');
+    world.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(world.hub.context, idFor('alice'), 'en');
     await takeTodo(world);
     const version = (await world.api('GET', '/api/library/st_shopping?lang=en', { as: 'alice' })).body.version;
     const take = await world.api('POST', '/api/library/st_shopping/take?lang=en', { as: 'alice', body: { version } });
@@ -398,8 +392,8 @@ describe('bounds and a tile just placed', () => {
   it('an arrangement sent right after a take, from a page that has not shown the new tile yet, keeps it', async () => {
     world = await createWorld();
     world.addUser('alice');
-    world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(world.hub.context, 'alice', 'en');
+    world.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(world.hub.context, idFor('alice'), 'en');
     await takeTodo(world);
     const before = (await world.api('GET', '/api/board', { as: 'alice' })).body.board.pinned;
     const version = (await world.api('GET', '/api/library/st_shopping?lang=en', { as: 'alice' })).body.version;

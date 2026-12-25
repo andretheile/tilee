@@ -18,7 +18,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { readZip } from '../../hub/src/zip.ts';
+import { readZip } from '../../hub/test/read-zip.ts';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
 import { boardHistory, openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
@@ -71,7 +71,7 @@ test('the real runner: a device-code sign-in, a pasted-code sign-in and a chat m
   const workspace = path.join(temp, 'workspace');
   fs.mkdirSync(home);
   fs.mkdirSync(workspace);
-  runner = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', RUNNER], {
+  runner = spawn(process.execPath, [RUNNER], {
     cwd: temp,
     env: {
       PATH: `${FAKE_CLI}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}`,
@@ -104,20 +104,20 @@ test('the real runner: a device-code sign-in, a pasted-code sign-in and a chat m
     // A device-code sign-in: the user enters the code on the vendor's site; here the fake CLI
     // learns that from a file in its home folder.
     await codex.getByRole('button', { name: 'Connect' }).click();
-    const codexDialog = page.getByRole('dialog', { name: 'Sign in to Codex' });
+    const codexDialog = page.getByRole('dialog', { name: 'Connect ChatGPT' });
     // First how long it stays signed in: the default, always.
     await codexDialog.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(codexDialog.getByTestId('signin-host')).toHaveText('auth.openai.com', { timeout: 30_000 });
     await expect(codexDialog.getByLabel('Code to enter')).toHaveText('FAKE-12345');
     await expect(codexDialog.getByRole('link', { name: 'Open auth.openai.com' })).toHaveAttribute('rel', /noopener/);
     fs.writeFileSync(path.join(home, '.fake-agents', 'approved'), '');
-    await expect(codexDialog.getByText('Signed in to Codex', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(codexDialog.getByText('ChatGPT is connected', { exact: true })).toBeVisible({ timeout: 30_000 });
     await codexDialog.getByRole('button', { name: 'Done' }).click();
     await expect(codex).toContainText('Signed in', { timeout: 30_000 });
 
     // A pasted-code sign-in: the page encrypts the code, the runner decrypts it and types it.
     await claude.getByRole('button', { name: 'Connect' }).click();
-    const claudeDialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+    const claudeDialog = page.getByRole('dialog', { name: 'Connect Claude' });
     await claudeDialog.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(claudeDialog.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 30_000 });
     const field = claudeDialog.getByLabel('Code from claude.com');
@@ -131,13 +131,13 @@ test('the real runner: a device-code sign-in, a pasted-code sign-in and a chat m
     await expect(field).toBeEnabled({ timeout: 30_000 });
     await field.fill(FAKE_CODE);
     await claudeDialog.getByRole('button', { name: 'Continue' }).click();
-    await expect(claudeDialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(claudeDialog.getByText('Claude is connected', { exact: true })).toBeVisible({ timeout: 30_000 });
     await claudeDialog.getByRole('button', { name: 'Done' }).click();
     await expect(claude).toContainText('Signed in', { timeout: 30_000 });
     // Nothing of the account reaches the page: the fake CLI prints an email address in its status.
     expect(await (await page.request.get('/api/agents')).text()).not.toContain('@example.invalid');
     await claude.getByRole('radio', { name: 'Chat' }).check();
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
     // A chat message to the builder: the fake agent edits a file, the answer streams in, and the
     // runner commits.
@@ -294,8 +294,10 @@ test('the real runner gives the files of its newest commit for the download of o
     // A change that is not committed is not in it.
     fs.writeFileSync(path.join(ws.dir, 'widgets/weather/draft.txt'), 'not committed\n');
 
-    const res = await page.request.post('/api/me/export', { headers: { origin: server.url }, data: {} });
-    expect(res.status(), await res.text().catch(() => '')).toBe(200);
+    // A workspace that was never there is not told of as offline: the runner may still be connecting.
+    const download = () => page.request.post('/api/me/export', { headers: { origin: server.url }, data: {} });
+    let res = await download();
+    await expect.poll(async () => (res.ok() ? 200 : (res = await download()).status()), { timeout: 30_000 }).toBe(200);
     expect(res.headers()['x-export-from']).toBe('workspace');
     const top = /filename="([^"]+)\.zip"/.exec(res.headers()['content-disposition'] ?? '')![1]!;
     const entries = readZip(new Uint8Array(await res.body()));
@@ -343,7 +345,7 @@ interface Workspace {
 
 /** Starts the real runner for `ws` against `hubUrl`; its output is added to the workspace's log. */
 function startRunner(ws: Workspace, hubUrl: string): ChildProcess {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', RUNNER], {
+  const child = spawn(process.execPath, [RUNNER], {
     cwd: temp,
     env: {
       PATH: `${FAKE_CLI}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}`,
@@ -409,7 +411,7 @@ async function postMessage(page: Page, server: ServerHub, text: string): Promise
 async function signInFor4Hours(page: Page, expectPreselected: boolean) {
   const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
   const four = dialog.getByRole('radio', { name: '4 hours', exact: true });
   if (expectPreselected) await expect(four).toBeChecked();
   else await four.check();
@@ -418,7 +420,7 @@ async function signInFor4Hours(page: Page, expectPreselected: boolean) {
   await expect(field).toBeEnabled({ timeout: 30_000 });
   await field.fill(FAKE_CODE);
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole('button', { name: 'Done' }).click();
   return agents;
 }
@@ -464,7 +466,7 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     let agents = await signInFor4Hours(page, false);
     const row = agents.locator('[data-agent="claude"]');
     await expect(row).toHaveAttribute('data-availability', 'ready', { timeout: 30_000 });
-    await expect(row.getByTestId('agent-access')).toHaveText(/^(3 h 5\d min|4 h) left: your workspace signs Claude Code out/);
+    await expect(row.getByTestId('agent-access')).toHaveText(/^(3 h 5\d min|4 h) left: Claude is signed out/);
     const first = await agreedEnd(page, ws);
     expect(Math.abs(Date.parse(first) - (Date.now() + 4 * 3_600_000))).toBeLessThan(120_000);
     expect(fs.statSync(recordFile(ws)).mode & 0o777).toBe(0o600);
@@ -476,7 +478,7 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     await row.getByRole('button', { name: 'Extend' }).click();
     const extended = await agreedEnd(page, ws, first);
     expect(Date.parse(extended)).toBeGreaterThan(Date.parse(first));
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
     // 3. A run is going when the pause comes: the runner stops it, and it ends as `unavailable`, a
     //    calm notice with Resume. Then nothing starts: the hub refuses, and the stand-in CLI is not
@@ -489,11 +491,11 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     await expect(panel.locator('.chat-live .chat-bubble')).toHaveText(/Working on it/, { timeout: 30_000 });
     agents = await openAgents(page);
     await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Pause' }).click();
-    await agents.getByRole('group', { name: 'Pause Claude Code' }).getByRole('button', { name: 'Until I resume' }).click();
+    await agents.getByRole('group', { name: 'Pause Claude' }).getByRole('button', { name: 'Until I resume' }).click();
     await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-availability', 'paused');
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
     const stopped = panel.locator('.chat-notice[data-notice="unavailable"]').last();
-    await expect(stopped).toHaveText(/Stopped because Claude Code was paused\./, { timeout: 30_000 });
+    await expect(stopped).toHaveText(/Stopped because Claude was paused\./, { timeout: 30_000 });
     await expect(panel.locator('.chat-live')).toHaveCount(0);
     await expect.poll(() => claudeRecord(ws)?.paused).toBe(true);
     const banner = panel.getByTestId('chat-paused');
@@ -539,14 +541,14 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     await expect.poll(() => claudeRecord(ws), { timeout: 30_000 }).toMatchObject({ staySignedIn: 4, signedInUntil: null });
     expect(await runnerView(server, ws)).toMatchObject({ staySignedIn: 4, signedInUntil: null });
     expect(await postMessage(page, server, 'Hello? [fake:say hi]')).toEqual({ status: 409, code: 'not_signed_in' });
-    await agents.getByRole('button', { name: 'Done' }).click();
+    await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
     // 6. The end cannot be waited for: sign in again (the last choice is preselected), stop the
     //    runner, move the end in its record to a minute ago, and start it with no hub to reach. It
     //    signs Claude Code out by itself. Then, against the hub, the page and the hub's view agree.
     await signInFor4Hours(page, true);
     const third = await agreedEnd(page, ws, extended);
-    await page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('dialog', { name: 'Your AI' }).getByRole('button', { name: 'Close', exact: true }).click();
     expect(claudeLoggedIn(ws)).toBe(true);
     await stopProcess(child);
     const stored = record(ws)!;

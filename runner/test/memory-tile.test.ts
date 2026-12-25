@@ -88,7 +88,6 @@ describe('the press that puts it on the board', () => {
     cleanups.push(() => hub.close());
     const token = hub.issueToken('ann');
     const client = new HubClient(hub.url, token);
-    expect(client.knows.has('memory')).toBe(true);
     const runner = new Runner({ dir, git: new Git(dir, env), hub: client, log: memoryLogger(), launch: createLauncher(env), timings: { pollMs: 200, retryMinMs: 50, retryMaxMs: 400 } });
     await runner.start();
     cleanups.push(() => runner.stop());
@@ -151,7 +150,7 @@ describe('bin/board', () => {
     const pageless = JSON.parse(/const PAGELESS_KINDS = (\[[^\]]+\])/.exec(template)![1]!.replaceAll("'", '"')) as string[];
     const kinds = [...pageless, 'widget'];
     expect(pageless.every((kind) => tileKind({ kind }) === kind && !hasOwnPage({ kind }))).toBe(true);
-    expect(kinds.filter((kind) => tileReach({ kind }) === 'owner')).toEqual(['memory']);
+    expect(kinds.filter((kind) => tileReach({ kind }) === 'owner')).toEqual(['memory', 'script']);
     const list: Problem[] = [];
     validateManifest({ version: 1, title: 'x', kind: 'nothing' }, 'widgets/x/widget.json', list);
     for (const kind of kinds) expect(list[0]!.message).toContain(`"${kind}"`);

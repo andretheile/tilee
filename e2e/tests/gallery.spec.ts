@@ -13,6 +13,7 @@ import type { Locator, Page, Request } from '@playwright/test';
 import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shared/types.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
+import { openCard } from '../support/gallery.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { chooseToAdd, moreWays, noticeOf, openNotices } from '../support/menu.ts';
 import { api } from '../support/page.ts';
@@ -127,16 +128,20 @@ for (const lang of ['en', 'de'] as const) {
     await expect(entry.locator('.gallery-card-title')).toHaveText('Tally');
     await expect(entry.locator('.gallery-card-desc')).toHaveText('Counts what you tap, and fetches the count of the day');
     await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'by {name}', { name: 'Ottilie Owner' }));
-    await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.example.org' }));
     await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Needs {name}', { name: 'TALLY_TOKEN' }));
     await expect(entry.getByRole('button', { name: say(lang, 'Add to my board') })).toBeVisible();
-    await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toBeVisible();
     // The preview is the widget itself, fed with its example.
     await expect(entry.frameLocator('iframe').locator('#v')).toHaveText('count 7');
+    // A press on the card opens the tile in it, and with it stands the rest.
+    await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toHaveCount(0);
+    await expect(entry.locator('.gallery-facts')).not.toContainText('api.example.org');
+    await openCard(entry);
+    await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.example.org' }));
+    await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toBeVisible();
 
-    // The page's own tile first, then 18 starters, in the page's language, which their heading calls so; the To-do shows its example.
+    // The page's own two tiles first, then 18 starters, in the page's language, which their heading calls so; the To-do shows its example.
     const starters = page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card');
-    await expect(starters).toHaveCount(19);
+    await expect(starters).toHaveCount(20);
     await expect(starters.first().locator('.gallery-card-title')).toHaveText(say(lang, 'Memory'));
     const todo = card(page, 'st_todo');
     await expect(todo.locator('.gallery-facts')).toHaveCount(0);
@@ -144,8 +149,8 @@ for (const lang of ['en', 'de'] as const) {
     await todo.scrollIntoViewIfNeeded();
     // Its first task, ticked off with a press: the cover and the opened list both hold it, and only one shows.
     await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: lang === 'de' ? 'Vermieterin wegen der Heizung anrufen' : 'Ring the landlord about the radiator' })).toBeVisible();
-    // The weather starter names the one host its script contacts.
-    await expect(card(page, 'st_weather').locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.open-meteo.com' }));
+    // The weather starter, opened, names the one host its script contacts.
+    await expect((await openCard(card(page, 'st_weather'))).locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.open-meteo.com' }));
 
     // Ideas: title, sentence, what they need, and "Ask for this".
     const ideas = page.locator('section[aria-labelledby="gallery-ideas"] article.gallery-idea');
@@ -203,7 +208,7 @@ test('the gallery is reached from an empty board and from the empty builder chat
     await page.getByRole('button', { name: say(lang, 'Chat') }).click();
     await page.getByRole('tab', { name: say(lang, 'Builder') }).click();
     const chat = page.locator('#chat-view-builder');
-    await expect(chat.locator('.chat-empty-gallery')).toHaveText(`${say(lang, 'Need ideas?')} ${say(lang, 'Open the gallery')}`);
+    await expect(chat.locator('.chat-empty-gallery')).toHaveText(say(lang, 'Open the gallery'));
     await chat.getByRole('link', { name: say(lang, 'Open the gallery') }).click();
     await expect(page).toHaveURL(/\/gallery$/);
   }
@@ -283,9 +288,9 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   // Start from this: taken, then the builder's chat with "Change <name>: ", the name the take gave
   // the copy (weather and weather-2 are taken), never the entry's title; nothing sent.
   await page.goto('/gallery');
-  await card(page, 'st_weather').getByRole('button', { name: 'Start from this' }).click();
+  await (await openCard(card(page, 'st_weather'))).getByRole('button', { name: 'Start from this' }).click();
   await expect.poll(() => viewer.runner.received.filter((t) => t.type === 'library-take').length).toBe(2);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?chat=builder$/);
   const input = page.getByRole('textbox', { name: 'Message to the builder' });
   await expect(input).toHaveValue('Change weather-3: ');
   await expect(input).toBeFocused();
@@ -296,7 +301,7 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   const ideas = await api(page, viewer.origin, 'GET', '/api/gallery/ideas?lang=en');
   const parcels = (ideas.body.ideas as { id: string; ask: string }[]).find((i) => i.id === 'parcels')!;
   await idea(page, 'parcels').getByRole('button', { name: 'Ask for this' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?chat=builder$/);
   await expect(page.getByRole('textbox', { name: 'Message to the builder' })).toHaveValue(parcels.ask);
   await page.waitForTimeout(500);
   expect(sent.filter((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/chat/messages')).toEqual([]);
@@ -341,7 +346,7 @@ for (const lang of ['en', 'de'] as const) {
     // One step says both: whose page it is and what a page can pass on, then the script.
     await expect(page.locator('dialog[open]')).toHaveCount(1);
     await expect(dialog.getByTestId('take-sentence')).toHaveText(say(lang, PAGE_SENTENCE, { name: 'Ottilie Owner' }));
-    await expect(dialog.getByTestId('script-sentence')).toHaveText(say(lang, 'This tile brings a script by {name}. It runs in your workspace and contacts {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
+    await expect(dialog.getByTestId('script-sentence')).toHaveText(say(lang, 'This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
     await expect(dialog.getByTestId('script-secrets')).toHaveText(say(lang, 'It will get your {names} from its first run.', { names: 'TALLY_TOKEN' }));
     await expect(dialog.locator('pre.code-file-text')).toHaveText(TALLY_SCRIPT);
     await expect(dialog.locator('p.code-file-name')).toHaveText('refresh.mjs');
@@ -472,8 +477,9 @@ test('a copy with instructions for the assistant shows them to its owner before 
   const page = viewer.page;
   await page.goto('/gallery');
   const without = say('de', 'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
-  await expect(card(page, entry).getByTestId('gallery-playbook')).toHaveText(without);
-  await card(page, entry).getByRole('button', { name: say('de', 'Add to my board') }).click();
+  await expect((await openCard(card(page, entry))).getByTestId('gallery-playbook')).toHaveText(without);
+  // By key: a click right after the scroll to it can still land in the opened tile's frame.
+  await card(page, entry).getByRole('button', { name: say('de', 'Add to my board') }).press('Enter');
   const step = page.locator('dialog.take-dialog');
   await expect(step.getByTestId('take-playbook')).toHaveText(without);
   await step.getByRole('button', { name: say('de', 'Add to my board') }).click();
@@ -519,7 +525,7 @@ test('a starter needs no script step, and a script that declares a secret not se
   await viewer.runner.waitForTrigger('library-take', (t) => t.entry === 'st_weather');
   // A starter has no step at all.
   await expect(page.locator('dialog.take-dialog')).toHaveCount(0);
-  await card(page, tally).getByRole('button', { name: 'Start from this' }).click();
+  await (await openCard(card(page, tally))).getByRole('button', { name: 'Start from this' }).click();
   const dialog = page.locator('dialog.script-dialog');
   await expect(dialog.getByTestId('script-sentence')).toBeVisible();
   await expect(dialog.getByTestId('script-secrets')).toHaveCount(0);
@@ -557,8 +563,8 @@ for (const lang of ['en', 'de'] as const) {
     const run = (await asked) as Trigger & { run: string };
     expect(run.prompt).toContain(say(lang, 'Prepare my tile widgets/{name}/ for the gallery.', { name: 'echo' }));
     await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'waits');
-    await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.'));
-    await dialog.getByRole('button', { name: say(lang, 'Done') }).click();
+    await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this: you get a notification when the copy is ready.'));
+    await dialog.getByRole('button', { name: say(lang, 'Close'), exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
     // The builder makes a copy with an address in it, and ends.
@@ -611,7 +617,7 @@ for (const lang of ['en', 'de'] as const) {
     await expect(dialog.frameLocator('.offer-preview iframe').locator('#v')).toHaveText('{"hello":"made up"}');
     // The consent, in the page's language, with its version.
     await expect(dialog.getByTestId('server-consent')).toHaveText(
-      say(lang, "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them."),
+      say(lang, "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them."),
     );
     await expect(stage(dialog, 'server')).toContainText(say(lang, 'Consent text, version {version}. It is kept with your offer.', { version: '1' }));
     await expect(offerButton).toBeDisabled();
@@ -626,7 +632,7 @@ for (const lang of ['en', 'de'] as const) {
     const posted = sent.find((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/library');
     expect(posted?.postDataJSON()).toMatchObject({ widget: 'echo', consent: '1', shown: expect.stringMatching(/^[0-9a-f]{64}$/) });
     // Offered, the copy's notice is gone.
-    await dialog.getByRole('button', { name: say(lang, 'Done') }).click();
+    await dialog.getByRole('button', { name: say(lang, 'Close'), exact: true }).click();
     await expect.poll(async () => ((await api(page, owner.origin, 'GET', '/api/notices')).body.notices as { kind: string }[]).filter((n) => n.kind === 'copy-ready')).toEqual([]);
 
     // A newer copy: one step, with what changed since version 1, the consent again and one button.
@@ -635,7 +641,7 @@ for (const lang of ['en', 'de'] as const) {
     await moreWays(dialog);
     const update = dialog.getByTestId('copy-update');
     await expect(stage(update, 'copy')).toContainText(say(lang, 'A new copy, version {version}', { version: 2 }));
-    await expect(update.getByTestId('copy-changes').locator('li')).toHaveText([say(lang, 'Its page changes.'), say(lang, 'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.')]);
+    await expect(update.getByTestId('copy-changes').locator('li')).toHaveText([say(lang, 'Its page changes.'), say(lang, 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.')]);
     await expect(stage(update, 'server')).toContainText(say(lang, 'Copies people took keep their version until they say yes to this one.'));
     // A server without the gallery's App: no third stage, and the button offers only.
     await expect(stage(update, 'everyone')).toHaveCount(0);
@@ -1014,7 +1020,7 @@ test('one take at a time: while one waits every take button waits; a take the hu
   await card(page, 'st_weather').getByRole('button', { name: 'Add to my board' }).click();
   await viewer.runner.waitForTrigger('library-take');
   await expect(card(page, 'st_todo').getByRole('button', { name: 'Add to my board' })).toBeDisabled();
-  await expect(card(page, 'st_todo').getByRole('button', { name: 'Start from this' })).toBeDisabled();
+  await expect((await openCard(card(page, 'st_todo'))).getByRole('button', { name: 'Start from this' })).toBeDisabled();
   release();
   await expect(card(page, 'st_weather').locator('.gallery-added')).toBeVisible();
   await expect(card(page, 'st_todo').getByRole('button', { name: 'Add to my board' })).toBeEnabled();
@@ -1070,7 +1076,7 @@ test('every field of an entry is shown as text, never as a link or markup, and a
   await expect(dialog.locator('a, b')).toHaveCount(0);
   await expect(dialog.locator('pre .code-invisible')).toHaveText(['U+202E', 'U+200B']);
   await expect(dialog.locator('pre')).toHaveText("#!/usr/bin/env node\n// harmlessU+202E ;)\nconsole.log('xU+200By');\n");
-  await expect(dialog.getByTestId('script-notes')).toContainText('Like every script of your tiles, it can also read and change your workspace’s database and its file space, and read your repository.');
+  await expect(dialog.getByTestId('script-notes')).toContainText('Like every script of your tiles, it can also read and change your database and your files, and read the code of your tiles.');
   await expect(dialog.getByTestId('script-notes')).toContainText('While it runs, it can put addresses together and contact them.');
 });
 

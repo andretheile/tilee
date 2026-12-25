@@ -164,7 +164,7 @@ if (process.argv[2] === 'slow') {
     user.usage!.over = false;
     const refused = await startJob('backfill');
     await until(() => user.jobs.get(refused.json.id)?.state === 'failed', 10_000);
-    expect(user.jobs.get(refused.json.id)!.message).toMatch(/over its allowance/);
+    expect(user.jobs.get(refused.json.id)!.message).toMatch(/^Your space is full: /);
     await new Promise((r) => setTimeout(r, 300));
     expect(user.outcomes.filter((o: TriggerOutcome) => o.trigger.type === 'job-start' || o.trigger.type === 'job-stop')).toEqual([]);
   });
@@ -255,7 +255,7 @@ if (process.argv[2] === 'slow') {
     await again.start();
     cleanups.push(() => again.stop());
     await until(() => user.jobs.get(started.json.id)?.state === 'failed', 15_000);
-    expect(user.jobs.get(started.json.id)!.message).toMatch(/restarted while this job ran/);
+    expect(user.jobs.get(started.json.id)!.message).toMatch(/interrupted by a restart/);
     await until(() => JSON.parse(fs.readFileSync(state, 'utf8')).started.length === 0, 10_000);
     expect(log.has('job.cut-off')).toBe(true);
     await again.stop();
@@ -290,7 +290,7 @@ if (process.argv[2] === 'slow') {
     // 500 bytes of allowance and a database of 1000 bytes: over from the first measurement.
     await until(() => user.data.get('reader'), 30_000);
     await until(() => user.refresh?.writer?.lastRun, 30_000);
-    expect(user.refresh!.writer).toMatchObject({ ok: false, message: expect.stringContaining('Not started: The workspace is over its allowance') });
+    expect(user.refresh!.writer).toMatchObject({ ok: false, message: expect.stringContaining('Not started: Your space is full') });
     expect(user.data.get('writer')).toBeUndefined();
     expect(user.data.get('reader')!.data).toMatchObject({ over: '1', usage: expect.stringContaining('"over":true'), zone: 'Europe/Berlin' });
   });

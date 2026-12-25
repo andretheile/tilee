@@ -1,29 +1,30 @@
 // Server mode pages about sharing: "Shared with me", grouped by
-// owner, one shared widget on its own, and the user's lists with the lists they are on and the log
-// of their audience changes.
+// owner, one shared widget on its own, and the user's lists with the lists they are on.
 
+import { useAction } from '../action.ts';
 import { BarOrnament } from './Ornament.tsx';
 import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { parseWidgetRef, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
+import { isFarOwner, parseWidgetRef, PERSON_ADDRESS_MAX, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { fullTime, linkTo, relativeTime, useNow, useSearch } from '../hooks.ts';
-import { t, tx } from '../i18n/index.ts';
+import { linkTo, useSearch } from '../hooks.ts';
+import { t } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
-import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
+import { CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
+import { Hint, WithHint } from './Hint.tsx';
+import { FarRecord, GiveBack, Offers } from './OtherServers.tsx';
 import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
-import { joinAnd, SharedTile } from './Tile.tsx';
+import { SharedTile } from './Tile.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
-import { saidText } from '../i18n/said.ts';
 import { settingsPath } from '../settings-place.ts';
-import { endedSentence, endedText, shownTitle } from '../tile-names.ts';
+import { endedSentence, endedText, joinAnd, shownTitle } from '../tile-names.ts';
 
 const LISTS_PER_USER = 20;
 
@@ -42,15 +43,8 @@ function messageFor(error: unknown): string {
   return errorSentence(error);
 }
 
-/** Why the user sees a tile, from `via`: named by its owner (themself or on a list, never which), or as everyone here. */
-function viaText(via: readonly string[]): string {
-  return via.some((v) => v === 'person' || v === 'list') ? t('Shared with you') : t('Shared with everyone here');
-}
-
-/** "Nobody on it yet", "1 person", "3 people": who is on a list. */
-export function peopleText(count: number): string {
-  return count === 0 ? t('Nobody on it yet') : t('{n} person|{n} people', { n: count });
-}
+/** The share between two servers that a tile came by, for giving it back. */
+const taken = (state: ClientState, ref: string) => state.otherServers?.received.find((share) => share.state === 'accepted' && share.ref === ref);
 
 type Section = 'shared' | 'lists';
 
@@ -119,11 +113,11 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
   const title = t('Shared with me');
   const sheet = parseWidgetRef(useHeldSheet(asked && `@${asked.owner}/${asked.name}`, state.waitingTiles) ?? '');
   const sheetOpen = asked !== null;
-  const opened = sheet ? state.shared?.widgets.find((w) => w.owner.id === sheet.owner && w.name === sheet.name) : undefined;
+  const opened = sheet ? state.shared?.widgets.find((w) => w.owner.handle === sheet.owner && w.name === sheet.name) : undefined;
   // Not shared any more, but on the person's board while it was: its last title.
   const ended = sheet && !opened ? board.ended?.[`@${sheet.owner}/${sheet.name}`] : undefined;
   useEffect(() => {
-    document.title = (opened && sheetOpen ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.id})`, board.appName] : [title, board.appName]).join(' · ');
+    document.title = (opened && sheetOpen ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.handle})`, board.appName] : [title, board.appName]).join(' · ');
   }, [title, opened, sheetOpen, board.appName]);
   const sheetTitleId = useId();
   const closeTile = useCallback(() => closeSheet('/shared'), []);
@@ -134,7 +128,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
   const widgets = state.shared?.widgets ?? null;
   const groups: { owner: SharedWidget['owner']; widgets: SharedWidget[] }[] = [];
   for (const widget of widgets ?? []) {
-    const group = groups.find((g) => g.owner.id === widget.owner.id);
+    const group = groups.find((g) => g.owner.handle === widget.owner.handle);
     if (group) group.widgets.push(widget);
     else groups.push({ owner: widget.owner, widgets: [widget] });
   }
@@ -166,6 +160,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                 name={opened.name}
                 title={shownTitle(opened.manifest)}
                 owner={opened.owner}
+                server={opened.server}
                 revision={opened.revision}
                 url={opened.url}
                 tokens={tokens}
@@ -187,7 +182,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                 <h2 id={sheetTitleId} className="tile-title">
                   {ended ? endedSentence(ended) : t('Not shared with you')}
                 </h2>
-                <p>{state.shared ? (ended ? endedText() : t('This tile is not shared with you, or there is none at this address.')) : (state.sharedError ?? t('Loading…'))}</p>
+                <p>{state.shared ? (ended ? endedText(ended) : t('This tile is not shared with you, or there is none at this address.')) : (state.sharedError ?? t('Loading…'))}</p>
                 <button type="button" className="button" onClick={closeTile}>
                   {t('Close')}
                 </button>
@@ -198,14 +193,9 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
         ))
       }
     >
-      <div className="sub-intro">
-        <h1 className="sub-title">{t('Shared with me')}</h1>
-        <p className="sub-lead">
-          {tx('Tiles other people here share with you. They update live. To put one on your board, press {put}.', {
-            put: <strong>{t('Put on my board')}</strong>,
-          })}
-        </p>
-      </div>
+      {/* The chosen tab says it. */}
+      <h1 className="sr-only">{t('Shared with me')}</h1>
+      <Offers state={state} client={client} />
       {widgets === null ? (
         <p className="sub-empty">{state.sharedError ?? t('Loading…')}</p>
       ) : groups.length === 0 ? (
@@ -215,16 +205,15 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
         </div>
       ) : (
         groups.map(({ owner, widgets: owned }) => (
-          <section key={owner.id} className="owner-group" aria-label={t('Shared by {name}', { name: owner.name })} data-owner={owner.id}>
+          <section key={owner.handle} className="owner-group" aria-label={t('Shared by {name}', { name: owner.name })} data-owner={owner.handle}>
             <header className="owner-head">
               <span className="avatar" aria-hidden="true">
                 {initials(owner.name)}
               </span>
               <div className="owner-names">
                 <h2 className="owner-name">{owner.name}</h2>
-                <p className="owner-handle">@{owner.id}</p>
+                <p className={isFarOwner(owner.handle) ? 'owner-handle far-address' : 'owner-handle'}>@{owner.handle}</p>
               </div>
-              <span className="owner-count">{t('{n} tile|{n} tiles', { n: owned.length })}</span>
             </header>
             <div className="shared-grid">
               {owned.map((widget) => {
@@ -237,6 +226,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                       name={widget.name}
                       title={shownTitle(widget.manifest)}
                       owner={widget.owner}
+                      server={widget.server}
                       revision={widget.revision}
                       url={widget.url}
                       tokens={tokens}
@@ -253,10 +243,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                       onPeopleAnswer={(answer) => client.answerPeople(widget.ref, answer)}
                       myName={state.me?.name ?? null}
                     />
-                    <p className="shared-caption">
-                      <span>{viaText(widget.via)}</span>
-                      <code>{widget.ref}</code>
-                    </p>
+                    {taken(state, widget.ref) && <GiveBack share={taken(state, widget.ref)!} client={client} />}
                   </div>
                 );
               })}
@@ -278,27 +265,6 @@ interface ListsProps {
   client: BoardClient;
 }
 
-/** Runs an action with a busy flag and an error message, in the page's language as it is now. */
-function useAction() {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failed, setFailed] = useState<{ error: unknown } | null>(null);
-  const clear = useCallback(() => setFailed(null), []);
-  const run = async (key: string, action: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(key);
-    setFailed(null);
-    try {
-      await action();
-      return true;
-    } catch (failure) {
-      setFailed({ error: failure });
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
-  return { busy, error: failed ? messageFor(failed.error) : null, run, clear };
-}
-
 export function ListsView({ board, tokens, state, client }: ListsProps) {
   const title = t('Your lists');
   useEffect(() => {
@@ -306,53 +272,48 @@ export function ListsView({ board, tokens, state, client }: ListsProps) {
   }, [title, board.appName]);
   useEffect(() => {
     void client.loadLists();
-    void client.loadShareLog();
   }, [client]);
   const lists = state.lists;
 
   return (
     <SubPage board={board} tokens={tokens} state={state} client={client} current="lists">
-      <div className="sub-intro">
-        <h1 className="sub-title">{t('Your lists')}</h1>
-        <p className="sub-lead">{t('A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.')}</p>
-      </div>
-
+      <h1 className="sr-only">{t('Your lists')}</h1>
       <CreateList client={client} full={(lists?.owned.length ?? 0) >= LISTS_PER_USER} />
       {lists === null ? (
         <p className="sub-empty">{t('Loading…')}</p>
-      ) : lists.owned.length === 0 ? (
-        <p className="sub-empty">{t('No lists yet.')}</p>
       ) : (
-        <ul className="list-cards">
-          {lists.owned.map((list) => (
-            <ListCard key={list.id} list={list} board={board} shares={state.shares} client={client} />
-          ))}
-        </ul>
-      )}
-
-      <section className="sub-section" aria-labelledby="member-of">
-        <h2 id="member-of" className="sub-heading">
-          {t('Who shares with you by name')}
-        </h2>
-        <p className="sub-text">{t('People who share with you alone, or have you on a list of theirs. Only they see what a list is called. Leave, and you stop seeing what they share this way.')}</p>
-        {lists && lists.memberOf.length === 0 && <p className="sub-empty">{t('Nobody shares with you by name yet.')}</p>}
-        {lists && lists.memberOf.length > 0 && (
-          <ul className="rows">
-            {lists.memberOf.map((way) => (
-              <MemberOfRow key={way.id ?? `@${way.owner.id}`} way={way} me={state.me?.id ?? board.user} client={client} />
+        lists.owned.length > 0 && (
+          <ul className="list-cards">
+            {lists.owned.map((list) => (
+              <ListCard key={list.id} list={list} board={board} shares={state.shares} client={client} />
             ))}
           </ul>
-        )}
-      </section>
+        )
+      )}
 
-      <ShareLog log={state.shareLog} board={board} />
+      {lists && lists.memberOf.length > 0 && (
+        <section className="sub-section" aria-labelledby="member-of">
+          <WithHint about={t('Who shares with you by name')} hint={t('People who share with you alone, or have you on a list of theirs. Only they see what a list is called.')}>
+            <h2 id="member-of" className="sub-heading">
+              {t('Who shares with you by name')}
+            </h2>
+          </WithHint>
+          <ul className="rows">
+            {lists.memberOf.map((way) => (
+              <MemberOfRow key={way.id ?? `@${way.owner.handle}`} way={way} me={state.me?.handle ?? board.user} client={client} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <FarRecord state={state} />
     </SubPage>
   );
 }
 
 function CreateList({ client, full }: { client: BoardClient; full: boolean }) {
   const [name, setName] = useState('');
-  const { busy, error, run, clear } = useAction();
+  const { busy, error, run, clear } = useAction(messageFor);
   useEffect(() => clear(), [name, clear]);
   return (
     <form
@@ -360,7 +321,7 @@ function CreateList({ client, full }: { client: BoardClient; full: boolean }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (!name.trim()) return;
-        void run('create', () => client.createList(name.trim())).then((ok) => ok && setName(''));
+        void run(() => client.createList(name.trim()), 'create').then((ok) => ok && setName(''));
       }}
     >
       <input
@@ -376,6 +337,7 @@ function CreateList({ client, full }: { client: BoardClient; full: boolean }) {
         {busy ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
         {t('Create list')}
       </button>
+      <Hint about={t('Your lists')}>{t('A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.')}</Hint>
       {error && (
         <p className="form-error inline-form-error" role="alert">
           {error}
@@ -389,7 +351,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [handle, setHandle] = useState('');
-  const { busy, error, run, clear } = useAction();
+  const { busy, error, run, clear } = useAction(messageFor);
   useEffect(() => clear(), [handle, renaming, clear]);
   const widgets = Object.entries(shares?.widgets ?? {})
     .filter(([, audience]) => audience.lists.some((l) => l.id === list.id))
@@ -404,7 +366,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
             className="list-rename"
             onSubmit={(event) => {
               event.preventDefault();
-              void run('rename', () => client.renameList(list.id, renaming.trim())).then((ok) => ok && setRenaming(null));
+              void run(() => client.renameList(list.id, renaming.trim()), 'rename').then((ok) => ok && setRenaming(null));
             }}
           >
             <input
@@ -422,7 +384,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
                 setRenaming(null);
               }}
             />
-            <button type="submit" className="button button-small button-primary" disabled={busy !== null || !renaming.trim()}>
+            <button type="submit" className="button button-small" disabled={busy !== null || !renaming.trim()}>
               {t('Save')}
             </button>
             <button type="button" className="button button-small" onClick={() => setRenaming(null)}>
@@ -433,10 +395,8 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
           <>
             <div className="list-card-title">
               <h2 className="list-name">{list.name}</h2>
-              <p className="list-meta">
-                {peopleText(count)}
-                {widgets.length > 0 && ` · ${t('sees {widgets}', { widgets: widgets.join(', ') })}`}
-              </p>
+              {count === 0 && <p className="list-meta">{t('Nobody on it yet')}</p>}
+              {widgets.length > 0 && <p className="list-meta">{t('Sees {widgets}', { widgets: joinAnd(widgets) })}</p>}
             </div>
             <div className="list-card-actions">
               <button type="button" className="icon-button" aria-label={t('Rename {name}', { name: list.name })} title={t('Rename')} onClick={() => setRenaming(list.name)}>
@@ -464,7 +424,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
               : t('Delete “{name}”? Nothing is shared with it.', { name: list.name })}
           </p>
           <div className="confirm-actions">
-            <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run('delete', () => client.deleteList(list.id))}>
+            <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run(() => client.deleteList(list.id), 'delete')}>
               {busy === 'delete' && <SpinnerIcon size={13} />}
               {t('Delete list')}
             </button>
@@ -478,13 +438,13 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
       {count > 0 && (
         <ul className="members">
           {list.members.map((member) => (
-            <li key={member.id} className="member">
+            <li key={member.handle} className="member">
               <span className="avatar avatar-sm" aria-hidden="true">
                 {initials(member.name)}
               </span>
-              <span className="member-names">
+              <span className="member-names" title={`@${member.handle}`}>
                 <span className="member-name">{member.name}</span>
-                <span className="member-handle">@{member.id}</span>
+                {list.members.some((other) => other !== member && other.name === member.name) && <span className="member-handle">@{member.handle}</span>}
               </span>
               <button
                 type="button"
@@ -492,9 +452,9 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
                 aria-label={t('Remove {person} from {list}', { person: member.name, list: list.name })}
                 title={t('Remove from the list')}
                 disabled={busy !== null}
-                onClick={() => void run(`remove:${member.id}`, () => client.removeMember(list.id, member.id))}
+                onClick={() => void run(() => client.removeMember(list.id, member.handle), `remove:${member.handle}`)}
               >
-                {busy === `remove:${member.id}` ? <SpinnerIcon size={12} /> : <CloseIcon size={12} />}
+                {busy === `remove:${member.handle}` ? <SpinnerIcon size={12} /> : <CloseIcon size={12} />}
               </button>
             </li>
           ))}
@@ -506,7 +466,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
         onSubmit={(event) => {
           event.preventDefault();
           if (!handle.trim()) return;
-          void run('add', () => client.addMember(list.id, handle)).then((ok) => ok && setHandle(''));
+          void run(() => client.addMember(list.id, handle), 'add').then((ok) => ok && setHandle(''));
         }}
       >
         <input
@@ -515,7 +475,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
           placeholder={t('Add someone by handle')}
           autoCapitalize="none"
           spellCheck={false}
-          maxLength={40}
+          maxLength={PERSON_ADDRESS_MAX}
           value={handle}
           onChange={(e) => setHandle(e.target.value)}
         />
@@ -537,22 +497,24 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
 function MemberOfRow({ way, me, client }: { way: MemberOf; me: string; client: BoardClient }) {
   const { id, owner, tiles } = way;
   const [confirming, setConfirming] = useState(false);
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction(messageFor);
   const what = tiles.length > 0 ? joinAnd(tiles.map((tile) => t('“{title}”', { title: tile.title }))) : t('No tile now');
   return (
-    <li className="row" data-owner={owner.id} data-list-id={id ?? undefined}>
+    <li className="row" data-owner={owner.handle} data-list-id={id ?? undefined}>
       <span className="row-icon" aria-hidden="true">
         <UsersIcon size={14} />
       </span>
       <span className="row-text">
         <span className="row-title">
-          <span className="row-owner">{owner.name}</span> <span className="row-handle">@{owner.id}</span>
+          <span className="row-owner">{owner.name}</span> <span className="row-handle">@{owner.handle}</span>
         </span>
-        <span className="row-meta">{id === null ? t('With you alone: {tiles}', { tiles: what }) : t('Through a list: {tiles}', { tiles: what })}</span>
+        <span className="row-meta">
+          {confirming ? t('You stop seeing what they share this way.') : id === null ? t('With you alone: {tiles}', { tiles: what }) : t('Through a list: {tiles}', { tiles: what })}
+        </span>
       </span>
       {confirming ? (
         <span className="row-actions">
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run('leave', () => (id === null ? client.leaveOwner(owner.id) : client.removeMember(id, me)))}>
+          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => (id === null ? client.leaveOwner(owner.handle) : client.removeMember(id, me)), 'leave')}>
             {busy && <SpinnerIcon size={12} />}
             {t('Leave')}
           </button>
@@ -571,40 +533,5 @@ function MemberOfRow({ way, me, client }: { way: MemberOf; me: string; client: B
         </p>
       )}
     </li>
-  );
-}
-
-function ShareLog({ log, board }: { log: ClientState['shareLog']; board: BoardResponse }) {
-  const now = useNow();
-  return (
-    <section className="sub-section" aria-labelledby="share-log">
-      <h2 id="share-log" className="sub-heading">
-        {t('What you changed')}
-      </h2>
-      <p className="sub-text">{t('Every change to who sees your tiles, newest first.')}</p>
-      {log === null ? (
-        <p className="sub-empty">{t('Loading…')}</p>
-      ) : log.length === 0 ? (
-        <p className="sub-empty">{t('You have not shared anything yet.')}</p>
-      ) : (
-        <ol className="log">
-          {log.slice(0, 50).map((entry, index) => (
-            <li key={`${entry.at}:${index}`} className="log-entry">
-              <span className="log-icon" aria-hidden="true">
-                <CheckIcon size={12} />
-              </span>
-              <span className="log-text">
-                <span className="log-widget">{shownTitle(board.widgets[entry.widget]?.manifest) ?? entry.widget}</span>
-                {/* The hub's sentence in the page's language; an entry stored without a code, in English as stored. */}
-                <span className="log-change">{saidText(entry.change, entry.changeSaid)}</span>
-              </span>
-              <time className="log-time" dateTime={entry.at} title={fullTime(entry.at)}>
-                {relativeTime(entry.at, now)}
-              </time>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   );
 }

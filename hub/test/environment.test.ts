@@ -13,7 +13,7 @@ import { loadConfig } from '../src/config.ts';
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -34,6 +34,8 @@ const SET_BY_FILE: Record<string, { file: string; value: string }> = {
   GALLERY_APP_KEY_FILE: { file: 'compose.gallery.yaml', value: '/run/secrets/gallery-app-key.pem' },
   // Where the token file of the listener for Prometheus is mounted.
   METRICS_TOKEN_FILE: { file: 'compose.metrics.yaml', value: '/run/secrets/metrics-token' },
+  // Where the token file of the way out for events is mounted.
+  EVENTS_TOKEN_FILE: { file: 'compose.events.yaml', value: '/run/secrets/events-token' },
   // Where the identity providers' file is mounted.
   OIDC_FILE: { file: 'compose.oidc.yaml', value: '/run/secrets/oidc.json' },
 };
@@ -58,8 +60,8 @@ const SERVICE_FROM_ENV: Record<string, string> = { EMBED_BACKEND: 'model', EMBED
 
 /** Set to these values in compose.yaml, the same on every server. */
 const FIXED_IN_COMPOSE: Record<string, string> = { MODE: 'server', HOST: '0.0.0.0', DATA_DIR: '/data', ALLOWED_HOSTS: 'hub:4400' };
-/** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, and the commit of the build. */
-const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'REVISION'];
+/** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, and the commit, release and repository of the build. */
+const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'REVISION', 'BUILD_RELEASE', 'BUILD_SOURCE'];
 /** Read by the hub, but never in a container: local mode's workspace, the build's layout, and the tests' stand-ins for Telegram and the gallery's host. */
 const NOT_FOR_CONTAINERS = ['WORKSPACE_DIR', 'SHELL_DIST_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL'];
 

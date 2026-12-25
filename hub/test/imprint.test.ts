@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { loadConfig, OPERATOR_FILE_MAX_BYTES, type HubConfig } from '../src/config.ts';
 import { IMPRINT_ADDRESSES, isReservedHandle, RESERVED_HANDLES } from '../src/shared/types.ts';
-import { freePort, removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const MAIN = path.join(import.meta.dirname, '..', 'src', 'main.ts');
@@ -71,14 +71,14 @@ describe('IMPRINT_FILE', () => {
       [oversized, 'has more than 256 KB'],
       ['/nonexistent/imprint.md', "cannot be read by the hub's user (ENOENT)"],
     ] as const) {
-      const refused = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: await env(file), encoding: 'utf8', timeout: 30_000 });
+      const refused = spawnSync(process.execPath, [MAIN], { env: await env(file), encoding: 'utf8', timeout: 30_000 });
       expect(refused.status, file).toBe(1);
       expect(refused.stderr.trim()).toBe(`Configuration error: IMPRINT_FILE ${file} ${reason}`);
       expect(refused.stdout).not.toMatch(/Board/);
     }
 
     const good = await fileOf(IMPRINT);
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: await env(good), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env: await env(good), stdio: ['ignore', 'pipe', 'pipe'] });
     try {
       let out = '';
       child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
@@ -173,14 +173,14 @@ describe('the addresses are the texts\'', () => {
     }
   });
 
-  it('no new account can take one, not even one checked with allowServerHandles', async () => {
+  it('no new account can take one, not even one the administrator takes for a workspace that is listed', async () => {
     await start();
     const accounts = world!.hub.context.server!.accounts;
     for (const handle of IMPRINT_ADDRESSES) {
       expect(accounts.handleProblem(handle)).toBe('reserved');
-      expect(accounts.handleProblem(handle, { allowServerHandles: true })).toBe('reserved');
+      expect(accounts.handleProblem(handle, { takeListed: true })).toBe('reserved');
     }
-    const code = accounts.createInvite(null);
+    const code = createInvite(accounts, null);
     for (const handle of IMPRINT_ADDRESSES) {
       const res = await world!.api('POST', `/api/invites/${code}/accept`, { body: { handle, name: 'Someone', password: 'correct horse battery staple' } });
       expect(res.status, handle).toBe(400);
@@ -192,7 +192,7 @@ describe('the addresses are the texts\'', () => {
   it('an account that already has such a handle keeps it; the address is the text\'s, and every start names the account', async () => {
     const first = await start();
     // Written directly, as no way of making an account allows such a handle.
-    first.hub.context.server!.db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('imprint', 'Imprint From Before', 'x', '2026-11-01T00:00:00Z')").run();
+    first.hub.context.server!.db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('imprint')}', 'imprint', 'Imprint From Before', 'x', '2026-11-01T00:00:00Z')`).run();
     await first.close();
     world = null;
     const again = await start({ imprintFile: await fileOf(IMPRINT) }, first.dataDir);
@@ -200,7 +200,7 @@ describe('the addresses are the texts\'', () => {
     expect(again.log.filter((line) => line.startsWith('imprint.handle'))).toHaveLength(1);
     // The account still signs in and works; its page cannot be switched on.
     again.session('imprint');
-    expect((await again.api('GET', '/api/me', { as: 'imprint' })).body.user).toEqual({ id: 'imprint', name: 'Imprint From Before' });
+    expect((await again.api('GET', '/api/me', { as: 'imprint' })).body.user).toEqual({ handle: 'imprint', name: 'Imprint From Before' });
     const page = await again.api('PUT', '/api/me/page', { as: 'imprint', body: { enabled: true } });
     expect(page.status).toBe(409);
     expect(page.body.error.code).toBe('reserved_handle');

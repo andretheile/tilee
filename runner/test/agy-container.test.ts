@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AGY_ENV, AntigravityParser, antigravityAdapter } from '../src/agents/antigravity.ts';
 import type { ToolUse } from '../src/agents/types.ts';
 import { STANDIN_NAME, checkAgainPrompt, checkPrompt, parseAnswers } from '../src/check.ts';
-import { EXEC, MODEL_PORT, ON, OTHER, SHIM, USER_OF, buildWorkspace, docker, inContainer, must, processesOf, readEvents, removeMade, runCli, script, sleep, standInResults, startStandInWorkspace, until, type Mode } from './container-helpers.ts';
+import { EXEC, MODEL_PORT, ON, OTHER, SHIM, USER_OF, buildWorkspace, docker, inContainer, must, processesOf, readEvents, removeMade, runCli, script, standInResults, startStandInWorkspace, until, type Mode } from './container-helpers.ts';
 
 const P = `board-agy-${process.pid}`;
 const C = `${P}-ws`;

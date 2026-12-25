@@ -6,6 +6,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SIGN_IN_HOSTS } from '../src/logins.ts';
 import { OnboardingHub } from '../src/onboarding.ts';
+import { plain } from '../src/said.ts';
 import {
   AGENT_NAMES,
   ONBOARDING_AGENTS,
@@ -15,16 +16,16 @@ import {
   type OnboardingResponse,
   type WorkspaceSetup,
 } from '../src/shared/types.ts';
-import { cookiesFrom, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { cookiesFrom, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
 const PASSWORD = 'correct horse battery staple';
 
 beforeEach(async () => {
-  world = await createWorld({ routineTickMs: 0, triggerTimeoutMs: 400, config: { admins: ['root'], maxWorkspaces: 8 } });
+  world = await createWorld({ routineTickMs: 0, triggerTimeoutMs: 400, config: { admins: ['ruth'], maxWorkspaces: 8 } });
   // An administrator and an account without an onboarding record.
-  for (const handle of ['root', 'olds']) world.addUser(handle);
+  for (const handle of ['ruth', 'olds']) world.addUser(handle);
 });
 afterEach(() => world.close());
 afterAll(removeTempDirs);
@@ -33,7 +34,7 @@ const server = () => world.hub.context.server!;
 
 /** A new account, made by an invitation from the page; its cookie. */
 async function invited(handle: string, name = 'Pia Example'): Promise<string> {
-  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'root', body: { note: name } });
+  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'ruth', body: { note: name } });
   expect(made.status).toBe(201);
   const res = await world.request('POST', `/api/invites/${made.body.link.split('/').at(-1)}/accept`, { body: { handle, name, password: PASSWORD } });
   expect(res.status).toBe(201);
@@ -68,7 +69,7 @@ const READY: WorkspaceSetup = { state: 'ready', step: null, requestedAt: null, s
 describe('the onboarding record', () => {
   it('is made with an account an invitation makes: the first visit is ahead', async () => {
     const pia = await invited('pia');
-    const created = server().accounts.user('pia')!.createdAt;
+    const created = server().accounts.user(idFor('pia'))!.createdAt;
     expect((await call(pia, 'GET', '/api/onboarding')).body).toEqual({ state: 'agent', agent: null, skipped: false, first: true, workspace: NONE(created) });
     expect((await call(pia, 'GET', '/api/me')).body).toMatchObject({ onboarding: 'agent', admin: false });
   });
@@ -87,7 +88,7 @@ describe('the onboarding record', () => {
     expect((await call(pia, 'POST', '/api/page-accounts', { handle: 'piapage', name: 'Pia page' })).status).toBe(201);
     expect((await call(pia, 'POST', '/api/session/act-as', { handle: 'piapage' })).status).toBe(200);
     expect((await call(pia, 'GET', '/api/onboarding')).body).toMatchObject({ state: 'done', first: false });
-    expect((await call(pia, 'GET', '/api/me')).body).toMatchObject({ user: { id: 'piapage' }, onboarding: 'done' });
+    expect((await call(pia, 'GET', '/api/me')).body).toMatchObject({ user: { handle: 'piapage' }, onboarding: 'done' });
   });
 });
 
@@ -161,7 +162,7 @@ describe('the workspace', () => {
   it('is none until the account’s runner connects, then ready; the account and the administrators hear it', async () => {
     const pia = await invited('pia');
     const events = await stream(pia);
-    const admin = await world.shell('root');
+    const admin = await world.shell('ruth');
     const runner = await world.runner('pia');
     const event = await events.waitFor((e) => e.event === 'onboarding');
     expect(event.data).toEqual({ state: 'agent', agent: null, skipped: false, first: true, workspace: READY });
@@ -169,7 +170,7 @@ describe('the workspace', () => {
     expect((await call(pia, 'GET', '/api/onboarding')).body.workspace).toEqual(READY);
     // It stays ready while the runner is away.
     runner.close();
-    await waitFor(() => (server().triggers.isOnline('pia') ? undefined : true));
+    await waitFor(() => (server().triggers.isOnline(idFor('pia')) ? undefined : true));
     expect((await call(pia, 'GET', '/api/onboarding')).body.workspace).toEqual(READY);
     events.close();
   });
@@ -179,16 +180,15 @@ describe('the workspace', () => {
     const hub = new OnboardingHub({
       db: server().db,
       accounts: server().accounts,
-      agents: server().agents,
       chat: server().chat,
       online: () => true,
       lastSeen: () => null,
       publish: () => {},
       invitationsChanged: () => {},
-      setup: (user) => (user === 'olds' ? failed : null),
+      setup: (user) => (user === idFor('olds') ? failed : null),
     });
-    expect(hub.workspace('olds')).toEqual(failed);
-    expect(hub.workspace('root')).toEqual(READY);
+    expect(hub.workspace(idFor('olds'))).toEqual(failed);
+    expect(hub.workspace(idFor('ruth'))).toEqual(READY);
   });
 });
 
@@ -211,12 +211,12 @@ describe('the end of the first visit', () => {
         conversation: 'builder',
         role: 'notice',
         notice: 'welcome',
-        text: "Claude Code is connected and builds your board here. Tell it what you'd like to see, in your own words.",
+        text: "Claude is connected and builds your board here. Tell it what you'd like to see, in your own words.",
         at: expect.any(String),
         run: null,
         suggestions: ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'],
         // The codes the page shows them by, in its language.
-        textSaid: { code: 'welcome.greeting', values: { agent: 'Claude Code' } },
+        textSaid: { code: 'welcome.greeting', values: { agent: 'Claude' } },
         suggestionsSaid: [{ code: 'welcome.weather' }, { code: 'welcome.todo' }, { code: 'welcome.colours' }],
       },
     ]);
@@ -237,7 +237,7 @@ describe('the end of the first visit', () => {
     await signIn(pia, 'pia', runner, 'claude', true);
     expect((await call<ChatResponse>(pia, 'GET', '/api/chat?conversation=builder')).body.messages).toEqual([]);
     const olds = await world.runner('olds');
-    const cookie = `board_session=${server().accounts.createSession('olds')}`;
+    const cookie = `board_session=${server().accounts.createSession(idFor('olds'))}`;
     await signIn(cookie, 'olds', olds, 'claude', true);
     expect((await world.api<ChatResponse>('GET', '/api/chat?conversation=builder', { as: 'olds' })).body.messages).toEqual([]);
   });
@@ -263,12 +263,14 @@ describe('the end of the first visit', () => {
     events.close();
   });
 
-  it('a notice carries at most 3 suggestions of at most 60 characters; nothing else carries any', () => {
+  it('a notice carries at most 3 suggestions of at most 60 characters; nothing else carries any', async () => {
     const long = 'x'.repeat(SUGGESTION_TEXT_MAX + 1);
-    const notice = server().chat.notice('olds', 'builder', 'Hello', 'welcome', ['a', long, 'b', 'c', 'd']);
-    expect(notice.suggestions).toEqual(['a', 'b', 'c']);
-    expect(server().chat.state('olds', 'builder').messages.at(-1)!.suggestions).toEqual(['a', 'b', 'c']);
-    expect(server().chat.notice('olds', 'builder', 'Plain', 'welcome').suggestions).toBeUndefined();
+    const last = async () => (await server().chat.state(idFor('olds'), 'builder')).messages.at(-1)!;
+    server().chat.notice(idFor('olds'), 'builder', plain('Hello'), 'welcome', ['a', long, 'b', 'c', 'd'].map(plain));
+    expect(await last()).toMatchObject({ text: 'Hello', suggestions: ['a', 'b', 'c'] });
+    server().chat.notice(idFor('olds'), 'builder', plain('Plain'), 'welcome');
+    expect(await last()).toMatchObject({ text: 'Plain' });
+    expect(await last()).not.toHaveProperty('suggestions');
   });
 });
 

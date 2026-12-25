@@ -89,6 +89,16 @@ describe('the German catalog loads on its own', () => {
     expect(seen).toEqual(['en/de', 'en/null', 'de/null']);
   });
 
+  it('brings the page\'s sentences for what the hub says with it, which an English page does without', async () => {
+    const page = await freshPage();
+    const { saidText } = await import('../../shell/src/i18n/said.ts');
+    const stopped = () => saidText('The run was stopped.', { code: 'run.stopped' });
+    expect(page.saidSentences()).toBeNull();
+    expect(stopped()).toBe('The run was stopped.');
+    await page.setLanguage('de');
+    expect(stopped()).toBe('Der Lauf wurde angehalten.');
+  });
+
   it('loadGerman loads without switching, and again after a failure', async () => {
     let asked = 0;
     vi.doMock('../../shell/src/i18n/de.ts', async () => {
@@ -106,7 +116,7 @@ describe('the German catalog loads on its own', () => {
 });
 
 describe('the page keeps the catalog and the help out of its main script', () => {
-  it('no file of the shell imports the German catalog or a help text as a value, only as a type or with import()', () => {
+  it('no file of the shell imports the German catalog, the table of what the hub says or a help text as a value, only as a type or with import()', () => {
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -117,7 +127,7 @@ describe('the page keeps the catalog and the help out of its main script', () =>
     };
     walk(SHELL_SRC);
     // `import { x } from '…/de.ts'`, also over several lines; `import type` and `import('…')` are fine.
-    const asValue = /^import\s+(?!type\b)[^;]*?from\s+'(?:[^']*\/)?(?:i18n\/de|help\/de|help\/en|\.\/de)\.ts';/ms;
+    const asValue = /^import\s+(?!type\b)[^;]*?from\s+'(?:[^']*\/)?(?:i18n\/de|help\/de|help\/en|\.\/de|said-table)\.ts';/ms;
     const found = files.filter((file) => asValue.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(SHELL_SRC, file));
     expect(found).toEqual([]);
   });

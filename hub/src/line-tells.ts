@@ -4,12 +4,12 @@
 // `Tile "<title>": <line>`, to their devices as a notification titled with the tile's name whose body
 // is the line. Sent by the hub alone: no workspace, no agent, no run.
 //
-// - The hub keeps no line. One row per person and tile (tile_phone, schema step 56) holds when to look
-//   next (`next_at`), and at that time the hub reads what the tile says now through the same code that
+// - The hub keeps no line. One record per person and tile (PHONE_TILE) holds when to look
+//   next (`nextAt`), and at that time the hub reads what the tile says now through the same code that
 //   makes Today (todayOf in now-api.ts): a line replaced, cleared, ended, hidden, put off or done already
 //   is not sent, and one the person would not see in Today never is.
 // - When: at a line's `from`, or as soon as it is said once that has passed (a change to the tile's
-//   lines marks the row due: `said`, `tileSaid`). Not sent: the lines open when the switch goes on; the
+//   lines makes the tile due: `said`, `tileSaid`). Not sent: the lines open when the switch goes on; the
 //   same text again (or the same window with another text) while the first line lives; a line whose
 //   window opened more than 15 minutes ago (the hub was down); a line with a web or mail address, a
 //   @name or a /command in it, which Telegram would make a link of (to Telegram; a device gets it);
@@ -21,24 +21,27 @@
 // - Whose: the person's own tiles, and a tile someone shares with them where they switched it on
 //   themselves (`@owner/name`), its owner named in the message. Never by a token, a run or a script.
 // - Off by itself: when the tile leaves the board or the share ends (the next look, or the board's
-//   answer), when neither a pairing nor a device is left (forget), with the account (ON DELETE CASCADE).
-// - One timer for all accounts: one indexed query a tick; a file is read only for a tile that is due.
+//   answer), when neither a pairing nor a device is left (forget), with the account.
+// - One timer for all accounts: one indexed query a tick; a board is read only for a tile that is due.
 
-import type { DatabaseSync } from 'node:sqlite';
+import { refOf } from './account-ids.ts';
+import type { AccountRecords, Kind, Records } from './account-records.ts';
 import { LATE_MS } from './channels.ts';
 import type { HubContext } from './context.ts';
 import { todayOf, type TodayTile } from './now-api.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import type { Language, NowLine, PhoneState } from './shared/types.ts';
+import { tilePlace, TileReaders } from './tile-readers.ts';
 import { localDate } from '@tilee/rules/wall-clock';
 
 /** Lines sent to the phone in a day: per tile and person, and per person over all tiles. */
 const LINE_TELL_LIMITS = { perTile: 10, perPerson: 20 } as const;
 const TICK_MS = 20_000;
-/** Rows looked at in one tick; the rest are due at the next. */
+/** Tiles looked at in one tick; the rest are due at the next. */
 const DUE_PER_TICK = 200;
 /** After a look that failed (the board could not be read), the next. */
 const RETRY_MS = 5 * 60_000;
-/** The handled lines kept per row: a tile says at most 3 at a time, its page and its script together 6. */
+/** The handled lines kept per tile: a tile says at most 3 at a time, its page and its script together 6. */
 const SEEN_MAX = 20;
 /** A title or an owner's name in the message, in characters. */
 const NAME_MAX = 60;
@@ -93,25 +96,25 @@ interface Seen {
   news?: string;
 }
 
-interface Row {
-  user_id: string;
+/** A tile whose lines a person has on their phone. */
+interface PhoneTile {
+  /** As the person's board names it: their own, or `@owner/name`. */
   widget: string;
-  since: string;
-  next_at: number | null;
-  seen: string;
+  /** When its lines are to be looked at next, null while nothing is ahead. */
+  nextAt: string | null;
+  /** The lines handled so far, while they live. */
+  seen: Seen[];
+  /** The person's day that `sent` counts, and how many lines went on it. */
   day: string;
   sent: number;
+  /** The day the limit held a line back last. */
   held: string | null;
 }
 
-function seenOf(raw: string): Seen[] {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? parsed.filter((s): s is Seen => typeof s === 'object' && s !== null && typeof s.text === 'string' && typeof s.until === 'string') : [];
-  } catch {
-    return [];
-  }
-}
+/** When a tile with nothing ahead is due: after all the others, so that all of them can be asked for. */
+const NOT_AHEAD = '9999-12-31T23:59:59.999Z';
+
+const PHONE_TILE: Kind<PhoneTile> = { name: 'phone-tile', id: (tile) => tile.widget, due: (tile) => tile.nextAt ?? NOT_AHEAD };
 
 /** When a line opens for the phone: its `from`, or for a rule's line when it has something new to tell. */
 const opens = (line: NowLine): string | undefined => line.from ?? line.news;
@@ -122,7 +125,7 @@ const opened = (line: NowLine, now: number) => {
 const seenLine = ({ text, from, until, rule, news }: NowLine): Seen => ({ text, ...(from === undefined ? {} : { from }), until, ...(rule === undefined ? {} : { rule }), ...(news === undefined ? {} : { news }) });
 
 /** The earliest time still ahead at which one of the lines opens, or null. */
-function nextFrom(lines: readonly NowLine[], now: number): number | null {
+function nextFrom(lines: readonly NowLine[], now: number): string | null {
   let next: number | null = null;
   for (const line of lines) {
     const from = opens(line);
@@ -130,11 +133,11 @@ function nextFrom(lines: readonly NowLine[], now: number): number | null {
     const at = Date.parse(from);
     if (at > now && (next === null || at < next)) next = at;
   }
-  return next;
+  return next === null ? null : new Date(next).toISOString();
 }
 
 export interface LineTellsOptions {
-  db: DatabaseSync;
+  records: AccountRecords;
   context: HubContext;
   now?: () => number;
   /** 0 starts no timer; tests call tick() themselves. */
@@ -143,23 +146,43 @@ export interface LineTellsOptions {
 }
 
 export class LineTells {
-  readonly #db: DatabaseSync;
+  readonly #records: AccountRecords;
   readonly #options: LineTellsOptions;
   readonly #now: () => number;
-  readonly #timer: NodeJS.Timeout | null;
-  #ticking = false;
+  readonly #rounds: Repeated;
+  /** Who has which tiles on, so that a tile's script finds them (tileSaid). */
+  readonly #readers = new TileReaders();
+  /** Resolves once #readers knows everyone. */
+  readonly #everyone: Promise<void>;
+  /** What a tile said and is still being noted: a round follows it. */
+  readonly #noting = new Set<Promise<void>>();
 
   constructor(options: LineTellsOptions) {
-    this.#db = options.db;
+    this.#records = options.records;
     this.#options = options;
     this.#now = options.now ?? Date.now;
-    const tickMs = options.tickMs ?? TICK_MS;
-    this.#timer = tickMs > 0 ? setInterval(() => void this.tick(), tickMs) : null;
-    this.#timer?.unref();
+    this.#everyone = this.#findEveryone();
+    this.#note(this.#everyone);
+    this.#rounds = repeat({ name: 'phone.round', everyMs: options.tickMs ?? TICK_MS, work: () => this.#round(), log: options.log });
   }
 
   close(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
+  }
+
+  async #findEveryone(): Promise<void> {
+    const people = new Set((await this.#records.due(PHONE_TILE, Date.parse(NOT_AHEAD))).map(({ account }) => account));
+    for (const user of people) this.#changed(await this.#records.of(user));
+  }
+
+  /** After a switch: whose tiles the person hears. */
+  #changed(own: Records): void {
+    this.#readers.set(own.account, new Set(own.all(PHONE_TILE).map(({ widget }) => tilePlace(this.#options.context.server!.db, own.account, widget))));
+  }
+
+  #note(work: Promise<void>): void {
+    const noting = work.catch((error: unknown) => this.#options.log(`phone.not-noted: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`)).finally(() => this.#noting.delete(noting));
+    this.#noting.add(noting);
   }
 
   #publish(user: string): void {
@@ -171,116 +194,134 @@ export class LineTells {
   }
 
   /** The switches of the person, and the tiles a cap held back today. */
-  state(user: string): PhoneState {
-    const rows = this.#db.prepare('SELECT widget, held FROM tile_phone WHERE user_id = ? ORDER BY widget').all(user) as { widget: string; held: string | null }[];
-    const today = rows.some((r) => r.held !== null) ? this.#day(user, this.#now()) : '';
-    return { on: rows.map((r) => r.widget), held: rows.filter((r) => r.held === today).map((r) => r.widget) };
+  state(own: Records): PhoneState {
+    const tiles = [...own.all(PHONE_TILE)].sort((a, b) => (a.widget < b.widget ? -1 : 1));
+    const today = tiles.some(({ held }) => held !== null) ? this.#day(own.account, this.#now()) : '';
+    return { on: tiles.map(({ widget }) => widget), held: tiles.filter(({ held }) => held === today).map(({ widget }) => widget) };
   }
 
   /**
    * The person switches a tile of their board on: the lines it says now that are open already are
-   * handled (not sent); what opens later is. Already on stays as it was.
+   * handled (not sent); what opens later is. Already on stays as it was. `stands` is asked right before
+   * it is on: whether the person may still say so.
    */
-  async on(user: string, widget: string): Promise<'on' | 'not_paired' | 'not_on_board'> {
+  async on(own: Records, widget: string, stands: () => boolean): Promise<'on' | 'not_paired' | 'not_on_board' | 'ended'> {
+    const user = own.account;
     const ctx = this.#options.context;
-    if (!ctx.server!.channels.phoneReachable(user)) return 'not_paired';
     const { lines, tiles } = await todayOf(ctx, user);
+    if (!stands()) return 'ended';
+    if (!ctx.server!.channels.phoneReachable(user)) return 'not_paired';
     if (!tiles.has(widget)) return 'not_on_board';
-    const now = this.#now();
-    const mine = lines.filter((line) => line.widget === widget);
-    this.#db
-      .prepare('INSERT INTO tile_phone (user_id, widget, since, next_at, seen) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, widget) DO NOTHING')
-      .run(user, widget, new Date(now).toISOString(), nextFrom(mine, now), JSON.stringify(mine.filter((line) => opened(line, now)).map(seenLine)));
+    if (!own.get(PHONE_TILE, widget)) {
+      const now = this.#now();
+      const mine = lines.filter((line) => line.widget === widget);
+      own.put(PHONE_TILE, { widget, nextAt: nextFrom(mine, now), seen: mine.filter((line) => opened(line, now)).map(seenLine), day: '', sent: 0, held: null });
+      this.#changed(own);
+    }
     this.#options.log(`phone.on @${user} ${widget}`);
     this.#publish(user);
     return 'on';
   }
 
-  /** The person switches it off. Returns whether it was on. */
-  off(user: string, widget: string): boolean {
-    const gone = this.#db.prepare('DELETE FROM tile_phone WHERE user_id = ? AND widget = ?').run(user, widget).changes > 0;
-    if (gone) this.#publish(user);
-    return gone;
+  /** The person switches it off, or it is no longer on their board. */
+  off(own: Records, widget: string): void {
+    this.#only(own, (one) => one !== widget);
+  }
+
+  /** The tiles on the person's board, from their board's answer: the switches of others go. */
+  keepOnly(own: Records, onBoard: Iterable<string>): void {
+    const names = new Set(onBoard);
+    // The board that is being answered says it itself.
+    this.#only(own, (widget) => names.has(widget), false);
   }
 
   /** No phone channel is left (no pairing, no device): every switch of the person goes. */
   forget(user: string): void {
-    if (this.#db.prepare('DELETE FROM tile_phone WHERE user_id = ?').run(user).changes > 0) this.#publish(user);
+    this.#note(this.#records.of(user).then((own) => this.#only(own, () => false)));
   }
 
-  /** The tiles on the person's board, from their board's answer: the switches of others go. */
-  keepOnly(user: string, onBoard: Iterable<string>): void {
-    const names = JSON.stringify([...onBoard]);
-    this.#db.prepare('DELETE FROM tile_phone WHERE user_id = ? AND widget NOT IN (SELECT value FROM json_each(?))').run(user, names);
+  #only(own: Records, stays: (widget: string) => boolean, publish = true): void {
+    const gone = own.all(PHONE_TILE).filter(({ widget }) => !stays(widget));
+    if (gone.length === 0) return;
+    for (const { widget } of gone) own.delete(PHONE_TILE, widget);
+    this.#changed(own);
+    if (publish) this.#publish(own.account);
   }
 
   /** The person's page said new lines for `widget`: it is looked at in the next tick, if it is on. */
-  said(user: string, widget: string): void {
+  said(own: Records, widget: string): void {
+    const tile = own.get(PHONE_TILE, widget);
     const now = this.#now();
-    this.#db.prepare('UPDATE tile_phone SET next_at = ? WHERE user_id = ? AND widget = ? AND (next_at IS NULL OR next_at > ?)').run(now, user, widget, now);
+    if (!tile || (tile.nextAt !== null && Date.parse(tile.nextAt) <= now)) return;
+    own.put(PHONE_TILE, { ...tile, nextAt: new Date(now).toISOString() });
+    // Kept with whatever else this step changes.
+    this.#note(Promise.resolve().then(() => own.saved()));
   }
 
   /** The owner's script said new lines for its tile: the owner's switch and those of everyone who has the shared tile on. */
   tileSaid(owner: string, widget: string): void {
-    const now = this.#now();
-    this.#db
-      .prepare('UPDATE tile_phone SET next_at = ? WHERE ((user_id = ? AND widget = ?) OR widget = ?) AND (next_at IS NULL OR next_at > ?)')
-      .run(now, owner, widget, `@${owner}/${widget}`, now);
+    this.#note(this.#tileSaid(owner, widget));
+  }
+
+  async #tileSaid(owner: string, widget: string): Promise<void> {
+    await this.#everyone;
+    for (const user of [...this.#readers.of(`${owner}/${widget}`)]) this.said(await this.#records.of(user), user === owner ? widget : refOf(this.#options.context.server!.db, owner, widget));
   }
 
   /** Sends what is due, for all accounts. */
-  async tick(): Promise<void> {
-    if (this.#ticking) return;
-    this.#ticking = true;
-    try {
-      const due = this.#db.prepare('SELECT * FROM tile_phone WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?').all(this.#now(), DUE_PER_TICK) as unknown as Row[];
-      const byUser = new Map<string, string[]>();
-      for (const row of due) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row.widget]);
-      for (const [user, widgets] of byUser) {
-        try {
-          await this.#serve(user, widgets);
-        } catch (error) {
-          this.#options.log(`phone.failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
-          // Not again at every tick: in a few minutes, or at the next change to its lines.
-          this.#db
-            .prepare('UPDATE tile_phone SET next_at = ? WHERE user_id = ? AND widget IN (SELECT value FROM json_each(?))')
-            .run(this.#now() + RETRY_MS, user, JSON.stringify(widgets));
-        }
+  tick(): Promise<void> {
+    return this.#rounds.now();
+  }
+
+  async #round(): Promise<void> {
+    while (this.#noting.size > 0) await Promise.all(this.#noting);
+    const byUser = new Map<string, string[]>();
+    for (const { account, id } of (await this.#records.due(PHONE_TILE, this.#now())).slice(0, DUE_PER_TICK)) byUser.set(account, [...(byUser.get(account) ?? []), id]);
+    for (const [user, widgets] of byUser) {
+      const own = await this.#records.of(user);
+      try {
+        await this.#serve(own, widgets);
+      } catch (error) {
+        this.#options.log(`phone.failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+        // Not again at every tick: in a few minutes, or at the next change to its lines.
+        const again = new Date(this.#now() + RETRY_MS).toISOString();
+        for (const tile of own.all(PHONE_TILE)) if (widgets.includes(tile.widget)) own.put(PHONE_TILE, { ...tile, nextAt: again });
       }
-    } finally {
-      this.#ticking = false;
+      await own.saved();
     }
   }
 
-  async #serve(user: string, widgets: readonly string[]): Promise<void> {
+  async #serve(own: Records, widgets: readonly string[]): Promise<void> {
+    const user = own.account;
     const ctx = this.#options.context;
     const server = ctx.server!;
-    if (!server.channels.phoneReachable(user)) return this.forget(user);
     const { lines, tiles, known } = await todayOf(ctx, user);
+    if (!server.channels.phoneReachable(user)) return this.#only(own, () => false);
     const now = this.#now();
     let changed = false;
     for (const widget of widgets) {
-      // Read again: it may have been switched off meanwhile.
-      const row = this.#db.prepare('SELECT * FROM tile_phone WHERE user_id = ? AND widget = ?').get(user, widget) as unknown as Row | undefined;
+      // As it is now: it may have been switched off meanwhile.
+      const row = own.get(PHONE_TILE, widget);
       if (!row) continue;
       const tile = tiles.get(widget);
       if (!tile) {
         // It left the board, or the share ended.
-        if (known) this.off(user, widget);
-        else this.#db.prepare('UPDATE tile_phone SET next_at = NULL WHERE user_id = ? AND widget = ?').run(user, widget);
+        if (known) this.off(own, widget);
+        else own.put(PHONE_TILE, { ...row, nextAt: null });
         continue;
       }
-      changed = this.#look(user, row, tile, lines.filter((line) => line.widget === widget), now) || changed;
+      changed = this.#look(own, row, tile, lines.filter((line) => line.widget === widget), now) || changed;
     }
     if (changed) this.#publish(user);
   }
 
   /** Sends the lines of one tile that opened and were not handled; returns whether a cap held one back for the first time today. */
-  #look(user: string, row: Row, tile: TodayTile, lines: readonly NowLine[], now: number): boolean {
+  #look(own: Records, row: PhoneTile, tile: TodayTile, lines: readonly NowLine[], now: number): boolean {
+    const user = own.account;
     const server = this.#options.context.server!;
     const day = this.#day(user, now);
     const language = server.accounts.language(user) ?? 'en';
-    let seen = seenOf(row.seen).filter((s) => Date.parse(s.until) > now);
+    let seen = row.seen.filter((s) => Date.parse(s.until) > now);
     let sent = row.day === day ? row.sent : 0;
     let held = row.held;
     const handled = (line: NowLine) =>
@@ -295,9 +336,9 @@ export class LineTells {
       seen.push(seenLine(line));
       // Hidden by the person, or put off until tomorrow: not in their Today, and no news when it is back.
       if (line.dismissed || line.later !== undefined) continue;
-      // A line said without `from` opened when it was said, which made the row due.
+      // A line said without `from` opened when it was said, which made the tile due.
       const from = opens(line);
-      const start = from === undefined ? (row.next_at ?? now) : Date.parse(from);
+      const start = from === undefined ? (row.nextAt === null ? now : Date.parse(row.nextAt)) : Date.parse(from);
       if (now - start > LATE_MS) {
         this.#options.log(`phone.late @${user} ${row.widget}: its window opened ${Math.round((now - start) / 60_000)} minutes ago`);
         continue;
@@ -308,8 +349,8 @@ export class LineTells {
         this.#options.log(`phone.address @${user} ${row.widget}: a line with an address is not sent to Telegram`);
         if (!server.devices?.has(user)) continue;
       }
-      const others = (this.#db.prepare('SELECT COALESCE(SUM(sent), 0) AS n FROM tile_phone WHERE user_id = ? AND day = ? AND widget != ?').get(user, day, row.widget) as { n: number }).n;
-      if (sent >= LINE_TELL_LIMITS.perTile || others + sent >= LINE_TELL_LIMITS.perPerson) {
+      const others = own.all(PHONE_TILE).filter((one) => one.day === day && one.widget !== row.widget);
+      if (sent >= LINE_TELL_LIMITS.perTile || others.reduce((n, one) => n + one.sent, sent) >= LINE_TELL_LIMITS.perPerson) {
         this.#options.log(`phone.held @${user} ${row.widget}: the day's limit`);
         held = day;
         continue;
@@ -320,9 +361,7 @@ export class LineTells {
       }
       sent += 1;
     }
-    this.#db
-      .prepare('UPDATE tile_phone SET next_at = ?, seen = ?, day = ?, sent = ?, held = ? WHERE user_id = ? AND widget = ?')
-      .run(nextFrom(lines, now), JSON.stringify(seen.slice(-SEEN_MAX)), day, sent, held, user, row.widget);
+    own.put(PHONE_TILE, { widget: row.widget, nextAt: nextFrom(lines, now), seen: seen.slice(-SEEN_MAX), day, sent, held });
     return held !== row.held;
   }
 }

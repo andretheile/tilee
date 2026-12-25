@@ -68,12 +68,12 @@
 //   thinking level: `--reasoning-effort <level>`, the levels of its configuration reference; a
 //   model without levels ignores it ("has no effort levels; ignoring --effort").
 
-import { activityEvent, classifyText, describeToolSaid, failureFromExit, reportedModel, truncate, type Json, obj, str } from './common.ts';
+import { activityEvent, classifyText, describeTool, failureFromExit, reportedModel, truncate, type Json, obj, str } from './common.ts';
 import { IMAGE_GROK_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
 import type { Adapter, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Grok Build';
+const LABEL = 'Grok';
 
 
 /**
@@ -236,7 +236,7 @@ export class GrokParser implements RunParser {
         this.closeSegment();
         if (this.calls.size < 500) this.calls.set(id || `${name}:${this.calls.size}`, { name, input, error: null });
         this.producedOutput = true;
-        return [activityEvent(describeToolSaid(ACTIVITY_NAMES[name] ?? name, input, this.cwd))];
+        return [activityEvent(describeTool(ACTIVITY_NAMES[name] ?? name, input, this.cwd))];
       }
       case 'tool_call_update': {
         const call = this.calls.get(str(event.toolCallId));

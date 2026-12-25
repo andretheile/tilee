@@ -818,8 +818,8 @@ export class Provisioner {
     // Its outcome, so that a restart before the hub has taken it tells the same end.
     this.save();
     this.pump();
-    // What runs changed; the hub hears it now rather than in 5 minutes.
-    if (isSleepJob(a.type) && a.startedAt !== null) void this.sendInventory();
+    // What is here changed; the hub hears it now rather than in 5 minutes: which workspaces may sleep, and how much room is left.
+    if (a.startedAt !== null) void this.sendInventory();
   }
 
   /** The end of an accepted job; once the hub has taken it (or refused it for good), nothing more is told of it. */
@@ -879,19 +879,19 @@ export class Provisioner {
   }
 
   /** The workspace container of a start or a stop, and whether it may; a reason when not. */
-  private async sleepTarget(a: Active): Promise<{ container: ContainerInfo & { handle: string }; all: ContainerInfo[] } | Outcome> {
+  private async sleepTarget(a: Active): Promise<(ContainerInfo & { handle: string }) | Outcome> {
     const s = this.settings;
     const fail = (code: FailCode, message: string): Outcome => ({ ok: false, code, message, image: s.image });
     // The switch, once more right before anything is touched.
     if (!s.sleepEnabled) return fail('invalid_job', SLEEP_OFF);
-    const all = await this.docker.containers();
-    const container = workspaceContainers(all).find((c) => c.handle === a.handle);
+    const named = await this.docker.container(workspaceNames(a.handle).container);
+    const container = named ? workspaceContainers([named])[0] : undefined;
     if (!container) return fail('not_managed', `There is no workspace container ${workspaceNames(a.handle).container}.`);
     if (!this.maySleep(container)) {
       const why = this.state.sleep.forbidden.includes(a.handle) ? 'the administrator forbade it to sleep (board-provisioner forbid-sleep)' : `it carries no label ${PROVISIONED_LABEL}=${s.machine} and the administrator has not said it may sleep (board-provisioner allow-sleep)`;
       return fail('not_managed', `${container.name} is not started or stopped by this provisioner: ${why}.`);
     }
-    return { container, all };
+    return container;
   }
 
   /** The record for `status`; written with the job's end (finish), which follows at once. */
@@ -906,12 +906,11 @@ export class Provisioner {
    */
   private async startWorkspace(a: Active): Promise<Outcome> {
     const s = this.settings;
-    const target = await this.sleepTarget(a);
-    if ('ok' in target) {
-      this.recordSleep(a, false, target.code);
-      return target;
+    const c = await this.sleepTarget(a);
+    if ('ok' in c) {
+      this.recordSleep(a, false, c.code);
+      return c;
     }
-    const { container: c, all } = target;
     const fail = (code: FailCode, message: string): Outcome => {
       this.recordSleep(a, false, code);
       return { ok: false, code, message, image: c.image || s.image };
@@ -920,6 +919,8 @@ export class Provisioner {
       this.recordSleep(a, true, 'already');
       return { ok: true, code: null, message: `${c.name} runs already.`, image: c.image || s.image };
     }
+    // The budget is of what runs, and the hub must run: those that sleep are not asked about.
+    const all = await this.docker.containers('running');
     const running = workspaceContainers(all).filter((x) => x.running && x.name !== c.name);
     const committed = running.reduce((sum, x) => sum + (x.memory > 0 ? x.memory : s.memoryBytes), 0);
     const mine = c.memory > 0 ? c.memory : s.memoryBytes;
@@ -948,12 +949,11 @@ export class Provisioner {
    */
   private async stopWorkspace(a: Active): Promise<Outcome> {
     const s = this.settings;
-    const target = await this.sleepTarget(a);
-    if ('ok' in target) {
-      this.recordSleep(a, false, target.code);
-      return target;
+    const c = await this.sleepTarget(a);
+    if ('ok' in c) {
+      this.recordSleep(a, false, c.code);
+      return c;
     }
-    const { container: c } = target;
     const fail = (code: FailCode, message: string): Outcome => {
       this.recordSleep(a, false, code);
       return { ok: false, code, message, image: c.image || s.image };
@@ -1059,9 +1059,8 @@ export class Provisioner {
     // The switch, once more right before anything is touched.
     if (!s.removeEnabled) return fail('invalid_job', REMOVALS_OFF);
     // The labels are looked at on the objects themselves, now, right before the script.
-    const containers = await this.docker.containers();
+    const container = await this.docker.container(names.container);
     const [networks, volumes] = await Promise.all([this.docker.networks([names.network]), this.docker.volumes(names.volumes)]);
-    const container = containers.find((c) => c.name === names.container);
     const network = networks[0];
     // An adoption is of its container, by its id, looked at here once more.
     let adoption = this.adoptionOf(a.handle);
@@ -1130,10 +1129,10 @@ export class Provisioner {
    */
   private async whatWent(container: { name: string; id: string } | null | undefined, network: { name: string; id: string } | null | undefined): Promise<string[] | null> {
     try {
-      const after = await this.docker.containers();
+      const after = container ? await this.docker.container(container.id) : null;
       const networks = network ? await this.docker.networks([network.name]) : [];
       const gone: string[] = [];
-      if (container && !after.some((c) => c.id === container.id)) gone.push(`container ${container.name}`);
+      if (container && !after) gone.push(`container ${container.name}`);
       if (network && !networks.some((n) => n.id === network.id)) gone.push(`network ${network.name}`);
       return gone;
     } catch (error) {
@@ -1273,7 +1272,7 @@ export class Provisioner {
   private async deleteVolumes(d: PendingDeletion): Promise<void> {
     const names = workspaceNames(d.handle);
     // Never while a workspace of that handle exists again.
-    if ((await this.docker.containers()).some((c) => c.name === names.container)) {
+    if (await this.docker.container(names.container)) {
       this.keepVolumes(d.handle, 'a workspace of this handle exists again');
       return;
     }
@@ -1437,10 +1436,10 @@ export class Provisioner {
    * adopted by it. Looked at at the start (the first round of the clock) and at every round.
    */
   private async checkAdoptions(): Promise<void> {
-    if (this.state.adopted.length === 0) return;
-    const containers = await this.docker.containers();
     for (const x of [...this.state.adopted]) {
-      const c = containers.find((y) => y.name === workspaceNames(x.handle).container);
+      const c = await this.docker.container(workspaceNames(x.handle).container);
+      // Ended or made again by the administrator while Docker was asked: that one was not looked at.
+      if (!this.state.adopted.includes(x)) continue;
       if (!c) this.endAdoption(x.handle, 'its container is gone');
       else if (c.id !== x.container) this.endAdoption(x.handle, 'its container was replaced by another container');
     }

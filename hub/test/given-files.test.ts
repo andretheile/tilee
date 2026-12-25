@@ -11,10 +11,12 @@ import zlib from 'node:zlib';
 import sharp from 'sharp';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { cleanGivenName, contentDispositionAttachment } from '../src/given-files.ts';
-import { OPEN_LOADERS, PICTURE_BOUNDS, reencodePicture, sniffPicture } from '../src/pictures.ts';
+import { PictureLane } from '../src/picture-lane.ts';
+import { PICTURE_BOUNDS, sniffPicture } from '../src/picture-rules.ts';
 import type { ChatResponse, GivenFileRef } from '../src/shared/types.ts';
 import { widgetCsp } from '../src/widget-server.ts';
-import { boardFiles, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { aMessage, keptIn } from './chat-records.ts';
+import { boardFiles, idFor, PICTURE_PROGRAM, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';
@@ -112,13 +114,15 @@ function zipNames(bytes: Buffer): string[] {
   return names;
 }
 
-/** Runs the re-encoder as the worker does, from a file to a file. */
+/** Has a picture drawn anew as the hub does, from a file to a file. */
 async function reencode(bytes: Buffer) {
+  const kind = sniffPicture(bytes);
+  if (!kind) return { outcome: 'not a picture', out: null };
   const dir = await tempDir('given-pic-');
   const input = path.join(dir, 'in');
   const output = path.join(dir, 'out');
   fs.writeFileSync(input, bytes);
-  const outcome = await reencodePicture({ input, output, maxBytes: 20 * 1024 * 1024 });
+  const outcome = await new PictureLane({ program: PICTURE_PROGRAM, log: () => {} }).draw('alice', { input, output, kind, maxBytes: 20 * 1024 * 1024 });
   return { outcome, out: fs.existsSync(output) ? fs.readFileSync(output) : null };
 }
 
@@ -220,18 +224,15 @@ describe('a picture is decoded and encoded anew', () => {
     expect((await reencode(Buffer.concat([riff, chunk]))).outcome).toEqual({ ok: false, refusal: 'invalid' });
   });
 
-  it('SVG, TIFF, HEIF and PDF are never pictures, and libvips itself has only the four loaders open', async () => {
+  it('SVG, TIFF, HEIF and PDF are never pictures, whatever they are called', async () => {
     const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" onload="alert(1)"><rect width="10" height="10"/></svg>`);
     const base = sharp({ create: { width: 8, height: 8, channels: 3, background: fill } });
     const tiff = await base.clone().tiff().toBuffer();
     const heif = await base.clone().avif().toBuffer();
     const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
     for (const [kind, bytes] of [['svg', svg], ['tiff', tiff], ['heif', heif], ['pdf', pdf]] as const) {
-      expect((await reencode(bytes)).outcome, kind).toEqual({ ok: false, refusal: 'not_picture' });
-      // Even past the first bytes' check, libvips would not read it here.
-      await expect(sharp(bytes).metadata(), kind).rejects.toThrow(/unsupported image format/);
+      expect((await reencode(bytes)).outcome, kind).toBe('not a picture');
     }
-    expect([...OPEN_LOADERS].sort()).toEqual(['VipsForeignLoadJpegBuffer', 'VipsForeignLoadNsgifBuffer', 'VipsForeignLoadPngBuffer', 'VipsForeignLoadWebpBuffer']);
   });
 
   it('a still picture is turned as its EXIF says, in sRGB, and keeps nothing of EXIF', async () => {
@@ -259,29 +260,32 @@ describe('a picture is decoded and encoded anew', () => {
     desc.writeUInt16LE(60000, 5);
     desc.writeUInt16LE(60000, 7);
     const liar = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([1, 0, 1, 0, 0, 0, 0]), desc, Buffer.from([0x02, 0x02, 0x4c, 0x01, 0x00, 0x3b])]);
-    expect((await reencode(liar)).outcome).toMatchObject({ ok: false, refusal: 'frame_pixels' });
+    expect((await reencode(liar)).outcome).toEqual({ ok: false, refusal: 'invalid' });
     // A grey PNG of 50 megapixels in about 50 KB.
     const bomb = Buffer.concat([PNG_SIG, ihdr(16_384, 3_051, 0), pngChunk('IDAT', zlib.deflateSync(Buffer.alloc(16_385 * 3_051), { level: 9 })), pngChunk('IEND', Buffer.alloc(0))]);
     expect(bomb.length).toBeLessThan(100_000);
     expect((await reencode(bomb)).outcome).toMatchObject({ ok: false, refusal: 'frame_pixels', found: 16_384 * 3_051 });
-    // 100,000 frames, and 201: counted from the file's blocks before libvips scans them.
-    const screen = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([8, 0, 8, 0, 0, 0, 0])]);
+    // 100,000 frames, and 201: counted before one is decoded.
+    const colours = Buffer.from([0, 0, 0, 255, 255, 255]);
+    const screen = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([8, 0, 8, 0, 0x80, 0, 0]), colours]);
     const frame = Buffer.from([0x21, 0xf9, 4, 0, 1, 0, 0, 0, 0x2c, 0, 0, 0, 0, 8, 0, 8, 0, 0, 0x02, 0x02, 0x4c, 0x01, 0x00]);
     const gif = (n: number) => Buffer.concat([screen, Buffer.concat(Array.from({ length: n }, () => frame)), Buffer.from([0x3b])]);
     expect((await reencode(gif(100_000))).outcome).toMatchObject({ ok: false, refusal: 'frames' });
     expect((await reencode(gif(PICTURE_BOUNDS.frames + 1))).outcome).toMatchObject({ ok: false, refusal: 'frames' });
-    expect((await reencode(gif(3))).outcome).toMatchObject({ ok: true, type: 'image/gif', width: 8, height: 8, frames: 3 });
+    const three = Buffer.concat([1, 2, 3].map((n) => Buffer.alloc(8 * 8 * 3, n * 60)));
+    const moving = await sharp(three, { raw: { width: 8, height: 24, channels: 3, pageHeight: 8 } }).gif().toBuffer();
+    expect((await reencode(moving)).outcome).toMatchObject({ ok: true, type: 'image/gif', width: 8, height: 8, frames: 3 });
     // An animation within each frame's bound and the frames' count, but beyond 100 megapixels together:
-    // a screen of 1,000 x 700 and 150 frames of one pixel each, which libvips draws on the whole screen.
-    const wide = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([0xe8, 0x03, 0xbc, 0x02, 0, 0, 0])]);
+    // a screen of 1,000 x 700 and 150 frames of one pixel each, of which each is shown on the whole screen.
+    const wide = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([0xe8, 0x03, 0xbc, 0x02, 0x80, 0, 0]), colours]);
     const many = Buffer.concat([wide, Buffer.concat(Array.from({ length: 150 }, () => Buffer.from([0x21, 0xf9, 4, 0, 1, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0x02, 0x02, 0x44, 0x01, 0x00]))), Buffer.from([0x3b])]);
     expect((await reencode(many)).outcome).toMatchObject({ ok: false, refusal: 'total_pixels', found: 105_000_000 });
   }, 60_000);
 });
 
-describe('files of 20 MB of empty parts are refused before libvips reads them', () => {
+describe('files of 20 MB of empty parts do not keep the program busy', () => {
   const MB20 = 20 * 1024 * 1024;
-  it('a PNG of 1.7 million empty chunks (libpng spent a minute on its header), a JPEG of 5 million empty segments, a WebP of 2.6 million empty chunks, a GIF of 1.4 million frames: each refused at once', async () => {
+  it('a PNG of 1.7 million empty chunks, a JPEG of 5 million empty segments, a WebP of 2.6 million empty chunks, a GIF of 1.4 million frames: each done with at once', async () => {
     const one = pngChunk('pHYs', Buffer.alloc(0));
     const chunks = Buffer.alloc(Math.floor((MB20 - 200) / one.length) * one.length);
     for (let i = 0; i < chunks.length; i += one.length) one.copy(chunks, i);
@@ -306,12 +310,12 @@ describe('files of 20 MB of empty parts are refused before libvips reads them', 
     const frame = Buffer.from([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0x02, 0x01, 0x44, 0x00]);
     const frames = Buffer.alloc(Math.floor((MB20 - 64) / frame.length) * frame.length);
     for (let i = 0; i < frames.length; i += frame.length) frame.copy(frames, i);
-    const gif = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([1, 0, 1, 0, 0, 0, 0]), frames, Buffer.from([0x3b])]);
-    for (const [label, bytes, refusal] of [['png', png, 'parts'], ['jpeg', jpeg, 'parts'], ['webp of ALPH', webp, 'parts'], ['webp of EXIF', webpExif, 'parts'], ['gif', gif, 'frames']] as const) {
+    const gif = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([1, 0, 1, 0, 0x80, 0, 0]), Buffer.from([0, 0, 0, 255, 255, 255]), frames, Buffer.from([0x3b])]);
+    for (const [label, bytes, refusal] of [['png', png, null], ['jpeg', jpeg, 'invalid'], ['webp of ALPH', webp, 'invalid'], ['webp of EXIF', webpExif, 'invalid'], ['gif', gif, 'frames']] as const) {
       expect(bytes.length, label).toBeLessThanOrEqual(MB20);
       const started = performance.now();
       const { outcome } = await reencode(bytes);
-      expect(outcome, label).toMatchObject({ ok: false, refusal });
+      expect(outcome, label).toMatchObject(refusal ? { ok: false, refusal } : { ok: true, width: 4, height: 4 });
       expect(performance.now() - started, label).toBeLessThan(5000);
     }
   }, 60_000);
@@ -341,9 +345,7 @@ describe('chat files: shown, downloaded, never inline or framed', () => {
     const givenBroken = await giveFile(world, 'alice', broken, { name: 'broken.png' });
     expect(givenBroken.body).toMatchObject({ picture: false, notPicture: expect.stringContaining('could not be read') });
 
-    world.hub.context
-      .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-      .run('msg1', 'alice', 'assistant', 'agent', `Here: ${givenPic.body.ref}, ${givenGpx.body.ref}, ${givenFake.body.ref}`, new Date().toISOString());
+    await keptIn(world).keep(idFor('alice'), null, [aMessage(`Here: ${givenPic.body.ref}, ${givenGpx.body.ref}, ${givenFake.body.ref}`, { id: 'msg1' })]);
     const msg = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.find((m) => m.id === 'msg1')!;
     const [picRef, gpxRef, fakeRef] = msg.files as GivenFileRef[];
     expect(picRef).toMatchObject({ picture: true, url: expect.stringMatching(new RegExp(`^${WIDGETS}/f/`)) });
@@ -419,7 +421,7 @@ describe('a widget\'s pictures, for whoever may see the widget and for nobody el
     // Each wrong thing given as a picture is refused, with which.
     expect((await giveFile(world, 'alice', Buffer.from('<html></html>'), { name: 'a.png', widget: 'todo', key: 'bad1' })).body.error.code).toBe('unsupported_image');
     expect((await giveFile(world, 'alice', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), { name: 'a.svg', widget: 'todo', key: 'bad2' })).body.error.code).toBe('unsupported_image');
-    const huge = await giveFile(world, 'alice', Buffer.concat([PNG_SIG, ihdr(20_000, 20_000), pngChunk('IEND', Buffer.alloc(0))]), { name: 'huge.png', widget: 'todo', key: 'bad3' });
+    const huge = await giveFile(world, 'alice', Buffer.concat([PNG_SIG, ihdr(20_000, 20_000), pngChunk('IDAT', zlib.deflateSync(Buffer.alloc(100))), pngChunk('IEND', Buffer.alloc(0))]), { name: 'huge.png', widget: 'todo', key: 'bad3' });
     expect(huge.body.error).toMatchObject({ code: 'image_too_large', message: expect.stringContaining('400.0 megapixels') });
     expect((await giveFile(world, 'alice', await picture('png'), { name: 'x.png', widget: 'nope', key: 'k' })).body.error.code).toBe('unknown_widget');
 
@@ -502,7 +504,7 @@ describe('limits and the 30 days', () => {
     world.addUser('alice');
     await uploadSnapshot(world, 'alice', boardFiles());
     // One limit for all the workspace keeps on the hub; its snapshots take part of it.
-    const others = (await world.hub.context.server!.runnerUploads.usage('alice')).total;
+    const others = (await world.hub.context.server!.runnerUploads.usage(idFor('alice'))).total;
     expect(others).toBeGreaterThan(0);
     const half = Math.floor((limit - others) / 2) - 100;
 
@@ -523,9 +525,7 @@ describe('limits and the 30 days', () => {
     expect((await world.api('DELETE', `/api/files/${f1.body.id}`, { as: 'alice' })).status).toBe(200);
     expect((await giveFile(world, 'alice', Buffer.alloc(600, 67), { name: 'three.txt' })).status).toBe(201);
 
-    world.hub.context
-      .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-      .run('msg-exp', 'alice', 'assistant', 'agent', `Download: ${f2.body.ref}`, new Date(clock).toISOString());
+    await keptIn(world).keep(idFor('alice'), null, [aMessage(`Download: ${f2.body.ref}`, { id: 'msg-exp', at: new Date(clock).toISOString() })]);
     const before = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.find((m) => m.id === 'msg-exp')!.files![0]!;
     expect(before.expired).toBeUndefined();
     expect((await fetchWidget(world, before.url!)).status).toBe(200);

@@ -6,10 +6,18 @@
 //
 // No imports but the rules' own: Node runs it as it is in the hub's image and in a workspace's.
 
+import { SECRET_NAME_PATTERN } from './secret-names.ts';
 import { codePoints } from './text.ts';
 
 export const PROJECT_REQUEST_MAX_BYTES = 256 * 1024;
 const PROJECT_REQUEST_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;
+
+/**
+ * The image's users for projects, and so the most projects a workspace holds. Each is a
+ * user, an exec service that runs all the time, a rule of the packet filter and a port of the proxy;
+ * four leave room beside the cases in view (a sync, a converter, a tool).
+ */
+export const PROJECT_SLOTS = 4;
 
 /** A project's name, which is also its schema's in the workspace's database. */
 export const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
@@ -28,7 +36,6 @@ export function projectNameReserved(name: string): boolean {
   return PROJECT_RESERVED_NAMES.includes(name) || name.startsWith('pg_');
 }
 
-const SECRET = /^[A-Z][A-Z0-9_]{1,63}$/;
 
 /**
  * What no text from a repository shows as it is: Unicode's
@@ -46,7 +53,7 @@ export const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /** A class of the hidden characters, without those of `keep` (a line feed and a tab, where a text may have lines). */
-function hiddenClass(keep: readonly number[], flags: string): RegExp {
+function hiddenClass(keep: readonly number[]): RegExp {
   const hex = (n: number) => `\\u{${n.toString(16)}}`;
   const parts: string[] = [];
   for (const [a, b] of HIDDEN_RANGES) {
@@ -58,12 +65,11 @@ function hiddenClass(keep: readonly number[], flags: string): RegExp {
       }
     }
   }
-  return new RegExp(`[${parts.join('')}]`, flags);
+  return new RegExp(`[${parts.join('')}]`, 'u');
 }
 
-const CONTROL = hiddenClass([0x09, 0x0a], 'u');
-const CONTROL_LINE = hiddenClass([], 'u');
-const HIDDEN_IN_TEXT = hiddenClass([0x09, 0x0a], 'gu');
+const CONTROL = hiddenClass([0x09, 0x0a]);
+const CONTROL_LINE = hiddenClass([]);
 
 /** Whether a text holds a hidden character (with `lines`, a line feed and a tab are allowed). */
 export function hiddenCharacterIn(text: string, lines = false): boolean {
@@ -138,7 +144,6 @@ export type ProjectRequestBody = RepositoryRequestBody | PackagesRequestBody;
 export const PACKAGE_LOCK_MAX_BYTES = 192 * 1024;
 export const PACKAGE_LOCK_MAX_LINES = 300;
 const PACKAGE_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
-const PACKAGE_VERSION = /^[A-Za-z0-9](?:[A-Za-z0-9._+!-]{0,62}[A-Za-z0-9])?$/;
 /** One line of a lock: a package, its exact version, and the sha256 of each file that may be installed for it. */
 const PACKAGE_LOCK_LINE = /^([A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?)==([A-Za-z0-9](?:[A-Za-z0-9._+!-]{0,62}[A-Za-z0-9])?)((?: --hash=sha256:[0-9a-f]{64})+)$/;
 export const LOCK_SHA256 = /^[0-9a-f]{64}$/;
@@ -237,7 +242,7 @@ const PROJECT_REQUEST_FIELDS: Readonly<Record<Exclude<keyof RepositoryRequestBod
   fromCommit: pattern(PROJECT_COMMIT_PATTERN, 'a full commit'),
   how: text(210),
   hosts: list(pattern(PROJECT_HOST_PATTERN, 'a host name'), 20),
-  fetchSecret: nullable(object({ name: pattern(SECRET, 'a secret name'), host: pattern(PROJECT_HOST_PATTERN, 'a host name') })),
+  fetchSecret: nullable(object({ name: pattern(SECRET_NAME_PATTERN, 'a secret name'), host: pattern(PROJECT_HOST_PATTERN, 'a host name') })),
   purpose: text(300),
   committedAt: text(40),
   licence: nullable(object({ file: text(100), line: text(160), spdx: text(80) }, ['file', 'line', 'spdx'])),
@@ -311,15 +316,6 @@ export function projectRequestProblem(raw: unknown): string | null {
   if (body.kind === 'add' && body.fromCommit !== undefined) return 'an add starts from no commit';
   if (body.kind === 'update' && body.fetchSecret) return 'an update keeps the secret the person agreed to';
   return null;
-}
-
-/**
- * A text of the repository's own (the lock files'
- * change) as the page may show it: every hidden character (HIDDEN_RANGES) but a line feed and a tab
- * written out as its code (`<U+202E>`), so that nothing of it is hidden and nothing reorders.
- */
-export function cleanCardText(text: string): string {
-  return text.replace(HIDDEN_IN_TEXT, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`);
 }
 
 /**

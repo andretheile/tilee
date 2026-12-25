@@ -7,12 +7,13 @@
 
 import { useState } from 'react';
 import { ASK_DAYS, type PreparedAsk } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { changeText, needText, outcomeText } from '../ask-words.ts';
 import { preparedStops, useAsks } from '../asks.ts';
 import type { BoardClient } from '../client.ts';
 import { useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
-import { AsksDialog, AskWindow, personNote, useAct } from './AskOthers.tsx';
+import { AsksDialog, AskWindow, personNote } from './AskOthers.tsx';
 import { CheckIcon, CloseIcon, HelpIcon, PencilIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 
 /** The window that asks with a prepared question in it, wherever it is opened from; its earlier questions take its place. */
@@ -25,7 +26,7 @@ export function PreparedAskWindow({ prepared, client, onClose }: { prepared: Pre
 
 /** Under the answer of the run that prepared it; once it is sent, what came of it. */
 export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; client: BoardClient }) {
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const [open, setOpen] = useState<'change' | 'answers' | null>(null);
   const now = useNowUntil(prepared.until ? [Date.parse(prepared.until)] : []);
   const asked = useAsks(client, prepared.ref).find((ask) => ask.id === prepared.ask);
@@ -92,7 +93,7 @@ export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; c
         </p>
       )}
       <div className="routine-proposal-actions">
-        <button type="button" className="button button-small button-primary" disabled={busy !== null || stops !== null} onClick={() => void act('send', () => client.sendPrepared(prepared.id, can.map((person) => person.id)))}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null || stops !== null} onClick={() => void run(() => client.sendPrepared(prepared.id, can.map((person) => person.id)), 'send')}>
           {busy === 'send' ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
           {can.length === 0 ? t('Ask') : t('Ask {n} person|Ask {n} people', { n: can.length })}
         </button>
@@ -100,7 +101,7 @@ export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; c
           <PencilIcon size={12} />
           {t('Change#ask')}
         </button>
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act('no', () => client.dropPrepared(prepared.id))}>
+        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.dropPrepared(prepared.id), 'no')}>
           {busy === 'no' ? <SpinnerIcon size={12} /> : <CloseIcon size={12} />}
           {t('No')}
         </button>

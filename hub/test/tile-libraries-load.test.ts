@@ -11,12 +11,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
-import { HUB_RESERVE, libraryReport, MIRROR_SENDING, MIRROR_SENDING_PER_CLIENT, SMALL_ACCOUNT, tilePages, type LibraryBounds, type LibraryFetch } from '../src/tile-libraries.ts';
+import { HUB_RESERVE, libraryReport, SMALL_ACCOUNT, tilePages, type LibraryBounds, type LibraryFetch } from '../src/tile-libraries.ts';
 import { MAX_PARTS } from '../src/tile-library-rules.ts';
 import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { saidText } from '../../shell/src/i18n/said.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { boardFiles, freePort, removeTempDirs } from './helpers.ts';
+import { boardFiles, freePort, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -50,7 +50,7 @@ function fetchFrom(port: number, ca: string): LibraryFetch {
 /** A hub in server mode whose libraries come from the stand-in, with the given accounts. */
 async function start(bounds: Partial<LibraryBounds> = {}, users = ['alice', 'bob'], hub: HubOptions & { config?: Partial<HubConfig> } = {}): Promise<World> {
   standIn = await galleryStandIn(NAMES);
-  world = await createWorld({ ...hub, config: { pages: true, ...hub.config }, libraryFetch: fetchFrom(standIn.port, standIn.ca), libraryBounds: bounds });
+  world = await createWorld({ ...hub, config: { pages: true, trustedProxies: ['127.0.0.1'], ...hub.config }, libraryFetch: fetchFrom(standIn.port, standIn.ca), libraryBounds: bounds });
   for (const u of users) world.addUser(u);
   return world;
 }
@@ -65,9 +65,12 @@ async function upload(w: World, who: string, html: string): Promise<void> {
 }
 
 const requested = (p: string) => standIn!.requests.filter((r) => r.path === p).length;
-/** A request of the mirror, from the client address `from` (the connection's, as the node server gives it). */
+/** A request of the mirror, from the client address `from`, as the proxy says it. */
 const mirror = (w: World, p: string, headers: Record<string, string> = {}, method = 'GET', from = '198.51.100.1') =>
-  w.hub.widgetApp.request(`${WIDGETS}${p}`, { method, headers: { 'sec-fetch-dest': 'script', ...headers } }, { incoming: { socket: { remoteAddress: from } } });
+  w.hub.widgetApp.request(`${WIDGETS}${p}`, { method, headers: { 'sec-fetch-dest': 'script', 'x-forwarded-for': from, ...headers } });
+/** The web front's bounds (crates/front/src/handed.rs): files being sent at once, to all and to one address. */
+const MIRROR_SENDING = 128;
+const MIRROR_SENDING_PER_CLIENT = 8;
 const until = async (done: () => boolean | Promise<boolean>, ms = 5_000): Promise<number> => {
   const t0 = performance.now();
   while (!(await done())) {
@@ -139,11 +142,11 @@ describe('one account cannot stall the hub', () => {
       await what();
       return { ms: performance.now() - t0, rows: libraries.walked - rows };
     };
-    const shown = await timed(() => libraries.shown('bob', preview));
-    const loaded = (await w.hub.context.server!.snapshots.get('bob', 'draft'))!;
+    const shown = await timed(() => libraries.shown(idFor('bob'), preview));
+    const loaded = (await w.hub.context.server!.snapshots.get(idFor('bob'), 'draft'))!;
     // The library's own share of a request: synchronous, so it is a stretch of the main loop.
-    const look = await timed(() => libraries.board('bob', 'draft', loaded.digest, tilePages(loaded)));
-    const stored = await timed(() => libraries.stored('bob', 'draft', loaded.digest, tilePages(loaded)));
+    const look = await timed(() => libraries.board(idFor('bob'), 'draft', loaded.digest, tilePages(loaded)));
+    const stored = await timed(() => libraries.stored(idFor('bob'), 'draft', loaded.digest, tilePages(loaded)));
     const boards: { ms: number; rows: number }[] = [];
     for (let i = 0; i < 3; i++) boards.push(await timed(async () => expect((await w.api('GET', '/api/board', { as: 'bob' })).status).toBe(200)));
     const check = await timed(async () => expect((await w.api('GET', '/api/check', { token: 'bob' })).status).toBe(200));
@@ -160,7 +163,7 @@ describe('one account cannot stall the hub', () => {
     for (const { ms } of [shown, look, stored]) expect(ms).toBeLessThan(250);
     // The walk stopped at its bound: the account's bound, said on its board (the parts it did not reach).
     const problems = await libraryProblems(w, 'bob');
-    expect(problems.some((p) => p.messageSaid?.code === 'problem.library_part_not_fetched' && /as much as the hub keeps for one account/.test(p.message))).toBe(true);
+    expect(problems.some((p) => p.messageSaid?.code === 'problem.library_part_not_fetched' && /as much as the server keeps for one account/.test(p.message))).toBe(true);
   }, 120_000);
 
   it('the collector gives the main loop its turn after every account, and removes what nothing reaches a few files at a time: 50 viewers of the tree, 1,000 files to remove', async () => {
@@ -169,11 +172,11 @@ describe('one account cannot stall the hub', () => {
     const root = plantTree(w, '/gh/mallory/tree@1.0.0', 1000, 200);
     // A tree nobody names, kept two hours ago: it goes.
     plantTree(w, '/gh/mallory/gone@1.0.0', 1000, 200, Date.now() - 2 * HOUR);
-    const addUser = db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, 'P', 'x', '2026-12-01T00:00:00Z')");
-    const addName = db.prepare("INSERT INTO tile_library_names (user_id, view, path, named_at) VALUES (?, 'shown', ?, ?)");
+    const addUser = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, ?, 'P', 'x', '2026-12-01T00:00:00Z')");
+    const addName = db.prepare(`INSERT INTO tile_library_names (user_id, view, path, named_at) VALUES (?, 'shown', ?, ?)`);
     for (let i = 0; i < 50; i++) {
-      addUser.run(`viewer${i}`);
-      addName.run(`viewer${i}`, root, Date.now());
+      addUser.run(idFor(`viewer${i}`), `viewer${i}`);
+      addName.run(idFor(`viewer${i}`), root, Date.now());
     }
     const round = await longestStretch(() => w.hub.context.libraries.collect());
     console.log(`the collector's round: ${Math.round(round.total)} ms, the main loop held for ${round.longest.toFixed(1)} ms at a stretch`);
@@ -218,48 +221,38 @@ describe('one account cannot stall the hub', () => {
     expect(kept + row.parts_left.split('\n').length).toBe(MAX_PARTS);
     const carols = await libraryProblems(w, 'carol');
     expect(carols.find((p) => p.messageSaid?.code === 'problem.library_parts_cut')?.message).toBe(
-      `${at(wide)} loads more scripts in turn than the hub follows for one script (${MAX_PARTS} at most), so the tile goes without the rest`,
+      `${at(wide)} loads more scripts in turn than the server follows for one script (${MAX_PARTS} at most), so the tile goes without the rest`,
     );
   });
 });
 
-describe("the mirror's answers hold no file in memory", () => {
-  it('thirty unread answers of a 10 MB file grow the memory by a few MB; a 304 reads nothing of the file', async () => {
+describe('what the mirror sends', () => {
+  it('a file byte for byte; a 304 reads nothing of it; one whose bytes are gone or cut short is not found', async () => {
     const w = await start({}, ['mallory']);
-    const big = '/gh/mallory/blob@1.0.0/big.js';
-    standIn!.answers.set(big, `/*${'x'.repeat(10 * 1024 * 1024 - 8)}*/`);
-    await upload(w, 'mallory', pageNaming(big));
-    const before = process.memoryUsage().arrayBuffers;
-    const held: Response[] = [];
-    for (let i = 0; i < 30; i++) {
-      // No session, no account: anyone's request, from thirty addresses (one holds at most 8 places).
-      const res = await w.hub.widgetApp.request(`${WIDGETS}${big}`, {}, { incoming: { socket: { remoteAddress: `198.51.100.${i + 10}` } } });
-      expect(res.status).toBe(200);
-      expect(res.headers.get('content-length')).toBe(String(10 * 1024 * 1024 - 4));
-      held.push(res);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const grown = process.memoryUsage().arrayBuffers - before;
-    console.log(`30 unread answers of a 10 MB file grew arrayBuffers by ${(grown / 1024 / 1024).toFixed(1)} MB`);
-    expect(grown).toBeLessThan(16 * 1024 * 1024);
-    for (const res of held) await res.body?.cancel();
-    // One read to its end is the file, byte for byte.
-    const whole = await w.hub.widgetApp.request(`${WIDGETS}${big}`);
-    expect((await whole.text()).length).toBe(10 * 1024 * 1024 - 4);
-    // The 304 comes from the kept hash: with the bytes gone from the disk it is still answered.
+    const file = '/gh/mallory/blob@1.0.0/file.js';
+    const text = `/*${'x'.repeat(1024 * 1024)}*/`;
+    standIn!.answers.set(file, text);
+    await upload(w, 'mallory', pageNaming(file));
+    const whole = await mirror(w, file);
+    expect([whole.status, whole.headers.get('content-length')]).toEqual([200, String(text.length)]);
+    expect((await whole.text()) === text).toBe(true);
     const etag = whole.headers.get('etag')!;
-    const sha = (w.hub.context.server!.db.prepare('SELECT sha256 FROM tile_library_files WHERE path = ?').get(big) as { sha256: string }).sha256;
-    fs.rmSync(path.join(w.dataDir, 'tile-libraries', sha));
-    const again = await mirror(w, big, { 'if-none-match': etag });
-    expect([again.status, again.headers.get('etag')]).toEqual([304, etag]);
-    const gone = await mirror(w, big);
-    expect([gone.status, gone.headers.get('cache-control')]).toEqual([404, 'no-store']);
+    const { sha256 } = w.hub.context.server!.db.prepare('SELECT sha256 FROM tile_library_files WHERE path = ?').get(file) as { sha256: string };
+    const kept = path.join(w.dataDir, 'tile-libraries', sha256);
+    for (const lose of [() => fs.truncateSync(kept, 10), () => fs.rmSync(kept)]) {
+      lose();
+      const again = await mirror(w, file, { 'if-none-match': etag });
+      expect([again.status, again.headers.get('etag')]).toEqual([304, etag]);
+      const gone = await mirror(w, file);
+      expect([gone.status, gone.headers.get('cache-control')]).toEqual([404, 'no-store']);
+    }
   }, 60_000);
 
   it(`at most ${MIRROR_SENDING} answers are sent at once: beyond, 503 with Retry-After; every refusal is no-store`, async () => {
     const w = await start({}, ['mallory']);
     const file = '/npm/wide@1.0.0/wide.js';
-    standIn!.answers.set(file, `/*${'y'.repeat(1024 * 1024)}*/`);
+    // Larger than what the buffers of a connection nobody reads take.
+    standIn!.answers.set(file, `/*${'y'.repeat(10 * 1024 * 1024 - 8)}*/`);
     await upload(w, 'mallory', pageNaming(file));
     // From 16 addresses, 8 each: no address holds more.
     const address = (i: number) => `198.51.100.${Math.floor(i / MIRROR_SENDING_PER_CLIENT) + 10}`;
@@ -305,7 +298,7 @@ describe('a preview never costs the one looking', () => {
     await upload(w, 'mallory', pageNaming(...big));
     expect(big.map(requested)).toEqual([1, 1]);
     // What GET /l/:sealed/ does when bob previews mallory's entry.
-    w.hub.context.libraries.shown('bob', pageNaming(...big));
+    w.hub.context.libraries.shown(idFor('bob'), pageNaming(...big));
     await w.hub.context.libraries.settled();
     await upload(w, 'bob', pageNaming(mine));
     expect(requested(mine)).toBe(1);
@@ -344,7 +337,7 @@ describe('a preview never costs the one looking', () => {
     await upload(w, 'alice', page);
     expect(scripts.map(requested)).toEqual([1, 1]);
     const db = w.hub.context.server!.db;
-    expect(db.prepare("SELECT fetches, shown_fetches FROM tile_library_days WHERE user_id = 'alice'").get()).toEqual({ fetches: 1, shown_fetches: 1 });
+    expect(db.prepare(`SELECT fetches, shown_fetches FROM tile_library_days WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ fetches: 1, shown_fetches: 1 });
     // Everything had: the preview says nothing.
     expect(await open('en')).not.toContain('data-tilee-preview-notice');
   });
@@ -359,12 +352,12 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     await upload(w, 'mira', pageNaming(paths[2]!, paths[3]!));
     expect(standIn!.requests.length).toBe(4);
     const db = w.hub.context.server!.db;
-    db.prepare("DELETE FROM users WHERE id IN ('mona', 'mira')").run();
+    db.prepare(`DELETE FROM users WHERE id IN ('${idFor('mona')}', '${idFor('mira')}')`).run();
     await upload(w, 'milo', pageNaming(paths[4]!, paths[5]!));
     expect(standIn!.requests.length).toBe(4);
     expect((await libraryProblems(w, 'milo')).map((p) => p.message.split(': ').at(-1))).toEqual([
-      'the hub fetched as much today as it does in a day; it goes on tomorrow',
-      'the hub fetched as much today as it does in a day; it goes on tomorrow',
+      'the server fetched as much today as it does in a day; it goes on tomorrow',
+      'the server fetched as much today as it does in a day; it goes on tomorrow',
     ]);
     expect(db.prepare('SELECT fetches FROM tile_library_hub_days').get()).toEqual({ fetches: 4 });
   });
@@ -378,9 +371,9 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     for (const p of [...monas, ...bobs, carols]) standIn!.answers.set(p, 'void 0;');
     await upload(w, 'mona', pageNaming(...monas));
     expect(monas.map(requested).filter(Boolean)).toHaveLength(8);
-    expect((await libraryProblems(w, 'mona')).at(-1)?.message).toMatch(/the hub fetched as much today as it does in a day/);
+    expect((await libraryProblems(w, 'mona')).at(-1)?.message).toMatch(/the server fetched as much today as it does in a day/);
     // A preview does not reach into the reserve.
-    expect(w.hub.context.libraries.shown('carol', pageNaming(carols))).toEqual({ held: true });
+    expect(w.hub.context.libraries.shown(idFor('carol'), pageNaming(carols))).toEqual({ held: true });
     await w.hub.context.libraries.settled();
     expect(requested(carols)).toBe(0);
     await upload(w, 'bob', pageNaming(...bobs));
@@ -404,7 +397,7 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     expect(monas.map(requested).filter(Boolean)).toHaveLength(8);
     await upload(kept, 'bob', pageNaming(...bobs));
     expect(bobs.map(requested)).toEqual([1, 1, 0]);
-    expect((await libraryProblems(kept, 'bob')).map((p) => p.message.split(': ').at(-1))).toEqual(["the hub keeps as much of tiles' libraries as it may"]);
+    expect((await libraryProblems(kept, 'bob')).map((p) => p.message.split(': ').at(-1))).toEqual(["the server keeps as much of tiles' libraries as it may"]);
   });
 });
 
@@ -520,7 +513,7 @@ describe('the operator takes a file down; what only suspended accounts name is n
     const stop = new AbortController();
     w.hub.context.libraries.start(stop.signal, { firstMs: HOUR, everyMs: HOUR });
     try {
-      expect(w.hub.context.server!.deletions.begin('mallory', { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
+      expect(w.hub.context.server!.deletions.begin(idFor('mallory'), { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
       const row = db.prepare('SELECT state FROM tile_library_files WHERE path = ?');
       const ms = await until(() => row.get(evil) === undefined);
       console.log(`the round a mark of deletion started dropped what only that account names ${Math.round(ms)} ms after the mark`);
@@ -630,7 +623,7 @@ describe('readers who do not read hold few places, and not for long', () => {
   it(`an IPv6 client holds places by its /48: 16 /64s of one /48 get ${MIRROR_SENDING_PER_CLIENT} together; a client of another /48 and an IPv4 client are answered`, async () => {
     const w = await start({}, ['alice']);
     const big = '/npm/three-like@1.0.0/three.module.js';
-    standIn!.answers.set(big, `/*${'x'.repeat(1024 * 1024)}*/`);
+    standIn!.answers.set(big, `/*${'x'.repeat(10 * 1024 * 1024 - 8)}*/`);
     await upload(w, 'alice', pageNaming(big));
     // 8 readers in each of 16 /64s of one /48 (and of one /56), nobody reading.
     const held: Response[] = [];
@@ -647,12 +640,12 @@ describe('readers who do not read hold few places, and not for long', () => {
       // Others are answered: another /48, an IPv4 client; each read to its end.
       for (const from of ['2001:db8:1::1', '203.0.113.7']) {
         const res = await mirror(w, big, {}, 'GET', from);
-        expect([res.status, (await res.arrayBuffer()).byteLength]).toEqual([200, 1024 * 1024 + 4]);
+        expect([res.status, (await res.arrayBuffer()).byteLength]).toEqual([200, 10 * 1024 * 1024 - 4]);
       }
     } finally {
       for (const res of held) await res.body?.cancel();
     }
-  });
+  }, 60_000);
 
   it(`${MIRROR_SENDING} connections from one address that do not read: ${MIRROR_SENDING_PER_CLIENT} are sent to, the others refused at once, and everyone else is answered`, async () => {
     const port = await freePort();
@@ -695,73 +688,6 @@ describe('readers who do not read hold few places, and not for long', () => {
     }
     // Once they went, the address is answered again.
     await until(async () => (await ask(small)).status === 200);
-  }, 60_000);
-
-  it('a send its reader takes slower than the least rate is cut after the grace: its place is free again, its reader gets an error; one read at its pace is not', async () => {
-    const w = await start({ sendGraceMs: 600, sendCheckMs: 50 }, ['alice']);
-    const big = '/npm/stalled@1.0.0/big.js';
-    standIn!.answers.set(big, `/*${'x'.repeat(10 * 1024 * 1024 - 8)}*/`);
-    await upload(w, 'alice', pageNaming(big));
-    // Eight answers nobody reads, from one address: its places are full.
-    const t0 = performance.now();
-    const held: Response[] = [];
-    for (let i = 0; i < MIRROR_SENDING_PER_CLIENT; i++) held.push(await mirror(w, big, {}, 'GET', '198.51.100.9'));
-    expect(held.map((r) => r.status)).toEqual(held.map(() => 200));
-    expect((await mirror(w, big, {}, 'GET', '198.51.100.9')).status).toBe(503);
-    // A reader who reads at its pace is not cut: the whole file, though it took longer than the grace.
-    const reader = (await mirror(w, big, {}, 'GET', '198.51.100.10')).body!.getReader();
-    let read = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      read += value.byteLength;
-      // 64 KB every 5 ms: about 13 MB a second, over 600 ms for the file.
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    expect(read).toBe(10 * 1024 * 1024 - 4);
-    // The eight are cut: the address is answered again, and each of them ends in an error.
-    const freed = await until(async () => {
-      const res = await mirror(w, big, {}, 'GET', '198.51.100.9');
-      await res.body?.cancel();
-      return res.status === 200;
-    });
-    const t1 = performance.now() - t0;
-    for (const res of held) await expect(res.arrayBuffer()).rejects.toThrow('the script was read too slowly');
-    console.log(`eight sends nobody read were cut, their address answered again ${Math.round(t1 - freed)}–${Math.round(t1)} ms after they began (grace 600 ms here, 30 s in the hub); one read at 13 MB a second went to its end`);
-  }, 60_000);
-
-  it("over a connection: a reader who stops reading is cut after the grace, though the connection's buffers took part of the file; the hub closes the connection", async () => {
-    const port = await freePort();
-    const widgetPort = await freePort();
-    // One place for an address, so that its next request shows when the place is free; a file larger
-    // than the buffers of both ends of a connection on this machine (a few MB each).
-    const w = await start({ sendGraceMs: 600, sendCheckMs: 50, sendingPerClient: 1, fileBytes: 40 * 1024 * 1024 }, ['alice'], { config: { port, widgetPort } });
-    await w.hub.start();
-    const big = '/npm/stalled@1.0.0/big.js';
-    const size = 32 * 1024 * 1024;
-    standIn!.answers.set(big, `/*${'x'.repeat(size - 4)}*/`);
-    const small = '/npm/tiny@1.0.0/tiny.js';
-    standIn!.answers.set(small, 'export const tiny = 1;');
-    await upload(w, 'alice', pageNaming(big, small));
-    const ask = (p: string) => fetch(`http://127.0.0.1:${widgetPort}${p}`, { headers: { host: 'localhost:4401', 'sec-fetch-dest': 'script' } });
-    const s = net.connect(widgetPort, '127.0.0.1');
-    s.on('error', () => {});
-    await new Promise<void>((resolve) => s.once('connect', () => resolve()));
-    const asked = performance.now();
-    s.write(`GET ${big} HTTP/1.1\r\nHost: localhost:4401\r\nSec-Fetch-Dest: script\r\n\r\n`);
-    s.pause();
-    await until(async () => (await ask(small)).status === 503);
-    const freed = await until(async () => (await ask(small)).status === 200);
-    const t1 = performance.now() - asked;
-    // Read now: what the buffers held, then the end, short of the file.
-    let received = 0;
-    const closed = new Promise<void>((resolve) => s.once('close', () => resolve()));
-    s.on('data', (chunk: Buffer) => (received += chunk.byteLength));
-    s.resume();
-    await closed;
-    console.log(`a connection that stopped reading: its place free ${Math.round(t1 - freed)}–${Math.round(t1)} ms after its request (grace 600 ms); it had received ${(received / 1024 / 1024).toFixed(1)} of ${size / 1024 / 1024} MB when the hub closed it`);
-    expect(received).toBeGreaterThan(0);
-    expect(received).toBeLessThan(size);
   }, 60_000);
 });
 
@@ -842,7 +768,7 @@ describe("what an account's previews keep has a bound of its own", () => {
     await open();
     expect(scripts.map(requested)).toEqual([1, 0]);
     // The next day (her day of previews anew), still over: what previews keep is no day's.
-    w.hub.context.server!.db.prepare("DELETE FROM tile_library_days WHERE user_id = 'alice'").run();
+    w.hub.context.server!.db.prepare(`DELETE FROM tile_library_days WHERE user_id = '${idFor('alice')}'`).run();
     const again = await open();
     expect(scripts.map(requested)).toEqual([1, 0]);
     expect(again).toContain('Some scripts of this tile are not fetched for previews at the moment, so this preview shows it without them.');
@@ -858,9 +784,9 @@ describe("what an account's previews keep has a bound of its own", () => {
     for (const f of files) standIn!.answers.set(f, `/*${'x'.repeat(96)}*/`);
     const helds: boolean[] = [];
     for (let day = 0; day < 3; day++) {
-      helds.push(libraries.shown('mallory', pageNaming(files[2 * day]!, files[2 * day + 1]!)).held);
+      helds.push(libraries.shown(idFor('mallory'), pageNaming(files[2 * day]!, files[2 * day + 1]!)).held);
       await libraries.settled();
-      db.prepare("DELETE FROM tile_library_days WHERE user_id = 'mallory'").run();
+      db.prepare(`DELETE FROM tile_library_days WHERE user_id = '${idFor('mallory')}'`).run();
     }
     const kept = db.prepare("SELECT COUNT(*) AS n, SUM(bytes) AS bytes FROM tile_library_files WHERE state = 'kept'").get();
     expect(kept).toEqual({ n: 2, bytes: 200 });
@@ -875,8 +801,8 @@ describe("what an account's previews keep has a bound of its own", () => {
     await upload(w, 'bob', pageNaming(...bobs));
     const report = libraryReport(db, Date.now(), 10, { ...libraries.bounds });
     expect(report.holders.map((h) => [h.user, h.files, h.bytes, h.preview.files, h.preview.bytes])).toEqual([
-      ['mallory', 1, 100, 2, 200],
-      ['bob', 2, 200, 0, 0],
+      [idFor('mallory'), 1, 100, 2, 200],
+      [idFor('bob'), 2, 200, 0, 0],
     ]);
     // The command's bounds are the hub's own (the test's smaller ones are in code, which it does not see).
     const listed = admin(w, 'mirror', 'list');

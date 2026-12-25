@@ -13,6 +13,7 @@ import { t } from '../i18n/index.ts';
 import { describePlace, firstFree, fit, place, type Rect } from '../layout.ts';
 import { withoutTile } from '../folders.ts';
 import { CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
+import { WithHint } from './Hint.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 import { shownTitle } from '../tile-names.ts';
 
@@ -124,7 +125,7 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
     : Object.entries(board.widgets)
         .filter(([name]) => !parseWidgetRef(name) && !hasPinnedWidget(layout, name) && pageWidgets.includes(name))
         .sort(([, a], [, b]) => shownTitle(a.manifest).localeCompare(shownTitle(b.manifest)));
-  const what = onPage ? t('Arranging your page.') : folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.');
+  const what = onPage ? t('Arranging the page') : folderName ? t('Arranging the folder “{folder}”', { folder: folderName }) : t('Arranging the board');
   const choice = onTarget && !folderName && (
     <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
       {(['board', 'page'] as const).map((value) => (
@@ -138,12 +139,9 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
   const how = onPage ? (
     t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")
   ) : narrow ? (
-    <>
-      {list
-        ? t('The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.')
-        : t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.')}
-      {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
-    </>
+    list
+      ? t('The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.')
+      : t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.')
   ) : folderName ? (
     t('Drag a tile to move it, its corner to resize it.')
   ) : (
@@ -165,10 +163,11 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
     <section className="arrange-bar" ref={section} data-narrow={narrow ? '' : undefined} aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
       <div className="arrange-head" ref={head}>
         {!narrow && choice}
-        <p className="arrange-lead">
-          <strong>{what}</strong>
-          {!narrow && <> {how}</>}
-        </p>
+        <div className="arrange-lead">
+          <WithHint about={what} hint={how}>
+            <strong>{what}</strong>
+          </WithHint>
+        </div>
         {!narrow && follow}
         {!narrow && (
           <button
@@ -187,16 +186,16 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
         </button>
       </div>
       {/* On a narrow screen only the row above stays in view (styles.css). */}
-      {narrow && (
+      {narrow && (choice || follow || dayOrderEnds) && (
         <div className="arrange-how">
           {choice}
-          <p>{how}</p>
+          {dayOrderEnds && <p>{t('You are changing your own order; today’s order ends.')}</p>}
           {follow}
         </div>
       )}
       {!online && (
         <p className="arrange-offline" role="status">
-          {t('Your workspace is offline: changes wait here and are not saved until it is back.')}
+          {t('Your AI is offline: changes wait here and are not saved until it is back.')}
         </p>
       )}
       {online && waiting && <WaitingForWorkspace />}
@@ -281,6 +280,8 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
   const gridRef = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
+  // The tile resized with the keyboard, until the focus leaves it: it shows its size as one being dragged does.
+  const [sized, setSized] = useState<number | null>(null);
   const layers = useRef(new Map<number, HTMLDivElement>());
   const active = enabled ? gesture : null;
 
@@ -427,6 +428,7 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
       ? fit({ ...entry, w: Math.min(entry.w + dx, GRID_COLUMNS - entry.x), h: entry.h + dy })
       : fit({ ...entry, x: entry.x + dx, y: entry.y + dy });
     if (rect.x === entry.x && rect.y === entry.y && rect.w === entry.w && rect.h === entry.h) return;
+    setSized(event.shiftKey ? index : null);
     onChange(place(layout, index, rect), t('{title}: {place}.', { title: titleOf(entry), place: describePlace(rect) }));
   };
 
@@ -467,7 +469,7 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
     if (!enabled) return null;
     const title = titleOf(entry);
     const folder = isFolder(entry);
-    const size = active?.index === index && active.mode === 'resize' ? active.target : entry;
+    const size = active?.index === index && active.mode === 'resize' ? active.target : sized === index ? entry : null;
     return (
       <div
         ref={(node) => {
@@ -493,14 +495,17 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
         onPointerCancel={cancel}
         onKeyDown={(e) => onKey(e, index)}
         onFocus={() => setFocus(index)}
+        onBlur={() => setSized(null)}
         // A finger holding a tile asks for no menu.
         onContextMenu={(e) => {
           if (holding.current || active?.touch) e.preventDefault();
         }}
       >
-        <span className="arrange-size" aria-hidden="true">
-          {size.w} × {size.h}
-        </span>
+        {size && (
+          <span className="arrange-size" aria-hidden="true">
+            {size.w} × {size.h}
+          </span>
+        )}
         {removes && !folder && (
           <button
             type="button"

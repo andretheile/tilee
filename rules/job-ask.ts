@@ -18,12 +18,12 @@
 // - Nothing else: a key a question does not have is a fault.
 
 /** The most characters of a question's or a choice's label. */
-export const ASK_LABEL_MAX = 80;
+const ASK_LABEL_MAX = 80;
 /** A choice question has this many choices, at least and at most. */
-export const ASK_CHOICES_MIN = 2;
-export const ASK_CHOICES_MAX = 8;
+const ASK_CHOICES_MIN = 2;
+const ASK_CHOICES_MAX = 8;
 /** A choice's value, which the script gets as it is. */
-export const ASK_VALUE_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+const ASK_VALUE_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 /** The hub and the runner take today in UTC, and this many days of slack either way. */
 export const ASK_TODAY_SLACK_DAYS = 1;
 
@@ -35,7 +35,7 @@ const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
  */
 const NOT_TEXT = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
 
-export interface JobAskChoice {
+interface JobAskChoice {
   value: string;
   label: string;
 }
@@ -45,7 +45,7 @@ export type JobAsk =
   | { type: 'date'; label: string; min?: string; max?: string; default?: string };
 
 /** What is wrong with a question: the field, under the job, and the rule it breaks. */
-export interface JobAskProblem {
+interface JobAskProblem {
   field: string;
   rule: string;
 }

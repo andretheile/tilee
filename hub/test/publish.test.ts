@@ -10,9 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hashSecret } from '../src/secrets.ts';
-import { siteUploadBody } from '../src/sites.ts';
 import type { MadeSourceResponse, SourcesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, siteUploadBody, type EventStream, waitFor } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';
@@ -98,14 +97,14 @@ async function takeOne(handle: string, stream: EventStream, count = 1): Promise<
   return { trigger, files };
 }
 
-const publishDir = (handle: string) => path.join(world.dataDir, 'publish', handle);
+const publishDir = (handle: string) => path.join(world.dataDir, 'publish', idFor(handle));
 const leftovers = (handle: string) => (fs.existsSync(publishDir(handle)) ? fs.readdirSync(publishDir(handle)) : []);
 
 describe('sources', () => {
   it('are made in Settings, show their token once, and the hub keeps only its hash', async () => {
     const made = await makeSource('alice');
     expect(made.token).toMatch(/^bs_[A-Za-z0-9_-]{43}$/);
-    expect(made.source).toMatchObject({ name: 'budget-repo', widgets: ['budget'], sites: ['simulator'], place: true, ends: null, ended: false, last: null, createdBy: { id: 'alice' } });
+    expect(made.source).toMatchObject({ name: 'budget-repo', widgets: ['budget'], sites: ['simulator'], place: true, ends: null, ended: false, last: null, createdBy: { handle: 'alice' } });
     const list = await world.api<SourcesResponse>('GET', '/api/sources', { as: 'alice' });
     expect(list.status).toBe(200);
     expect(list.body.sources.map((s) => s.name)).toEqual(['budget-repo']);
@@ -377,7 +376,7 @@ describe('the limits', () => {
     await upload('alice', boardFiles());
     // 190 publishes of the day by sources ended since (the limit of every public path, 120 requests a
     // minute from one address, keeps a test from sending them all), then ten real ones.
-    const insert = server().db.prepare("INSERT INTO publish_log (user_id, source_id, kind, at) VALUES ('alice', ?, 'widget', ?)");
+    const insert = server().db.prepare(`INSERT INTO publish_log (user_id, source_id, kind, at) VALUES ('${idFor('alice')}', ?, 'widget', ?)`);
     for (let i = 0; i < 190; i++) insert.run(`ps_gone${String(i % 7).padStart(5, '0')}`, new Date(Date.now() - 2 * 60 * 60_000 - i * 60_000).toISOString());
     const first = await makeSource('alice', { name: 'repo-1', widgets: ['notes'] });
     for (let i = 0; i < 5; i++) expect((await put(first.token, '/api/publish/widgets/notes', widgetBody())).status).toBe(409);
@@ -420,8 +419,9 @@ function siteBody(files: Record<string, Uint8Array> = siteFiles(), header: Recor
   return Buffer.concat([Buffer.from(`${line}\n`), ...Object.values(files).map((b) => Buffer.from(b))]);
 }
 
+/** A body in pieces goes past the web front: the hub's answer to one that breaks off has nobody to go to on the wire. */
 const putSite = (token: string, body: Uint8Array | ReadableStream<Uint8Array>, name = 'simulator') =>
-  world.hub.shellApp.request(`${BASE}/api/publish/sites/${name}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1]);
+  world.hub.shellApp.request(`${BASE}/api/publish/sites/${name}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1], body instanceof ReadableStream ? {} : undefined);
 
 describe('publishing a site', () => {
   it('streams its files to disk, checked against what a site may hold, and the runner fetches them in that form', async () => {

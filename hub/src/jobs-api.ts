@@ -37,14 +37,15 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import type { Env } from './auth.ts';
+import { authEnded, type Env } from './auth.ts';
 import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
-import { jobDefinition, jobDigest, type JobEvent } from './jobs.ts';
+import { JOB_REQUEST, jobDefinition, jobDigest, type JobEvent } from './jobs.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
 import { jobLimitMs } from './validate.ts';
 import { ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type JobAsk } from '@tilee/rules/job-ask';
 import { JOB_NAME_PATTERN, saidOf, WIDGET_NAME_PATTERN, type JobsResponse, type WidgetJob } from './shared/types.ts';
+import { usageOf } from './usage.ts';
 
 /** An answer to a job's question: a choice's value or a day, at most 64 characters (job-ask.ts). */
 const inputSchema = z.string({ error: 'input is the answer to the job\'s question, as text' }).min(1, { error: 'input is the answer to the job\'s question' }).max(64, { error: 'input is at most 64 characters' });
@@ -90,8 +91,6 @@ const eventSchema = z.union(
   { error: 'an event is { "progress", "note" }, { "done": true, "ok", "message" } or { "stopped": true }' },
 );
 
-const JOB_ID = /^[0-9a-f-]{36}$/;
-
 /** Why `input` does not answer the job's question, for a developer or an agent; null when it does. */
 function inputProblem(ask: JobAsk | undefined, input: string | null, now: number): string | null {
   const why = checkAnswer(ask, input ?? undefined, utcDay(now), ASK_TODAY_SLACK_DAYS);
@@ -131,12 +130,12 @@ async function optionalBody<T>(c: Context<Env>, schema: z.ZodType<T>, expected: 
  */
 export async function afterUploadJobs(ctx: HubContext, user: string): Promise<void> {
   if (!ctx.server) return;
-  const draft = await ctx.boards.load(user, 'draft');
+  const [own, draft] = await Promise.all([ctx.server.accountRecords.of(user), ctx.boards.load(user, 'draft')]);
   const digests = new Map<string, string | null>();
   for (const [widget, info] of Object.entries(draft.widgets)) {
     for (const [job, spec] of Object.entries(info.manifest.jobs ?? {})) digests.set(`${widget}\n${job}`, jobDigest(jobDefinition(spec, info.manifest.project)));
   }
-  ctx.server.jobs.endStaleRequests(user, (widget, job) => digests.get(`${widget}\n${job}`) ?? null);
+  ctx.server.jobs.endStaleRequests(own, (widget, job) => digests.get(`${widget}\n${job}`) ?? null);
   ctx.server.jobs.definitionsSeen(user, digests);
 }
 
@@ -144,6 +143,7 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
   const { jobs } = server;
+  const ownOf = (c: Context<Env>) => server.accountRecords.of(c.get('user'));
   const small = bodyMax(16 * 1024, 'the body is too large');
 
   /** The jobs the user's widgets declare, from the draft: the working folder the runner starts them from. */
@@ -168,21 +168,21 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/jobs', async (c) => {
     const user = c.get('user');
-    const list = await declared(user);
-    jobs.endStaleRequests(user, await currentDigests(user));
+    const [own, list, current] = await Promise.all([ownOf(c), declared(user), currentDigests(user)]);
+    jobs.endStaleRequests(own, current);
     const titles = new Map(list.map((d) => [`${d.widget}\n${d.job}`, d.spec.title]));
-    const running = jobs.running(user);
+    const running = jobs.running(own);
     const body: JobsResponse = {
-      available: isProtected(server, user),
-      reason: isProtected(server, user) ? null : 'not_protected',
+      available: isProtected(server, own),
+      reason: isProtected(server, own) ? null : 'not_protected',
       jobs: list.map(({ widget, job, spec, project }) => {
         const definition = jobDefinition(spec, project);
-        return { widget, job, title: spec.title, limit: spec.limit, command: definition.command, secrets: definition.secrets, ...(spec.ask ? { ask: spec.ask } : {}), digest: jobDigest(definition) ?? '', run: jobs.last(user, widget, job) };
+        return { widget, job, title: spec.title, limit: spec.limit, command: definition.command, secrets: definition.secrets, ...(spec.ask ? { ask: spec.ask } : {}), digest: jobDigest(definition) ?? '', run: jobs.last(own, widget, job) };
       }),
       running: running?.id ?? null,
-      requests: jobs.requests(user, (widget, job) => titles.get(`${widget}\n${job}`) ?? job),
+      requests: jobs.requests(own, (widget, job) => titles.get(`${widget}\n${job}`) ?? job),
       workspace: workspaceStatus(server, user),
-      over: server.usage.get(user)?.over ?? false,
+      over: usageOf(own)?.over ?? false,
     };
     return c.json(body);
   });
@@ -207,16 +207,18 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const wrong = inputProblem(spec.ask, input, jobs.nowMs());
     if (wrong) return apiError(c, 400, 'invalid_input', wrong);
-    if (!isProtected(server, user)) return apiError(c, 409, 'not_protected', 'jobs need a workspace that runs with separate users; it needs an update first');
-    if (server.usage.get(user)?.over) return apiError(c, 409, 'over_allowance', 'the workspace is over its allowance for files and the database: make room first');
+    const own = await ownOf(c);
+    if (!isProtected(server, own)) return apiError(c, 409, 'not_protected', 'jobs need a workspace that runs with separate users; it needs an update first');
+    if (usageOf(own)?.over) return apiError(c, 409, 'over_allowance', 'the workspace is over its allowance for files and the database: make room first');
     // A sleeping workspace is woken, and the start waits for it.
     await server.sleep.awake(user, 'job');
-    const started = jobs.start(user, widget, job, limitMs, digest, input);
+    const started = jobs.start(own, widget, job, limitMs, digest, input);
     if (!started.ok) {
       return started.reason === 'job_running'
         ? apiError(c, 409, 'job_running', 'a job is running in this workspace; one runs at a time')
         : workspaceOffline(c);
     }
+    await own.saved();
     return { id: started.run.id };
   };
 
@@ -229,21 +231,23 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(started, 202);
   });
 
-  app.post('/api/jobs/:id/stop', (c) => {
-    const id = c.req.param('id') ?? '';
-    const stopped = JOB_ID.test(id) ? jobs.stop(c.get('user'), id) : ({ ok: false, reason: 'unknown_job' } as const);
+  app.post('/api/jobs/:id/stop', async (c) => {
+    const own = await ownOf(c);
+    const stopped = jobs.stop(own, c.req.param('id'));
     if (!stopped.ok) {
       return stopped.reason === 'not_running' ? apiError(c, 409, 'not_running', 'this job is not running') : apiError(c, 404, 'unknown_job', 'there is no such job');
     }
+    await own.saved();
     return c.json({ run: stopped.run });
   });
 
-  app.post('/api/jobs/:id/put-away', (c) => {
-    const id = c.req.param('id') ?? '';
-    const away = JOB_ID.test(id) ? jobs.putAway(c.get('user'), id) : ({ ok: false, reason: 'unknown_job' } as const);
+  app.post('/api/jobs/:id/put-away', async (c) => {
+    const own = await ownOf(c);
+    const away = jobs.putAway(own, c.req.param('id'));
     if (!away.ok) {
       return away.reason === 'not_ended' ? apiError(c, 409, 'not_ended', 'this job is still running; its result can be put away once it has ended') : apiError(c, 404, 'unknown_job', 'there is no such job');
     }
+    await own.saved();
     return c.json({ run: away.run });
   });
 
@@ -256,23 +260,26 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalBody(c, requestStartSchema, 'expected { "input" } or nothing');
     if (body instanceof Response) return body;
     // A request that waited 24 hours, or whose job changed since, has ended.
-    jobs.endStaleRequests(user, await currentDigests(user));
-    const request = jobs.requestOf(user, id);
+    const [own, current] = await Promise.all([ownOf(c), currentDigests(user)]);
+    jobs.endStaleRequests(own, current);
+    const request = own.get(JOB_REQUEST, id);
     if (!request) return apiError(c, 404, 'unknown_request', 'there is no such request');
     if (request.state === 'expired') return apiError(c, 409, 'request_expired', 'this request waited more than 24 hours and has ended; ask the builder again if you still want it');
     if (request.state === 'changed') return apiError(c, 409, 'job_changed', 'this job was changed after the builder asked for it, so the request has ended; look at the job on its tile');
     if (request.state !== 'waiting') return apiError(c, 409, 'answered', 'this request was answered already');
     const started = await start(c, request.widget, request.job, request.digest, body.input ?? null);
     if (started instanceof Response) return started;
-    jobs.answer(user, request.id, 'started');
+    jobs.answer(own, id, 'started');
+    await own.saved();
     return c.json(started, 202);
   });
 
-  app.post('/api/jobs/requests/:id/decline', (c) => {
-    const user = c.get('user');
-    const request = jobs.requestOf(user, c.req.param('id') ?? '');
-    if (!request) return apiError(c, 404, 'unknown_request', 'there is no such request');
-    jobs.answer(user, request.id, 'declined');
+  app.post('/api/jobs/requests/:id/decline', async (c) => {
+    const own = await ownOf(c);
+    const id = c.req.param('id');
+    if (!own.get(JOB_REQUEST, id)) return apiError(c, 404, 'unknown_request', 'there is no such request');
+    jobs.answer(own, id, 'declined');
+    await own.saved();
     return c.json({ ok: true });
   });
 
@@ -287,7 +294,7 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, requestSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    const found = await declaredJob(user, body.widget, body.job);
+    const [own, found] = await Promise.all([ownOf(c), declaredJob(user, body.widget, body.job)]);
     const definition = found ? jobDefinition(found.spec, found.project) : null;
     const digest = definition ? jobDigest(definition) : null;
     if (!definition || !digest) {
@@ -298,21 +305,23 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (wrong) return apiError(c, 400, 'invalid_input', wrong);
     if (!c.get('stillAuthorized')()) return apiError(c, 401, 'invalid_token', 'the run token is not valid: its run has ended');
     // The request keeps what the user will be shown.
-    const asked = jobs.request(user, run.id, body.widget, body.job, definition, digest, body.input ?? null);
+    const asked = jobs.request(own, run.id, body.widget, body.job, definition, digest, body.input ?? null);
     if (!asked.ok) return apiError(c, 429, 'too_many_requests', 'this run asked for enough jobs');
-    return c.json({ request: asked.request.id, message: 'Asked. The user starts it on the page, under your answer; nothing runs before that.' }, asked.created ? 201 : 200);
+    await own.saved();
+    return c.json({ request: asked.request, message: 'Asked. The user starts it on the page, under your answer; nothing runs before that.' }, asked.created ? 201 : 200);
   });
 
   // --- the runner's reports ---------------------------------------------------------------------
 
   app.post('/api/workspace/jobs/:id/events', small, async (c) => {
     if (c.get('auth') !== 'token') return apiError(c, 403, 'token_not_allowed', 'only the workspace runner reports a job');
-    const id = c.req.param('id') ?? '';
     const body = await readBody(c, eventSchema);
     if (body instanceof Response) return body;
-    const result = JOB_ID.test(id) ? jobs.event(c.get('user'), id, body as JobEvent) : 'unknown';
-    switch (result) {
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    switch (jobs.event(own, c.req.param('id'), body as JobEvent)) {
       case 'ok':
+        await own.saved();
         return c.json({ ok: true });
       case 'ended':
         return apiError(c, 409, 'job_ended', 'this job has ended; stop it if it still runs');

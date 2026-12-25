@@ -10,7 +10,7 @@ import { widgetCsp, WIDGET_PERMISSIONS_POLICY } from '../src/widget-server.ts';
 import { themeTokenSet } from '../src/shared/theme.ts';
 import { validateTheme } from '../src/validate.ts';
 import { LIBRARY_CONSENT_VERSION, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World;
@@ -107,9 +107,9 @@ describe('a preview document', () => {
     // Bob has no prepared copy of that name: an address made for him shows nothing of alice's.
     world.session('bob');
     const server = world.hub.context.server!;
-    const session = [...(server.db.prepare("SELECT hash FROM sessions WHERE user_id = 'bob'").all() as { hash: string }[])][0]?.hash;
+    const session = [...(server.db.prepare(`SELECT hash FROM sessions WHERE user_id = '${idFor('bob')}'`).all() as { hash: string }[])][0]?.hash;
     if (session) {
-      const forBob = `${world.hub.config.widgetOrigin}/l/${server.sealer.seal(PREVIEW_PURPOSE, { u: 'bob', s: session, k: 'p', i: 'tally', v: shown.body.shown, l: 'en' })}/`;
+      const forBob = `${world.hub.config.widgetOrigin}/l/${server.sealer.seal(PREVIEW_PURPOSE, { u: idFor('bob'), s: session, k: 'p', i: 'tally', v: shown.body.shown, l: 'en' })}/`;
       expect((await load(forBob)).status).toBe(404);
     }
   });
@@ -120,7 +120,7 @@ describe('a preview document', () => {
     const sealed = new URL(preview).pathname.split('/')[2]!;
     const flipped = sealed.slice(0, 20) + (sealed[20] === 'A' ? 'B' : 'A') + sealed.slice(21);
     expect((await load(`${world.hub.config.widgetOrigin}/l/${flipped}/`)).status).toBe(403);
-    const shared = world.hub.context.server!.sealer.seal('shared', { o: 'alice', w: 'tally', u: 'bob' });
+    const shared = world.hub.context.server!.sealer.seal('shared', { o: idFor('alice'), w: 'tally', u: idFor('bob') });
     expect((await load(`${world.hub.config.widgetOrigin}/l/${shared}/`)).status).toBe(403);
     expect((await load(`${world.hub.config.widgetOrigin}/l/not-sealed/`)).status).toBe(403);
     // A preview's address is no address of another kind either.

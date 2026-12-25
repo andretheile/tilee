@@ -4,12 +4,14 @@
 // at all, and what the routines answer shows of it.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { busyReasons } from '../src/busy.ts';
-import { createHub, type Hub } from '../src/hub.ts';
-import { DAILY_LIMIT } from '../src/routines.ts';
+import { busyNow } from '../src/busy.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
+import { DAILY_LIMIT, ROUTINE, ROUTINE_DAY } from '../src/routines.ts';
 import { askedLine } from '../src/chat.ts';
 import { cleanEventNote, eventKeyUnshown, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
-import { boardFiles, readEvents, removeTempDirs, serverConfig, type EventStream } from './helpers.ts';
+import { boardFiles, type EventStream, idFor, readEvents, removeTempDirs, serverConfig } from './helpers.ts';
+import { patchRecord, putRecords } from './records.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -145,14 +147,18 @@ describe('a widget asks for its routine', () => {
 describe('a workspace that sleeps', () => {
   it('the run a script asked for keeps its workspace in use, as any run does, until it ends', async () => {
     await create({ onEvent: true });
-    const reasons = () => busyReasons(server().db, world.dataDir, 'alice', clock, []);
-    expect(reasons()).toEqual([]);
+    /** As the admin CLI finds them, once the hub wrote down what it has in progress. */
+    const reasons = async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return (await busyNow(server().accountRecords, world.dataDir, clock, idFor('alice')))(idFor('alice'));
+    };
+    expect(await reasons()).toEqual([]);
     const res = await ask({ key: 'k' });
     expect(res.status).toBe(202);
-    expect(reasons()).toEqual([expect.stringMatching(new RegExp(`^an agent run (runs|waits) \\(${res.body.run}, a routine's run, since `))]);
+    expect(await reasons()).toEqual([expect.stringMatching(new RegExp(`^an agent run (runs|waits) \\(${res.body.run}, a routine's run, since `))]);
     await world.answer('alice', (await triggerOf(res.body.run!)).id, true);
     await end(res.body.run!);
-    expect(reasons()).toEqual([]);
+    expect(await reasons()).toEqual([]);
   });
 });
 
@@ -274,8 +280,8 @@ describe('limits kept by the hub', () => {
   it('the account’s daily limit for routine runs, over all', async () => {
     await create({ onEvent: true });
     // The day's count as the hub keeps it, at the limit.
-    server().db.prepare('INSERT INTO routine_days (user_id, day, runs) VALUES (?, ?, ?)').run('alice', '2026-11-25', DAILY_LIMIT);
-    expect(server().routines.runsToday('alice')).toBe(DAILY_LIMIT);
+    await putRecords(await world.records('alice'), ROUTINE_DAY, { day: '2026-11-25', runs: DAILY_LIMIT });
+    expect(server().routines.runsToday(await world.records('alice'))).toBe(DAILY_LIMIT);
     const res = await ask({});
     expect(res.status).toBe(429);
     expect(res.body.error).toMatchObject({ code: 'event_limit', limit: 'daily_limit', opensAt: '2026-11-26T00:00:00.000Z' });
@@ -315,8 +321,9 @@ describe('limits kept by the hub', () => {
     // A new hub on the same data, as after an update; its runner connects again.
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
+      await hub.context.server!.chat.load();
       const accounts = hub.context.server!.accounts;
-      const token = accounts.createWorkspaceToken('alice');
+      const token = accounts.createWorkspaceToken(idFor('alice'));
       const call = async (body: Record<string, unknown>) => {
         const res = await hub.shellApp.request(`${BASE}/api/workspace/routines/run`, {
           method: 'POST',
@@ -415,14 +422,14 @@ describe('what a script asks for does not push out what the person scheduled', (
     const asked = await ask({ key: 'x' });
     expect(asked.status).toBe(202);
     clock = Date.parse('2026-11-25T10:05:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     // It waits: since when is on its card, its next time is tomorrow's as always, its last run untouched.
     expect(await routineOf(morning.id)).toMatchObject({ waitingSince: '2026-11-25T10:05:00.000Z', nextRun: '2026-11-26T10:05:00.000Z', lastRun: null });
     const board = (await world.api('GET', '/api/board', { as: 'alice' })).body;
     expect(board.widgets.todo.routine.waitingSince).toBeUndefined();
     // A tick while it is still in the way changes nothing; the run's end gives it its turn at once.
     clock += 3 * MINUTE;
-    server().routines.tick();
+    await server().routines.tick();
     expect(agentRuns().filter((r) => r.routine?.id === morning.id)).toEqual([]);
     await world.answer('alice', (await triggerOf(asked.body.run!)).id, true);
     await end(asked.body.run!);
@@ -436,12 +443,12 @@ describe('what a script asks for does not push out what the person scheduled', (
     clock = Date.parse('2026-11-25T10:04:00Z');
     expect((await ask({})).status).toBe(202);
     clock = Date.parse('2026-11-25T10:05:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     clock = Date.parse('2026-11-25T10:34:59Z');
-    server().routines.tick();
+    await server().routines.tick();
     expect((await routineOf(morning.id)).waitingSince).toBe('2026-11-25T10:05:00.000Z');
     clock = Date.parse('2026-11-25T10:35:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     expect(await routineOf(morning.id)).toMatchObject({
       waitingSince: null,
       nextRun: '2026-11-26T10:05:00.000Z',
@@ -453,9 +460,9 @@ describe('what a script asks for does not push out what the person scheduled', (
     const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
     await create({ onEvent: true });
     // As after a restart of the hub: it waits, and the run that was in its way is gone.
-    server().db.prepare('UPDATE routines SET waiting_since = ? WHERE id = ?').run(iso(clock), morning.id);
+    await patchRecord(await world.records('alice'), ROUTINE, morning.id, { waitingSince: iso(clock) });
     expect((await ask({ key: 'k' })).body.error).toMatchObject({ code: 'routine_running' });
-    server().routines.tick();
+    await server().routines.tick();
     await runner.waitFor((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === morning.id);
     expect((await routineOf(morning.id)).waitingSince).toBeNull();
   });
@@ -467,17 +474,18 @@ describe('what a script asks for does not push out what the person scheduled', (
     const asked = await ask({});
     await world.answer('alice', (await triggerOf(asked.body.run!)).id, true);
     clock = Date.parse('2026-11-25T10:05:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     await world.close();
     closed = true;
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
-      const token = hub.context.server!.accounts.createWorkspaceToken('alice');
+      await hub.context.server!.chat.load();
+      const token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
       const controller = new AbortController();
       const stream = await readEvents(await hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }), controller);
       clock += 2 * MINUTE;
-      hub.context.server!.routines.tick();
-      const waiting = hub.context.server!.routines.get('alice', morning.id)!;
+      await hub.context.server!.routines.tick();
+      const waiting = hub.context.server!.routines.get(await hub.context.server!.accountRecords.of(idFor('alice')), morning.id)!;
       expect(waiting).toMatchObject({ waitingSince: '2026-11-25T10:05:00.000Z', nextRun: '2026-11-26T10:05:00.000Z' });
       // The asked-for run ends, as its runner reports it to the new hub: the routine's turn.
       await hub.shellApp.request(`${BASE}/api/workspace/runs/${asked.body.run}/events`, {
@@ -486,7 +494,7 @@ describe('what a script asks for does not push out what the person scheduled', (
         body: JSON.stringify({ events: [{ type: 'end', ok: true, text: 'NOTHING', error: null, commit: null }] }),
       });
       await stream.waitFor((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === morning.id);
-      expect(hub.context.server!.routines.get('alice', morning.id)!.waitingSince).toBeNull();
+      expect(hub.context.server!.routines.get(await hub.context.server!.accountRecords.of(idFor('alice')), morning.id)!.waitingSince).toBeNull();
       stream.close();
     } finally {
       await hub.close();
@@ -505,11 +513,11 @@ describe('what a script asks for does not push out what the person scheduled', (
       await askedAndEnded({ widget: 'notes' });
       clock += 6 * MINUTE;
     }
-    expect(server().routines.runsToday('alice')).toBe(DAILY_LIMIT / 2);
+    expect(server().routines.runsToday(await world.records('alice'))).toBe(DAILY_LIMIT / 2);
     expect((await ask({ widget: 'todo' })).body.error).toMatchObject({ code: 'event_limit', limit: 'daily_event_limit', opensAt: '2026-11-26T00:00:00.000Z' });
     expect((await ask({ widget: 'notes' })).body.error).toMatchObject({ code: 'event_limit', limit: 'daily_event_limit' });
     clock = Date.parse('2026-11-25T18:00:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     expect((await routineOf(evening.id)).lastRun).toMatchObject({ ok: null });
   });
 });
@@ -562,13 +570,13 @@ describe('a run that waits is looked at again before it starts', () => {
     const res = await ask({ key: 'queued-1', note: 'queued' });
     expect(res.status).toBe(202);
     expect(await routineOf(routine.id)).toMatchObject({ eventRunsToday: 1 });
-    expect(server().routines.runsToday('alice')).toBe(1);
+    expect(server().routines.runsToday(await world.records('alice'))).toBe(1);
     expect((await patch(routine.id, { onEvent: false })).body.onEvent).toBe(false);
     await end(chat.run);
     await new Promise((r) => setTimeout(r, 50));
     expect(agentRuns().filter((r) => r.run === res.body.run)).toEqual([]);
     expect(await routineOf(routine.id)).toMatchObject({ eventRunsToday: 0, recentRuns: [] });
-    expect(server().routines.runsToday('alice')).toBe(0);
+    expect(server().routines.runsToday(await world.records('alice'))).toBe(0);
     // Its key is not used up, and no 10 minutes hold the next one back.
     expect((await patch(routine.id, { onEvent: true })).body.onEvent).toBe(true);
     expect((await ask({ key: 'queued-1' })).status).toBe(202);
@@ -667,7 +675,17 @@ describe('what a script learns from asking', () => {
 });
 
 describe('a routine that waits for its turn', () => {
-  const flush = () => new Promise((r) => setTimeout(r, 30));
+  /**
+   * Waits for what the hub does by itself: every step of it asks the account's file, which answers in the
+   * order it is asked. Then for the runner to know of every run that goes.
+   */
+  const flush = async () => {
+    for (let step = 0; step < 20; step++) {
+      await world.hub.context.store.get(idFor('alice'), 'todo');
+      await new Promise((r) => setImmediate(r));
+    }
+    for (const run of server().chat.runningRuns(idFor('alice'))) await runner.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === run.id);
+  };
   const triggersOf = (id: string) => runner.events.filter((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === id).map((e) => e.data as Record<string, any>);
 
   it('a routine does not wait for a run of its own: one whose runs take longer than its interval is skipped as busy, not run back to back', async () => {
@@ -682,7 +700,7 @@ describe('a routine that waits for its turn', () => {
         await flush();
         running = null;
       }
-      server().routines.tick();
+      await server().routines.tick();
       await flush();
       const triggers = triggersOf(inbox.id);
       if (triggers.length > starts.length) {
@@ -702,12 +720,12 @@ describe('a routine that waits for its turn', () => {
     const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
     const blocker = (await create({ title: 'Blocker', widget: null, schedule: { kind: 'daily', times: ['10:04'] } })).body;
     clock = Date.parse('2026-11-25T10:04:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     await flush();
     const b = triggersOf(blocker.id)[0]!;
     await world.answer('alice', b.id, true);
     clock = Date.parse('2026-11-25T10:05:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     expect((await routineOf(morning.id)).waitingSince).toBe('2026-11-25T10:05:00.000Z');
     // The routine in its way is deleted; its run's end still gives the waiting one its turn.
     expect((await world.api('DELETE', `/api/routines/${blocker.id}`, { as: 'alice' })).status).toBe(200);
@@ -718,18 +736,18 @@ describe('a routine that waits for its turn', () => {
     await world.answer('alice', triggersOf(morning.id)[0]!.id, true);
     await end(triggersOf(morning.id)[0]!.run);
     await flush();
-    server().routines.tick();
+    await server().routines.tick();
     await flush();
     expect(triggersOf(morning.id)).toHaveLength(1);
     // As after a restart: it waits with nothing in its way, and the person runs it now before the next tick.
-    server().db.prepare('UPDATE routines SET waiting_since = ? WHERE id = ?').run(iso(clock), morning.id);
+    await patchRecord(await world.records('alice'), ROUTINE, morning.id, { waitingSince: iso(clock) });
     expect((await world.api('POST', `/api/routines/${morning.id}/run`, { as: 'alice' })).status).toBe(202);
     await flush();
     expect((await routineOf(morning.id)).waitingSince).toBeNull();
     await world.answer('alice', triggersOf(morning.id)[1]!.id, true);
     await end(triggersOf(morning.id)[1]!.run);
     await flush();
-    server().routines.tick();
+    await server().routines.tick();
     await flush();
     expect(triggersOf(morning.id)).toHaveLength(2);
   });
@@ -738,19 +756,20 @@ describe('a routine that waits for its turn', () => {
     const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
     const slow = (await create({ title: 'Slow one', widget: null, schedule: { kind: 'daily', times: ['10:04'] } })).body;
     clock = Date.parse('2026-11-25T10:04:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     await flush();
     const run = triggersOf(slow.id)[0]!;
     await world.answer('alice', run.id, true);
     clock = Date.parse('2026-11-25T10:05:00Z');
-    server().routines.tick();
+    await server().routines.tick();
     await world.close();
     closed = true;
     // The hub is down for 45 minutes; the run in the way ends before its first tick.
     clock = Date.parse('2026-11-25T10:50:00Z');
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
-      const token = hub.context.server!.accounts.createWorkspaceToken('alice');
+      await hub.context.server!.chat.load();
+      const token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
       const controller = new AbortController();
       const stream = await readEvents(await hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }), controller);
       await hub.shellApp.request(`${BASE}/api/workspace/runs/${run.run}/events`, {
@@ -760,7 +779,7 @@ describe('a routine that waits for its turn', () => {
       });
       await new Promise((r) => setTimeout(r, 50));
       expect(stream.events.filter((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === morning.id)).toEqual([]);
-      expect(hub.context.server!.routines.get('alice', morning.id)).toMatchObject({
+      expect(hub.context.server!.routines.get(await hub.context.server!.accountRecords.of(idFor('alice')), morning.id)).toMatchObject({
         waitingSince: null,
         nextRun: '2026-11-26T10:05:00.000Z',
         lastRun: { at: iso(clock), ok: false, run: null, skipped: 'busy' },

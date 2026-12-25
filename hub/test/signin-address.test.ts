@@ -6,7 +6,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { RESEND_AFTER_MS } from '../src/codes.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld, type MailWorldOptions } from './mail-world.ts';
 import { createWorld } from './world.ts';
 
@@ -44,7 +44,7 @@ describe('POST /api/session with a login', () => {
     for (const body of [{ login: 'anna@example.org' }, { login: ' ANNA@EXAMPLE.ORG ' }, { login: 'anna' }, { login: 'Anna' }]) {
       const res = await world.browser().api('POST', '/api/session', { ...body, password: PASSWORD });
       expect(res.status, JSON.stringify(body)).toBe(200);
-      expect(res.body.user.id).toBe('anna');
+      expect(res.body.user.handle).toBe('anna');
       expect(res.body.address).toBe('Anna@example.org');
     }
     expect((await world.browser().api('POST', '/api/session', { password: PASSWORD })).status).toBe(400);
@@ -55,6 +55,32 @@ describe('POST /api/session with a login', () => {
     expect(withHandle.body.error).toEqual({ code: 'invalid_body', message: 'login: login is required: a handle or an e-mail address' });
     // An address that is not an account's confirmed one: a page account, or a stranger's.
     expect((await signIn('anna@example.com')).status).toBe(401);
+  });
+
+  it('takes the full address on this server, whose name the page is told, and none on another server', async () => {
+    await setUp({ config: { publicOrigin: 'https://board.example.org' } });
+    await world.person('anna', 'anna@example.org');
+    for (const login of ['anna@board.example.org', '@Anna@Board.example.org', 'anna@board.example.org:443', '@anna']) {
+      const res = await signIn(login);
+      expect(res.status, login).toBe(200);
+      expect(res.body, login).toMatchObject({ user: { handle: 'anna' }, address: 'anna@example.org', server: 'board.example.org' });
+    }
+    for (const login of ['anna@board.example.org:4400', 'anna@other.example.org', '@@anna']) expect((await signIn(login)).status, login).toBe(401);
+    // Whose confirmed e-mail address it is comes first: it was proven, and the handle still signs its person in.
+    await world.person('bob', 'anna@board.example.org');
+    expect((await signIn('anna@board.example.org')).body.user.handle).toBe('bob');
+    expect((await signIn('anna')).body.user.handle).toBe('anna');
+  });
+
+  it('every spelling of a full address is one count', async () => {
+    await setUp();
+    await world.person('anna');
+    const browser = world.browser();
+    const spellings = ['anna@localhost:4400', '@anna@localhost:4400', ' ANNA@LOCALHOST:4400 '];
+    for (let i = 0; i < 5; i++) expect((await signIn(spellings[i % 3]!, 'wrong', browser)).status).toBe(401);
+    for (const login of spellings) expect((await signIn(login, PASSWORD, browser)).status, login).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await signIn(i % 2 ? '@anna' : 'anna', 'wrong', browser)).status).toBe(401);
+    expect((await signIn('anna', PASSWORD, browser)).status).toBe(429);
   });
 
   it('each login has its own count of 5 failures: the address in any case, and the handle apart', async () => {
@@ -101,14 +127,14 @@ describe('a forgotten password', () => {
   it('a code, then a new password: every other session ends, this browser is signed in, and the address hears of it', async () => {
     await setUp();
     await world.person('anna', 'anna@example.org');
-    server().accounts.setLanguage('anna', 'de');
+    server().accounts.setLanguage(idFor('anna'), 'de');
     const elsewhere = await world.signedIn('anna');
     const { browser, handle } = await resetProven('anna@example.org');
     expect(handle).toBe('anna');
     expect((await browser.api('GET', '/api/codes/current')).body).toMatchObject({ state: 'verified', handle: 'anna', purpose: 'reset' });
     const res = await browser.api('POST', '/api/password-reset', { password: 'a brand new password' });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ user: { id: 'anna' }, address: 'anna@example.org' });
+    expect(res.body).toMatchObject({ user: { handle: 'anna' }, address: 'anna@example.org' });
     expect([...browser.cookies.keys()]).toEqual(['board_session']);
     expect((await browser.api('GET', '/api/me')).status).toBe(200);
     expect((await elsewhere.api('GET', '/api/me')).status).toBe(401);
@@ -131,7 +157,7 @@ describe('a forgotten password', () => {
     const short = await browser.api('POST', '/api/password-reset', { password: 'short' });
     expect(short.status).toBe(400);
     expect(short.body.error.code).toBe('invalid_password');
-    server().accounts.setAddress('anna', { lookup: 'anna@example.com', display: 'anna@example.com' });
+    server().accounts.setAddress(idFor('anna'), { lookup: 'anna@example.com', display: 'anna@example.com' });
     expect((await browser.api('POST', '/api/password-reset', { password: 'a brand new password' })).body.error.code).toBe('no_challenge');
     expect((await signIn('anna', PASSWORD)).status).toBe(200);
   });
@@ -250,9 +276,9 @@ describe('an address for an existing account', () => {
     await add(browser, 'sam@example.org');
     const code = codeIn((await world.mailsTo('sam@example.org'))[0]);
     expect((await browser.api('POST', '/api/me/address/verify', { code })).status).toBe(200);
-    expect((await browser.api('GET', '/api/me')).body).toMatchObject({ user: { id: 'club' }, address: 'sam@example.org' });
-    expect(server().accounts.address('club')).toBeNull();
-    expect(server().accounts.address('sam')?.display).toBe('sam@example.org');
+    expect((await browser.api('GET', '/api/me')).body).toMatchObject({ user: { handle: 'club' }, address: 'sam@example.org' });
+    expect(server().accounts.address(idFor('club'))).toBeNull();
+    expect(server().accounts.address(idFor('sam'))?.display).toBe('sam@example.org');
   });
 
   it('the administrator removes one with remove-address', async () => {

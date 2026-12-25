@@ -22,11 +22,11 @@
 //   as the bell says them; several: the board's name and how many. A press opens the place of the
 //   page where the bell's entry leads, else the board. They count toward the device channel's day.
 
-import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { tilePath } from './devices.ts';
-import { AGENT_LABELS, isWaitingNotice, type Language, type Notice, type WaitingNotice } from './shared/types.ts';
+import { repeat, type Repeated } from './repeat.ts';
+import { AGENT_SERVICES, isWaitingNotice, type Language, type Notice, type WaitingNotice } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /** How long an entry must still wait after the hub first saw it before the devices are told. */
 export const WAIT_BOUND_MS = 2 * 60_000;
@@ -57,7 +57,7 @@ export const WAIT_WORDS = {
     signinSoon: 'Your sign-in to {agent} ends soon',
     termsChanged: 'The terms of use of this server have changed',
     termsNew: 'This server has terms of use',
-    address: 'Add an e-mail address',
+    address: 'Add e-mail address',
     ask: '{name} asks: {text}',
     askPrepared: '“{routine}” prepared a question: {text}',
     several: '{n} things wait for you',
@@ -115,7 +115,7 @@ export function waitingNotice(notice: WaitingNotice, language: Language): { titl
       // Neither what it changes nor the file's name leaves the board. It opens with the bell, where the answer is.
       return about(fill(w.proposedData!, { tile: tileName }), '/?notices');
     case 'signin':
-      return about(fill(notice.ended ? w.signinEnded! : w.signinSoon!, { agent: AGENT_LABELS[notice.agent] }), '/settings/agent-sign-in');
+      return about(fill(notice.ended ? w.signinEnded! : w.signinSoon!, { agent: AGENT_SERVICES[notice.agent] }), '/settings/agent-sign-in');
     case 'terms':
       return about(notice.state === 'changed' ? w.termsChanged! : w.termsNew!, '/');
     case 'address':
@@ -140,7 +140,7 @@ export function severalNotice(count: number, language: Language): { title: null;
 }
 
 export interface DeviceWaitsOptions {
-  db: DatabaseSync;
+  db: Database;
   context: () => HubContext;
   /** One notification to the account's devices, counted toward their day; false when it did not go. */
   tell: (user: string, message: { title: string | null; widget: string | null; text: string; navigate: string }) => boolean;
@@ -165,7 +165,7 @@ interface WaitRow {
 }
 
 export class DeviceWaits {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: DeviceWaitsOptions;
   readonly #now: () => number;
   readonly #boundMs: number;
@@ -174,8 +174,8 @@ export class DeviceWaits {
   readonly #timers = new Map<string, { at: number; timer: NodeJS.Timeout }>();
   /** Per account, the look that runs now (and those asked after it, in turn). */
   readonly #checking = new Map<string, Promise<void>>();
-  #lookTimer: NodeJS.Timeout | null = null;
-  #looking = false;
+  /** The slow look, from start() on. */
+  #looks: Repeated | null = null;
   #closed = false;
   /** How many times an account's entries were worked out (tests show by it that no work is done). */
   checks = 0;
@@ -287,40 +287,35 @@ export class DeviceWaits {
     if (!this.#options.tell(user, message)) this.#options.log(`device.waits-not-sent @${user}: the day's limit, or the account cannot be told`);
   }
 
+  /** The slow look now, besides that of the timer. */
+  look(): Promise<void> {
+    return this.#looks?.now() ?? Promise.resolve();
+  }
+
   /**
-   * The slow look: every account with a device and the switch on, one after another, giving the loop
-   * back between two; an account with a look of its own ahead is left to it.
+   * Every account with a device and the switch on, one after another, giving the loop back between two; an
+   * account with a look of its own ahead is left to it.
    */
-  async look(): Promise<void> {
-    if (this.#looking || this.#closed) return;
-    this.#looking = true;
-    try {
-      const users = this.#db
-        .prepare("SELECT l.user_id FROM channel_links l WHERE l.channel = 'device' AND (l.waits != 0 OR l.asks != 0) AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id) ORDER BY l.user_id")
-        .all() as { user_id: string }[];
-      for (const { user_id } of users) {
-        if (this.#closed) return;
-        if ((this.#timers.get(user_id)?.at ?? 0) > this.#now()) continue;
-        await this.check(user_id);
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-    } finally {
-      this.#looking = false;
+  async #look(): Promise<void> {
+    const users = this.#db
+      .prepare("SELECT l.user_id FROM channel_links l WHERE l.channel = 'device' AND (l.waits != 0 OR l.asks != 0) AND EXISTS (SELECT 1 FROM devices d WHERE d.user_id = l.user_id) ORDER BY l.user_id")
+      .all() as { user_id: string }[];
+    for (const { user_id } of users) {
+      if (this.#closed) return;
+      if ((this.#timers.get(user_id)?.at ?? 0) > this.#now()) continue;
+      await this.check(user_id);
+      await new Promise((resolve) => setImmediate(resolve));
     }
   }
 
   start(): void {
-    if (this.#closed || this.#lookTimer) return;
-    const every = this.#options.lookEveryMs ?? LOOK_EVERY_MS;
-    if (every <= 0) return;
-    this.#lookTimer = setInterval(() => void this.look(), every);
-    this.#lookTimer.unref();
+    if (this.#closed) return;
+    this.#looks ??= repeat({ name: 'device.look', everyMs: this.#options.lookEveryMs ?? LOOK_EVERY_MS, work: () => this.#look(), log: this.#options.log });
   }
 
   close(): void {
     this.#closed = true;
-    if (this.#lookTimer) clearInterval(this.#lookTimer);
-    this.#lookTimer = null;
+    this.#looks?.close();
     for (const { timer } of this.#timers.values()) clearTimeout(timer);
     this.#timers.clear();
   }

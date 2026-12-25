@@ -45,7 +45,7 @@ import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, errorSentence, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
-import { nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { boardTitle, nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { lineShows, sameSaid, tilesDueToday, withFinished } from '../today.ts';
 import { openEntries, openRows, saidNow } from '../list.ts';
 import { useLook } from '../look.ts';
@@ -58,7 +58,7 @@ import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, typ
 import { chatAboutRun, useChatDock } from './Chat.tsx';
 import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { TodayLineItem, type TodayLine } from './TodayLine.tsx';
-import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
+import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
@@ -103,7 +103,7 @@ const FOLDER_LINE = 56;
 const FOLDER_LINES_MOST = 4;
 
 /** How many of its tiles a cover of the page's making shows as lines at a height of `h` rows, `gap` pixels between two (looks.ts): four at 3, two at 2. */
-export function folderLines(h: number, gap: number = GRID_GAP): number {
+function folderLines(h: number, gap: number = GRID_GAP): number {
   const height = h * GRID_ROW_HEIGHT + (h - 1) * gap;
   return Math.max(0, Math.min(FOLDER_LINES_MOST, Math.floor((height - FOLDER_COVER_ROOM) / FOLDER_LINE)));
 }
@@ -516,7 +516,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
           rare: true,
           disabled: !online,
           title: !online
-            ? t('Your workspace is offline, so the board cannot be rearranged now')
+            ? t('Your AI is offline, so the board cannot be rearranged now')
             : narrow || look.list
               ? t('Move tiles up and down')
               : t('Move and resize tiles'),
@@ -562,7 +562,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
             label: t('Take off the board'),
             icon: <RemoveIcon size={14} />,
             disabled: !online,
-            title: online ? t('Nothing in it is deleted; + brings it back') : t('Your workspace is offline, so your board cannot change now'),
+            title: online ? t('Nothing in it is deleted; + brings it back') : t('Your AI is offline, so your board cannot change now'),
             run: () => takeOff(widget),
           },
         ]
@@ -643,7 +643,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
         }
         more={[
           ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
-          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
+          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('See it as others do'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
         ]}
         onSettings={() => openSettings()}
         makingSaid={firstSteps.shown || waitShown}
@@ -1213,7 +1213,7 @@ function TodayPart({
     const info = board.widgets[widget];
     // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
     const owner = info?.shared?.owner;
-    if (info && owner) return tileNameOutside(board, widget, t('{title} · shared by {name}', { title: shownTitle(info.manifest), name: owner.name }));
+    if (info && owner) return tileNameOutside(board, widget, t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: owner.name }));
     return tileNameOutside(board, widget, shownTitle(info?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === widget)?.manifest) ?? nameWithout(board, widget));
   };
 
@@ -1437,7 +1437,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
           const collapsed = isCollapsed(entry);
           const isDue = !isFolder(entry) && due.has(entry.widget);
           /** The page's words on its line, where the tile has no form of one line: what it says in Today, or a folder's tiles; undefined for one that is open, or in a grid. */
-          const line = !listed || listed.open ? undefined : isFolder(entry) ? phoneCover(entry).map((tile) => titleOf(tile.widget)).join(' · ') : list?.words.get(entry.widget)?.text || t('Open');
+          const line = !listed || listed.open ? undefined : isFolder(entry) ? phoneCover(entry).map((tile) => titleOf(tile.widget)).join(', ') : list?.words.get(entry.widget)?.text || t('Open');
           return (
             <div
               className="cell"
@@ -1532,7 +1532,6 @@ function ArrangedLine({ arranged, onOwn }: { arranged: ArrangedShown; onOwn: () 
   return (
     <p className="arranged-line" data-testid="arranged-line">
       <span className="arranged-line-text">{t('Arranged for today by {routine}', { routine: arranged.routine })}</span>
-      <span aria-hidden="true">·</span>
       <button type="button" className="link-button arranged-line-own" onClick={onOwn}>
         {t('Use my own order')}
       </button>
@@ -1586,7 +1585,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
       <p className="folder-foot" onClick={open}>
         {tiles.map((tile, index) => (
           <Fragment key={tile.widget}>
-            {index > 0 && ' · '}
+            {index > 0 && ', '}
             {index === 0 ? <strong>{titleOf(tile.widget)}</strong> : titleOf(tile.widget)}
           </Fragment>
         ))}
@@ -1620,7 +1619,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
           {name}
         </button>
         {wrong && (
-          <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title: name })} title={t('Something is wrong. The notices say what.')}>
+          <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notifications say what.', { title: name })} title={t('Something is wrong. The notifications say what.')}>
             <AlertIcon size={14} />
           </span>
         )}
@@ -1634,7 +1633,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
               <span className="folder-line-title">{titleOf(tile.widget)}</span>
               {/* A tile of the folder that has something wrong, a broken one too (whose line has nothing else): the bar's sign. */}
               {wrongOne(tile.widget) && (
-                <span className="tile-alert folder-line-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title: titleOf(tile.widget) })} title={t('Something is wrong. The notices say what.')}>
+                <span className="tile-alert folder-line-mark" role="img" aria-label={t('Something is wrong with {title}. The notifications say what.', { title: titleOf(tile.widget) })} title={t('Something is wrong. The notifications say what.')}>
                   <AlertIcon size={12} />
                 </span>
               )}
@@ -1642,7 +1641,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
             <TileLine name={tile.widget} board={board} tokens={tokens} client={client} />
           </div>
         ))}
-        {rest.length > 0 && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest.join(' · ') }) : rest.join(' · ')}</p>}
+        {rest.length > 0 && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest.join(', ') }) : rest.join(', ')}</p>}
       </div>
       <LineWords line={line} />
     </article>
@@ -1662,7 +1661,7 @@ function WorkspaceWait({ message }: { message: { text: string; said?: Said | nul
     <div className="board-wait" role="status" data-testid="workspace-wait">
       {!message && <SpinnerIcon size={16} />}
       {/* A workspace that could not be made: the hub's sentence in the page's language. */}
-      <p>{message ? saidText(message.text, message.said) : t('Your workspace is still being set up. Your board appears here in a moment.')}</p>
+      <p>{message ? saidText(message.text, message.said) : t('Your board is still being set up. It appears here in a moment.')}</p>
     </div>
   );
 }
@@ -1715,7 +1714,7 @@ function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onConnectAi, onS
     <div className="empty">
       <p className="empty-title">{t('Nothing on the board yet')}</p>
       <p className="empty-text">
-        {tx('Ask your agent for a tile. Each one lives in {folder} in the workspace, and {file} says where it goes.', {
+        {tx('Ask the builder for a tile. Each one lives in {folder}, and {file} says where it goes.', {
           // i18n-ignore: a folder and a file of the workspace
           folder: <code>widgets/&lt;name&gt;/</code>,
           // i18n-ignore

@@ -8,69 +8,39 @@
 // beside the text the list of all parts and the page's headings, folded over it on a narrower screen.
 // They are part of the page and not a site of an account (hub/src/sites.ts), so that every server has the
 // ones of its own version, in the reader's language and with what it offers. The texts are each
-// language's own (i18n/help/), Markdown rendered as elements (Markdown.tsx); the page's labels in
-// them come from the page's own catalog. The texts are the largest part
+// language's own (i18n/help/), Markdown rendered as elements (Markdown.tsx), which has no links; the
+// few a page needs stand after its texts. The page's labels in them come from the page's own catalog. The texts are the largest part
 // of the page after the German catalog and nobody needs them elsewhere, so each language's text is
 // a file of its own, loaded here for the page's language only (useHelpWriter). Until it is there the
 // card stands with its heading and a line that it loads; if it does not come, the card says so and
 // offers to try again, and the rest of the page is as it was.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SigninOptions } from '@tilee/hub/shared';
-import { knownSigninOptions, type BoardClient } from '../client.ts';
-import { chunk } from '../chunks.ts';
+import { SOURCE_REPOSITORY_URL, type SigninOptions } from '@tilee/hub/shared';
+import { chunk, type Chunk } from '../chunks.ts';
 import { HELP_GROUPS, HELP_PARTS, helpFacts, sections, type HelpFacts, type HelpPartId, type HelpSection, type HelpText, type HelpWriter } from '../help.ts';
-import { linkTo, useMedia } from '../hooks.ts';
+import { linkTo, useChunk, useMedia } from '../hooks.ts';
+import { askSigninOptions, knownAppName, knownSigninOptions } from '../signin-options.ts';
 import { t, tx, useLanguage, type Language } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
 import { PageFoot } from './Foot.tsx';
 import { HelpClip } from './HelpClip.tsx';
 import { HelpSearch } from './HelpSearch.tsx';
 import { BackIcon, BoardMark } from './icons.tsx';
-import { knownAppName } from './Mail.tsx';
 import { Markdown } from './Markdown.tsx';
 
 /** Each language's text, loaded on the first use and kept; a load that failed is asked for again (chunks.ts). */
-const loadWriter: Record<Language, () => Promise<HelpWriter>> = {
+const loadWriter: Record<Language, Chunk<HelpWriter>> = {
   en: chunk(() => import('../i18n/help/en.ts').then((module) => module.helpEn)),
   de: chunk(() => import('../i18n/help/de.ts').then((module) => module.helpDe)),
 };
-const writers: Partial<Record<Language, HelpWriter>> = {};
-
-/**
- * The help's text in `language`: null while it loads, and `failed` when it did not come (`retry`
- * asks again). A text that was loaded before is there at once. The text of another language is never
- * shown for this one: the help names the page's own labels, which are in the page's language.
- */
-function useHelpWriter(language: Language): { writer: HelpWriter | null; failed: boolean; retry: () => void } {
-  const [, update] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const writer = writers[language] ?? null;
-  useEffect(() => {
-    if (writers[language]) return;
-    let active = true;
-    setFailed(false);
-    loadWriter[language]().then(
-      (loaded) => {
-        writers[language] = loaded;
-        if (active) update((n) => n + 1);
-      },
-      () => active && setFailed(true),
-    );
-    return () => {
-      active = false;
-    };
-  }, [language, attempt]);
-  return { writer, failed: failed && !writer, retry: () => setAttempt((n) => n + 1) };
-}
 
 /** Room for the list of all parts beside the text, and for the page's headings on its other side (styles.css has the same widths). */
 const ROOM_FOR_TOPICS = '(min-width: 1024px)';
 const ROOM_FOR_HEADINGS = '(min-width: 1280px)';
 
 /** /help and /hilfe (`base`), and below them the page of one `part`. */
-export function HelpPage({ client, base, part }: { client: BoardClient; base: string; part: HelpPartId | null }) {
+export function HelpPage({ base, part }: { base: string; part: HelpPartId | null }) {
   const language = useLanguage();
   // undefined while the answer is on its way; null when there is none (the page then says "if your server offers it").
   // Reached from another page of the hub, the page knows it already and asks nothing.
@@ -78,15 +48,16 @@ export function HelpPage({ client, base, part }: { client: BoardClient; base: st
   useEffect(() => {
     if (knownSigninOptions()) return;
     let active = true;
-    client.signinOptions().then(
+    askSigninOptions().then(
       (answer) => active && setOptions(answer),
       () => active && setOptions(null),
     );
     return () => {
       active = false;
     };
-  }, [client]);
-  const { writer, failed, retry } = useHelpWriter(language);
+  }, []);
+  // The text of another language is never shown for this one: the help names the page's own labels, which are in the page's language.
+  const { part: writer, failed, retry } = useChunk(loadWriter[language]);
   // Loaded: the server's answer and the text are both there (browser tests wait for it).
   const loaded = options !== undefined && writer !== null;
   const facts = useMemo(() => helpFacts(options ?? null), [options]);
@@ -276,6 +247,9 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
   );
 }
 
+/** The list of all that can leave a server for a monitoring program, as the source has it. */
+const EVENTS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/events.md`;
+
 /** The page of one part: everything about it, the parts that say more, and the ones before and after it. */
 function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; facts: HelpFacts; base: string; part: HelpPartId; sections: readonly HelpSection[] }) {
   const { see = [], clips = {} } = text.parts[part];
@@ -295,6 +269,11 @@ function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; f
               {title}
             </h2>
             <Markdown text={body} />
+            {id === 'monitoring' && (
+              <a className="auth-link" href={EVENTS_URL} target="_blank" rel="noopener noreferrer">
+                {t('Everything such a program can learn')}
+              </a>
+            )}
             {clips[id] && <HelpClip clip={clips[id]} />}
           </section>
         ) : (

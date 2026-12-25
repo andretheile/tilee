@@ -1,6 +1,6 @@
 // Accounts and sessions: who is signed in, signing in and out, invites, the
 // links that set a new password, and the account's time zone. Signing in takes a
-// handle or an address; the paths of mail and codes are in codes-api.ts.
+// handle, an e-mail address or a full address; the paths of mail and codes are in codes-api.ts.
 //
 // Sign-in cannot stall the hub or lock someone out. Every password
 // hash, for signing in, accepting an invite or setting a new password, goes through one limit of 2
@@ -9,14 +9,16 @@
 // 5 failures in 15 minutes per login (a handle, or an address in the form that finds its account) and address.
 // There is no limit per handle from every address: it let anyone lock a known handle.
 
+import { handleOf, idOf, toldOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
+import { parsePersonAddress, personAddress } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, type UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
 import { clearSessionCookie, clientKey, sessionCookie, setSessionCookie, type Env } from './auth.ts';
 import { registerCodeRoutes, termsRefusal } from './codes-api.ts';
-import { effectiveWorkspaceMode, invitedMode, LOCAL_USER } from './config.ts';
+import { effectiveWorkspaceMode, invitedMode, LOCAL_USER, serverName } from './config.ts';
 import { HANDOVER_TRIES } from './handover-state.ts';
 import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
@@ -26,7 +28,7 @@ import { passwordNotice } from './mail-texts.ts';
 import { registerPasskeyRoutes } from './passkeys-api.ts';
 import { registerIdentityRoutes } from './identities-api.ts';
 import { clearConfirmCookie, clearPendingCookie, confirmCookie, pendingIdentity } from './identities.ts';
-import { insertCreateJob } from './provisioning.ts';
+import { newJobId } from './provisioning.ts';
 import {
   hashPassword,
   hashSecret,
@@ -47,6 +49,7 @@ import {
   type WorkspaceTokenCreatedResponse,
 } from './shared/types.ts';
 import { canonicalTimeZone } from './timezones.ts';
+import { usageOf } from './usage.ts';
 
 const MAX_ACCOUNT_BODY_BYTES = 16 * 1024;
 /** Workspace tokens one account may make in 24 hours. */
@@ -145,7 +148,8 @@ export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPa
     retryAfter(server.signInAttempts.retryAfterMs(client));
     return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
   }
-  const key = `${actorId}\n${client}`;
+  // The same count as the sign-in's with this handle.
+  const key = `${handleOf(server.db, actorId)}\n${client}`;
   if (server.signInFailures.blocked(key, client)) {
     retryAfter(server.signInFailures.retryAfterMs(key, client));
     return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
@@ -159,6 +163,7 @@ export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPa
   }
   if (!checked.value) {
     server.signInFailures.fail(key, client);
+    server.events?.tell('signin.refused', { account: actorId, how: 'password' });
     return apiError(c, 401, 'bad_credentials', 'the password is wrong');
   }
   server.signInFailures.clear(key);
@@ -174,13 +179,13 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The language is the person's who signed in, also while the session acts
     // for a page account, as being an administrator is.
     const body: MeResponse = {
-      user: { id: user.id, name: user.name },
+      user: toldOf(user),
       timezone: ctx.server?.accounts.timezone(user.id) ?? null,
       language: ctx.server?.accounts.language(actor || user.id) ?? null,
     };
     if (person) {
       body.kind = user.kind;
-      body.actor = { id: person.id, name: person.name };
+      body.actor = toldOf(person);
     }
     if (ctx.server) {
       // Being an administrator belongs to the person who signed in, also while
@@ -189,6 +194,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       body.onboarding = ctx.server.onboarding.state(user.id);
       // The address of the person who signed in, as typed; a page account has none.
       body.address = ctx.server.accounts.address(actor || user.id)?.display ?? null;
+      body.server = serverName(config);
+      if (ctx.server.others) body.otherServers = true;
       // The person who signed in confirms through a provider instead of a password.
       if (!ctx.server.accounts.hasPassword(actor || user.id)) body.noPassword = true;
       // The builder is the person's who signed in, also while the session acts for a page account.
@@ -207,7 +214,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   app.get('/api/me', (c) => {
-    if (!ctx.server) return c.json({ user: { id: LOCAL_USER, name: LOCAL_USER }, timezone: null, language: null } satisfies MeResponse);
+    if (!ctx.server) return c.json({ user: { handle: LOCAL_USER, name: LOCAL_USER }, timezone: null, language: null } satisfies MeResponse);
     const user = ctx.server.accounts.user(c.get('user'));
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
     return c.json(me(user, c.get('actor')));
@@ -215,9 +222,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // How much of the limit the account's widget data takes, and the
   // runner's last report of the workspace's file space and database.
-  app.get('/api/me/storage', (c) => {
+  app.get('/api/me/storage', async (c) => {
     const user = c.get('user');
-    return c.json({ ...ctx.store.usage(user), workspace: ctx.server?.usage.get(user) ?? null } satisfies StorageResponse);
+    const own = await ctx.server?.accountRecords.of(user);
+    return c.json({ ...(await ctx.store.usage(user)), workspace: own ? usageOf(own) : null } satisfies StorageResponse);
   });
 
   if (!ctx.server) return;
@@ -241,8 +249,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = server.accounts.user(id);
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
     if (timezone && server.accounts.setTimezone(id, timezone)) {
-      server.routines.timezoneChanged(id);
+      const own = await server.accountRecords.of(id);
+      server.routines.timezoneChanged(own);
       server.fits.changed(id);
+      await own.saved();
     }
     if (language) server.accounts.setLanguage(c.get('actor') || id, language, body.ifNone === true);
     return c.json(me(user, c.get('actor')));
@@ -277,7 +287,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   const suspended = (c: Context) => apiError(c, 403, 'account_suspended', 'this account is suspended by the administrator of this server');
   /** A new password ended the workspace token the person made; its runner goes now. */
   const passwordSet = (user: string) => {
-    if (server.accounts.workspaceTokenInfo(user).hasToken) return;
+    if (server.accounts.workspaceToken(user)) return;
     server.triggers.disconnect(user);
     ctx.bus.publish(user, { event: 'workspace', data: workspaceStatus(server, user) });
   };
@@ -305,14 +315,20 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // under the account, so that an address and a handle of one account are counted apart and no
     // count shows whether they belong together. A new pair counts toward the share of the client
     // address's networks (limiter.ts), so that made-up logins cannot fill the table.
-    const lookup = login.includes('@') ? (parseAddress(login)?.lookup ?? null) : null;
-    const key = `${login.includes('@') ? (lookup ?? login.toLowerCase()) : normalizeHandle(login)}\n${address}`;
+    // A person of this server is named by their full address too (`anna@tilee.example`), which looks like
+    // an e-mail address and is counted as one.
+    const own = serverName(config);
+    const person = parsePersonAddress(login, own);
+    const here = person?.server === null ? person.handle : null;
+    const full = here !== null && login.lastIndexOf('@') > 0 ? personAddress(here, own) : null;
+    const lookup = parseAddress(full ?? login)?.lookup ?? null;
+    const key = `${lookup ?? full ?? here ?? login.toLowerCase()}\n${address}`;
     if (server.signInFailures.blocked(key, address)) {
       retryAfter(c, server.signInFailures.retryAfterMs(key, address));
       return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
     }
-    // An address finds the account whose confirmed address it is.
-    const named = login.includes('@') ? server.accounts.userByAddress(lookup ?? '') : normalizeHandle(login);
+    // An address finds the account whose confirmed address it is, before the person whose full address it is.
+    const named = (lookup && server.accounts.userByAddress(lookup)) ?? (here === null ? null : idOf(server.db, here));
     // An account being deleted is answered as one that does not exist, and so is one without a
     // password (`''`), which signs in only through an identity provider.
     const found = named && !server.accounts.beingDeleted(named) ? server.accounts.userWithPassword(named) : null;
@@ -322,6 +338,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (checked.busy) return busy(c);
     if (!user || !checked.value) {
       server.signInFailures.fail(key, address);
+      server.events?.tell('signin.refused', { account: user?.id ?? null, how: 'password' });
       return apiError(c, 401, 'bad_credentials', 'the login or the password is wrong');
     }
     // A success forgets this login's failures from this address.
@@ -329,6 +346,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // A suspended account does not sign in; only the right password
     // learns that it is suspended.
     if (server.accounts.suspended(user.id)) return suspended(c);
+    server.events?.tell('signin.done', { account: user.id, how: 'password' });
     return signIn(c, user);
   });
 
@@ -412,29 +430,27 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
       code,
-      { id: handle, name: body.name, password: passwordHash, language },
       {
-        total: config.maxWorkspaces,
-        registration: config.registration,
-        onboarding: true,
-        queue: provisioning ? insertCreateJob : undefined,
-        workspaceMode: mode,
+        handle,
+        name: body.name,
+        password: passwordHash,
+        language,
         terms: server.texts.terms?.hash ?? null,
         ...(pending ? { identity: { provider: pending.provider, issuer: pending.issuer, subject: pending.subject } } : {}),
       },
+      mode === 'hub' ? 'hub' : { places: config.maxWorkspaces, onboarding: true, ...(provisioning ? { job: newJobId() } : {}) },
     );
     if (result.ok) {
       server.invitations.changed();
       if (pending) clearPendingCookie(c, config);
       if (mode === 'hub') await seedHubBoard(ctx, result.user.id, language ?? 'en');
       else provisioning?.queued(result.user.id);
+      server.events?.tell('account.made', { account: result.user.id, how: 'invitation' });
       return signIn(c, result.user, 201);
     }
     switch (result.reason) {
       case 'invalid_invite':
         return invalidInvite(c);
-      case 'registration_closed':
-        return closed(c);
       case 'no_places_left':
         return noPlace(c);
       case 'handle_mismatch':
@@ -479,8 +495,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/password-resets/:code', (c) => {
     const code = inviteCode(c);
-    const reset = code ? server.accounts.passwordReset(code) : null;
-    const body: LinkInfo = reset ? { valid: true, handle: reset.userId } : { valid: false, handle: null };
+    const person = code ? server.accounts.passwordReset(code) : null;
+    const body: LinkInfo = person ? { valid: true, handle: handleOf(server.db, person) } : { valid: false, handle: null };
     return c.json(body);
   });
 
@@ -491,7 +507,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const body = await readBody(c, resetSchema);
     if (body instanceof Response) return body;
-    if (server.accounts.suspended(server.accounts.passwordReset(code)?.userId ?? '')) return suspended(c);
+    if (server.accounts.suspended(server.accounts.passwordReset(code) ?? '')) return suspended(c);
     const hashed = await server.passwordChecks.run(() => hashPassword(body.password));
     if (hashed.busy) return busy(c);
     const reset = server.accounts.completePasswordReset(code, hashed.value);
@@ -507,6 +523,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // those sessions ends too; the person's address hears of it.
     signInWaysEnded(server, user, { passkeys: reset.passkeysRemoved, identities: reset.identitiesRemoved });
     if (server.accounts.suspended(user.id)) return suspended(c);
+    server.events?.tell('signin.done', { account: user.id, how: 'code' });
     return signIn(c, user);
   });
 
@@ -558,7 +575,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/me/workspace', async (c) => {
     const user = ownAccount(c);
     if (user instanceof Response) return user;
-    const token = server.accounts.workspaceTokenInfo(user.id);
+    const token = server.accounts.workspaceToken(user.id);
     const serverMode = effectiveWorkspaceMode(config);
     const managedAvailable = server.provisioning !== null && serverMode === 'hybrid';
     const managedSlotsLeft = managedAvailable ? server.accounts.places(config.maxWorkspaces).left : 0;
@@ -569,9 +586,9 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body: WorkspacePairingResponse = {
       mode: user.workspaceMode,
       serverMode,
-      hasToken: token.hasToken,
-      ownToken: token.own,
-      tokenCreatedAt: token.createdAt,
+      hasToken: token !== null,
+      ownToken: token?.own ?? false,
+      tokenCreatedAt: token?.createdAt ?? null,
       online: status.online,
       lastSeen: status.lastSeen,
       managedSlotsLeft,
@@ -609,18 +626,18 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       retryAfter(c, tokensMade.retryAfterMs(user.id));
       return apiError(c, 429, 'too_many_tokens', `at most ${OWN_TOKENS_PER_DAY} workspace tokens a day are made for one account; try again tomorrow`);
     }
+    const own = await server.accountRecords.of(user.id);
     const token = server.accounts.createWorkspaceToken(user.id, { own: true });
     // The runner connected with the earlier token goes at once; whatever it reported goes with it.
     server.triggers.disconnect(user.id);
-    server.secretReports.forget(user.id);
+    server.secretReports.replaced(own);
     // From the hub, the board is marked for the workspace to take over.
     if (user.workspaceMode === 'hub') server.accounts.moveWorkspace(user.id, 'byo');
-    const info = server.accounts.workspaceTokenInfo(user.id);
     workspaceChanged(user.id);
     const response: WorkspaceTokenCreatedResponse = {
       token,
       hubUrl: config.publicOrigin,
-      createdAt: info.createdAt ?? new Date().toISOString(),
+      createdAt: server.accounts.workspaceToken(user.id)?.createdAt ?? new Date().toISOString(),
       mode: 'byo',
     };
     return c.json(response, 201);
@@ -633,9 +650,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalJson(c);
     const refused = await verifyActorPassword(c, body.password, 'workspace');
     if (refused) return refused;
+    const own = await server.accountRecords.of(user.id);
     server.accounts.revokeWorkspaceToken(user.id);
     server.triggers.disconnect(user.id);
-    server.secretReports.forget(user.id);
+    server.secretReports.replaced(own);
     // The hub goes on from the published view, never the draft.
     const move = user.workspaceMode === 'byo' ? server.accounts.moveWorkspace(user.id, 'hub') : null;
     if (move) await boardCameToHub(ctx, user.id, move);
@@ -666,8 +684,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalJson(c);
     const pageAccounts = namedHandles(body.pageAccounts);
     if (pageAccounts === null) return apiError(c, 400, 'invalid_body', 'pageAccounts must be a list of handles');
-    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== actor) return apiError(c, 400, 'handle_mismatch', 'type your own handle to delete your account');
-    if (config.admins.includes(actor)) {
+    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== user.handle) return apiError(c, 400, 'handle_mismatch', 'type your own handle to delete your account');
+    if (config.admins.includes(user.handle)) {
       return apiError(c, 409, 'administrator', 'an administrator of this server is not deleted from the page: whoever runs the server takes the handle out of ADMINS first, or uses the admin CLI');
     }
     const refused = await verifyActorPassword(c, body.password, 'account');
@@ -696,19 +714,19 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // is not gets `not_owner`, before anything else is asked.
   app.delete('/api/page-accounts/:handle', limit, async (c) => {
     const actor = c.get('actor');
-    const handle = normalizeHandle(c.req.param('handle') ?? '');
+    const account = server.accounts.byHandle(normalizeHandle(c.req.param('handle') ?? ''));
     if (!server.accounts.person(actor)) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    if (!server.accounts.manages(actor, handle) || server.accounts.beingDeleted(handle)) return apiError(c, 404, 'unknown_page_account', 'you manage no page account with this handle');
+    if (!account || !server.accounts.manages(actor, account.id) || server.accounts.beingDeleted(account.id)) return apiError(c, 404, 'unknown_page_account', 'you manage no page account with this handle');
     if (c.get('user') !== actor) return apiError(c, 409, 'acting_as_page', 'you are acting for a page account: stop acting for it first, then delete the page account');
-    if (server.accounts.ownerOf(handle) !== actor) return apiError(c, 403, 'not_owner', NOT_OWNER_MESSAGE);
-    if (!server.accounts.lastManagerOf(actor).includes(handle)) {
+    if (server.accounts.ownerOf(account.id) !== actor) return apiError(c, 403, 'not_owner', NOT_OWNER_MESSAGE);
+    if (!server.accounts.lastManagerOf(actor).some((page) => page.id === account.id)) {
       return apiError(c, 409, 'other_managers', 'this page account has other managers: it is deleted only by its last manager; remove yourself from its managers instead');
     }
     const body = await optionalJson(c);
-    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== handle) return apiError(c, 400, 'handle_mismatch', 'type the page account’s handle to delete it');
+    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== account.handle) return apiError(c, 400, 'handle_mismatch', 'type the page account’s handle to delete it');
     const refused = await verifyActorPassword(c, body.password, 'page-accounts');
     if (refused) return refused;
-    const result = server.deletions.begin(handle, { by: 'person', pageAccounts: [] });
+    const result = server.deletions.begin(account.id, { by: 'person', pageAccounts: [] });
     if (!result.ok) return apiError(c, 409, 'deleting', 'this page account is being deleted already');
     return c.json({ deleted: true }, 202);
   });
@@ -754,5 +772,5 @@ function signInWaysEnded(server: ServerParts, user: UserRecord, removed: { passk
   server.identities?.confirmations.forgetPerson(user.id);
   const notice = passwordNotice('link', removed);
   const address = server.accounts.address(user.id);
-  if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? 'en', { handle: user.id });
+  if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? 'en', { handle: user.handle });
 }

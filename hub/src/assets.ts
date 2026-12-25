@@ -13,7 +13,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { AccountGone, assertAccountStands } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { randomSecret } from './secrets.ts';
 
 export const BACKGROUND_MAX_BYTES = 5 * 1024 * 1024;
@@ -196,7 +196,7 @@ export class AssetStore {
   }
 
   #dir(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error(`invalid user "${user}"`);
+    if (!isAccountId(user)) throw new Error(`invalid user "${user}"`);
     return path.join(this.#root, user, 'assets');
   }
 
@@ -209,14 +209,9 @@ export class AssetStore {
     }
   }
 
-  async read(user: string, name: 'background'): Promise<{ info: AssetInfo; bytes: Buffer } | null> {
-    const info = await this.info(user, name);
-    if (!info) return null;
-    try {
-      return { info, bytes: await fs.readFile(path.join(this.#dir(user), name)) };
-    } catch {
-      return null;
-    }
+  /** Where the picture lies. */
+  file(user: string, name: 'background'): string {
+    return path.join(this.#dir(user), name);
   }
 
   /** Replaces the picture: file first, then its description, each written aside and renamed. */

@@ -9,9 +9,10 @@ import { sentenceOf } from '@tilee/rules/said-engine';
 import { RUNNER_SAID } from '../../runner/src/said.ts';
 import { SAID_CODE_PATTERN, saidOf } from '../src/shared/types.ts';
 import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
-import { SAID_SENTENCES, saidText, toldText } from '../../shell/src/i18n/said.ts';
+import { saidText, toldText } from '../../shell/src/i18n/said.ts';
+import { SAID_SENTENCES } from '../../shell/src/i18n/said-table.ts';
 import { cannotSentence } from '../src/said.ts';
-import { INTERNET_LEVELS, internetCannotText } from '../src/shared/types.ts';
+import { INTERNET_LEVELS, internetFit } from '../src/shared/types.ts';
 import { scanAll } from './said-scan.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -81,10 +82,10 @@ describe('the codes of the hub and the runner', () => {
 
 describe('a sentence of the hub or the runner', () => {
   it('is its English text, and its code with its values', () => {
-    const { text, said } = sentenceOf('{agent} has {n} file.|{agent} has {n} files.', 'test.files', { agent: 'Codex', n: 2 });
-    expect(text).toBe('Codex has 2 files.');
-    expect(said).toEqual({ code: 'test.files', values: { agent: 'Codex', n: 2 } });
-    expect(sentenceOf('{agent} has {n} file.|{agent} has {n} files.', 'test.files', { agent: 'Codex', n: 1 }).text).toBe('Codex has 1 file.');
+    const { text, said } = sentenceOf('{agent} has {n} file.|{agent} has {n} files.', 'test.files', { agent: 'ChatGPT', n: 2 });
+    expect(text).toBe('ChatGPT has 2 files.');
+    expect(said).toEqual({ code: 'test.files', values: { agent: 'ChatGPT', n: 2 } });
+    expect(sentenceOf('{agent} has {n} file.|{agent} has {n} files.', 'test.files', { agent: 'ChatGPT', n: 1 }).text).toBe('ChatGPT has 1 file.');
     expect(sentenceOf('Stopped.', 'test.stopped')).toEqual({ text: 'Stopped.', said: { code: 'test.stopped' } });
   });
 
@@ -105,7 +106,7 @@ describe('a sentence of the hub or the runner', () => {
 describe('the said the hub takes from a runner', () => {
   it('is a code with plain values, or nothing', () => {
     expect(saidOf({ code: 'run.stopped' })).toEqual({ code: 'run.stopped' });
-    expect(saidOf({ code: 'run.x', values: { agent: 'Codex', n: 3, why: { code: 'run.y' } } })).toEqual({ code: 'run.x', values: { agent: 'Codex', n: 3, why: { code: 'run.y' } } });
+    expect(saidOf({ code: 'run.x', values: { agent: 'ChatGPT', n: 3, why: { code: 'run.y' } } })).toEqual({ code: 'run.x', values: { agent: 'ChatGPT', n: 3, why: { code: 'run.y' } } });
     expect(saidOf({ code: 'run.x', values: {} })).toEqual({ code: 'run.x' });
     for (const bad of [null, 'run.x', [], {}, { code: 'Run.X' }, { code: 'run x' }, { code: 'run.x', values: [] }, { code: 'run.x', values: { 'a-b': '1' } }, { code: 'run.x', values: { a: true } }, { code: 'run.x', values: { a: Infinity } }, { code: 'run.x', values: { a: 'x'.repeat(2001) } }, { code: 'run.x', values: { a: { code: 'bad code' } } }]) {
       expect(saidOf(bad), JSON.stringify(bad)).toBeNull();
@@ -156,17 +157,17 @@ describe('the page', () => {
     for (const code of ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf']) expect(saidText('As it came.', { code }), code).toBe('As it came.');
     const odd: unknown[] = [
       { code: 'run.stopped', values: [] },
-      { code: 'chat.signed_in', values: { agent: ['Codex'] } },
+      { code: 'chat.signed_in', values: { agent: ['ChatGPT'] } },
       { code: 'chat.signed_in', values: { agent: null } },
       { code: 'chat.signed_in', values: { agent: { code: 'constructor' } } },
-      { code: 'chat.signed_in', values: { agent: 'Codex', toString: 'x' } },
-      { code: 'chat.signed_in', values: { agent: 'Codex', constructor: 'x' } },
-      JSON.parse('{"code":"chat.signed_in","values":{"agent":"Codex","__proto__":"x"}}'),
+      { code: 'chat.signed_in', values: { agent: 'ChatGPT', toString: 'x' } },
+      { code: 'chat.signed_in', values: { agent: 'ChatGPT', constructor: 'x' } },
+      JSON.parse('{"code":"chat.signed_in","values":{"agent":"ChatGPT","__proto__":"x"}}'),
       ['run.stopped'],
       { code: 7 },
     ];
     for (const said of odd) expect(saidText('As it came.', said as never), JSON.stringify(said)).toBe('As it came.');
-    expect(saidText('As it came.', { code: 'chat.signed_in', values: { agent: 'Codex' } })).toBe('Wieder bei Codex angemeldet. Schick deine Nachricht noch einmal, um weiterzumachen.');
+    expect(saidText('As it came.', { code: 'chat.signed_in', values: { agent: 'ChatGPT' } })).toBe('ChatGPT ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.');
   });
 
   it('keeps a sentence of its own and one of the hub, read when shown', () => {
@@ -187,14 +188,13 @@ describe('the hub and the runner', () => {
     expect(found.map((f) => `${f.file}:${f.line}  ${JSON.stringify(f.text)}`), 'a sentence without a code (say() it, or mark a text that is not for a person with said-ignore)').toEqual([]);
   });
 
-  it('say what an agent does with a level it cannot give as the shared text says it, with a code', () => {
+  it('say what an agent does with a level it cannot give with a code', () => {
     const combos: (readonly ('off' | 'search' | 'sites' | 'open')[])[] = [[], ['off'], ['search'], ['open'], ['off', 'open'], ['search', 'open'], ['off', 'search', 'open'], ['sites', 'open'], ['search', 'sites', 'open'], ['off', 'search', 'sites', 'open']];
     for (const level of INTERNET_LEVELS) {
       for (const levels of combos) {
-        const text = internetCannotText('Codex', level, levels);
-        const sentence = cannotSentence('Codex', level, levels);
-        expect(sentence?.text ?? null, `${level} with ${levels.join(',')}`).toBe(text);
-        if (sentence) expect(sentence.said, `${level} with ${levels.join(',')}`).not.toBeNull();
+        const sentence = cannotSentence('ChatGPT', level, levels);
+        if (internetFit(level, levels)?.kind === 'gives') expect(sentence, `${level} with ${levels.join(',')}`).toBeNull();
+        else expect(sentence?.said, `${level} with ${levels.join(',')}`).toBeTruthy();
       }
     }
   });

@@ -23,7 +23,7 @@ export function failureText(failure: ProposalFailure): string {
   const status = failure.status ?? '–';
   switch (failure.code) {
     case 'token':
-      return t('GitHub refused the App’s key or token (status {status}), or the App may not write to the repository. Check the App and its installation.', { status });
+      return t('GitHub refused the App’s key (status {status}), or the App may not write to the repository. Check the App and its installation.', { status });
     case 'repository':
       return t('GitHub does not show the repository to the App (status {status}): it is not there, or the App is not installed on it.', { status });
     case 'redirect':
@@ -110,9 +110,6 @@ export function ProposalsSettings({ state, client }: { state: ClientState; clien
   const { account, proposals } = data;
   return (
     <div className="settings-body proposals" data-testid="proposals">
-      <p className="field-hint">
-        {t('Tiles people of this server propose for the gallery shared with everyone, at {repository}. Look at each before you send it: it is proposed publicly there, named as proposed by its person’s handle.', { repository: account.repository })}
-      </p>
       {account.failure && (
         <p className="dialog-notice" role="alert" data-testid="account-failure">
           {failureText(account.failure)}

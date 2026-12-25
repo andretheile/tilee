@@ -88,7 +88,7 @@ describe('the page arrangement', () => {
     expect(await direct({ pinned: [tile('todo', 10, 0)] })).toMatchObject({ ok: false, message: 'page.pinned[0] (todo) is outside the grid' });
     expect(await direct([tile('todo', 0, 0)])).toMatchObject({ ok: false, message: '"page" must be { "pinned": [...] } or null' });
     fs.rmSync(path.join(s.ws.dir, 'widgets', 'todo'), { recursive: true });
-    expect(await direct({ pinned: [tile('todo', 0, 0), tile('notes', 4, 0)] })).toMatchObject({ ok: true, message: 'Left out "todo": no longer in the workspace.' });
+    expect(await direct({ pinned: [tile('todo', 0, 0), tile('notes', 4, 0)] })).toMatchObject({ ok: true, message: 'Left out "todo", which are deleted.' });
     expect(board(s).page).toEqual({ pinned: [tile('notes', 4, 0)] });
   });
 
@@ -193,7 +193,7 @@ describe('bin/board new --embed and check', () => {
       expect(site).toContain('an embed has no data, so it has no refresh script: remove "refresh"');
       expect(site).toContain('an embed shows its "embed.url" and never this file');
       const feed = lines(out, 'widgets/feed').join('\n');
-      expect(feed).toContain('"kind" must be "embed", "site" or "memory", or left out');
+      expect(feed).toContain('"kind" must be "embed", "site", "memory" or "script", or left out');
       expect(feed).toContain('"refresh.secrets": "BOARD_TOKEN": a secret name may not start with BOARD_');
       expect(feed).toContain('connect script ./connect.mjs does not exist');
       const page = lines(out, 'board.json').join('\n');

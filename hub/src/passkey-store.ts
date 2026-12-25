@@ -3,10 +3,9 @@
 // passkeys.ts, which holds the ceremonies, so that the admin CLI reads them without the WebAuthn library.
 
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './accounts.ts';
 import { algorithmName } from './passkey-settings.ts';
 import type { PasskeyInfo, PasskeyProblem } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /** At most this many passkeys for an account. */
 export const MAX_PASSKEYS = 10;
@@ -81,9 +80,9 @@ function fromRow(row: PasskeyRow): StoredPasskey {
 
 /** The passkeys of the accounts, their random user handles, and the address the hub last ran under with passkeys on. */
 export class PasskeyStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
+  constructor(db: Database, now: () => number = Date.now) {
     this.#db = db;
     this.#now = now;
   }

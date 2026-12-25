@@ -2,8 +2,8 @@
 //
 // - Kept apart from everything else: the bytes under `{DATA_DIR}/users/<user>/given/<id>` (mode 600),
 //   what is known of them in the table `given_files`, which goes with its account.
-// - A picture is what the hub's own encoder wrote (pictures.ts, in a worker): never the bytes that
-//   came. Everything else is a download only, `application/octet-stream`.
+// - A picture is what the hub's own encoder wrote (crates/pictures, a program of its own): never
+//   the bytes that came. Everything else is a download only, `application/octet-stream`.
 // - Limits: 20 MB a file, 20 pictures a widget, a chat's file 30 days; and what an account
 //   keeps of them counts toward its UPLOADS_LIMIT_MB with its snapshots, sites and history (one
 //   limit for all that a workspace keeps on the hub; runner-uploads.ts). And what is on its way: at
@@ -14,11 +14,11 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
-import { transaction } from './accounts.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import type { Sealer } from './secrets.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { revisionOf } from './workspace.ts';
 import {
   cleanShownName,
@@ -91,7 +91,7 @@ export interface StoredGivenFile {
   expired: boolean;
 }
 
-/** What a picture became once the hub encoded it anew (pictures.ts). */
+/** What a picture became once the hub encoded it anew (picture-lane.ts). */
 export interface KeptPicture {
   type: string;
   width: number;
@@ -105,7 +105,7 @@ export type GiveRefusal = { ok: false; status: 400 | 413; code: 'workspace_uploa
 const DEFAULT_LIMIT_BYTES = 100 * 1024 * 1024;
 
 interface GivenFileStoreOptions {
-  db: DatabaseSync;
+  db: Database;
   dataDir: string;
   /** UPLOADS_LIMIT_MB, in bytes: for all that the account's workspace keeps on the hub. */
   limitBytes?: number;
@@ -216,7 +216,7 @@ export function formatMb(bytes: number): string {
 }
 
 export class GivenFileStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #dataDir: string;
   readonly #arrivingDir: string;
   readonly #limitBytes: number;
@@ -227,7 +227,7 @@ export class GivenFileStore {
   readonly #bytesPerDay: number;
   readonly bodyMs: number;
   readonly #now: () => number;
-  readonly #timer: NodeJS.Timeout | null;
+  readonly #rounds: Repeated;
   /** What `/f/` answered (widget-server.ts counts, the metrics read). */
   readonly answers: GivenAnswers = { served: 0, notValid: 0, notFound: 0, tooMany: 0 };
   /** The bodies on their way, by their arrival's number. */
@@ -252,19 +252,7 @@ export class GivenFileStore {
     fs.mkdirSync(this.#arrivingDir, { recursive: true, mode: 0o700 });
     this.#removeOrphans();
 
-    const sweepMs = options.sweepMs ?? GIVEN_SWEEP_MS;
-    if (sweepMs > 0) {
-      this.#timer = setInterval(() => {
-        try {
-          this.sweep();
-        } catch {
-          // The next tick tries again.
-        }
-      }, sweepMs);
-      this.#timer.unref();
-    } else {
-      this.#timer = null;
-    }
+    this.#rounds = repeat({ name: 'given.sweep', everyMs: options.sweepMs ?? GIVEN_SWEEP_MS, work: () => this.sweep() });
   }
 
   get limitBytes(): number {
@@ -280,11 +268,11 @@ export class GivenFileStore {
   }
 
   close(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
   }
 
   #userDir(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error('invalid user id');
+    if (!isAccountId(user)) throw new Error('invalid user id');
     return path.join(this.#dataDir, 'users', user, 'given');
   }
 
@@ -304,7 +292,7 @@ export class GivenFileStore {
     }
     const known = this.#db.prepare('SELECT 1 FROM given_files WHERE id = ? AND user_id = ?');
     for (const user of names) {
-      if (!USER_ID_PATTERN.test(user)) continue;
+      if (!isAccountId(user)) continue;
       let files: string[];
       try {
         files = fs.readdirSync(path.join(users, user, 'given'));
@@ -487,7 +475,7 @@ export class GivenFileStore {
     user: string,
     file: { kind: 'chat' | 'widget'; name: string; from: string; size: number; picture: KeptPicture | null; widget?: string; key?: string },
   ): Promise<{ ok: true; file: StoredGivenFile; replaced: string | null } | GiveRefusal> {
-    if (!USER_ID_PATTERN.test(user)) throw new Error('invalid user id');
+    if (!isAccountId(user)) throw new Error('invalid user id');
     if (file.kind === 'widget' && (!file.widget || !WIDGET_NAME_PATTERN.test(file.widget) || !file.key || !PICTURE_KEY_PATTERN.test(file.key) || !file.picture)) {
       throw new Error('a widget keeps pictures only, under a widget name and a key');
     }
@@ -561,21 +549,21 @@ export class GivenFileStore {
 
   /** One given file of `user`. */
   get(user: string, id: string): StoredGivenFile | null {
-    if (!USER_ID_PATTERN.test(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
+    if (!isAccountId(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
     const row = this.#db.prepare('SELECT * FROM given_files WHERE id = ? AND user_id = ?').get(id, user) as GivenFileRow | undefined;
     return row ? this.#toStored(row) : null;
   }
 
   /** A widget's picture by its key. */
   getWidgetPicture(user: string, widget: string, key: string): StoredGivenFile | null {
-    if (!USER_ID_PATTERN.test(user) || !WIDGET_NAME_PATTERN.test(widget) || !PICTURE_KEY_PATTERN.test(key)) return null;
+    if (!isAccountId(user) || !WIDGET_NAME_PATTERN.test(widget) || !PICTURE_KEY_PATTERN.test(key)) return null;
     const row = this.#widgetRow(user, widget, key);
     return row ? this.#toStored(row) : null;
   }
 
   /** A widget's pictures: each key with the id of the file it holds now. */
   widgetPictures(user: string, widget: string): { key: string; id: string }[] {
-    if (!USER_ID_PATTERN.test(user) || !WIDGET_NAME_PATTERN.test(widget)) return [];
+    if (!isAccountId(user) || !WIDGET_NAME_PATTERN.test(widget)) return [];
     return (
       this.#db.prepare("SELECT pic_key, id FROM given_files WHERE user_id = ? AND kind = 'widget' AND widget = ? ORDER BY pic_key ASC").all(user, widget) as {
         pic_key: string;
@@ -596,7 +584,7 @@ export class GivenFileStore {
 
   /** Where a file that is not expired lies, with what is known of it; null when it is missing or expired. */
   file(user: string, id: string): { file: StoredGivenFile; path: string } | null {
-    if (!USER_ID_PATTERN.test(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
+    if (!isAccountId(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
     const row = this.#db.prepare('SELECT * FROM given_files WHERE id = ? AND user_id = ?').get(id, user) as GivenFileRow | undefined;
     if (!row || this.#isExpired(row)) return null;
     return { file: this.#toStored(row), path: this.#filePath(user, id) };
@@ -646,7 +634,7 @@ export class GivenFileStore {
 
   /** Deletes one given file of `user` (the page, `bin/board file remove`); its row and its bytes. */
   async remove(user: string, id: string): Promise<StoredGivenFile | null> {
-    if (!USER_ID_PATTERN.test(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
+    if (!isAccountId(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
     const row = this.#db.prepare('SELECT * FROM given_files WHERE id = ? AND user_id = ?').get(id, user) as GivenFileRow | undefined;
     if (!row) return null;
     this.#db.prepare('DELETE FROM given_files WHERE id = ? AND user_id = ?').run(id, user);
@@ -656,7 +644,7 @@ export class GivenFileStore {
 
   /** A widget's pictures go with the widget, when it is in neither snapshot. The widgets that lost pictures. */
   pruneRemovedWidgets(user: string, keepWidgets: Iterable<string>): string[] {
-    if (!USER_ID_PATTERN.test(user)) return [];
+    if (!isAccountId(user)) return [];
     const keep = new Set(keepWidgets);
     const rows = this.#db.prepare("SELECT id, widget FROM given_files WHERE user_id = ? AND kind = 'widget'").all(user) as { id: string; widget: string | null }[];
     const gone = new Set<string>();

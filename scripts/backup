@@ -30,7 +30,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/lib.sh"
 
 HUB_VOLUME="${BOARD_HUB_VOLUME:-board-hub-data}"
-BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-board-hub:latest}"
+# On a machine whose hub is on another one there is no image of the hub, but always the workspaces'.
+if hub_is_elsewhere; then BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-$WORKSPACE_IMAGE}"; else BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-board-hub:latest}"; fi
 
 with_files=0
 target_arg=""
@@ -105,7 +106,7 @@ if volume_exists "$HUB_VOLUME"; then
   archive "$HUB_VOLUME" "$HUB_CONTAINER"
   count=$((count + 1))
 else
-  echo "  (no hub volume $HUB_VOLUME)" >&2
+  if hub_is_elsewhere; then echo "  (the hub and its data are on another machine: back them up there)"; else echo "  (no hub volume $HUB_VOLUME)" >&2; fi
 fi
 
 # Repo volumes only, by name: board-ws-<handle>-repo.

@@ -10,7 +10,7 @@ import { parseAddress } from '../src/addresses.ts';
 import { loadConfig } from '../src/config.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS, parsePasskeyAlgorithms, type PasskeyAlgorithm } from '../src/passkey-settings.ts';
 import { MAX_PASSKEYS, PASSKEY_CHALLENGE_MS, PasskeyChallenges, PasskeyLimits, rsaKeyFits } from '../src/passkeys.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld, type MailWorldOptions } from './mail-world.ts';
 import { AT, BE, BS, makeKey, SoftAuthenticator, UP, UV } from './soft-authenticator.ts';
 
@@ -96,13 +96,13 @@ describe('beside the password, only where switched on', () => {
   it('a session that acts for a page account adds the passkey to its person; the page account has none', async () => {
     await setUp();
     const { browser, device } = await person('anna');
-    expect(server().accounts.createPageAccount('club', 'Club', 'anna', 5)).toMatchObject({ ok: true });
+    expect(server().accounts.createPageAccount('club', 'Club', idFor('anna'), 5)).toMatchObject({ ok: true });
     expect((await browser.api('POST', '/api/session/act-as', { handle: 'club' })).status).toBe(200);
     expect((await add(browser, device)).status).toBe(201);
-    expect(passkeys().store.count('anna')).toBe(1);
-    expect(passkeys().store.count('club')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(1);
+    expect(passkeys().store.count(idFor('club'))).toBe(0);
     // It signs the person in, never the page account.
-    expect((await signIn(device)).body.user.id).toBe('anna');
+    expect((await signIn(device)).body.user.handle).toBe('anna');
   });
 
   it('PASSKEYS=on needs an address a browser makes passkeys for; PASSKEY_ALGORITHMS is a list of known names', () => {
@@ -154,7 +154,7 @@ describe('adding one needs the password again', () => {
     const device = new SoftAuthenticator(w().hub.config.publicOrigin);
     const res = await browser.api('POST', '/api/passkeys', { name: 'x', response: device.register({ challenge: 'made-up' }) });
     expect(res.body.error.code).toBe('no_challenge');
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
   });
 
   it('no token of any kind reaches these paths, nor a session\'s cookie without the board\'s Origin', async () => {
@@ -232,7 +232,7 @@ describe('adding one needs the password again', () => {
     expect((await ben.browser.api('PATCH', `/api/passkeys/${id}`, { name: 'mine' })).status).toBe(404);
     expect((await ben.browser.api('DELETE', `/api/passkeys/${id}`)).status).toBe(404);
     expect((await ben.browser.api('GET', '/api/passkeys')).body.passkeys).toEqual([]);
-    expect(passkeys().store.count('anna')).toBe(1);
+    expect(passkeys().store.count(idFor('anna'))).toBe(1);
   });
 });
 
@@ -254,7 +254,7 @@ describe('a passkey sign-in is a sign-in like the password\'s', () => {
     expect(withPasskey.headers.getSetCookie().some((c) => /^board_passkey=;/.test(c))).toBe(true);
     expect(await withPasskey.json()).toEqual(await withPassword.json());
     expect(visitor.cookies.has('board_passkey')).toBe(false);
-    expect((await visitor.api('GET', '/api/me')).body.user.id).toBe('anna');
+    expect((await visitor.api('GET', '/api/me')).body.user.handle).toBe('anna');
   });
 
   it('without the board\'s Origin, neither step of a sign-in is taken', async () => {
@@ -373,7 +373,7 @@ describe('a reset ends them', () => {
     const code = out[0]!.split('/').at(-1)!;
     expect((await w().browser().api('POST', `/api/password-resets/${code}`, { password: 'a brand new password' })).status).toBe(200);
     expect((await browser.api('GET', '/api/me')).status).toBe(401);
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
     expect(answer(await signIn(device))).toEqual(BAD);
     const mails = await w().mailsTo('anna@example.org');
     expect(mails.at(-1)!.subject).toBe('Your Example password was set anew');
@@ -395,7 +395,7 @@ describe('a reset ends them', () => {
     const first = await reset();
     expect(first.subject).toBe('Your Example password was changed');
     expect(first.text).toContain('Its passkeys were removed with it, as with every new password.');
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
     expect(answer(await signIn(device))).toEqual(BAD);
     const second = await reset();
     expect(second.text).not.toContain('passkeys');
@@ -405,11 +405,11 @@ describe('a reset ends them', () => {
     await setUp();
     const { browser, device } = await person('anna');
     const started = await startAdding(browser);
-    server().accounts.setPassword('anna', 'irrelevant');
-    passkeys().challenges.forgetPerson('anna');
+    server().accounts.setPassword(idFor('anna'), 'irrelevant');
+    passkeys().challenges.forgetPerson(idFor('anna'));
     const res = await browser.api('POST', '/api/passkeys', { name: 'late', response: device.register(started.body.options) });
     expect(res.status).toBe(401);
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
   });
 
   it('signing out leaves them; the last one can always be removed, the password remains', async () => {
@@ -423,7 +423,7 @@ describe('a reset ends them', () => {
     const res = await signIn(device, {}, signedIn);
     expect(res.status).toBe(200);
     expect((await signedIn.api('DELETE', `/api/passkeys/${id}`)).status).toBe(200);
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
     expect((await passwordSignIn('anna')).status).toBe(200);
   });
 });
@@ -494,9 +494,9 @@ describe('challenges cannot be used twice, kept or crowded out', () => {
   it('adding keeps its own bounded table, which refuses when full and never drops one that waits; signing in keeps nothing but the challenges that signed someone in', () => {
     let now = 1_000_000;
     const table = new PasskeyChallenges(randomBytes(32), () => now, { used: 3, registrations: 2 });
-    for (let i = 0; i < 50; i++) table.startRegistration(`session-${i}`, 'mallory', `c${i}`);
+    for (let i = 0; i < 50; i++) table.startRegistration(`session-${i}`, idFor('mallory'), `c${i}`);
     expect(table.sizes).toEqual({ used: 0, registrations: 2 });
-    expect(table.takeRegistration('session-0', 'mallory')).toBe('c0');
+    expect(table.takeRegistration('session-0', idFor('mallory'))).toBe('c0');
     // A sign-in's challenge lives in its cookie: many of them, nothing kept.
     const cookies = Array.from({ length: 1000 }, (_, i) => table.signIn(`${'a'.repeat(40)}${String(i).padStart(3, '0')}`, now + PASSKEY_CHALLENGE_MS));
     expect(table.sizes.used).toBe(0);
@@ -732,7 +732,7 @@ describe('an answer tells nothing', () => {
     const bensHandle = ben.device.credentials[0]!.userHandle;
     expect(answer(await signIn(anna.device, { userHandle: bensHandle }))).toEqual(BAD);
     // Without a user handle (allowed for an answer), the credential alone decides.
-    expect((await signIn(anna.device, { userHandle: null })).body.user.id).toBe('anna');
+    expect((await signIn(anna.device, { userHandle: null })).body.user.handle).toBe('anna');
   });
 
   it('adding a passkey another account holds is refused like any registration that is not right, never 409; a bad key in fixed words', async () => {
@@ -765,11 +765,11 @@ describe('an answer tells nothing', () => {
     const { browser, device } = await person('anna');
     await add(browser, device);
     expect((await signIn(device)).status).toBe(200);
-    expect(server().accounts.setSuspended('anna', true)).toBe(true);
+    expect(server().accounts.setSuspended(idFor('anna'), true)).toBe(true);
     expect(answer(await signIn(device))).toEqual(BAD);
     // The password learns it; a passkey's answer tells nothing.
     expect((await passwordSignIn('anna')).body.error.code).toBe('account_suspended');
-    server().accounts.setSuspended('anna', false);
+    server().accounts.setSuspended(idFor('anna'), false);
     expect((await signIn(device)).status).toBe(200);
   });
 });
@@ -845,7 +845,7 @@ describe('algorithms can change', () => {
     // A 60,000-byte modulus does not even arrive: larger than any key a browser sends.
     const huge = await add(browser, device, { alg: 'RS256', cose: rsa(modulus(60_000 * 8)) });
     expect([413, 400]).toContain(huge.status);
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
     expect((await add(browser, device, { alg: 'RS256', rsaBits: 2048 })).status).toBe(201);
     expect((await signIn(device)).status).toBe(200);
     expect(rsaKeyFits(modulus(4096), Buffer.from([1, 0, 1]))).toBe(true);
@@ -901,9 +901,9 @@ describe('the administrator lists and removes an account\'s passkeys', () => {
     expect(out).toEqual(['anna  2 passkeys  last used never']);
     const ca = w().relay.certificate.cert;
     expect(await runRemovePasskeys(['anna', first], w().hub.config, io, { ca })).toBe(0);
-    expect(passkeys().store.count('anna')).toBe(1);
+    expect(passkeys().store.count(idFor('anna'))).toBe(1);
     expect(await runRemovePasskeys(['anna'], w().hub.config, io, { ca })).toBe(0);
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
     expect(answer(await signIn(device))).toEqual(BAD);
     const mails = await w().mailsTo('anna@example.org');
     expect(mails.map((m) => m.subject).slice(-2)).toEqual(['A passkey was removed from your Example board', 'The passkeys of your Example board were removed']);
@@ -943,11 +943,11 @@ describe('a body that arrives after the session ended stores nothing', () => {
       { incoming: { socket: { remoteAddress: browser.address } } },
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
-    server().accounts.setPassword('anna', 'irrelevant');
+    server().accounts.setPassword(idFor('anna'), 'irrelevant');
     expect((await browser.api('GET', '/api/me')).status).toBe(401);
     release();
     expect((await pending).status).toBe(401);
-    expect(passkeys().store.count('anna')).toBe(0);
+    expect(passkeys().store.count(idFor('anna'))).toBe(0);
   });
 });
 
@@ -970,9 +970,9 @@ describe('a hostile client that sends what it likes in place of a browser', () =
     for (let i = 0; i < 300; i++) {
       const mutated = Buffer.from(bytes.subarray(0, i < 100 ? Math.floor((bytes.length * i) / 100) : bytes.length));
       if (i >= 100) for (let f = 0; f < 1 + (i % 6); f++) mutated[Math.floor(Math.random() * mutated.length)]! ^= 1 << Math.floor(Math.random() * 8);
-      await passkeys().challenges.startRegistration('fuzz-session', 'anna', asked.challenge);
-      const result = await passkeys().register('anna', 'fuzz-session', { ...good, response: { ...good.response, attestationObject: mutated.toString('base64url') } } as never, 'fuzz');
-      if (result.ok) passkeys().store.remove('anna', result.passkey.id);
+      await passkeys().challenges.startRegistration('fuzz-session', idFor('anna'), asked.challenge);
+      const result = await passkeys().register(idFor('anna'), 'fuzz-session', { ...good, response: { ...good.response, attestationObject: mutated.toString('base64url') } } as never, 'fuzz');
+      if (result.ok) passkeys().store.remove(idFor('anna'), result.passkey.id);
       const signInAnswer = device.signIn(signingIn.options) as { response: Record<string, string> };
       const outcome = await passkeys().signIn(signingIn.cookie, { ...signInAnswer, response: { ...signInAnswer.response, authenticatorData: mutated.subarray(0, 37 + (i % 40)).toString('base64url'), signature: mutated.toString('base64url') } } as never);
       expect(outcome.user).toBeNull();

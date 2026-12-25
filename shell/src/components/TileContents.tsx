@@ -1,5 +1,5 @@
 // "Contents" in a tile's history: what was in it before its last changes, newest first, each with when,
-// who and what changed, and "Put this back". The hub keeps it (hub/src/earlier-data.ts), so it is there
+// who and what changed, and "Put this back". The hub keeps it (hub/src/store.ts), so it is there
 // without a workspace and while one sleeps. The page never gets the contents themselves, only what
 // changed; and nobody but the tile's owner gets even that.
 //
@@ -14,6 +14,7 @@ import { changeLine, writerWords } from '../contents-words.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { savedAt } from '../restored.ts';
+import { WithHint } from './Hint.tsx';
 import { AlertIcon, SpinnerIcon } from './icons.tsx';
 
 /** This many lines show at first; the rest on a press, so that how the tile is built is not far below. */
@@ -125,12 +126,24 @@ export function TileContents({ name, title, client }: { name: string; title: str
 
   return (
     <section className="widget-history-part tile-contents" ref={section} aria-labelledby="widget-history-contents" data-testid="history-contents">
-      <div>
+      <WithHint
+        about={t('Contents')}
+        hint={
+          <>
+            <p>{t('What was in this tile before. Putting something back is a change of its own, which you can undo here too.')}</p>
+            <p>
+              {t('Kept for {days} days, at most {n} changes. What is in your database is not part of this.', {
+                days: formatNumber(EARLIER_CONTENTS_DAYS),
+                n: EARLIER_CONTENTS_PER_TILE,
+              })}
+            </p>
+          </>
+        }
+      >
         <h3 className="settings-heading" id="widget-history-contents">
           {t('Contents')}
         </h3>
-        <p className="dialog-lead">{t('What was in this tile before. Putting something back is a change of its own, which you can undo here too.')}</p>
-      </div>
+      </WithHint>
       {notice && (
         <p className="panel-notice" data-tone="muted" role="status">
           {notice}
@@ -146,7 +159,7 @@ export function TileContents({ name, title, client }: { name: string; title: str
           {view?.error ?? t('Loading the history…')}
         </p>
       ) : data.earlier.length === 0 ? (
-        <p className="panel-empty">{t('Nothing earlier is kept. Once something in this tile changes, what was there before is here.')}</p>
+        <p className="share-hint">{t('Nothing earlier is kept. Once something in this tile changes, what was there before is here.')}</p>
       ) : (
         <ol className="commits" aria-label={t('Contents of “{title}”', { title })}>
           {shown.map((one) => (
@@ -173,12 +186,6 @@ export function TileContents({ name, title, client }: { name: string; title: str
           </button>
         </div>
       )}
-      <p className="dialog-lead">
-        {t('Kept for {days} days, at most {n} changes. What is in your workspace’s database is not part of this.', {
-          days: formatNumber(EARLIER_CONTENTS_DAYS),
-          n: EARLIER_CONTENTS_PER_TILE,
-        })}
-      </p>
       {deleting !== null ? (
         <div className="commit-confirm" role="group" aria-label={t('Delete earlier contents')}>
           <p>{t('Delete all earlier contents of “{title}”? What is in the tile now stays. This cannot be undone.', { title })}</p>
@@ -244,12 +251,7 @@ function HeldLine({ one, now, acting, sending, asking, onPutBack, onCancel }: Li
           <time dateTime={at} title={fullTime(at)}>
             {relativeTime(at, now)}
           </time>
-          {who && (
-            <>
-              <span aria-hidden="true"> · </span>
-              <span>{who}</span>
-            </>
-          )}
+          {who && <span>{who}</span>}
         </p>
         {asking && (
           <div className="commit-confirm" role="group" aria-label={t('Put this back')}>

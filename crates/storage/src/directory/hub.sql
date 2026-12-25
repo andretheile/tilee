@@ -1,0 +1,1225 @@
+-- hub.sqlite: what is between the accounts, as a new one is made at version 77 (tables.rs, which has the steps
+-- after it). A row that belongs to an account refers to it by a foreign key and goes with it.
+
+-- Accounts: a person, or a page account (kind 'page', no password, acted for by its managers). id is
+-- what every other table and the folders name the account by; handle is its name in addresses (@anna),
+-- which no other account has at the same time.
+-- timezone and language are null until the account chose them. workspace_mode is where the
+-- account's board lives: on the hub ('hub'), in a workspace the server made ('provisioned') or in
+-- one the person runs ('byo'). suspended_at is the administrator's suspension; nothing else of the
+-- account changes. board_handover is the id of the hand-over of the board the hub holds to the
+-- account's workspace; null when there is nothing to hand over. terms_hash and terms_accepted_at
+-- are what the hub keeps of the person's acceptance of the terms of use: the SHA-256 of the terms
+-- file's bytes as they were when the person accepted (hex), and when; the newest acceptance only,
+-- on the account's own row so that it goes with the account; null for an account that accepted
+-- none (a page account, an account the admin CLI made). builder_off_at: since when an administrator
+-- switched the builder off for this person; null while it is on.
+CREATE TABLE users (
+  id                TEXT PRIMARY KEY,
+  handle            TEXT NOT NULL UNIQUE,
+  name              TEXT NOT NULL,
+  password          TEXT NOT NULL,
+  created_at        TEXT NOT NULL,
+  timezone          TEXT,
+  kind              TEXT NOT NULL DEFAULT 'person',
+  language          TEXT,
+  workspace_mode    TEXT NOT NULL DEFAULT 'provisioned',
+  suspended_at      TEXT,
+  board_handover    TEXT,
+  terms_hash        TEXT,
+  terms_accepted_at TEXT,
+  builder_off_at    TEXT
+) STRICT;
+CREATE INDEX users_suspended ON users (suspended_at) WHERE suspended_at IS NOT NULL;
+
+-- The one row of what administrators set in the page. new_builder_off: 1 starts every new person
+-- without the builder.
+CREATE TABLE hub_settings (
+  id              INTEGER PRIMARY KEY CHECK (id = 1),
+  new_builder_off INTEGER NOT NULL DEFAULT 0 CHECK (new_builder_off IN (0, 1))
+) STRICT;
+INSERT INTO hub_settings (id) VALUES (1);
+
+-- acting_as: the page account a session acts for; null for the user's own board.
+CREATE TABLE sessions (
+  hash         TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  created_at   TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  acting_as    TEXT REFERENCES users (id) ON DELETE SET NULL
+) STRICT;
+CREATE INDEX sessions_by_user ON sessions (user_id);
+CREATE INDEX sessions_acting ON sessions (acting_as) WHERE acting_as IS NOT NULL;
+
+-- An invitation: its code as a hash, its id (iv_ and 12 url-safe characters) by which the page
+-- names it, a note and who made it (null for one made in the admin CLI), and its end.
+CREATE TABLE invites (
+  hash         TEXT PRIMARY KEY,
+  handle       TEXT,
+  created_at   TEXT NOT NULL,
+  expires_at   TEXT NOT NULL,
+  used_at      TEXT,
+  used_by      TEXT,
+  id           TEXT,
+  note         TEXT,
+  made_by      TEXT,
+  withdrawn_at TEXT
+) STRICT;
+CREATE UNIQUE INDEX invites_by_id ON invites (id);
+CREATE INDEX invites_by_account ON invites (used_by) WHERE used_by IS NOT NULL;
+
+CREATE TABLE password_resets (
+  hash       TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at    TEXT
+) STRICT;
+
+-- own: 1 for a token the person made on the page, which a new password ends and whose first use
+-- the person is told of; first_used_at, when it was first used.
+CREATE TABLE workspace_tokens (
+  user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  hash       TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  own           INTEGER NOT NULL DEFAULT 0,
+  first_used_at TEXT
+) STRICT;
+
+CREATE TABLE workspace_state (
+  user_id      TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  last_seen_at TEXT
+) STRICT;
+
+-- Sharing. See sharing.ts. A list's or everyone's access to a widget is 'view' or 'edit'; shared_at is
+-- when that share began, for the notices.
+CREATE TABLE lists (
+  id         TEXT PRIMARY KEY,
+  owner_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (owner_id, name COLLATE NOCASE),
+  UNIQUE (id, owner_id)
+) STRICT;
+
+CREATE TABLE list_members (
+  list_id  TEXT NOT NULL REFERENCES lists (id) ON DELETE CASCADE,
+  user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (list_id, user_id)
+) STRICT;
+CREATE INDEX list_members_by_user ON list_members (user_id);
+
+-- A list can only be in an audience of the user who owns it: the key includes the owner.
+CREATE TABLE audience_lists (
+  owner_id  TEXT NOT NULL,
+  widget    TEXT NOT NULL,
+  list_id   TEXT NOT NULL,
+  access    TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+  shared_at TEXT,
+  PRIMARY KEY (owner_id, widget, list_id),
+  FOREIGN KEY (list_id, owner_id) REFERENCES lists (id, owner_id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
+
+CREATE TABLE instance_shares (
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget    TEXT NOT NULL,
+  access    TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+  shared_at TEXT,
+  PRIMARY KEY (owner_id, widget)
+) STRICT;
+
+-- The token is kept so the owner can copy the link again; it is looked up by its hash.
+CREATE TABLE public_links (
+  owner_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget     TEXT NOT NULL,
+  token      TEXT NOT NULL,
+  hash       TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (owner_id, widget)
+) STRICT;
+
+-- said: the code of a line the hub wrote, so that it reads in the page's language (said.ts); a
+-- line without one is shown as it was written. The same holds for every said column below.
+CREATE TABLE share_log (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  at       TEXT NOT NULL,
+  widget   TEXT NOT NULL,
+  change   TEXT NOT NULL,
+  said     TEXT
+) STRICT;
+CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
+-- The lines that name a person, which go with that person's account.
+CREATE INDEX share_log_by_handle ON share_log (CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END)
+  WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END IS NOT NULL;
+
+-- A tile shared with one person (sharing.ts). person_shares: whom the owner shares a widget with by
+-- handle, without a list, and what that person may do; it goes with either account. shared_titles: for each
+-- tile of another account on a person's board, the title it had when the board last showed it (JSON: the
+-- manifest's title, and that of en and de), so that the board can still name a tile whose share ended. It is
+-- written only while the person may see the tile, and goes when the tile leaves their board, and with either
+-- account.
+CREATE TABLE person_shares (
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget    TEXT NOT NULL,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  access    TEXT NOT NULL CHECK (access IN ('view', 'edit')),
+  shared_at TEXT NOT NULL,
+  PRIMARY KEY (owner_id, widget, person_id),
+  CHECK (person_id <> owner_id)
+) STRICT;
+CREATE INDEX person_shares_by_person ON person_shares (person_id);
+CREATE TABLE shared_titles (
+  viewer_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget    TEXT NOT NULL,
+  title     TEXT NOT NULL,
+  PRIMARY KEY (viewer_id, owner_id, widget)
+) STRICT;
+CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
+
+-- Single notes that a person shows to others (entry-shares.ts). entry_shares: that person_id may see the entry
+-- entry of owner_id's notes, a page's head (p-…) or a fact (f-…), in the words whose hash is sha, and since
+-- when. The words are no part of it: a copy of them stands in the owner's data.sqlite (store.ts), and a
+-- right without its copy shows nothing. entry_share_people: what a person answered to being shown notes by
+-- this owner: 'asked' (not yet), 'yes', or 'never' (nothing from this person). Both go with either account.
+CREATE TABLE entry_shares (
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  entry     TEXT NOT NULL,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  sha       TEXT NOT NULL,
+  since     TEXT NOT NULL,
+  PRIMARY KEY (owner_id, entry, person_id),
+  CHECK (person_id <> owner_id)
+) STRICT;
+CREATE INDEX entry_shares_by_person ON entry_shares (person_id, owner_id);
+CREATE TABLE entry_share_people (
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  answer    TEXT NOT NULL CHECK (answer IN ('asked', 'yes', 'never')),
+  asked_at  TEXT NOT NULL,
+  PRIMARY KEY (owner_id, person_id),
+  CHECK (person_id <> owner_id)
+) STRICT;
+CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
+
+-- Questions to the people who have a tile (asks.ts). asks: a question about one tile, by the one who asked
+-- it: its text and answers (JSON, the first is the yes), after how many of them it is settled (need; 0: once
+-- everyone has answered), when it ends by itself (until_at; timed: the asker gave that time), and how it
+-- ended; gone counts those who cannot answer any more, without a name. With a change of the tile's contents:
+-- the change (JSON, rules/item-change.ts), what stood in its place when the question was sent, and what
+-- became of it. ask_people: whom it was sent to, how often, their answer, when whoever has not answered is
+-- reminded (remind_at, null when never or no more) and when they were. Both go with the tile's owner and with
+-- the asker, a person's row with their account. ask_sent: who was asked by whom within the last day, for the
+-- limits, without the question. ask_tile_stops and ask_person_stops: the tiles and the people a person wants
+-- no more questions from. ask_prepared: a question a run wrote for its person (asker_id), about the tile
+-- widget of owner_id, sent to nobody; ask_prepared_people: whom it would go to; run, and routine_id and
+-- routine_title for a routine's: where it came from; ask_id: the question it became, once the person pressed
+-- for that; before, it is null, and a prepared question the person does not want is deleted.
+CREATE TABLE asks (
+  id        TEXT PRIMARY KEY,
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget    TEXT NOT NULL,
+  asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  text      TEXT NOT NULL,
+  answers   TEXT NOT NULL,
+  need      INTEGER NOT NULL CHECK (need >= 0),
+  asked_at  TEXT NOT NULL,
+  until_at  TEXT NOT NULL,
+  timed     INTEGER NOT NULL CHECK (timed IN (0, 1)),
+  ended_at  TEXT,
+  ending    TEXT CHECK (ending IN ('settled', 'short', 'time', 'closed')),
+  gone      INTEGER NOT NULL DEFAULT 0,
+  change    TEXT,
+  place     TEXT,
+  entered   TEXT,
+  CHECK ((ended_at IS NULL) = (ending IS NULL))
+) STRICT;
+CREATE INDEX asks_by_tile ON asks (owner_id, widget);
+CREATE INDEX asks_by_asker ON asks (asker_id);
+CREATE INDEX asks_open ON asks (until_at) WHERE ended_at IS NULL;
+CREATE INDEX asks_ended ON asks (ended_at) WHERE ended_at IS NOT NULL;
+CREATE INDEX asks_to_enter ON asks (id) WHERE ending = 'settled' AND change IS NOT NULL AND entered IS NULL;
+CREATE TABLE ask_people (
+  ask_id      TEXT NOT NULL REFERENCES asks (id) ON DELETE CASCADE,
+  person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  times       INTEGER NOT NULL DEFAULT 1,
+  asked_at    TEXT NOT NULL,
+  answer      INTEGER,
+  answered_at TEXT,
+  remind_at   TEXT,
+  reminded_at TEXT,
+  PRIMARY KEY (ask_id, person_id)
+) STRICT;
+CREATE INDEX ask_people_by_person ON ask_people (person_id);
+CREATE TABLE ask_sent (
+  send      TEXT NOT NULL,
+  asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  at        TEXT NOT NULL,
+  PRIMARY KEY (send, person_id)
+) STRICT;
+CREATE INDEX ask_sent_by_asker ON ask_sent (asker_id, at);
+CREATE INDEX ask_sent_by_person ON ask_sent (person_id);
+CREATE INDEX ask_sent_by_time ON ask_sent (at);
+CREATE TABLE ask_tile_stops (
+  id        TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget    TEXT NOT NULL,
+  at        TEXT NOT NULL,
+  UNIQUE (person_id, owner_id, widget)
+) STRICT;
+CREATE INDEX ask_tile_stops_by_tile ON ask_tile_stops (owner_id, widget);
+CREATE TABLE ask_person_stops (
+  id        TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  at        TEXT NOT NULL,
+  UNIQUE (person_id, asker_id)
+) STRICT;
+CREATE INDEX ask_person_stops_by_asker ON ask_person_stops (asker_id);
+CREATE TABLE ask_prepared (
+  id            TEXT PRIMARY KEY,
+  asker_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  owner_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget        TEXT NOT NULL,
+  text          TEXT NOT NULL,
+  answers       TEXT NOT NULL,
+  need          INTEGER NOT NULL,
+  until_at      TEXT,
+  change        TEXT,
+  run           TEXT NOT NULL,
+  routine_id    TEXT,
+  routine_title TEXT,
+  made_at       TEXT NOT NULL,
+  ask_id        TEXT UNIQUE REFERENCES asks (id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX ask_prepared_by_asker ON ask_prepared (asker_id);
+CREATE INDEX ask_prepared_by_tile ON ask_prepared (owner_id, widget);
+CREATE TABLE ask_prepared_people (
+  prepared_id TEXT NOT NULL REFERENCES ask_prepared (id) ON DELETE CASCADE,
+  person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  PRIMARY KEY (prepared_id, person_id)
+) STRICT;
+CREATE INDEX ask_prepared_people_by_person ON ask_prepared_people (person_id);
+CREATE INDEX ask_people_to_remind ON ask_people (remind_at) WHERE remind_at IS NOT NULL;
+
+-- When a person last looked at a tile that others may change (tile-news.ts), their own or one shared with
+-- them, so that the tile can say what others changed since; quiet: they do not want it to. Shown to nobody,
+-- the tile's owner included. It goes with the share, the tile and either account.
+CREATE TABLE tile_looks (
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget    TEXT NOT NULL,
+  looked_at TEXT NOT NULL,
+  quiet     INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1)),
+  PRIMARY KEY (person_id, owner_id, widget)
+) STRICT;
+CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
+
+-- Topics of tile chats in Telegram (tile-chats.ts) that wait to be marked as removed (renamed to name), or,
+-- without a name, deleted because they were made for a tile chat that was gone by then and hold nothing.
+CREATE TABLE telegram_topic_ends (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  chat_id   TEXT NOT NULL,
+  thread_id INTEGER NOT NULL,
+  name      TEXT,
+  queued_at INTEGER NOT NULL,
+  due_at    INTEGER NOT NULL
+) STRICT;
+
+-- Instructions for the assistant that came with a tile (playbooks.ts). playbook_consents: those the person
+-- switched off, one row per person and tile, with the text they read and its SHA-256, so that they can
+-- read it while it is off and switch exactly that on again; pending is 1 while the workspace still holds
+-- the file (the switch is on its way, or waits for the workspace), and the assistant starts no run
+-- meanwhile; rewritten is 1 once the builder wrote the file again while it was off. Instructions that are
+-- on have no row there. taken_playbooks: those that came with a take or an update of an idea of the
+-- product's gallery, one row per person and tile, with the idea and its version they came from, the text
+-- the person was shown and its SHA-256, and when the person said yes to it (null while they said no and
+-- have not switched it on since); stopped says why the hub switched it off by itself ('dropped': the
+-- gallery no longer lists the idea; 'hidden': an administrator hid it), at stopped_at. A row of either
+-- goes with its tile.
+CREATE TABLE playbook_consents (
+  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget     TEXT NOT NULL,
+  sha256     TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  decided_at TEXT NOT NULL,
+  pending    INTEGER NOT NULL CHECK (pending IN (0, 1)),
+  rewritten  INTEGER NOT NULL DEFAULT 0 CHECK (rewritten IN (0, 1)),
+  PRIMARY KEY (user_id, widget)
+) STRICT;
+CREATE TABLE taken_playbooks (
+  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget     TEXT NOT NULL,
+  entry      TEXT NOT NULL,
+  version    INTEGER NOT NULL,
+  sha256     TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  agreed_at  TEXT,
+  stopped    TEXT CHECK (stopped IN ('dropped', 'hidden')),
+  stopped_at TEXT,
+  PRIMARY KEY (user_id, widget)
+) STRICT;
+CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
+
+-- Pages. "On my page" is a part of an audience (page_shares). A page's settings are one row per
+-- account in pages; an account without a row has no page. A page account's managers are in
+-- page_managers, and the hosts an account allows embeds from in embed_hosts.
+CREATE TABLE page_shares (
+  owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget   TEXT NOT NULL,
+  PRIMARY KEY (owner_id, widget)
+) STRICT;
+
+CREATE TABLE pages (
+  user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  enabled    INTEGER NOT NULL,
+  about      TEXT NOT NULL,
+  indexing   INTEGER NOT NULL,
+  background INTEGER NOT NULL,
+  listed     INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE page_managers (
+  account_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  manager_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  added_at   TEXT NOT NULL,
+  PRIMARY KEY (account_id, manager_id)
+) STRICT;
+CREATE INDEX page_managers_by_manager ON page_managers (manager_id);
+
+CREATE TABLE embed_hosts (
+  user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  host     TEXT NOT NULL,
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, host)
+) STRICT;
+
+-- A push address keeps its token readable, as a public link does, so that the owner can copy it again,
+-- and is looked up by its hash.
+CREATE TABLE push_addresses (
+  owner_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget     TEXT NOT NULL,
+  token      TEXT NOT NULL,
+  hash       TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_used  TEXT,
+  PRIMARY KEY (owner_id, widget)
+) STRICT;
+
+-- The administrator's mark that a workspace runs with separate users (admin CLI separate-users).
+CREATE TABLE separate_users (
+  user_id   TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  marked_at TEXT NOT NULL
+) STRICT;
+
+-- The first visit of an account; connected_at is when a guided sign-in first ended well or its
+-- runner first reported an agent as signed in. An account without a row counts as done.
+CREATE TABLE onboarding (
+  user_id          TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  state            TEXT NOT NULL,
+  agent            TEXT,
+  skipped          INTEGER NOT NULL DEFAULT 0,
+  greeted          INTEGER NOT NULL DEFAULT 0,
+  first_message_at TEXT,
+  reminded_at      TEXT,
+  warned_at        TEXT,
+  created_at       TEXT NOT NULL,
+  connected_at     TEXT
+) STRICT;
+
+-- The notices panel (notices.ts): per account the entries it saw in the open panel and those it
+-- dismissed, by the entry's key. The rows of entries that are listed no more go 30 days after they were
+-- written.
+CREATE TABLE notice_seen (
+  user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  key          TEXT NOT NULL,
+  seen_at      TEXT,
+  dismissed_at TEXT,
+  PRIMARY KEY (user_id, key)
+) STRICT;
+
+-- The jobs the hub gives the provisioner, and the provisioners with the hashes of their tokens and
+-- their last inventory. token_hash is the SHA-256 of the workspace token a job made, so that a
+-- create that fails for good revokes that token and no other; ready_at is when the account's
+-- runner first connected after the job.
+CREATE TABLE workspace_jobs (
+  id         TEXT PRIMARY KEY,
+  handle     TEXT NOT NULL,
+  type       TEXT NOT NULL,
+  state      TEXT NOT NULL,
+  step       TEXT,
+  code       TEXT,
+  message    TEXT,
+  image      TEXT,
+  machine    TEXT,
+  attempts   INTEGER NOT NULL DEFAULT 0,
+  held_until TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  token_hash TEXT,
+  ready_at   TEXT
+) STRICT;
+CREATE UNIQUE INDEX workspace_jobs_open ON workspace_jobs (handle) WHERE state NOT IN ('done', 'failed');
+CREATE INDEX workspace_jobs_by_handle ON workspace_jobs (handle, created_at);
+-- The jobs that go on, and the creates whose runner has not come yet.
+CREATE INDEX workspace_jobs_live ON workspace_jobs (created_at) WHERE state NOT IN ('done', 'failed') OR (state = 'done' AND type = 'create' AND ready_at IS NULL);
+
+CREATE TABLE provisioners (
+  machine     TEXT PRIMARY KEY,
+  token_hash  TEXT NOT NULL UNIQUE,
+  created_at  TEXT NOT NULL,
+  inventory   TEXT,
+  reported_at TEXT
+) STRICT;
+
+-- The vectors of every account's published widgets, going with the account and the widget (embed.ts).
+CREATE TABLE widget_vectors (
+  user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget      TEXT NOT NULL,
+  part        INTEGER NOT NULL,
+  text_hash   TEXT NOT NULL,
+  model       TEXT NOT NULL,
+  vector      BLOB NOT NULL,
+  embedded_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, widget, part)
+) STRICT;
+
+-- The confirmed address of an account, stored once it is proven: address is what is looked up,
+-- display what mails go to. A page account never has one.
+CREATE TABLE account_addresses (
+  user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  address     TEXT NOT NULL UNIQUE,
+  display     TEXT NOT NULL,
+  verified_at TEXT NOT NULL
+) STRICT;
+
+-- The widget library. An entry belongs to the account that offered it and goes with it. Each
+-- offer is a version with the consent the person saw; only the newest version keeps its files.
+-- library_versions.project is the hub's copy of its owner's record of a project of packages the
+-- version goes with, at the offer (JSON: name, package, lock, lockSha256, hosts, purpose), NULL for
+-- a version without one.
+-- A prepared copy is what the runner uploaded from offers/<widget>/ of the latest commit.
+-- library_starters holds what an administrator hid and how often each starter was taken. The
+-- vectors of entries and starters are kept apart from the widgets'; an entry's are linked to it
+-- (entry_ref) and go with it. library_log counts offers and takes for the limits of an hour, and
+-- a withdrawal does not delete it.
+CREATE TABLE library_entries (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget      TEXT NOT NULL,
+  version     INTEGER NOT NULL,
+  created_at  TEXT NOT NULL,
+  removed_at  TEXT,
+  taken       INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (user_id, widget)
+) STRICT;
+CREATE TABLE library_versions (
+  entry_id      TEXT NOT NULL REFERENCES library_entries (id) ON DELETE CASCADE,
+  version       INTEGER NOT NULL,
+  title         TEXT NOT NULL,
+  description   TEXT NOT NULL,
+  files         TEXT NOT NULL,
+  example       TEXT NOT NULL,
+  contacts      TEXT NOT NULL,
+  wants_secrets TEXT NOT NULL,
+  has_script    INTEGER NOT NULL,
+  size          INTEGER NOT NULL,
+  shown         TEXT NOT NULL,
+  consent       TEXT NOT NULL,
+  offered_by    TEXT NOT NULL,
+  offered_at    TEXT NOT NULL,
+  project       TEXT,
+  PRIMARY KEY (entry_id, version)
+) STRICT;
+CREATE INDEX library_versions_by_time ON library_versions (offered_at);
+CREATE TABLE library_prepared (
+  user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget      TEXT NOT NULL,
+  commit_sha  TEXT NOT NULL,
+  files       TEXT NOT NULL,
+  problems    TEXT NOT NULL,
+  hash        TEXT NOT NULL,
+  uploaded_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, widget)
+) STRICT;
+CREATE TABLE library_starters (
+  name      TEXT PRIMARY KEY,
+  hidden_at TEXT,
+  taken     INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE library_vectors (
+  entry_id    TEXT NOT NULL,
+  lang        TEXT NOT NULL,
+  text_hash   TEXT NOT NULL,
+  model       TEXT NOT NULL,
+  vector      BLOB NOT NULL,
+  embedded_at TEXT NOT NULL,
+  entry_ref   TEXT REFERENCES library_entries (id) ON DELETE CASCADE,
+  PRIMARY KEY (entry_id, lang)
+) STRICT;
+CREATE TABLE library_log (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  kind    TEXT NOT NULL,
+  at      TEXT NOT NULL
+) STRICT;
+CREATE INDEX library_log_by_user ON library_log (user_id, kind, at);
+
+-- The mails that wait to be sent (mail.ts), kept until each is sent, given up or dropped, with no
+-- more of it than is needed to send it. recipient is null for a turn (a login without a message);
+-- ref is what the log names the address by; queued_at is the mail's Date and the start of its
+-- tries, in milliseconds; delivering is 1 while the relay may have the message, its end sent and
+-- its answer not come.
+CREATE TABLE mail_waiting (
+  id         INTEGER PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  code       INTEGER NOT NULL,
+  recipient  TEXT,
+  ref        TEXT NOT NULL,
+  subject    TEXT NOT NULL,
+  body       TEXT NOT NULL,
+  queued_at  INTEGER NOT NULL,
+  tries      INTEGER NOT NULL,
+  delivering INTEGER NOT NULL
+) STRICT;
+
+-- Workspaces that sleep. One row per account whose workspace the hub has kept a state for:
+-- 'awake', 'falling_asleep', 'asleep' or 'waking', since when, why it last woke, the failure of
+-- its last wake ('start' or 'full') until the next one, the open 'start' or 'stop' job, since when
+-- the current wake waits, when the account's last page closed, the last wake for a viewer, the
+-- account's own choice, what the admin CLI asked (from its own process) with the hub's answer,
+-- when the administrators were mailed about a failed wake (until its runner connected again), and
+-- the last wake for a source's publish. And every wake, for the admin CLI's workspaces, kept a day.
+CREATE TABLE workspace_sleep (
+  user_id         TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  state           TEXT NOT NULL,
+  since           TEXT NOT NULL,
+  woke_for        TEXT,
+  woke_at         TEXT,
+  failed          TEXT,
+  job             TEXT,
+  wake_started    TEXT,
+  page_closed_at  TEXT,
+  viewer_wake_at  TEXT,
+  allowed         INTEGER NOT NULL DEFAULT 1,
+  asked           TEXT,
+  asked_at        TEXT,
+  answer          TEXT,
+  mailed_at       TEXT,
+  publish_wake_at TEXT
+) STRICT;
+CREATE TABLE workspace_wakes (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  at      TEXT NOT NULL,
+  reason  TEXT NOT NULL
+) STRICT;
+CREATE INDEX workspace_wakes_by_user ON workspace_wakes (user_id, at);
+
+-- Sources that publish into an account from outside, going with the account. Of a token only its
+-- SHA-256 is kept. widgets and sites are the names it may publish (JSON lists); place whether
+-- what it publishes for the first time is put on the board; ends the last day it may publish
+-- (YYYY-MM-DD in the account's time zone) with ends_at, the moment after that day; created_by the
+-- person who made it (a manager, for a page account); the last_* columns what Settings shows of
+-- its last publish. Ending a source deletes its row. Two sources of one account never have the
+-- same name. publish_log counts the publishes for the limits (kind 'widget' for a widget and its
+-- data, 'site', and 'bytes' with the bytes as they arrived), kept a day, going with the account
+-- and not with a source.
+CREATE TABLE publish_sources (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  token_hash   TEXT NOT NULL UNIQUE,
+  widgets      TEXT NOT NULL,
+  sites        TEXT NOT NULL,
+  place        INTEGER NOT NULL,
+  ends         TEXT,
+  ends_at      TEXT,
+  created_at   TEXT NOT NULL,
+  created_by   TEXT,
+  last_at      TEXT,
+  last_kind    TEXT,
+  last_name    TEXT,
+  last_version TEXT,
+  last_outcome TEXT,
+  last_commit  TEXT,
+  last_message TEXT,
+  UNIQUE (user_id, name)
+) STRICT;
+CREATE TABLE publish_log (
+  user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  source_id TEXT NOT NULL,
+  kind      TEXT NOT NULL,
+  at        TEXT NOT NULL,
+  bytes     INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE INDEX publish_log_by_source ON publish_log (source_id, kind, at);
+CREATE INDEX publish_log_by_user ON publish_log (user_id, kind, at);
+
+-- Channels. channel_links is what an account switched on, one row per account and channel: for
+-- Telegram the chat's number (chat_id, the one thing the hub keeps of Telegram; unique, so that
+-- one chat belongs to one account), for mail nothing (it goes to the account's confirmed
+-- address), for its devices (devices) the row that is there while the account has one; assistant
+-- whether bin/board tell goes there. Two switches of what else goes there: waits, on the row of
+-- 'device' only, "When something waits for me" (0 off; 1 on, and what waits now is old news, not yet
+-- looked at: the next look keeps it as told, without a notification; 2 on), and asks, "Questions from
+-- people I share tiles with" (0 or 1 for 'telegram', the values of waits for 'device'; nothing reads it
+-- for 'mail'). channel_pairings holds an account's one
+-- open code as a keyed hash, never the code. channel_days counts the messages out per account and
+-- channel on the account's day. telegram_offset is the next update the hub asks Telegram for, and
+-- whether the bot said it has topics on, the last time it was asked (topics);
+-- telegram_inbox what a paired chat wrote, from the moment the offset passed it until it is a
+-- message of the chat (so a restart neither loses nor repeats one); telegram_outbox what waits to
+-- be sent, sending set while Telegram may have it (a hub that ended then does not send it again),
+-- notify whether the board is told when it could not be sent, file the given file a row sends (a
+-- message's text and each of its files are rows of their own, so that a file refused or tried
+-- again never sends the text twice, and each counts toward the day), follows the row of the text
+-- a file belongs to, which goes first (a file waits while it is in the outbox, and goes with it
+-- when it is not sent), tile the tile chat a row belongs to (its topic is looked up when it is sent) or
+-- thread_id the topic a reply goes to, ask the question to be answered there, or the prepared one,
+-- whose words are made when it is sent.
+CREATE TABLE channel_links (
+  user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail', 'device')),
+  chat_id   TEXT,
+  assistant INTEGER NOT NULL DEFAULT 0,
+  since     TEXT NOT NULL,
+  waits     INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)),
+  asks      INTEGER NOT NULL DEFAULT 1 CHECK (asks IN (0, 1, 2)),
+  PRIMARY KEY (user_id, channel)
+) STRICT;
+CREATE UNIQUE INDEX channel_links_by_chat ON channel_links (channel, chat_id) WHERE chat_id IS NOT NULL;
+CREATE TABLE channel_pairings (
+  user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  code_hash  BLOB NOT NULL,
+  expires_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE channel_days (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  day     TEXT NOT NULL,
+  sent    INTEGER NOT NULL,
+  PRIMARY KEY (user_id, channel)
+) STRICT;
+CREATE TABLE telegram_offset (
+  id     INTEGER PRIMARY KEY CHECK (id = 1),
+  next   INTEGER NOT NULL,
+  topics INTEGER NOT NULL DEFAULT 0
+) STRICT;
+INSERT INTO telegram_offset (id, next) VALUES (1, 0);
+CREATE TABLE telegram_inbox (
+  update_id   INTEGER PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  chat_id     TEXT NOT NULL,
+  message     TEXT NOT NULL,
+  received_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE telegram_outbox (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  chat_id   TEXT NOT NULL,
+  body      TEXT NOT NULL,
+  queued_at INTEGER NOT NULL,
+  tries     INTEGER NOT NULL DEFAULT 0,
+  due_at    INTEGER NOT NULL,
+  sending   INTEGER NOT NULL DEFAULT 0,
+  notify    INTEGER NOT NULL DEFAULT 1,
+  file      TEXT,
+  follows   INTEGER,
+  tile      TEXT,
+  thread_id INTEGER,
+  ask       TEXT
+) STRICT;
+
+-- Notifications on a person's own devices, the channel 'device' (devices.ts, web-push.ts). devices: one
+-- row per browser on a device that the person allowed notifications on: the push service's address for it
+-- (endpoint, unique) and its keys (p256dh, auth), which never go back to the page; a label of its browser
+-- and system, when it was allowed, and when a message last reached its push service. device_outbox: a
+-- message that waits to go to one device (body, JSON of what it says; the number on the icon is read when
+-- it goes), with the account's Topic for its kind, its tries, when it is due, and sending while a push
+-- service may have it; notify 1 when the board is told that it could not go. device_waits: per account the
+-- keys of the bell's Waiting entries the hub saw, since when (began_at, ms) and whether its devices were
+-- told (device-waits.ts); a key that no longer waits goes at the next look.
+CREATE TABLE devices (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  endpoint   TEXT NOT NULL UNIQUE,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  label      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_ok    TEXT
+) STRICT;
+CREATE INDEX devices_by_user ON devices (user_id);
+CREATE TABLE device_outbox (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  device    TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  topic     TEXT NOT NULL,
+  body      TEXT NOT NULL,
+  notify    INTEGER NOT NULL DEFAULT 1 CHECK (notify IN (0, 1)),
+  queued_at INTEGER NOT NULL,
+  tries     INTEGER NOT NULL DEFAULT 0,
+  due_at    INTEGER NOT NULL,
+  sending   INTEGER NOT NULL DEFAULT 0 CHECK (sending IN (0, 1))
+) STRICT;
+CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
+CREATE INDEX device_outbox_by_device ON device_outbox (device);
+CREATE TABLE device_waits (
+  user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  key      TEXT NOT NULL,
+  began_at INTEGER NOT NULL,
+  told     INTEGER NOT NULL CHECK (told IN (0, 1)),
+  PRIMARY KEY (user_id, key)
+) STRICT;
+
+-- Open sign-ups: every open sign-up's code request of the last day, by when, the HMAC of the client
+-- address and the HMAC of the address (never either in clear), for the limits on open sign-up
+-- codes, so that they hold across a restart and across the hub's processes. managed_requests: a
+-- person's request for a managed workspace, until its workspace is ready or the request ends.
+CREATE TABLE open_signups (
+  at      TEXT NOT NULL,
+  client  TEXT NOT NULL,
+  address TEXT NOT NULL
+) STRICT;
+CREATE INDEX open_signups_by_time ON open_signups (at);
+CREATE TABLE managed_requests (
+  user_id      TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  requested_at TEXT NOT NULL,
+  ends_at      TEXT NOT NULL
+) STRICT;
+
+-- A tile that knows its people. people_switches is the owner's switch per tile, kept with its
+-- share: author is whose page it was switched on for ('' for the owner's own builder,
+-- entry:<id> or starter:<id> for a copy taken from the gallery, source:<source id> for a widget a
+-- source publishes, unknown:… where the hub has no record of what the page says), so that a page
+-- of someone else's under the same name never inherits it. people_answers is each person's answer
+-- whether the tile may know them, with tile_id, the id by which the tile knows a person who said
+-- yes (random, never the handle; gone with a no, new with a later yes); people_marks each person's
+-- mark, which the hub vouches for, under a key the tile chose, its value as JSON. Both go with the
+-- switch (switched off, unshared, its page changed hands) and with the person's account.
+-- widget_origins is the hub's own record of where a widget's page came from: the last take of a
+-- gallery entry or starter into that name, or the last publish of a source (by its id, never its
+-- name), with the name the step shows for its author and, for a take of an entry, the account
+-- whose entry it was (author_id; NULL for a starter, an idea of a gallery and a source).
+CREATE TABLE people_switches (
+  owner_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget      TEXT NOT NULL,
+  author      TEXT NOT NULL,
+  switched_at TEXT NOT NULL,
+  PRIMARY KEY (owner_id, widget)
+) STRICT;
+
+CREATE TABLE people_answers (
+  owner_id  TEXT NOT NULL,
+  widget    TEXT NOT NULL,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  answer    TEXT NOT NULL CHECK (answer IN ('yes', 'no')),
+  at        TEXT NOT NULL,
+  tile_id   TEXT,
+  PRIMARY KEY (owner_id, widget, person_id),
+  UNIQUE (owner_id, widget, tile_id),
+  FOREIGN KEY (owner_id, widget) REFERENCES people_switches (owner_id, widget) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX people_answers_by_person ON people_answers (person_id);
+
+CREATE TABLE people_marks (
+  owner_id  TEXT NOT NULL,
+  widget    TEXT NOT NULL,
+  key       TEXT NOT NULL,
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  value     TEXT NOT NULL,
+  at        TEXT NOT NULL,
+  PRIMARY KEY (owner_id, widget, key, person_id),
+  FOREIGN KEY (owner_id, widget) REFERENCES people_switches (owner_id, widget) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX people_marks_by_person ON people_marks (person_id);
+
+CREATE TABLE widget_origins (
+  owner_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget      TEXT NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('entry', 'starter', 'source')),
+  ref         TEXT NOT NULL,
+  author_name TEXT,
+  at          TEXT NOT NULL,
+  author_id   TEXT,
+  PRIMARY KEY (owner_id, widget)
+) STRICT;
+CREATE INDEX widget_origins_by_author ON widget_origins (author_id);
+
+-- Sign-in through an identity provider (oidc.ts): one row per identity an account added, tied to it by the
+-- provider's issuer and its subject for the person and by nothing else; provider is the id in OIDC_FILE it
+-- came through, which names it in the settings and says whether it is available. An account has at most one
+-- per provider. A new password deletes them.
+CREATE TABLE account_identities (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  provider     TEXT NOT NULL,
+  issuer       TEXT NOT NULL,
+  subject      TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  last_used_at TEXT,
+  UNIQUE (issuer, subject),
+  UNIQUE (user_id, provider)
+) STRICT;
+
+-- Apps with access (oauth-store.ts, mcp-api.ts): the hub as the authorization server of its own MCP
+-- endpoint. oauth_clients: an app as it identified itself, by a metadata document at its https address
+-- (metadata, kept an hour, fetched_at) or by registering (registered; a public one's id follows from its
+-- metadata, metadata_hash, so that the same registration makes nothing new; one with a secret keeps the
+-- secret's SHA-256); it names no account. oauth_grants: what a person allowed an app, with the app's name
+-- and the host it returns to as the person saw them, the scope, and whether its refresh token rotates (1
+-- for an app without a secret). oauth_codes: an authorization code as its SHA-256, with the challenge it
+-- must be redeemed with; kept until it expires with the grant it made (grant_id), so that a second use ends
+-- that grant. oauth_tokens: access and refresh tokens as their SHA-256; used_at is when a rotating refresh
+-- token was exchanged. Tokens go with their grant; a new password deletes the account's grants and codes.
+-- No table names oauth_clients by a foreign key: a client goes when no grant names it.
+CREATE TABLE oauth_clients (
+  id            TEXT PRIMARY KEY,
+  kind          TEXT NOT NULL CHECK (kind IN ('metadata', 'registered')),
+  name          TEXT NOT NULL,
+  redirect_uris TEXT NOT NULL,
+  auth_method   TEXT NOT NULL CHECK (auth_method IN ('none', 'client_secret_basic', 'client_secret_post')),
+  secret_hash   TEXT,
+  metadata_hash TEXT,
+  fetched_at    INTEGER,
+  created_at    INTEGER NOT NULL,
+  last_used_at  INTEGER NOT NULL,
+  CHECK ((auth_method = 'none') = (secret_hash IS NULL))
+) STRICT;
+CREATE UNIQUE INDEX oauth_clients_by_metadata ON oauth_clients (metadata_hash) WHERE metadata_hash IS NOT NULL;
+CREATE TABLE oauth_grants (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  client_id     TEXT NOT NULL,
+  client_name   TEXT NOT NULL,
+  redirect_host TEXT NOT NULL,
+  scope         TEXT NOT NULL,
+  rotates       INTEGER NOT NULL CHECK (rotates IN (0, 1)),
+  created_at    INTEGER NOT NULL,
+  last_used_at  INTEGER
+) STRICT;
+CREATE INDEX oauth_grants_by_user ON oauth_grants (user_id);
+CREATE INDEX oauth_grants_by_client ON oauth_grants (client_id);
+CREATE TABLE oauth_codes (
+  hash          TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  client_id     TEXT NOT NULL,
+  client_name   TEXT NOT NULL,
+  redirect_uri  TEXT NOT NULL,
+  redirect_host TEXT NOT NULL,
+  challenge     TEXT NOT NULL,
+  scope         TEXT NOT NULL,
+  rotates       INTEGER NOT NULL CHECK (rotates IN (0, 1)),
+  expires_at    INTEGER NOT NULL,
+  grant_id      TEXT
+) STRICT;
+CREATE INDEX oauth_codes_by_user ON oauth_codes (user_id);
+CREATE TABLE oauth_tokens (
+  hash       TEXT PRIMARY KEY,
+  grant_id   TEXT NOT NULL REFERENCES oauth_grants (id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+  expires_at INTEGER NOT NULL,
+  used_at    INTEGER
+) STRICT;
+CREATE INDEX oauth_tokens_by_grant ON oauth_tokens (grant_id);
+
+-- Connectors (connectors.ts). A connector is a box of the person's own that runs the refresh scripts of
+-- the tiles whose widget.json names it; its token is kept as a hash (null once a new password ended it).
+-- tile_runs: what the workspace last sent of such a tile's files, by digest. tile_run_approvals: the
+-- person's latest yes per tile, to which files and with which address for each place the tile declares (a
+-- JSON object). connector_secret_reports: the names and times of the connector's secrets, never a value.
+CREATE TABLE connectors (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  hash          TEXT UNIQUE,
+  created_at    TEXT NOT NULL,
+  first_used_at TEXT,
+  last_seen_at  TEXT,
+  UNIQUE (user_id, name)
+) STRICT;
+CREATE TABLE tile_runs (
+  user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  widget      TEXT NOT NULL,
+  connector   TEXT NOT NULL,
+  digest      TEXT NOT NULL,
+  commit_sha  TEXT,
+  bytes       INTEGER NOT NULL,
+  uploaded_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, widget)
+) STRICT;
+CREATE TABLE tile_run_approvals (
+  connector_id TEXT NOT NULL REFERENCES connectors (id) ON DELETE CASCADE,
+  widget       TEXT NOT NULL,
+  digest       TEXT NOT NULL,
+  reaches      TEXT NOT NULL,
+  approved_at  TEXT NOT NULL,
+  approved_by  TEXT NOT NULL,
+  PRIMARY KEY (connector_id, widget)
+) STRICT;
+CREATE TABLE connector_secret_reports (
+  connector_id TEXT PRIMARY KEY REFERENCES connectors (id) ON DELETE CASCADE,
+  names        TEXT NOT NULL,
+  reported_at  TEXT NOT NULL
+) STRICT;
+
+-- Passkeys. passkeys: one row per credential, of a person (a page account has none: the routes add
+-- only to the person who signed in). credential_id is the browser's base64url and unique on the
+-- server; public_key the COSE key as the authenticator gave it; algorithm its COSE number; counter
+-- the authenticator's last signature counter; rp_id and origin the address it was made for; name
+-- the person's; device_type singleDevice or multiDevice; backed_up the authenticator's last word on
+-- it. A password reset deletes them.
+-- passkey_users: the random user handle of an account (32 bytes, base64url). passkey_server:
+-- rp_id, the address the hub last started under with passkeys on.
+CREATE TABLE passkeys (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  credential_id TEXT NOT NULL UNIQUE,
+  public_key    BLOB NOT NULL,
+  algorithm     INTEGER NOT NULL,
+  counter       INTEGER NOT NULL DEFAULT 0,
+  rp_id         TEXT NOT NULL,
+  origin        TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  transports    TEXT NOT NULL DEFAULT '[]',
+  device_type   TEXT NOT NULL,
+  backed_up     INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  last_used_at  TEXT
+) STRICT;
+CREATE INDEX passkeys_by_user ON passkeys (user_id);
+CREATE TABLE passkey_users (
+  user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  user_handle TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TABLE passkey_server (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT;
+
+-- Files and pictures given from a workspace to its person. given_files is one row per file: a
+-- file of the chat (kind 'chat', kept until expires_at, then its bytes go and expired says so,
+-- for the chat's line) or a picture of a widget (kind 'widget', under its pic_key, one per key).
+-- picture is 1 for a picture the hub encoded anew, with the type, width, height and frames the
+-- decoding gave; everything else is a download. Going with its account. given_log counts what an
+-- account gave as it arrived, a day long. telegram_outbox.file is the given file a row sends.
+CREATE TABLE given_files (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('chat', 'widget')),
+  name       TEXT NOT NULL,
+  size       INTEGER NOT NULL,
+  picture    INTEGER NOT NULL,
+  type       TEXT NOT NULL,
+  width      INTEGER,
+  height     INTEGER,
+  frames     INTEGER,
+  widget     TEXT,
+  pic_key    TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER,
+  expired    INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE INDEX given_files_by_user ON given_files (user_id, kind);
+CREATE UNIQUE INDEX given_files_by_key ON given_files (user_id, widget, pic_key) WHERE kind = 'widget';
+CREATE INDEX given_files_to_expire ON given_files (expires_at) WHERE kind = 'chat' AND expired = 0 AND expires_at IS NOT NULL;
+CREATE TABLE given_log (
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  at      INTEGER NOT NULL,
+  bytes   INTEGER NOT NULL
+) STRICT;
+CREATE INDEX given_log_by_user ON given_log (user_id, at);
+
+-- Ideas shared through galleries. gallery_ideas holds every idea the hub lists of a gallery it
+-- follows, from its build's copy (build) and from a fetch (fetch), each judged, with its files.
+-- gallery_refusals holds what it did not take, apart, with the faults (an idea that failed, a
+-- newer version that failed beside a listed one, a version lower than the one listed, one not
+-- judged in its time). gallery_marks is what an administrator hid (an idea, or with the name '' a
+-- whole gallery) and how often an idea was taken; it outlives fetches and builds. gallery_sources
+-- is each followed gallery's address and last round: when it was asked, when it last answered,
+-- why not, and when an administrator asked for a round. gallery_ideas.project is the project an idea
+-- names, NULL for none.
+-- Proposing a tile to the gallery through the hub's account at its host. gallery_proposals holds
+-- each proposal: the files exactly as the person saw them (files, their hash), whose entry and
+-- which version, the handle named with it, the consent's version, and where it stands; sent ones
+-- also its branch, its pull request and when the gallery last answered for it (checked_at,
+-- check_failed_at; asked_at bounds the asking to once a minute); project is the project its tile
+-- names, as it stood against the gallery, with its files (JSON), NULL for none; replaced_by the
+-- proposal that replaced a sent one, whose pull request the hub closed when it sent the new one. A sent
+-- one outlives
+-- its account with user_id, entry_id, made_by and files emptied. gallery_account is the one row of
+-- what the host last said of the account: the login its token belongs to, or why it does not work.
+-- A gallery's projects of packages, in projects/<name>/ beside the tiles that name them:
+-- gallery_projects holds every project the hub lists of a gallery it follows, by source, judged,
+-- with its project.json (card), its lock's text and sha256 and its main package as the lock names
+-- it; gallery_project_refusals what it did not take, with the faults; gallery_project_marks what
+-- an administrator hid.
+CREATE TABLE gallery_ideas (
+  gallery       TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  source        TEXT NOT NULL CHECK (source IN ('build', 'fetch')),
+  version       INTEGER NOT NULL,
+  digest        TEXT NOT NULL,
+  judged_by     INTEGER NOT NULL,
+  entry         TEXT NOT NULL,
+  card          TEXT NOT NULL,
+  files         TEXT NOT NULL,
+  has_script    INTEGER NOT NULL,
+  contacts      TEXT NOT NULL,
+  wants_secrets TEXT NOT NULL,
+  size          INTEGER NOT NULL,
+  bytes         INTEGER NOT NULL,
+  judged_at     TEXT NOT NULL,
+  project       TEXT,
+  PRIMARY KEY (gallery, name, source)
+) STRICT;
+CREATE TABLE gallery_refusals (
+  gallery   TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  source    TEXT NOT NULL CHECK (source IN ('build', 'fetch')),
+  version   INTEGER NOT NULL,
+  digest    TEXT NOT NULL,
+  judged_by INTEGER NOT NULL,
+  title     TEXT NOT NULL,
+  problems  TEXT NOT NULL,
+  judged_at TEXT NOT NULL,
+  PRIMARY KEY (gallery, name, source)
+) STRICT;
+CREATE TABLE gallery_marks (
+  gallery   TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  hidden_at TEXT,
+  taken     INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (gallery, name)
+) STRICT;
+CREATE TABLE gallery_sources (
+  gallery      TEXT PRIMARY KEY,
+  url          TEXT NOT NULL,
+  asked_at     TEXT,
+  answered_at  TEXT,
+  failed_at    TEXT,
+  failure      TEXT,
+  requested_at TEXT
+) STRICT;
+CREATE TABLE gallery_proposals (
+  id              TEXT PRIMARY KEY,
+  user_id         TEXT,
+  handle          TEXT NOT NULL,
+  entry_id        TEXT,
+  entry_version   INTEGER NOT NULL,
+  name            TEXT NOT NULL,
+  idea_version    INTEGER NOT NULL,
+  title           TEXT NOT NULL,
+  files           TEXT NOT NULL,
+  hash            TEXT NOT NULL,
+  consent         TEXT NOT NULL,
+  made_by         TEXT NOT NULL,
+  made_at         TEXT NOT NULL,
+  state           TEXT NOT NULL CHECK (state IN ('waiting', 'sending', 'sent', 'merged', 'closed', 'declined', 'refused')),
+  sending_at      TEXT,
+  reason          TEXT,
+  problems        TEXT,
+  failure         TEXT,
+  replaces        INTEGER,
+  branch          TEXT,
+  pull            INTEGER,
+  sent_at         TEXT,
+  ended_at        TEXT,
+  asked_at        TEXT,
+  checked_at      TEXT,
+  check_failed_at TEXT,
+  project         TEXT,
+  replaced_by     TEXT
+) STRICT;
+CREATE INDEX gallery_proposals_by_user ON gallery_proposals (user_id, made_at);
+CREATE INDEX gallery_proposals_by_entry ON gallery_proposals (entry_id);
+CREATE INDEX gallery_proposals_by_state ON gallery_proposals (state);
+CREATE TABLE gallery_account (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  login      TEXT,
+  asked_at   TEXT,
+  checked_at TEXT,
+  failure    TEXT
+) STRICT;
+CREATE TABLE gallery_projects (
+  gallery     TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  source      TEXT NOT NULL CHECK (source IN ('build', 'fetch')),
+  version     INTEGER NOT NULL,
+  digest      TEXT NOT NULL,
+  judged_by   INTEGER NOT NULL,
+  entry       TEXT NOT NULL,
+  card        TEXT NOT NULL,
+  package     TEXT NOT NULL,
+  lock        TEXT NOT NULL,
+  lock_sha256 TEXT NOT NULL,
+  project_json TEXT NOT NULL,
+  bytes       INTEGER NOT NULL,
+  judged_at   TEXT NOT NULL,
+  PRIMARY KEY (gallery, name, source)
+) STRICT;
+CREATE TABLE gallery_project_refusals (
+  gallery   TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  source    TEXT NOT NULL CHECK (source IN ('build', 'fetch')),
+  version   INTEGER NOT NULL,
+  digest    TEXT NOT NULL,
+  judged_by INTEGER NOT NULL,
+  problems  TEXT NOT NULL,
+  judged_at TEXT NOT NULL,
+  PRIMARY KEY (gallery, name, source)
+) STRICT;
+CREATE TABLE gallery_project_marks (
+  gallery   TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  hidden_at TEXT NOT NULL,
+  PRIMARY KEY (gallery, name)
+) STRICT;
+
+-- Deleting an account. retired_handles holds each deleted account's handle as an HMAC (key from
+-- {DATA_DIR}/secret) with the day it was retired, for 12 months. account_deletions is the mark
+-- that an account is being deleted and the record of what is done: one row for each account that
+-- is being deleted, from the step that marks it to the end of the deletion's steps and the mail
+-- that tells the person; it has no foreign key, as it outlives the account's own row by that much.
+-- mail_to and language are what that mail needs once the address is gone; job is the remove
+-- queued, or none (nothing to remove) or no_provisioner; days is how many days that mail promises
+-- for the workspace's removal; lease_owner and lease_until are the one process that carries out a
+-- mark at a time. workspace_removals is the administrators' entry for a workspace the server made
+-- that waits for them, until an administrator says it is removed; the one place a deleted handle
+-- stays readable. page_accounts_made counts the page accounts a person made in the last 24 hours.
+-- A page account's owner is read from page_managers.added_at alone.
+CREATE TABLE retired_handles (hash TEXT PRIMARY KEY, retired_at TEXT NOT NULL) STRICT;
+CREATE TABLE account_deletions (
+  user_id     TEXT PRIMARY KEY,
+  handle      TEXT NOT NULL UNIQUE,
+  kind        TEXT NOT NULL CHECK (kind IN ('person', 'page')),
+  workspace   TEXT NOT NULL CHECK (workspace IN ('hub', 'byo', 'provisioned')),
+  by_whom     TEXT NOT NULL CHECK (by_whom IN ('person', 'admin')),
+  started_at  TEXT NOT NULL,
+  step        TEXT NOT NULL,
+  step_at     TEXT NOT NULL,
+  mail_to     TEXT,
+  language    TEXT,
+  job         TEXT,
+  days        INTEGER,
+  lease_owner TEXT,
+  lease_until INTEGER
+) STRICT;
+CREATE TABLE workspace_removals (
+  handle     TEXT PRIMARY KEY,
+  deleted_at TEXT NOT NULL,
+  since      TEXT NOT NULL,
+  until      TEXT NOT NULL,
+  reason     TEXT NOT NULL
+) STRICT;
+CREATE TABLE page_accounts_made (
+  person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  made_at   TEXT NOT NULL
+) STRICT;
+CREATE INDEX page_accounts_made_by_person ON page_accounts_made (person_id, made_at);

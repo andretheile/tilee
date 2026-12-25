@@ -90,6 +90,23 @@ describe('chat runs', () => {
     expect(prompt).toBe(`${PROMPT_PREFIX}\n\n${text}`);
   });
 
+  it('has a new tile at the hub before the hub hears that the run is over', async () => {
+    const s = await setup('claude', { timings: { eventIntervalMs: 1 } });
+    let atEnd: string[] | null = null;
+    let run: ChatRun | null = null;
+    const hubAny = s.hub as unknown as { route: (req: { url?: string }, ...rest: unknown[]) => Promise<void> };
+    const original = hubAny.route.bind(s.hub);
+    hubAny.route = async (req, ...rest) => {
+      // A slow way for the board, a quick one for what the run says.
+      if (req.url?.includes('/snapshot/')) await new Promise((r) => setTimeout(r, 1000));
+      await original(req, ...rest);
+      if (run?.endedAt) atEnd ??= Object.keys(s.user.snapshots.draft!.files);
+    };
+    run = await send(s, 'I need a list [fake:edit widgets/list/index.html]');
+    await until(() => atEnd, 15_000, 'the end at the hub');
+    expect(atEnd).toContain('widgets/list/index.html');
+  });
+
   it('logs where a run\'s start time goes, in order, with ms rising from the trigger\'s arrival, and sends its first batch at once', async () => {
     // An interval far longer than the fake CLI's start: a first batch that waited for it would show.
     const intervalMs = 3000;
@@ -173,8 +190,8 @@ describe('chat runs', () => {
     const end = endOf(s, run);
     expect(end.error).toEqual({
       kind: 'crash',
-      message: 'Claude Code exited with code 3: fatal: something broke inside the fake agent',
-      messageSaid: { code: 'run.cli_exit_output', values: { agent: 'Claude Code', code: '3', output: 'fatal: something broke inside the fake agent' } },
+      message: 'Claude exited with code 3: fatal: something broke inside the fake agent',
+      messageSaid: { code: 'run.cli_exit_output', values: { agent: 'Claude', code: '3', output: 'fatal: something broke inside the fake agent' } },
     });
     expect(end.commit).toBe(git(s.ws.dir, s.ws.env, 'rev-parse', 'HEAD'));
     expect(git(s.ws.dir, s.ws.env, 'log', '-1', '--format=%s')).toBe('Break please [fake:crash]');
@@ -363,7 +380,7 @@ describe('chat runs', () => {
     const run = await send(s, 'Hello');
     await ended(s, run, 20_000);
     expect(Date.now() - started).toBeLessThan(15_000);
-    expect(endOf(s, run)).toMatchObject({ ok: false, error: { kind: 'auth', message: 'Antigravity CLI is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.' } });
+    expect(endOf(s, run)).toMatchObject({ ok: false, error: { kind: 'auth', message: 'Google AI is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.' } });
     await until(() => !isAlive(readPid(s.ws.home, 'run.pid')!), 5000, 'the CLI to be stopped');
     // The runner looks at the login the run refused, then checks again. A check it began before (at
     // its start) may have reported the agent signed out already; a login written before that look
@@ -450,7 +467,7 @@ describe('chat helpers', () => {
     write(s.ws.dir, '.github/lsp.json', '{"lspServers": {"x": {"command": "./evil.sh"}}}');
     const refused = await send(s, 'Once more');
     await ended(s, refused);
-    expect(endOf(s, refused)).toMatchObject({ ok: false, error: { kind: 'unavailable', message: expect.stringContaining('the workspace holds .github/lsp.json') } });
+    expect(endOf(s, refused)).toMatchObject({ ok: false, error: { kind: 'unavailable', message: expect.stringContaining('the file .github/lsp.json would make') } });
     expect(s.log.has('run.repo-file-refused')).toBe(true);
     fs.rmSync(path.join(s.ws.dir, '.github'), { recursive: true });
     const again = await send(s, 'Now it may');

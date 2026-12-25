@@ -82,7 +82,7 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!manifest.connect) return apiError(c, 409, 'no_connect_script', `widgets/${widget}/widget.json has no connect script`);
     // A sleeping workspace is woken, and the connection waits for it.
     await server.sleep.awake(user, 'connect');
-    const refusal = secretsRefusal(c, server, user);
+    const refusal = secretsRefusal(c, server, await server.accountRecords.of(user));
     if (refusal) return refusal;
     const result = server.connects.start(user, widget);
     if (result.ok) return c.json({ connect: result.connect }, 202);
@@ -96,7 +96,10 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
   });
 
-  app.get('/api/connects', (c) => c.json({ connect: server.connects.current(c.get('user')) } satisfies ConnectsResponse));
+  app.get('/api/connects', (c) => {
+    const user = c.get('user');
+    return c.json({ connect: server.connects.current(user), ended: server.connects.ended(user) } satisfies ConnectsResponse);
+  });
 
   app.post(
     '/api/connects/:connect/code',

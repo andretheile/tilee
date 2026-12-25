@@ -10,6 +10,7 @@
 #
 # Settings (environment):
 #   BOARD_HUB_CONTAINER    the hub container           (default board-hub, see compose.yaml)
+#   BOARD_PROVISIONER_CONTAINER  the provisioner       (default board-provisioner)
 #   BOARD_WORKSPACE_IMAGE  the workspace image          (default board-workspace:latest)
 #   BOARD_HUB_URL          the hub as workspaces see it (default http://hub:4400)
 #   BOARD_WS_SUBNETS       the range a new workspace network takes its subnet from (default
@@ -20,6 +21,7 @@
 #                          against the host's routes at its start, or left-out (check_range_routes)
 
 HUB_CONTAINER="${BOARD_HUB_CONTAINER:-board-hub}"
+PROVISIONER_CONTAINER="${BOARD_PROVISIONER_CONTAINER:-board-provisioner}"
 WORKSPACE_IMAGE="${BOARD_WORKSPACE_IMAGE:-board-workspace:latest}"
 HUB_URL="${BOARD_HUB_URL:-http://hub:4400}"
 WS_SUBNETS="${BOARD_WS_SUBNETS:-10.84.0.0/16}"
@@ -35,6 +37,9 @@ WORKSPACE_LABEL="board.workspace"
 # What the provisioner makes carries board.provisioned=<machine> (scripts/add-workspace
 # --managed), and its docker run never pulls an image (PULL, set by --managed; empty otherwise).
 PROVISIONED_LABEL="board.provisioned"
+# What scripts/join-hub makes on a machine whose hub is on another one: a container of the hub's name,
+# which carries every connection there, with its volumes and its network.
+LINK_LABEL="board.role=link-machine"
 PULL=()
 
 die() {
@@ -369,13 +374,18 @@ human_bytes() {
 }
 
 # The hub's admin CLI, its output on standard output; while a script puts things back
-# (PUTTING_BACK=1), out of reach of a Ctrl-C (steady).
+# (PUTTING_BACK=1), out of reach of a Ctrl-C (steady). On a machine whose hub is on another one it goes
+# through the provisioner, and the hub answers only what is about the workspaces it had made here
+# (hub/src/machine-admin.ts).
 hub_admin() {
-  if [[ "$PUTTING_BACK" == 1 ]]; then
-    steady docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js "$@" </dev/null
-  else
-    docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js "$@"
-  fi
+  local cli=(docker exec "$HUB_CONTAINER" node hub/dist/admin.js)
+  if hub_is_elsewhere; then cli=(docker exec "$PROVISIONER_CONTAINER" board-provisioner hub-admin); fi
+  if [[ "$PUTTING_BACK" == 1 ]]; then steady "${cli[@]}" "$@" </dev/null; else "${cli[@]}" "$@"; fi
+}
+
+# The command a person types here for what hub_admin does with these words.
+hub_admin_by_hand() {
+  if hub_is_elsewhere; then echo "docker exec $PROVISIONER_CONTAINER board-provisioner hub-admin $*"; else echo "docker exec $HUB_CONTAINER node hub/dist/admin.js $*"; fi
 }
 
 # Whether a workspace's database volume holds a database.
@@ -424,7 +434,7 @@ allowance_bytes() {
 # of $1 runs with separate users (on) or no longer does (off). Secrets, Connect and Check are offered
 # only with the mark and the runner's report together; the report alone counts for nothing.
 mark_separate_users() {
-  docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js separate-users "$1" "$2"
+  hub_admin separate-users "$1" "$2"
 }
 
 container_running() { [[ "$(docker_ container inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == "true" ]]; }
@@ -451,6 +461,9 @@ volume_exists() { docker_ volume inspect "$1" >/dev/null 2>&1; }
 container_label() { docker container inspect -f "{{index .Config.Labels \"$2\"}}" "$1" 2>/dev/null; }
 network_label() { docker network inspect -f "{{index .Labels \"$2\"}}" "$1" 2>/dev/null; }
 volume_label() { docker volume inspect -f "{{index .Labels \"$2\"}}" "$1" 2>/dev/null; }
+
+# Whether what runs here under the hub's name stands in for a hub on another machine (LINK_LABEL).
+hub_is_elsewhere() { [[ "$(container_label "$HUB_CONTAINER" "${LINK_LABEL%=*}")" == "${LINK_LABEL#*=}" ]]; }
 
 # The value of setting $1 as Docker Compose reads it for compose.yaml: from the
 # environment when it is set there, else from the last line NAME=value of .env next to compose.yaml
@@ -646,4 +659,23 @@ make_workspace_network() {
     fi
     die "no network was made for $name: docker network create said: $(head -n 3 <<<"$output")"
   done
+}
+
+# Where the official builds come from (scripts/official-build): the repository whose release workflow
+# signs them, and the published name of an image. Another repository, such as a fork with releases of
+# its own, through OFFICIAL_BUILD_REPOSITORY.
+OFFICIAL_REPOSITORY="${OFFICIAL_BUILD_REPOSITORY:-andretheile/tilee}"
+official_name() { printf 'ghcr.io/%s/tilee-%s' "$(tr '[:upper:]' '[:lower:]' <<<"${OFFICIAL_REPOSITORY%%/*}")" "$1"; }
+
+# The published name and checksum (<name>@sha256:…) that the image $1 (a name or an id) was fetched
+# under as the part $2 (hub, workspace); empty for an image built here. Docker keeps this from the pull.
+fetched_as() {
+  local name digest
+  name="$(official_name "$2")"
+  while IFS= read -r digest; do
+    if [[ "$digest" =~ ^"$name"@sha256:[0-9a-f]{64}$ ]]; then
+      printf '%s\n' "$digest"
+      return 0
+    fi
+  done < <(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null)
 }

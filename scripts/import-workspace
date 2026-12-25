@@ -22,7 +22,7 @@
 # standard input when that is no terminal. An encrypted archive's passphrase is asked for the same way.
 #
 # A restore is an archive that this server signed (its MAC, under a key of the hub's secret) of this
-# very account (its handle and the time it was made): everything comes back as it was. Anything else
+# very account (its number): everything comes back as it was. Anything else
 # is a move or a copy: nothing that names other people or opens the account to others comes along,
 # and the script lists each. Tokens, secret values and sign-ins come only out of an archive that the
 # import opened encrypted; an archive that is not encrypted carries no home at all.
@@ -252,7 +252,7 @@ framed() {
 hub_import() {
   local how=()
   if [[ "${1:-}" == --steady ]]; then how=(steady); shift; fi
-  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" node --max-old-space-size=2048 --disable-warning=ExperimentalWarning hub/dist/admin.js \
+  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" node --max-old-space-size=2048 hub/dist/admin.js \
     import-account "$target" --framed ${hub_flags[@]+"${hub_flags[@]}"} "$@"
 }
 hub_import --check-only >"$stage/plan.json" 2>"$stage/err" || die "the archive's rows for the hub are refused; nothing was changed: $(head -c 400 "$stage/err" | terminal_safe)"

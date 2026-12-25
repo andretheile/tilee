@@ -10,15 +10,17 @@
 // with the person's right; a workspace token, a builder's and a routine's run never. Whether the user
 // may write is what sharedWidget() says (shares.ts), and nothing else.
 
+import { PERSON_ADDRESS_MAX } from '@tilee/rules/addresses';
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import { tileReach } from '@tilee/rules/tile-kinds';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { normalizeHandle } from './accounts.ts';
+import { idOf, refOf, toldOf } from './account-ids.ts';
 import { writerOfRequest, type Env } from './auth.ts';
 import { undoRun } from './contents-api.ts';
 import { publicLinkUrl, type HubContext, type ServerParts } from './context.ts';
 import { editorsWrite, notShared, writeData } from './data-write.ts';
+import type { Named } from './handle-misses.ts';
 import { apiError, baseParam, readBody, bodyMax } from './http.ts';
 import {
   audienceViewers,
@@ -27,25 +29,22 @@ import {
   notifySharedNotices,
   notifyShares,
   pageChanged,
+  receivedWidgets,
   sharedWidget,
   sharedWidgetBody,
-  sharedWidgetNow,
   sharedWithMe,
 } from './shares.ts';
 import { lookedToo } from './tile-news-api.ts';
-import { isEmptyAudience, LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, sharedByName, type AudienceRecord } from './sharing.ts';
+import { isEmptyAudience, LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, sharedByName, type AudienceRecord, type SharedResult } from './sharing.ts';
 import { madeForPeople, namedPeople, notifyPeople, originPending, settlePeople, whosePage } from './people.ts';
-import { say } from './said.ts';
 import {
   manifestTitle,
   SHARE_ACCESS,
   TILE_PEOPLE_MAX,
   WIDGET_NAME_PATTERN,
-  widgetRef,
   type Audience,
   type ListsResponse,
   type MemberOf,
-  type PutDataResponse,
   type ShareAccess,
   type ShareLogEntry,
   type SharedResponse,
@@ -92,9 +91,9 @@ const manySchema = z.object({
     .min(1, { error: 'name at least one widget' })
     .max(SHARE_MANY_MAX, { error: `at most ${SHARE_MANY_MAX} widgets at once` }),
   lists: audienceSchema.shape.lists,
-  // People one by one, by their exact handle; a page from before there were such shares names none.
+  // People one by one, by their exact handle.
   persons: z
-    .array(z.strictObject({ id: z.string().max(64), access }, { error: 'persons holds { "id", "access" }' }), { error: 'persons must be an array of { "id", "access" }' })
+    .array(z.strictObject({ handle: z.string().max(PERSON_ADDRESS_MAX), access }, { error: 'persons holds { "handle", "access" }' }), { error: 'persons must be an array of { "handle", "access" }' })
     .max(PERSONS_PER_TILE, { error: `at most ${PERSONS_PER_TILE} people` })
     .optional()
     .default([]),
@@ -112,18 +111,37 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
   const unknownList = (c: Context) => apiError(c, 404, 'unknown_list', 'there is no such list');
-  const unknownUser = (c: Context<Env>, handle: string) => server.handleMisses.unknown(c, handle);
-  const tooManyMisses = (c: Context<Env>, handles: readonly string[]) => server.handleMisses.tooMany(c, handles, (handle) => sharing.knows(c.get('user'), handle));
+  const unknownUser = (c: Context<Env>, named: Named) => server.handleMisses.unknown(c, named.handle);
+  const tooManyMisses = (c: Context<Env>, named: readonly Named[]) => server.handleMisses.tooMany(c, named, (person) => sharing.knows(c.get('user'), person));
+  /** The person a path names, as they are typed (`@Bob`), or NOBODY, who is on no list. */
+  const personIn = (c: Context) => server.handleMisses.named(c.req.param('handle') ?? '').id;
+  /** Whose tile a path names, by the handle as an address has it, or NOBODY, who has no tiles. */
+  const ownerIn = (c: Context) => idOf(server.db, c.req.param('owner') ?? '');
   const ownHandle = (c: Context) => apiError(c, 400, 'own_tile', 'you always see your own widgets; share them with other people');
   const tooManyPersons = (c: Context) => apiError(c, 409, 'too_many_persons', `a tile can be shared with at most ${PERSONS_PER_TILE} people one by one; make a list of them`);
+
+  /** The answer to a change of an audience that was refused, or null. */
+  const refusal = (c: Context<Env>, result: SharedResult, persons: readonly Named[]): Response | null => {
+    if (typeof result === 'object') return unknownUser(c, persons.find(({ id }) => id === result.noPerson)!);
+    switch (result) {
+      case 'noList':
+        return unknownList(c);
+      case 'own':
+        return ownHandle(c);
+      case 'tooMany':
+        return tooManyPersons(c);
+      case 'done':
+        return null;
+    }
+  };
 
   const pagesOff = (c: Context) => apiError(c, 409, 'pages_off', 'this server has no pages (PAGES is off)');
 
   const audienceBody = (owner: string, widget: string, audience: AudienceRecord): Audience => ({
     lists: audience.lists.map((l) => ({ id: l.id, name: l.name, access: l.access })),
-    ...(audience.persons.length > 0 ? { persons: audience.persons } : {}),
-    instance: audience.instance,
-    public: audience.public ? { url: publicLinkUrl(ctx.config, audience.public.token), createdAt: audience.public.createdAt } : null,
+    ...(audience.persons.length > 0 ? { persons: audience.persons.map(({ id: _, ...person }) => person) } : {}),
+    instance: audience.everyone ?? false,
+    public: audience.link && { url: publicLinkUrl(ctx.config, audience.link.token), createdAt: audience.link.createdAt },
     page: audience.page,
     // Only while the switch is on; every other answer has no `people`.
     ...(server.people.switched(owner, widget) ? { people: true as const } : {}),
@@ -151,7 +169,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
    */
   const staysBack = async (c: Context, owner: string, name: string, to: 'people' | 'page'): Promise<Response | null> => {
     const reach = tileReach((await server.snapshots.get(owner, 'published'))?.snapshot.widgets[name]?.manifest);
-    if (reach === 'owner') return apiError(c, 409, 'owner_only', `"${name}" shows what your assistant knows, which is for you alone: it cannot be shared, put on a page or given a link`);
+    if (reach === 'owner') return apiError(c, 409, 'owner_only', `"${name}" is for you alone: it cannot be shared, put on a page or given a link`);
     return reach === 'page' && to === 'people' ? apiError(c, 409, 'site_page_only', 'a site is shown to others only on your page, at its own public address: put it on your page instead') : null;
   };
 
@@ -175,8 +193,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
       return targets.flatMap((target) => (target ? [{ ref: target.ref, title: manifestTitle(target.manifest, lang) }] : []));
     };
     const ways: MemberOf[] = [];
-    for (const owner of sharing.personOwners(user)) ways.push({ id: null, owner, tiles: await tiles(owner.id, sharing.personWidgets(owner.id, user)) });
-    for (const list of memberOf) ways.push({ ...list, tiles: await tiles(list.owner.id, sharing.listWidgets(list.owner.id, list.id)) });
+    for (const owner of sharing.personOwners(user)) ways.push({ id: null, owner: toldOf(owner), tiles: await tiles(owner.id, sharing.personWidgets(owner.id, user)) });
+    for (const { id, owner } of memberOf) ways.push({ id, owner: toldOf(owner), tiles: await tiles(owner.id, sharing.listWidgets(owner.id, id)) });
     return c.json({ owned, memberOf: ways } satisfies ListsResponse);
   });
 
@@ -200,7 +218,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     const owner = c.get('user');
     const id = c.req.param('id') ?? '';
     const result = sharing.renameList(owner, id, body.name);
-    if (result === 'not_found') return unknownList(c);
+    if (result === 'noList') return unknownList(c);
     if (result === 'taken') return apiError(c, 409, 'list_name_taken', `you already have a list called "${body.name}"`);
     // Only the owner: its members never learn what it is called, or that it was renamed.
     notifyShares(ctx, owner);
@@ -223,21 +241,21 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   app.put('/api/lists/:id/members/:handle', (c) => {
     const owner = c.get('user');
     const id = c.req.param('id') ?? '';
-    const member = normalizeHandle(c.req.param('handle') ?? '');
+    const member = server.handleMisses.named(c.req.param('handle') ?? '');
     const blocked = tooManyMisses(c, [member]);
     if (blocked) return blocked;
-    switch (sharing.addMember(owner, id, member)) {
-      case 'not_found':
+    switch (sharing.addMember(owner, id, member.id)) {
+      case 'noList':
         return unknownList(c);
-      case 'unknown_user':
+      case 'noPerson':
         return unknownUser(c, member);
-      case 'self':
+      case 'own':
         return apiError(c, 400, 'own_list', 'you always see your own widgets; add other people to your lists');
       case 'full':
         return apiError(c, 409, 'list_full', `a list can have at most ${LIST_MAX_MEMBERS} members`);
-      case 'added':
-        notifyShares(ctx, owner, member);
-        notifySharedNotices(ctx, [member]);
+      case 'done':
+        notifyShares(ctx, owner, member.id);
+        notifySharedNotices(ctx, [member.id]);
         pageChanged(ctx, owner);
         return c.json({ ok: true });
       case 'already':
@@ -248,7 +266,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   // The owner removes anyone; a member removes themself (leaves). Anything else is "no such list".
   app.delete('/api/lists/:id/members/:handle', (c) => {
     const actor = c.get('user');
-    const member = normalizeHandle(c.req.param('handle') ?? '');
+    const member = personIn(c);
     const result = sharing.removeMember(actor, c.req.param('id') ?? '', member);
     if (!result) return unknownList(c);
     if (result.removed) {
@@ -304,7 +322,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
         return apiError(c, 409, 'people_not_offered', 'this tile is not made to know its people: its widget.json does not say "people": true in the published board');
       }
       const { persons } = sharing.audience(owner, name);
-      if (!sharedByName({ lists: body.lists.map((l) => ({ ...l, name: '' })), persons })) {
+      if (!sharedByName({ lists: body.lists, persons })) {
         return apiError(c, 409, 'people_need_list', 'a tile knows only people it is shared with by name: share it with someone first');
       }
       const named = new Set(persons.map((p) => p.id));
@@ -320,13 +338,13 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
       }
     }
     const result = changeAudience(ctx, owner, name, () => {
-      const set = sharing.setAudience(owner, name, body.lists, body.instance, page);
-      if (!set.ok) return set;
-      if (author !== null && server.people.switchOn(owner, name, author)) sharing.note(owner, name, say('share.people_on'));
-      if (body.people === false && server.people.switchOff(owner, name)) sharing.note(owner, name, say('share.people_off'));
+      const set = sharing.setAudience(owner, name, body.lists, body.instance || null, page);
+      if (set !== 'done') return set;
+      if (author !== null && server.people.switchOn(owner, name, author)) sharing.note(owner, name, 'share.people_on');
+      if (body.people === false && server.people.switchOff(owner, name)) sharing.note(owner, name, 'share.people_off');
       return set;
     });
-    if (!result.ok) return unknownList(c);
+    if (result !== 'done') return unknownList(c);
     // The people of the tile hear that it knows them now, or no longer.
     if (body.people !== undefined) notifyPeople(ctx, owner, name, namedPeople(ctx, owner, name));
     return c.json(audienceBody(owner, name, sharing.audience(owner, name)));
@@ -344,19 +362,11 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (!(await isPublished(owner, name))) return notPublished(c, name);
     const stays = await staysBack(c, owner, name, 'people');
     if (stays) return stays;
-    const person = normalizeHandle(c.req.param('handle') ?? '');
+    const person = server.handleMisses.named(c.req.param('handle') ?? '');
     const blocked = tooManyMisses(c, [person]);
     if (blocked) return blocked;
-    switch (changeAudience(ctx, owner, name, () => sharing.sharePerson(owner, name, person, body.access))) {
-      case 'unknown_user':
-        return unknownUser(c, person);
-      case 'self':
-        return ownHandle(c);
-      case 'too_many':
-        return tooManyPersons(c);
-      case 'ok':
-        return c.json(audienceBody(owner, name, sharing.audience(owner, name)));
-    }
+    const result = changeAudience(ctx, owner, name, () => sharing.sharePerson(owner, name, person.id, body.access));
+    return refusal(c, result, [person]) ?? c.json(audienceBody(owner, name, sharing.audience(owner, name)));
   });
 
   // Taking it away is always possible, and answers the same whoever the handle is.
@@ -364,7 +374,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     const name = widgetName(c);
     if (typeof name !== 'string') return name;
     const owner = c.get('user');
-    changeAudience(ctx, owner, name, () => sharing.stopPerson(owner, name, normalizeHandle(c.req.param('handle') ?? '')));
+    changeAudience(ctx, owner, name, () => sharing.stopPerson(owner, name, personIn(c)));
     return c.json(audienceBody(owner, name, sharing.audience(owner, name)));
   });
 
@@ -376,7 +386,9 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (body instanceof Response) return body;
     const owner = c.get('user');
     const widgets = [...new Set(body.widgets)];
-    const persons = [...new Map(body.persons.map((p) => [normalizeHandle(p.id), { id: normalizeHandle(p.id), access: p.access }])).values()];
+    // Named twice, somebody gets the access they were named with last.
+    const named = body.persons.map(({ handle, access }) => ({ ...server.handleMisses.named(handle), access }));
+    const persons = [...new Map(named.map((person) => [person.handle, person])).values()];
     if (body.lists.length === 0 && persons.length === 0 && !body.instance) return apiError(c, 400, 'nobody', 'name a person, a list or everyone on the server');
     for (const name of widgets) {
       if (!(await isPublished(owner, name))) return notPublished(c, name);
@@ -386,24 +398,13 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
         return apiError(c, 409, 'people_named_only', `"${name}" knows its people, so it is shared with people by name only`);
       }
     }
-    const blocked = tooManyMisses(c, persons.map((p) => p.id));
+    const blocked = tooManyMisses(c, persons);
     if (blocked) return blocked;
-    const before = widgets.flatMap((name) => audienceViewers(ctx, owner, name));
-    const result = sharing.shareMany(owner, widgets, body.lists, persons, body.instance);
-    if (!result.ok) {
-      switch (result.reason) {
-        case 'unknown_list':
-          return unknownList(c);
-        case 'unknown_user':
-          return unknownUser(c, result.handle);
-        case 'self':
-          return ownHandle(c);
-        case 'too_many':
-          return tooManyPersons(c);
-      }
-    }
+    const before = audienceViewers(ctx, owner, ...widgets);
+    const refused = refusal(c, sharing.shareMany(owner, widgets, body.lists, persons, body.instance || null), persons);
+    if (refused) return refused;
     settlePeople(ctx, owner);
-    notifySharedNotices(ctx, [...before, ...widgets.flatMap((name) => audienceViewers(ctx, owner, name))]);
+    notifySharedNotices(ctx, [...before, ...audienceViewers(ctx, owner, ...widgets)]);
     notifyShares(ctx, owner);
     pageChanged(ctx, owner);
     const shared: SharesResponse['widgets'] = {};
@@ -418,11 +419,11 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (!(await isPublished(owner, name))) return notPublished(c, name);
     const stays = await staysBack(c, owner, name, 'people');
     if (stays) return stays;
-    const { link, replaced } = sharing.createPublicLink(owner, name);
+    const { token, replaced } = sharing.createPublicLink(owner, name);
     // A replaced link stops working at once, open pages included.
     if (replaced) server.publicBus.disconnect(replaced.hash);
     notifyShares(ctx, owner);
-    return c.json({ url: publicLinkUrl(ctx.config, link.token) }, 201);
+    return c.json({ url: publicLinkUrl(ctx.config, token) }, 201);
   });
 
   app.delete('/api/shares/:widget/public-link', (c) => {
@@ -442,14 +443,16 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   app.get('/api/shared', async (c) => {
     const viewer = c.get('user');
     const widgets = (await sharedWithMe(ctx, viewer)).map((target) => sharedWidgetBody(ctx, viewer, target));
-    return c.json({ widgets } satisfies SharedResponse);
+    return c.json({ widgets: [...widgets, ...(await receivedWidgets(ctx, viewer))] } satisfies SharedResponse);
   });
 
   app.get('/api/shared/:owner/:widget/data', async (c) => {
-    const target = await sharedWidget(ctx, c.get('user'), c.req.param('owner') ?? '', c.req.param('widget') ?? '');
+    const received = await server.others?.tile(c.get('user'), c.req.param('owner') ?? '', c.req.param('widget') ?? '');
+    if (received) return c.json(await server.others!.data(received));
+    const target = await sharedWidget(ctx, c.get('user'), ownerIn(c), c.req.param('widget') ?? '');
     // One answer for every reason: not shared, no such user or widget, not published, your own.
     if (!target) return notShared(c);
-    return c.json(dataBody(ctx, ctx.store.get(target.owner.id, target.name), target.named, { owner: target.owner.id, widget: target.name }));
+    return c.json(dataBody(ctx, await ctx.store.get(target.ownerId, target.name), target.named, { owner: target.ownerId, widget: target.name }));
   });
 
   // An editor changes the data, as the owner does in their browser. A person with a session gets here,
@@ -459,21 +462,21 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   app.put('/api/shared/:owner/:widget/data', async (c) => {
     const tooMany = workspaceWriteRate(c);
     if (tooMany) return tooMany;
-    const write = await editorsWrite(ctx, c, c.req.param('owner') ?? '', c.req.param('widget') ?? '');
+    const write = await editorsWrite(ctx, c, ownerIn(c), c.req.param('widget') ?? '');
     if (!write) return notShared(c);
     const base = baseParam(c);
     if (base instanceof Response) return base;
     const written = await writeData(ctx, c, { ...write, writer: writerOfRequest(c), base });
     if (written instanceof Response) return written;
-    lookedToo(ctx, c, widgetRef(write.owner, write.widget), written.updatedAt);
-    return c.json(written satisfies PutDataResponse);
+    lookedToo(ctx, c, refOf(server.db, write.owner, write.widget), written.answer.updatedAt);
+    return c.json(written.answer);
   });
 
   // The user no longer wants what this person shares with them one by one (a list is left at
   // /api/lists/:id/members/:handle). The answer is the same whether they shared anything.
   app.delete('/api/shared/:owner', (c) => {
     const person = c.get('user');
-    const owner = normalizeHandle(c.req.param('owner') ?? '');
+    const owner = ownerIn(c);
     const widgets = sharing.leaveOwner(person, owner);
     if (widgets.length > 0) {
       sharing.forgetTitles(person, owner);
@@ -488,7 +491,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   // What an editor's own assistant changed there, undone by the editor (a session's alone): only that
   // one change, and nothing is told of what the widget held before.
   app.post('/api/shared/:owner/:widget/contents/undo', limit, async (c) => {
-    const write = await editorsWrite(ctx, c, c.req.param('owner') ?? '', c.req.param('widget') ?? '');
+    const write = await editorsWrite(ctx, c, ownerIn(c), c.req.param('widget') ?? '');
     return write ? undoRun(ctx, c, write) : notShared(c);
   });
 
@@ -506,8 +509,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
       if (isEmptyAudience(audience)) continue;
       // How many people, never who: the agent has no use for their names (WorkspaceSharesResponse).
       const byName = (n: number): string[] => (n === 0 ? [] : [n === 1 ? '1 person by name' : `${n} people by name`]);
-      const edit = [...audience.lists.filter((l) => l.access === 'edit').map((l) => l.name), ...byName(audience.persons.filter((p) => p.access === 'edit').length), ...(audience.instance === 'edit' ? ['instance'] : [])];
-      widgets[name] = { lists: [...audience.lists.map((l) => l.name), ...byName(audience.persons.length)], instance: audience.instance !== false, public: audience.public !== null, page: audience.page, edit };
+      const edit = [...audience.lists.filter((l) => l.access === 'edit').map((l) => l.name), ...byName(audience.persons.filter((p) => p.access === 'edit').length), ...(audience.everyone === 'edit' ? ['instance'] : [])];
+      widgets[name] = { lists: [...audience.lists.map((l) => l.name), ...byName(audience.persons.length)], instance: audience.everyone !== null, public: audience.link !== null, page: audience.page, edit };
     }
     // That another system writes the widget's data, never the address itself.
     for (const { widget } of server.push.list(user)) {
@@ -517,7 +520,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   });
 
   app.get('/api/workspace/shared-with-me', async (c) => {
-    const widgets = (await sharedWithMe(ctx, c.get('user'))).map(({ ref, owner, name, manifest, revision, via, access }) => ({
+    const tiles = [...(await sharedWithMe(ctx, c.get('user'))), ...(await receivedWidgets(ctx, c.get('user')))];
+    const widgets = tiles.map(({ ref, owner, name, manifest, revision, via, access }) => ({
       ref,
       owner,
       name,

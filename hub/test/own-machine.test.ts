@@ -7,6 +7,7 @@ import { checkSetting } from '../src/models.ts';
 import type { AgentsResponse, SecretsResponse } from '../src/shared/types.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, type World } from './world.ts';
+import { idFor } from './helpers.ts';
 
 let world: World;
 afterEach(async () => {
@@ -26,9 +27,9 @@ describe('the mark of a workspace on its person\'s own computer', () => {
   it('is its runner\'s own report: protected opens secrets, Connect, the check and the rest; unprotected closes them; no administrator\'s mark is needed', async () => {
     world = await createWorld();
     world.addUser('alice');
-    server().accounts.setWorkspaceMode('alice', 'byo');
+    server().accounts.moveWorkspace(idFor('alice'), 'byo');
     const token = world.tokenFor('alice');
-    expect(server().secretReports.marked('alice')).toBe(false);
+    expect(server().secretReports.marked(idFor('alice'))).toBe(false);
     expect((await report(token, true)).status).toBe(200);
     expect(await secrets('alice')).toMatchObject({ available: true, workspace: { ownMachine: true } });
     expect(await agents('alice')).toMatchObject({ separateUsers: true, workspace: { ownMachine: true } });
@@ -41,11 +42,11 @@ describe('the mark of a workspace on its person\'s own computer', () => {
   it('only a report since the newest token counts: a new token leaves nothing that the runner of an older one claimed', async () => {
     world = await createWorld();
     world.addUser('alice');
-    server().accounts.setWorkspaceMode('alice', 'byo');
+    server().accounts.moveWorkspace(idFor('alice'), 'byo');
     expect((await report(world.tokenFor('alice'), true)).status).toBe(200);
     expect((await secrets('alice')).available).toBe(true);
     await new Promise((r) => setTimeout(r, 5));
-    const fresh = server().accounts.createWorkspaceToken('alice');
+    const fresh = server().accounts.createWorkspaceToken(idFor('alice'));
     expect(await secrets('alice')).toMatchObject({ available: false, reason: 'not_reported' });
     await new Promise((r) => setTimeout(r, 5));
     expect((await report(fresh, true)).status).toBe(200);

@@ -19,12 +19,13 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { looksPrivate } from '@tilee/rules/model-names';
-import type { Env } from './auth.ts';
-import { REMOVED, REMOVED_TEXT, type CheckReport } from './checks.ts';
-import type { HubContext, ServerParts } from './context.ts';
+import { reportedAgent } from './agents.ts';
+import { authEnded, type Env } from './auth.ts';
+import { checkResult, REMOVED, REMOVED_TEXT, type CheckReport } from './checks.ts';
+import { isProtected, type HubContext, type ServerParts } from './context.ts';
 import { apiError, sayingError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   AGENT_NAMES_TEXT,
   checkable,
@@ -69,8 +70,8 @@ const said = (what: string) =>
  * no text an agent wrote is part of a check's result. Why a run did not start is the runner's own.
  */
 const NOT_DONE: Readonly<Record<string, string>> = {
-  'check.not_done.stopped': 'not done: the agent stopped before this step',
-  'check.not_done.declined': 'not done: the agent declined this step',
+  'check.not_done.stopped': 'not done: the AI stopped before this step',
+  'check.not_done.declined': 'not done: the AI declined this step',
   'check.not_done.interrupted': 'not done: the run was stopped before this step',
 };
 const NOT_STARTED = 'check.not_done.not_started';
@@ -159,39 +160,40 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
     const user = c.get('user');
-    const label = AGENT_LABELS[agent];
+    const label = AGENT_SERVICES[agent];
     // A sleeping workspace is woken, and the check waits for it.
     await server.sleep.awake(user, 'check');
     if (!server.triggers.isOnline(user)) return workspaceOffline(c);
+    const own = await server.accountRecords.of(user);
     // Without separate users every point would fail: nothing to check yet, and the allowance is the user's.
-    if (!server.secretReports.state(user).available) {
+    if (!isProtected(server, own)) {
       return apiError(c, 409, 'workspace_not_protected', 'your workspace does not run with separate users yet, so there is nothing to check; it needs an update by your administrator first');
     }
     const going = checks.going(user);
-    if (going) return apiError(c, 409, 'check_in_progress', `a check of ${AGENT_LABELS[going.agent]} is going; wait until it is done`);
-    const state = server.agents.agent(user, agent);
+    if (going) return apiError(c, 409, 'check_in_progress', `a check of ${AGENT_SERVICES[going.agent]} is going; wait until it is done`);
+    const state = reportedAgent(own, agent);
     if (!state?.installed) return apiError(c, 409, 'not_installed', `${label} is not installed in your workspace`);
     // A check that could confirm nothing would only spend the user's allowance.
     // It lasts until the workspace runs the agent another way or the level changes, so it comes
     // before what passes by itself (a pause, a sign-in, a run).
-    const separation = checks.view(user, agent, state.version, state.separationRev);
+    const separation = checks.view(own, agent, state.version, state.separationRev);
     if (!SEPARATION_POINTS.some((p) => checkable(separation[p]))) {
       return apiError(c, 409, 'nothing_to_check', `a check cannot confirm anything of ${label} in your workspace: each point is not built yet, not possible with it, or open by your choice`);
     }
-    const unavailable = server.access.unavailable(user, agent);
+    const unavailable = server.access.unavailable(own, agent);
     if (unavailable) return sayingError(c, 409, 'agent_unavailable', unavailable.message);
     if (state.signedIn === false) return apiError(c, 409, 'not_signed_in', `sign in to ${label} first`);
     if (server.chat.busy(user)) return apiError(c, 409, 'run_in_progress', 'a run is going or waiting; check once it has ended');
-    const started = checks.start(user, agent);
+    const started = checks.start(own, agent);
     if (!started.ok) return workspaceOffline(c);
     return c.json({ check: started.check }, 202);
   });
 
-  app.get('/api/agents/:agent/check', (c) => {
+  app.get('/api/agents/:agent/check', async (c) => {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
-    const result = checks.result(c.get('user'), agent);
-    if (!result) return apiError(c, 404, 'no_check', `${AGENT_LABELS[agent]} has not been checked yet`);
+    const result = checkResult(await server.accountRecords.of(c.get('user')), agent);
+    if (!result) return apiError(c, 404, 'no_check', `${AGENT_SERVICES[agent]} has not been checked yet`);
     return c.json(result satisfies CheckDetails);
   });
 
@@ -201,8 +203,10 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     // The way the runner runs the CLI now, as its last agents report says. A check starts only for
     // an agent in that report.
-    const state = server.agents.agent(c.get('user'), body.agent);
-    if (!state) return apiError(c, 409, 'not_installed', `${AGENT_LABELS[body.agent]} is not in the workspace's last agents report`);
+    const own = await server.accountRecords.of(c.get('user'));
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const state = reportedAgent(own, body.agent);
+    if (!state) return apiError(c, 409, 'not_installed', `${AGENT_SERVICES[body.agent]} is not in the workspace's last agents report`);
     const version = body.version === null ? null : kept(body.version);
     const report: CheckReport = {
       agent: body.agent,
@@ -227,7 +231,9 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
       progress: body.progress,
     };
     // One answer for a check that is another user's, a made-up id, or one long forgotten.
-    switch (checks.report(c.get('user'), c.req.param('id') ?? '', report)) {
+    const taken = checks.report(own, c.req.param('id') ?? '', report);
+    await own.saved();
+    switch (taken) {
       case 'unknown':
         return apiError(c, 404, 'unknown_check', 'there is no such check');
       case 'ended':

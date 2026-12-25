@@ -80,7 +80,7 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
   expect(head['widgets/version/widget.json']).toBe(first.files['widgets/version/widget.json']);
   expect(head['widgets/echo/index.html']).toBe(third.files['widgets/echo/index.html']);
   expect(head['board.json']).toBe(third.files['board.json']);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
   await expect(page.locator('.board-title')).toHaveText('Snapshot board 2');
@@ -111,7 +111,7 @@ test('the board\'s history shows which widgets each commit changed, and brings a
   await expect(panel.getByRole('heading', { name: 'Removed tiles' })).toBeVisible();
   const row = panel.locator('.removed-widget[data-widget="linker"]');
   await expect(row.locator('.removed-widget-title')).toHaveText('Linker');
-  await expect(row).toContainText('Removed just now · Remove the linker');
+  await expect(row).toContainText(/Removed just now\s*Remove the linker/);
   await expect(row.getByRole('button', { name: 'Bring back “Linker”' })).toBeDisabled();
   await runner.connect();
   await expect(row.getByRole('button', { name: 'Bring back “Linker”' })).toBeEnabled();
@@ -216,7 +216,7 @@ test('in German: the tile\'s History, the question with the data version, and Re
   );
   await oldest.getByRole('button', { name: G('Restore this version') }).click();
   await expect(dialog.getByText(/^Die Version vom .+ ist wiederhergestellt\.$/)).toBeVisible();
-  await dialog.getByRole('button', { name: G('Done') }).click();
+  await dialog.getByRole('button', { name: G('Close'), exact: true }).click();
 
   const panel = await boardHistory(page, G('Board history'));
   await expect(panel.getByRole('heading', { name: G('Removed tiles') })).toBeVisible();

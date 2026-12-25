@@ -38,15 +38,14 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
-import { transaction } from './accounts.ts';
 import { LOCAL_USER } from './config.ts';
 import { fetchBounded, FetchFailure } from './gallery-fetch.ts';
+import { native } from './native.ts';
 import { PUBLIC_ONLY, systemLookup, type AddressPolicy, type Lookup } from './net-guard.ts';
 import { problemOf, say, type Sentence } from './said.ts';
-import { TILE_LIBRARY_TABLES } from './schema.ts';
 import type { BoardView, Problem } from './shared/types.ts';
+import { Database, type Statement, transaction } from './sqlite-db.ts';
 import { CODE_HOSTS, looseHost, MAX_PARTS, mentionsHost, mirrorPath, pageNames, servedPaths, type CodeHost, type FetchedScan, type TileLibrariesMode } from './tile-library-rules.ts';
 import { BusyError, transferOf, type HubWorkers } from './workers.ts';
 
@@ -108,17 +107,6 @@ export interface LibraryBounds {
   retryLongMs: number;
   /** Paths one look at a page's problems walks below the kept files it names, all of them together. */
   lookRows: number;
-  /**
-   * The mirror's answers being sent (widget-server.ts): at once in one process, and at once for one
-   * client address; and the least rate a reader takes one at
-   * from `sendGraceMs` on (bytes a second, over the last `sendGraceMs`), looked at every `sendCheckMs`,
-   * or it is cut and its place freed: the same numbers as a download of one's tiles.
-   */
-  sendingAtOnce: number;
-  sendingPerClient: number;
-  sendGraceMs: number;
-  sendMinRate: number;
-  sendCheckMs: number;
   /** How often the collector's process looks whether an account was suspended or marked for deletion. */
   suspensionsMs: number;
 }
@@ -150,11 +138,6 @@ const LIBRARY_BOUNDS: Readonly<LibraryBounds> = Object.freeze({
   retryMissingMs: HOUR,
   retryLongMs: DAY,
   lookRows: 2_000,
-  sendingAtOnce: 128,
-  sendingPerClient: 8,
-  sendGraceMs: 30_000,
-  sendMinRate: 16 * 1024,
-  sendCheckMs: 5_000,
   suspensionsMs: 10_000,
 });
 
@@ -169,14 +152,6 @@ export const SMALL_ACCOUNT = 1 / 8;
 
 /** Requests of the mirror per client address in a minute (widget-server.ts): as many as a site's. */
 export const MIRROR_REQUESTS_PER_MINUTE = 1200;
-
-/**
- * Answers of the mirror being sent at once, in one process, and
- * for one client address; beyond, 503 with Retry-After. Each holds a
- * piece of its file at a time (64 KB), never the file (LIBRARY_BOUNDS, sendingAtOnce and sendingPerClient).
- */
-export const MIRROR_SENDING = LIBRARY_BOUNDS.sendingAtOnce;
-export const MIRROR_SENDING_PER_CLIENT = LIBRARY_BOUNDS.sendingPerClient;
 
 /** The client name the hub gives the code hosts: nothing of the hub, its address or its people. */
 const LIBRARY_CLIENT = 'Tilee-libraries/1';
@@ -261,7 +236,7 @@ const NO_LOOK: Look = Object.freeze({ bound: null, previewBound: null, paths: []
 export interface TileLibrariesOptions {
   mode: TileLibrariesMode;
   /** The hub's database (server mode), or the local file's (openLocalLibraryDb); opened at first use. */
-  db: () => DatabaseSync;
+  db: () => Database;
   /** Whether close() closes it too: the local file's, which nothing else uses. In local mode a frame's page is the account's own. */
   ownsDb?: boolean;
   /** Where the kept files are: DATA_DIR/tile-libraries. */
@@ -280,7 +255,7 @@ export interface TileLibrariesOptions {
   paused?: (user: string) => boolean;
   /**
    * Server mode: SQL that holds for a row `alias` of `users` while the account is neither suspended
-   * nor being deleted (accounts.ts, notSuspended). A file that only such accounts name is neither
+   * nor being deleted. A file that only such accounts name is neither
    * served nor kept.
    */
   active?: (alias: string) => string;
@@ -333,7 +308,7 @@ const FILES_OF = 'SELECT path, state, bytes, retry_at, parts_left FROM tile_libr
  * MAX_PARTS rows for each path it may return. `cut`: it stopped at a bound, so the names may reach more.
  * `read`: the rows of parts it read.
  */
-function walkParts(db: DatabaseSync, starts: readonly string[], limit: number, withStarts = true): { paths: string[]; cut: boolean; read: number } {
+function walkParts(db: Database, starts: readonly string[], limit: number, withStarts = true): { paths: string[]; cut: boolean; read: number } {
   const seen = new Set<string>(starts);
   const paths: string[] = withStarts ? [...seen].slice(0, limit) : [];
   if (paths.length >= limit) return { paths, cut: true, read: 0 };
@@ -371,7 +346,7 @@ function walkParts(db: DatabaseSync, starts: readonly string[], limit: number, w
 }
 
 /** The rows of `tile_library_files` of the given paths, by path (a path without one has none). */
-function fileRows(db: DatabaseSync, paths: readonly string[]): Map<string, ReachRow> {
+function fileRows(db: Database, paths: readonly string[]): Map<string, ReachRow> {
   const rows = new Map<string, ReachRow>();
   const of = db.prepare(FILES_OF);
   for (let i = 0; i < paths.length; i += CHUNK) {
@@ -392,7 +367,7 @@ const OWN_VIEWS = ['draft', 'published'] as const;
 const LOCAL_OWN_VIEWS = ['draft', 'published', 'shown'] as const;
 
 /** One walk of an account's names: what they reach, within `limit` paths. */
-function walk(db: DatabaseSync, user: string, views: readonly string[], limit: number, now: number): Reach {
+function walk(db: Database, user: string, views: readonly string[], limit: number, now: number): Reach {
   let files = 0;
   let bytes = 0;
   const todo: string[] = [];
@@ -413,27 +388,13 @@ function walk(db: DatabaseSync, user: string, views: readonly string[], limit: n
   return { files, bytes, todo, left, paths, cut, read: names.length + read };
 }
 
-/**
- * The file of a local hub (which has no hub database): the same tables, with a table of users that
- * holds the local one, at the file's own version 2. A file at another version is refused, and left
- * as it is.
- */
-export function openLocalLibraryDb(dataDir: string): DatabaseSync {
+/** The file of a local hub (which has no hub database): the same tables, with a table of users that holds the local one. */
+export function openLocalLibraryDb(dataDir: string): Database {
   fs.mkdirSync(dataDir, { recursive: true });
-  const db = new DatabaseSync(path.join(dataDir, 'tile-libraries.sqlite'));
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
-  const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  if (version === 0) {
-    transaction(db, () => {
-      db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY) STRICT; ${TILE_LIBRARY_TABLES}`);
-      db.exec('PRAGMA user_version = 2');
-    });
-  } else if (version !== 2) {
-    db.close();
-    throw new Error(
-      `tile-libraries.sqlite in ${dataDir} is at version ${version}, which this hub does not read. It holds only copies of tile libraries, which are fetched again: remove it.`,
-    );
-  }
+  const file = path.join(dataDir, 'tile-libraries.sqlite');
+  native.bringTables(file, 'tileLibraries');
+  const db = new Database(file);
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
   db.prepare('INSERT OR IGNORE INTO users (id) VALUES (?)').run(LOCAL_USER);
   return db;
 }
@@ -469,7 +430,7 @@ function reasonOf(error: unknown): { reason: Reason; retry: Retry; code: string 
 }
 
 /** Removes a kept file's bytes when no kept row has them any more (two paths may hold the same bytes). */
-function dropBytes(db: DatabaseSync, dir: string, sha256: string): boolean {
+function dropBytes(db: Database, dir: string, sha256: string): boolean {
   if (!/^[0-9a-f]{64}$/.test(sha256)) return false;
   if (db.prepare("SELECT 1 FROM tile_library_files WHERE sha256 = ? AND state = 'kept'").get(sha256)) return false;
   fs.rmSync(path.join(dir, sha256), { force: true });
@@ -486,7 +447,7 @@ function dropBytes(db: DatabaseSync, dir: string, sha256: string): boolean {
  * hub's database from any process; the running hub answers 404 from its next request. `knownSha`: the
  * bytes' hash the record of takedowns kept (takedowns.ts), for a database restored without the row.
  */
-export function blockLibraryFile(db: DatabaseSync, dir: string, requestPath: string, now: number, knownSha?: string): { was: string | null; bytesRemoved: boolean; also: string[] } {
+export function blockLibraryFile(db: Database, dir: string, requestPath: string, now: number, knownSha?: string): { was: string | null; bytesRemoved: boolean; also: string[] } {
   if (!mirrorPath(requestPath).ok) throw new Error(`"${requestPath}" is no path of a code host's file that the hub serves (/npm/<package>@<version>/..., /gh/<user>/<repo>@<version>/..., /ajax/libs/<library>/<version>/...)`);
   const before = db.prepare('SELECT state, sha256 FROM tile_library_files WHERE path = ?').get(requestPath) as { state: string; sha256: string } | undefined;
   const sha = (before?.state === 'kept' || before?.state === 'blocked') && /^[0-9a-f]{64}$/.test(before.sha256) ? before.sha256 : knownSha && /^[0-9a-f]{64}$/.test(knownSha) ? knownSha : '';
@@ -513,7 +474,7 @@ export function blockLibraryFile(db: DatabaseSync, dir: string, requestPath: str
  * `hub admin mirror unblock <path>`: the file may be fetched again for whoever names it, and so may
  * every path blocked for having its bytes. The paths unblocked; none when it was not blocked.
  */
-export function unblockLibraryFile(db: DatabaseSync, requestPath: string): string[] {
+export function unblockLibraryFile(db: Database, requestPath: string): string[] {
   const row = db.prepare("SELECT sha256 FROM tile_library_files WHERE path = ? AND state = 'blocked'").get(requestPath) as { sha256: string } | undefined;
   if (!row) return [];
   const gone = db
@@ -536,7 +497,7 @@ export interface LibraryReport {
   blocked: string[];
 }
 
-export function libraryReport(db: DatabaseSync, now: number, top = 10, bounds: Readonly<LibraryBounds> = LIBRARY_BOUNDS): LibraryReport {
+export function libraryReport(db: Database, now: number, top = 10, bounds: Readonly<LibraryBounds> = LIBRARY_BOUNDS): LibraryReport {
   const day = dayOf(now);
   const kept = db.prepare("SELECT COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS bytes FROM tile_library_files WHERE state = 'kept'").get() as { files: number; bytes: number };
   const today = (db.prepare('SELECT fetches, bytes FROM tile_library_hub_days WHERE day = ?').get(day) as { fetches: number; bytes: number } | undefined) ?? { fetches: 0, bytes: 0 };
@@ -573,9 +534,9 @@ export function libraryReport(db: DatabaseSync, now: number, top = 10, bounds: R
 export class TileLibraries {
   readonly mode: TileLibrariesMode;
   readonly bounds: Readonly<LibraryBounds>;
-  readonly #open: () => DatabaseSync;
+  readonly #open: () => Database;
   readonly #ownsDb: boolean;
-  #opened: DatabaseSync | null = null;
+  #opened: Database | null = null;
   readonly #dir: string;
   readonly #workers: HubWorkers;
   readonly #fetch: { bases: Record<CodeHost, string>; policy: AddressPolicy; lookup: Lookup; ca?: string | Buffer | (string | Buffer)[] } | null;
@@ -604,7 +565,7 @@ export class TileLibraries {
   readonly #idle = new Set<() => void>();
   /** Tests: the rows of names and parts the walks of this process read. */
   walked = 0;
-  #fileQuery: StatementSync | null = null;
+  #fileQuery: Statement | null = null;
 
   constructor(options: TileLibrariesOptions) {
     this.mode = options.mode;
@@ -628,7 +589,7 @@ export class TileLibraries {
           : { bases: { ...fetch.bases }, policy: fetch.policy, lookup: fetch.lookup, ...(fetch.ca ? { ca: fetch.ca } : {}) };
   }
 
-  get #db(): DatabaseSync {
+  get #db(): Database {
     return (this.#opened ??= this.#open());
   }
 
@@ -1162,7 +1123,7 @@ export class TileLibraries {
     if ((this.#logged.get(key) ?? -Infinity) > now - HOUR) return;
     this.#logged.set(key, now);
     if (this.#logged.size > 10_000) this.#logged.delete(this.#logged.keys().next().value as string);
-    this.#log(`library.bound ${bound} account=${user}`);
+    this.#log(`library.bound ${bound} account=@${user}`);
   }
 
   #enqueue(user: string, claimed: readonly Claimed[]): void {

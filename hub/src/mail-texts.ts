@@ -87,22 +87,22 @@ export const NOTICE_MAILS = {
       ],
     },
   },
-  /** A workspace of the person's own first connected with a new token. */
+  /** A person's own computer first connected with a new key. */
   'workspace-connected': {
     en: {
-      subject: 'A workspace was connected to your {app} board',
+      subject: 'A computer was connected to your {app} board',
       lines: [
-        'A workspace of your own was connected to your board @{handle} at {time} (UTC), with a token made in Settings, Workspace.',
-        'Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it.',
-        'If this was not you, change your password at once: that ends the token. Then look in Settings, Workspace.',
+        'A computer of your own was connected to your board @{handle} at {time} (UTC), with a key made in Settings, Where your AI runs.',
+        'Whoever runs that computer sees your chats with your AI, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it.',
+        'If this was not you, change your password at once: that ends the key. Then look in Settings, Where your AI runs.',
       ],
     },
     de: {
-      subject: 'Mit deinem Board bei {app} wurde ein Arbeitsbereich verbunden',
+      subject: 'Mit deinem Board bei {app} wurde ein Computer verbunden',
       lines: [
-        'Mit deinem Board @{handle} wurde um {time} (UTC) ein eigener Arbeitsbereich verbunden, mit einem Token aus Einstellungen, Arbeitsbereich.',
-        'Wer diesen Arbeitsbereich betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen, und kann dein Board ändern und was andere davon sehen.',
-        'Warst du das nicht, ändere sofort dein Passwort: das beendet das Token. Sieh dann unter Einstellungen, Arbeitsbereich nach.',
+        'Mit deinem Board @{handle} wurde um {time} (UTC) ein eigener Computer verbunden, mit einem Schlüssel aus Einstellungen, Wo deine KI läuft.',
+        'Wer diesen Computer betreibt, sieht deine Chats mit deiner KI, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen, und kann dein Board ändern und was andere davon sehen.',
+        'Warst du das nicht, ändere sofort dein Passwort: Das beendet den Schlüssel. Sieh dann unter Einstellungen, Wo deine KI läuft, nach.',
       ],
     },
   },
@@ -325,11 +325,11 @@ export const NOTICE_MAILS = {
   'workspace-ready': {
     en: {
       subject: 'Your {app} board is ready',
-      lines: ['Your workspace on {app} is ready now. Sign in at {origin} to connect your AI and start.'],
+      lines: ['Your board on {app} is ready now. Sign in at {origin} to connect your AI and start.'],
     },
     de: {
       subject: 'Dein Board bei {app} ist bereit',
-      lines: ['Dein Arbeitsbereich bei {app} ist jetzt bereit. Melde dich unter {origin} an, um deine KI zu verbinden und loszulegen.'],
+      lines: ['Dein Board bei {app} ist jetzt bereit. Melde dich unter {origin} an, um deine KI zu verbinden und loszulegen.'],
     },
   },
 } as const satisfies Record<string, Record<Language, MailText>>;
@@ -435,15 +435,15 @@ const DELETED_MAIL: Record<Language, { subject: string; asked: string; admin: st
     subject: 'Your {app} account was deleted',
     asked: 'Your {app} account @{handle} and everything in it was deleted, as you asked.',
     admin: 'Your {app} account @{handle} and everything in it was deleted by the person who runs {app}.',
-    managed: 'The files of your workspace are removed from the server within {days} days.',
-    own: 'Your own workspace is disconnected. Its files are on your computer and stay there until you delete them.',
+    managed: 'What your AI made and kept on the server is removed within {days} days.',
+    own: 'Your own computer is disconnected. The files there stay until you delete them.',
   },
   de: {
     subject: 'Dein Konto bei {app} wurde gelöscht',
     asked: 'Dein Konto @{handle} bei {app} und alles darin wurde gelöscht, wie du es wolltest.',
     admin: 'Dein Konto @{handle} bei {app} und alles darin wurde von der Person gelöscht, die {app} betreibt.',
-    managed: 'Die Dateien deines Arbeitsbereichs werden innerhalb von {days} Tagen vom Server entfernt.',
-    own: 'Dein eigener Arbeitsbereich ist getrennt. Seine Dateien sind auf deinem Computer und bleiben dort, bis du sie löschst.',
+    managed: 'Was deine KI auf dem Server angelegt und aufbewahrt hat, wird innerhalb von {days} Tagen entfernt.',
+    own: 'Dein eigener Computer ist getrennt. Die Dateien dort bleiben, bis du sie löschst.',
   },
 };
 

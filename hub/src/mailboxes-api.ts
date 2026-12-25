@@ -20,9 +20,10 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { checkEncryptedCode, type CodeLimit } from './agents-api.ts';
-import type { Env } from './auth.ts';
+import { authEnded, type Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
+import { keepMailbox, mailboxOf } from './mailboxes.ts';
 import { secretsRefusal } from './secrets-api.ts';
 import { MAIL_SERVER_PATTERN, MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
 import type { MailboxAnswer, MailboxResponse } from './shared/types.ts';
@@ -55,9 +56,8 @@ const reportSchema = z.strictObject(
 );
 
 export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
-  if (!ctx.server?.mailboxes) return;
+  if (!ctx.server || !ctx.config.mailboxes) return;
   const server: ServerParts = ctx.server;
-  const mailboxes = ctx.server.mailboxes;
   const { bus } = ctx;
 
   /**
@@ -77,10 +77,11 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!record) return workspaceOffline(c);
     const settled = server.triggers.settled(user, record.id);
     const outcome = settled ? (await settled).outcome : null;
-    const body: MailboxAnswer = outcome
-      ? { ok: outcome.ok, message: outcome.message, ...(outcome.messageSaid ? { messageSaid: outcome.messageSaid } : {}), mailbox: mailboxes.get(user) }
-      : { ok: false, message: '', mailbox: mailboxes.get(user) };
-    return c.json(body);
+    // What the answer changed was asked for before this (mailAnswered).
+    const own = await server.accountRecords.of(user);
+    await own.saved();
+    const { ok, message, messageSaid } = outcome ?? { ok: false, message: '' };
+    return c.json({ ok, message, ...(messageSaid ? { messageSaid } : {}), mailbox: mailboxOf(own) } satisfies MailboxAnswer);
   };
 
   /** Whether the workspace can be given a mailbox now (woken first), and the 409 when not. */
@@ -88,19 +89,20 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
     const none = notHere(c, user);
     if (none) return none;
     await server.sleep.awake(user, 'secret');
-    return secretsRefusal(c, server, user);
+    return secretsRefusal(c, server, await server.accountRecords.of(user));
   };
 
-  app.get('/api/mailbox', (c) => {
+  app.get('/api/mailbox', async (c) => {
     const user = c.get('user');
     const none = notHere(c, user);
     if (none) return none;
-    const state = server.secretReports.state(user);
+    const own = await server.accountRecords.of(user);
+    const state = server.secretReports.state(own);
     const workspace = workspaceStatus(server, user);
     const body: MailboxResponse = {
       available: state.available,
       reason: state.available ? null : state.reason,
-      mailbox: mailboxes.get(user),
+      mailbox: mailboxOf(own),
       // The key of the runner that is connected now, and no other.
       publicKey: state.available && workspace.online ? state.publicKey : null,
       workspace,
@@ -135,7 +137,7 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const refusal = await ready(c, user);
     if (refusal) return refusal;
-    if (!mailboxes.get(user)) return apiError(c, 409, 'no_mailbox', 'no mailbox is connected');
+    if (!mailboxOf(await server.accountRecords.of(user))) return apiError(c, 409, 'no_mailbox', 'no mailbox is connected');
     return relay(c, user, server.triggers.send(user, { type: 'mail-test' }));
   });
 
@@ -146,13 +148,17 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
     return relay(c, user, server.triggers.send(user, { type: 'mail-delete' }));
   });
 
-  // The runner: what it holds. The hub's row follows it, also a refusal at an agent's use (the page
+  // The runner: what it holds. What the hub keeps follows it, also a refusal at an agent's use (the page
   // then asks for the password anew) and, after a new workspace token, the new runner's file or none.
   app.put('/api/workspace/mailbox', bodyMax(1024, 'the body may have at most 1 KB'), async (c) => {
     const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    if (mailboxes.report(user, body.mailbox)) bus.publish(user, { event: 'mailbox', data: {} });
+    const own = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const changed = keepMailbox(own, body.mailbox, Date.now());
+    await own.saved();
+    if (changed) bus.publish(user, { event: 'mailbox', data: {} });
     return c.json({ ok: true });
   });
 }

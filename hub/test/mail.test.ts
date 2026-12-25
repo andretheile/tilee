@@ -10,10 +10,10 @@ import { parseAddress, parseMailbox } from '../src/addresses.ts';
 import { runAdmin, runMailTest } from '../src/admin-commands.ts';
 import { openHubDb } from '../src/accounts.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { MAIL_STATUS_FILE, MailHub, mailNotices, workspaceFailedNotice, workspaceReadyNotice, type MailSettings, type MailTimes } from '../src/mail.ts';
 import { ADMIN_MAILS, CODE_MAIL, FOOTER, NOTICE_MAILS } from '../src/mail-texts.ts';
-import { freePort, memoryDir, moment, removeTempDirs, serverConfig, tempDir, waitFor, type Moment } from './helpers.ts';
+import { freePort, idFor, memoryDir, moment, removeTempDirs, serverConfig, tempDir, waitFor, type Moment } from './helpers.ts';
 import { createMailWorld, type MailWorld } from './mail-world.ts';
 import { RELAY_PASSWORD, RELAY_USER, StandInRelay } from './smtp-stand-in.ts';
 
@@ -78,7 +78,7 @@ describe('the settings', () => {
     const config = loadConfig(await env(), []);
     expect(config.mail).toMatchObject({ from: { name: 'Example', address: { display: 'no-reply@example.org' } }, port: 587, tls: 'starttls', perHour: 60, adminMail: null });
     expect(loadConfig(await env({ SMTP_TLS: 'TLS' }), []).mail).toMatchObject({ port: 465, tls: 'tls' });
-    expect(loadConfig(await env({ SMTP_TLS: 'tls', SMTP_PORT: '2465', MAIL_PER_HOUR: '5', ADMIN_MAIL: 'Root@Example.org' }), []).mail).toMatchObject({ port: 2465, perHour: 5, adminMail: { display: 'Root@example.org' } });
+    expect(loadConfig(await env({ SMTP_TLS: 'tls', SMTP_PORT: '2465', MAIL_PER_HOUR: '5', ADMIN_MAIL: 'Ruth@Example.org' }), []).mail).toMatchObject({ port: 2465, perHour: 5, adminMail: { display: 'Ruth@example.org' } });
     // Not set up: none of the four, or all of them empty, as compose passes what .env does not have.
     expect(loadConfig({ MODE: 'server' }, []).mail).toBeNull();
     expect(loadConfig({ MODE: 'server', MAIL_FROM: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASSWORD_FILE: '', SMTP_PORT: '', SMTP_TLS: '', MAIL_PER_HOUR: '', ADMIN_MAIL: '' }, []).mail).toBeNull();
@@ -380,11 +380,11 @@ describe('the notices about making a workspace', () => {
   afterEach(() => world?.close());
 
   it('a workspace that could not be made goes to ADMIN_MAIL in English; without ADMIN_MAIL the log says so', async () => {
-    world = await createMailWorld({ mail: { adminMail: parseAddress('root@example.org') } });
+    world = await createMailWorld({ mail: { adminMail: parseAddress('ruth@example.org') } });
     const server = world.hub.context.server!;
     const notify = mailNotices(() => {}, server.mail, server.accounts);
     notify(workspaceFailedNotice('Example', 'pia', 'image_missing', 'board-workspace:latest is not there'));
-    const [mail] = await world.mailsTo('root@example.org');
+    const [mail] = await world.mailsTo('ruth@example.org');
     expect(mail!.subject).toBe('Example: the workspace of @pia could not be made');
     expect(mail!.text).toBe(
       "image_missing\n\nboard-workspace:latest is not there\n\nTry again in Settings, Accounts, or on the server with provision pia.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
@@ -399,7 +399,7 @@ describe('the notices about making a workspace', () => {
     world = await createMailWorld();
     const server = world.hub.context.server!;
     await world.person('pia', 'pia@example.org');
-    server.accounts.setLanguage('pia', 'de');
+    server.accounts.setLanguage(idFor('pia'), 'de');
     const log: string[] = [];
     const notify = mailNotices((l) => log.push(l), server.mail, server.accounts);
     notify(workspaceReadyNotice('Example', 'pia', 'https://board.example.org'));

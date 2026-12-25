@@ -2,11 +2,23 @@
 // of commits and every widget's own commits; reading, checking and writing it, and reading what the
 // page asks of it later, take long for such a size, so the hub does it in a worker (worker.ts) with
 // these functions. What crosses is the bytes: the upload's body, and the history as stored; what
-// comes back is what the route needs, and the bytes to store.
+// comes back is what the route needs, and the bytes to store. They are in a file of the account's,
+// `users/<number>/history.json`.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
+import { assertAccountStands } from './account-stands.ts';
+import { isNotFound, writeFileAtomicAsync } from './files.ts';
 import { WIDGET_NAME_PATTERN, type HistoryCommit, type RemovedWidget, type WidgetHistoryCommit } from './shared/types.ts';
-import type { StoredHistory } from './workspace-records.ts';
+
+interface StoredHistory {
+  head: string;
+  commits: HistoryCommit[];
+  /** Each widget's own commits, and the widgets a reported commit removed. */
+  widgets?: Record<string, WidgetHistoryCommit[]>;
+  removedWidgets?: Record<string, RemovedWidget>;
+}
 
 const MAX_HISTORY_COMMITS = 200;
 /** At most 50 commits per widget; the widgets of the latest commit and those removed, 200 each. */
@@ -111,4 +123,37 @@ export function readHistory(bytes: Uint8Array | null, question: HistoryQuestion)
   if (question.part === 'board') return { part: 'board', head: history?.head ?? null, commits: history?.commits ?? [], removedWidgets: history?.removedWidgets ?? {} };
   if (question.part === 'times') return { part: 'times', times: Object.fromEntries(question.widgets.map((widget) => [widget, (own(history?.widgets, widget) ?? []).map((commit) => commit.at)])) };
   return { part: 'widget', commits: own(history?.widgets, question.widget) ?? null, removed: own(history?.removedWidgets, question.widget) ?? null };
+}
+
+const historyFile = (dataDir: string, account: string): string => path.join(dataDir, 'users', account, 'history.json');
+
+/** The history as stored, or null when there is none. */
+export async function storedHistory(dataDir: string, account: string): Promise<Uint8Array | null> {
+  try {
+    return await fs.promises.readFile(historyFile(dataDir, account));
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+}
+
+/** Stores the history the runner reported, as checkHistoryUpload made it. Whether it is another than the one before. */
+export async function storeHistory(dataDir: string, account: string, history: Uint8Array): Promise<boolean> {
+  const before = await storedHistory(dataDir, account);
+  if (before && Buffer.compare(before, history) === 0) return false;
+  const file = historyFile(dataDir, account);
+  assertAccountStands(dataDir, account);
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  await writeFileAtomicAsync(file, history, { mode: 0o600, beforeRename: async () => assertAccountStands(dataDir, account) });
+  return true;
+}
+
+/** Its size in bytes. */
+export async function historyBytes(dataDir: string, account: string): Promise<number> {
+  try {
+    return (await fs.promises.stat(historyFile(dataDir, account))).size;
+  } catch (error) {
+    if (isNotFound(error)) return 0;
+    throw error;
+  }
 }

@@ -8,24 +8,23 @@
 //
 // The workspace's state comes from the account's latest `create` job of the provisioner (the option
 // `setup`). An account without such a job is `none`, which reads as `ready` once the account's runner
-// has connected (or used its token at all, which is how the hub knows a runner: records.lastSeen), and
+// has connected (or used its token at all, which is how the hub knows a runner: runnersSeen.lastSeen), and
 // `ready` at once for a board that lives on the hub. The provisioner and the workspace records call
 // `workspaceChanged` whenever a job moves on or a runner connects for the first time, which sends the
 // `onboarding` event to the account and the `invitations` event to the administrators.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore } from './accounts.ts';
-import type { AgentStore } from './agents.ts';
 import type { ChatHub } from './chat.ts';
 import { say, type HubCode } from './said.ts';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   isAgentName,
   ONBOARDING_AGENTS,
   type AgentName,
   type OnboardingResponse,
   type WorkspaceSetup,
 } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 
 /** The greeting's three suggestions, by their codes: WELCOME_SUGGESTIONS in English. */
 const WELCOME: readonly HubCode[] = ['welcome.weather', 'welcome.todo', 'welcome.colours'];
@@ -41,9 +40,8 @@ interface OnboardingRow {
 }
 
 interface OnboardingOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
-  agents: AgentStore;
   chat: ChatHub;
   /** Whether the account's runner holds its trigger stream right now. */
   online(user: string): boolean;
@@ -72,7 +70,7 @@ export function isOnboardingAgent(agent: unknown): agent is AgentName {
 
 export class OnboardingHub {
   readonly #options: OnboardingOptions;
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
 
   constructor(options: OnboardingOptions) {
@@ -135,12 +133,10 @@ export class OnboardingHub {
 
   /**
    * Whether a guided sign-in of the account ever ended well or its runner ever reported an agent as
-   * signed in (the administrators' `agentConnected`). Kept in the onboarding record; without it,
-   * the runner's last report.
+   * signed in (the administrators' `agentConnected`).
    */
   agentConnected(user: string): boolean {
-    if (this.#row(user)?.connected_at) return true;
-    return Object.values(this.#options.agents.report(user)).some((agent) => agent?.installed === true && agent.signedIn === true);
+    return (this.#row(user)?.connected_at ?? null) !== null;
   }
 
   /** Keeps the person's choice of the AI while the first visit goes on. */
@@ -165,14 +161,13 @@ export class OnboardingHub {
    * administrator switched their builder off.
    */
   signedIn(user: string, agent: AgentName): void {
+    const first = this.#connected(user);
     const row = this.#row(user);
-    if (!row) return;
-    const first = this.#connected(user, row);
-    if (row.state === 'agent') {
+    if (row?.state === 'agent') {
       const ended = this.#db.prepare("UPDATE onboarding SET state = 'done', agent = ?, greeted = 1 WHERE user_id = ? AND state = 'agent'").run(agent, user).changes > 0;
       // The greeting and its suggestions with their codes: the page shows them in its language. Its
       // suggestions are builder requests, so a person without the builder gets none.
-      if (ended && row.greeted === 0 && this.#options.accounts.hasBuilder(user)) this.#options.chat.notice(user, 'builder', say('welcome.greeting', { agent: AGENT_LABELS[agent] }), 'welcome', WELCOME.map((code) => say(code)));
+      if (ended && row.greeted === 0 && this.#options.accounts.hasBuilder(user)) this.#options.chat.notice(user, 'builder', say('welcome.greeting', { agent: AGENT_SERVICES[agent] }), 'welcome', WELCOME.map((code) => say(code)));
       if (ended) this.#publish(user);
     }
     if (first) this.#options.invitationsChanged();
@@ -180,14 +175,20 @@ export class OnboardingHub {
 
   /** The runner reported an agent as signed in. */
   agentReported(user: string): void {
-    const row = this.#row(user);
-    if (row && this.#connected(user, row)) this.#options.invitationsChanged();
+    if (this.#connected(user)) this.#options.invitationsChanged();
   }
 
-  /** Records the first time an agent was connected; true when this was it. */
-  #connected(user: string, row: OnboardingRow): boolean {
-    if (row.connected_at !== null) return false;
-    return this.#db.prepare('UPDATE onboarding SET connected_at = ? WHERE user_id = ? AND connected_at IS NULL').run(this.#iso(), user).changes > 0;
+  /** Records the first time an agent was connected; true when this was it. An account without a record gets one of a first visit that is over. */
+  #connected(user: string): boolean {
+    const now = this.#iso();
+    return (
+      this.#db
+        .prepare(
+          `INSERT INTO onboarding (user_id, state, first_message_at, connected_at, created_at) SELECT id, 'done', ?, ?, created_at FROM users WHERE id = ?
+           ON CONFLICT (user_id) DO UPDATE SET connected_at = excluded.connected_at WHERE connected_at IS NULL`,
+        )
+        .run(now, now, user).changes > 0
+    );
   }
 
   /** The account's first chat message: `first` ends. */

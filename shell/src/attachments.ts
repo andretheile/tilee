@@ -2,15 +2,12 @@
 // on its own as soon as it is attached, with its progress, and a picture gets a small preview that
 // this page makes itself by drawing it to a canvas. The message then names the uploads.
 
-import type { UploadResponse, UploadsResponse } from '@tilee/hub/shared';
+import { UPLOAD_MAX_BYTES as MAX_FILE_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE as MAX_FILES, type UploadResponse, type UploadsResponse } from '@tilee/hub/shared';
 import { errorSentence, HubError } from './client.ts';
 import { formatFixed, t } from './i18n/index.ts';
 
 /** The limits of a message's files, as the page holds them before the hub has said its own. */
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
-export const MAX_FILES = 5;
-/** A preview's data URL has at most this many characters (the hub's check, uploads.ts). */
-const PREVIEW_MAX_CHARS = 64 * 1024;
+export { MAX_FILE_BYTES, MAX_FILES };
 /** The longest side of a preview, in pixels. */
 const PREVIEW_SIDE = 320;
 
@@ -43,13 +40,13 @@ export function sizeText(bytes: number): string {
 export function unavailableText(reason: UploadsResponse['reason']): string | null {
   switch (reason) {
     case 'not_protected':
-      return t('Files can be attached once your workspace runs with separate users. Your administrator can update it.');
+      return t('You can attach files once this server is updated. Ask your administrator.');
     case 'no_file_space':
-      return t('Your workspace has no file space yet, so files cannot be attached. Its runner needs an update.');
+      return t('You can attach files once this server is updated. Ask your administrator.');
     case 'over_allowance':
-      return t('Your workspace is over its allowance for files and the database. Make room before you attach files.');
+      return t('Your space for files and the database is full. Make room before you attach files.');
     case 'workspace_offline':
-      return t('Your workspace is offline. Files can be attached once it is running again.');
+      return t('Your AI is offline. You can attach files once it is back.');
     default:
       return null;
   }
@@ -62,7 +59,7 @@ export function uploadErrorText(error: unknown): string {
       case 'too_large':
         return t('Larger than {size}, so it cannot be attached.', { size: sizeText(MAX_FILE_BYTES) });
       case 'uploads_full':
-        return t('Too many files wait for your workspace already. Send what is attached first.');
+        return t('Too many files are waiting already. Send what is attached first.');
       case 'not_protected':
       case 'no_file_space':
       case 'over_allowance':
@@ -74,7 +71,7 @@ export function uploadErrorText(error: unknown): string {
         return errorSentence(error);
     }
   }
-  return t("It could not be sent: can't reach the hub. Remove it and attach it again.");
+  return t("It could not be sent: can't reach the server. Remove it and attach it again.");
 }
 
 /**
@@ -101,7 +98,7 @@ export function uploadFile(file: File, onProgress: (share: number) => void): { d
       }
       if (request.status === 201 && body) return resolve(body as UploadResponse);
       const failure = (body as { error?: { code?: string; message?: string } } | null)?.error;
-      reject(new HubError(failure?.message ?? t('The hub answered {status}', { status: String(request.status) }), failure?.code ?? 'error', request.status));
+      reject(new HubError(failure?.message ?? t('The server answered {status}', { status: String(request.status) }), failure?.code ?? 'error', request.status));
     };
     request.onerror = () => reject(new Error('unreachable'));
     request.onabort = () => reject(new DOMException('aborted', 'AbortError'));
@@ -142,7 +139,7 @@ export async function makePreview(file: File): Promise<string | null> {
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       for (const quality of [0.82, 0.65, 0.5]) {
         const url = canvas.toDataURL('image/jpeg', quality);
-        if (url.startsWith('data:image/jpeg;base64,') && url.length <= PREVIEW_MAX_CHARS) return url;
+        if (url.startsWith('data:image/jpeg;base64,') && url.length <= UPLOAD_PREVIEW_MAX_CHARS) return url;
       }
     }
     return null;

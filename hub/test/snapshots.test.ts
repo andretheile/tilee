@@ -3,11 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { UrlSigner } from '../src/secrets.ts';
 import type { BoardResponse, CheckResponse, HubEvent } from '../src/shared/types.ts';
-import { blobFilePath, blobHash, checkSnapshotFiles, checkSnapshotUpload } from '../src/snapshots.ts';
-import { boardFiles, cookiesFrom, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { checkSnapshotFiles, checkSnapshotUpload } from '../src/snapshots.ts';
+import { boardFiles, cookiesFrom, createInvite, hashOf, idFor, removeTempDirs, serverConfig, storedCopyOf, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const WIDGETS = 'http://localhost:4401';
@@ -22,7 +23,7 @@ beforeEach(async () => {
   dataDir = await tempDir('hub-snap-');
   hub = createHub(serverConfig(dataDir));
   cookie = await signUp('alice');
-  token = hub.context.server!.accounts.createWorkspaceToken('alice');
+  token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
 });
 afterEach(async () => {
   await hub.close();
@@ -39,7 +40,7 @@ function request(urlPath: string, init: RequestInit & { cookie?: string; token?:
 }
 
 async function signUp(handle: string): Promise<string> {
-  const code = hub.context.server!.accounts.createInvite(null);
+  const code = createInvite(hub.context.server!.accounts, null);
   const res = await request(`/api/invites/${code}/accept`, {
     method: 'POST',
     body: JSON.stringify({ handle, name: handle, password: 'correct horse battery' }),
@@ -68,7 +69,7 @@ describe('uploading a snapshot', () => {
     expect(body.board.title).toBe('Snapshot board');
     expect(body.theme.mode).toBe('dark');
     expect(Object.keys(body.widgets).sort()).toEqual(['notes', 'todo']);
-    expect(body.widgets.todo?.url).toMatch(/^http:\/\/localhost:4401\/w\/alice\/todo\/\?v=draft&t=\d+\.[A-Za-z0-9_-]{43}$/);
+    expect(body.widgets.todo?.url).toMatch(new RegExp(`^http://localhost:4401/w/${idFor('alice')}/todo/\\?v=draft&t=\\d+\\.[A-Za-z0-9_-]{43}$`));
     expect(body.widgets.todo?.refresh).toEqual({ ok: null, lastRun: null, lastSuccess: null, nextRun: null, message: '' });
     expect(body.widgets.notes?.refresh).toBeUndefined();
     expect(body.workspace).toEqual({ online: false, lastSeen: expect.any(String) });
@@ -101,16 +102,16 @@ describe('uploading a snapshot', () => {
 
   it('stores plain files under DATA_DIR/users/<user>/snapshots/<kind>/ and replaces them whole, each a link to the store once shared', async () => {
     await upload('draft', boardFiles());
-    const dir = path.join(dataDir, 'users', 'alice', 'snapshots', 'draft');
+    const dir = path.join(dataDir, 'users', idFor('alice'), 'snapshots', 'draft');
     expect(fs.readFileSync(path.join(dir, 'widgets/todo/index.html'), 'utf8')).toBe('<!doctype html><p>todo v1</p>');
     // After the collector's sharing, the view's file and the store's are one file, named by its
     // SHA-256; .snapshot.json records it.
     await hub.context.server!.snapshots.collect({ share: true });
-    const blob = blobFilePath(path.join(dataDir, 'snapshots', 'blobs'), blobHash('<!doctype html><p>todo v1</p>'));
+    const blob = storedCopyOf(dataDir, '<!doctype html><p>todo v1</p>');
     expect(fs.statSync(blob).ino).toBe(fs.statSync(path.join(dir, 'widgets/todo/index.html')).ino);
     const meta = JSON.parse(fs.readFileSync(path.join(dir, '.snapshot.json'), 'utf8')) as { commit: string; files: Record<string, { sha256: string; bytes: number }> };
     expect(meta.commit).toBe('9f2c1e7');
-    expect(meta.files['widgets/todo/index.html']).toEqual({ sha256: blobHash('<!doctype html><p>todo v1</p>'), bytes: 29 });
+    expect(meta.files['widgets/todo/index.html']).toEqual({ sha256: hashOf('<!doctype html><p>todo v1</p>'), bytes: 29 });
     const files = boardFiles();
     delete files['widgets/notes/index.html'];
     delete files['widgets/notes/widget.json'];
@@ -127,8 +128,8 @@ describe('uploading a snapshot', () => {
 
   it('never writes through a link', async () => {
     const outside = await tempDir('hub-outside-');
-    fs.mkdirSync(path.join(dataDir, 'users', 'alice'), { recursive: true });
-    fs.symlinkSync(outside, path.join(dataDir, 'users', 'alice', 'snapshots'));
+    fs.mkdirSync(path.join(dataDir, 'users', idFor('alice')), { recursive: true });
+    fs.symlinkSync(outside, path.join(dataDir, 'users', idFor('alice'), 'snapshots'));
     const res = await upload('draft', boardFiles());
     expect(res.status).toBe(500);
     expect(fs.readdirSync(outside)).toEqual([]);
@@ -145,7 +146,7 @@ describe('uploading a snapshot', () => {
 
   it('publishes board and widget events for the view that changed', async () => {
     const events: HubEvent[] = [];
-    hub.context.bus.subscribe('alice', (e) => events.push(e));
+    hub.context.bus.subscribe(idFor('alice'), (e) => events.push(e));
     await upload('draft', boardFiles());
     // The first time the runner is heard from, its workspace is there.
     expect(events).toEqual([{ event: 'onboarding', data: expect.objectContaining({ workspace: expect.objectContaining({ state: 'ready' }) }) }, { event: 'board', data: { view: 'draft' } }]);
@@ -176,7 +177,7 @@ describe('problems the runner reports with an upload', () => {
 
   it("join that view's problems, on the board and in the check, and go with the next upload", async () => {
     const events: HubEvent[] = [];
-    hub.context.bus.subscribe('alice', (e) => events.push(e));
+    hub.context.bus.subscribe(idFor('alice'), (e) => events.push(e));
     expect((await put('draft', [LEFT_OUT])).status).toBe(200);
     expect((await put('published', [])).status).toBe(200);
     expect((await board()).problems).toContainEqual(LEFT_OUT);
@@ -250,7 +251,7 @@ describe('snapshot validation', () => {
       expect(res.status, rel).toBe(400);
       expect(await res.json(), rel).toMatchObject({ error: { code: 'invalid_path' } });
     }
-    expect(fs.existsSync(path.join(dataDir, 'users', 'alice', 'snapshots', 'draft'))).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'users', idFor('alice'), 'snapshots', 'draft'))).toBe(false);
   });
 
   it('refuses a malformed body, kind or commit', async () => {
@@ -334,17 +335,17 @@ describe('widget documents in server mode', () => {
     const flip = (s: string) => (s[0] === 'A' ? 'B' : 'A') + s.slice(1);
     const signer = new UrlSigner(Buffer.alloc(32, 7));
     const cases = [
-      `${WIDGETS}/w/alice/todo/`,
-      `${WIDGETS}/w/alice/todo/?v=draft`,
-      `${WIDGETS}/w/alice/todo/?v=draft&t=`,
-      `${WIDGETS}/w/alice/todo/?v=draft&t=${expiry}.${flip(mac)}`,
-      `${WIDGETS}/w/alice/todo/?v=draft&t=${Number(expiry) + 3600}.${mac}`,
-      `${WIDGETS}/w/alice/todo/?v=published&t=${t}`,
-      `${WIDGETS}/w/alice/notes/?v=draft&t=${t}`,
-      `${WIDGETS}/w/bob/todo/?v=draft&t=${t}`,
-      `${WIDGETS}/w/alice/todo/?v=other&t=${t}`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=draft`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=draft&t=`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=draft&t=${expiry}.${flip(mac)}`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=draft&t=${Number(expiry) + 3600}.${mac}`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=published&t=${t}`,
+      `${WIDGETS}/w/${idFor('alice')}/notes/?v=draft&t=${t}`,
+      `${WIDGETS}/w/${idFor('bob')}/todo/?v=draft&t=${t}`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=other&t=${t}`,
       // Signed with another secret.
-      `${WIDGETS}/w/alice/todo/?v=draft&t=${signer.sign('alice', 'todo', 'draft')}`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=draft&t=${signer.sign(idFor('alice'), 'todo', 'draft')}`,
     ];
     for (const candidate of cases) {
       const res = await get(candidate);
@@ -357,18 +358,18 @@ describe('widget documents in server mode', () => {
   it('expire after 12 hours', () => {
     let now = Date.parse('2026-11-25T12:00:00Z');
     const signer = new UrlSigner(Buffer.alloc(32, 1), () => now);
-    const token = signer.sign('alice', 'todo', 'draft');
-    expect(signer.verify(token, 'alice', 'todo', 'draft')).toBe(true);
+    const token = signer.sign(idFor('alice'), 'todo', 'draft');
+    expect(signer.verify(token, idFor('alice'), 'todo', 'draft')).toBe(true);
     now += 12 * 3600_000 - 1000;
-    expect(signer.verify(token, 'alice', 'todo', 'draft')).toBe(true);
+    expect(signer.verify(token, idFor('alice'), 'todo', 'draft')).toBe(true);
     now += 2000;
-    expect(signer.verify(token, 'alice', 'todo', 'draft')).toBe(false);
+    expect(signer.verify(token, idFor('alice'), 'todo', 'draft')).toBe(false);
   });
 
   it('keep the query string when adding the trailing slash', async () => {
-    const res = await get(`${WIDGETS}/w/alice/todo?v=draft&t=x`);
+    const res = await get(`${WIDGETS}/w/${idFor('alice')}/todo?v=draft&t=x`);
     expect(res.status).toBe(308);
-    expect(res.headers.get('location')).toBe('/w/alice/todo/?v=draft&t=x');
+    expect(res.headers.get('location')).toBe(`/w/${idFor('alice')}/todo/?v=draft&t=x`);
   });
 
   it('keep the hub secret in DATA_DIR/secret across restarts', async () => {
@@ -400,7 +401,7 @@ describe('a second user', () => {
     expect(((await (await request('/api/board?user=alice', { cookie: bob })).json()) as BoardResponse).user).toBe('bob');
 
     // Bob's own widget of the same name gives him his own data, never Alice's.
-    const bobToken = hub.context.server!.accounts.createWorkspaceToken('bob');
+    const bobToken = hub.context.server!.accounts.createWorkspaceToken(idFor('bob'));
     await upload('draft', boardFiles(), '9f2c1e7', bobToken);
     expect(await (await request('/api/data/todo', { cookie: bob })).json()).toEqual({ data: null, updatedAt: null, by: null });
     // His token for his todo does not open Alice's.
@@ -438,8 +439,8 @@ describe('runtime errors and check in server mode', () => {
   it('counts the browsers that have the board open', async () => {
     await upload('draft', boardFiles());
     expect(((await (await request('/api/check', { token })).json()) as CheckResponse).viewers).toBe(0);
-    const stop = hub.context.bus.subscribe('alice', () => {});
-    hub.context.bus.subscribe('bob', () => {});
+    const stop = hub.context.bus.subscribe(idFor('alice'), () => {});
+    hub.context.bus.subscribe(idFor('bob'), () => {});
     expect(((await (await request('/api/check', { token })).json()) as CheckResponse).viewers).toBe(1);
     stop();
   });

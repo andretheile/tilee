@@ -13,15 +13,12 @@
 // the person decides): `bin/board check` says of a published widget and site that it belongs to its
 // source, and that a change made in the workspace is overwritten by its next publish.
 
+import { PUBLISH_FILE_MAX_BYTES, PUBLISH_VERSION_PATTERN } from '@tilee/rules/passed-files';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { WIDGET_NAME } from './limits.ts';
 import type { Git } from './git.ts';
 import { entryShapeProblem, candidate, commitTree, placeLater, placeTile, readTree, type TreeRecord } from './take.ts';
 
-/** The version word, as the hub has it (shared/types.ts, PUBLISH_VERSION_PATTERN). */
-const PUBLISH_VERSION = /^[A-Za-z0-9][A-Za-z0-9._+:@/-]{0,79}$/;
-/** A file of a widget is at most 1 MB. */
-const PUBLISH_FILE_MAX_BYTES = 1024 * 1024;
 /** What the runner reads of a publish at most: a widget's two files as JSON, a site's 16 MB and its line. */
 export const PUBLISH_WIDGET_MAX_BYTES = 6 * 1024 * 1024;
 export const PUBLISH_SITE_MAX_BYTES = 16 * 1024 * 1024 + 256 * 1024 + 1;
@@ -46,7 +43,7 @@ export function parsePublishTrigger(trigger: Record<string, unknown>): PublishTr
   if (trigger.kind !== 'widget' && trigger.kind !== 'site') return { error: 'publish needs "kind": "widget" or "site"' };
   if (typeof trigger.name !== 'string' || !WIDGET_NAME.test(trigger.name)) return { error: 'publish needs "name" to be a widget or site name' };
   if (typeof trigger.source !== 'string' || !WIDGET_NAME.test(trigger.source)) return { error: 'publish needs "source" to be a source name' };
-  if (typeof trigger.version !== 'string' || !PUBLISH_VERSION.test(trigger.version)) return { error: 'publish needs "version" to be a word' };
+  if (typeof trigger.version !== 'string' || !PUBLISH_VERSION_PATTERN.test(trigger.version)) return { error: 'publish needs "version" to be a word' };
   if (typeof trigger.place !== 'boolean') return { error: 'publish needs "place" to be true or false' };
   return { id: trigger.id, kind: trigger.kind, name: trigger.name, source: trigger.source, version: trigger.version, place: trigger.place };
 }

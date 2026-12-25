@@ -19,10 +19,11 @@
 // pages are no link of it: its link has the path /api/auth/login and returns to Cursor's page that
 // hands the login to the program.
 
+import type { Records } from './account-records.ts';
 import { reported, say, wire, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
 import { RateLimiter } from './limiter.ts';
-import { AGENT_LABELS, type AgentName, type EncryptedCode, type LoginEvent, type LoginInfo, type LoginStep } from './shared/types.ts';
+import { AGENT_SERVICES, type AgentName, type EncryptedCode, type LoginEvent, type LoginInfo, type LoginStep } from './shared/types.ts';
 import type { TriggerHub, TriggerRecord } from './triggers.ts';
 
 /** A sign-in ends by itself after 10 minutes; the runner reports that. */
@@ -83,7 +84,7 @@ export function allowedSignInLink(agent: AgentName, url: string): boolean {
   return rule.redirectUri !== undefined ? back[0] === rule.redirectUri : back[0]!.startsWith(rule.redirectStart!);
 }
 
-/** How long an ended sign-in is remembered (its id and user only), so a late step gets a clear answer. */
+/** How long an ended sign-in is remembered, so that a late step gets a clear answer, and a page that did not hear the end learns of it. */
 const ENDED_KEEP_MS = 10 * 60_000;
 
 interface Login {
@@ -99,11 +100,18 @@ interface Login {
   timer: NodeJS.Timeout;
 }
 
+interface Ended {
+  user: string;
+  until: number;
+  /** What the page was told of its end; absent for one that never started. */
+  event?: LoginEvent;
+}
+
 interface LoginHubOptions {
   triggers: TriggerHub;
   publish(user: string, event: LoginEvent): void;
   /** A sign-in finished well. */
-  onSignedIn?(user: string, agent: AgentName): void;
+  onSignedIn?(own: Records, agent: AgentName): void;
   limitMs?: number;
   /** How long after the limit the hub waits for the runner to report the end itself. */
   graceMs?: number;
@@ -119,8 +127,8 @@ type CancelResult = { ok: true; trigger: string | null } | { ok: false; reason: 
 
 export class LoginHub {
   readonly #logins = new Map<string, Login>();
-  /** Sign-ins that ended lately: id to user and when to forget it. */
-  readonly #ended = new Map<string, { user: string; until: number }>();
+  /** Sign-ins that ended lately, by id. */
+  readonly #ended = new Map<string, Ended>();
   readonly #starts = new RateLimiter(LOGIN_STARTS, LOGIN_START_WINDOW_MS);
   readonly #options: LoginHubOptions;
   readonly #limitMs: number;
@@ -138,6 +146,12 @@ export class LoginHub {
   current(user: string): LoginInfo | null {
     const login = this.#find(user);
     return login ? { id: login.id, agent: login.agent, startedAt: login.startedAt, step: login.step, link: login.link } : null;
+  }
+
+  /** How the user's last sign-in ended, while it is remembered: for a page that did not hear it. */
+  ended(user: string): LoginEvent | undefined {
+    const now = Date.now();
+    return [...this.#ended.values()].findLast((ended) => ended.user === user && ended.event && ended.until > now)?.event;
   }
 
   /** Every sign-in in progress, whose and of which agent. */
@@ -175,7 +189,7 @@ export class LoginHub {
       this.#drop(id);
       return { ok: false, reason: 'offline' };
     }
-    this.#log(`sign-in ${id}: started by ${user} for ${agent}`);
+    this.#log(`sign-in ${id}: started by @${user} for ${agent}`);
     return { ok: true, login: id };
   }
 
@@ -189,17 +203,19 @@ export class LoginHub {
    * A step from the runner: `unknown` when the sign-in is not the user's, `ended` when it is over
    * (cancelled on the page, for example, while the runner was still stopping the CLI).
    */
-  step(user: string, id: string, step: LoginStep): StepResult {
+  step(own: Records, id: string, step: LoginStep): StepResult {
+    const user = own.account;
     const login = this.#get(user, id);
     if (!login) return this.#endedFor(user, id) ? 'ended' : 'unknown';
     if (step.step === 'done') {
       this.#end(user, id, step.ok, reported(step.message, step.messageSaid), step.ok ? 'signed in' : 'not signed in');
+      if (step.ok) this.#options.onSignedIn?.(own, login.agent);
       return 'ok';
     }
     if (step.step === 'link' && !allowedSignInLink(login.agent, step.url)) {
       // Never shown: the CLI stops, and the page hears why.
       this.#options.triggers.send(user, { type: 'login-cancel', login: id });
-      this.#end(user, id, false, say('login.link_not_allowed', { agent: AGENT_LABELS[login.agent] }), 'link host not allowed');
+      this.#end(user, id, false, say('login.link_not_allowed', { agent: AGENT_SERVICES[login.agent] }), 'link host not allowed');
       return 'host_not_allowed';
     }
     login.step = step;
@@ -267,14 +283,14 @@ export class LoginHub {
   #end(user: string, id: string, ok: boolean, message: Sentence, how: string): void {
     const login = this.#get(user, id);
     if (!login) return;
-    this.#drop(id);
-    this.#log(`sign-in ${id}: ended, ${how}`);
     // Why it ended, with its code.
-    this.#options.publish(user, { login: id, agent: login.agent, step: 'done', ok, ...wire('message', message) });
-    if (ok) this.#options.onSignedIn?.(user, login.agent);
+    const event: LoginEvent = { login: id, agent: login.agent, step: 'done', ok, ...wire('message', message) };
+    this.#drop(id, event);
+    this.#log(`sign-in ${id}: ended, ${how}`);
+    this.#options.publish(user, event);
   }
 
-  #drop(id: string): void {
+  #drop(id: string, event?: LoginEvent): void {
     const login = this.#logins.get(id);
     if (!login) return;
     clearTimeout(login.timer);
@@ -282,6 +298,6 @@ export class LoginHub {
     this.#options.changed?.();
     const now = Date.now();
     for (const [old, ended] of this.#ended) if (ended.until <= now) this.#ended.delete(old);
-    this.#ended.set(id, { user: login.user, until: now + ENDED_KEEP_MS });
+    this.#ended.set(id, { user: login.user, until: now + ENDED_KEEP_MS, event });
   }
 }

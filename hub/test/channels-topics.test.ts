@@ -17,8 +17,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsResponse, ChatMessage, ChatResponse, TelegramPairingResponse, TileChatsResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
+import { aMessage, keptIn } from './chat-records.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { STAND_IN_BOT, STAND_IN_TOKEN, TelegramStandIn } from './telegram-stand-in.ts';
+import { newTileChat, TILE_CHAT } from '../src/tile-chats.ts';
+import { patchRecord, putRecords } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -62,7 +65,7 @@ async function begin(topicsOn: boolean, offlineWaitMs?: number): Promise<void> {
   world = await startWorld({ ...(offlineWaitMs ? { offlineWaitMs } : {}) });
   await ready('alice');
   runner = await world.runner('alice');
-  await vi.waitFor(() => expect(server().channels.state('alice').telegram?.bot).toBe(STAND_IN_BOT), { timeout: 5000 });
+  await vi.waitFor(() => expect(server().channels.state(idFor('alice')).telegram?.bot).toBe(STAND_IN_BOT), { timeout: 5000 });
 }
 
 afterEach(async () => {
@@ -80,7 +83,7 @@ async function paired(chat: number, handle = 'alice'): Promise<void> {
 }
 const open = (widget: string, title?: string, as = 'alice') => world.api('POST', '/api/chat/tiles', { as, body: { widget, ...(title ? { title } : {}) } });
 const tileChats = async (as = 'alice') => (await world.api<TileChatsResponse>('GET', '/api/chat/tiles', { as })).body.tileChats;
-const threadOf = (widget: string, user = 'alice') => server().tileChats.get(user, widget)?.threadId ?? null;
+const threadOf = async (widget: string, user = 'alice') => server().tileChats.get(await world.records(user), widget)?.threadId ?? null;
 const agentRuns = () => runner.events.filter((e) => e.event === 'trigger' && (e.data as { type: string }).type === 'agent-run').map((e) => e.data as Record<string, any>);
 async function nextRun(count: number): Promise<Record<string, any>> {
   await vi.waitFor(() => expect(agentRuns().length).toBeGreaterThanOrEqual(count), { timeout: 5000 });
@@ -114,8 +117,8 @@ async function asked(chat: number | null, text: string): Promise<string> {
 /** A tile chat with its topic made. */
 async function withTopic(widget: string, title: string): Promise<number> {
   await open(widget, title);
-  await vi.waitFor(() => expect(threadOf(widget)).not.toBeNull(), { timeout: 5000 });
-  return threadOf(widget)!;
+  await vi.waitFor(async () => expect(await threadOf(widget)).not.toBeNull(), { timeout: 5000 });
+  return (await threadOf(widget))!;
 }
 
 describe('with the bot’s topics on', () => {
@@ -124,10 +127,10 @@ describe('with the bot’s topics on', () => {
   it('a tile chat gets one topic, named by its title, however quickly it is asked for twice; the page gets a link to it', async () => {
     await paired(90001);
     await Promise.all([open('todo', 'Groceries'), open('todo', 'Groceries')]);
-    await vi.waitFor(() => expect(threadOf('todo')).not.toBeNull(), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await threadOf('todo')).not.toBeNull(), { timeout: 5000 });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(telegram.count('createForumTopic')).toBe(1);
-    const thread = threadOf('todo')!;
+    const thread = (await threadOf('todo'))!;
     expect(telegram.topics.get(thread)).toMatchObject({ chat_id: '90001', name: 'Groceries' });
     expect((await tileChats())[0]!.telegramLink).toBe(`https://t.me/${STAND_IN_BOT}/${thread}`);
     expect((await world.api<ChannelsResponse>('GET', '/api/channels', { as: 'alice' })).body.telegram?.topics).toBe(true);
@@ -183,7 +186,7 @@ describe('with the bot’s topics on', () => {
     expect(inTopic.prompt).not.toContain('memory/tiles/');
     await answerRun(inTopic, 'Good.');
     await report(coach, 'And your foot?');
-    server().db.prepare("UPDATE tile_chats SET telegram_thread_id = NULL, topic_after = 9e15 WHERE user_id = 'alice'").run();
+    await patchRecord(await world.records('alice'), TILE_CHAT, 'todo', { threadId: null, topicFrom: null });
     expect(await asked(90031, 'Fine too')).toContain('And your foot?');
   });
 
@@ -213,9 +216,9 @@ describe('with the bot’s topics on', () => {
     expect(sent.body.entities).toEqual([{ type: 'bold', offset: 'My *list*_x\nYes, '.length, length: 4 }]);
     expect(telegram.to(90005).filter((m) => m.text.includes('Yes, this.'))).toHaveLength(1);
     await vi.waitFor(
-      () => {
-        expect(threadOf('todo')).not.toBeNull();
-        expect(threadOf('todo')).not.toBe(thread);
+      async () => {
+        expect(await threadOf('todo')).not.toBeNull();
+        expect(await threadOf('todo')).not.toBe(thread);
       },
       { timeout: 5000 },
     );
@@ -225,11 +228,9 @@ describe('with the bot’s topics on', () => {
     for (let n = 0; n < 3; n++) {
       const handle = `idle${n}`;
       world.addUser(handle);
-      server().db.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES (?, 'telegram', ?, 0, '2026-12-01T00:00:00Z')").run(handle, String(93000 + n));
-      for (let i = 0; i < 10; i++) {
-        server().db.prepare("INSERT INTO tile_chats (user_id, widget, id, title, created_at) VALUES (?, ?, ?, 'Old', '2020-01-01T00:00:00Z')").run(handle, `w${i}`, `tc_${handle}_${i}`);
-      }
-      server().db.prepare('UPDATE users SET suspended_at = ? WHERE id = ?').run('2026-12-01T00:00:00Z', handle);
+      server().db.prepare(`INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES (?, 'telegram', ?, 0, '2026-12-01T00:00:00Z')`).run(idFor(handle), String(93000 + n));
+      await putRecords(await world.records(handle), TILE_CHAT, ...Array.from({ length: 10 }, (_, i) => newTileChat(`w${i}`, 'Old', '2020-01-01T00:00:00.000Z')));
+      server().db.prepare('UPDATE users SET suspended_at = ? WHERE id = ?').run('2026-12-01T00:00:00Z', idFor(handle));
     }
     await paired(90006);
     await withTopic('todo', 'Groceries');
@@ -242,8 +243,8 @@ describe('with the bot’s topics on', () => {
     await paired(90008, 'bob');
     const bobs = await (async () => {
       await open('notes', 'Bob notes', 'bob');
-      await vi.waitFor(() => expect(threadOf('notes', 'bob')).not.toBeNull(), { timeout: 5000 });
-      return threadOf('notes', 'bob')!;
+      await vi.waitFor(async () => expect(await threadOf('notes', 'bob')).not.toBeNull(), { timeout: 5000 });
+      return (await threadOf('notes', 'bob'))!;
     })();
     // A topic the person made in their own chat, of no tile chat: told in that topic.
     telegram.topics.set(4242, { chat_id: '90007', name: 'Mine', deleted: false });
@@ -277,7 +278,7 @@ describe('with the bot’s topics on', () => {
     const again = await withTopic('todo', 'Groceries');
     expect(again).not.toBe(thread);
     // In German, the word is German.
-    server().db.prepare("UPDATE users SET language = 'de' WHERE id = 'alice'").run();
+    server().db.prepare(`UPDATE users SET language = 'de' WHERE id = '${idFor('alice')}'`).run();
     expect((await world.api('DELETE', '/api/chat/tiles/todo', { as: 'alice' })).status).toBe(200);
     await vi.waitFor(() => expect(telegram.topics.get(again)?.name).toBe('Groceries (entfernt)'), { timeout: 5000 });
   });
@@ -315,18 +316,18 @@ describe('with the bot’s topics on', () => {
     const sent = await waitText(90014, 'Buy milk');
     expect(sent.text).toBe('Groceries\nBuy milk');
     expect(sent.body).not.toHaveProperty('message_thread_id');
-    expect(threadOf('todo')).toBe(thread);
+    expect(await threadOf('todo')).toBe(thread);
   });
 
   it('unpairing forgets the topics; a new pairing gets new ones', async () => {
     await paired(90010);
     const thread = await withTopic('todo', 'Groceries');
     expect((await world.api('DELETE', '/api/channels/telegram', { as: 'alice' })).status).toBe(200);
-    expect(threadOf('todo')).toBeNull();
+    expect(await threadOf('todo')).toBeNull();
     await paired(90011);
-    await vi.waitFor(() => expect(threadOf('todo')).not.toBeNull(), { timeout: 5000 });
-    expect(threadOf('todo')).not.toBe(thread);
-    expect(telegram.topics.get(threadOf('todo')!)?.chat_id).toBe('90011');
+    await vi.waitFor(async () => expect(await threadOf('todo')).not.toBeNull(), { timeout: 5000 });
+    expect(await threadOf('todo')).not.toBe(thread);
+    expect(telegram.topics.get((await threadOf('todo'))!)?.chat_id).toBe('90011');
   });
 });
 
@@ -337,9 +338,9 @@ describe('a message in a topic while the workspace is away', () => {
     await paired(90020);
     const thread = await withTopic('todo', 'Groceries');
     runner.close();
-    await vi.waitFor(() => expect(server().triggers.isOnline('alice')).toBe(false), { timeout: 5000 });
+    await vi.waitFor(() => expect(server().triggers.isOnline(idFor('alice'))).toBe(false), { timeout: 5000 });
     for (let i = 0; i < 10; i++) telegram.topicText(90020, thread, `waiting ${i}`);
-    await vi.waitFor(() => expect(server().db.prepare("SELECT COUNT(*) AS n FROM telegram_inbox WHERE user_id = 'alice'").get()).toEqual({ n: 10 }), { timeout: 5000 });
+    await vi.waitFor(() => expect(server().db.prepare(`SELECT COUNT(*) AS n FROM telegram_inbox WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 10 }), { timeout: 5000 });
     const replies = () => telegram.to(90020).length;
     const before = replies();
     telegram.message(90020, { message_thread_id: thread, is_topic_message: true, forum_topic_edited: { name: 'Renamed' } });
@@ -358,17 +359,17 @@ describe('topics switched on later', () => {
     await paired(91001);
     await open('todo', 'Groceries');
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(threadOf('todo')).toBeNull();
+    expect(await threadOf('todo')).toBeNull();
     expect(telegram.count('createForumTopic')).toBe(0);
     telegram.topicsOn = true;
-    await vi.waitFor(() => expect(threadOf('todo')).not.toBeNull(), { timeout: 5000 });
-    const thread = threadOf('todo')!;
+    await vi.waitFor(async () => expect(await threadOf('todo')).not.toBeNull(), { timeout: 5000 });
+    const thread = (await threadOf('todo'))!;
     await world.close();
     world = await startWorld({ dataDir: world.dataDir, poll: false });
     world.session('alice');
     expect(server().channels.topicsOn()).toBe(true);
     expect((await world.api<ChannelsResponse>('GET', '/api/channels', { as: 'alice' })).body.telegram?.topics).toBe(true);
-    expect(threadOf('todo')).toBe(thread);
+    expect(await threadOf('todo')).toBe(thread);
   });
 });
 
@@ -406,8 +407,7 @@ describe('without topics', () => {
     await open('todo', 'My "coach"');
     await open('notes', 'Savings');
     const [coach, savings] = [await routineOf('Coach', 'todo'), await routineOf('Savings', 'notes')];
-    await report(coach, 'An old question?');
-    server().db.prepare("UPDATE chat_messages SET at = ? WHERE user_id = 'alice' AND text = 'An old question?'").run(new Date(Date.now() - 25 * 60 * 60_000).toISOString());
+    await keptIn(world).keep(idFor('alice'), null, [aMessage('An old question?', { conversation: 'assistant:todo', routine: { id: coach, title: 'Coach' }, at: new Date(Date.now() - 25 * 60 * 60_000).toISOString() })]);
     await report(coach, 'How is your knee?');
     await report(savings, 'Move 50 to the holiday?');
     // On the page each chat is by itself.
@@ -438,12 +438,12 @@ describe('without topics', () => {
     expect((await world.api('PATCH', '/api/channels/telegram', { as: 'alice', body: { assistant: true } })).status).toBe(200);
     const run = (await world.api<{ run: { id: string } }>('POST', '/api/chat/messages', { as: 'alice', body: { text: 'tell me later', conversation: 'assistant:todo' } })).body.run;
     const trigger = await nextRun(1);
-    server().db.prepare("UPDATE channel_days SET sent = 40 WHERE user_id = 'alice' AND channel = 'telegram'").run();
+    server().db.prepare(`UPDATE channel_days SET sent = 40 WHERE user_id = '${idFor('alice')}' AND channel = 'telegram'`).run();
     const told = await world.api<{ told: { sent: boolean; reason?: string }[] }>('POST', `/api/workspace/runs/${run.id}/tell`, { headers: { authorization: `Bearer ${trigger.runToken}` }, body: { text: 'Too many today' } });
     expect(told.body.told).toEqual([{ channel: 'telegram', sent: false, reason: 'daily_limit' }]);
     expect((await board('assistant:todo')).some((m) => m.notice === 'channel')).toBe(true);
     expect((await board('assistant')).some((m) => m.notice === 'channel' && m.run === run.id)).toBe(false);
-    server().chat.agentTookOver('alice', 'claude', 'codex');
+    server().chat.agentTookOver(idFor('alice'), 'claude', 'codex');
     expect((await board('assistant:todo')).at(-1)).toMatchObject({ notice: 'agent' });
   });
 });

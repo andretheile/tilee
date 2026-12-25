@@ -21,6 +21,7 @@
 import type { Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import { handleOf } from './account-ids.ts';
 import { checkActorPassword } from './account-api.ts';
 import type { UserRecord } from './accounts.ts';
 import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
@@ -131,7 +132,7 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
   /** The person is told by mail whenever a passkey is added or removed, when they have an address. */
   const tell = (person: string, kind: 'passkey-added' | 'passkey-removed') => {
     const address = server.accounts.address(person);
-    if (address) server.mail?.queueNotice(kind, address, server.accounts.language(person) ?? 'en', { handle: person });
+    if (address) server.mail?.queueNotice(kind, address, server.accounts.language(person) ?? 'en', { handle: handleOf(server.db, person) });
   };
 
   app.post('/api/passkeys/registration', limit, async (c) => {
@@ -251,7 +252,10 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
     const { user, checked: signatureChecked } = checked.value;
     if (!user) {
       // Counted only for an answer with the hub's own challenge that reached the signature.
-      if (signatureChecked) passkeys.limits.failures.fail(key);
+      if (signatureChecked) {
+        passkeys.limits.failures.fail(key);
+        server.events?.tell('signin.refused', { account: null, how: 'passkey' });
+      }
       return badPasskey(c);
     }
     passkeys.limits.failures.clear(key);
@@ -265,6 +269,7 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
       return badPasskey(c);
     }
     setSessionCookie(c, config, session);
+    server.events?.tell('signin.done', { account: user.id, how: 'passkey' });
     return c.json(options.me(user));
   });
 }

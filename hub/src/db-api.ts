@@ -18,6 +18,7 @@
 // For the owner: GET /api/db, what is in the database (asked of the runner), with the allowance.
 // For the runner: POST /api/workspace/db-answers/:id, the answers, and PUT /api/workspace/usage.
 
+import { idOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -42,6 +43,7 @@ import {
   type WidgetQuery,
 } from './shared/types.ts';
 import type { PresentQuery } from './store.ts';
+import { keepUsage, usageOf } from './usage.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 
 /** A widget's query body: its parameters, nothing else. */
@@ -81,7 +83,7 @@ export async function afterUploadQueries(ctx: HubContext, user: string): Promise
   const server = ctx.server;
   if (!server) return;
   const [draft, published] = await Promise.all([server.snapshots.get(user, 'draft'), server.snapshots.get(user, 'published')]);
-  ctx.store.keepAnswersOnly(user, [...snapshotQueries(draft?.snapshot), ...snapshotQueries(published?.snapshot)]);
+  await ctx.store.keepAnswersOnly(user, [...snapshotQueries(draft?.snapshot), ...snapshotQueries(published?.snapshot)]);
   server.queries.forget(user);
 }
 
@@ -212,16 +214,16 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
   // Registered before the read-only catch-all of /api/shared (sharing-api.ts): a query reads.
   app.post('/api/shared/:owner/:widget/queries/:query', queryLimit, async (c) => {
     const viewer = c.get('user');
-    const owner = c.req.param('owner') ?? '';
+    const owner = idOf(server.db, c.req.param('owner') ?? '');
     const widget = c.req.param('widget') ?? '';
     const name = c.req.param('query') ?? '';
     const target = await sharedWidget(ctx, viewer, owner, widget);
     if (!target) return apiError(c, 404, 'not_found', 'this widget is not shared with you');
-    const { spec, report } = await visitorQuery(target.owner.id, target.name, name);
+    const { spec, report } = await visitorQuery(target.ownerId, target.name, name);
     if (!spec) return unknownQuery(c, name);
     const raw = await paramsOf(c);
     if (raw instanceof Response) return raw;
-    return ask(c, { owner: target.owner.id, widget: target.name, query: name, spec, asker: 'shared', scope: errorScope(target.owner.id, 'published') }, raw, () => {
+    return ask(c, { owner: target.ownerId, widget: target.name, query: name, spec, asker: 'shared', scope: errorScope(target.ownerId, 'published') }, raw, () => {
       if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
       return sharedWidgetNow(ctx, viewer, owner, widget) ? null : apiError(c, 404, 'not_found', 'this widget is not shared with you');
     }, report);
@@ -231,11 +233,10 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // Registered before the read-only catch-all of /api/pages (pages-api.ts).
   app.post('/api/pages/:handle/queries/:widget/:query', queryLimit, async (c) => {
-    const handle = c.req.param('handle') ?? '';
-    const owner = /^[a-z0-9][a-z0-9_-]{0,39}$/.test(handle) ? handle : '';
-    const who = owner ? pageVisitor(server, c.get('auth') === 'session' ? c.get('user') : '', owner, c.req.query('as')) : null;
+    const owner = idOf(server.db, c.req.param('handle') ?? '');
+    const who = pageVisitor(server, c.get('auth') === 'session' ? c.get('user') : '', owner, c.req.query('as'));
     const noPage = () => apiError(c, 404, 'not_found', 'there is no page here');
-    if (!owner || !who || !server.pages.isOn(owner)) return noPage();
+    if (!who || !server.pages.isOn(owner)) return noPage();
     const widget = c.req.param('widget') ?? '';
     const name = c.req.param('query') ?? '';
     const target = await sharedWidget(ctx, who.visitor, owner, widget);
@@ -256,7 +257,7 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const gone = () => apiError(c, 404, 'not_found', 'this link does not work: it may have been revoked');
     const target = await publicTarget(server, token);
     if (!target) return gone();
-    const { owner, widget, hash } = target.link;
+    const { owner, tile: widget, hash } = target.link;
     const name = c.req.param('query') ?? '';
     const { spec, report } = await visitorQuery(owner, widget, name);
     if (!spec) return unknownQuery(c, name);
@@ -265,7 +266,7 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     return ask(c, { owner, widget, query: name, spec, asker: 'stranger', scope: errorScope(owner, 'published') }, raw, () => {
       const now = server.sharing.publicLink(token);
       const shown = server.snapshots.current(owner, 'published')?.snapshot.widgets[widget];
-      return now && now.hash === hash && now.owner === owner && now.widget === widget && shown ? null : gone();
+      return now && now.hash === hash && now.owner === owner && now.tile === widget && shown ? null : gone();
     }, report);
   });
 
@@ -273,9 +274,9 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/db', async (c) => {
     const user = c.get('user');
-    const usage = server.usage.get(user);
+    const usage = usageOf(await server.accountRecords.of(user));
     const body: DbResponse = { available: false, reason: null, tables: null, bytes: null, usage, asOf: null };
-    const available = server.queries.available(user);
+    const available = await server.queries.available(user);
     // A board kept on the hub has no database yet (`present: false`).
     if (!available.ok) return c.json({ ...body, reason: available.reason, ...(available.reason === 'no_workspace' ? { present: false } : {}) } satisfies DbResponse);
     // A sleeping workspace is woken, and the look waits for it.
@@ -342,20 +343,23 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, usageSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    const before = server.usage.get(user);
-    const beforePresent = before?.databasePresent;
-    if (server.usage.set(user, body)) {
+    const own = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const before = usageOf(own);
+    const report = { ...body, databasePresent: body.databasePresent !== false, reportedAt: new Date().toISOString() };
+    if (keepUsage(own, report)) {
       // Over the allowance is a notice while it lasts; one put away shows again when it is over again.
       if ((before?.over ?? false) !== body.over) {
         if (!body.over) server.notices.forget(user, 'storage-over');
         noticesChanged(ctx.bus, user);
       }
       // Once the database appears (or is dropped), drop any cached empty query answers.
-      if (beforePresent !== (body.databasePresent !== false)) server.queries.forget(user);
+      if (before?.databasePresent !== report.databasePresent) server.queries.forget(user);
       ctx.bus.publish(user, { event: 'storage', data: {} });
       // Whether a job may start depends on it.
       ctx.bus.publish(user, { event: 'jobs', data: {} });
     }
-    return c.json({ ok: true, protected: isProtected(server, user) });
+    await own.saved();
+    return c.json({ ok: true, protected: isProtected(server, own) });
   });
 }

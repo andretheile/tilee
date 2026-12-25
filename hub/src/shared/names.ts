@@ -14,10 +14,9 @@ const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorab
 const AT = /[@＠﹫]/u;
 /** Opening and closing brackets of every script (Ps, Pe), and the angle brackets that are not in those classes. */
 const BRACKET = /[\p{Ps}\p{Pe}<>＜＞﹤﹥‹›«»]/u;
-const FORBIDDEN = new RegExp(`${INVISIBLE.source}|${AT.source}|${BRACKET.source}`, 'gu');
 const SPACES = /\p{Zs}+/gu;
 
-export type NameCheck = { ok: true; name: string } | { ok: false; message: string };
+type NameCheck = { ok: true; name: string } | { ok: false; message: string };
 
 /** The name as it is stored: NFC, one space for each run of spaces, nothing around it. */
 function tidy(raw: string): string {
@@ -56,7 +55,7 @@ export function checkInvitationNote(raw: string | null | undefined): NoteCheck {
 /** A passkey's name has at most this many characters. */
 export const PASSKEY_NAME_MAX = 40;
 
-export type PasskeyNameCheck = { ok: true; name: string } | { ok: false; message: string };
+type PasskeyNameCheck = { ok: true; name: string } | { ok: false; message: string };
 
 /**
  * A passkey's name as the person typed it: NFC, one space for each run
@@ -70,18 +69,6 @@ export function checkPasskeyName(raw: string): PasskeyNameCheck {
   if (INVISIBLE.test(name)) return { ok: false, message: 'the name may not contain control characters, invisible characters or direction marks' };
   if ([...name].length > PASSKEY_NAME_MAX) return { ok: false, message: `the name may have at most ${PASSKEY_NAME_MAX} characters` };
   return { ok: true, name };
-}
-
-/**
- * A stored name made to follow the rules: every character that may not be in a name is taken out,
- * spaces are tidied, and it is cut to 40 characters. A name with nothing left becomes `fallback`
- * (the handle).
- */
-export function cleanDisplayName(raw: string, fallback: string): string {
-  let name = tidy(raw.normalize('NFC').replace(FORBIDDEN, ''));
-  name = tidy([...name].slice(0, DISPLAY_NAME_MAX).join(''));
-  // Cutting can leave a combining mark first, or a lone half of a pair: checked once more.
-  return checkDisplayName(name).ok ? name : fallback;
 }
 
 /**

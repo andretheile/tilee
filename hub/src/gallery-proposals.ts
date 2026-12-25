@@ -35,7 +35,7 @@
 //   remove, does not undo the merge; it is logged with the host's status, never its text.
 
 import { createHash, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import { handleOf } from './account-ids.ts';
 import { GalleryHost, HostError, type GalleryAccountSettings, type HOST_LIMITS, type TreeChange } from './gallery-host.ts';
 import { GALLERY_LIMITS, ideaInputOf, ideaPath, IDEA_JSON, IDEA_NAME_PATTERN, TILES_DIR, type IdeaInput, type IdeaVerdict } from './gallery-idea.ts';
 import { LOCK_TXT, PROJECT_JSON, projectEntryOf, projectPath, readProjectJson, type ProjectInput, type ProjectVerdict } from './gallery-project.ts';
@@ -54,6 +54,7 @@ import {
   type ProposalState,
   type ProposalView,
 } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { BusyError } from './workers.ts';
 
 export const PROPOSAL_LIMITS = {
@@ -154,7 +155,7 @@ export type ProposalOutcome =
   | { ok: false; code: 'failed'; failure: ProposalFailure; proposal: AdminProposal };
 
 interface ProposalsOptions {
-  db: DatabaseSync;
+  db: Database;
   settings: GalleryAccountSettings;
   /** Judges a folder as a gallery's idea, in a worker (GalleryHub.judgeFolder); BusyError when the workers have no room. */
   judge: (input: IdeaInput) => Promise<IdeaVerdict>;
@@ -162,7 +163,7 @@ interface ProposalsOptions {
   judgeProject: (input: ProjectInput) => Promise<ProjectVerdict>;
   /** The hub's host, as the pull request names it: `Proposed by <handle> on <host>`. */
   hubHost: string;
-  /** The administrators, who hear of every change. */
+  /** The ids of the administrators, who hear of every change. */
   admins: () => readonly string[];
   /** Tells these accounts' open pages that the gallery changed (the `library` event). */
   publish: (users: readonly string[]) => void;
@@ -177,7 +178,7 @@ interface ProposalsOptions {
 
 export class GalleryProposals {
   readonly host: GalleryHost;
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: ProposalsOptions;
   readonly #now: () => number;
   /** Sent proposals to ask the gallery about, and whether a round of asking goes on in this process. */
@@ -301,41 +302,29 @@ export class GalleryProposals {
   }): { ok: true; proposal: ProposalView } | { ok: false; code: 'sending' | 'account_full' | 'hub_full' } | { ok: false; code: 'name' | 'version'; card: ProposalCard | null } {
     const db = this.#db;
     type Refusal = { ok: false; code: 'sending' | 'account_full' | 'hub_full' } | { ok: false; code: 'name' | 'version'; card: ProposalCard | null };
-    let made: ProposalRow | null = null;
-    let refused: Refusal | null = null;
-    let replaced: ProposalRow | null = null;
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    const result = transaction(db, (): Refusal | { made: ProposalRow; replaced: ProposalRow | null } => {
       const card = this.card(input.entry.id);
       const open = db.prepare("SELECT * FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'sending') ORDER BY made_at DESC LIMIT 1").get(input.entry.id) as ProposalRow | undefined;
       // The one that waits is replaced, so it does not count against the bounds.
       const waits = open?.state === 'waiting' ? 1 : 0;
       const mine = (db.prepare("SELECT COUNT(*) AS n FROM gallery_proposals WHERE user_id = ? AND state IN ('waiting', 'sending')").get(input.user) as { n: number }).n - waits;
       const all = (db.prepare("SELECT COUNT(*) AS n FROM gallery_proposals WHERE state IN ('waiting', 'sending')").get() as { n: number }).n - waits;
-      if (open?.state === 'sending') refused = { ok: false, code: 'sending' };
-      else if (card?.nameFixed && input.name !== card.name) refused = { ok: false, code: 'name', card };
-      else if (input.version !== (card?.version ?? 1)) refused = { ok: false, code: 'version', card };
-      else if (mine >= PROPOSAL_LIMITS.waitingPerAccount) refused = { ok: false, code: 'account_full' };
-      else if (all >= PROPOSAL_LIMITS.waitingOnHub) refused = { ok: false, code: 'hub_full' };
-      else {
-        if (open?.state === 'waiting') {
-          db.prepare('DELETE FROM gallery_proposals WHERE id = ?').run(open.id);
-          replaced = open;
-        }
-        db.prepare("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('declined', 'refused')").run(input.entry.id);
-        const id = `gp_${randomBytes(9).toString('base64url')}`;
-        db.prepare(
-          `INSERT INTO gallery_proposals (id, user_id, handle, entry_id, entry_version, name, idea_version, title, files, project, hash, consent, made_by, made_at, state)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
-        ).run(id, input.user, input.user, input.entry.id, input.entry.version, input.name, input.version, input.title.slice(0, 200), JSON.stringify(input.files), input.project ? JSON.stringify(input.project) : null, input.hash, input.consent, input.actor, this.#iso());
-        made = this.#row(id);
-      }
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-    if (!made) return refused!;
+      if (open?.state === 'sending') return { ok: false, code: 'sending' };
+      if (card?.nameFixed && input.name !== card.name) return { ok: false, code: 'name', card };
+      if (input.version !== (card?.version ?? 1)) return { ok: false, code: 'version', card };
+      if (mine >= PROPOSAL_LIMITS.waitingPerAccount) return { ok: false, code: 'account_full' };
+      if (all >= PROPOSAL_LIMITS.waitingOnHub) return { ok: false, code: 'hub_full' };
+      if (open) db.prepare('DELETE FROM gallery_proposals WHERE id = ?').run(open.id);
+      db.prepare("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('declined', 'refused')").run(input.entry.id);
+      const id = `gp_${randomBytes(9).toString('base64url')}`;
+      db.prepare(
+        `INSERT INTO gallery_proposals (id, user_id, handle, entry_id, entry_version, name, idea_version, title, files, project, hash, consent, made_by, made_at, state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
+      ).run(id, input.user, handleOf(db, input.user), input.entry.id, input.entry.version, input.name, input.version, input.title.slice(0, 200), JSON.stringify(input.files), input.project ? JSON.stringify(input.project) : null, input.hash, input.consent, input.actor, this.#iso());
+      return { made: this.#row(id)!, replaced: open ?? null };
+    });
+    if ('ok' in result) return result;
+    const { made, replaced } = result;
     if (replaced) this.#options.log(`gallery.proposal-replaced ${replaced.id} ${made.id}`);
     this.#options.log(`gallery.proposed ${made.id} ${made.name} v${made.idea_version}`);
     this.#changed(made);

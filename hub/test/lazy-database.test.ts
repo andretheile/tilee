@@ -7,10 +7,12 @@
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { USAGE_REPORTS_PER_MINUTE } from '../src/db-api.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { DbResponse, Problem, StorageResponse } from '../src/shared/types.ts';
+import { usageOf } from '../src/usage.ts';
 import { validateManifest } from '../src/validate.ts';
-import { boardFiles, freePort, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 
 const hubs: Hub[] = [];
@@ -32,13 +34,13 @@ describe('hub lazy database support', () => {
     hubs.push(hub);
 
     const server = hub.context.server!;
-    const invite = server.accounts.createInvite(null);
-    const made = server.accounts.acceptInvite(invite, { id: 'alice', name: 'Alice Lazy', password: 'correct-horse-battery-staple' });
+    const invite = createInvite(server.accounts, null);
+    const made = server.accounts.acceptInvite(invite, { handle: 'alice', name: 'Alice Lazy', password: 'correct-horse-battery-staple' });
     if (!made.ok) throw new Error('failed to create alice');
-    server.secretReports.setMarked('alice', true);
-    const session = server.accounts.createSession('alice');
+    server.secretReports.setMarked(idFor('alice'), true);
+    const session = server.accounts.createSession(idFor('alice'));
     const cookie = `board_session=${session}`;
-    const token = server.accounts.createWorkspaceToken('alice');
+    const token = server.accounts.createWorkspaceToken(idFor('alice'));
 
     const req = async (method: string, urlPath: string, init: { cookie?: string; token?: string; body?: unknown } = {}) => {
       const headers = new Headers();
@@ -159,15 +161,15 @@ describe('hub lazy database support', () => {
     await hub.start();
     hubs.push(hub);
     const server = hub.context.server!;
-    const invite = server.accounts.createInvite(null);
-    const made = server.accounts.acceptInvite(invite, { id: 'hana', name: 'Hana Hub', password: 'correct-horse-battery-staple' });
+    const invite = createInvite(server.accounts, null);
+    const made = server.accounts.acceptInvite(invite, { handle: 'hana', name: 'Hana Hub', password: 'correct-horse-battery-staple' });
     if (!made.ok) throw new Error('failed to create hana');
-    server.accounts.setWorkspaceMode('hana', 'hub');
-    const cookie = `board_session=${server.accounts.createSession('hana')}`;
+    server.accounts.moveWorkspace(idFor('hana'), 'hub');
+    const cookie = `board_session=${server.accounts.createSession(idFor('hana'))}`;
     const res = await hub.shellApp.request(`${cfg.publicOrigin}/api/db`, { headers: { cookie } });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ available: false, present: false, reason: 'no_workspace', tables: null, bytes: null, usage: null });
-    expect(server.queries.available('hana')).toEqual({ ok: false, reason: 'no_workspace' });
+    expect(await server.queries.available(idFor('hana'))).toEqual({ ok: false, reason: 'no_workspace' });
   });
 
   it('a runner\'s usage reports, databasePresent with them, are at most USAGE_REPORTS_PER_MINUTE a minute', async () => {
@@ -178,10 +180,10 @@ describe('hub lazy database support', () => {
     await hub.start();
     hubs.push(hub);
     const server = hub.context.server!;
-    const invite = server.accounts.createInvite(null);
-    const made = server.accounts.acceptInvite(invite, { id: 'rita', name: 'Rita Runner', password: 'correct-horse-battery-staple' });
+    const invite = createInvite(server.accounts, null);
+    const made = server.accounts.acceptInvite(invite, { handle: 'rita', name: 'Rita Runner', password: 'correct-horse-battery-staple' });
     if (!made.ok) throw new Error('failed to create rita');
-    const token = server.accounts.createWorkspaceToken('rita');
+    const token = server.accounts.createWorkspaceToken(idFor('rita'));
     const put = (present: boolean) =>
       hub.shellApp.request(`${cfg.publicOrigin}/api/workspace/usage`, {
         method: 'PUT',
@@ -192,7 +194,7 @@ describe('hub lazy database support', () => {
     const refused = await put(true);
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect(server.usage.get('rita')?.databasePresent).toBe(false);
+    expect(usageOf(await server.accountRecords.of(idFor('rita')))?.databasePresent).toBe(false);
   });
 
   it('accepts database: true on refresh, jobs, and connect in validateManifest without warnings', () => {

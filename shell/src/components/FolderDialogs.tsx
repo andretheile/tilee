@@ -6,7 +6,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { GROUP_TITLE_MAX } from '@tilee/hub/shared';
 import { t } from '../i18n/index.ts';
 import { checkFolderName } from '../folders.ts';
-import { CloseIcon, FolderIcon, PlusIcon } from './icons.tsx';
+import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { WithHint } from './Hint.tsx';
+import { FolderIcon, PlusIcon } from './icons.tsx';
 
 /** A modal dialog that is open while it is mounted, and gives the focus back to what had it. */
 export function useModal(onClose: () => void) {
@@ -16,12 +19,12 @@ export function useModal(onClose: () => void) {
     const dialog = ref.current;
     const active = document.activeElement;
     opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
-    if (dialog && !dialog.open) dialog.showModal();
     return () => {
       if (dialog?.open) dialog.close();
       if (opener.current?.isConnected) opener.current.focus();
     };
   }, []);
+  useWindow(ref);
   const props = {
     ref,
     // Escape: the dialog's own cancel, and nothing under it.
@@ -40,16 +43,16 @@ export function useModal(onClose: () => void) {
   return props;
 }
 
-export function Head({ id, title, lead, onClose }: { id: string; title: string; lead?: string; onClose: () => void }) {
+export function Head({ id, title, lead, hint, onClose }: { id: string; title: string; lead?: string; hint?: React.ReactNode; onClose: () => void }) {
   return (
     <header className="dialog-head">
       <div>
-        <h2 id={id}>{title}</h2>
+        <WithHint about={title} hint={hint}>
+          <h2 id={id}>{title}</h2>
+        </WithHint>
         {lead && <p className="dialog-lead">{lead}</p>}
       </div>
-      <button type="button" className="icon-button" aria-label={t('Close')} onClick={onClose}>
-        <CloseIcon size={14} />
-      </button>
+      <CloseButton onClick={onClose} />
     </header>
   );
 }
@@ -122,7 +125,7 @@ export function PutIntoFolderDialog({
                 {t('Cancel')}
               </button>
               <button type="submit" className="button button-primary" disabled={checked === null}>
-                {t('Make the folder')}
+                {t('Create folder')}
               </button>
             </footer>
           </form>

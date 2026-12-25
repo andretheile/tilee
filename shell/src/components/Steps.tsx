@@ -18,7 +18,8 @@ const STATE_WORDS: Record<StepState | 'next', () => string> = {
 };
 
 interface StepProps {
-  n: number;
+  /** Its number; null for a step shown alone, which has no mark and no state in words either. */
+  n: number | null;
   state: StepState;
   next: boolean;
   title: string;
@@ -34,16 +35,18 @@ export function Step({ n, state, next, title, reason, headingRef, level = 3, chi
   const Heading = `h${level}` as 'h3' | 'h4' | 'h5';
   return (
     <li className="first-step" data-state={state} data-next={next ? '' : undefined} aria-current={next ? 'step' : undefined}>
-      <span className="stepper-n" aria-hidden="true">
-        {state === 'done' ? <CheckIcon size={11} /> : n}
-      </span>
+      {n !== null && (
+        <span className="stepper-n" aria-hidden="true">
+          {state === 'done' ? <CheckIcon size={11} /> : n}
+        </span>
+      )}
       <div className="first-step-main">
         <div className="first-step-head">
           <Heading className="first-step-title" tabIndex={headingRef ? -1 : undefined} ref={headingRef}>
             {title}
           </Heading>
           {/* The state in words; a step that is going on says so also when it is the next one. */}
-          <span className="first-step-state">{STATE_WORDS[next && state === 'open' ? 'next' : state]()}</span>
+          {n !== null && <span className="first-step-state">{STATE_WORDS[next && state === 'open' ? 'next' : state]()}</span>}
         </div>
         {children}
         {reason && <p className="first-step-reason">{reason}</p>}

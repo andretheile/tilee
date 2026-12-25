@@ -1,75 +1,98 @@
-// A SQLite connection whose `prepare` gives the statement it prepared before for the same SQL text, so
-// that the hub's many lookups (a session, a person's row, a share's audience: several each request)
-// are compiled once and not at every call. Preparing a short lookup takes several times as long as
-// running it.
-//
-// A statement is shared by everyone who prepares its text, which is safe because a statement keeps no
-// state between two calls: each `run`, `get` and `all` binds its own parameters and resets the
-// statement before it returns, also after an error. Three things would make sharing unsafe, and each is
-// handled here:
-//
-// - A statement being stepped by `iterate()` is reset by any other call on it, which would start the
-//   iteration anew. A statement that is iterated leaves the cache first: whoever prepares its text
-//   afterwards gets a statement of their own.
-// - What a `set…` method sets (`setReadBigInts`, `setReturnArrays`, the named parameters' rules) stays
-//   with the statement and would change it for every other caller. Such a statement leaves the cache
-//   before the setting, and a `prepare` with options is never cached.
-// - A statement dies with its connection. The cache belongs to the connection and is emptied when it
-//   closes; a statement taken before throws after the close, as an uncached one does.
-//
-// The cache is bounded (MAX_STATEMENTS, or what the connection is given): SQL built with a varying
-// number of placeholders gives new texts, and the statement used longest ago is let go. A statement let
-// go is finalized when nothing holds it any more.
+// The hub's connections to its SQLite files, and what runs on one as a whole: `transaction` and
+// `secureDelete`. The SQLite is the one of the Rust parts (crates/node/src/sqlite.rs), as two of them in one
+// process undo each other's locks on a file that both have open. The connection keeps its statements
+// prepared by their text, so the hub's many lookups (a session, a person's row, a share's audience:
+// several each request) are compiled once.
 
-import { DatabaseSync, StatementSync, type DatabaseSyncOptions, type PrepareOptions } from 'node:sqlite';
+import { native, type NativeSqlite, type SqlValue } from './native.ts';
 
-/** How many statements a connection keeps by default: more than the hub's SQL texts that run often. */
-const MAX_STATEMENTS = 1000;
+export interface Statement {
+  run(...values: SqlValue[]): { changes: number; lastInsertRowid: number };
+  /** The first row. */
+  get(...values: SqlValue[]): Record<string, SqlValue> | undefined;
+  all(...values: SqlValue[]): Record<string, SqlValue>[];
+}
 
-/** The methods after which a statement is no longer the same for every caller. */
-const OWN_AFTER = Object.getOwnPropertyNames(StatementSync.prototype).filter((name) => name === 'iterate' || name.startsWith('set'));
+export class Database {
+  readonly #sqlite: NativeSqlite;
 
-export class Database extends DatabaseSync {
-  readonly #statements = new Map<string, StatementSync>();
-  readonly #max: number;
-
-  constructor(location: string, options: DatabaseSyncOptions & { statements?: number } = {}) {
-    const { statements, ...rest } = options;
-    super(location, rest);
-    this.#max = statements ?? MAX_STATEMENTS;
+  /** Makes the file when there is none, unless it is only to be read. */
+  constructor(file: string | NativeSqlite, options: { readOnly?: boolean } = {}) {
+    this.#sqlite = typeof file === 'string' ? new native.Sqlite(file, options.readOnly ?? false) : file;
   }
 
-  /** How many statements are kept now (tests). */
-  get statements(): number {
-    return this.#statements.size;
+  /**
+   * What hub.sqlite says to a question of crates/storage/src/directory, asked at `now`: at once, and
+   * within the transaction that is going on. Only on the connection of openHubDb (accounts.ts).
+   */
+  ask<T>(question: object | string, now: number): T {
+    return JSON.parse(this.#sqlite.ask(now, JSON.stringify(question))) as T;
   }
 
-  override prepare(sql: string, options?: PrepareOptions): StatementSync {
-    if (options !== undefined) return super.prepare(sql, options);
-    const kept = this.#statements.get(sql);
-    if (kept) {
-      // Used last now.
-      this.#statements.delete(sql);
-      this.#statements.set(sql, kept);
-      return kept;
-    }
-    const statement = super.prepare(sql);
-    for (const name of OWN_AFTER) {
-      const method = (statement as unknown as Record<string, (...args: unknown[]) => unknown>)[name]!;
-      Object.defineProperty(statement, name, {
-        value: (...args: unknown[]) => {
-          if (this.#statements.get(sql) === statement) this.#statements.delete(sql);
-          return method.apply(statement, args);
-        },
-      });
-    }
-    this.#statements.set(sql, statement);
-    if (this.#statements.size > this.#max) this.#statements.delete(this.#statements.keys().next().value!);
-    return statement;
+  /** A statement's text is read when it runs: one that is wrong throws then. It needs a value for each `?`. */
+  prepare(sql: string): Statement {
+    return {
+      run: (...values) => this.#sqlite.run(sql, values),
+      get: (...values) => this.#sqlite.get(sql, values),
+      all: (...values) => this.#sqlite.all(sql, values),
+    };
   }
 
-  override close(): void {
-    this.#statements.clear();
-    super.close();
+  /** Runs one or more statements that take no values. */
+  exec(sql: string): void {
+    this.#sqlite.exec(sql);
+  }
+
+  get isTransaction(): boolean {
+    return this.#sqlite.inTransaction;
+  }
+
+  /** Whatever is asked afterwards throws. */
+  close(): void {
+    this.#sqlite.close();
+  }
+}
+
+/** What came of something that hub.sqlite may refuse, with why and whatever else the refusal says. */
+export type Asked<T, Refused extends { reason: string }> = { ok: true; value: T } | ({ ok: false } & Refused);
+
+/** Such an answer as crates/storage/src/directory gives it. */
+export function outcomeOf<T, Refused extends { reason: string }>(answer: { Ok: T } | { Err: Refused }): Asked<T, Refused> {
+  return 'Ok' in answer ? { ok: true, value: answer.Ok } : { ok: false, ...answer.Err };
+}
+
+/**
+ * Runs `fn` in an IMMEDIATE transaction: it begins as a writer, so that nothing another process writes
+ * (the admin CLI opens the same file) comes between what `fn` reads and what it writes, and nothing of
+ * it stays when `fn` throws. `fn` is synchronous, as everything between two statements of the hub must be.
+ *
+ * What is thrown is what went wrong. A full disk and some other errors of the file end the transaction by
+ * themselves, and rolling back once more would throw that there is none, in the place of the real reason.
+ */
+export function transaction<T>(db: Database, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * What `fn` deletes is overwritten with zeros, also where a whole page is freed (the hub's own
+ * connection has `secure_delete` at FAST otherwise, which leaves freed pages as they were). For the
+ * writes of a deletion; the setting is the connection's, and `fn` runs synchronously, so nothing else of
+ * the hub writes meanwhile.
+ */
+export function secureDelete<T>(db: Database, fn: () => T): T {
+  const before = (db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete;
+  db.exec('PRAGMA secure_delete = ON');
+  try {
+    return fn();
+  } finally {
+    db.exec(`PRAGMA secure_delete = ${before === 1 ? 'ON' : before === 2 ? 'FAST' : 'OFF'}`);
   }
 }

@@ -41,7 +41,6 @@ function declaredLength(c: Context): number | null {
 const REFUSAL_CODES: Record<PictureRefusal, string> = {
   not_picture: 'unsupported_image',
   invalid: 'invalid_image',
-  parts: 'invalid_image',
   frame_pixels: 'image_too_large',
   frames: 'image_too_large',
   total_pixels: 'image_too_large',
@@ -173,7 +172,7 @@ export function registerGivenFileRoutes(app: Hono<Env>, ctx: HubContext): void {
       // The token must still work at the moment the file is kept.
       if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
 
-      // A picture is what the hub encodes anew from its pixels, in a process of its own (the
+      // A picture is what the hub encodes anew from its pixels, by a program of its own (the
       // lane, picture-lane.ts); never the bytes that came.
       const kindOf = sniffPicture(await headOf(body));
       let picture: KeptPicture | null = null;
@@ -184,7 +183,7 @@ export function registerGivenFileRoutes(app: Hono<Env>, ctx: HubContext): void {
         output = store.arrivingPath('picture');
         let outcome: PictureOutcome;
         try {
-          outcome = await server.pictures.draw(user, { input: body, output, maxBytes: store.maxFileBytes });
+          outcome = await server.pictures.draw(user, { input: body, output, kind: kindOf, maxBytes: store.maxFileBytes });
         } catch (error) {
           if (error instanceof LaneBusyError) return busy(c, 10_000, error.message);
           throw error;
@@ -245,7 +244,7 @@ export function registerGivenFileRoutes(app: Hono<Env>, ctx: HubContext): void {
     const found = store.get(user, id);
     if (found?.kind === 'widget' && found.widget && c.get('auth') === 'run' && !isEmptyAudience(server.sharing.audience(user, found.widget))) {
       const run = c.get('run');
-      const routine = run?.routine ? server.routines.get(user, run.routine) : null;
+      const routine = run?.routine ? server.routines.get(await server.accountRecords.of(user), run.routine) : null;
       if (!run || !runTokenMayWriteShared(run, routine, found.widget)) {
         return apiError(c, 403, 'shared_widget', `"${found.widget}" is shared, and the user has not let this routine write it, so it may not remove its pictures`);
       }

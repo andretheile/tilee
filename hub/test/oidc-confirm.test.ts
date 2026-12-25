@@ -6,7 +6,7 @@ import { parseMcpSettings } from '../src/mcp-settings.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS } from '../src/passkey-settings.ts';
 import { hashSecret } from '../src/secrets.ts';
 import { CONFIRM_RETURNS, type ConfirmReturn } from '../src/shared/types.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { APP_REDIRECT, pkce } from './mcp-world.ts';
 import { callback, createOidcWorld, failed, sayAddress, signInWith, where, type Answer } from './oidc-world.ts';
@@ -80,7 +80,7 @@ describe('an account without a password, where the password is asked again', () 
     const standIn = await setUp({ admins: ['anna'] });
     const anna = await passwordless(standIn);
     await w().person('bert');
-    expect(server().accounts.createPageAccount('annaclub', 'Anna Club', 'anna', 5).ok).toBe(true);
+    expect(server().accounts.createPageAccount('annaclub', 'Anna Club', idFor('anna'), 5).ok).toBe(true);
     await asksAgain(standIn, anna, 'workspace', (p) => anna.api('POST', '/api/me/workspace/token', withPassword(p)), 201);
     await asksAgain(standIn, anna, 'connectors', (p) => anna.api('POST', '/api/connectors', withPassword(p, { name: 'home' })), 201);
     const connector = (await anna.api('GET', '/api/connectors')).body.connectors[0].id as string;
@@ -106,7 +106,7 @@ describe('an account without a password, where the password is asked again', () 
     if (made === 'full') throw new Error('full');
     const query = new URLSearchParams({ response_type: 'code', client_id: made.client.id, redirect_uri: APP_REDIRECT, code_challenge: pkce().challenge, code_challenge_method: 'S256' }).toString();
     await asksAgain(standIn, anna, 'apps', (p) => anna.api('POST', '/api/oauth/authorization', withPassword(p, { query, allow: true })), 200);
-    expect(server().oauth!.grants('anna')).toEqual([]);
+    expect(server().oauth!.grants(idFor('anna'))).toEqual([]);
   });
 
   it('a confirmation with another person\'s account at the provider confirms nothing', async () => {
@@ -170,7 +170,7 @@ describe('an account without a password, where the password is asked again', () 
     expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     await anna.api('DELETE', '/api/session');
     expect(anna.cookies.has('board_confirm')).toBe(false);
-    expect(server().identities!.confirmations.take(hash, 'anna', 'address', value)).toBe(false);
+    expect(server().identities!.confirmations.take(hash, idFor('anna'), 'address', value)).toBe(false);
   });
 
   it('the confirmation\'s cookie: __Host-, Secure, HttpOnly, Lax and five minutes on https; without __Host- and Secure on http; ended by the request that used it', async () => {
@@ -213,7 +213,7 @@ describe('an account without a password, where the password is asked again', () 
     const deleted = await anna.api('DELETE', '/api/me', { handle: 'anna' });
     expect([deleted.status, deleted.body.error?.code]).toEqual([401, 'confirmation_required']);
     expect((await anna.api('POST', '/api/me/workspace/token', {})).body.error.code).toBe('confirmation_required');
-    expect(server().accounts.beingDeleted('anna')).toBe(false);
+    expect(server().accounts.beingDeleted(idFor('anna'))).toBe(false);
     expect((await anna.api('POST', '/api/me/address', { address: 'anna.new@example.org' })).status).toBe(202);
   });
 
@@ -221,11 +221,11 @@ describe('an account without a password, where the password is asked again', () 
     const standIn = await setUp();
     await w().person('bert');
     const bert = await w().signedIn('bert');
-    server().identities!.store.add({ userId: 'bert', provider: 'example', issuer: standIn.issuer, subject: 'subject-of-bert' });
+    server().identities!.store.add(idFor('bert'), { provider: 'example', issuer: standIn.issuer, subject: 'subject-of-bert' });
     const started = await startConfirm(bert, 'address');
     expect([started.status, started.body.error.code]).toEqual([409, 'has_password']);
     expect(bert.cookies.has('board_oidc')).toBe(false);
-    bert.cookies.set('board_confirm', server().identities!.confirmations.mark(hashSecret(bert.cookies.get('board_session')!), 'bert', 'address'));
+    bert.cookies.set('board_confirm', server().identities!.confirmations.mark(hashSecret(bert.cookies.get('board_session')!), idFor('bert'), 'address'));
     expect((await bert.api('POST', '/api/me/address', { address: 'x@example.org' })).body.error.code).toBe('password_required');
     expect((await bert.api('POST', '/api/me/address', { address: 'x@example.org', password: PASSWORD })).status).toBe(202);
   });
@@ -295,7 +295,7 @@ describe('an account without a password, where the password is asked again', () 
     const set = await browser.api('POST', '/api/password-reset', { password: 'a new password for anna' });
     expect(set.status).toBe(200);
     expect(set.body.noPassword).toBeUndefined();
-    expect(server().identities!.store.forUser('anna')).toEqual([]);
+    expect(server().identities!.store.forUser(idFor('anna'))).toEqual([]);
     expect((await w().browser().api('POST', '/api/session', { login: 'anna', password: 'a new password for anna' })).status).toBe(200);
   });
 });

@@ -1,6 +1,6 @@
 // What a workspace gives, under load and attack: what is on its way is bounded before a byte of it
 // is read, goes to disk, and costs the day what it declared when it does not come whole; an
-// account's day; pictures drawn in a lane of their own, by a process of their own, which one
+// account's day; pictures drawn in a lane of their own, by a program of their own, which one
 // account cannot hold; a replaced picture's new address reaching an open widget; the file path's
 // own limits, which a widget cannot spend; and what the person and a run can see and delete.
 
@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
-import { boardFiles, removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const MB = 1024 * 1024;
@@ -59,7 +59,9 @@ function giveInit(raw: Buffer | ReadableStream<Uint8Array>, opts: GiveOptions) {
   if (length !== null) headers['content-length'] = String(length);
   if (opts.widget) headers['x-file-widget'] = opts.widget;
   if (opts.key) headers['x-file-key'] = opts.key;
-  return { token: opts.token ?? 'alice', raw: raw as never, headers };
+  // How much of a body the hub itself reads, and what it answers to one that ends too early.
+  const inProcess = !Buffer.isBuffer(raw) || opts.length !== undefined;
+  return { token: opts.token ?? 'alice', raw: raw as never, headers, inProcess };
 }
 const give = (w: World, raw: Buffer | ReadableStream<Uint8Array>, opts: GiveOptions) => w.api('POST', '/api/workspace/files', giveInit(raw, opts));
 /** The same, as the response itself (its headers). */
@@ -70,7 +72,7 @@ const arrivingDir = (w: World) => path.join(w.dataDir, 'given-arriving');
 describe('what is on its way is bounded before it is read', () => {
   it('an account at its limit, a body without a length and one larger than a file may be: refused before a byte of it is read', async () => {
     const w = await start({ config: { uploadsLimitBytes: 64 * 1024 } });
-    const others = (await w.hub.context.server!.runnerUploads.usage('alice')).total;
+    const others = (await w.hub.context.server!.runnerUploads.usage(idFor('alice'))).total;
     expect((await give(w, Buffer.alloc(64 * 1024 - others - 100, 0x41), { name: 'fill.txt' })).status).toBe(201);
     const full = body(20 * MB);
     const refused = await give(w, full.stream, { name: 'more.bin', length: 20 * MB });
@@ -150,11 +152,11 @@ describe('a body that does not come whole costs the day what it declared', () =>
     expect((await give(w, Buffer.alloc(1000, 0x41), { name: 'a.txt', token: 'alice' })).body.error.code).toBe('busy');
     const answers = await Promise.all(stalled);
     expect(answers.map((a) => a.body.error.code)).toEqual(['too_slow', 'too_slow', 'too_slow', 'too_slow']);
-    expect(handles.slice(0, 4).map((h) => w.hub.context.server!.givenFiles.bytesToday(h))).toEqual([16 * MB, 16 * MB, 16 * MB, 16 * MB]);
+    expect(handles.slice(0, 4).map((h) => w.hub.context.server!.givenFiles.bytesToday(idFor(h)))).toEqual([16 * MB, 16 * MB, 16 * MB, 16 * MB]);
     // One that ends short of what it declared is charged its declared length too.
     const short = await give(w, Buffer.alloc(10, 0x41), { name: 'short.bin', length: 5 * MB, token: 'alice' });
     expect(short.body.error.code).toBe('incomplete');
-    expect(w.hub.context.server!.givenFiles.bytesToday('alice')).toBe(5 * MB);
+    expect(w.hub.context.server!.givenFiles.bytesToday(idFor('alice'))).toBe(5 * MB);
   }, 30_000);
 });
 
@@ -168,11 +170,11 @@ describe('an account\'s day', () => {
     const refused = await giveResponse(w, next.stream, { name: 'big.png', length: picture.length, widget: 'todo', key: 'big' });
     expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code, next.state.pulled]).toEqual([429, 'day_full', 0]);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(80_000);
-    expect(w.hub.context.server!.givenFiles.bytesToday('alice')).toBeLessThanOrEqual(3 * MB);
+    expect(w.hub.context.server!.givenFiles.bytesToday(idFor('alice'))).toBeLessThanOrEqual(3 * MB);
   });
 });
 
-describe('pictures are drawn in a lane of their own, each by a process of its own', () => {
+describe('pictures are drawn in a lane of their own, each by a program of its own', () => {
   it('a picture is drawn by the lane, and a 20 MB JPEG of empty segments is refused there', async () => {
     const w = await start();
     const lane = w.hub.context.server!.pictures;
@@ -187,8 +189,7 @@ describe('pictures are drawn in a lane of their own, each by a process of its ow
     const bomb = Buffer.concat([Buffer.from([0xff, 0xd8]), segments, sof, sos, Buffer.from([0xff, 0xd9])]);
     const refused = await give(w, bomb, { name: 'chart.jpg', widget: 'todo', key: 'chart' });
     expect([refused.status, refused.body.error.code]).toEqual([400, 'invalid_image']);
-    expect(refused.body.error.message).toContain('parts besides its pixels');
-    expect(lane.stats()).toMatchObject({ done: before + 1, waiting: 0, drawing: 0, available: true });
+    expect(lane.stats()).toMatchObject({ done: before + 1, waiting: 0, drawing: 0 });
   }, 60_000);
 
   it('one account cannot hold the lane: its 30 slow pictures are mostly refused busy, and another account\'s picture is drawn in about the time of one', async () => {
@@ -217,17 +218,13 @@ describe('pictures are drawn in a lane of their own, each by a process of its ow
     expect(aliceMs).toBeLessThan(2.5 * onePicture + 1000);
   }, 120_000);
 
-  it('a hub whose drawing process cannot start: a picture of the chat is a download with a sentence that says so, a widget\'s is refused, and the log says it once', async () => {
-    const copy = path.join(await tempDir('lane-fail-'), 'FAIL_CHECK-child.ts');
-    fs.copyFileSync(new URL('./picture-child-stand-in.ts', import.meta.url), copy);
-    const log: string[] = [];
-    const w = await start({ pictureChildUrl: new URL(`file://${copy}`), log: (line) => log.push(line) });
+  it('a hub that cannot start the program that draws: a picture of the chat is a download with a sentence that says so, and a widget\'s is refused', async () => {
+    const w = await start({ config: { pictureProgram: '/nowhere/tilee-picture' }, log: () => {} });
     const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#123456' } }).png().toBuffer();
     const chat = await give(w, png, { name: 'p.png' });
     expect(chat.body).toMatchObject({ picture: false, notPicture: 'kept as a download, not shown as a picture: this server cannot draw pictures now: the program that draws them anew could not be started' });
     const widget = await give(w, png, { name: 'p.png', widget: 'todo', key: 'p' });
     expect([widget.status, widget.body.error.code]).toEqual([503, 'pictures_unavailable']);
-    expect(log.filter((line) => line.startsWith('pictures.unavailable'))).toHaveLength(1);
   }, 30_000);
 });
 

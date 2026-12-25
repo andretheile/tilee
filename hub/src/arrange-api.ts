@@ -27,6 +27,9 @@ import { tileRunInfos } from './connectors-api.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { todayOf } from './now-api.ts';
+import { PROJECT } from './projects.ts';
+import { refreshStatus } from './refresh-status.ts';
+import { secretNames } from './secret-reports.ts';
 import { settingsStepDone, setupAction, setupDone } from './shared/setup.ts';
 import {
   manifestTitle,
@@ -57,13 +60,15 @@ function cut(text: string, max: number): string {
  */
 async function arrangeEntries(ctx: HubContext, server: ServerParts, user: string): Promise<ArrangeEntry[]> {
   const { board, widgets } = await ctx.boards.load(user, 'draft');
-  const withData = new Set(ctx.store.widgetsWithData(user));
-  const statuses = server.records.refreshStatus(user);
+  const withData = new Set(await ctx.store.widgetsWithData(user));
+  const setupMarks = await ctx.store.setupMarks(user, Object.keys(widgets).filter((name) => (widgets[name]!.manifest.setup ?? []).length > 0));
+  const records = await server.accountRecords.of(user);
+  const statuses = refreshStatus(records);
   const atConnector = await tileRunInfos(server, user);
-  const workspaceSecrets = new Set((server.secretReports.names(user) ?? []).map((s) => s.name));
-  const projects = new Map(server.projects.list(user).map((p) => [p.name, p.settings]));
-  const nowEntries = ctx.nowZone.list(user);
+  const workspaceSecrets = new Set((secretNames(records) ?? []).map((s) => s.name));
+  const projects = new Map(records.all(PROJECT).map((p) => [p.name, server.projects.settingsSummary(records, p)]));
   const today = await todayOf(ctx, user);
+  const nowEntries = ctx.nowZone.list(today.texts);
 
   const lang = server.accounts.language(user) ?? 'en';
   const titleOf = (widget: string): string => {
@@ -83,7 +88,7 @@ async function arrangeEntries(ctx: HubContext, server: ServerParts, user: string
     }
     const steps = manifest.setup ?? [];
     if (steps.length > 0) {
-      const done = setupDone(ctx.store.setupMarks(user, widget));
+      const done = setupDone(setupMarks.get(widget) ?? null);
       const connector = atConnector.get(widget)?.connectorId;
       const secrets = connector ? new Set(server.connectors.secrets(connector).map((s) => s.name)) : workspaceSecrets;
       const open = steps.some((step) => {
@@ -191,12 +196,13 @@ export function registerArrangeRoutes(app: Hono<Env>, ctx: HubContext): void {
     const run = assistantRun(c, 'the summary of the board');
     if (run instanceof Response) return run;
     const user = c.get('user');
+    const today = await ctx.store.today(user);
     const answer: ArrangeSummary = {
       today: arranged.today(user),
       timezone: routines.timezone(user),
       entries: await arrangeEntries(ctx, server, user),
-      arranged: arranged.shown(user),
-      writesLeft: arranged.writesLeft(user),
+      arranged: arranged.shown(user, today),
+      writesLeft: arranged.writesLeft(user, today),
     };
     return c.json(answer);
   });
@@ -209,7 +215,7 @@ export function registerArrangeRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (run instanceof Response) return run;
       if (c.req.param('run') !== run.id) return apiError(c, 404, 'unknown_run', 'there is no such run');
       const user = c.get('user');
-      const routine = run.routine ? routines.get(user, run.routine) : null;
+      const routine = run.routine ? routines.get(await server.accountRecords.of(user), run.routine) : null;
       if (!routine || !routine.arranges || !routine.enabled || !routine.approved) {
         return apiError(
           c,
@@ -230,7 +236,7 @@ export function registerArrangeRoutes(app: Hono<Env>, ctx: HubContext): void {
       }
       if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
       const { order, moved } = arrangedOrder(entries, body.order);
-      const stored = arranged.set(user, order, run.id, { id: routine.id, title: routine.title });
+      const stored = await arranged.set(user, order, run.id, { id: routine.id, title: routine.title });
       if (!stored.ok) {
         return apiError(c, 429, 'arrange_limit', `the board was arranged ${ARRANGE_WRITES_PER_DAY} times today already, as often as a day allows; today's order stands`);
       }
@@ -240,10 +246,10 @@ export function registerArrangeRoutes(app: Hono<Env>, ctx: HubContext): void {
     },
   );
 
-  app.delete('/api/arranged', (c) => {
+  app.delete('/api/arranged', async (c) => {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'session_only', "only the person takes back their own order of the board");
     const user = c.get('user');
-    const dropped = arranged.drop(user);
+    const dropped = await arranged.drop(user);
     if (dropped) ctx.bus.publish(user, { event: 'board', data: {} });
     return c.json({ dropped });
   });

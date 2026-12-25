@@ -11,9 +11,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { secretNames } from '../src/secret-reports.ts';
 import { SECRET_CIPHERTEXT_MAX_BYTES } from '../src/secrets-api.ts';
 import { MAX_SECRETS, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES, type PostMessageResponse, type SecretsResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { fakeEncrypted, runnerKey, type RunnerKey } from './runner-key.ts';
 import { allFiles, SECRET_FILES } from './secret-files.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -215,8 +216,7 @@ describe('who may set, delete and read a secret (refusals first)', () => {
       expect((await world.api('GET', '/api/workspace/secrets', { token: 'alice' })).body).toEqual({ available: false, secrets: [], wanted: expect.any(Array), connectors: [] });
     }
     // The hub stored no report: not the names either.
-    const rows = world.hub.context.server!.db.prepare('SELECT * FROM secret_reports').all();
-    expect(rows).toEqual([]);
+    expect(secretNames(await world.records('alice'))).toBeNull();
     expect(triggers('secret-set')).toEqual([]);
     expect(triggers('secret-delete')).toEqual([]);
     // A protected report, after an update, opens them.
@@ -225,7 +225,7 @@ describe('who may set, delete and read a secret (refusals first)', () => {
     // And a later report without it closes them again, and forgets the names.
     await report([{ name: 'WEATHER_API_KEY', updatedAt: AT }], {});
     expect((await world.api<SecretsResponse>('GET', '/api/secrets', { as: 'alice' })).body).toMatchObject({ available: false, reason: 'not_protected' });
-    expect(world.hub.context.server!.db.prepare('SELECT * FROM secret_reports').all()).toEqual([]);
+    expect(secretNames(await world.records('alice'))).toBeNull();
   });
 
   it('a workspace that never reported: offline means "start it", online means it needs an update', async () => {
@@ -256,7 +256,7 @@ describe("the runner's report", () => {
       expect(res.status, JSON.stringify(body).slice(0, 120)).toBe(400);
       expect(res.text).not.toContain(value);
     }
-    expect(world.hub.context.server!.db.prepare('SELECT * FROM secret_reports').all()).toEqual([]);
+    expect(secretNames(await world.records('alice'))).toBeNull();
   });
 
   it('is the runner’s: a session cannot send one', async () => {
@@ -303,7 +303,7 @@ describe("the runner's report", () => {
   it('forgets the key when the runner goes away, and keeps the names for the page', async () => {
     await report([{ name: 'WEATHER_API_KEY', updatedAt: AT }]);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     const list = (await world.api<SecretsResponse>('GET', '/api/secrets', { as: 'alice' })).body;
     expect(list).toMatchObject({ available: true, publicKey: null, workspace: { online: false } });
     expect(list.secrets.map((s) => s.name)).toEqual(['WEATHER_API_KEY']);
@@ -361,7 +361,7 @@ describe('a value travels through and the hub never has it', () => {
       expect(key.open('board-secret', 'WEATHER_API_KEY', trigger as never)).toBe(VALUE);
       expect(() => key.open('board-secret', 'OTHER_NAME', trigger as never)).toThrow();
       // While it waits for the answer, the hub keeps the name and nothing of the bytes.
-      expect(world.hub.context.server!.triggers.pending('alice')).toEqual([{ id: trigger.id, type: 'secret-set', name: 'WEATHER_API_KEY' }]);
+      expect(world.hub.context.server!.triggers.pending(idFor('alice'))).toEqual([{ id: trigger.id, type: 'secret-set', name: 'WEATHER_API_KEY' }]);
       expect(await world.answer('alice', trigger.id, true)).toBe(200);
       await report([{ name: 'WEATHER_API_KEY', updatedAt: new Date().toISOString() }]);
       const outcome = await shell.waitFor((e) => e.event === 'trigger' && (e.data as Trigger).id === trigger.id);
@@ -386,7 +386,7 @@ describe('a value travels through and the hub never has it', () => {
         const bytes = fs.readFileSync(file);
         for (const needle of needles) expect(bytes.includes(Buffer.from(needle)), `${needle.slice(0, 12)}… in ${path.relative(world.dataDir, file)}`).toBe(false);
       }
-      const texts = [...world.log, ...logged, ...answers, ...shell.events.map((e) => JSON.stringify(e)), JSON.stringify(world.hub.context.server!.triggers.pending('alice'))];
+      const texts = [...world.log, ...logged, ...answers, ...shell.events.map((e) => JSON.stringify(e)), JSON.stringify(world.hub.context.server!.triggers.pending(idFor('alice')))];
       for (const text of texts) for (const needle of needles) expect(text.includes(needle), `${needle.slice(0, 12)}… in ${text.slice(0, 80)}`).toBe(false);
     } finally {
       for (const spy of spies) spy.mockRestore();

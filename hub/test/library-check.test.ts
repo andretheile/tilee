@@ -115,7 +115,7 @@ describe('every refusal of an offer, with its file and line', () => {
     const manifest = JSON.stringify({ ...MANIFEST, refresh: { command: './refresh.mjs', every: '1h', secrets: ['WEATHER_API_KEY'] } });
     const judged = judgeCopy(copy({ 'widget.json': manifest, 'refresh.mjs': script }), runnerProblemsOf(runner), null, 'counter');
     expect(judged.problems.map((p) => ({ file: p.file, line: p.line, reason: p.reason, message: p.message }))).toEqual([
-      { file: 'refresh.mjs', line: 3, reason: 'secret_value', message: 'The value of your secret WEATHER_API_KEY is in this file.' },
+      { file: 'refresh.mjs', line: 3, reason: 'secret_value', message: 'The value of your key WEATHER_API_KEY is in this file.' },
     ]);
     expect(judged.problems[0]?.messageSaid).toEqual({ code: 'library.problem.secret_value', values: { secret: 'WEATHER_API_KEY' } });
     // A secret's name is not a fault: a widget says which secrets its script wants.

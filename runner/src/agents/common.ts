@@ -224,13 +224,8 @@ export function activityEvent(sentence: Sentence): { type: 'activity'; label: st
   return { type: 'activity', label: sentence.text, ...(sentence.said ? { labelSaid: sentence.said } : {}) };
 }
 
-/** "Editing widgets/weather/index.html", "Running git status": what a tool call does, in a few words. */
-export function describeTool(name: string, input: Record<string, unknown>, cwd: string): string {
-  return describeToolSaid(name, input, cwd).text;
-}
-
-/** describeTool with the code of its sentence, for the activity event. */
-export function describeToolSaid(name: string, input: Record<string, unknown>, cwd: string): Sentence {
+/** "Editing widgets/weather/index.html", "Running git status": what a tool call does, in a few words, for the activity event. */
+export function describeTool(name: string, input: Record<string, unknown>, cwd: string): Sentence {
   const str = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   const file = str('file_path') || str('path') || str('notebook_path') || str('filePath') || str('file');
   const n = name.toLowerCase();

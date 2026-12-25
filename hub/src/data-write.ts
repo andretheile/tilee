@@ -3,15 +3,15 @@
 // editor's (sharing-api.ts), and a push (push-api.ts). A new path that writes data uses it too, so
 // that it cannot forget what every write needs:
 //
-// - The right, checked before the body is read and again at the moment of the write, inside the
-//   store's transaction (store.ts, `allowed`). A body can take up to 30 seconds to arrive (the HTTP
-//   server's limit, hub.ts); a right that ended meanwhile (a share reduced to view, a push address
+// - The right, checked before the body is read and again right before the write, with nothing awaited
+//   between the check and the call: the store writes in the order it is asked (store.ts). A body can
+//   take up to 30 seconds to arrive (the HTTP server's limit, hub.ts); a right that ended meanwhile (a share reduced to view, a push address
 //   revoked, a run that ended, a session that was signed out) writes nothing.
 // - The size (1 MB of JSON, read no further than that), the JSON itself, the version it is based on
 //   (`base`), and the owner's storage (413 `storage_full`).
 // - What a run changed, for the line under its answer (chat.ts, wroteContents).
 // - Who is recorded as the one who changed it, and everyone who sees the widget hearing of it.
-// - What the data was before, kept so that the change can be undone (earlier-data.ts).
+// - What the data was before, kept so that the change can be undone (store.ts).
 //
 // writeValue() is the same for a write that has no body: the hub changes the data for somebody who
 // pressed something, such as putting earlier contents back (contents-api.ts) or taking proposed ones over
@@ -19,14 +19,14 @@
 // refusals are data, for a write that answers none (item-write.ts).
 
 import type { Context } from 'hono';
+import { refOf } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
-import type { DataWriter } from './earlier-data.ts';
 import { apiError, changedAnswer, MAX_DATA_BYTES, readCapped } from './http.ts';
 import { dataBody, dataChanged, sharedWidget, sharedWidgetNow } from './shares.ts';
 import { writerOf } from './people.ts';
-import { widgetRef, type BoardView, type DataBy } from './shared/types.ts';
-import type { StoredData } from './store.ts';
+import { type BoardView, type DataBy, type PutDataResponse } from './shared/types.ts';
+import type { DataWriter, RunChanges, StoredData, WriteResult } from './store.ts';
 
 /** A write as every one of them needs it. `R` is what a right that no longer holds says. */
 export interface ValueWrite<R> {
@@ -41,8 +41,8 @@ export interface ValueWrite<R> {
   base?: string | null;
   /**
    * The writer's right: null while it holds, otherwise why not (for a request, the answer to send).
-   * Asked before the body is read and again right before the write. It must not wait for anything: it
-   * runs inside the write.
+   * Asked before the body is read and again right before the write, in the same step: it must not wait
+   * for anything.
    */
   right(): R | null;
   /**
@@ -88,7 +88,7 @@ export async function editorsWrite(ctx: HubContext, c: Context<Env>, owner: stri
   const target = await sharedWidget(ctx, editor, owner, widget);
   if (!target) return null;
   return {
-    owner: target.owner.id,
+    owner: target.ownerId,
     widget: target.name,
     by: editor,
     named: target.named,
@@ -99,7 +99,7 @@ export async function editorsWrite(ctx: HubContext, c: Context<Env>, owner: stri
       if (!now) return notShared(c);
       return now.access === 'edit' ? null : apiError(c, 403, 'read_only', `${now.owner.name} shares this widget with you to view, not to change`);
     },
-    snapshot: { user: target.owner.id, view: 'published' },
+    snapshot: { user: target.ownerId, view: 'published' },
     full: ({ limit }) => `${target.owner.name}'s widgets have reached the ${megabytes(limit)} this server keeps for them, so this change was not saved; ${target.owner.name} has to make room first`,
   };
 }
@@ -130,11 +130,17 @@ export async function rightNow<R>(ctx: HubContext, write: Pick<ValueWrite<R>, 's
   }
 }
 
+/** What a write that was stored says to who asked for it, and the earlier contents that hold what it replaced. */
+interface Stored {
+  answer: PutDataResponse;
+  replaced: number | null;
+}
+
 /**
  * Reads the body and writes it as the widget's data, if the right still holds then. Returns the
  * answer to send for a refusal, or what was stored.
  */
-export async function writeData(ctx: HubContext, c: Context, write: DataWrite): Promise<Response | { updatedAt: string; by: DataBy }> {
+export async function writeData(ctx: HubContext, c: Context, write: DataWrite): Promise<Response | Stored> {
   const early = await rightNow(ctx, write);
   if (early) return early;
   const text = await readCapped(c.req.raw, MAX_DATA_BYTES);
@@ -152,11 +158,11 @@ export async function writeData(ctx: HubContext, c: Context, write: DataWrite): 
  * Writes `data` as the widget's data without a request's body: the same right, size, base and storage
  * as a body has, and the same news to everyone who sees the widget.
  */
-export async function writeValue(ctx: HubContext, c: Context, write: DataWrite, data: unknown): Promise<Response | { updatedAt: string; by: DataBy }> {
+export async function writeValue(ctx: HubContext, c: Context, write: DataWrite, data: unknown): Promise<Response | Stored> {
   return store(ctx, c, write, data, JSON.stringify(data));
 }
 
-async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknown, json: string): Promise<Response | { updatedAt: string; by: DataBy }> {
+async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknown, json: string): Promise<Response | Stored> {
   const written = await writeWithout(ctx, write, data, json);
   if (written.ok) {
     // A run's answer says what it changed, but not where a tile that knows its people may not name them.
@@ -164,15 +170,15 @@ async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknow
     if (run !== null && ctx.server) {
       const user = c.get('user') as string;
       const own = write.owner === user;
-      if (own || written.stored !== null) ctx.server.chat.wroteContents(user, run, own ? write.widget : widgetRef(write.owner, write.widget));
+      if (own || written.stored !== null) ctx.server.chat.wroteContents(user, run, own ? write.widget : refOf(ctx.server.db, write.owner, write.widget), written.changed);
     }
-    return { updatedAt: written.updatedAt, by: written.by };
+    return { answer: { updatedAt: written.updatedAt, by: written.by }, replaced: written.replaced };
   }
   switch (written.reason) {
     case 'too_large':
       return apiError(c, 413, 'payload_too_large', write.tooLarge ?? 'data must be at most 1 MB of JSON');
     case 'refused':
-      return written.refusal ?? apiError(c, 403, 'forbidden', 'you may no longer change this data');
+      return written.refusal;
     case 'changed':
       return changedAnswer(c, dataBody(ctx, written.current, write.named, { owner: write.owner, widget: write.widget }));
     case 'full':
@@ -180,11 +186,14 @@ async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknow
   }
 }
 
-/** `stored`: who is recorded with it, a person's id; null for nobody, or somebody the tile may not name. */
+/**
+ * `stored`: who is recorded with it, a person's id; null for nobody, or somebody the tile may not name.
+ * `replaced` and `changed` as the store says them (WriteResult).
+ */
 export type Written<R> =
-  | { ok: true; updatedAt: string; by: DataBy; stored: string | null }
+  | { ok: true; updatedAt: string; by: DataBy; stored: string | null; replaced: number | null; changed: RunChanges | null }
   | { ok: false; reason: 'too_large' }
-  | { ok: false; reason: 'refused'; refusal: R | null }
+  | { ok: false; reason: 'refused'; refusal: R }
   | { ok: false; reason: 'changed'; current: StoredData | null }
   | { ok: false; reason: 'full'; used: number; limit: number };
 
@@ -196,31 +205,32 @@ export async function writeWithout<R>(ctx: HubContext, write: ValueWrite<R>, dat
   if (Buffer.byteLength(json, 'utf8') > MAX_DATA_BYTES) return { ok: false, reason: 'too_large' };
   const { putBack, ...kind } = write.writer;
   const dataVersion = putBack ? putBack.dataVersion : await dataVersionOf(ctx, write.owner, write.widget, write.snapshot?.view ?? 'draft');
-  let refusal: R | null = null;
   const release = await holdFor(ctx, write);
   let writer: ReturnType<typeof writerOf>;
-  let result: ReturnType<typeof ctx.store.write>;
+  let asked: Promise<WriteResult>;
   try {
+    // At the moment of the write, after the body arrived. Nothing is awaited from here to the write.
+    const refusal = write.right();
+    if (refusal !== null) return { ok: false, reason: 'refused', refusal };
     // A person a tile that knows its people may not name is stored as
     // nobody, at the moment of the write, so that nothing later (the switch off, leaving the list, a
     // later yes) can name them for it. Decided once more after the body arrived, with the write, while
     // the snapshot the right reads is held.
     writer = writerOf(ctx, write.owner, write.widget, write.by);
-    result = ctx.store.write(write.owner, write.widget, json, {
+    asked = ctx.store.write(write.owner, write.widget, json, {
       by: writer.store,
       writer: { ...kind, person: write.by, dataVersion, ...(putBack ? { putBack: putBack.storedAt } : {}) },
       base: write.base,
-      // At the moment of the write, after the body arrived.
-      allowed: () => (refusal = write.right()) === null,
     });
   } finally {
     release();
   }
-  if (!result.ok) return result.reason === 'refused' ? { ...result, reason: 'refused', refusal } : result;
+  const result = await asked;
+  if (!result.ok) return result;
   // A person's own change that the hub keeps without their name would be told to them as someone else's:
   // it counts as a look at the tile (tile-news.ts).
-  if (ctx.server && write.by !== null && writer.store === null && kind.kind === 'person') ctx.server.tileNews.looked(write.by, [widgetRef(write.owner, write.widget)], result.updatedAt);
+  if (ctx.server && write.by !== null && writer.store === null && kind.kind === 'person') ctx.server.tileNews.looked(write.by, [refOf(ctx.server.db, write.owner, write.widget)], result.updatedAt);
   // The owner's pages, viewers of a shared widget and its public page follow along.
   await dataChanged(ctx, write.owner, write.widget, data, result.updatedAt, writer.tell);
-  return { ok: true, updatedAt: result.updatedAt, by: writer.tell, stored: writer.store };
+  return { ok: true, updatedAt: result.updatedAt, by: writer.tell, stored: writer.store, replaced: result.replaced, changed: result.changed };
 }

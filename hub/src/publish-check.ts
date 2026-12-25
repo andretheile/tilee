@@ -16,13 +16,12 @@ import fs from 'node:fs';
 import { lineAt, scanCopy } from './library-check.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 import { PUBLISH_VERSION_PATTERN, type LibraryFile, type Problem, type WidgetManifest } from './shared/types.ts';
+import { PUBLISH_FILE_MAX_BYTES } from '@tilee/rules/passed-files';
 import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from '@tilee/rules/sites';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { checkSiteFiles } from './site-rules.ts';
 import { isPlainObject, validateManifest } from './validate.ts';
 
-/** A file of a widget is at most 1 MB (1,048,576 bytes of UTF-8). */
-const PUBLISH_FILE_MAX_BYTES = 1024 * 1024;
 /** The body of a widget's publish: two files and the data, escaped as JSON, with room for the escaping. */
 export const PUBLISH_WIDGET_BODY_MAX_BYTES = 8 * 1024 * 1024;
 /** What a published widget is: its page and its manifest. */
@@ -37,6 +36,7 @@ type PublishFault =
   | 'embed'
   | 'site'
   | 'memory'
+  | 'script_tile'
   | 'jobs'
   | 'queries'
   | 'script'
@@ -78,6 +78,7 @@ const SENTENCES: Record<Exclude<PublishFault, 'widget_json' | 'invalid_json' | '
   embed: 'An embed cannot be published: a published widget is a page of its own.',
   site: 'A site is published at /api/publish/sites/<name>, never as a widget.',
   memory: 'A tile of what the assistant knows cannot be published: a published widget is a page of its own.',
+  script_tile: "A tile of a person's own script cannot be published: a published widget is a page of its own.",
   jobs: 'A published widget has no jobs: they would run in the workspace.',
   queries: "A published widget has no queries: they would read the workspace's database.",
   script: 'A published widget has no script that refreshes it, connects it or reads files: nothing of it runs in the workspace, and it gets no secret.',
@@ -120,6 +121,7 @@ export function manifestFaults(text: string): PublishProblem[] {
   if (raw.kind === 'site' || raw.site !== undefined) out.push(fault('widget.json', null, 'site'));
   else if (raw.kind === 'embed' || raw.embed !== undefined) out.push(fault('widget.json', null, 'embed'));
   else if (raw.kind === 'memory') out.push(fault('widget.json', null, 'memory'));
+  else if (raw.kind === 'script') out.push(fault('widget.json', null, 'script_tile'));
   if (raw.jobs !== undefined) out.push(fault('widget.json', null, 'jobs'));
   if (raw.queries !== undefined) out.push(fault('widget.json', null, 'queries'));
   if (raw.refresh !== undefined || raw.connect !== undefined || raw.intake !== undefined) out.push(fault('widget.json', null, 'script'));

@@ -43,11 +43,13 @@
 //   compare-and-set in the same transaction that takes the update, so no update is taken twice.
 
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { transaction, type AccountStore } from './accounts.ts';
+import { handleOf } from './account-ids.ts';
+import type { Records } from './account-records.ts';
+import type { AccountStore } from './accounts.ts';
 import { askPress, pressSaid, type AskMessage, type AskPress } from './ask-telegram.ts';
 import type { EndedRun } from './chat.ts';
-import { removedTopicName, type TileChatRow } from './tile-chats.ts';
+import { type Database, transaction } from './sqlite-db.ts';
+import { removedTopicName, TILE_CHAT, type TileChatRecord } from './tile-chats.ts';
 import { CHAT_TEXT_MAX } from './chat.ts';
 import { submitMessage } from './chat-api.ts';
 import type { TelegramSettings } from './config.ts';
@@ -57,7 +59,8 @@ import { FailureLimiter, RateLimiter } from './limiter.ts';
 import type { MailHub } from './mail.ts';
 import { tilePath } from './devices.ts';
 import { markdownAsPlainText } from './markdown-text.ts';
-import { say, type HubCode } from './said.ts';
+import { repeat, type Repeated } from './repeat.ts';
+import { say, type HubCode, type Sentence } from './said.ts';
 import { localDate } from '@tilee/rules/wall-clock';
 import { cleanUploadName, UPLOAD_NAME_MAX, type UploadInfo } from './uploads.ts';
 import { uploadRefusal } from './uploads-api.ts';
@@ -119,7 +122,7 @@ interface ChannelLink {
  * The one place where a chat is mapped to a conversation: the tile chat whose topic a message was
  * written in, else the board's assistant. The builder is reached on the board only.
  */
-function conversationFor(topic: TileChatRow | null): Conversation {
+function conversationFor(topic: TileChatRecord | null): Conversation {
   return topic ? tileConversation(topic.widget) : 'assistant';
 }
 
@@ -146,10 +149,10 @@ const BOT_TEXT: Record<Language, Record<string, string>> = {
   },
   de: {
     paired:
-      'Dieser Chat ist jetzt mit {handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von {handle}, als wäre es auf diesem Board getippt, und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es später mit /unpair oder unter Einstellungen, Benachrichtigungen.',
+      'Dieser Chat ist jetzt mit {handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von {handle}, als wäre es auf diesem Board getippt, und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es später mit /unpair oder unter Einstellungen, Mitteilungen.',
     start: 'Dieser Chat ist mit {handle} auf {app} verbunden. Schreib hier deinem Assistenten. Wenn das nicht dein Konto ist, schick /unpair.',
     occupied:
-      'Dieser Chat ist mit {handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von {handle}, unter Einstellungen, Benachrichtigungen.',
+      'Dieser Chat ist mit {handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von {handle}, unter Einstellungen, Mitteilungen.',
     unpaired: 'Dieser Chat ist nicht mehr mit {handle} auf {app} verbunden: von hier geht nichts mehr an dieses Board, und nichts kommt mehr hierher.',
     tries: 'Das sieht aus wie ein Code, aber dieser Chat hat in den letzten 10 Minuten zu viele Codes geschickt, deshalb wurde er nicht angesehen und nicht weitergegeben. Versuch es später noch einmal.',
     late: 'Nicht weitergegeben: deine Nachricht von {time} UTC ist erst jetzt bei {app} angekommen, zu spät, um sie auszuführen. Schick sie noch einmal, wenn sie noch wichtig ist.',
@@ -165,28 +168,28 @@ const BOT_TEXT: Record<Language, Record<string, string>> = {
 /** Why a message from a chat was not passed on, by the code of the refusal. */
 const REASONS: Record<Language, Record<string, string>> = {
   en: {
-    workspace_offline: 'your workspace is not running. Start it on the board, then send it again.',
-    no_active_agent: 'no agent is chosen for the chat yet. Choose one on the board.',
-    not_signed_in: 'the agent has to be signed in again, on the board.',
-    agent_unavailable: 'the agent is paused, or its time is up; the board says more.',
+    workspace_offline: 'your AI is offline. Send it again once it is back.',
+    no_active_agent: 'no AI is chosen for the chat yet. Choose one on the board.',
+    not_signed_in: 'your AI has to be signed in again, on the board.',
+    agent_unavailable: 'your AI is paused, or its time is up; the board says more.',
     queue_full: 'several messages are waiting already. Send this one when your assistant has caught up.',
     command_with_attachments: 'a command takes no files. Send the file in a message of its own.',
-    no_files: 'files cannot reach your workspace now; the board says why when you attach one there.',
+    no_files: 'files cannot reach your AI now; the board says why when you attach one there.',
     too_large: 'the file is larger than {max} MB.',
-    uploads_full: 'too many files wait for your workspace already.',
+    uploads_full: 'too many files wait for your AI already.',
     file_failed: 'the file could not be fetched from Telegram. Send it again.',
     other: 'it could not be passed on now. Try again later, or write on the board.',
   },
   de: {
-    workspace_offline: 'dein Arbeitsbereich läuft nicht. Starte ihn auf dem Board und schick die Nachricht dann noch einmal.',
-    no_active_agent: 'für den Chat ist noch kein Agent gewählt. Wähle einen auf dem Board.',
-    not_signed_in: 'der Agent muss auf dem Board neu angemeldet werden.',
-    agent_unavailable: 'der Agent ist pausiert, oder seine Zeit ist um; mehr steht auf dem Board.',
+    workspace_offline: 'deine KI ist offline. Schick die Nachricht noch einmal, sobald sie wieder da ist.',
+    no_active_agent: 'für den Chat ist noch keine KI gewählt. Wähle eine auf dem Board.',
+    not_signed_in: 'deine KI muss auf dem Board neu angemeldet werden.',
+    agent_unavailable: 'deine KI ist pausiert, oder ihre Zeit ist um; mehr steht auf dem Board.',
     queue_full: 'es warten schon mehrere Nachrichten. Schick diese, wenn dein Assistent aufgeholt hat.',
     command_with_attachments: 'ein Befehl nimmt keine Dateien. Schick die Datei in einer eigenen Nachricht.',
-    no_files: 'Dateien können deinen Arbeitsbereich gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.',
+    no_files: 'Dateien können deine KI gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.',
     too_large: 'die Datei ist größer als {max} MB.',
-    uploads_full: 'es warten schon zu viele Dateien auf deinen Arbeitsbereich.',
+    uploads_full: 'es warten schon zu viele Dateien auf deine KI.',
     file_failed: 'die Datei konnte nicht von Telegram geholt werden. Schick sie noch einmal.',
     other: 'sie konnte gerade nicht weitergegeben werden. Versuch es später noch einmal oder schreib auf dem Board.',
   },
@@ -196,7 +199,7 @@ const REASONS: Record<Language, Record<string, string>> = {
 function strangerText(app: string): string {
   return (
     `${app}: this bot answers only people who paired it with their account, in Settings, Notifications.\n` +
-    `${app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Benachrichtigungen, mit ihrem Konto verbunden haben.`
+    `${app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Mitteilungen, mit ihrem Konto verbunden haben.`
   );
 }
 
@@ -368,7 +371,7 @@ function fileOf(message: Record<string, unknown>, maxBytes: number): InFile | nu
 }
 
 interface ChannelHubOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   /** The hub's secret: the keys of the codes' hashes and of the chats' limits come from it. */
   secret: Buffer;
@@ -388,7 +391,7 @@ interface ChannelHubOptions {
 }
 
 export class ChannelHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: ChannelHubOptions;
   readonly #now: () => number;
   readonly #times: TelegramTimes;
@@ -404,15 +407,19 @@ export class ChannelHub {
   /** While the loop runs (start()): its controller. */
   #running: AbortController | null = null;
   #polling: Promise<void> | null = null;
-  #pumping = false;
-  #pumpingTopics = false;
+  /**
+   * What goes out, in three lanes that do not wait for each other: the texts, the files (one at a time,
+   * taking turns by account), and the topics of tile chats. Nothing goes while the loop does not run.
+   */
+  readonly #texts: Repeated;
+  readonly #files: Repeated;
+  readonly #topics: Repeated;
   /** When this process last asked the bot (getMe), by Date.now(). */
   #askedBot = 0;
-  /** Files go in a lane of their own, one at a time, taking turns by account. */
-  #pumpingFiles = false;
   /** When each account's last file went (in memory: a restart only begins the turns anew). */
   readonly #fileTurns = new Map<string, number>();
-  #outboxTimer: NodeJS.Timeout | null = null;
+  /** The look at every lane and at the inbox, while the loop runs. */
+  #looks: Repeated | null = null;
   #outboxNext: NodeJS.Timeout | null = null;
   readonly #draining = new Set<string>();
   readonly #presses: RateLimiter;
@@ -442,6 +449,10 @@ export class ChannelHub {
     this.#triesInAll = new FailureLimiter(TRIES_IN_ALL, PAIRING_MS, this.#now, 1, 'refuse');
     this.#strangerAnswers = new RateLimiter(STRANGER_ANSWERS_PER_MINUTE, 60_000, this.#now, 1);
     this.#presses = new RateLimiter(PRESSES_PER_MINUTE, 60_000, this.#now, 10_000);
+    const lane = (name: string, work: () => Promise<void>) => repeat({ name: `telegram.${name}`, everyMs: 0, work, log: options.log });
+    this.#texts = lane('outbox', () => this.#pumpTexts());
+    this.#files = lane('files', () => this.#pumpFiles());
+    this.#topics = lane('topics', () => this.#pumpTopics());
   }
 
   /** Whether the server has a bot. */
@@ -557,28 +568,40 @@ export class ChannelHub {
   }
 
   /** Unpairing forgets the chat's number, an open code, the tile chats' topics in it, and what waited from or for that chat. */
-  unpair(user: string): void {
+  async unpair(user: string): Promise<void> {
     const had = this.#link(user, 'telegram')?.chatId != null;
     transaction(this.#db, () => {
       this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'telegram'").run(user);
       this.#db.prepare('DELETE FROM channel_pairings WHERE user_id = ?').run(user);
       this.#db.prepare('DELETE FROM telegram_inbox WHERE user_id = ?').run(user);
       this.#db.prepare('DELETE FROM telegram_outbox WHERE user_id = ?').run(user);
-      this.#forgetTopics(user);
+      this.#forgetTopicEnds(user);
     });
     this.#options.log(`telegram.unpaired @${user}`);
     if (had) this.#left(user, 'unpaired');
     this.#options.publish(user);
+    await this.#topicsAnew(user, false);
+  }
+
+  /** The account's chat is no longer the one its tile chats' topics are in: no topic of it is marked later. */
+  #forgetTopicEnds(user: string): void {
+    this.#db.prepare('DELETE FROM telegram_topic_ends WHERE user_id = ?').run(user);
   }
 
   /**
-   * The account's chat is no longer the one its tile chats' topics are in: no topic id of it is kept,
-   * and no topic of it is marked later. Should the same chat be paired again, its old topics stay
-   * there as they are (no longer any tile chat's), and the tile chats get new ones.
+   * The account's tile chats have their topics in the chat it has now (`paired`), or none: no topic id of
+   * the chat before is kept. Should the same chat be paired again, its old topics stay there as they are
+   * (no longer any tile chat's), and the tile chats get new ones.
    */
-  #forgetTopics(user: string): void {
-    this.#options.server().tileChats.forgetThreads(user);
-    this.#db.prepare('DELETE FROM telegram_topic_ends WHERE user_id = ?').run(user);
+  async #topicsAnew(user: string, paired: boolean): Promise<void> {
+    try {
+      const { accountRecords, tileChats } = this.#options.server();
+      const own = await accountRecords.of(user);
+      tileChats.topicsAnew(own, paired);
+      await own.saved();
+    } catch (error) {
+      if (!this.#closed) this.#options.log(`telegram.topics-not-forgotten @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    }
   }
 
   /** Whether the account has a chat paired with the server's bot. */
@@ -624,7 +647,7 @@ export class ChannelHub {
     return this.#queueTelegram(user, chatId, '', false, null, { ask }) !== null;
   }
 
-  /** Whether the account's devices are told when something starts to wait (channel_links.waits, schema step 66). */
+  /** Whether the account's devices are told when something starts to wait (channel_links.waits). */
   #deviceWaits(user: string): boolean {
     const row = this.#db.prepare("SELECT waits FROM channel_links WHERE user_id = ? AND channel = 'device'").get(user) as { waits: number } | undefined;
     return row ? row.waits !== 0 : true;
@@ -715,35 +738,24 @@ export class ChannelHub {
         else {
           // Its files go with it: whether the text arrived is not known.
           this.#db.prepare('DELETE FROM telegram_outbox WHERE follows = ?').run(row.id);
-          if (row.notify === 1) this.#notSent(row.user_id, 'telegram', 'perhaps', null, this.#conversationOf(row));
+          if (row.notify === 1) this.#notSent(row.user_id, 'telegram', 'perhaps', null, row.tile);
         }
       }
     } catch (error) {
       this.#options.log(`telegram.outbox-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
     }
     this.#polling = this.#poll(controller.signal);
-    this.#outboxTimer = setInterval(() => {
-      void this.#pumpOutbox();
-      void this.#pumpFiles();
-      // Tile chats opened by another process, or before the bot's topics were switched on, get theirs.
-      void this.#pumpTopics();
-      // What waits for a runner is looked at again: it goes on, or is refused once it waited long enough.
-      this.#drainAll();
-    }, this.#times.outboxEveryMs);
-    this.#outboxTimer.unref();
-    void this.#pumpOutbox();
-    void this.#pumpFiles();
-    void this.#pumpTopics();
-    this.#drainAll();
+    this.#looks = repeat({ name: 'telegram.drain', everyMs: this.#times.outboxEveryMs, work: () => this.#look(), log: this.#options.log });
+    void this.#looks.now();
   }
 
-  /** Every account with messages in the inbox; a failure is logged, never thrown. */
-  #drainAll(): void {
-    try {
-      for (const { user_id } of this.#db.prepare('SELECT DISTINCT user_id FROM telegram_inbox').all() as { user_id: string }[]) this.#drain(user_id);
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`telegram.drain-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
-    }
+  #look(): void {
+    void this.#texts.now();
+    void this.#files.now();
+    // Tile chats opened by another process, or before the bot's topics were switched on, get theirs.
+    void this.#topics.now();
+    // What waits for a runner is looked at again: it goes on, or is refused once it waited long enough.
+    for (const { user_id } of this.#db.prepare('SELECT DISTINCT user_id FROM telegram_inbox').all() as { user_id: string }[]) this.#drain(user_id);
   }
 
   /** Stops the loop; resolves once its poll has ended. */
@@ -751,9 +763,8 @@ export class ChannelHub {
     const running = this.#running;
     this.#running = null;
     running?.abort();
-    if (this.#outboxTimer) clearInterval(this.#outboxTimer);
+    this.#looks?.close();
     if (this.#outboxNext) clearTimeout(this.#outboxNext);
-    this.#outboxTimer = null;
     this.#outboxNext = null;
     await this.#polling;
     this.#polling = null;
@@ -761,6 +772,7 @@ export class ChannelHub {
 
   async close(): Promise<void> {
     this.#closed = true;
+    for (const lane of [this.#texts, this.#files, this.#topics]) lane.close();
     await this.stop();
   }
 
@@ -787,7 +799,7 @@ export class ChannelHub {
           if (topics !== this.topicsOn()) {
             this.#db.prepare('UPDATE telegram_offset SET topics = ? WHERE id = 1').run(topics ? 1 : 0);
             this.#options.log(`telegram.topics ${topics ? 'on' : 'off'}`);
-            if (topics) void this.#pumpTopics();
+            if (topics) void this.#topics.now();
           }
         }
         const offset = this.#offset();
@@ -1056,7 +1068,7 @@ export class ChannelHub {
     if (linkedUser !== null && match !== linkedUser) {
       // The code stays open for its account; this chat is not moved.
       const words = BOT_TEXT[this.#language(linkedUser)];
-      this.#queueTelegram(linkedUser, chatId, fill(words.occupied!, { handle: `@${linkedUser}`, app: this.#options.appName }), false);
+      this.#queueTelegram(linkedUser, chatId, fill(words.occupied!, { handle: this.#name(linkedUser), app: this.#options.appName }), false);
       after.push(() => this.#options.log(`telegram.pairing-refused @${match}: the chat is paired with another account`));
       return 'other';
     }
@@ -1078,18 +1090,20 @@ export class ChannelHub {
     this.#db
       .prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, asks, since) VALUES (?, 'telegram', ?, ?, ?, ?)")
       .run(user, chatId, previous?.assistant ? 1 : 0, previous?.asks === false ? 0 : 1, this.#iso());
-    this.#queueTelegram(user, chatId, fill(BOT_TEXT[this.#language(user)].paired!, { handle: `@${user}`, app: this.#options.appName }), false);
+    this.#queueTelegram(user, chatId, fill(BOT_TEXT[this.#language(user)].paired!, { handle: this.#name(user), app: this.#options.appName }), false);
     const replaced = previous?.chatId != null && previous.chatId !== chatId;
     // Topics belong to the chat they were made in: the account's chat before keeps its own, and this one gets new ones.
-    if (previous?.chatId !== chatId) this.#forgetTopics(user);
-    if (before) this.#forgetTopics(before.user_id);
+    const moved = previous?.chatId !== chatId;
+    if (moved) this.#forgetTopicEnds(user);
+    if (before) this.#forgetTopicEnds(before.user_id);
     if (replaced) this.#left(user, 'replaced');
     if (before) this.#left(before.user_id, 'replaced');
     after.push(() => {
       this.#options.log(`telegram.paired @${user}${replaced ? ' (in place of its chat before)' : ''}`);
       this.#options.publish(user);
       if (before) this.#options.publish(before.user_id);
-      void this.#pumpTopics();
+      if (before) void this.#topicsAnew(before.user_id, false);
+      void (moved ? this.#topicsAnew(user, true) : Promise.resolve()).then(() => this.#topics.now());
     });
   }
 
@@ -1102,11 +1116,12 @@ export class ChannelHub {
     this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'telegram' AND chat_id = ?").run(user, chatId);
     this.#db.prepare('DELETE FROM telegram_inbox WHERE user_id = ? AND chat_id = ?').run(user, chatId);
     this.#db.prepare('DELETE FROM telegram_outbox WHERE user_id = ? AND chat_id = ?').run(user, chatId);
-    this.#forgetTopics(user);
+    this.#forgetTopicEnds(user);
     this.#left(user, 'unpaired_by_chat');
-    const text = fill(BOT_TEXT[this.#language(user)].unpaired!, { handle: `@${user}`, app: this.#options.appName });
+    const text = fill(BOT_TEXT[this.#language(user)].unpaired!, { handle: this.#name(user), app: this.#options.appName });
     after.push(() => {
       this.#options.log(`telegram.unpaired @${user}: by the chat itself`);
+      void this.#topicsAnew(user, false);
       this.#options.publish(user);
       this.#direct(chatId, text);
     });
@@ -1115,7 +1130,7 @@ export class ChannelHub {
   /** Whenever a chat leaves an account, by whatever way, that account's board says so, and its tiles' lines go to the phone no more. */
   #left(user: string, how: 'replaced' | 'unpaired' | 'unpaired_by_chat'): void {
     if (!this.phoneReachable(user)) this.#options.server().lineTells.forget(user);
-    this.#options.server().chat.channelNotice(user, 'channel', 'telegram', say(`channel.telegram.${how}`));
+    this.#options.server().chat.channelNotice(user, 'telegram', say(`channel.telegram.${how}`));
   }
 
   /** A message straight to a chat the hub does not know, outside the outbox: nothing of it is stored. */
@@ -1181,6 +1196,11 @@ export class ChannelHub {
     this.#queueTelegram(user, chatId, text, false, null, { thread });
   }
 
+  /** The account as its person's chat is told of it: `@anna`. */
+  #name(user: string): string {
+    return `@${handleOf(this.#db, user)}`;
+  }
+
   #refusalText(user: string, code: string, values: Record<string, string | number> = {}): string {
     const language = this.#language(user);
     const reason = REASONS[language][code] ?? REASONS[language].other!;
@@ -1198,14 +1218,14 @@ export class ChannelHub {
     const language = this.#language(user);
     const words = BOT_TEXT[language];
     const done = () => this.#forgetIn(row);
+    const key = `telegram_${row.update_id}`;
+    if (await server.chat.byKey(user, key)) return done();
     const link = this.#link(user, 'telegram');
     // Unpaired, or paired with another chat, since it came: nothing of it goes on.
     if (!link || link.chatId !== row.chat_id) return done();
     const payload = JSON.parse(row.message) as InPayload;
     const thread = isThread(payload.thread) ? payload.thread : null;
     const reply = (text: string) => this.#reply(user, row.chat_id, text, thread);
-    const key = `telegram_${row.update_id}`;
-    if (server.chat.byKey(user, key)) return done();
     if (row.received_at - payload.date * 1000 > LATE_MS) {
       const time = new Date(payload.date * 1000).toISOString().slice(11, 16);
       reply(fill(words.late!, { time, app: this.#options.appName }));
@@ -1218,7 +1238,7 @@ export class ChannelHub {
     const text = payload.text.trim();
     const command = /^\/([a-z]+)(?:@\w+)?(?:\s|$)/i.exec(text)?.[1]?.toLowerCase();
     if (command === 'start') {
-      reply(fill(words.start!, { handle: `@${user}`, app: this.#options.appName }));
+      reply(fill(words.start!, { handle: this.#name(user), app: this.#options.appName }));
       return done();
     }
     if (command && BOARD_ONLY_COMMANDS.has(`/${command}`)) {
@@ -1226,7 +1246,8 @@ export class ChannelHub {
       return done();
     }
     // A topic is the tile chat it was made for, looked up among the account's own tile chats only.
-    const topic = thread !== null ? server.tileChats.byThread(user, thread) : null;
+    const own = await server.accountRecords.of(user);
+    const topic = thread !== null ? server.tileChats.byThread(own, thread) : null;
     if (thread !== null && !topic) {
       reply(words.unknown_topic!);
       return done();
@@ -1245,14 +1266,14 @@ export class ChannelHub {
         return done();
       }
       // As on the board, but a workspace that is offline and not asleep is told at once, before anything is fetched.
-      const refusal = uploadRefusal(server, user);
+      const refusal = uploadRefusal(server, own);
       if (refusal) {
         reply(this.#refusalText(user, refusal === 'workspace_offline' ? 'workspace_offline' : 'no_files'));
         return done();
       }
-      const fetched = await this.#fetchFile(user, payload.file);
+      const fetched = await this.#fetchFile(own, payload.file);
       if (this.#closed) {
-        if (fetched.ok) server.uploads.delete(user, fetched.upload.id);
+        if (fetched.ok) server.uploads.delete(own, fetched.upload.id);
         return;
       }
       if (!fetched.ok) {
@@ -1264,7 +1285,7 @@ export class ChannelHub {
     const submitted = await submitMessage(server, user, { conversation: conversationFor(topic), text, attachments, key, channel: 'telegram' });
     done();
     if (!submitted.ok) {
-      for (const upload of attachments) server.uploads.delete(user, upload.id);
+      for (const upload of attachments) server.uploads.delete(own, upload.id);
       reply(this.#refusalText(user, submitted.code));
       return;
     }
@@ -1274,7 +1295,7 @@ export class ChannelHub {
   }
 
   /** A file of the bot's, fetched (one at a time) with its size checked before and while it is read, and kept as an upload as a file attached on the board is. */
-  async #fetchFile(user: string, file: InFile): Promise<{ ok: true; upload: UploadInfo } | { ok: false; reason: 'too_large' | 'uploads_full' | 'file_failed' }> {
+  async #fetchFile(own: Records, file: InFile): Promise<{ ok: true; upload: UploadInfo } | { ok: false; reason: 'too_large' | 'uploads_full' | 'file_failed' }> {
     const uploads = this.#options.server().uploads;
     const max = uploads.maxBytes;
     if (file.size !== null && file.size > max) return { ok: false, reason: 'too_large' };
@@ -1292,7 +1313,7 @@ export class ChannelHub {
       bytes = await turn;
     } catch (error) {
       if (error instanceof TelegramError && error.kind === 'too_large') return { ok: false, reason: 'too_large' };
-      this.#options.log(`telegram.file-failed @${user}: ${error instanceof TelegramError ? error.short : 'error'}`);
+      this.#options.log(`telegram.file-failed @${own.account}: ${error instanceof TelegramError ? error.short : 'error'}`);
       return { ok: false, reason: 'file_failed' };
     }
     const type = typeByBytes(bytes);
@@ -1304,7 +1325,7 @@ export class ChannelHub {
         controller.close();
       },
     });
-    const received = await uploads.receive(user, name, type, body, bytes.length);
+    const received = await uploads.receive(own, name, type, body, bytes.length);
     if (received.ok) return { ok: true, upload: received.upload };
     return { ok: false, reason: received.reason === 'too_large' ? 'too_large' : received.reason === 'uploads_full' ? 'uploads_full' : 'file_failed' };
   }
@@ -1315,8 +1336,9 @@ export class ChannelHub {
    * A run ended. The answer to a message that came through a channel goes back there (or, when it left
    * no answer, the sentence of its failure); a routine's result goes to the channels its `tell` names.
    */
-  runEnded(user: string, run: EndedRun): void {
-    const tile = this.#tileOf(user, run.conversation);
+  runEnded(own: Records, run: EndedRun): void {
+    const user = own.account;
+    const tile = this.#tileOf(own, run.conversation);
     // A tile chat removed with its runs: nothing of it goes out.
     if (tile === undefined) return;
     if (run.via) {
@@ -1324,25 +1346,20 @@ export class ChannelHub {
       // The files the answer names go with it, in the channel's own way.
       if (text) this.#deliver(user, run.via, text, null, run.id, run.answer ? this.#chatFiles(user, run.answer) : [], tile);
     }
-    if (run.routine && run.answer) {
-      const routine = this.#options.server().routines.get(user, run.routine.id);
+    const routine = run.routine ? this.#options.server().routines.get(own, run.routine.id) : null;
+    if (run.answer) {
       for (const channel of routine?.tell ?? []) this.#deliver(user, channel, run.answer, routine!.title, run.id, [], tile, routine!.widget);
     }
     // What the run prepared for the person to ask goes after it, to be sent off from there.
-    const there = run.via === 'telegram' || (run.routine && (this.#options.server().routines.get(user, run.routine.id)?.tell ?? []).includes('telegram'));
+    const there = run.via === 'telegram' || routine?.tell.includes('telegram');
     if (there) for (const ask of this.#options.server().asks.preparedBy(user, run.id)) this.#queueAsk(user, ask);
   }
 
   /** The tile chat of a conversation: null for the board's assistant, undefined for a tile chat that is gone. */
-  #tileOf(user: string, conversation: Conversation): TileChatRow | null | undefined {
+  #tileOf(own: Records, conversation: Conversation): TileChatRecord | null | undefined {
     const widget = tileOfConversation(conversation);
     if (widget === null) return null;
-    return this.#options.server().tileChats.get(user, widget) ?? undefined;
-  }
-
-  /** The conversation an outbox row is of: its tile chat's while it is there, else the board's assistant. */
-  #conversationOf(row: { user_id: string; tile: string | null }): Conversation {
-    return row.tile !== null && this.#options.server().tileChats.get(row.user_id, row.tile) ? tileConversation(row.tile) : 'assistant';
+    return this.#options.server().tileChats.get(own, widget) ?? undefined;
   }
 
   /**
@@ -1352,7 +1369,8 @@ export class ChannelHub {
    * with why. On Telegram each file is a message of its own after the text, counted toward the day's
    * 40; by mail the files are named, with where they are on the board.
    */
-  tell(user: string, run: string, text: string, fileIds: readonly string[] = []): TellResponse | 'no_channel' | 'tell_limit' {
+  tell(own: Records, run: string, text: string, fileIds: readonly string[] = []): TellResponse | 'no_channel' | 'tell_limit' {
+    const user = own.account;
     const channels = CHANNEL_NAMES.filter((channel) => {
       const link = this.#link(user, channel);
       if (link?.assistant !== true) return false;
@@ -1361,18 +1379,18 @@ export class ChannelHub {
       return this.#options.mail !== null;
     });
     if (channels.length === 0) return 'no_channel';
-    const told = (this.#db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = ? AND run = ? AND notice = 'told'").get(user, run) as { n: number }).n;
-    if (told >= CHANNEL_LIMITS.tellsPerRun) return 'tell_limit';
+    const { chat } = this.#options.server();
+    if (chat.toldBy(user, run) >= CHANNEL_LIMITS.tellsPerRun) return 'tell_limit';
     // It goes as from the conversation of its run: a tile chat's into its topic, or with its title.
-    const conversation = this.#options.server().chat.runConversation(user, run) ?? 'assistant';
-    const tile = this.#tileOf(user, conversation) ?? null;
+    const conversation = chat.runConversation(user, run) ?? 'assistant';
+    const tile = this.#tileOf(own, conversation) ?? null;
     // The told notice names its files as an answer does, so that the board shows them under it.
     const suffix = fileIds.length > 0 ? `\n\n${fileIds.map((id) => `file:${id}`).join(' ')}` : '';
     return {
       told: channels.map((channel) => {
         const outcome = this.#deliver(user, channel, text, null, run, fileIds, tile);
         if (outcome.queued) {
-          this.#options.server().chat.channelNotice(user, 'told', channel, cutForChannel(text, this.#language(user)) + suffix, run, tile ? tileConversation(tile.widget) : 'assistant');
+          chat.told(user, run, channel, cutForChannel(text, this.#language(user)) + suffix, tile ? tileConversation(tile.widget) : 'assistant');
           return { channel, sent: true, ...(outcome.filesNotSent.length > 0 ? { filesNotSent: outcome.filesNotSent.map((id) => ({ ref: `file:${id}`, reason: 'daily_limit' as const })) } : {}) };
         }
         return { channel, sent: false, reason: outcome.why === 'off' ? 'not_available' : outcome.why };
@@ -1388,7 +1406,7 @@ export class ChannelHub {
     about: string | null,
     run: string | null,
     fileIds: readonly string[] = [],
-    tile: TileChatRow | null = null,
+    tile: TileChatRecord | null = null,
     routineWidget: string | null = null,
   ): { queued: true; filesNotSent: string[] } | { queued: false; why: 'daily_limit' | 'not_available' | 'no_address' | 'off' } {
     const language = this.#language(user);
@@ -1441,7 +1459,7 @@ export class ChannelHub {
       else mail.queueTold(address, language, about ?? tile?.title ?? null, cutForChannel(this.#withFileNames(user, markdownAsPlainText(text), fileIds, language), language));
     }
     if (why !== null) {
-      this.#notSent(user, channel, why, run, conversation);
+      this.#notSent(user, channel, why, run, tile?.widget ?? null);
       return { queued: false, why };
     }
     return { queued: true, filesNotSent };
@@ -1489,9 +1507,9 @@ export class ChannelHub {
     channel: ChannelName,
     why: 'daily_limit' | 'not_available' | 'no_address' | 'refused' | 'gave_up' | 'perhaps',
     run: string | null = null,
-    conversation: Conversation = 'assistant',
+    tile: string | null = null,
   ): void {
-    this.#options.server().chat.channelNotice(user, 'channel', channel, say(`channel.${channel}.${why}` as HubCode, { n: CHANNEL_LIMITS.perDay }), run, conversation);
+    void this.#onBoard(user, channel, say(`channel.${channel}.${why}` as HubCode, { n: CHANNEL_LIMITS.perDay }), run, tile);
   }
 
   /** The board says which file of a message did not go to Telegram, and why, in the conversation the message came from. */
@@ -1502,9 +1520,18 @@ export class ChannelHub {
     reason = '',
   ): void {
     const name = (row.file && this.#options.server().givenFiles.get(row.user_id, row.file)?.name) || 'file';
-    this.#options
-      .server()
-      .chat.channelNotice(row.user_id, 'channel', 'telegram', say(`channel.telegram.${why}` as HubCode, { name, n: CHANNEL_LIMITS.perDay, reason: reason || 'no reason given' }), run, this.#conversationOf(row));
+    void this.#onBoard(row.user_id, 'telegram', say(`channel.telegram.${why}` as HubCode, { name, n: CHANNEL_LIMITS.perDay, reason: reason || 'no reason given' }), run, row.tile);
+  }
+
+  /** A notice in the chat of the tile `tile` while it has one, else in the board's assistant's. */
+  async #onBoard(user: string, channel: ChannelName, sentence: Sentence, run: string | null, tile: string | null): Promise<void> {
+    const { accountRecords, tileChats, chat } = this.#options.server();
+    try {
+      const there = tile !== null && tileChats.get(await accountRecords.of(user), tile) !== null;
+      chat.channelNotice(user, channel, sentence, run, there ? tileConversation(tile) : 'assistant');
+    } catch (error) {
+      if (!this.#closed) this.#options.log(`channels.notice-failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    }
   }
 
   /**
@@ -1521,7 +1548,7 @@ export class ChannelHub {
         .prepare('INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, file, follows, tile, thread_id, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(user, chatId, text, now, now, notify ? 1 : 0, file?.file ?? null, file?.follows ?? null, place.tile ?? null, isThread(place.thread) ? place.thread : null, place.ask ?? null).lastInsertRowid,
     );
-    queueMicrotask(() => void (file ? this.#pumpFiles() : this.#pumpOutbox()));
+    queueMicrotask(() => void (file ? this.#files : this.#texts).now());
     return id;
   }
 
@@ -1532,17 +1559,12 @@ export class ChannelHub {
    * it arrived after 10 s, 1 and 5 minutes), one it refused or that may have arrived is given up, and
    * one not sent within an hour is dropped; the board is told of each but the hub's own replies.
    */
-  async #pumpOutbox(): Promise<void> {
+  async #pumpTexts(): Promise<void> {
     const running = this.#running;
-    if (this.#pumping || !running || !this.#api || this.#closed) return;
-    this.#pumping = true;
+    if (!running || !this.#api || this.#closed) return;
     try {
       await this.#pumpRows(running);
-    } catch (error) {
-      // Nothing that goes wrong here ends the hub; the next look tries again.
-      if (!this.#closed) this.#options.log(`telegram.outbox-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
     } finally {
-      this.#pumping = false;
       this.#scheduleOutbox();
     }
   }
@@ -1557,7 +1579,7 @@ export class ChannelHub {
       // Claimed by a compare-and-set: a row another process claimed meanwhile is its own.
       if (this.#db.prepare('UPDATE telegram_outbox SET sending = 1 WHERE id = ? AND sending = 0').run(row.id).changes !== 1) continue;
       if (this.#dropSuspended(row)) continue;
-      const place = this.#placeOf(row);
+      const place = await this.#placeOf(row);
       if (place === null) continue;
       const options = { timeoutMs: this.#times.requestMs, signal: running.signal };
       const ask = row.ask === null ? null : await this.#askOf(row, row.ask);
@@ -1595,7 +1617,7 @@ export class ChannelHub {
           if (place.thread === null || !(isTopicGone(error))) throw error;
           // The topic is not there any more (the person deleted it; it is made anew): this one goes into
           // the chat itself, once, with the tile chat's title.
-          this.#topicFailed(row, place.thread);
+          await this.#topicFailed(row, place.thread);
           await send(null);
         }
         this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
@@ -1605,7 +1627,7 @@ export class ChannelHub {
         this.#sendFailed(row, error instanceof TelegramError ? error : new TelegramError('network', { mayHaveArrived: true }));
       }
       // A text that went (or was given up) lets its files go.
-      void this.#pumpFiles();
+      void this.#files.now();
     }
   }
 
@@ -1629,7 +1651,7 @@ export class ChannelHub {
         continue;
       }
       this.#db.prepare('DELETE FROM telegram_outbox WHERE follows = ?').run(old.id);
-      if (old.notify === 1) this.#notSent(old.user_id, 'telegram', 'gave_up', null, this.#conversationOf(old));
+      if (old.notify === 1) this.#notSent(old.user_id, 'telegram', 'gave_up', null, old.tile);
     }
   }
 
@@ -1643,8 +1665,7 @@ export class ChannelHub {
    */
   async #pumpFiles(): Promise<void> {
     const running = this.#running;
-    if (this.#pumpingFiles || !running || !this.#api || this.#closed) return;
-    this.#pumpingFiles = true;
+    if (!running || !this.#api || this.#closed) return;
     try {
       for (;;) {
         if (this.#running !== running || this.#closed) return;
@@ -1663,10 +1684,7 @@ export class ChannelHub {
         await this.#sendFile(row, running);
         if (this.#fileTurns.size > 10_000) this.#fileTurns.clear();
       }
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`telegram.files-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
     } finally {
-      this.#pumpingFiles = false;
       this.#scheduleOutbox();
     }
   }
@@ -1685,7 +1703,7 @@ export class ChannelHub {
   async #sendFile(row: OutboxRow, running: AbortController): Promise<void> {
     const api = this.#api!;
     if (this.#dropSuspended(row)) return;
-    const place = this.#placeOf(row);
+    const place = await this.#placeOf(row);
     if (place === null) return;
     const loaded = await this.#options.server().givenFiles.read(row.user_id, row.file!);
     if (!loaded) {
@@ -1712,7 +1730,7 @@ export class ChannelHub {
         await send(place.thread);
       } catch (error) {
         if (place.thread === null || !(isTopicGone(error))) throw error;
-        this.#topicFailed(row, place.thread);
+        await this.#topicFailed(row, place.thread);
         await send(null);
       }
       this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
@@ -1734,7 +1752,7 @@ export class ChannelHub {
       }
       // A text not sent takes its files with it; the notice says the message stays on the board.
       this.#db.prepare('DELETE FROM telegram_outbox WHERE follows = ?').run(row.id);
-      if (row.notify === 1) this.#notSent(row.user_id, 'telegram', why, null, this.#conversationOf(row));
+      if (row.notify === 1) this.#notSent(row.user_id, 'telegram', why, null, row.tile);
     };
     if (error.kind === 'refused' && error.status === 429) {
       const wait = Math.min((error.retryAfter ?? 5) * 1000, SEND_DROP_MS);
@@ -1753,9 +1771,10 @@ export class ChannelHub {
    * topics are on and it has one, else into the chat with its title as a heading; a reply into the
    * topic it answers. Null (and the row gone, with its files) for a tile chat that was removed.
    */
-  #placeOf(row: OutboxRow): { thread: number | null; heading: string | null } | null {
+  async #placeOf(row: OutboxRow): Promise<{ thread: number | null; heading: string | null } | null> {
     if (row.tile === null) return { thread: isThread(row.thread_id) && this.topicsOn() ? row.thread_id : null, heading: null };
-    const tile = this.#options.server().tileChats.get(row.user_id, row.tile);
+    const { accountRecords, tileChats } = this.#options.server();
+    const tile = tileChats.get(await accountRecords.of(row.user_id), row.tile);
     if (!tile) {
       this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ? OR follows = ?').run(row.id, row.id);
       return null;
@@ -1765,14 +1784,15 @@ export class ChannelHub {
   }
 
   /** A topic a row could not go into is gone: it is forgotten, and its tile chat gets a new one. */
-  #topicFailed(row: OutboxRow, thread: number): void {
+  async #topicFailed(row: OutboxRow, thread: number): Promise<void> {
     this.#options.log(`telegram.topic-gone @${row.user_id}: sent into the chat itself`);
-    if (row.tile !== null) this.#options.server().tileChats.forgetThread(row.user_id, thread);
+    const { accountRecords, tileChats } = this.#options.server();
+    if (row.tile !== null) tileChats.forgetThread(await accountRecords.of(row.user_id), thread);
   }
 
   /** A tile chat was opened: its topic is made by the process that holds the duty, now if it is this one. */
   tileChatOpened(): void {
-    queueMicrotask(() => void this.#pumpTopics());
+    queueMicrotask(() => void this.#topics.now());
   }
 
   /**
@@ -1781,18 +1801,18 @@ export class ChannelHub {
    * closes topics of forum groups only, and a deleted topic would take the person's messages with it,
    * so it stays in their chat; they may delete it there themselves.
    */
-  tileChatRemoved(user: string, chat: TileChatRow): void {
+  tileChatRemoved(user: string, chat: TileChatRecord): void {
     this.#db.prepare('DELETE FROM telegram_outbox WHERE user_id = ? AND (tile = ? OR follows IN (SELECT id FROM telegram_outbox WHERE user_id = ? AND tile = ?))').run(user, chat.widget, user, chat.widget);
     this.#markRemoved(user, chat);
   }
 
-  #markRemoved(user: string, chat: TileChatRow): void {
+  #markRemoved(user: string, chat: TileChatRecord): void {
     const link = this.#link(user, 'telegram');
     if (!isThread(chat.threadId) || !link?.chatId || !this.#api) return;
     const name = removedTopicName(chat.title, this.#language(user));
     const now = this.#now();
     this.#db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, ?, ?, ?)').run(user, link.chatId, chat.threadId, name, now, now);
-    queueMicrotask(() => void this.#pumpTopics());
+    queueMicrotask(() => void this.#topics.now());
   }
 
   /**
@@ -1806,61 +1826,65 @@ export class ChannelHub {
    */
   async #pumpTopics(): Promise<void> {
     const running = this.#running;
-    if (this.#pumpingTopics || !running || !this.#api || this.#closed) return;
-    this.#pumpingTopics = true;
+    if (!running || !this.#api || this.#closed) return;
     const api = this.#api;
     const options = { timeoutMs: this.#times.requestMs, signal: running.signal };
-    try {
-      for (const end of this.#db.prepare('SELECT * FROM telegram_topic_ends WHERE due_at <= ? ORDER BY id LIMIT ?').all(this.#now(), TOPICS_PER_LOOK) as {
-        id: number;
-        user_id: string;
-        chat_id: string;
-        thread_id: number;
-        name: string | null;
-        queued_at: number;
-      }[]) {
-        if (this.#running !== running || this.#closed) return;
-        try {
-          if (end.name === null) await api.call('deleteForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id }, options);
-          else await api.call('editForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id, name: end.name }, options);
+    for (const end of this.#db.prepare('SELECT * FROM telegram_topic_ends WHERE due_at <= ? ORDER BY id LIMIT ?').all(this.#now(), TOPICS_PER_LOOK) as {
+      id: number;
+      user_id: string;
+      chat_id: string;
+      thread_id: number;
+      name: string | null;
+      queued_at: number;
+    }[]) {
+      if (this.#running !== running || this.#closed) return;
+      try {
+        if (end.name === null) await api.call('deleteForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id }, options);
+        else await api.call('editForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id, name: end.name }, options);
+        this.#db.prepare('DELETE FROM telegram_topic_ends WHERE id = ?').run(end.id);
+      } catch (error) {
+        if (running.signal.aborted || this.#closed) return;
+        const short = error instanceof TelegramError ? error.short : 'error';
+        const later = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
+        // Refused (gone, say, or not for this chat), or not done within the hour: left as it is, and said in the log.
+        if ((error instanceof TelegramError && error.kind === 'refused' && error.status !== 429 && (error.status ?? 0) < 500) || this.#now() - end.queued_at > SEND_DROP_MS) {
           this.#db.prepare('DELETE FROM telegram_topic_ends WHERE id = ?').run(end.id);
-        } catch (error) {
-          if (running.signal.aborted || this.#closed) return;
-          const short = error instanceof TelegramError ? error.short : 'error';
-          const later = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
-          // Refused (gone, say, or not for this chat), or not done within the hour: left as it is, and said in the log.
-          if ((error instanceof TelegramError && error.kind === 'refused' && error.status !== 429 && (error.status ?? 0) < 500) || this.#now() - end.queued_at > SEND_DROP_MS) {
-            this.#db.prepare('DELETE FROM telegram_topic_ends WHERE id = ?').run(end.id);
-            this.#options.log(`telegram.topic-not-${end.name === null ? 'deleted' : 'renamed'} @${end.user_id}: ${short}`);
-          } else this.#db.prepare('UPDATE telegram_topic_ends SET due_at = ? WHERE id = ?').run(this.#now() + later, end.id);
-        }
+          this.#options.log(`telegram.topic-not-${end.name === null ? 'deleted' : 'renamed'} @${end.user_id}: ${short}`);
+        } else this.#db.prepare('UPDATE telegram_topic_ends SET due_at = ? WHERE id = ?').run(this.#now() + later, end.id);
       }
-      if (!this.topicsOn()) return;
-      const tileChats = this.#options.server().tileChats;
-      for (const chat of tileChats.waitingForTopics(this.#now(), TOPICS_PER_LOOK)) {
-        if (this.#running !== running || this.#closed) return;
-        try {
-          const made = await api.call<{ message_thread_id?: unknown }>('createForumTopic', { chat_id: chat.chatId, name: [...chat.title].slice(0, 128).join('') }, options);
-          const thread = isObject(made) && isThread(made.message_thread_id) ? made.message_thread_id : null;
-          if (thread === null) throw new TelegramError('invalid', { detail: 'createForumTopic' });
-          // Still the same opening of the tile chat, in the same chat: it is its topic. Otherwise it is deleted again.
-          if (this.#link(chat.user, 'telegram')?.chatId === chat.chatId && tileChats.setThread(chat.user, chat.id, thread)) {
-            this.#options.log(`telegram.topic-made @${chat.user}`);
-          } else {
-            const now = this.#now();
-            this.#db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, NULL, ?, ?)').run(chat.user, chat.chatId, thread, now, now);
-          }
-        } catch (error) {
-          if (running.signal.aborted || this.#closed) return;
-          const wait = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
-          tileChats.waitForTopic(chat.user, chat.id, this.#now() + wait);
-          this.#options.log(`telegram.topic-failed @${chat.user}: ${error instanceof TelegramError ? error.short : 'error'}`);
-        }
+    }
+    if (!this.topicsOn()) return;
+    const { accountRecords, tileChats } = this.#options.server();
+    let made = 0;
+    for (const { account: user, id: widget } of await accountRecords.due(TILE_CHAT, this.#now())) {
+      if (this.#running !== running || this.#closed || made === TOPICS_PER_LOOK) return;
+      if (this.#options.accounts.suspended(user)) continue;
+      const own = await accountRecords.of(user);
+      const chat = tileChats.get(own, widget);
+      const chatId = this.#link(user, 'telegram')?.chatId ?? null;
+      if (!chat || chat.threadId !== null) continue;
+      if (chatId === null) {
+        tileChats.waitForTopic(own, widget, null);
+        continue;
       }
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`telegram.topics-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
-    } finally {
-      this.#pumpingTopics = false;
+      made += 1;
+      try {
+        const topic = await api.call<{ message_thread_id?: unknown }>('createForumTopic', { chat_id: chatId, name: [...chat.title].slice(0, 128).join('') }, options);
+        const thread = isObject(topic) && isThread(topic.message_thread_id) ? topic.message_thread_id : null;
+        if (thread === null) throw new TelegramError('invalid', { detail: 'createForumTopic' });
+        // Still the same opening of the tile chat, in the same chat: it is its topic. Otherwise it is deleted again.
+        if (this.#link(user, 'telegram')?.chatId === chatId && tileChats.setThread(own, chat, thread)) {
+          this.#options.log(`telegram.topic-made @${user}`);
+        } else {
+          const now = this.#now();
+          this.#db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, NULL, ?, ?)').run(user, chatId, thread, now, now);
+        }
+      } catch (error) {
+        if (running.signal.aborted || this.#closed) return;
+        const wait = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
+        tileChats.waitForTopic(own, widget, this.#now() + wait);
+        this.#options.log(`telegram.topic-failed @${user}: ${error instanceof TelegramError ? error.short : 'error'}`);
+      }
     }
   }
 
@@ -1877,8 +1901,8 @@ export class ChannelHub {
     }
     if (next.at === null) return;
     this.#outboxNext = setTimeout(() => {
-      void this.#pumpOutbox();
-      void this.#pumpFiles();
+      void this.#texts.now();
+      void this.#files.now();
     }, Math.max(0, next.at - this.#now()));
     this.#outboxNext.unref();
   }

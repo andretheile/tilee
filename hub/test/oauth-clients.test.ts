@@ -8,7 +8,7 @@ import { parseMcpSettings } from '../src/mcp-settings.ts';
 import { cleanAppName, ClientDocuments, METADATA_KEEP_MS, metadataAddressProblem } from '../src/oauth-clients.ts';
 import type { OauthClient, OauthStore } from '../src/oauth-store.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { APP_REDIRECT, createMcpWorld, oauthOf } from './mcp-world.ts';
 import { BASE, type World } from './world.ts';
 
@@ -68,23 +68,23 @@ describe('a metadata document', () => {
     const id = idOf();
     serve({ client_id: id, client_name: 'Claude\n(the app)', redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: 'none', logo_uri: `https://${HOST}/logo.png` });
     const docs = documents();
-    const first = await docs.resolve(id, ME);
+    const first = await docs.resolve(id, idFor(ME));
     expect(first).toEqual({ ok: true, client: { id, kind: 'metadata', name: 'Claude (the app)', redirectUris: [APP_REDIRECT], authMethod: 'none', fetchedAt: expect.any(Number) } });
     expect(standIn.requests.map((r) => r.path)).toEqual(['/client.json']);
     expect(standIn.requests[0]!.headers['user-agent']).toBe('Tilee-client-metadata/1');
     expect(standIn.requests[0]!.headers.cookie).toBeUndefined();
     // Within the hour, what is kept; nothing is fetched.
     shift = METADATA_KEEP_MS - 60_000;
-    expect((await docs.resolve(id, ME)).ok).toBe(true);
+    expect((await docs.resolve(id, idFor(ME))).ok).toBe(true);
     expect(standIn.requests).toHaveLength(1);
     // After it, fetched again; when that fails, refused, though it was kept.
     shift = METADATA_KEEP_MS + 60_000;
     standIn.answers.set('/client.json', (_req, res) => res.writeHead(500).end());
-    expect(await docs.resolve(id, ME)).toMatchObject({ ok: false, problem: 'app_unreadable' });
+    expect(await docs.resolve(id, idFor(ME))).toMatchObject({ ok: false, problem: 'app_unreadable' });
     expect(standIn.requests).toHaveLength(2);
     // Two looks at once fetch once.
     serve({ client_id: id, redirect_uris: [APP_REDIRECT] });
-    const [a, b] = await Promise.all([docs.resolve(id, ME), docs.resolve(id, ME)]);
+    const [a, b] = await Promise.all([docs.resolve(id, idFor(ME)), docs.resolve(id, idFor(ME))]);
     expect(a.ok && b.ok).toBe(true);
     expect(standIn.requests).toHaveLength(3);
     if (a.ok) expect(a.client.name).toBe(`${HOST}:${standIn.port}`);
@@ -111,24 +111,24 @@ describe('a metadata document', () => {
     ];
     for (const [what, answer] of refused) {
       standIn.answers.set('/client.json', typeof answer === 'function' ? (answer as never) : typeof answer === 'string' ? answer : JSON.stringify(answer));
-      const result = await docs.resolve(id, ME);
+      const result = await docs.resolve(id, idFor(ME));
       expect(result, what).toMatchObject({ ok: false, problem: 'app_unreadable' });
     }
     // A list that holds none is taken.
     serve({ client_id: id, redirect_uris: [APP_REDIRECT], token_endpoint_auth_method: ['none'] });
-    expect((await docs.resolve(id, ME)).ok).toBe(true);
+    expect((await docs.resolve(id, idFor(ME))).ok).toBe(true);
     // ChatGPT's, as OpenAI describes it: the methods it supports, and a singular preference for one
     // with a key; the app picks none, which both sides know.
     const chatgpt = idOf('/chatgpt.json');
     serve({ client_id: chatgpt, redirect_uris: [APP_REDIRECT], token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'], token_endpoint_auth_method: 'private_key_jwt' }, '/chatgpt.json');
-    expect(await docs.resolve(chatgpt, ME)).toMatchObject({ ok: true, client: { authMethod: 'none' } });
+    expect(await docs.resolve(chatgpt, idFor(ME))).toMatchObject({ ok: true, client: { authMethod: 'none' } });
     expect(store.client(idOf('/other.json'))).toBeNull();
   });
 
   it('is fetched from public addresses only', async () => {
     const id = idOf();
     serve({ client_id: id, redirect_uris: [APP_REDIRECT] });
-    const result = await documents({ publicOnly: true }).resolve(id, ME);
+    const result = await documents({ publicOnly: true }).resolve(id, idFor(ME));
     expect(result).toMatchObject({ ok: false, problem: 'app_unreadable' });
     if (!result.ok) expect(result.detail).toContain('not at a public address');
     expect(standIn.requests).toHaveLength(0);
@@ -147,21 +147,21 @@ describe('a metadata document', () => {
     };
     const docs = documents({ timeoutMs: 4_000 });
     // One account's second slow address is refused for that account alone, before anything is fetched.
-    const first = docs.resolve(idOf('/slow0.json'), 'mallory');
-    const second = await docs.resolve(idOf('/slow1.json'), 'mallory');
+    const first = docs.resolve(idOf('/slow0.json'), idFor('mallory'));
+    const second = await docs.resolve(idOf('/slow1.json'), idFor('mallory'));
     expect(second).toMatchObject({ ok: false, problem: 'app_unreadable' });
     if (!second.ok) expect(second.detail).toContain('another app of yours');
     // Another account's look at the same address shares the fetch.
-    const shared = docs.resolve(idOf('/slow0.json'), 'bob');
-    const others = [1, 2, 3].map((i) => docs.resolve(idOf(`/slow${i}.json`), `other${i}`));
+    const shared = docs.resolve(idOf('/slow0.json'), idFor('bob'));
+    const others = [1, 2, 3].map((i) => docs.resolve(idOf(`/slow${i}.json`), idFor(`other${i}`)));
     await asked(4);
     // The four are taken: an honest look waits instead of failing, and is fetched once one ends.
     serve({ client_id: idOf(), redirect_uris: [APP_REDIRECT] });
     let mine: Awaited<ReturnType<ClientDocuments['resolve']>> | null = null;
-    const waiting = docs.resolve(idOf(), ME).then((result) => (mine = result));
+    const waiting = docs.resolve(idOf(), idFor(ME)).then((result) => (mine = result));
     // Seven more accounts wait with it; the ninth that would wait is refused at once.
-    const queued = [4, 5, 6, 7, 8, 9, 10].map((i) => docs.resolve(idOf(`/slow${i}.json`), `other${i}`));
-    const beyond = await docs.resolve(idOf('/slow11.json'), 'other11');
+    const queued = [4, 5, 6, 7, 8, 9, 10].map((i) => docs.resolve(idOf(`/slow${i}.json`), idFor(`other${i}`)));
+    const beyond = await docs.resolve(idOf('/slow11.json'), idFor('other11'));
     expect(beyond).toMatchObject({ ok: false, problem: 'app_unreadable' });
     if (!beyond.ok) expect(beyond.detail).toContain('other apps are being looked up');
     await new Promise((r) => setTimeout(r, 100));
@@ -173,7 +173,7 @@ describe('a metadata document', () => {
     expect(await waiting).toMatchObject({ ok: true, client: { id: idOf() } });
     expect(standIn.requests.map((r) => r.path)).toContain('/client.json');
     // Mallory's first look has ended, so a look of theirs is fetched again; everything else ends too.
-    const again = docs.resolve(idOf('/slow12.json'), 'mallory');
+    const again = docs.resolve(idOf('/slow12.json'), idFor('mallory'));
     const rest = Promise.all([again, ...others, ...queued]);
     let done = false;
     void rest.finally(() => (done = true));
@@ -189,12 +189,12 @@ describe('a metadata document', () => {
     serve({ client_id: idOf(), redirect_uris: [APP_REDIRECT] });
     const docs = documents({ own: HOST });
     for (const id of [idOf(), `https://${HOST}./client.json`, `https://${HOST}:8443/client.json`]) {
-      const result = await docs.resolve(id, ME);
+      const result = await docs.resolve(id, idFor(ME));
       expect(result, id).toMatchObject({ ok: false, problem: 'unknown_app' });
       if (!result.ok) expect(result.detail).toContain("this server's own host");
     }
     expect(standIn.requests).toHaveLength(0);
-    expect((await documents({ own: 'other.test' }).resolve(idOf(), ME)).ok).toBe(true);
+    expect((await documents({ own: 'other.test' }).resolve(idOf(), idFor(ME))).ok).toBe(true);
   });
 
   it('has an address that is https, with a path, written as an address is, and nothing more', async () => {
@@ -214,7 +214,7 @@ describe('a metadata document', () => {
       'not an address',
     ]) {
       expect(metadataAddressProblem(bad), bad).not.toBeNull();
-      expect(await documents().resolve(bad, ME), bad).toMatchObject({ ok: false, problem: 'unknown_app' });
+      expect(await documents().resolve(bad, idFor(ME)), bad).toMatchObject({ ok: false, problem: 'unknown_app' });
     }
     for (const good of ['https://claude.ai/oauth/claude-client-metadata', 'https://chatgpt.com/oauth/client.json', 'https://app.example:8443/a/b.json']) expect(metadataAddressProblem(good), good).toBeNull();
     expect(standIn.requests).toHaveLength(0);
@@ -225,8 +225,8 @@ describe('a registered app', () => {
   it('is known by its id alone', async () => {
     const made = store.register({ name: 'App', redirectUris: [APP_REDIRECT], authMethod: 'none' });
     if (made === 'full') throw new Error('full');
-    expect(await documents().resolve(made.client.id, ME)).toEqual({ ok: true, client: made.client });
-    for (const id of ['mc_AAAAAAAAAAAAAAAAAAAAAA', 'mc_short', '', 'anything']) expect(await documents().resolve(id, ME), id).toMatchObject({ ok: false, problem: 'unknown_app' });
+    expect(await documents().resolve(made.client.id, idFor(ME))).toEqual({ ok: true, client: made.client });
+    for (const id of ['mc_AAAAAAAAAAAAAAAAAAAAAA', 'mc_short', '', 'anything']) expect(await documents().resolve(id, idFor(ME)), id).toMatchObject({ ok: false, problem: 'unknown_app' });
   });
 });
 

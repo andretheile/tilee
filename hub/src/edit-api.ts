@@ -7,18 +7,14 @@
 // is written into the repo as it is, so anything a file would only get a warning for is refused.
 
 import type { Context, Hono } from 'hono';
+import { tileIn } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { applyHubLayout, applyHubPageLayout, applyHubTheme, isHubNativeBoard, removeFromHubBoard, type HubAnswer } from './hub-board.ts';
 import { apiError, bodyMax, workspaceOffline } from './http.ts';
-import { sharedWidget } from './shares.ts';
-import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, isFolder, normalizePinnedEntry, parseWidgetRef, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedTile, type Problem } from './shared/types.ts';
+import { othersTile } from './shares.ts';
+import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedTile, type Problem } from './shared/types.ts';
 import { checkThemeBody, isPlainObject, validateBoard } from './validate.ts';
-
-// said-ignore: the page shows its own sentence for each code (shell/src/i18n/errors.ts)
-const BEFORE_FOLDERS = 'the board cannot be arranged until your workspace has started with the current version; a workspace on your own computer takes it once you update it there';
-// said-ignore: as above
-const RUNNER_BEFORE_FOLDERS = 'folders cannot be arranged until your workspace runs the current version; a workspace on your own computer takes it once you update it there';
 
 /** At most this many tiles: the widget limit of a snapshot. */
 const LAYOUT_MAX_TILES = BOARD_MAX_WIDGETS;
@@ -79,12 +75,6 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (countTiles(raw.pinned) > LAYOUT_MAX_TILES) return apiError(c, 400, 'invalid_layout', `at most ${LAYOUT_MAX_TILES} tiles including the tiles of folders`);
     const user = c.get('user');
     const draft = await ctx.boards.load(user, 'draft');
-    // A board the hub holds with a tile of the shape from before folders shows that tile without its
-    // others: a layout of the page would take them off the board, so none is taken until the board has
-    // folders (the workspace's start writes them).
-    if (draft.problems.some((p) => p.messageSaid?.code === 'problem.topic_shape')) {
-      return apiError(c, 409, 'board_before_folders', BEFORE_FOLDERS);
-    }
     // The rules of board.json, against the widgets in the draft.
     const problems: Problem[] = [];
     const board = validateBoard({ version: 1, title: draft.board.title, pinned: raw.pinned }, { dirs: new Set(draft.widgetDirs) }, problems);
@@ -94,9 +84,9 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     // A widget someone shares may stay where it is (on its own or in a folder), or be placed while shared.
     for (const widget of allPinnedWidgets(board.pinned)) {
-      const ref = parseWidgetRef(widget);
+      const ref = tileIn(server.db, widget);
       if (!ref || hasPinnedWidget(draft.board.pinned, widget)) continue;
-      if (!(await sharedWidget(ctx, user, ref.owner, ref.name))) {
+      if (!(await othersTile(ctx, user, ref))) {
         return apiError(c, 400, 'invalid_layout', `${widget} is not shared with you`);
       }
     }
@@ -112,10 +102,6 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     // A sleeping workspace is woken, and the edit waits for it.
     await server.sleep.awake(user, 'edit');
-    // A runner that does not say it knows folders would drop them from board.json.
-    if (pinned.some(isFolder) && server.triggers.isOnline(user) && !server.triggers.knows(user, 'folders')) {
-      return apiError(c, 409, 'runner_before_folders', RUNNER_BEFORE_FOLDERS);
-    }
     const trigger = server.triggers.send(user, { type: 'board-edit', layout: { pinned } });
     if (!trigger) return workspaceOffline(c);
     return c.json({ trigger: trigger.id }, 202);

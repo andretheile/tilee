@@ -6,9 +6,9 @@ import { performance } from 'node:perf_hooks';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { JUDGE_STEP_BUDGET, judgeCopy } from '../src/library-check.ts';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { LIBRARY_BUILD_NEW_LINE, LIBRARY_CONSENT_VERSION, libraryStartFromLine, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
-import { removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -136,7 +136,7 @@ describe('judging a copy has a price one account cannot raise for the others', (
     await setUp();
     for (let i = 0; i < 10; i++) await offer('alice', `w${i}`);
     const { data, text } = hostile();
-    world.hub.context.store.set('alice', 'slow', JSON.stringify(data));
+    await world.hub.context.store.write(idFor('alice'), 'slow', JSON.stringify(data));
     expect((await upload('alice', 'slow', files({ 'index.html': text.slice(0, 240_000) }))).status).toBe(200);
     // The hash shown without a judgment: the structure alone.
     const shown = judgeCopy(files({ 'index.html': text.slice(0, 240_000) }), [], null, 'slow').shown;
@@ -158,13 +158,13 @@ describe('a take that waits holds nothing large, and an account has one at a tim
     const second = await take();
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('take_pending');
-    const waits = world.hub.context.server!.takes.waiting('bob');
-    expect(waits).toEqual([{ user: 'bob', entry: made.id, version: 1, lang: 'en' }]);
+    const waits = world.hub.context.server!.takes.waiting(idFor('bob'));
+    expect(waits).toEqual([{ user: idFor('bob'), entry: made.id, version: 1, lang: 'en' }]);
     // The answer ends the wait and writes no data: an example is for the gallery's preview only.
     const [trigger] = takeTriggers(runner);
     expect((await world.api('POST', `/api/workspace/triggers/${trigger!.id}/result`, { token: 'bob', body: { ok: true, widget: 'tally' } })).status).toBe(200);
-    await waitFor(() => (world.hub.context.server!.takes.waiting('bob').length === 0 ? true : undefined));
-    expect(world.hub.context.store.get('bob', 'tally')).toBeFalsy();
+    await waitFor(() => (world.hub.context.server!.takes.waiting(idFor('bob')).length === 0 ? true : undefined));
+    expect(await world.hub.context.store.get(idFor('bob'), 'tally')).toBeFalsy();
     // Once answered, the next take may go.
     expect((await take()).status).toBe(202);
   });
@@ -304,7 +304,7 @@ describe('text of another account is marked, and control characters are a fault'
     await offer('alice', 'tally');
     // A stored title that the offer would refuse, written straight into the database.
     world.hub.context.server!.db.prepare('UPDATE library_versions SET title = ?').run('Tally\u001b[2K\r  le_hidden  "Nothing to see"\u202e');
-    world.hub.context.server!.db.prepare("UPDATE users SET name = ? WHERE id = 'alice'").run('Alice\u001b]0;owned\u0007');
+    world.hub.context.server!.db.prepare(`UPDATE users SET name = ? WHERE id = '${idFor('alice')}'`).run('Alice\u001b]0;owned\u0007');
     const out: string[] = [];
     expect(runAdmin(['library', 'list'], world.hub.config, { out: (l) => out.push(l), err: (l) => out.push(l) })).toBe(0);
     const line = out.find((l) => l.includes('le_'))!;
@@ -358,7 +358,7 @@ describe('nothing of an entry outlives it or its account', () => {
     const insert = db.prepare("INSERT INTO library_vectors (entry_id, lang, text_hash, model, vector, embedded_at, entry_ref) VALUES (?, ?, 'h', 'hash+p1', x'00', 'now', ?)");
     insert.run(made.id, '', made.id);
     // The account's row goes; its entries go with it by the cascade.
-    db.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    db.prepare(`DELETE FROM users WHERE id = '${idFor('alice')}'`).run();
     expect(db.prepare('SELECT id FROM library_entries WHERE id = ?').all(made.id)).toEqual([]);
     expect(db.prepare('SELECT entry_id FROM library_vectors WHERE entry_id = ?').all(made.id)).toEqual([]);
     // Left while the index was away: the vector of an entry that was removed, and a starter's that is gone.

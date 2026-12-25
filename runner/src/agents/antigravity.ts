@@ -117,10 +117,10 @@ import { detailOf, say, type RunnerCode } from '../said.ts';
 import path from 'node:path';
 import { IMAGE_AGY_HOME, IMAGE_AGY_LOGIN, IMAGE_AGY_REFUSE, IMAGE_AGY_SHARE } from '../exec.ts';
 import { cleanModelList, looksPrivate } from '@tilee/rules/model-names';
-import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeToolSaid, type Json, obj, str, readLoginAnswer, type LoginAnswer } from './common.ts';
+import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str, readLoginAnswer, type LoginAnswer } from './common.ts';
 import type { Adapter, ErrorKind, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunCommand, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Antigravity CLI';
+const LABEL = 'Google AI';
 
 
 export class AntigravityParser implements RunParser {
@@ -196,7 +196,7 @@ export class AntigravityParser implements RunParser {
           if (this.announced.has(key)) return [];
           this.announced.add(key);
           this.producedOutput = true;
-          return [activityEvent(describeToolSaid(str(step.tool_name), toolArgs(args), this.cwd))];
+          return [activityEvent(describeTool(str(step.tool_name), toolArgs(args), this.cwd))];
         }
         return [];
       }

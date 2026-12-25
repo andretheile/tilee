@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { BoardResponse, CheckResponse } from '../src/shared/types.ts';
 import { copyFixture, removeTempDirs, tempDir, testConfig } from './helpers.ts';
 
@@ -14,7 +15,7 @@ beforeEach(async () => {
   const workspace = await copyFixture();
   dataDir = await tempDir('hub-data-');
   hub = createHub(testConfig(workspace, dataDir));
-  return () => hub.context.store.close();
+  return () => hub.context.accountFiles.close();
 });
 afterAll(removeTempDirs);
 
@@ -200,7 +201,7 @@ describe('everything else', () => {
     try {
       expect(await (await named.shellApp.request(`${BASE}/api/health`)).json()).toEqual({ ok: true, revision: commit });
     } finally {
-      named.context.store.close();
+      await named.context.accountFiles.close();
     }
   });
 

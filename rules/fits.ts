@@ -48,20 +48,20 @@ import { codePoints } from './text.ts';
 import { localDate, offsetAt, zonedTime } from './wall-clock.ts';
 
 /** A rule's sentence at most, in characters, and each of its two lines. */
-export const FIT_SAY_MAX = 120;
-export const FIT_GAP_MAX = 60;
+const FIT_SAY_MAX = 120;
+const FIT_GAP_MAX = 60;
 /** A list with more entries is not checked. */
 export const FIT_LIST_MAX = 2000;
 /** How far ahead a rule looks at most, and unless it says otherwise. */
-export const FIT_WITHIN_MAX = 366;
-export const FIT_WITHIN_DEFAULT = 30;
+const FIT_WITHIN_MAX = 366;
+const FIT_WITHIN_DEFAULT = 30;
 /** With `filled`, at most this many fields. */
-export const FIT_FILLED_MAX = 3;
+const FIT_FILLED_MAX = 3;
 /** The weekdays `every` names, in the order it keeps them. */
 export const FIT_WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type FitWeekday = (typeof FIT_WEEK)[number];
 /** Of the entries that do not fit, this many are named; the count says how many there are. */
-export const FIT_GAPS_NAMED = 50;
+const FIT_GAPS_NAMED = 50;
 
 /** Entries of one list of a tile. */
 export interface FitEntries {
@@ -84,12 +84,12 @@ export interface FitEach extends FitEntries {
   except?: FitEntries;
 }
 
-export interface FitOther extends FitEntries {
+interface FitOther extends FitEntries {
   /** One field there, and the field here, that hold the same. */
   same?: Record<string, string>;
 }
 
-export type FitMust = { filled: string[] } | { atLeast: number; in: string } | { nothingIn: FitOther } | { somethingIn: FitOther } | { date: string; notAfter: string };
+type FitMust = { filled: string[] } | { atLeast: number; in: string } | { nothingIn: FitOther } | { somethingIn: FitOther } | { date: string; notAfter: string };
 
 export interface FitRule {
   say: string;

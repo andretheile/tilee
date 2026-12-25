@@ -3,9 +3,10 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
-import { createHub, TOKEN_CHECK_MS, type Hub } from '../src/hub.ts';
+import { TOKEN_CHECK_MS, type Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { BoardResponse, HistoryResponse, RefreshStatus } from '../src/shared/types.ts';
-import { boardFiles, cookiesFrom, freePort, openEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, cookiesFrom, createInvite, freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 
 let hub: Hub;
 let base: string;
@@ -21,7 +22,7 @@ beforeEach(async () => {
   await hub.start();
   base = config.publicOrigin;
   cookie = await signUp('alice');
-  token = hub.context.server!.accounts.createWorkspaceToken('alice');
+  token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
 });
 afterEach(async () => {
   for (const s of streams.splice(0)) s.close();
@@ -41,7 +42,7 @@ function call(path: string, init: { method?: string; body?: unknown; cookie?: st
 }
 
 async function signUp(handle: string): Promise<string> {
-  const code = hub.context.server!.accounts.createInvite(null);
+  const code = createInvite(hub.context.server!.accounts, null);
   const res = await call(`/api/invites/${code}/accept`, {
     method: 'POST',
     body: { handle, name: handle, password: 'correct horse battery' },
@@ -95,13 +96,13 @@ describe('the trigger stream', () => {
   it('a reconnecting runner replaces its older connection', async () => {
     const first = await runner();
     const second = await runner();
-    expect(hub.context.server!.triggers.isOnline('alice')).toBe(true);
+    expect(hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(true);
     await call('/api/workspace/history', { method: 'PUT', token, body: HISTORY });
     await call('/api/history/restore', { method: 'POST', cookie, body: { sha: HISTORY.commits[1]!.sha } });
     await second.waitFor((e) => e.event === 'trigger');
     expect(first.events.filter((e) => e.event === 'trigger')).toEqual([]);
     second.close();
-    await waitFor(() => (hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
   });
 });
 
@@ -154,7 +155,7 @@ describe('history and restore', () => {
     await runner();
     const res = await call('/api/history/restore', { method: 'POST', token, body: { sha: HISTORY.commits[1]!.sha } });
     expect(res.status).toBe(403);
-    expect(hub.context.server!.triggers.pending('alice')).toEqual([]);
+    expect(hub.context.server!.triggers.pending(idFor('alice'))).toEqual([]);
   });
 });
 
@@ -169,7 +170,7 @@ describe('trigger results', () => {
     const started = Date.now();
     const outcome = await events.waitFor((e) => e.event === 'trigger', TIMEOUT_MS + 2000);
     expect(Date.now() - started).toBeGreaterThanOrEqual(TIMEOUT_MS - 100);
-    expect(outcome.data).toMatchObject({ id, ok: false, message: expect.stringMatching(/did not answer/) });
+    expect(outcome.data).toMatchObject({ id, ok: false, message: expect.stringMatching(/^There was no answer within /) });
     // A late answer is refused.
     const late = await call(`/api/workspace/triggers/${id}/result`, { method: 'POST', token, body: { ok: true } });
     expect(late.status).toBe(404);
@@ -188,9 +189,9 @@ describe('trigger results', () => {
     await runner();
     const res = await call('/api/history/restore', { method: 'POST', cookie, body: { sha: HISTORY.commits[1]!.sha } });
     const { trigger: id } = (await res.json()) as { trigger: string };
-    const bobToken = hub.context.server!.accounts.createWorkspaceToken('bob');
+    const bobToken = hub.context.server!.accounts.createWorkspaceToken(idFor('bob'));
     expect((await call(`/api/workspace/triggers/${id}/result`, { method: 'POST', token: bobToken, body: { ok: true } })).status).toBe(404);
-    expect(hub.context.server!.triggers.pending('alice').map((t) => t.id)).toEqual([id]);
+    expect(hub.context.server!.triggers.pending(idFor('alice')).map((t) => t.id)).toEqual([id]);
     expect((await call(`/api/workspace/triggers/${id}/result`, { method: 'POST', token, body: { ok: false, message: 'merge conflict' } })).status).toBe(200);
   });
 });
@@ -251,7 +252,7 @@ describe('refresh', () => {
 
 describe('last seen', () => {
   it('is recorded for the admin CLI', async () => {
-    expect(hub.context.server!.accounts.users()[0]).toMatchObject({ id: 'alice', hasToken: true, lastSeen: null });
+    expect(hub.context.server!.accounts.users()[0]).toMatchObject({ id: idFor('alice'), hasToken: true, lastSeen: null });
     await call('/api/check', { token });
     expect(hub.context.server!.accounts.users()[0]?.lastSeen).toEqual(expect.any(String));
   });
@@ -275,30 +276,30 @@ describe('ending event streams', () => {
     const theirs = await shell(otherDevice);
     const bobs = await shell(bob);
     const workspace = await runner();
-    await waitFor(() => (hub.context.bus.count('alice') === 2 ? true : undefined));
+    await waitFor(() => (hub.context.bus.count(idFor('alice')) === 2 ? true : undefined));
 
     expect((await call('/api/session', { method: 'DELETE', cookie })).status).toBe(200);
     await mine.ended;
-    await waitFor(() => (hub.context.bus.count('alice') === 1 ? true : undefined));
+    await waitFor(() => (hub.context.bus.count(idFor('alice')) === 1 ? true : undefined));
 
     expect(await reconnect(cookie)).toBe(401);
     // A stream belongs to the session that opened it. The other
     // device's session was not signed out, so its stream stays open and hears on.
-    hub.context.bus.publish('alice', { event: 'history', data: {} });
+    hub.context.bus.publish(idFor('alice'), { event: 'history', data: {} });
     await theirs.waitFor((e) => e.event === 'history');
     // Other users and the runner's trigger stream are not affected.
-    hub.context.bus.publish('bob', { event: 'history', data: {} });
+    hub.context.bus.publish(idFor('bob'), { event: 'history', data: {} });
     await bobs.waitFor((e) => e.event === 'history');
-    expect(hub.context.server!.triggers.isOnline('alice')).toBe(true);
+    expect(hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(true);
     expect(workspace.events.length).toBe(0);
   });
 
   it("a new password ends the user's streams, and none of the old sessions can reconnect", async () => {
     const otherDevice = await newSession('alice');
     const streams = [await shell(cookie), await shell(otherDevice)];
-    await waitFor(() => (hub.context.bus.count('alice') === 2 ? true : undefined));
+    await waitFor(() => (hub.context.bus.count(idFor('alice')) === 2 ? true : undefined));
 
-    const code = hub.context.server!.accounts.createPasswordReset('alice');
+    const code = hub.context.server!.accounts.createPasswordReset(idFor('alice'));
     const res = await call(`/api/password-resets/${code}`, { method: 'POST', body: { password: 'a brand new password' } });
     expect(res.status).toBe(200);
     await Promise.all(streams.map((s) => s.ended));
@@ -307,15 +308,15 @@ describe('ending event streams', () => {
     expect(await reconnect(otherDevice)).toBe(401);
     // The browser that set the new password is signed in with a new session.
     const fresh = await shell(cookiesFrom(res).cookie);
-    hub.context.bus.publish('alice', { event: 'history', data: {} });
+    hub.context.bus.publish(idFor('alice'), { event: 'history', data: {} });
     await fresh.waitFor((e) => e.event === 'history');
   });
 
   it('signing out without a session ends nothing', async () => {
     const stream = await shell(cookie);
-    await waitFor(() => (hub.context.bus.count('alice') === 1 ? true : undefined));
+    await waitFor(() => (hub.context.bus.count(idFor('alice')) === 1 ? true : undefined));
     expect((await fetch(`${base}/api/session`, { method: 'DELETE', headers: { origin: base } })).status).toBe(200);
-    expect(hub.context.bus.count('alice')).toBe(1);
+    expect(hub.context.bus.count(idFor('alice'))).toBe(1);
     stream.close();
   });
 });
@@ -333,7 +334,7 @@ describe('revoking a workspace token', () => {
     expect(admin('revoke-token', 'alice')).toBe(0);
     await stream.ended;
     await events.waitFor((e) => e.event === 'workspace' && !(e.data as { online: boolean }).online);
-    expect(hub.context.server!.triggers.isOnline('alice')).toBe(false);
+    expect(hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(false);
     const again = await fetch(`${base}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` } });
     expect(again.status).toBe(401);
     expect(await again.json()).toMatchObject({ error: { code: 'invalid_token' } });
@@ -341,23 +342,23 @@ describe('revoking a workspace token', () => {
 
   it('a replaced token ends its stream too, while the new token connects', async () => {
     const old = await runner();
-    const replacement = hub.context.server!.accounts.createWorkspaceToken('alice');
+    const replacement = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
     await old.ended;
     const fresh = await runner(replacement);
     await new Promise((r) => setTimeout(r, 200));
-    expect(hub.context.server!.triggers.isOnline('alice')).toBe(true);
+    expect(hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(true);
     expect(fresh.events).toEqual([]);
   });
 
   it('leaves other users\' runners alone', async () => {
     await signUp('bob');
-    const bobToken = hub.context.server!.accounts.createWorkspaceToken('bob');
+    const bobToken = hub.context.server!.accounts.createWorkspaceToken(idFor('bob'));
     const bobs = await runner(bobToken);
     const alices = await runner();
     expect(admin('revoke-token', 'alice')).toBe(0);
     await alices.ended;
     await new Promise((r) => setTimeout(r, 200));
-    expect(hub.context.server!.triggers.isOnline('bob')).toBe(true);
+    expect(hub.context.server!.triggers.isOnline(idFor('bob'))).toBe(true);
     bobs.close();
   });
 });

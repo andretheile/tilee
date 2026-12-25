@@ -10,15 +10,15 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { SEARCHES_PER_MINUTE } from '../src/embed-api.ts';
 import { judgeCopy } from '../src/library-check.ts';
 import type { EmbedIndex } from '../src/embed.ts';
 import { LIBRARY_CONSENT_VERSION, type LibraryEntry, type SearchResponse } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { standIn, type StandIn } from './embed-stand-in.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const EMBED_URL = 'http://board-embed:8080';
@@ -139,7 +139,7 @@ describe('by words (no service)', () => {
         `copy${i}`,
       );
       expect(copy.problems).toEqual([]);
-      library.offer('bob', `copy${i}`, copy, LIBRARY_CONSENT_VERSION, 'bob');
+      library.offer(idFor('bob'), `copy${i}`, copy, LIBRARY_CONSENT_VERSION, idFor('bob'));
     }
     expect((await gallery('habit')).body.entries).toHaveLength(24);
   }, 30_000);
@@ -159,7 +159,7 @@ describe('by words (no service)', () => {
 
 describe('by meaning', () => {
   const rows = (sql: string) => {
-    const db = new DatabaseSync(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
     try {
       return db.prepare(sql).all() as Record<string, any>[];
     } finally {

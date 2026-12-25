@@ -70,6 +70,7 @@ import { readAsk } from '@tilee/rules/job-ask';
 import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { readWindow } from '@tilee/rules/refresh-window';
 import { hasOwnPage, MEMORY_SIZE } from '@tilee/rules/tile-kinds';
+import { SCRIPT_SIZE } from '@tilee/rules/tile-script';
 import { refreshEveryMs } from './shared/refresh-trouble.ts';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
@@ -172,7 +173,7 @@ const manifestSchema = z.object(
     // Where the refresh script runs, and the places it reaches; checked by runsAtOf() below.
     runsAt: z.unknown().optional(),
     reaches: z.unknown().optional(),
-    kind: z.enum(['widget', 'embed', 'site', 'memory'], { error: 'must be "widget", "embed", "site" or "memory"' }).optional(),
+    kind: z.enum(['widget', 'embed', 'site', 'memory', 'script'], { error: 'must be "widget", "embed", "site", "memory" or "script"' }).optional(),
     // The folder under sites/ that a site's tile shows.
     site: z
       .string(expected('a site name'))
@@ -422,9 +423,6 @@ export function validateBoard(raw: unknown, presence: WidgetPresence, problems: 
  * board and is not laid out: null. More tiles than that are refused before any tile is looked at,
  * so that what it costs never depends on how many tiles a file holds. On the board a folder's tiles
  * count with the tiles: the lists are counted, valid or not, before any entry of them is looked at.
- *
- * An entry with `widget` and `subTiles` is the shape from before folders: it is shown as its widget's
- * tile alone, with a problem that says so; its list is not read.
  */
 function validateTiles(raw: unknown, key: string, presence: WidgetPresence, problems: Problem[], references: boolean): PinnedEntry[] | null {
   const file = 'board.json';
@@ -577,10 +575,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
       }
       shown = folderOfEntry(entry, where);
     } else {
-      const old = withFolders && isPlainObject(entry) && entry.subTiles !== undefined;
-      // Its problem says it all: the shape's other fields are not warned about one by one.
-      shown = tileOf(entry, where, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : withFolders ? BOARD_TILE_FIELDS : TILE_FIELDS);
-      if (shown && old) problems.push(problemOf('error', file, say('problem.topic_shape', { where, name: shown.widget })));
+      shown = tileOf(entry, where, withFolders ? BOARD_TILE_FIELDS : TILE_FIELDS);
     }
     if (!shown) return;
     if (!isFolder(shown) && !references && WIDGET_REF_PATTERN.test(shown.widget)) {
@@ -759,6 +754,18 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     if (data.description !== undefined) manifest.description = data.description;
     return manifest;
   }
+  // A person's own script: its tile is drawn by the page, from what the script printed.
+  if (data.kind === 'script') {
+    if (!data.refresh) {
+      problems.push(problemOf('error', file, say('problem.script_none')));
+      return null;
+    }
+    if ([data.embed, data.connect, data.queries, data.jobs, data.intake, data.setup, data.runsAt, data.reaches, data.takes].some((field) => field !== undefined)) problems.push(problemOf('warning', file, say('problem.script_ignored')));
+    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...SCRIPT_SIZE }, dataVersion: 1, kind: 'script', refresh: refreshOf(data.refresh, file, problems), ...words };
+    if (data.description !== undefined) manifest.description = data.description;
+    if (data.project !== undefined) manifest.project = data.project;
+    return manifest;
+  }
   // An embed shows another site: it needs its address, and has no data to refresh.
   if (data.kind === 'embed' && !data.embed) {
     problems.push(problemOf('error', file, say('problem.embed_no_url')));
@@ -803,29 +810,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
   }
   if (data.project !== undefined) manifest.project = data.project;
   if (data.people === true) manifest.people = true;
-  if (data.refresh !== undefined) {
-    const { command, every } = data.refresh;
-    const secrets = secretList(data.refresh.secrets, 'refresh.secrets', file, problems);
-    manifest.refresh = secrets.length > 0 ? { command, every, secrets } : { command, every };
-    // The script also runs while nobody looks, waking a sleeping workspace.
-    const whileAsleep = data.refresh.whileAsleep;
-    if (whileAsleep === true) manifest.refresh.whileAsleep = true;
-    else if (whileAsleep !== undefined && whileAsleep !== false) {
-      problems.push({ level: 'warning', file, message: 'refresh.whileAsleep must be true (the script also runs while nobody looks at the board, waking a sleeping workspace for it) or false; it is ignored' });
-    }
-    // Hours of the day in which it runs every few minutes; one that is not right keeps the runner
-    // from running the script at all, as a `database` that is not true or false does.
-    if (data.refresh.window !== undefined) {
-      const window = readWindow(data.refresh.window, refreshEveryMs(every));
-      if ('window' in window) manifest.refresh.window = window.window;
-      else problems.push({ level: 'error', file, message: `${window.problem}; the workspace does not run the script until it is` });
-    }
-    // The script uses the workspace database, so the runner ensures it exists first.
-    const database = data.refresh.database;
-    if (database !== undefined && typeof database !== 'boolean') {
-      problems.push({ level: 'warning', file, message: 'refresh.database must be true (the script uses the workspace database) or false; the workspace does not run the script until it is' });
-    }
-  }
+  if (data.refresh !== undefined) manifest.refresh = refreshOf(data.refresh, file, problems);
   const connect = connectOf(data.connect, `Connect ${data.title}`.slice(0, 60), file, problems);
   if (connect) manifest.connect = connect;
   const queries = queriesOf(data.queries, file, problems);
@@ -844,6 +829,32 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     }
   }
   return manifest;
+}
+
+/** `refresh` of a widget.json: its script, how often it runs, and what it needs. */
+function refreshOf(refresh: NonNullable<z.infer<typeof manifestSchema>['refresh']>, file: string, problems: Problem[]): NonNullable<WidgetManifest['refresh']> {
+  const { command, every } = refresh;
+  const secrets = secretList(refresh.secrets, 'refresh.secrets', file, problems);
+  const read: NonNullable<WidgetManifest['refresh']> = secrets.length > 0 ? { command, every, secrets } : { command, every };
+  // The script also runs while nobody looks, waking a sleeping workspace.
+  const whileAsleep = refresh.whileAsleep;
+  if (whileAsleep === true) read.whileAsleep = true;
+  else if (whileAsleep !== undefined && whileAsleep !== false) {
+    problems.push({ level: 'warning', file, message: 'refresh.whileAsleep must be true (the script also runs while nobody looks at the board, waking a sleeping workspace for it) or false; it is ignored' });
+  }
+  // Hours of the day in which it runs every few minutes; one that is not right keeps the runner
+  // from running the script at all, as a `database` that is not true or false does.
+  if (refresh.window !== undefined) {
+    const window = readWindow(refresh.window, refreshEveryMs(every));
+    if ('window' in window) read.window = window.window;
+    else problems.push({ level: 'error', file, message: `${window.problem}; the workspace does not run the script until it is` });
+  }
+  // The script uses the workspace database, so the runner ensures it exists first.
+  const database = refresh.database;
+  if (database !== undefined && typeof database !== 'boolean') {
+    problems.push({ level: 'warning', file, message: 'refresh.database must be true (the script uses the workspace database) or false; the workspace does not run the script until it is' });
+  }
+  return read;
 }
 
 /**

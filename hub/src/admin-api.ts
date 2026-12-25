@@ -16,7 +16,8 @@
 
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
-import { normalizeHandle, type InvitationRecord } from './accounts.ts';
+import { handleOf, idOf } from './account-ids.ts';
+import { normalizeHandle } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { checkActorPassword } from './account-api.ts';
@@ -31,7 +32,6 @@ import {
   type AdminAccountsResponse,
   type AdminDeletionPreview,
   type AdminProposalFull,
-  type Invitation,
   type NewAccountsResponse,
   type NewInvitationResponse,
   type ProposalsResponse,
@@ -56,21 +56,6 @@ async function switchBody(c: Context<Env>, key: string): Promise<boolean | Respo
   return raw[key];
 }
 
-/** An invitation as the administrators' list shows it. */
-function invitationView(record: InvitationRecord): Invitation {
-  return {
-    id: record.id,
-    note: record.note,
-    createdAt: record.createdAt,
-    expiresAt: record.expiresAt,
-    state: record.state,
-    endedAt: record.endedAt,
-    madeBy: record.madeBy,
-    handle: record.handle,
-    account: record.account,
-  };
-}
-
 export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
@@ -87,7 +72,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   const newAccountsAnswer = (): NewAccountsResponse => ({
     places: server.accounts.places(config.maxWorkspaces),
     registration: config.registration,
-    invitations: server.accounts.invitations().map(invitationView),
+    invitations: server.accounts.invitations(),
     builder: !server.accounts.newAccountsWithoutBuilder(),
   });
 
@@ -137,19 +122,22 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 409, 'no_places_left', `all ${config.maxWorkspaces} places are taken (MAX_WORKSPACES)`);
       }
       server.invitations.changed();
-      const body: NewInvitationResponse = { invitation: invitationView(made.invitation), link: `${config.publicOrigin}/invite/${made.code}` };
+      const body: NewInvitationResponse = { invitation: made.invitation, link: `${config.publicOrigin}/invite/${made.code}` };
       return c.json(body, 201);
     },
   );
 
   app.delete('/api/admin/invitations/:id', (c) => {
     const result = server.accounts.withdrawInvitation(c.req.param('id') ?? '');
-    if (result === 'unknown') return apiError(c, 404, 'unknown_invitation', 'there is no such invitation');
-    if (result === 'ended') return apiError(c, 409, 'invitation_ended', 'this invitation was used, withdrawn or ran out already');
+    if (!result.ok) {
+      return result.reason === 'not_found'
+        ? apiError(c, 404, 'unknown_invitation', 'there is no such invitation')
+        : apiError(c, 409, 'invitation_ended', 'this invitation was used, withdrawn or ran out already');
+    }
     // The mail codes sent for the invitation stop with it.
-    server.codes?.endInvitation(result.id);
+    server.codes?.endInvitation(result.value.id);
     server.invitations.changed();
-    return c.json({ invitation: invitationView(result) });
+    return c.json({ invitation: result.value });
   });
 
   // --- tiles proposed for everyone ------------------------------------------------------------
@@ -231,8 +219,8 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
       accounts: server.accounts.adminAccounts({
         sleep: Boolean(server.provisioning),
         admins: config.admins,
-        setup: (handle) => server.onboarding.workspace(handle),
-        agentConnected: (handle) => server.onboarding.agentConnected(handle),
+        setup: (user) => server.onboarding.workspace(user),
+        agentConnected: (user) => server.onboarding.agentConnected(user),
       }),
       maxAccounts: effectiveMaxAccounts(config),
       removals: server.accounts.workspaceRemovals().map((removal) => ({ ...removal, command: removeCommand(removal.handle) })),
@@ -252,7 +240,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
       const on = await switchBody(c, 'on');
       if (on instanceof Response) return on;
       const handle = normalizeHandle(c.req.param('handle') ?? '');
-      const result = setBuilder(server, ctx.bus, handle, on);
+      const result = setBuilder(server, ctx.bus, idOf(server.db, handle), on);
       if (!result.ok) {
         if (result.reason === 'not_found') return apiError(c, 404, 'unknown_account', `there is no account "${handle.slice(0, 40)}"`);
         return apiError(c, 409, 'not_a_person', 'a page account has no builder of its own: what counts is the person who acts for it');
@@ -290,15 +278,15 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
     const handle = normalizeHandle(c.req.param('handle') ?? '');
     const check = adminDeletionCheck(server.accounts, config.admins, handle);
     if (!check.ok && check.code === 'unknown_account') return apiError(c, 404, check.code, check.message);
-    const user = server.accounts.user(handle)!;
+    const user = server.accounts.byHandle(handle)!;
     const pageAccounts = check.ok ? check.pageAccounts : [];
-    const going = [handle, ...pageAccounts];
+    const going = [user, ...pageAccounts.flatMap((page) => server.accounts.byHandle(page) ?? [])];
     const body: AdminDeletionPreview = {
       handle,
       kind: user.kind,
       pageAccounts,
-      workspaces: going.map((id) => ({ handle: id, mode: server.accounts.user(id)?.workspaceMode ?? 'hub' })),
-      sharedTiles: server.accounts.sharedTileCount(going),
+      workspaces: going.map((account) => ({ handle: account.handle, mode: account.workspaceMode })),
+      sharedTiles: going.reduce((sum, account) => sum + server.sharing.audiences(account.id).size, 0),
       refusal: check.ok ? null : { code: check.code, message: check.message },
     };
     return c.json(body);
@@ -343,14 +331,14 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (typeof raw.handle !== 'string' || normalizeHandle(raw.handle) !== handle) return apiError(c, 400, 'handle_mismatch', HANDLE_MISMATCH_WORDS);
       const refused = await checkActorPassword(c, ctx, raw.password, 'accounts');
       if (refused) return refused;
-      const result = server.deletions.begin(handle, { by: 'admin', pageAccounts, admin: c.get('actor') });
+      const result = server.deletions.begin(check.user.id, { by: 'admin', pageAccounts, admin: c.get('actor') });
       if (!result.ok) {
         if (result.reason === 'last_manager') return c.json({ error: { code: 'page_accounts_changed', message: pageAccountsChangedWords(result.pageAccounts) }, pageAccounts: result.pageAccounts }, 409);
         // Marked a moment ago by another request, or gone.
         const again = adminDeletionCheck(server.accounts, config.admins, handle);
         return again.ok ? apiError(c, 409, 'deleting', `Failed: ${result.reason}`) : apiError(c, again.code === 'unknown_account' ? 404 : 409, again.code, again.message);
       }
-      return c.json({ deleted: result.accounts }, 202);
+      return c.json({ deleted: result.accounts.map((id) => handleOf(server.db, id)) }, 202);
     },
   );
 
@@ -361,7 +349,8 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
    */
   app.post('/api/admin/workspaces/:handle/retry', (c: Context<Env>) => {
     const handle = normalizeHandle(c.req.param('handle') ?? '');
-    if (!server.accounts.user(handle)) return apiError(c, 404, 'unknown_account', `there is no account "${handle.slice(0, 40)}"`);
+    const account = server.accounts.byHandle(handle);
+    if (!account) return apiError(c, 404, 'unknown_account', `there is no account "${handle.slice(0, 40)}"`);
     const provisioning = server.provisioning;
     if (!provisioning) {
       return apiError(
@@ -371,7 +360,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
         `this server has no provisioner (PROVISIONER_SOCKET is not set): make the workspace on the server with scripts/add-workspace ${handle}`,
       );
     }
-    const result = provisioning.retry(handle);
+    const result = provisioning.retry(account.id);
     if (result.ok) return c.json({ job: result.job }, 202);
     if (result.reason === 'unknown_account') return apiError(c, 404, 'unknown_account', `there is no account "${handle}"`);
     return apiError(c, 409, 'not_failed', 'the last try to make this workspace has not failed: it is still going, it ended well, or there was none');

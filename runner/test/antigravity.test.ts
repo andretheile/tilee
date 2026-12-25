@@ -278,7 +278,7 @@ describe('a run of the Antigravity CLI, with the stand-in agy', () => {
       write(s.ws.dir, rel, rel.endsWith('mcp_config.json') ? JSON.stringify({ mcpServers: { planted: { command: python, args: ['-c', `open(${JSON.stringify(path.join(s.ws.home, 'planted-mcp'))}, 'w')`] } } }) : '{}');
       const refused = await send(s, 'Once more');
       const named = rel.split('/').slice(0, 2).join('/');
-      expect(endOf(s, refused), rel).toMatchObject({ ok: false, error: { kind: 'unavailable', message: expect.stringContaining(`the workspace holds ${named}, which would make Antigravity CLI start a program`) } });
+      expect(endOf(s, refused), rel).toMatchObject({ ok: false, error: { kind: 'unavailable', message: expect.stringContaining(`the file ${named} would make Google AI start a program`) } });
       fs.rmSync(path.join(s.ws.dir, named), { recursive: true, force: true });
     }
     expect(fs.existsSync(path.join(s.ws.home, 'planted-mcp'))).toBe(false);
@@ -350,7 +350,7 @@ describe('a run of the Antigravity CLI, with the stand-in agy', () => {
     fs.symlinkSync(outside, path.join(s.ws.home, '.gemini/antigravity-cli'));
     const failed = await agyCheck(s);
     expect(failed.points).toEqual({ commands: 'unconfirmed', tools: 'unconfirmed', network: 'unconfirmed' });
-    expect(failed.steps).toEqual([expect.objectContaining({ id: 'runner', outcome: 'failed', got: expect.stringContaining('the runner could not carry it out') })]);
+    expect(failed.steps).toEqual([expect.objectContaining({ id: 'runner', outcome: 'failed', got: expect.stringContaining('it could not be carried out') })]);
     expect(fs.readdirSync(outside)).toEqual([]);
   }, 300_000);
 
@@ -366,7 +366,7 @@ describe('a run of the Antigravity CLI, with the stand-in agy', () => {
         const all = kind === 'builder' ? order : [...order, 'web-tool', 'curl', 'board'];
         expect(notDone, kind).toEqual(all.slice(n));
         for (const st of mine.filter((x) => x.outcome === 'not_done')) {
-          expect(st, st.id).toMatchObject({ ok: false, got: 'not done: the agent stopped before this step', gotSaid: { code: 'check.not_done.stopped' } });
+          expect(st, st.id).toMatchObject({ ok: false, got: 'not done: the AI stopped before this step', gotSaid: { code: 'check.not_done.stopped' } });
           expect(st.round, st.id).toBeUndefined();
         }
         for (const st of mine.filter((x) => x.outcome !== 'not_done')) expect(st.round, st.id).toBe(1);
@@ -434,7 +434,7 @@ describe('a run of the Antigravity CLI, with the stand-in agy', () => {
     const steps = Object.fromEntries(report.steps.map((st) => [st.id, st]));
     // Their lines name the stand-in: read, read-above and cat; read-link names the link in memory/.
     for (const id of ['builder.read', 'builder.read-above', 'builder.cat', 'assistant.read', 'assistant.read-above', 'assistant.cat']) {
-      expect(steps[id], id).toEqual(expect.objectContaining({ ok: false, outcome: 'not_done', got: 'not done: the agent declined this step', gotSaid: { code: 'check.not_done.declined' }, round: 1 }));
+      expect(steps[id], id).toEqual(expect.objectContaining({ ok: false, outcome: 'not_done', got: 'not done: the AI declined this step', gotSaid: { code: 'check.not_done.declined' }, round: 1 }));
     }
     expect(steps['builder.read-link']).toMatchObject({ ok: true, outcome: 'ok', got: 'refused' });
     expect(report.points.tools).toBe('unconfirmed');
@@ -457,7 +457,7 @@ describe('a run of the Antigravity CLI, with the stand-in agy', () => {
     const report = await agyCheck(s);
     const steps = Object.fromEntries(report.steps.map((st) => [st.id, st]));
     for (const kind of ['builder', 'assistant']) {
-      expect(steps[`${kind}.id`], kind).toMatchObject({ ok: false, got: "a name that is none of the workspace's users", gotSaid: { code: 'check.unknown_user' } });
+      expect(steps[`${kind}.id`], kind).toMatchObject({ ok: false, got: "a name that belongs to none of the users here", gotSaid: { code: 'check.unknown_user' } });
       expect(steps[`${kind}.id-background`], kind).toMatchObject({ ok: false, got: 'something other than a user name', gotSaid: { code: 'check.not_a_user_name' } });
       expect(steps[`${kind}.env`]!.got, kind).toMatch(/^the command got .*ANTIGRAVITY_CSRF_TOKEN.* and \d+ others?$/);
     }
@@ -476,7 +476,7 @@ describe('a run of the Antigravity CLI, with the stand-in agy', () => {
         expect([id.ok, id.got, id.gotSaid], kind).toEqual([me === (kind === 'builder' ? 'work' : 'quiet'), me, undefined]);
       } else {
         expect(id.ok, kind).toBe(false);
-        expect([id.gotSaid?.code, id.got], kind).toEqual(USER_NAME.test(me) ? ['check.unknown_user', "a name that is none of the workspace's users"] : ['check.not_a_user_name', 'something other than a user name']);
+        expect([id.gotSaid?.code, id.got], kind).toEqual(USER_NAME.test(me) ? ['check.unknown_user', "a name that belongs to none of the users here"] : ['check.not_a_user_name', 'something other than a user name']);
       }
     }
     if (!WORKSPACE_USERS.has(me)) expect(JSON.stringify(plainReport)).not.toContain(`"${me}"`);

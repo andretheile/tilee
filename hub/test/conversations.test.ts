@@ -9,7 +9,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SUGGESTION_ONLY_TEXT } from '../src/chat.ts';
 import { hashSecret } from '../src/secrets.ts';
 import type { ChatEvent, ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { keptIn } from './chat-records.ts';
+import { dataFile, everyRow } from './data-files.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -201,20 +203,20 @@ describe('run tokens', () => {
 
   it('is made per assistant run and stored only as a hash; builder runs get one too', async () => {
     const one = await assistantRun();
-    const db = world.hub.context.server!.db;
-    const stored = db.prepare('SELECT * FROM run_tokens').all() as { hash: string; run_id: string; user_id: string }[];
-    expect(stored).toEqual([{ hash: hashSecret(one.token), user_id: 'alice', run_id: one.run, created_at: expect.any(String) }]);
-    expect(JSON.stringify(db.prepare('SELECT * FROM chat_runs').all())).not.toContain(one.token.slice(3));
+    const tokens = async (...runs: string[]) => (await keptIn(world).runs(idFor('alice'), runs)).map(({ id, token }) => ({ id, token }));
+    expect(await tokens(one.run)).toEqual([{ id: one.run, token: hashSecret(one.token) }]);
+    expect(JSON.stringify(everyRow(dataFile(world.dataDir, idFor('alice'))))).not.toContain(one.token.slice(3));
     await send('build something', 'builder');
     const builder = await nextRun(2);
     expect(builder.runToken).toMatch(/^br_[A-Za-z0-9_-]{43}$/);
     expect(builder.runToken).not.toBe(one.token);
-    expect(db.prepare('SELECT COUNT(*) AS n FROM run_tokens').get()).toEqual({ n: 2 });
+    expect(await tokens(builder.run)).toEqual([{ id: builder.run, token: hashSecret(builder.runToken) }]);
     await end(one.run);
     const two = await assistantRun(undefined, undefined, 3);
     expect(two.token).not.toBe(one.token);
     await end(builder.run);
-    expect(db.prepare('SELECT run_id FROM run_tokens').all()).toEqual([{ run_id: two.run }]);
+    // Nothing is left of the tokens of those that ended.
+    expect(await tokens(one.run, builder.run, two.run)).toEqual([{ id: one.run }, { id: builder.run }, { id: two.run, token: hashSecret(two.token) }]);
   });
 
   it('may read what the workspace may read, and write data of a widget without an audience', async () => {
@@ -315,7 +317,7 @@ describe('run tokens', () => {
     // Stopped while the workspace is away, which the hub does at once.
     const three = await assistantRun(undefined, undefined, 3);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect((await withRun('GET', '/api/now', three.token)).status).toBe(200);
     expect((await world.api('POST', `/api/chat/runs/${three.run}/cancel`, { as: 'alice' })).body).toMatchObject({ run: { status: 'cancelled' } });
     expect((await withRun('GET', '/api/now', three.token)).status).toBe(401);
@@ -448,11 +450,12 @@ describe('next steps under an answer (bin/board suggest)', () => {
     expect(await lastAnswer()).toMatchObject({ text: 'The day ahead.', next: ['Show me more'] });
 
     const count = runTriggers().length + 1;
-    const posted = world.hub.context.server!.chat.post('alice', 'assistant', 'What is on today?', 'claude', null, [], 'telegram');
+    const posted = await world.hub.context.server!.chat.post(await world.records('alice'), 'assistant', 'What is on today?', 'claude', { channel: 'telegram' });
     const trigger = await nextRun(count);
-    expect(trigger.run).toBe(posted.run.id);
-    expect((await suggest(posted.run.id, trigger.runToken, ['Show me tomorrow'])).body).toEqual({ shown: false, reason: 'channel', channel: 'telegram' });
-    expect((await end(posted.run.id, { text: 'A dentist at 10.' })).status).toBe(200);
+    const run = posted.run!.id;
+    expect(trigger.run).toBe(run);
+    expect((await suggest(run, trigger.runToken, ['Show me tomorrow'])).body).toEqual({ shown: false, reason: 'channel', channel: 'telegram' });
+    expect((await end(run, { text: 'A dentist at 10.' })).status).toBe(200);
     expect((await lastAnswer()).next).toBeUndefined();
   });
 });

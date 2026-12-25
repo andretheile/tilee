@@ -30,7 +30,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 ### Tiles
 
 - **Ready-made or your own.** The gallery has starters (weather, calendar, to-do, shopping, budget, chores, birthdays, contracts, a photo slideshow and more), tiles that people on your server offered, and tiles from the [shared gallery](https://github.com/andretheile/tilee-gallery). Try one before you take it, use it as it is, or have your agent change it. Taking one needs no AI.
-- **Current without AI.** A small script fetches a tile's fresh data on a schedule and uses no AI model.
+- **Current without AI.** A small script fetches a tile's fresh data on a schedule and uses no AI model. You can write one yourself on the page, in Python, JavaScript or for the shell, and its tile shows what it prints.
 - **Files.** Give a tile a spreadsheet, a photo or a duty roster. You see what would change, and nothing is written until you say so.
 - **A way back.** Undo a change to a tile's contents for up to 30 days. Every version of a tile and of the board is in its history.
 - **Larger things.** A tile can stand on a program from PyPI, a long import that runs as a job, and a PostgreSQL database of your own.
@@ -80,7 +80,7 @@ flowchart LR
 
 ## Try it on your computer
 
-This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10 and git. In a copy of this repository:
+This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. In a copy of this repository:
 
 ```sh
 pnpm install
@@ -121,7 +121,7 @@ docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up               # builds and starts the hub behind Caddy, and waits until it is healthy
 ```
 
-Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
+Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. Instead of building the hub, you can run the [signed image of a release](docker/README.md#official-builds) (after version 0.5.0). [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
 
 ### What it needs
 
@@ -167,6 +167,9 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 | [`docker/README.md`](docker/README.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
 | [`docs/operator-guide.md`](docs/operator-guide.md) | What a server keeps apart, what an agent can reach, what stays open |
 | [`docs/architecture.md`](docs/architecture.md) | The parts, what talks to what, and where each part lives in the tree |
+| [`docs/between-servers.md`](docs/between-servers.md) | How two Tilee servers share a tile: keys, signed messages, who may take part |
+| [`docs/events.md`](docs/events.md) | Everything a server gives out to a monitoring program of its operator's |
+| [`docs/rust.md`](docs/rust.md) | The parts of the backend written in Rust, and the rules they follow |
 | [`docs/publishing.md`](docs/publishing.md) | Publishing a tile, its data or a static site from another repository |
 | [`docs/deployments.md`](docs/deployments.md) | Deploying a server from GitHub, branch by branch |
 | [`workspace-template/AGENTS.md`](workspace-template/AGENTS.md) | Building tiles, with chapters in [`manual/`](workspace-template/manual/) |

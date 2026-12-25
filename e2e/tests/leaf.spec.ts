@@ -4,7 +4,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { resolveTheme, themeBase } from '../../hub/src/shared/theme.ts';
-import { chooseInMenu, openSetting } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -58,7 +58,7 @@ test('the day takes three columns at the top left; Arrange and the wall are with
 
   await chooseInMenu(page, 'Arrange');
   await expect(today(page)).toHaveCount(0);
-  await expect(page.locator('.arrange-bar')).toContainText('In this look the day stands at the top left.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look the day stands at the top left.');
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();
   await expect(leaf(page)).toBeVisible();
   await page.goto('/?wall=1');
@@ -104,8 +104,8 @@ test('an accent is the second colour of the print, on the page and in the tiles,
   const { page, runner } = await onLeaf(world, 'leafset', DESK);
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Tear-off calendar/ })).toBeChecked();
-  const adjust = dialog.getByRole('region', { name: 'Adjust “Tear-off calendar”' });
-  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Tear-off calendar”', 'Second colour of the print', 'Font']);
+  const adjust = await adjustLook(dialog, 'Tear-off calendar');
+  await expect(adjust.getByRole('heading')).toHaveText(['Second colour of the print', 'Font']);
   const second = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--red').trim());
   const inTile = () => frame(page, 'echo').locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--t-second').trim());
   expect(await second()).toBe(resolveTheme(themeBase('leaf'), false).danger);
@@ -117,7 +117,7 @@ test('an accent is the second colour of the print, on the page and in the tiles,
   await expect.poll(inTile).toBe(accent);
   await dialog.getByRole('radio', { name: /^Calm:/ }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
-  await expect(dialog.getByRole('radio', { name: "The style's own accent" })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: "The look's own accent" })).toBeChecked();
   await expect(page.locator('.day-leaf')).toHaveCount(0);
   expect(await apiCall(page, server, 'GET', '/api/me')).toBe(200);
 });

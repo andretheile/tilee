@@ -41,7 +41,7 @@ export function allowedConnectLink(url: string): boolean {
   return parsed.protocol === 'https:' && !parsed.username && !parsed.password && Boolean(parsed.hostname);
 }
 
-/** How long an ended connection is remembered (its id and user only), so a late step gets a clear answer. */
+/** How long an ended connection is remembered, so that a late step gets a clear answer, and a page that did not hear the end learns of it. */
 const ENDED_KEEP_MS = 10 * 60_000;
 
 interface Connection {
@@ -53,6 +53,13 @@ interface Connection {
   /** The runner asked for a value and has not been sent one for its current key. */
   waitingForCode: boolean;
   timer: NodeJS.Timeout;
+}
+
+interface Ended {
+  user: string;
+  until: number;
+  /** What the page was told of its end; absent for one that never started. */
+  event?: ConnectEvent;
 }
 
 interface ConnectHubOptions {
@@ -72,7 +79,7 @@ type ConnectCancelResult = { ok: true; trigger: string | null } | { ok: false; r
 
 export class ConnectHub {
   readonly #connections = new Map<string, Connection>();
-  readonly #ended = new Map<string, { user: string; until: number }>();
+  readonly #ended = new Map<string, Ended>();
   readonly #starts = new RateLimiter(CONNECT_STARTS, CONNECT_START_WINDOW_MS);
   readonly #options: ConnectHubOptions;
   readonly #limitMs: number;
@@ -90,6 +97,12 @@ export class ConnectHub {
   current(user: string): ConnectInfo | null {
     const connection = this.#find(user);
     return connection ? { id: connection.id, widget: connection.widget, startedAt: connection.startedAt, step: connection.step } : null;
+  }
+
+  /** How the user's last connection ended, while it is remembered: for a page that did not hear it. */
+  ended(user: string): ConnectEvent | undefined {
+    const now = Date.now();
+    return [...this.#ended.values()].findLast((ended) => ended.user === user && ended.event && ended.until > now)?.event;
   }
 
   /** Every connection in progress, whose and of which widget. */
@@ -131,7 +144,7 @@ export class ConnectHub {
       this.#drop(id);
       return { ok: false, reason: 'offline' };
     }
-    this.#log(`connect ${id}: started by ${user} for ${widget}`);
+    this.#log(`connect ${id}: started by @${user} for ${widget}`);
     return { ok: true, connect: id };
   }
 
@@ -203,13 +216,14 @@ export class ConnectHub {
   #end(user: string, id: string, ok: boolean, message: Sentence, how: string): void {
     const connection = this.#get(user, id);
     if (!connection) return;
-    this.#drop(id);
-    this.#log(`connect ${id}: ended, ${how}`);
     // Why it ended, with its code.
-    this.#options.publish(user, { connect: id, widget: connection.widget, step: 'done', ok, ...wire('message', message) });
+    const event: ConnectEvent = { connect: id, widget: connection.widget, step: 'done', ok, ...wire('message', message) };
+    this.#drop(id, event);
+    this.#log(`connect ${id}: ended, ${how}`);
+    this.#options.publish(user, event);
   }
 
-  #drop(id: string): void {
+  #drop(id: string, event?: ConnectEvent): void {
     const connection = this.#connections.get(id);
     if (!connection) return;
     clearTimeout(connection.timer);
@@ -217,6 +231,6 @@ export class ConnectHub {
     this.#options.changed?.();
     const now = Date.now();
     for (const [old, ended] of this.#ended) if (ended.until <= now) this.#ended.delete(old);
-    this.#ended.set(id, { user: connection.user, until: now + ENDED_KEEP_MS });
+    this.#ended.set(id, { user: connection.user, until: now + ENDED_KEEP_MS, event });
   }
 }

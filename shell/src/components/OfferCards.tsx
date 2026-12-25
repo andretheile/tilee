@@ -10,9 +10,9 @@ import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, ty
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { changeRequest, playbookSentence } from '../gallery.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
-import { joinAnd } from './Tile.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { waitingWord } from './Waking.tsx';
 
@@ -229,7 +229,7 @@ function ReadyCard({
     <div ref={cardRef} className="chat-offer" data-entry={entry.id} data-state="ready">
       {take.installing && (
         <p className="field-hint" role="status" data-testid="take-installing">
-          {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+          {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
         </p>
       )}
       <div className="preview-try-slot" ref={setTrySlot} />

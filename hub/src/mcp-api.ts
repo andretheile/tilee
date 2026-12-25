@@ -80,11 +80,11 @@ export const LEGACY_VERSIONS: readonly string[] = ['2025-11-25', '2025-06-18', '
 /** Every revision the endpoint speaks. */
 export const SUPPORTED_VERSIONS: readonly string[] = [MODERN_VERSION, ...LEGACY_VERSIONS];
 /** A body: at most 1.25 MB. */
-export const BODY_MAX = 1_310_720;
+const BODY_MAX = 1_310_720;
 /** Calls a minute per grant. */
 export const CALLS_PER_MINUTE = 120;
 /** Requests a minute per client address that bring no working token. */
-export const UNKNOWN_PER_MINUTE = 600;
+const UNKNOWN_PER_MINUTE = 600;
 
 const PROTOCOL_VERSION = 'io.modelcontextprotocol/protocolVersion';
 const CLIENT_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';

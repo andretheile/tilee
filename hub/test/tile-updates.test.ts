@@ -4,7 +4,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 import { LIBRARY_CONSENT_VERSION, type LibraryEntry, type LibraryEntryFull, type NoticesResponse, type PreparedOffer, type TileUpdate } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World;
@@ -48,7 +48,7 @@ async function take(runner: EventStream, entry: string, version: number, name: s
   expect(taken.status, taken.text).toBe(202);
   const trigger = await triggerOf(runner, 'library-take', before);
   expect((await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, widget: name } })).status).toBe(200);
-  await waitFor(() => (server().takes.waiting('bob').length === 0 ? true : undefined));
+  await waitFor(() => (server().takes.waiting(idFor('bob')).length === 0 ? true : undefined));
   await place(name, trigger.files);
   return trigger.files;
 }
@@ -206,7 +206,7 @@ describe('the update dialog', () => {
     await take(runner, made.id, 1, 'tally');
     await offer('alice', 'tally', files({}, { ...MANIFEST, title: 'Tally 2' }));
     runner.close();
-    await waitFor(() => (server().triggers.isOnline('bob') ? undefined : true));
+    await waitFor(() => (server().triggers.isOnline(idFor('bob')) ? undefined : true));
     const offline = await world.api('GET', '/api/library/updates/tally', { as: 'bob' });
     expect([offline.status, offline.body.error.code]).toEqual([409, 'workspace_offline']);
   });
@@ -219,7 +219,7 @@ describe('the yes', () => {
     const runner = await world.runner('bob');
     const taken = await take(runner, made.id, 1, 'tally');
     const data = JSON.stringify({ count: 41 });
-    world.hub.context.store.set('bob', 'tally', data);
+    await world.hub.context.store.write(idFor('bob'), 'tally', data);
     await offer('alice', 'tally', files({ 'refresh.mjs': SCRIPT }, { ...MANIFEST, refresh: { command: './refresh.mjs', every: '1h' } }));
     const shown = (await preview(runner, 'tally', taken)).body;
     const yes = (body: Record<string, unknown>) => world.api('POST', '/api/library/updates/tally', { as: 'bob', body: { hash: shown.hash, base: shown.base, ...body } });
@@ -241,9 +241,9 @@ describe('the yes', () => {
     expect((await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, message: '' } })).status).toBe(200);
     const outcome = await waitFor(() => events.events.find((e) => e.event === 'trigger' && (e.data as any).type === 'library-update'));
     expect(outcome.data).toMatchObject({ id: trigger.id, ok: true, entry: made.id });
-    await waitFor(() => (server().takes.waiting('bob').length === 0 ? true : undefined));
+    await waitFor(() => (server().takes.waiting(idFor('bob')).length === 0 ? true : undefined));
     // The update writes no example over the tile's data and counts as no new take.
-    expect(world.hub.context.store.get('bob', 'tally')!.json).toBe(data);
+    expect((await world.hub.context.store.get(idFor('bob'), 'tally'))!.json).toBe(data);
     expect((await world.api<LibraryEntry>('GET', `/api/library/${made.id}`, { as: 'alice' })).body.taken).toBe(1);
   });
 

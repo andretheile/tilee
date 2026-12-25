@@ -25,11 +25,13 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { handleOf, idOf, isAccountId } from './account-ids.ts';
 import { clientKey } from './auth.ts';
-import { USER_ID_PATTERN, type HubConfig } from './config.ts';
+import type { HubConfig } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
+import { handed } from './http.ts';
 import { RateLimiter } from './limiter.ts';
-import { VIA_PAGE, type Visitor } from './sharing.ts';
+import type { Visitor } from './sharing.ts';
 import { BOARD_VIEWS, SITE_FRAME_SANDBOX, SITE_PAGE_SANDBOX, type BoardView, type Problem, type SiteInfo, type WidgetManifest } from './shared/types.ts';
 import { SiteHosts, type SiteHost } from './site-hosts.ts';
 import { SITE_NAME_PATTERN, sitePathProblem } from '@tilee/rules/sites';
@@ -156,12 +158,12 @@ function publicSiteUrl(config: HubConfig, handle: string, name: string): string 
  */
 async function publicSite(ctx: HubContext, owner: string, name: string): Promise<SiteIndex | null> {
   const server = ctx.server;
-  if (!server || !USER_ID_PATTERN.test(owner) || !SITE_NAME_PATTERN.test(name)) return null;
+  if (!server || !isAccountId(owner) || !SITE_NAME_PATTERN.test(name)) return null;
   if (!server.pages.isOn(owner)) return null;
   const published = await server.snapshots.get(owner, 'published');
   const anyone: Visitor = { kind: 'anonymous' };
   const shown = Object.entries(published?.snapshot.widgets ?? {}).some(
-    ([widget, w]) => w.manifest.kind === 'site' && w.manifest.site === name && server.sharing.admission(anyone, owner, widget)?.via.includes(VIA_PAGE),
+    ([widget, w]) => w.manifest.kind === 'site' && w.manifest.site === name && server.sharing.admission(anyone, owner, widget)?.via.includes('page'),
   );
   return shown ? server.sites.store.get(owner, 'published', name) : null;
 }
@@ -182,7 +184,7 @@ export async function ownSiteInfo(
     url: index ? ownerSiteUrl(server, ctx.config, user, name, view, index) : '',
     revision: revisionOf(`${revision}\n${index?.version ?? '-'}`),
     // The source that published it, for the tile's menu of the owner's board.
-    site: { name, public: open ? publicSiteUrl(ctx.config, user, name) : null, ...(index?.manifest.from ? { from: { ...index.manifest.from } } : {}) },
+    site: { name, public: open ? publicSiteUrl(ctx.config, handleOf(server.db, user), name) : null, ...(index?.manifest.from ? { from: { ...index.manifest.from } } : {}) },
   };
 }
 
@@ -190,7 +192,7 @@ export async function ownSiteInfo(
 export async function othersSiteInfo(ctx: HubContext, owner: string, manifest: WidgetManifest, revision: string): Promise<{ url: string; revision: string; site: SiteInfo }> {
   const name = manifest.site ?? '';
   const index = await publicSite(ctx, owner, name);
-  const url = index ? publicSiteUrl(ctx.config, owner, name) : '';
+  const url = index && ctx.server ? publicSiteUrl(ctx.config, handleOf(ctx.server.db, owner), name) : '';
   return { url, revision: revisionOf(`${revision}\n${index?.version ?? '-'}`), site: { name, public: url || null } };
 }
 
@@ -294,10 +296,10 @@ function relativePath(rest: string, entry: string): string | null {
   return sitePathProblem(rel) === null ? rel : null;
 }
 
-async function serve(c: Context, ctx: HubContext, s: Serving): Promise<Response> {
+function serve(c: Context, ctx: HubContext, s: Serving): Response {
   const server = ctx.server as ServerParts;
   const rel = relativePath(s.rest, s.index.manifest.entry);
-  const file = rel === null ? null : await server.sites.store.file(s.user, s.view, s.name, rel, s.index);
+  const file = rel === null ? null : server.sites.store.file(s.user, s.view, s.index, rel);
   if (!file) return notFound(c, ctx.config);
   siteHeaders(c, ctx.config, s);
   const tag = `"${file.tag}"`;
@@ -305,7 +307,7 @@ async function serve(c: Context, ctx: HubContext, s: Serving): Promise<Response>
   const wanted = c.req.header('if-none-match');
   if (wanted && wanted.split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) return c.body(null, 304);
   c.header('Content-Type', file.type);
-  return c.body(new Uint8Array(file.bytes), 200);
+  return c.body(null, 200, handed(file.path));
 }
 
 /** The rest of the path after `prefix`, as sent (not decoded). */
@@ -314,8 +316,8 @@ function restOf(c: Context, prefix: string): string {
 }
 
 /** Whether search engines may index a public site: as its owner's page says. */
-function publicRobots(server: ServerParts, handle: string): string | null {
-  return server.pages.settings(handle).indexing ? null : ROBOTS;
+function publicRobots(server: ServerParts, user: string): string | null {
+  return server.pages.settings(user).indexing ? null : ROBOTS;
 }
 
 /**
@@ -335,17 +337,17 @@ export function siteHostRequests(ctx: HubContext, limiter: RateLimiter): Middlew
     const base = `${scheme}//${given.host}/`;
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return refuse(c, config, 405, 'Method not allowed');
     if (!limiter.take(clientKey(c, config))) return tooMany(c, config);
-    const index = await publicSite(ctx, given.handle, given.site);
+    const index = await publicSite(ctx, given.user, given.site);
     if (!index) return notFound(c, config);
     return serve(c, ctx, {
-      user: given.handle,
+      user: given.user,
       view: 'published',
       name: given.site,
       index,
       base,
       rest: restOf(c, '/'),
       cache: 'no-cache',
-      robots: publicRobots(server, given.handle),
+      robots: publicRobots(server, given.user),
       page: true,
     });
   };
@@ -383,7 +385,7 @@ export function registerSiteServing(app: Hono, ctx: HubContext, limiter: RateLim
   const own = async (c: Context): Promise<Response> => {
     if (!ownLimiter.take(clientKey(c, config))) return tooMany(c, config);
     const { user = '', name = '', view = '', token = '' } = c.req.param() as Record<string, string>;
-    if (!USER_ID_PATTERN.test(user) || !SITE_NAME_PATTERN.test(name) || !(BOARD_VIEWS as readonly string[]).includes(view)) return notFound(c, config);
+    if (!isAccountId(user) || !SITE_NAME_PATTERN.test(name) || !(BOARD_VIEWS as readonly string[]).includes(view)) return notFound(c, config);
     // Checks the token's form as well, so that it is safe in an address.
     const version = server.sites.signer.verify(token, user, name, view as BoardView);
     if (!version) return refuse(c, config, 403, 'This address of a site is not valid or has expired.');
@@ -405,13 +407,14 @@ export function registerSiteServing(app: Hono, ctx: HubContext, limiter: RateLim
   const open = async (c: Context): Promise<Response> => {
     if (!limiter.take(clientKey(c, config))) return tooMany(c, config);
     const { handle = '', name = '' } = c.req.param() as Record<string, string>;
-    // Checks the handle's and the name's form before anything else.
-    const index = await publicSite(ctx, handle, name);
+    // Of a handle that an account has and a name that a site can have, before either is put into an address.
+    const user = idOf(server.db, handle);
+    const index = await publicSite(ctx, user, name);
     if (!index) return notFound(c, config);
     const prefix = `/sites/${handle}/${name}/`;
     if (!new URL(c.req.url).pathname.startsWith(prefix)) return c.redirect(`${prefix}${new URL(c.req.url).search}`, 308);
     const base = `${config.widgetOrigin}${prefix}`;
-    return serve(c, ctx, { user: handle, view: 'published', name, index, base, rest: restOf(c, prefix), cache: 'no-cache', robots: publicRobots(server, handle), page: true });
+    return serve(c, ctx, { user, view: 'published', name, index, base, rest: restOf(c, prefix), cache: 'no-cache', robots: publicRobots(server, user), page: true });
   };
   app.get('/sites/:handle/:name', open);
   app.get('/sites/:handle/:name/*', open);

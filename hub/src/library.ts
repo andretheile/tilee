@@ -14,10 +14,8 @@
 // Every entry and starter that is visible is offered to every account of this server, and to nobody
 // without an account: the routes check who asks, this store answers what is there.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { takenHash } from '@tilee/rules/taken';
 import { playbookSha } from '@tilee/rules/playbook';
-import { notSuspended } from './accounts.ts';
 import { randomBytes } from 'node:crypto';
 import {
   listStarters,
@@ -50,6 +48,7 @@ import {
   type LibraryEntryFull,
   type LibraryFile,
 } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 const STARTER_PREFIX = 'st_';
 const LANGS: readonly Language[] = ['en', 'de'];
@@ -304,13 +303,13 @@ interface PreparedRecord {
 }
 
 interface LibraryStoreOptions {
-  db: DatabaseSync;
+  db: Database;
   gallery: Gallery;
   now?: () => number;
 }
 
 export class LibraryStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly gallery: Gallery;
   readonly #now: () => number;
 
@@ -329,14 +328,14 @@ export class LibraryStore {
   /** Every entry nobody removed, newest offer first, without its files (`entry` has them). */
   entries(): EntryRecord[] {
     // A suspended account's entries are not listed.
-    return (this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND ${notSuspended('u')} ORDER BY v.offered_at DESC, e.id`).all() as unknown as EntryRow[]).map(recordOf);
+    return (this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND EXISTS (SELECT 1 FROM standing s WHERE s.id = u.id) ORDER BY v.offered_at DESC, e.id`).all() as unknown as EntryRow[]).map(recordOf);
   }
 
   /** Those of `ids` that are entries nobody removed, newest offer first, without their files (a search's matches by meaning). */
   entriesOf(ids: readonly string[]): EntryRecord[] {
     if (ids.length === 0) return [];
     return (
-      this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND ${notSuspended('u')} AND e.id IN (SELECT value FROM json_each(?)) ORDER BY v.offered_at DESC, e.id`).all(JSON.stringify(ids)) as unknown as EntryRow[]
+      this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND EXISTS (SELECT 1 FROM standing s WHERE s.id = u.id) AND e.id IN (SELECT value FROM json_each(?)) ORDER BY v.offered_at DESC, e.id`).all(JSON.stringify(ids)) as unknown as EntryRow[]
     ).map(recordOf);
   }
 
@@ -364,14 +363,14 @@ export class LibraryStore {
     const entry = this.entry(id);
     if (!entry || entry.removedAt !== null) return null;
     // Nor one of a suspended account.
-    const owner = this.#db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${notSuspended('u')}`).get(entry.user);
+    const owner = this.#db.prepare(`SELECT 1 FROM standing WHERE id = ?`).get(entry.user);
     return owner ? entry : null;
   }
 
   /** Of `ids`, the entries everyone may see, with their version now: what a tile taken from one is held against. */
   visibleVersions(ids: readonly string[]): Map<string, number> {
     const rows = this.#db
-      .prepare(`SELECT e.id, e.version FROM library_entries e JOIN users u ON u.id = e.user_id WHERE e.removed_at IS NULL AND ${notSuspended('u')} AND e.id IN (SELECT value FROM json_each(?))`)
+      .prepare(`SELECT e.id, e.version FROM library_entries e JOIN standing u ON u.id = e.user_id WHERE e.removed_at IS NULL AND e.id IN (SELECT value FROM json_each(?))`)
       .all(JSON.stringify(ids)) as { id: string; version: number }[];
     return new Map(rows.map((r) => [r.id, r.version]));
   }
@@ -440,8 +439,7 @@ export class LibraryStore {
   offer(user: string, widget: string, copy: JudgedCopy, consent: string, actor: string): EntryRecord {
     const at = this.#iso();
     const example = copy.files.find((f) => f.path === 'example.json')?.content ?? 'null';
-    this.#db.exec('BEGIN IMMEDIATE');
-    try {
+    const offered = transaction(this.#db, () => {
       const existing = this.#db.prepare('SELECT id, version FROM library_entries WHERE user_id = ? AND widget = ?').get(user, widget) as { id: string; version: number } | undefined;
       const id = existing?.id ?? newEntryId();
       const version = (existing?.version ?? 0) + 1;
@@ -477,12 +475,9 @@ export class LibraryStore {
       this.#db.prepare('DELETE FROM library_vectors WHERE entry_id = ?').run(id);
       // Counted where a withdrawal does not delete it.
       this.#log(user, 'offer');
-      this.#db.exec('COMMIT');
-      return this.entry(id)!;
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
-    }
+      return id;
+    });
+    return this.entry(offered)!;
   }
 
   /**
@@ -492,16 +487,11 @@ export class LibraryStore {
   withdraw(user: string, id: string): boolean {
     const entry = this.entry(id);
     if (!entry || entry.user !== user) return false;
-    this.#db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.#db, () => {
       this.#db.prepare('DELETE FROM library_entries WHERE id = ? AND user_id = ?').run(id, user);
       this.#db.prepare('DELETE FROM library_vectors WHERE entry_id = ?').run(id);
       this.#db.prepare("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'declined', 'refused')").run(id);
-      this.#db.exec('COMMIT');
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
-    }
+    });
     return true;
   }
 

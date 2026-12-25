@@ -1,138 +1,23 @@
-// Pieces of the page around the tiles: the connection state, the top bar with its one menu and the
+// Pieces of the page around the tiles: the top bar with its one menu and the
 // bell of the notices (NoticesPanel.tsx), and in server mode the workspace while it is being made or
 // wakes, "Shared with me" and the draft/published views.
 
-import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
-import { DEFAULT_BOARD_TITLE, type BoardResponse, type WorkspaceStatus } from '@tilee/hub/shared';
-import { askSigninOptionsOnce, isWaking, knownSigninOptions, subscribeSigninOptions, type BoardClient, type ClientState, type Connection } from '../client.ts';
+import { Fragment, useEffect, useState } from 'react';
+import type { BoardResponse, WorkspaceStatus } from '@tilee/hub/shared';
+import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
 import { still } from '../lite.ts';
 import { t, tx } from '../i18n/index.ts';
-import { pageOutdated, subscribePageBuild } from '../page-build.ts';
-import { hubDown, subscribeReach } from '../reach.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
+import { boardTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
-import { AccountMenu } from './Account.tsx';
+import { AccountMenu } from './AccountMenu.tsx';
 import { AddMenu, type PutBack } from './AddTile.tsx';
+import { ConnectionIndicator } from './Connection.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
-import { BackIcon, CloseIcon, EyeIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
+import { BackIcon, CloseIcon, EyeIcon, PlugIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
 import { NoticesBell } from './NoticesPanel.tsx';
 import { toldText, type Told } from '../i18n/said.ts';
-
-/**
- * While the hub does not answer (it is being replaced, or the network is gone): one calm line at
- * the top of every page, which goes by itself once the hub answers again (reach.ts).
- */
-/** A board's title as the page shows it: a board that names none is "My board" in the page's language. */
-export function boardTitle(title: string): string {
-  return title === DEFAULT_BOARD_TITLE ? t('My board') : title;
-}
-
-export function ReachBanner() {
-  const down = useSyncExternalStore(subscribeReach, hubDown);
-  if (!down) return null;
-  return (
-    <div className="reach-banner" role="status" aria-live="polite">
-      <SpinnerIcon size={13} />
-      <span>{t('The server is not reachable right now. Waiting for it to come back…')}</span>
-    </div>
-  );
-}
-
-/** The words of the notice that the page is older than the one the hub serves, with the app's name. */
-function outdatedSentence(app: string): string {
-  return t('{app} was updated. Reload this page to go on with the new version.', { app });
-}
-
-function OutdatedNotice({ app, className }: { app: string; className: string }) {
-  return (
-    <div className={className} role="status" aria-live="polite" data-testid="page-outdated">
-      <span>{outdatedSentence(app)}</span>
-      <button type="button" className="button button-small" onClick={() => window.location.reload()}>
-        <ReloadIcon size={12} />
-        {t('Reload')}
-      </button>
-    </div>
-  );
-}
-
-/**
- * Once the hub serves another build of the page than this one (page-build.ts): one line at the foot
- * of every page, which stays until the page is loaded again. A modal dialog makes the rest of the
- * page unreachable, so every open one shows the same line at its top as well.
- */
-export function PageBuildNotice() {
-  const outdated = useSyncExternalStore(subscribePageBuild, pageOutdated);
-  // The app's name, from what the hub tells every page about itself; asked only for this notice.
-  const app = useSyncExternalStore(subscribeSigninOptions, knownSigninOptions)?.appName ?? '';
-  useEffect(() => {
-    if (outdated) askSigninOptionsOnce();
-  }, [outdated]);
-  const dialogs = useOpenDialogs(outdated);
-  if (!outdated || !app) return null;
-  return (
-    <>
-      <OutdatedNotice app={app} className="outdated-banner" />
-      {dialogs.map(({ dialog, holder }) => (
-        <DialogPortal key={dialogKey(dialog)} holder={holder} app={app} />
-      ))}
-    </>
-  );
-}
-
-function DialogPortal({ holder, app }: { holder: HTMLElement; app: string }) {
-  return createPortal(<OutdatedNotice app={app} className="outdated-dialog" />, holder);
-}
-
-const dialogKeys = new WeakMap<HTMLDialogElement, number>();
-let lastDialogKey = 0;
-function dialogKey(dialog: HTMLDialogElement): number {
-  let key = dialogKeys.get(dialog);
-  if (key === undefined) dialogKeys.set(dialog, (key = ++lastDialogKey));
-  return key;
-}
-
-/**
- * The modal dialogs open now, each with an element of its own at its start for the notice; watched
- * only while `active`. The elements are the page's, not React's: React leaves alone what it did not
- * make in a dialog, and each goes when its dialog closes.
- */
-function useOpenDialogs(active: boolean): { dialog: HTMLDialogElement; holder: HTMLElement }[] {
-  const [open, setOpen] = useState<{ dialog: HTMLDialogElement; holder: HTMLElement }[]>([]);
-  useEffect(() => {
-    if (!active) return;
-    const holders = new Map<HTMLDialogElement, HTMLElement>();
-    const look = () => {
-      const modal = [...document.querySelectorAll('dialog')].filter((dialog) => dialog.matches(':modal'));
-      let changed = false;
-      for (const [dialog, holder] of holders) {
-        if (modal.includes(dialog)) continue;
-        holder.remove();
-        holders.delete(dialog);
-        changed = true;
-      }
-      for (const dialog of modal) {
-        if (holders.has(dialog)) continue;
-        const holder = document.createElement('div');
-        holder.className = 'outdated-dialog-holder';
-        dialog.prepend(holder);
-        holders.set(dialog, holder);
-        changed = true;
-      }
-      if (changed) setOpen([...holders].map(([dialog, holder]) => ({ dialog, holder })));
-    };
-    look();
-    const observer = new MutationObserver(look);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
-    return () => {
-      observer.disconnect();
-      for (const holder of holders.values()) holder.remove();
-      setOpen([]);
-    };
-  }, [active]);
-  return open;
-}
 
 /**
  * Opens the settings window from a page other than the board: the board shows it, and closing it
@@ -204,6 +89,7 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
         <AccountMenu
           user={server ? board.user : null}
           me={state.me}
+          serverName={state.server}
           client={client}
           page={more}
           onSettings={server ? onSettings : undefined}
@@ -330,7 +216,7 @@ export function ToTop({ bar }: { bar: React.RefObject<HTMLElement | null> }) {
   );
 }
 
-/** One entry of the bar's menu, or of the chat's "…" of a tile chat. */
+/** One entry of the bar's menu, or of the chat's menu of what it is about. */
 export interface MoreEntry {
   key: string;
   label: string;
@@ -345,50 +231,10 @@ export interface MoreEntry {
   title?: string;
   /** A link to the page the person is on. */
   current?: boolean;
+  /** One of a choice: whether it is the one chosen. */
+  checked?: boolean;
   /** The menu stays open while it runs (it says so by being disabled meanwhile). */
   stays?: boolean;
-}
-
-/** A "…" and its menu: the chat's, for a tile chat. */
-export function MoreMenu({
-  entries,
-  label,
-  className,
-  buttonClassName,
-  iconSize,
-}: {
-  entries: readonly MoreEntry[];
-  label: string;
-  className: string;
-  buttonClassName: string;
-  iconSize: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  const closeAndReturn = useCallback(() => {
-    setOpen(false);
-    button.current?.focus();
-  }, []);
-  if (entries.length === 0) return null;
-  return (
-    <div className={className}>
-      <button
-        ref={button}
-        type="button"
-        className={buttonClassName}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <MoreIcon size={iconSize} />
-      </button>
-      {open && <MenuPopover ref={ref} label={label} className="more-menu" toggle={`.${buttonClassName.split(' ').pop()}`} groups={[entries]} onClose={close} onEscape={closeAndReturn} />}
-    </div>
-  );
 }
 
 /**
@@ -417,9 +263,9 @@ export function MenuPopover({
   onEscape: () => void;
 }) {
   useDismiss(ref, onClose, toggle, onEscape);
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
+  useEffect(() => ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus(), [ref]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
     const current = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
     const move = (to: number) => {
       event.preventDefault();
@@ -472,7 +318,8 @@ function MenuEntry({ entry, onClose }: { entry: MoreEntry; onClose: () => void }
   return (
     <button
       type="button"
-      role="menuitem"
+      role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={entry.checked}
       className="menu-item"
       data-entry={entry.key}
       disabled={entry.disabled}
@@ -485,34 +332,6 @@ function MenuEntry({ entry, onClose }: { entry: MoreEntry; onClose: () => void }
       {entry.icon}
       {entry.label}
     </button>
-  );
-}
-
-/** The connection's name in the header, and what it means. */
-function connectionText(connection: Connection): { label: string; title: string } {
-  switch (connection) {
-    case 'connecting':
-      return { label: t('Connecting'), title: t('Connecting to the hub') };
-    case 'live':
-      return { label: t('Live'), title: t('Connected: changes appear as they happen') };
-    case 'reconnecting':
-      return { label: t('Reconnecting'), title: t('Lost the connection to the hub; trying again') };
-    case 'offline':
-      return { label: t('Offline'), title: t('Not connected to the hub; retrying shortly') };
-  }
-}
-
-/**
- * The connection, said only while it is not live. The element stays while it is, hidden, so that a
- * screen reader hears it when it changes (a status region has to be there before its words change).
- */
-export function ConnectionIndicator({ connection }: { connection: Connection }) {
-  const text = connectionText(connection);
-  return (
-    <span className="conn" data-connection={connection} title={text.title} role="status" hidden={connection === 'live'}>
-      <span className="conn-dot" aria-hidden="true" />
-      <span className="conn-label">{text.label}</span>
-    </span>
   );
 }
 
@@ -553,12 +372,12 @@ function WorkspaceIndicator({
         type="button"
         className="ws-offline"
         data-making=""
-        aria-label={t('Setting up your workspace')}
+        aria-label={t('Setting up a place for your AI')}
         title={t('The private place on the server where your AI builds your board. This usually takes less than a minute.')}
         onClick={onFirstSteps}
       >
         <SpinnerIcon size={13} />
-        <span className="ws-offline-label">{t('Setting up your workspace')}</span>
+        <span className="ws-offline-label">{t('Setting up a place for your AI')}</span>
       </button>
     );
   }
@@ -570,10 +389,10 @@ function WorkspaceIndicator({
       className="ws-offline"
       data-sleep="waking"
       role="status"
-      title={t('Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.')}
+      title={t('Your AI was asleep and is waking now. The board works meanwhile; what needs your AI waits for it.')}
     >
       <SpinnerIcon size={13} />
-      <span className="ws-waking-label">{t('Waking your workspace…')}</span>
+      <span className="ws-waking-label">{t('Waking your AI…')}</span>
     </span>
   );
 }
@@ -582,7 +401,7 @@ export function PublishedBanner({ onBack }: { onBack: () => void }) {
   return (
     <div className="view-banner" role="status">
       <EyeIcon size={15} />
-      <p>{tx('You are looking at the {published} board: the latest commit, as others see it.', { published: <strong>{t('published#board')}</strong> })}</p>
+      <p>{tx('This is your board {published}.', { published: <strong>{t('as others see it#board')}</strong> })}</p>
       <button type="button" className="button button-small" onClick={onBack}>
         {t('Back to your draft')}
       </button>

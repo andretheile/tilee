@@ -31,7 +31,7 @@ export interface ItemTile {
 }
 
 /** Why a person may not change a tile: signed out or suspended, no longer shared with them (or gone), shared only to look at. */
-export type NoRight = 'ended' | 'not_shared' | 'read_only';
+type NoRight = 'ended' | 'not_shared' | 'read_only';
 
 /**
  * Why nothing was written: no right to; the item is `gone` or of another form; the change was `made`
@@ -44,7 +44,7 @@ export type NotChanged = NoRight | 'gone' | 'made' | 'changed' | 'full' | 'too_l
 const TRIES = 8;
 
 /** The person's right to change the tile as it is now: null while they have it. For a shared one the owner's published snapshot must be held. */
-export function noRight(ctx: HubContext, person: string, { owner, widget }: ItemTile): NoRight | null {
+function noRight(ctx: HubContext, person: string, { owner, widget }: ItemTile): NoRight | null {
   if (!ctx.server) return person === owner ? null : 'not_shared';
   if (!ctx.server.accounts.servable(person)) return 'ended';
   if (person === owner) return null;
@@ -69,13 +69,13 @@ async function write<T>(ctx: HubContext, who: ItemWriter, tile: ItemTile, next: 
     // Before anything is said about the contents.
     const refused = await rightNow(ctx, value);
     if (refused) return { ok: false, reason: refused };
-    const stored = ctx.store.get(tile.owner, tile.widget);
+    const stored = await ctx.store.get(tile.owner, tile.widget);
     if (!stored) return { ok: false, reason: 'gone' };
     const change = next(JSON.parse(stored.json) as unknown);
     if (typeof change === 'string') return { ok: false, reason: change };
     const written = await writeWithout(ctx, { ...value, base: stored.updatedAt }, change.data);
     if (written.ok) return { ok: true, updatedAt: written.updatedAt, result: change.result };
-    if (written.reason === 'refused') return { ok: false, reason: written.refusal ?? 'not_shared' };
+    if (written.reason === 'refused') return { ok: false, reason: written.refusal };
     if (written.reason !== 'changed') return { ok: false, reason: written.reason };
   }
   return { ok: false, reason: 'busy' };

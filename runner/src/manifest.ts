@@ -4,6 +4,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { JOB_LIMIT_MAX_MS, JOB_NAME_PATTERN, JOBS_MAX } from '@tilee/rules/board-rules';
 import { WIDGET_NAME } from './limits.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import type { RepoFiles } from './repo-files.ts';
@@ -13,7 +14,7 @@ import type { ExecUser } from './exec.ts';
 import { readIntake } from '@tilee/rules/intake';
 import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
 import { readWindow, windowsOverLimit, type RefreshWindow } from '@tilee/rules/refresh-window';
-import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { refreshes, tileKind } from '@tilee/rules/tile-kinds';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {
@@ -30,6 +31,8 @@ export interface ScriptSpec {
   project?: string;
   /** Set by the runner for a project's script: the project's own user. */
   user?: ExecUser;
+  /** Its tile shows what it prints (rules/tile-script.ts). */
+  output?: boolean;
 }
 
 export interface RefreshSpec extends ScriptSpec {
@@ -53,14 +56,8 @@ export interface JobSpec extends ScriptSpec {
   ask?: JobAsk;
 }
 
-/** A job's name, as the hub takes it: lower-case letters, digits and -, starting with a letter. */
-const JOB_NAME = /^[a-z][a-z0-9-]{0,39}$/;
-/** The longest limit a job may ask for. */
-const MAX_JOB_MS = 12 * 3_600_000;
 /** A job that names no limit. */
 const DEFAULT_JOB_MS = 3_600_000;
-/** The hub's limit: at most 10 jobs per widget. */
-const MAX_JOBS = 10;
 
 /** The script that connects a widget to a service. */
 export interface ConnectSpec extends ScriptSpec {
@@ -110,7 +107,7 @@ export function parseJobLimit(limit: unknown): number | null {
   const match = /^(\d+)([mh])$/.exec(limit);
   if (!match) return null;
   const ms = Number(match[1]) * (match[2] === 'h' ? 3_600_000 : 60_000);
-  return ms >= 60_000 && ms <= MAX_JOB_MS ? ms : null;
+  return ms >= 60_000 && ms <= JOB_LIMIT_MAX_MS ? ms : null;
 }
 
 async function inside(folder: string, file: string): Promise<boolean> {
@@ -190,7 +187,7 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   if (manifest.kind === 'embed') return { widget, command, error: 'an embed has no data, so it has no refresh script; remove "refresh"' };
   // A site's tile shows sites/<name>/ and has no data either; a job builds a site's files.
   if (manifest.kind === 'site') return { widget, command, error: 'a site has no data, so it has no refresh script; remove "refresh" (a job of another widget can build its files)' };
-  if (!hasOwnPage(manifest)) return { widget, command, error: 'this tile shows what the assistant knows and has no data, so it has no refresh script; remove "refresh"' };
+  if (!refreshes(manifest)) return { widget, command, error: 'this tile shows what the assistant knows and has no data, so it has no refresh script; remove "refresh"' };
   if (typeof refresh !== 'object' || Array.isArray(refresh) || !command) {
     return { widget, command, error: '"refresh.command" must be a non-empty string' };
   }
@@ -209,20 +206,20 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   if ('error' in resolved) return { widget, command, error: resolved.error };
   const project = manifestProject(manifest);
   if ('error' in project) return { widget, command, error: project.error };
-  return { widget, command, everyMs, ...resolved, cwd: widgetDir, secrets, files: r.files === true, ...project, ...(r.database === true ? { database: true } : {}), ...(window ? { window: window.window } : {}) };
+  return { widget, command, everyMs, ...resolved, cwd: widgetDir, secrets, files: r.files === true, ...project, ...(r.database === true ? { database: true } : {}), ...(window ? { window: window.window } : {}), ...(tileKind(manifest) === 'script' ? { output: true } : {}) };
 }
 
 /** One job of a widget, read fresh from its widget.json when the user starts it. */
 export async function readJob(dir: string, widget: string, job: string, files?: RepoFiles): Promise<JobSpec | { error: string }> {
   if (!WIDGET_NAME.test(widget)) return { error: `"${widget.slice(0, 40)}" is not a widget name` };
-  if (!JOB_NAME.test(job)) return { error: `"${job.slice(0, 40)}" is not a job's name` };
+  if (!JOB_NAME_PATTERN.test(job)) return { error: `"${job.slice(0, 40)}" is not a job's name` };
   const widgetDir = path.join(dir, 'widgets', widget);
   const manifest = await readManifest(path.join(widgetDir, 'widget.json'), files);
   if (manifest === 'missing') return { error: `There is no widget "${widget}" in this workspace.` };
   if (manifest === 'unreadable') return { error: `widgets/${widget}/widget.json cannot be read right now.` };
   const jobs = manifest.jobs;
   if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return { error: `Widget "${widget}" has no jobs.` };
-  if (Object.keys(jobs).length > MAX_JOBS) return { error: `Widget "${widget}" declares more than ${MAX_JOBS} jobs.` };
+  if (Object.keys(jobs).length > JOBS_MAX) return { error: `Widget "${widget}" declares more than ${JOBS_MAX} jobs.` };
   const j = (jobs as Record<string, unknown>)[job] as { command?: unknown; title?: unknown; secrets?: unknown; limit?: unknown; database?: unknown; ask?: unknown } | undefined;
   if (!j || typeof j !== 'object' || Array.isArray(j)) return { error: `Widget "${widget}" has no job "${job}".` };
   const command = typeof j.command === 'string' ? j.command.trim() : '';
@@ -311,7 +308,7 @@ export async function readManifest(file: string, files?: RepoFiles): Promise<Rec
  * (queries, or `database: true` on its refresh script, a job, or its connect script).
  */
 export function manifestNeedsDatabase(manifest: Record<string, unknown>): boolean {
-  if (!hasOwnPage(manifest)) return false;
+  if (!refreshes(manifest)) return false;
   if (manifest.queries && typeof manifest.queries === 'object' && !Array.isArray(manifest.queries) && Object.keys(manifest.queries).length > 0) return true;
   const r = manifest.refresh as { database?: unknown } | undefined;
   if (r && typeof r === 'object' && !Array.isArray(r) && r.database === true) return true;

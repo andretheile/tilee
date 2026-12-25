@@ -26,6 +26,7 @@
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import type { Records } from './account-records.ts';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
@@ -193,6 +194,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { routines } = server;
   const limit = bodyMax(32 * 1024, 'the body may have at most 32 KB');
   const unknown = (c: Context) => apiError(c, 404, 'unknown_routine', 'there is no such routine');
+  const ownOf = (c: Context<Env>) => server.accountRecords.of(c.get('user'));
 
   /**
    * The notes of a routine's last runs are a script's text; only the person reads them, never a
@@ -202,8 +204,8 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
   const shown = (c: Context<Env>, routine: Routine): Routine =>
     c.get('auth') === 'session' ? routine : { ...routine, recentRuns: routine.recentRuns.map((run) => ({ ...run, note: null })) };
 
-  app.get('/api/routines', (c) => {
-    const answer = routines.list(c.get('user'));
+  app.get('/api/routines', async (c) => {
+    const answer = routines.list(await ownOf(c));
     return c.json({ ...answer, routines: answer.routines.map((r) => shown(c, r)) } satisfies RoutinesResponse);
   });
 
@@ -248,6 +250,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
    */
   const widgetFields = async (
     c: Context<Env>,
+    own: Records,
     body: { widget?: string | null; writes?: string[]; wantsWrites?: string[] },
     current: Routine | null,
   ): Promise<Partial<RoutineFields> | Response> => {
@@ -260,7 +263,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body.widget !== undefined) {
       if (body.widget !== null) {
         if (!draft.has(body.widget)) return unknownWidget(body.widget);
-        const owner = routines.forWidget(user, body.widget);
+        const owner = routines.forWidget(own, body.widget);
         if (owner && owner.id !== current?.id) {
           return apiError(c, 409, 'widget_has_routine', `"${body.widget}" is kept current by the routine "${owner.title}" already; a widget has one routine of its own`);
         }
@@ -359,7 +362,8 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!session && body.approved !== undefined) return needsUser(c, 'allows a routine');
     if (!session && body.arranges !== undefined) return arrangesNeedsUser(c);
     if (!session && body.tidies !== undefined) return tidiesNeedsUser(c);
-    const extra = await widgetFields(c, body, null);
+    const own = await ownOf(c);
+    const extra = await widgetFields(c, own, body, null);
     if (extra instanceof Response) return extra;
     const events = eventFields(c, body, extra.widget ?? null);
     if (events instanceof Response) return events;
@@ -387,7 +391,8 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       arranges: body.arranges ?? false,
       tidies: body.tidies ?? false,
     };
-    const routine = routines.create(c.get('user'), fields);
+    const routine = routines.create(own, fields);
+    await own.saved();
     if (!routine) return apiError(c, 409, 'too_many_routines', `you can have at most ${ROUTINES_MAX} routines`);
     return c.json(shown(c, routine) satisfies Routine, 201);
   });
@@ -403,13 +408,14 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body.quiet !== undefined) patch.quiet = body.quiet;
     if (body.internet !== undefined) patch.internet = body.internet;
     const id = c.req.param('id') ?? '';
-    const current = routines.get(c.get('user'), id);
+    const own = await ownOf(c);
+    const current = routines.get(own, id);
     if (!current) return unknown(c);
     const session = c.get('auth') === 'session';
     if (!session && body.approved !== undefined) return needsUser(c, 'allows a routine');
     if (!session && body.arranges !== undefined) return arrangesNeedsUser(c);
     if (!session && body.tidies !== undefined) return tidiesNeedsUser(c);
-    const extra = await widgetFields(c, body, current);
+    const extra = await widgetFields(c, own, body, current);
     if (extra instanceof Response) return extra;
     const events = eventFields(c, body, extra.widget !== undefined ? extra.widget : current.widget);
     if (events instanceof Response) return events;
@@ -459,14 +465,20 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
         patch.wantsOnEvent = !asksAsAssistant(c);
       }
     }
-    const routine = routines.update(c.get('user'), id, { ...extra, ...patch });
+    const routine = routines.update(own, id, { ...extra, ...patch });
+    await own.saved();
     return routine ? c.json(shown(c, routine) satisfies Routine) : unknown(c);
   });
 
-  app.delete('/api/routines/:id', (c) => (routines.delete(c.get('user'), c.req.param('id') ?? '') ? c.json({ ok: true }) : unknown(c)));
+  app.delete('/api/routines/:id', async (c) => {
+    const own = await ownOf(c);
+    const deleted = routines.delete(own, c.req.param('id') ?? '');
+    await own.saved();
+    return deleted ? c.json({ ok: true }) : unknown(c);
+  });
 
-  app.post('/api/routines/:id/run', (c) => {
-    const result = routines.runNow(c.get('user'), c.req.param('id') ?? '');
+  app.post('/api/routines/:id/run', async (c) => {
+    const result = await routines.runNow(await ownOf(c), c.req.param('id') ?? '');
     if (result.ok) return c.json({ run: result.run }, 202);
     switch (result.reason) {
       case 'not_found':
@@ -501,8 +513,9 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'token') return apiError(c, 403, 'token_not_allowed', "only the workspace's runner asks for a run of a widget's routine, for the refresh script or job it runs");
     const body = await readBody(c, eventSchema);
     if (body instanceof Response) return body;
+    const own = await ownOf(c);
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
-    const result = routines.askedByWidget(c.get('user'), { widget: body.widget, by: body.by, key: body.key ?? null, note: body.note ?? null });
+    const result = await routines.askedByWidget(own, { widget: body.widget, by: body.by, key: body.key ?? null, note: body.note ?? null });
     if (result.ok) {
       const answer: RoutineEventResponse = { started: true, run: result.run.id, eventRunsToday: result.routine.eventRunsToday, maxEventRuns: result.routine.maxEventRuns };
       return c.json(answer, 202);

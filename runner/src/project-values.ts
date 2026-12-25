@@ -19,11 +19,10 @@
 // A required setting (no default) without a value: the program is not started, with a sentence that
 // names it (missingSentence). Nothing here logs a value: names only.
 
-import { checkValue, settingRequired, type DeclaredSetting, type DeclaredSettings } from '@tilee/rules/project-settings';
+import { checkValue, SETTING_NAME, settingRequired, type DeclaredSetting, type DeclaredSettings } from '@tilee/rules/project-settings';
 import { PROJECT_NAME_PATTERN } from '@tilee/rules/project-request';
 import { say, type Sentence } from './said.ts';
 
-const SETTING_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 /** As the hub bounds a project's values (rules/project-settings.ts, 4 KB), with room; more is not taken. */
 const VALUE_MAX = 4096;
 const PROJECTS_MAX = 16;

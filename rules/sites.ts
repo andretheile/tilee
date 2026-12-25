@@ -61,7 +61,7 @@ export const SITE_TYPES: Readonly<Record<string, string>> = {
 /** One part of a path: letters, digits and `. _ - ~ @ +`, never starting with a dot. */
 const SEGMENT = /^[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]{0,99}$/;
 
-export type SitePathProblem = 'path' | 'dot' | 'kind';
+type SitePathProblem = 'path' | 'dot' | 'kind';
 
 /** The type a file of a site is served as, by its name; null for a kind a site may not have. */
 export function siteFileType(rel: string): string | null {

@@ -32,14 +32,19 @@
 // (`sleep`, its PROVISION_SLEEP and the workspace being its own or allowed), nothing here acts and
 // the workspace's container runs all the time.
 
-import type { DatabaseSync } from 'node:sqlite';
-import { busyReasons, type InProgress } from './busy.ts';
-import { cleanJobMessage, type ProvisionHub, type JobRow, type ProvisionerInventory } from './provisioning.ts';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
+import { handleOf, idOf, NOBODY } from './account-ids.ts';
+import type { AccountRecords } from './account-records.ts';
+import { busyRound, recordsInUse, type InProgress, type RecordsInUse } from './busy.ts';
+import type { ProvisionerInventory } from './machines.ts';
+import { cleanJobMessage, type JobRow, type ProvisionHub } from './provisioning.ts';
+import type { RefreshWakes } from './refresh-wakes.ts';
+import { repeat, type Repeated } from './repeat.ts';
+import type { Database } from './sqlite-db.ts';
 import type { TriggerHub } from './triggers.ts';
 import type { Notice } from './mail.ts';
-import type { SleepState, WorkspaceSleep } from './shared/types.ts';
+import type { RunOrigin, SleepState, WorkspaceSleep } from './shared/types.ts';
 import { heldNow, holdReason } from './workspace-hold.ts';
-import { nextWindowStart, windowOn, windowOpen, type RefreshWindow } from '@tilee/rules/refresh-window';
 
 export type { SleepState } from './shared/types.ts';
 
@@ -135,6 +140,8 @@ const STOPS_PER_HOUR = 6;
 /** A state the provisioner's inventory may correct only when it is older than this (an inventory made while a job ran comes late). */
 const SETTLED_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000;
+/** After so many accounts a round lets the hub's other work run. */
+const ROUND_SLICE = 50;
 
 interface Row {
   user_id: string;
@@ -162,28 +169,22 @@ interface Waiter {
   timer: NodeJS.Timeout;
 }
 
-/** What the hub knows of the account's refresh scripts that may wake its workspace (hub.ts). */
-interface RefreshWakes {
-  /** The account's time zone, in which the windows are. */
-  timeZone: string;
-  /** Whether the draft has refresh scripts with `whileAsleep`, and the earliest next time the runner reported for one of them (ms), or null. */
-  whileAsleep: { any: boolean; next: number | null };
-  /** The refresh windows of the tiles that run in the workspace, with when their script last ended one (ms), or null. */
-  windows: Array<{ widget: string; window: RefreshWindow; endedAt: number | null }>;
-}
-
 interface SleepHubOptions {
-  db: DatabaseSync;
+  db: Database;
+  /** Where the routines and the jobs are, which a workspace stays awake for. */
+  records: AccountRecords;
   dataDir: string;
   triggers: TriggerHub;
   provisioning: ProvisionHub | null;
   times: Partial<SleepTimes> & Pick<SleepTimes, 'afterMs' | 'refreshEveryMs'>;
-  /** What only the running hub knows is in progress (busy.ts): sign-ins, connections, takes. */
-  inProgress(): InProgress[];
+  /** What the running hub knows is in progress (busy.ts): runs, sign-ins, connections, takes; `only`: the runs of one account. */
+  inProgress(only?: string): InProgress[];
+  /** What asked for the first run that waits in the account's queues: it needs the runner. Null when none waits. */
+  runWaits(user: string): RunOrigin | null;
   /** Whether a check of an agent is going: something runs. */
   checking(user: string): boolean;
-  /** The account's refresh scripts that wake its workspace: with `whileAsleep`, or a window. */
-  refreshWakes(user: string): Promise<RefreshWakes>;
+  /** When the accounts' refresh scripts need their workspaces (refresh-wakes.ts). */
+  refreshWakes: Pick<RefreshWakes, 'next' | 'openWindow' | 'forget'>;
   /** The workspace is awake again: what waited goes (chat.ts dispatches its queued runs). */
   awakeAgain(user: string): void;
   /** Its state changed: the `workspace` event. */
@@ -209,12 +210,12 @@ interface SleepListing {
 }
 
 /** `hub admin workspaces`, from the database alone (the admin CLI's own process). */
-export function sleepListing(db: DatabaseSync, now: number): SleepListing[] {
-  const rows = db.prepare('SELECT * FROM workspace_sleep ORDER BY user_id').all() as unknown as Row[];
+export function sleepListing(db: Database, now: number): SleepListing[] {
+  const rows = db.prepare('SELECT s.*, u.handle FROM workspace_sleep s JOIN users u ON u.id = s.user_id ORDER BY u.handle').all() as unknown as (Row & { handle: string })[];
   const since = new Date(now - DAY_MS).toISOString();
   const count = db.prepare('SELECT COUNT(*) AS n FROM workspace_wakes WHERE user_id = ? AND at > ?');
   return rows.map((row) => ({
-    handle: row.user_id,
+    handle: row.handle,
     state: row.state,
     since: row.since,
     wokeFor: row.woke_for,
@@ -226,22 +227,22 @@ export function sleepListing(db: DatabaseSync, now: number): SleepListing[] {
 }
 
 /** `hub admin sleep` and `wake`: written for the running hub, which looks every few seconds (tick). */
-export function askSleep(db: DatabaseSync, handle: string, asked: AdminAsk, now: number): void {
+export function askSleep(db: Database, user: string, asked: AdminAsk, now: number): void {
   const at = new Date(now).toISOString();
   db.prepare(
     `INSERT INTO workspace_sleep (user_id, state, since, asked, asked_at, answer) VALUES (?, 'awake', ?, ?, ?, NULL)
      ON CONFLICT (user_id) DO UPDATE SET asked = excluded.asked, asked_at = excluded.asked_at, answer = NULL`,
-  ).run(handle, at, asked, at);
+  ).run(user, at, asked, at);
 }
 
 /** What the running hub answered the admin CLI's `sleep` or `wake`, once it has; the state as it is now. */
-export function askedAnswer(db: DatabaseSync, handle: string): { state: SleepState | null; asked: string | null; answer: string | null } {
-  const row = db.prepare('SELECT state, asked, answer FROM workspace_sleep WHERE user_id = ?').get(handle) as { state: SleepState; asked: string | null; answer: string | null } | undefined;
+export function askedAnswer(db: Database, user: string): { state: SleepState | null; asked: string | null; answer: string | null } {
+  const row = db.prepare('SELECT state, asked, answer FROM workspace_sleep WHERE user_id = ?').get(user) as { state: SleepState; asked: string | null; answer: string | null } | undefined;
   return { state: row?.state ?? null, asked: row?.asked ?? null, answer: row?.answer ?? null };
 }
 
 export class SleepHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: SleepHubOptions;
   readonly #times: SleepTimes;
   readonly #now: () => number;
@@ -281,8 +282,7 @@ export class SleepHub {
   readonly #failedAt = new Map<string, { at: number; tried: number; kind: FailedKind }>();
   /** Since when a workspace slept before a quiet wake of it began, for a quiet failure to keep. */
   readonly #sleptSince = new Map<string, string>();
-  readonly #timer: NodeJS.Timeout | null;
-  #ticking = false;
+  readonly #rounds: Repeated;
   #closed = false;
 
   constructor(options: SleepHubOptions) {
@@ -300,8 +300,7 @@ export class SleepHub {
       this.#idleSince.set(row.user_id, start);
       this.#resume(row);
     }
-    this.#timer = this.#times.tickMs > 0 ? setInterval(() => void this.tick(), this.#times.tickMs) : null;
-    this.#timer?.unref();
+    this.#rounds = repeat({ name: 'sleep.round', everyMs: this.#times.tickMs, work: () => this.#round(), log: options.log });
   }
 
   /**
@@ -316,11 +315,12 @@ export class SleepHub {
     for (const stop of stops) {
       if (!provisioning.takeBack(stop.id)) continue;
       this.#options.log(`sleep.stop-taken-back @${stop.handle}: the hub restarted before the provisioner accepted it`);
-      const row = this.#row(stop.handle);
+      const user = idOf(this.#db, stop.handle);
+      const row = this.#row(user);
       if (row.state !== 'falling_asleep' || row.job !== stop.id) continue;
-      this.#notBefore.set(stop.handle, this.#now() + this.#times.retryMs);
-      this.#set(stop.handle, 'awake', { job: null });
-      if (asksSleep(row.asked) && !row.answer) this.#answerAdmin(stop.handle, 'not asleep: the hub restarted before the provisioner accepted its stop');
+      this.#notBefore.set(user, this.#now() + this.#times.retryMs);
+      this.#set(user, 'awake', { job: null });
+      if (asksSleep(row.asked) && !row.answer) this.#answerAdmin(user, 'not asleep: the hub restarted before the provisioner accepted its stop');
     }
   }
 
@@ -340,7 +340,7 @@ export class SleepHub {
     return { user_id: user, state: 'awake', since: this.#iso(), woke_for: null, woke_at: null, failed: null, job: null, wake_started: null, page_closed_at: null, viewer_wake_at: null, allowed: 1, asked: null, asked_at: null, answer: null, mailed_at: null };
   }
 
-  /** Whether an account exists for the handle: a row is kept only for one (its foreign key). */
+  /** Whether the account exists: a row is kept only for one that does (its foreign key). */
   #exists(user: string): boolean {
     return this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(user) !== undefined;
   }
@@ -542,9 +542,11 @@ export class SleepHub {
   }
 
   /** The runner answered `sleep`, or did not in time. */
-  answered(user: string, ok: boolean, message: string, timedOut: boolean): void {
+  async answered(user: string, ok: boolean, message: string, timedOut: boolean): Promise<void> {
     const asking = this.#asking.get(user);
     if (!asking) return;
+    const due = ok && !timedOut ? await this.#recordsInUse(this.#now(), user).catch(() => null) : null;
+    if (this.#closed || this.#asking.get(user) !== asking) return;
     this.#asking.delete(user);
     const row = this.#row(user);
     // A wake took it back meanwhile.
@@ -560,26 +562,22 @@ export class SleepHub {
     // The runner's reason, cleaned as a provisioner's message is, before it is logged or shown.
     if (!ok || timedOut) return back(timedOut ? 'the runner did not answer' : `the runner is busy (${runnerText(message) || 'no reason given'})`);
     // The conditions once more, right before `stop` is queued.
-    const reasons = this.#reasons(user, asking.why !== 'idle');
+    if (!due) return back('what it is used for cannot be read now');
+    const reasons = this.#reasons(user, due, asking.why !== 'idle');
     if (reasons.length > 0) return back(reasons.join('; '));
     // A stop that no provisioner would take now (none connected, or one that holds a stop for its pause) would only wait.
-    const away = this.#noStops();
+    const away = this.#noStopOf(user);
     if (away) return back(away);
-    const queued = this.#options.provisioning?.queueSleepJob(user, 'stop');
+    const queued = this.#options.provisioning?.queueSleepJob(handleOf(this.#db, user), 'stop');
     if (!queued?.ok) return back(queued ? `a ${queued.open.type} job of this workspace is open (${queued.open.id})` : 'there is no provisioner');
     this.#set(user, 'falling_asleep', { job: queued.id });
     this.#armStop(user);
   }
 
-  /**
-   * Why no runner is asked now, or null: no provisioner holds its job stream, or the one that
-   * does said that it holds a stop for its pause and has accepted nothing since.
-   */
-  #noStops(): string | null {
-    const provisioning = this.#options.provisioning;
-    if (!provisioning?.connected()) return 'no provisioner is connected';
-    if (!provisioning.readyForStops()) return 'the provisioner holds what it is given for its pause';
-    return null;
+  /** Why the runner of `user` is not asked now, or null: its machine's provisioner would not take the stop. */
+  #noStopOf(user: string): string | null {
+    const { provisioning } = this.#options;
+    return provisioning ? provisioning.noStopOf(handleOf(this.#db, user)) : 'no provisioner is connected';
   }
 
   /** The stop's 90 seconds from the runner's yes (the stop's queueing), looked at again by every round too. */
@@ -620,8 +618,7 @@ export class SleepHub {
   }
 
   /** A `start` or `stop` ended (provisioning.ts). */
-  jobEnded(job: JobRow, ok: boolean, code: string | null): void {
-    const user = job.handle;
+  jobEnded(user: string, job: JobRow, ok: boolean, code: string | null): void {
     const row = this.#row(user);
     if (row.job !== job.id) {
       // An earlier job that the state no longer waits for (taken back, replaced): nothing to do,
@@ -641,7 +638,7 @@ export class SleepHub {
         this.#wakeAfter.delete(user);
         // What came while the stop was under way wakes it at once: a request that waits, a page, a
         // run that waits in its queue (a routine that was due meanwhile).
-        const queued = this.#queuedRun(user);
+        const queued = this.#options.runWaits(user);
         if (after || this.#waiters.has(user) || this.#pages.has(user) || queued) this.#wake(user, after ?? queued ?? 'page');
         return;
       }
@@ -664,7 +661,7 @@ export class SleepHub {
       // Only its own person makes room; a wake for a viewer or a refresh fails on a full
       // server and puts nobody to sleep (one for the account that came meanwhile made the wake its own).
       if (QUIET_WAKES.has(row.woke_for as WakeReason)) return this.#failed(user, 'full', `the running workspaces fill the memory budget, and a wake for ${row.woke_for === 'viewer' ? 'a viewer' : row.woke_for === 'publish' ? "a source's publish" : 'a refresh'} makes no room`);
-      return this.#makeRoom(user);
+      return void this.#makeRoom(user);
     }
     this.#failed(user, 'start', `the provisioner's start failed (${code ?? 'unknown'})`);
   }
@@ -674,31 +671,35 @@ export class SleepHub {
     this.#remember(machine, inventory, this.#now());
     const now = this.#now();
     for (const w of inventory.workspaces) {
-      if (!this.#exists(w.handle)) continue;
-      const row = this.#row(w.handle);
-      const online = this.#options.triggers.isOnline(w.handle);
+      const user = idOf(this.#db, w.handle);
+      if (user === NOBODY) continue;
+      const row = this.#row(user);
+      const online = this.#options.triggers.isOnline(user);
       // A wake that waited because the provisioner did not start this workspace goes on once it does.
-      const waiting = this.#unstartable.get(w.handle);
+      const waiting = this.#unstartable.get(user);
       if (waiting && w.sleep === true && !online && row.state === 'asleep') {
-        this.#start(w.handle, waiting.reason);
+        this.#start(user, waiting.reason);
         continue;
       }
       // An inventory made while a job ran can come after its end: only a settled state is corrected.
       if (row.job || online || now - Date.parse(row.since) < SETTLED_MS) continue;
       if (!w.running && (row.state === 'awake' || row.state === 'falling_asleep' || row.state === 'waking') && w.sleep === true) {
-        this.#options.log(`sleep.corrected @${w.handle}: its container is not running (it was ${row.state})`);
-        this.#set(w.handle, 'asleep', { job: null, wake_started: null });
-        if (this.#waiters.has(w.handle) || this.#pages.has(w.handle)) this.#wake(w.handle, 'retry');
+        this.#options.log(`sleep.corrected @${user}: its container is not running (it was ${row.state})`);
+        this.#set(user, 'asleep', { job: null, wake_started: null });
+        if (this.#waiters.has(user) || this.#pages.has(user)) this.#wake(user, 'retry');
       } else if (w.running && row.state === 'asleep') {
-        this.#options.log(`sleep.corrected @${w.handle}: its container runs (it was asleep)`);
-        this.#set(w.handle, 'awake', { failed: null });
+        this.#options.log(`sleep.corrected @${user}: its container runs (it was asleep)`);
+        this.#set(user, 'awake', { failed: null });
       }
     }
   }
 
   #remember(machine: string, inventory: ProvisionerInventory, at: number): void {
-    for (const [handle, known] of [...this.#inventory]) if (known.machine === machine && !inventory.workspaces.some((w) => w.handle === handle)) this.#inventory.delete(handle);
-    for (const w of inventory.workspaces) this.#inventory.set(w.handle, { machine, sleep: w.sleep === true, running: w.running, at });
+    // A workspace whose account is gone waits for its removal: it neither sleeps nor wakes.
+    const named = new Map(inventory.workspaces.map((w) => [idOf(this.#db, w.handle), w]));
+    named.delete(NOBODY);
+    for (const [user, known] of this.#inventory) if (known.machine === machine && !named.has(user)) this.#inventory.delete(user);
+    for (const [user, w] of named) this.#inventory.set(user, { machine, sleep: w.sleep === true, running: w.running, at });
   }
 
   // --- waking -----------------------------------------------------------------------
@@ -858,7 +859,7 @@ export class SleepHub {
     if (!provisioning) return;
     if (!this.#startable(user) || this.#held(user)) return this.#cannotStart(user, reason);
     this.#clearUnstartable(user);
-    const queued = provisioning.queueSleepJob(user, 'start');
+    const queued = provisioning.queueSleepJob(handleOf(this.#db, user), 'start');
     let job: string;
     if (queued.ok) job = queued.id;
     else if (queued.open.type === 'start') job = queued.open.id;
@@ -961,7 +962,7 @@ export class SleepHub {
     if (row.mailed_at === null && this.#exists(user)) {
       this.#ensure(user);
       this.#db.prepare('UPDATE workspace_sleep SET mailed_at = ? WHERE user_id = ?').run(this.#iso(), user);
-      this.#options.notify(this.#options.wakeFailedNotice(user, kind === 'full' ? 'full' : 'start_failed', why));
+      this.#options.notify(this.#options.wakeFailedNotice(handleOf(this.#db, user), kind === 'full' ? 'full' : 'start_failed', why));
     }
     if (quiet) {
       // A wake nobody of the account asked for fails quietly and changes nothing for the
@@ -986,13 +987,16 @@ export class SleepHub {
    * the workspace without an open page for the longest, and not in use, is put to sleep first; with
    * none, the person is told that the server is full.
    */
-  #makeRoom(user: string): void {
+  async #makeRoom(user: string): Promise<void> {
+    const due = await this.#recordsInUse(this.#now()).catch(() => null);
+    if (this.#closed || !this.#exists(user) || this.#row(user).state !== 'waking') return;
+    // Without them nobody can be said to be free to sleep.
+    const inUse = due ? this.#inUse(this.#now(), due) : () => ['what it is used for cannot be read now'];
     // Only a workspace that may sleep, by the account's own choice too.
-    const candidates = this.#rows()
-      .filter((r) => r.user_id !== user && r.state === 'awake' && this.#maySleep(r.user_id, r) && this.#options.triggers.isOnline(r.user_id))
-      .filter((r) => ![...this.#making.keys()].includes(r.user_id) && this.#reasons(r.user_id, true).length === 0)
-      .sort((a, b) => (a.page_closed_at ?? '').localeCompare(b.page_closed_at ?? ''));
-    const victim = candidates[0];
+    const victim = this.#rows()
+      .filter((r) => r.user_id !== user && r.state === 'awake' && this.#options.triggers.isOnline(r.user_id) && !this.#making.has(r.user_id))
+      .sort((a, b) => (a.page_closed_at ?? '').localeCompare(b.page_closed_at ?? ''))
+      .find((r) => this.#maySleep(r.user_id, r) && inUse(r.user_id).length === 0);
     if (!victim) return this.#failed(user, 'full', 'the running workspaces fill the memory budget, and none of them can sleep now');
     this.#options.log(`sleep.making-room @${user}: @${victim.user_id} is put to sleep first`);
     this.#set(user, 'waking', { job: null });
@@ -1005,26 +1009,38 @@ export class SleepHub {
     const user = this.#making.get(victim);
     if (user === undefined) return;
     this.#making.delete(victim);
-    this.#failed(user, 'full', `@${victim} could not be put to sleep to make room`);
+    this.#failed(user, 'full', `@${handleOf(this.#db, victim)} could not be put to sleep to make room`);
   }
 
   // --- falling asleep ----------------------------------------------------------------
 
   /**
-   * Why the workspace may not sleep now; empty when it may. `now` leaves the waiting time out (making
-   * room, the administrator): what is in use and what is due still counts. `start` false leaves an open
-   * `start` out: a wake is no use of the workspace by itself, what it was for is.
+   * What the workspaces are used for at `at`, read once for a round over the accounts, or for the one account
+   * `only`: what is returned says it of one, and is empty for a workspace nothing needs. `due`: what the
+   * accounts' records say of it (#recordsInUse). `start` false leaves an open `start` out: a wake is no use of the workspace by itself,
+   * what it was for is.
    */
-  #reasons(user: string, now = false, start = true): string[] {
-    const reasons: string[] = [];
+  #inUse(at: number, due: RecordsInUse, only?: string): (user: string, start?: boolean) => string[] {
+    const busy = busyRound(at, this.#options.inProgress(only), due);
+    const jobs = this.#openJobs(only);
+    return (user, start = true) => {
+      const reasons: string[] = [];
+      if (this.#pages.has(user)) reasons.push('a page of the account is open');
+      reasons.push(...busy(user));
+      if (this.#options.checking(user)) reasons.push('a check of an agent is going');
+      const open = jobs.get(user);
+      if (open && open.type !== 'stop' && (start || open.type !== 'start')) reasons.push(`a ${open.type} job of this workspace is open (${open.id})`);
+      return reasons;
+    };
+  }
+
+  /**
+   * Why the workspace may not sleep now; empty when it may. `now` leaves the waiting time out (making
+   * room, the administrator): what is in use and what is due still counts.
+   */
+  #reasons(user: string, due: RecordsInUse, now = false): string[] {
     const at = this.#now();
-    if (this.#pages.has(user)) reasons.push('a page of the account is open');
-    reasons.push(...busyReasons(this.#db, this.#options.dataDir, user, at, this.#options.inProgress()));
-    if (this.#options.checking(user)) reasons.push('a check of an agent is going');
-    const routine = this.#nextRoutine(user);
-    if (routine !== null && routine <= at + DUE_SOON_MS) reasons.push(`a routine is due at ${this.#iso(routine)}`);
-    const open = this.#openJob(user);
-    if (open && open.type !== 'stop' && (start || open.type !== 'start')) reasons.push(`a ${open.type} job of this workspace is open (${open.id})`);
+    const reasons = this.#inUse(at, due, user)(user);
     if (!now) {
       const idle = this.#idleSince.get(user);
       if (idle === undefined || at - idle < this.#times.afterMs) reasons.push('it has not had nothing to do for SLEEP_AFTER yet');
@@ -1032,29 +1048,19 @@ export class SleepHub {
     return reasons;
   }
 
-  /** The provisioner's job that is open for the handle (at most one is), or undefined. */
-  #openJob(user: string): { id: string; type: string } | undefined {
-    return this.#db.prepare("SELECT id, type FROM workspace_jobs WHERE handle = ? AND state NOT IN ('done', 'failed')").get(user) as { id: string; type: string } | undefined;
-  }
-
-  /** Whether a chat run of the account waits in its queue, and for what: it needs the runner. */
-  #queuedRun(user: string): WakeReason | null {
-    const row = this.#db.prepare("SELECT origin FROM chat_runs WHERE user_id = ? AND status = 'queued' ORDER BY seq LIMIT 1").get(user) as { origin: string } | undefined;
-    return row ? (row.origin === 'routine' ? 'routine' : 'chat') : null;
+  /** The provisioner's jobs that are open, by account (at most one is, of each). */
+  #openJobs(only?: string): Map<string, { id: string; type: string }> {
+    const jobs = this.#db.prepare(`SELECT u.id AS user_id, j.id, j.type FROM workspace_jobs j JOIN users u ON u.handle = j.handle WHERE j.state NOT IN ('done', 'failed')${only === undefined ? '' : ' AND u.id = ?'}`).all(...(only === undefined ? [] : [only]));
+    return new Map((jobs as { user_id: string; id: string; type: string }[]).map((job) => [job.user_id, job]));
   }
 
   /**
-   * The next time a routine of the account is due (switched on and allowed), or null. One that came
-   * due and waits for its turn behind another routine's run is due since then,
-   * so that the workspace does not fall asleep before its turn, and is woken for it when it sleeps.
+   * What the accounts' records say of the use at `at`, with the routines due within DUE_SOON_MS of it. One that
+   * came due and waits for its turn behind another routine's run is due since then, so that the workspace does
+   * not fall asleep before its turn, and is woken for it when it sleeps.
    */
-  #nextRoutine(user: string): number | null {
-    const row = this.#db
-      .prepare(
-        'SELECT MIN(COALESCE(waiting_since, next_run)) AS next FROM routines WHERE user_id = ? AND enabled = 1 AND approved = 1 AND (next_run IS NOT NULL OR waiting_since IS NOT NULL)',
-      )
-      .get(user) as { next: string | null } | undefined;
-    return row?.next ? Date.parse(row.next) : null;
+  #recordsInUse(at: number, only?: string): Promise<RecordsInUse> {
+    return recordsInUse(this.#options.records, at + DUE_SOON_MS, only);
   }
 
   /**
@@ -1068,14 +1074,14 @@ export class SleepHub {
     if (!this.#options.triggers.isOnline(user)) return 'its runner is not connected';
     if (this.#asking.has(user)) return 'it is being asked already';
     // Its stop would wait for a provisioner, and the runner's yes does not wait for ever.
-    const away = this.#noStops();
+    const away = this.#noStopOf(user);
     if (away) return away;
     if (!byHand && (this.#notBefore.get(user) ?? 0) > at) return 'it said no a moment ago';
     const connected = this.#connectedAt.get(user);
     if (!byHand && (connected === undefined || at - connected < this.#times.youngMs)) return 'its runner connected less than two minutes ago';
     const stops = this.#db
       .prepare("SELECT COUNT(*) AS n FROM workspace_jobs WHERE handle = ? AND type = 'stop' AND state = 'done' AND updated_at > ?")
-      .get(user, this.#iso(at - 60 * 60_000)) as { n: number };
+      .get(handleOf(this.#db, user), this.#iso(at - 60 * 60_000)) as { n: number };
     if (!byHand && stops.n >= STOPS_PER_HOUR) return `it was stopped ${stops.n} times in the last hour`;
     return null;
   }
@@ -1083,7 +1089,7 @@ export class SleepHub {
   /** Asks the runner to get ready; its answer (answered) queues the stop. */
   #fallAsleep(user: string, why: 'idle' | 'budget' | 'admin'): void {
     // No runner is asked while no provisioner would take its stop.
-    const away = this.#noStops();
+    const away = this.#noStopOf(user);
     const record = away ? null : this.#options.triggers.send(user, { type: 'sleep' });
     if (!record) {
       if (why === 'budget') this.#madeNoRoom(user);
@@ -1096,91 +1102,110 @@ export class SleepHub {
   }
 
   /**
-   * When the workspace, were it asleep since `asleepSince`, is woken for a refresh: a refresh with
-   * `whileAsleep` at its time, but not before it has slept SLEEP_REFRESH_EVERY; a window at its
-   * opening, and at once while it is open (it stays awake through it). Null when nothing wakes it.
-   */
-  async #refreshWake(user: string, asleepSince: number): Promise<number | null> {
-    const found = await this.#options.refreshWakes(user);
-    const at = this.#now();
-    let wake = found.whileAsleep.any ? Math.max(found.whileAsleep.next ?? 0, asleepSince + this.#times.refreshEveryMs) : null;
-    for (const { window, endedAt } of found.windows) {
-      const opens = windowOpen(at, window, found.timeZone, endedAt) ? at : nextWindowStart(at, window, found.timeZone);
-      wake = wake === null ? opens : Math.min(wake, opens);
-    }
-    return wake;
-  }
-
-  /** The tile whose refresh window is open now and keeps the workspace awake, with when it closes; null when none. */
-  async #openWindow(user: string): Promise<{ widget: string; until: number } | null> {
-    const found = await this.#options.refreshWakes(user);
-    const at = this.#now();
-    const open = found.windows.find(({ window, endedAt }) => windowOpen(at, window, found.timeZone, endedAt));
-    return open ? { widget: open.widget, until: windowOn(at, open.window, found.timeZone).end } : null;
-  }
-
-  /**
    * Every 15 seconds: workspaces with nothing to do for SLEEP_AFTER fall asleep; sleeping
    * ones are woken for a routine a minute before its time, for a refresh with `whileAsleep` and for a
    * refresh window; what the admin CLI asked is done. Public for the tests.
    */
-  async tick(): Promise<void> {
-    if (this.#closed || this.#ticking || !this.#options.provisioning) return;
-    this.#ticking = true;
-    try {
-      const at = this.#now();
-      const users = new Set([...this.#rows().map((r) => r.user_id), ...this.#connectedAt.keys()]);
-      for (const user of users) {
-        if (this.#closed) return;
-        if (!this.#exists(user)) continue;
-        const row = this.#row(user);
-        if (row.asked && !row.answer) await this.#asked(user, row);
-        // A stop not accepted within its 90 seconds (also one queued before a restart of the hub).
-        if (row.state === 'falling_asleep' && row.job) this.#stopOverdue(user);
-        // The conditions for falling asleep, kept as a time since which they have held. A wake's own
-        // `start` breaks nothing; a wake for the account set the time anew already (#wake), one for a
-        // viewer or a refresh leaves it as it was.
-        const reasons = this.#reasons(user, true, false);
-        if (reasons.length > 0) this.#idleSince.delete(user);
-        else if (!this.#idleSince.has(user)) this.#idleSince.set(user, at);
-        const current = this.#row(user);
-        if (current.state === 'asleep' && !this.on && this.#startable(user) && !current.failed) {
-          // SLEEP_AFTER=0 switches sleeping off: what sleeps is woken.
-          this.#wake(user, 'setting');
-          continue;
-        }
-        if (current.state === 'asleep' && this.#startable(user)) {
-          // What is due wakes it: a run that waits in its queue (it needs the runner), a
-          // routine a minute before its time, a refresh with whileAsleep and a refresh window; also
-          // after a failed wake of any kind, then at most every 5 minutes.
-          const queued = this.#queuedRun(user);
-          const routine = this.#nextRoutine(user);
-          let due: WakeReason | null = queued ?? (routine !== null && routine - ROUTINE_EARLY_MS <= at ? 'routine' : null);
-          if (!due) {
-            const refresh = await this.#refreshWake(user, Date.parse(current.since));
-            if (refresh !== null && refresh <= this.#now()) due = 'scheduled-refresh';
-          }
-          if (due && !this.#failedLately(user, current, due === 'scheduled-refresh' ? 'refresh' : 'account')) this.#wake(user, current.failed && queued ? 'retry' : due);
-          continue;
-        }
-        if (current.state !== 'awake' || !this.#maySleep(user, current)) continue;
-        if (reasons.length > 0 || this.#openJob(user)?.type === 'start' || this.#gate(user) !== null) continue;
-        const idle = this.#idleSince.get(user) ?? at;
-        if (at - idle < this.#times.afterMs) continue;
-        // A refresh with whileAsleep due within 5 minutes, were it to sleep now, or a window that is
-        // open or opens within them. A window counts for nothing of the idle time: once it is over,
-        // or its script ended it, the workspace sleeps as soon as nothing else keeps it.
-        const refresh = await this.#refreshWake(user, at);
-        if (refresh !== null && refresh <= at + DUE_SOON_MS) continue;
-        this.#fallAsleep(user, 'idle');
-      }
-    } finally {
-      this.#ticking = false;
+  tick(): Promise<void> {
+    return this.#rounds.now();
+  }
+
+  /**
+   * A few statements for all accounts together say which workspaces may have to be woken or put to sleep, or
+   * have a question of the admin CLI open; only those are looked at for themselves (#look). What changes
+   * while a round is going is seen by that look, which reads it anew, or by the next round.
+   */
+  async #round(): Promise<void> {
+    if (this.#closed || !this.#options.provisioning) return;
+    const at = this.#now();
+    const inUse = this.#inUse(at, await this.#recordsInUse(at));
+    if (this.#closed) return;
+    const looks: { row: Row; onlyForRefresh: boolean }[] = [];
+    for (const row of this.#rows()) {
+      const user = row.user_id;
+      const used = inUse(user, false).length > 0;
+      this.#keepIdle(user, used, at);
+      const startable = this.#startable(user);
+      const asleep = row.state === 'asleep' && startable;
+      const idle = row.state === 'awake' && startable && this.on && row.allowed === 1 && !used && at - this.#idleSince.get(user)! >= this.#times.afterMs;
+      // What a sleeping one is in use for may need its runner.
+      const look = (row.asked && !row.answer) || (row.state === 'falling_asleep' && row.job) || (asleep && (used || !this.on)) || idle;
+      if (look || asleep) looks.push({ row, onlyForRefresh: !look });
     }
+    let failed = 0;
+    let first = '';
+    for (const [i, { row, onlyForRefresh }] of looks.entries()) {
+      if (i > 0 && i % ROUND_SLICE === 0) await yieldToLoop();
+      if (this.#closed) return;
+      try {
+        if (!onlyForRefresh || (await this.#refreshDue(row))) await this.#look(row.user_id, at);
+      } catch (error) {
+        // One account that cannot be looked at now (its board is not read while the workers are busy)
+        // holds nobody else's workspace up; the next round looks at it again.
+        if (failed++ === 0) first = `@${row.user_id} ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`;
+      }
+    }
+    if (failed > 0 && !this.#closed) this.#options.log(`sleep.look-failed accounts=${failed}, the first ${first}`);
+  }
+
+  /**
+   * The conditions for falling asleep, kept as a time since which they have held. A wake's own
+   * `start` breaks nothing; a wake for the account set the time anew already (#wake), one for a
+   * viewer or a refresh leaves it as it was.
+   */
+  #keepIdle(user: string, used: boolean, at: number): void {
+    if (used) this.#idleSince.delete(user);
+    else if (!this.#idleSince.has(user)) this.#idleSince.set(user, at);
+  }
+
+  /** Whether the sleeping workspace is to be woken for a refresh with whileAsleep or a refresh window now. */
+  async #refreshDue(row: Row): Promise<boolean> {
+    const next = await this.#options.refreshWakes.next(row.user_id, Date.parse(row.since), this.#times.refreshEveryMs);
+    return next !== null && next <= this.#now();
+  }
+
+  /** One account in the round that began at `at`, all of it read anew. */
+  async #look(user: string, at: number): Promise<void> {
+    if (!this.#exists(user)) return;
+    const due = await this.#recordsInUse(at, user);
+    if (!this.#exists(user)) return;
+    const row = this.#row(user);
+    if (row.asked && !row.answer) await this.#asked(user, row, due);
+    // A stop not accepted within its 90 seconds (also one queued before a restart of the hub).
+    if (row.state === 'falling_asleep' && row.job) this.#stopOverdue(user);
+    const used = this.#inUse(at, due, user)(user, false).length > 0;
+    this.#keepIdle(user, used, at);
+    const current = this.#row(user);
+    if (current.state === 'asleep' && !this.on && this.#startable(user) && !current.failed) {
+      // SLEEP_AFTER=0 switches sleeping off: what sleeps is woken.
+      this.#wake(user, 'setting');
+      return;
+    }
+    if (current.state === 'asleep' && this.#startable(user)) {
+      // What is due wakes it: a run that waits in its queue (it needs the runner), a
+      // routine a minute before its time, a refresh with whileAsleep and a refresh window; also
+      // after a failed wake of any kind, then at most every 5 minutes.
+      const queued = this.#options.runWaits(user);
+      const [routine] = due.routines;
+      let why: WakeReason | null = queued ?? (routine && Date.parse(routine.at) - ROUTINE_EARLY_MS <= at ? 'routine' : null);
+      if (!why && (await this.#refreshDue(current))) why = 'scheduled-refresh';
+      if (why && !this.#failedLately(user, current, why === 'scheduled-refresh' ? 'refresh' : 'account')) this.#wake(user, current.failed && queued ? 'retry' : why);
+      return;
+    }
+    if (current.state !== 'awake' || !this.#maySleep(user, current)) return;
+    if (used || this.#openJobs(user).get(user)?.type === 'start' || this.#gate(user) !== null) return;
+    const idle = this.#idleSince.get(user) ?? at;
+    if (at - idle < this.#times.afterMs) return;
+    // A refresh with whileAsleep due within 5 minutes, were it to sleep now, or a window that is
+    // open or opens within them. A window counts for nothing of the idle time: once it is over,
+    // or its script ended it, the workspace sleeps as soon as nothing else keeps it.
+    const refresh = await this.#options.refreshWakes.next(user, at, this.#times.refreshEveryMs);
+    if (refresh !== null && refresh <= at + DUE_SOON_MS) return;
+    this.#fallAsleep(user, 'idle');
   }
 
   /** `hub admin sleep` and `wake`, from the admin CLI's own process. */
-  async #asked(user: string, row: Row): Promise<void> {
+  async #asked(user: string, row: Row, due: RecordsInUse): Promise<void> {
     if (row.asked === 'wake') {
       if (row.state === 'awake') return this.#answerAdmin(user, this.#options.triggers.isOnline(user) ? 'awake' : 'awake, but its runner is not connected');
       if (!this.#startable(user)) return this.#answerAdmin(user, 'not awake: the provisioner does not start this workspace (PROVISION_SLEEP, allow-sleep)');
@@ -1196,14 +1221,14 @@ export class SleepHub {
     if (this.#held(user)) return this.#answerAdmin(user, `not asleep: ${holdReason(heldNow(this.#options.dataDir, user, this.#now())!)}`);
     // The account's own choice holds also for the administrator, unless they say otherwise.
     if (row.allowed !== 1 && row.asked !== 'sleep-anyway') {
-      return this.#answerAdmin(user, `not asleep: its account switched sleeping off (hub admin sleep ${user} --anyway puts it to sleep all the same)`);
+      return this.#answerAdmin(user, `not asleep: its account switched sleeping off (hub admin sleep ${handleOf(this.#db, user)} --anyway puts it to sleep all the same)`);
     }
-    const reasons = this.#reasons(user, true);
+    const reasons = this.#reasons(user, due, true);
     if (reasons.length > 0) return this.#answerAdmin(user, `not asleep: ${reasons.join('; ')}`);
     const gate = this.#gate(user, true);
     if (gate !== null) return this.#answerAdmin(user, `not asleep: ${gate}`);
     // A window would wake it again within seconds.
-    const window = await this.#openWindow(user);
+    const window = await this.#options.refreshWakes.openWindow(user);
     if (window) return this.#answerAdmin(user, `not asleep: the refresh window of the tile ${window.widget} is open until ${this.#iso(window.until)}`);
     this.#fallAsleep(user, 'admin');
   }
@@ -1221,13 +1246,13 @@ export class SleepHub {
     if (row.state === 'falling_asleep') {
       // The runner's answer was in this process's memory; a stop that is queued or under way goes on.
       if (!row.job) return this.#set(user, 'awake');
-      if (ended && job) return this.jobEnded(job, job.state === 'done', job.code);
+      if (ended && job) return this.jobEnded(user, job, job.state === 'done', job.code);
       if (ended) return this.#set(user, 'awake', { job: null });
       return;
     }
     if (row.state === 'waking') {
       if (row.job && ended && job) {
-        if (job.state === 'failed') return this.jobEnded(job, false, job.code);
+        if (job.state === 'failed') return this.jobEnded(user, job, false, job.code);
       }
       if (!row.wake_started) return this.#set(user, 'asleep', { job: ended ? null : row.job });
       // The 60 seconds count from the hub's start: its runner may have been on its way while
@@ -1252,11 +1277,12 @@ export class SleepHub {
     }
     clearTimeout(this.#unstartable.get(user)?.timer);
     this.#unstartable.delete(user);
+    this.#options.refreshWakes.forget(user);
   }
 
   close(): void {
     this.#closed = true;
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
     for (const timer of this.#deadlines.values()) clearTimeout(timer);
     this.#deadlines.clear();
     for (const timer of this.#stopDeadlines.values()) clearTimeout(timer);

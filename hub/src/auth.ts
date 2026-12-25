@@ -37,17 +37,18 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { SESSION_TTL_MS, TOKEN_PREFIX } from './accounts.ts';
+import { peerAddress } from './caller.ts';
 import { LOCAL_USER, type HubConfig } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { OPERATOR_TEXT_PATHS } from './operator-texts.ts';
 import { addressKey, resolveClientAddress } from './proxies.ts';
-import { RUN_TOKEN_PREFIX } from './chat.ts';
+import { RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { CONNECTOR_TOKEN_PREFIX } from './connectors.ts';
 import { hashSecret } from './secrets.ts';
 import { runTokenMay, type RunTokenKind } from '@tilee/rules/run-paths';
 import type { ChatMode, RunOrigin } from './shared/types.ts';
 import { actOf } from './mcp-act.ts';
-import type { DataWriter } from './earlier-data.ts';
+import type { DataWriter } from './store.ts';
 import { heldByRuns, mcpMay, mcpScopeFor } from './mcp-rights.ts';
 import { ACCESS_TOKEN_PREFIX, REFRESH_TOKEN_PREFIX } from './oauth-store.ts';
 
@@ -314,7 +315,7 @@ const CONNECTOR_TOKEN_SCOPE =
   "a connector's token reads its trigger stream and answers it, reads the tiles it runs and their files, reports its secrets' names and its scripts' runs, reads and writes the data of the tiles it runs and says their lines in Today; nothing else";
 
 /** A run's kind for runTokenMay: its conversation, or `routine` for a routine's run. */
-export type RunKind = ChatMode | 'routine';
+type RunKind = ChatMode | 'routine';
 
 /** The kind of `run` for runTokenMay. */
 function runKind(run: RunInfo): RunKind {
@@ -336,7 +337,7 @@ export function runTokenMayWriteShared(run: RunInfo, routine: { approved: boolea
 }
 
 /**
- * What writes a widget's data with this request, for the contents it replaces (earlier-data.ts): only
+ * What writes a widget's data with this request, for the contents it replaces (store.ts): only
  * from how the request signed in, never from anything it says of itself. Local mode cannot tell a
  * person from an agent, so there it is unknown.
  */
@@ -453,31 +454,26 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
       } else {
         // While an account that is being deleted waits for its `logout` triggers, its runner may answer
         // them and nothing else.
-        const leaving = (): { user: string; firstUse: boolean } | null => {
-          if (!match || c.req.method !== 'POST' || !TRIGGER_RESULT_PATH.test(c.req.path)) return null;
-          const user = server.accounts.leavingTokenUser(token);
-          return user ? { user, firstUse: false } : null;
-        };
-        const found = match ? (server.accounts.tokenLookup(token) ?? leaving()) : null;
+        const answering = c.req.method === 'POST' && TRIGGER_RESULT_PATH.test(c.req.path);
+        const found = match ? server.accounts.tokenAccount(token, answering) : null;
         if (!found) return apiError(c, 401, 'invalid_token', 'the workspace token is not valid (it may have been replaced or revoked)');
-        const tokenUser = found.user;
-        user = tokenUser;
+        const { account } = found;
+        user = account;
         auth = 'token';
-        c.set('tokenHash', hashSecret(token));
-        server.records.touch(user);
-        // The first use of a token the person made is told to the person, once, by whichever request
-        // noted it.
-        if (found.firstUse && server.accounts.noteFirstUse(tokenUser, hashSecret(token))) server.pairing.firstUse(tokenUser);
-        still = () => server.accounts.tokenUser(token) === tokenUser;
+        const tokenHash = hashSecret(token);
+        c.set('tokenHash', tokenHash);
+        server.runnersSeen.touch(user);
+        if (found.firstUse) server.pairing.firstUse(user);
+        still = () => server.accounts.holdsToken(account, tokenHash);
       }
     } else {
       const sessionId = getCookie(c, sessionCookieName(config));
       const session = sessionId ? server.accounts.session(sessionId) : null;
       if (session && sessionId) {
-        actor = session.user.id;
+        actor = session.person.id;
         // Every request of a session that acts for a page account behaves as if that account were signed
         // in; the store checks on every request that the user still manages it.
-        user = session.actingAs?.id ?? session.user.id;
+        user = session.actingAs?.id ?? session.person.id;
         auth = 'session';
         if (session.renewed) setSessionCookie(c, config, sessionId);
         const hash = hashSecret(sessionId);
@@ -628,7 +624,7 @@ export function clearSessionCookie(c: Context, config: HubConfig): void {
 export function sessionUser(ctx: HubContext, c: Context): { user: string; actor: string } | null {
   const id = getCookie(c, sessionCookieName(ctx.config));
   const session = id && ctx.server ? ctx.server.accounts.session(id) : null;
-  return session ? { user: session.actingAs?.id ?? session.user.id, actor: session.user.id } : null;
+  return session ? { user: session.actingAs?.id ?? session.person.id, actor: session.person.id } : null;
 }
 
 /** The session id the request sent under the name that fits the hub's origin, if any. */
@@ -643,9 +639,8 @@ export function sessionCookie(c: Context, config: HubConfig): string | undefined
  * The full address, as logs keep it.
  */
 function clientAddress(c: Context, config: HubConfig): string {
-  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
   const header = config.clientAddressHeader ? c.req.header(config.clientAddressHeader) : undefined;
-  return resolveClientAddress(config.trustedProxies, env?.incoming?.socket?.remoteAddress, c.req.header('x-forwarded-for'), header);
+  return resolveClientAddress(config.trustedProxies, peerAddress(c), c.req.header('x-forwarded-for'), header);
 }
 
 /**

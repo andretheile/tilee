@@ -6,9 +6,13 @@
 // chosen; a run that is going finishes with the agent it started with.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { runAgentLabel, type AgentsResponse, type ChatResponse } from '../src/shared/types.ts';
-import { boardFiles, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { aMessage, aRun, keptIn } from './chat-records.ts';
+import { boardFiles, createInvite, type EventStream, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { ROUTINE } from '../src/routines.ts';
+import { patchRecord } from './records.ts';
 import { BASE, createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -114,7 +118,7 @@ describe('more than one signed in', () => {
     await report({ claude: agent(false), codex: agent(true) });
     expect(await active()).toBe('codex');
     await page.waitFor((e) => e.event === 'agents');
-    const text = 'Codex answers the chat now, because Claude Code was signed out. Routines do not run with Codex until you choose it.';
+    const text = 'ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.';
     expect(await notices('assistant')).toEqual([text]);
     expect(await notices('builder')).toEqual([text]);
     // The same report again: said once.
@@ -127,27 +131,29 @@ describe('more than one signed in', () => {
 
   it('a waiting run of an agent this hub does not offer ends with a sentence, and never goes to another agent', async () => {
     await report({ claude: agent(true) });
-    const db = world.hub.context.server!.db;
-    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('msg_old', 'alice', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant')").run();
-    db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_fromBefore', 'alice', 'queued', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    const old = { at: '2026-12-01T00:00:00.000Z', id: 'msg_old', run: 'run_fromBefore' };
+    await keptIn(world).keep(idFor('alice'), aRun(old.run, { agent: 'cursor', status: 'queued', message: old.id, takenAt: old.at, startedAt: null, endedAt: null }), [aMessage('From before', { ...old, role: 'user' })]);
+    // As a hub that starts finds it.
+    await world.hub.context.server!.chat.load();
     const res = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Hello', conversation: 'assistant' } });
     expect(res.status, res.text).toBe(202);
     const started = await waitFor(() => triggers('agent-run')[0]);
     expect(started).toMatchObject({ run: res.body.run.id, agent: 'claude' });
     expect(triggers('agent-run')).toHaveLength(1);
-    expect(db.prepare("SELECT status, error_kind, error_message, error_said FROM chat_runs WHERE id = 'run_fromBefore'").get()).toEqual({
+    expect((await keptIn(world).runs(idFor('alice'), [old.run]))[0]).toMatchObject({
       status: 'failed',
-      error_kind: 'unavailable',
-      error_message: 'Cursor is not offered here, so this run did not finish. Choose another agent and send your message again.',
-      error_said: JSON.stringify({ code: 'chat.agent_not_offered', values: { agent: 'Cursor' } }),
+      error: {
+        kind: 'unavailable',
+        message: 'Cursor is not offered here, so this run did not finish. Choose another AI and send your message again.',
+        messageSaid: { code: 'chat.agent_not_offered', values: { agent: 'Cursor' } },
+      },
     });
   });
 
   it('a finished run of an agent that left is its own: the API names it, and nothing offers it for choosing', async () => {
     await report({ claude: agent(true) });
-    const db = world.hub.context.server!.db;
-    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation, client_key, run) VALUES ('msg_old', 'alice', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant', 'key-from-before', 'run_doneBefore')").run();
-    db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_doneBefore', 'alice', 'done', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    const said = aMessage('From before', { role: 'user', run: 'run_doneBefore' });
+    await keptIn(world).post(idFor('alice'), said, 'key-from-before', aRun('run_doneBefore', { agent: 'cursor', message: said.id }), 'cv_old');
     // The same message sent again with its key: the hub answers with what it holds of it.
     const again = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'From before', conversation: 'assistant', key: 'key-from-before' } });
     expect(again.body.run, again.text).toMatchObject({ id: 'run_doneBefore', agent: 'cursor', status: 'done' });
@@ -169,7 +175,7 @@ describe('more than one signed in', () => {
     // The runner signs Claude Code out at the end of the hour and reports it.
     await report({ claude: agent(false), codex: agent(true) });
     expect(await active()).toBe('codex');
-    expect(await notices()).toEqual(['Codex answers the chat now, because Claude Code was signed out. Routines do not run with Codex until you choose it.']);
+    expect(await notices()).toEqual(['ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.']);
   });
 
   it('a paused agent stays the chosen one', async () => {
@@ -204,7 +210,7 @@ describe('how the agent was chosen', () => {
     // Claude Code is signed out (its time was up): Codex takes over the chat.
     await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: { claude: levels(false), codex: levels(true) } } });
     expect(await agents()).toMatchObject({ active: 'codex', activeChosenBy: 'takeover' });
-    expect(await notices()).toEqual(['Codex answers the chat now, because Claude Code was signed out. Routines do not run with Codex until you choose it.']);
+    expect(await notices()).toEqual(['ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.']);
     // The chat goes on with Codex.
     const chat = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Still there?', conversation: 'assistant' } });
     expect(chat.body.run.agent).toBe('codex');
@@ -212,10 +218,10 @@ describe('how the agent was chosen', () => {
     const now = await world.api('POST', `/api/routines/${routine.id}/run`, { as: 'alice' });
     expect(now.status).toBe(409);
     expect(now.body.error.code).toBe('agent_took_over');
-    world.hub.context.server!.db.prepare('UPDATE routines SET next_run = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), routine.id);
-    world.hub.context.server!.routines.tick();
+    await patchRecord(await world.records('alice'), ROUTINE, routine.id, { nextRun: new Date(Date.now() - 1000).toISOString() });
+    await world.hub.context.server!.routines.tick();
     const listed = (await world.api('GET', '/api/routines', { as: 'alice' })).body.routines.find((r: { id: string }) => r.id === routine.id);
-    expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'took_over', message: expect.stringMatching(/^Skipped: Codex took over the chat by itself/) });
+    expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'took_over', message: expect.stringMatching(/^Skipped: ChatGPT took over the chat by itself/) });
     expect(triggers('agent-run').filter((t) => t.origin === 'routine')).toEqual([]);
     // The user chooses Codex by hand: routines run with it from then on.
     expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'codex' } })).status).toBe(200);
@@ -267,7 +273,7 @@ describe('Antigravity that says whether it is signed in', () => {
     // Signed out (or its time was up): Claude Code takes over, and the chat says so.
     await report({ claude: agent(true), antigravity: agent(false) });
     expect(await agents()).toMatchObject({ active: 'claude', activeChosenBy: 'takeover' });
-    expect(await notices()).toEqual(['Claude Code answers the chat now, because Antigravity was signed out. Routines do not run with Claude Code until you choose it.']);
+    expect(await notices()).toEqual(['Claude answers the chat now, because Google AI was signed out. Routines do not run with Claude until you choose it.']);
     // And the other way round.
     await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } });
     await report({ claude: agent(true), antigravity: agent(true) });
@@ -336,9 +342,9 @@ describe('the hub restarting', () => {
     };
     let hub = start();
     const accounts = hub.context.server!.accounts;
-    expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'carol', name: 'Carol', password: 'not used' }).ok).toBe(true);
-    const cookie = `board_session=${accounts.createSession('carol')}`;
-    const token = accounts.createWorkspaceToken('carol');
+    expect(accounts.acceptInvite(createInvite(accounts, null), { handle: 'carol', name: 'Carol', password: 'not used' }).ok).toBe(true);
+    const cookie = `board_session=${accounts.createSession(idFor('carol'))}`;
+    const token = accounts.createWorkspaceToken(idFor('carol'));
     await call(hub, 'PUT', '/api/workspace/agents', { token, body: REPORT });
     // REPORT: Claude Code signed in, Codex not, Grok Build not installed.
     expect((await call(hub, 'GET', '/api/agents', { cookie })).body.active).toBe('claude');

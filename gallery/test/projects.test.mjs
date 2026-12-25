@@ -93,8 +93,8 @@ describe('a gallery with a project of packages', () => {
   });
 
   it('refuses a lock that is not a workspace\'s: an unpinned line, a line without a hash, a line that is no wheel pin, and a main package not in it', () => {
-    has(faults(gallery({ projects: { example_sync: project(PROJECT, `example-sync>=1.2 --hash=sha256:${H('a')}\n`) } })), /projects\/example_sync\/lock\.txt: lock\.txt is not a lock as a workspace takes it: line 1/);
-    has(faults(gallery({ projects: { example_sync: project(PROJECT, 'example-sync==1.2.0\n') } })), /lock\.txt is not a lock as a workspace takes it: line 1 of the lock is not name==version/);
+    has(faults(gallery({ projects: { example_sync: project(PROJECT, `example-sync>=1.2 --hash=sha256:${H('a')}\n`) } })), /projects\/example_sync\/lock\.txt: lock\.txt is not a lock that is accepted here: line 1/);
+    has(faults(gallery({ projects: { example_sync: project(PROJECT, 'example-sync==1.2.0\n') } })), /lock\.txt is not a lock that is accepted here: line 1 of the lock is not name==version/);
     has(faults(gallery({ projects: { example_sync: project(PROJECT, `-e git+https://example.org/x.git#egg=example-sync\n${LOCK}`) } })), /lock\.txt is not a lock/);
     has(faults(gallery({ projects: { example_sync: project(PROJECT, `--index-url https://example.org/simple\n${LOCK}`) } })), /lock\.txt is not a lock/);
     has(faults(gallery({ projects: { example_sync: project({ ...PROJECT, package: 'other-sync' }) } })), /"package" is other-sync, which is not a line of lock\.txt/);
@@ -133,7 +133,7 @@ describe('a gallery with a project of packages', () => {
 
   it('refuses a lock larger than a workspace takes, a project.json over 8 KB, and a lock of more than 300 lines', () => {
     const many = Array.from({ length: 301 }, (_, i) => `p${i}==1.0 --hash=sha256:${H('d')}`).join('\n');
-    has(faults(gallery({ projects: { example_sync: project(PROJECT, `${LOCK}${many}\n`) } })), /lock\.txt is not a lock as a workspace takes it: the lock names more than 300 packages/);
+    has(faults(gallery({ projects: { example_sync: project(PROJECT, `${LOCK}${many}\n`) } })), /lock\.txt is not a lock that is accepted here: the lock names more than 300 packages/);
     const big = Array.from({ length: 1400 }, (_, i) => `p${i}==1.0 --hash=sha256:${H('d')} --hash=sha256:${H('e')}`).join('\n');
     has(faults(gallery({ projects: { example_sync: project(PROJECT, `${LOCK}${big}\n`) } })), /projects\/example_sync\/lock\.txt: This file is larger than 192 KB, the most a project's lock\.txt may be/);
     has(faults(gallery({ projects: { example_sync: project(`${JSON.stringify(PROJECT)}${' '.repeat(9000)}`) } })), /projects\/example_sync\/project\.json: This file is larger than 8 KB, the most a project's project\.json may be/);

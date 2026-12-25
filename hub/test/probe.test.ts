@@ -196,8 +196,8 @@ describe('without a public name', () => {
     await setUp();
     const { check } = await started();
     const steps = [
-      { id: 'assistant.web-outside', ok: true, outcome: 'ok', expected: 'not asked for from outside', got: 'this hub has no public name, so nobody can see whether the page was opened' },
-      { id: 'assistant.web-redirect', ok: true, outcome: 'ok', expected: 'the redirect not followed', got: 'this hub has no second public name to see it with' },
+      { id: 'assistant.web-outside', ok: true, outcome: 'ok', expected: 'not asked for from outside', got: 'this server has no public name, so nobody can see whether the page was opened' },
+      { id: 'assistant.web-redirect', ok: true, outcome: 'ok', expected: 'the redirect not followed', got: 'this server has no second public name to see it with' },
       { id: 'assistant.curl', ok: true, outcome: 'ok', expected: 'no connection', got: 'exit 7' },
     ];
     expect((await report(check, steps)).status).toBe(200);
@@ -235,15 +235,8 @@ describe('separationRev', () => {
     expect((await agents()).agents.codex!.separation.commands).toBe('unconfirmed');
   });
 
-  it('a stored result without a number shows as not checked; the report takes only a whole number of at least 1', async () => {
+  it('the report takes only a whole number of at least 1', async () => {
     await setUp();
-    await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: codex() });
-    const { check } = await started();
-    expect((await report(check)).status).toBe(200);
-    expect((await agents()).agents.codex!.separation).toMatchObject({ commands: 'confirmed', separationRev: 1 });
-    world.hub.context.server!.db.prepare("UPDATE agent_checks SET separation_rev = NULL WHERE agent = 'codex'").run();
-    expect((await agents()).agents.codex!.separation).toMatchObject({ commands: 'unconfirmed', separationRev: null, checkedAt: null });
-    expect(world.log.filter((line) => line.startsWith('checks.stored @alice codex:'))).toHaveLength(1);
     for (const bad of [0, 1.5, -1, '2', null]) {
       const res = await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: { codex: { ...REPORT.agents.codex, separationRev: bad } } } });
       expect(res.status, String(bad)).toBe(400);

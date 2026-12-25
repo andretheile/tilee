@@ -31,10 +31,10 @@ async function ready(world: World, prefix: string) {
 }
 
 async function openProjects(page: Page) {
-  await openSetting(page, 'Secrets');
+  await openSetting(page, 'Keys and passwords');
   const dialog = page.locator('dialog.settings-dialog');
   await openSetting(dialog.page(), 'Projects');
-  await expect(dialog.getByText('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.')).toBeVisible();
+  await expect(dialog).toHaveAccessibleName('Projects');
   return dialog;
 }
 
@@ -62,7 +62,7 @@ test('an add waits for the yes with what the runner fetched; an update shows the
   const card = dialog.locator('.project-update-card').first();
   await expect(card).toContainText('Add the project coach');
   await expect(card).toContainText(`Repository: ${URL}`);
-  await expect(card).toContainText(`At commit ${C1} (tag v1.0)`);
+  await expect(card).toContainText(`Version ${C1} (tag v1.0)`);
   await expect(card).toContainText('Licence, as the repository states it: MIT License (LICENSE)');
   await expect(card).toContainText('It may reach, over https only: connect.garmin.com');
   // What the code will reach in the workspace, before the yes.
@@ -73,7 +73,7 @@ test('an add waits for the yes with what the runner fetched; an update shows the
   const trigger = await runner.waitForTrigger('project-apply' as never);
   expect(trigger).toMatchObject({ id: addId, kind: 'add', name: 'coach', url: URL, commit: C1, hosts: ['connect.garmin.com'], fetchSecret: null });
   await done(runner, addId, true);
-  await expect(dialog.locator('.project-item')).toContainText(`At commit ${C1}`);
+  await expect(dialog.locator('.project-item')).toContainText(`Version ${C1}`);
 
   const updateId = await ask(runner, {
     kind: 'update', name: 'coach', url: URL, fromCommit: C1, commit: C2, how: 'tag v2.0', hosts: ['connect.garmin.com', 'api.garmin.com'], purpose: 'My running coach',
@@ -81,12 +81,12 @@ test('an add waits for the yes with what the runner fetched; an update shows the
     changed: [{ path: 'requirements.txt', added: 1, removed: 1 }], changedMore: 0, lockFiles: ['requirements.txt'], lockDiff: '-fitparse==1.1.0\n+fitparse==1.2.0\n', lockDiffBytes: 40, lockDiffCut: false,
   });
   const update = dialog.locator('.project-update-card').filter({ hasText: 'Change the project coach' });
-  await expect(update).toContainText(`From commit ${C1}`);
-  await expect(update).toContainText(`to commit ${C2}`);
-  await expect(update).toContainText('5 commits between them');
+  await expect(update).toContainText(`From version ${C1}`);
+  await expect(update).toContainText(`to version ${C2}`);
+  await expect(update).toContainText('5 changes between them');
   await expect(update).toContainText('+fitparse==1.2.0');
   await expect(update).toContainText('New hosts: api.garmin.com');
-  await update.getByText('5 commits between them').click();
+  await update.getByText('5 changes between them').click();
   await expect(update).toContainText('Read the new watch files');
   await shot(page, 'project-update-card', dialog);
   await expect(update).toContainText('and 4 more');

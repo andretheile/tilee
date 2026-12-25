@@ -33,10 +33,11 @@
 // - A wish is the person's text, and only their session writes it. An assistant gets it before its
 //   prompt, quoted (chat.ts, wishLine).
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { Kind, Records } from './account-records.ts';
+import { PERSON_ADDRESS_MAX, TILE_ADDRESS_MAX } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { normalizeHandle } from './accounts.ts';
+import { idOf } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import { MESSAGES_SHOWN } from './chat.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
@@ -46,12 +47,12 @@ import { apiError, bodyMax, readBody, workspaceOffline } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import {
   folderByKey, hasPinnedWidget, WIDGET_NAME_PATTERN, WISH_MAX,
-  type AssistantWish, type AssistantWishesResponse, type MemoryTileResponse, type NotePageResponse, type NotePageShown, type NoteReader, type NoteReadersResponse, type NoteRun, type NotesListResponse, type NotesOutline, type ShownNotesResponse,
+  type AssistantWish, type AssistantWishesResponse, type MemoryTileResponse, type NotePageResponse, type NotePageShown, type NoteReader, type NoteReadersResponse, type NoteRun, type NotesListResponse, type ShownNotesResponse,
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
 import { tileIn } from '@tilee/rules/note-tiles';
-import { CHECK_REASONS, FACT_ID, farIn, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_ID, PAGE_KINDS, type PageEntries } from '@tilee/rules/note-pages';
+import { CHECK_REASONS, EMPTY_OUTLINE, FACT_ID, farIn, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_ID, PAGE_KINDS, type PageEntries } from '@tilee/rules/note-pages';
 import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 
 const ANSWER_ID = /^[0-9a-f-]{36}$/;
@@ -101,11 +102,11 @@ const checksSchema = z.strictObject({
   noOffer: z.boolean(),
 });
 const outlineSchema = z.strictObject({
-  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100), tiles: z.array(z.strictObject({ tile: line(100), facts: count })).max(100).optional() })).max(NOTE_LIMITS.files),
+  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100), tiles: z.array(z.strictObject({ tile: line(TILE_ADDRESS_MAX), facts: count })).max(100) })).max(NOTE_LIMITS.files),
   left: z.array(z.strictObject({ path: line(2000), why: z.enum(NOTE_LEFT) })).max(1000),
   more: count,
   sets: z.array(z.strictObject({ key: z.string().regex(WIDGET_NAME_PATTERN), files: count })).max(1000).nullable(),
-  check: checksSchema.optional(),
+  check: checksSchema,
 });
 const factSchema = z.strictObject({
   id: line(40).nullable(),
@@ -181,7 +182,7 @@ const wishBody = z.strictObject(
   { error: 'expected { "set", "text" }' },
 );
 
-const handleSchema = z.string().min(1).max(100);
+const handleSchema = z.string().min(1).max(PERSON_ADDRESS_MAX);
 const showBody = z.strictObject(
   { set: setSchema, path: pathSchema, sha, person: handleSchema, facts: z.array(z.string().regex(FACT_ID)).max(1000), beside: z.strictObject({ head: z.boolean() }).optional() },
   { error: 'expected { "set", "path", "sha", "person", "facts" }' },
@@ -207,76 +208,66 @@ const REFUSED = {
   unavailable: [502, 'notes_unavailable', 'the notes cannot be read now'],
 } as const satisfies Record<(typeof NOTE_REFUSALS)[number], readonly [number, string, string]>;
 
+/** How the person wishes their assistant to be: one for the board's, and one for each tile or folder that has notes of its own. */
+export const WISH: Kind<AssistantWish> = { name: 'wish', id: (wish) => wish.set ?? '' };
+
 /** The person's wishes, the questions to the runner on their way, and how often one may ask. */
 export class NotesHub {
   readonly answers = new RunnerAnswers();
   readonly limit: RateLimiter;
-  readonly #db: DatabaseSync;
   readonly #now: () => number;
 
-  constructor(options: { db: DatabaseSync; now?: () => number }) {
-    this.#db = options.db;
+  constructor(options: { now?: () => number } = {}) {
     this.#now = options.now ?? Date.now;
     // A person who goes through what is to be checked asks up to four times for each answer: the page as
     // it was, the change, and what is shown of it again.
     this.limit = new RateLimiter(240, 60_000, options.now);
   }
 
-  wishes(user: string): AssistantWish[] {
-    const rows = this.#db.prepare('SELECT notes_set, text, updated_at FROM assistant_wishes WHERE user_id = ? ORDER BY notes_set').all(user) as { notes_set: string; text: string; updated_at: string }[];
-    return rows.map((row) => ({ set: row.notes_set || null, text: row.text, at: row.updated_at }));
+  /** The board's first, then by the names of the tiles and folders. */
+  wishes(own: Records): AssistantWish[] {
+    return own.all(WISH).toSorted((a, b) => (a.set ?? '').localeCompare(b.set ?? ''));
   }
 
-  wish(user: string, set: SetKey): string | null {
-    const row = this.#db.prepare('SELECT text FROM assistant_wishes WHERE user_id = ? AND notes_set = ?').get(user, set ?? '') as { text: string } | undefined;
-    return row?.text ?? null;
+  wish(own: Records, set: SetKey): string | null {
+    return own.get(WISH, set ?? '')?.text ?? null;
   }
 
   /** Keeps a wish as `wishText` made it, an empty one taking it away; false when the account has as many as it can have. */
-  setWish(user: string, set: SetKey, text: string): boolean {
+  setWish(own: Records, set: SetKey, text: string): boolean {
     if (!text) {
-      this.#db.prepare('DELETE FROM assistant_wishes WHERE user_id = ? AND notes_set = ?').run(user, set ?? '');
+      own.delete(WISH, set ?? '');
       return true;
     }
-    if (this.wish(user, set) === null && this.wishes(user).length >= WISHES_MAX) return false;
-    this.#db
-      .prepare('INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, notes_set) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
-      .run(user, set ?? '', text, new Date(this.#now()).toISOString());
+    if (this.wish(own, set) === null && own.all(WISH).length >= WISHES_MAX) return false;
+    own.put(WISH, { set, text, at: new Date(this.#now()).toISOString() });
     return true;
-  }
-
-  /**
-   * The runs that wrote the notes of a page, by the characters their marks have, among the account's
-   * own, each with its answer while the chat still shows it. One that is gone, or that two runs could
-   * be, is left out.
-   */
-  runs(user: string, marks: readonly string[]): Record<string, NoteRun> {
-    const wanted = [...new Set(marks.filter((mark) => /^[A-Za-z0-9_-]{8}$/.test(mark)))];
-    if (wanted.length === 0) return {};
-    const rows = this.#db
-      .prepare(
-        `SELECT substr(r.id, 5, 8) AS mark, r.conversation, r.created_at, r.origin, r.routine_title,
-                (SELECT m.id FROM (SELECT id, seq, run, role FROM chat_messages WHERE user_id = r.user_id AND conversation = r.conversation ORDER BY seq DESC LIMIT ?) m
-                  WHERE m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1) AS message
-           FROM chat_runs r WHERE r.user_id = ? AND substr(r.id, 5, 8) IN (SELECT value FROM json_each(?))`,
-      )
-      .all(MESSAGES_SHOWN, user, JSON.stringify(wanted)) as { mark: string; conversation: string; created_at: string; origin: string; routine_title: string | null; message: string | null }[];
-    const found = new Map<string, NoteRun | null>();
-    for (const row of rows) {
-      const run = { conversation: row.conversation as NoteRun['conversation'], message: row.message, at: row.created_at, routine: row.origin === 'routine' ? (row.routine_title ?? '') : null };
-      found.set(row.mark, found.has(row.mark) ? null : run);
-    }
-    return Object.fromEntries([...found].filter((entry): entry is [string, NoteRun] => entry[1] !== null));
   }
 }
 
-/** Why the runner said nothing: it is not connected, it is from before these questions, or it took too long. */
-type Unanswered = 'offline' | 'before' | 'timeout';
-const isUnanswered = (answer: unknown): answer is Unanswered => answer === 'offline' || answer === 'before' || answer === 'timeout';
+/**
+ * The runs that wrote the notes of a page, by the characters their marks have, among the account's
+ * own, each with its answer while the chat still shows it. One that is gone, or that two runs could
+ * be, is left out.
+ */
+async function writers(server: ServerParts, user: string, marks: readonly string[]): Promise<Record<string, NoteRun>> {
+  const wanted = [...new Set(marks.filter((mark) => /^[A-Za-z0-9_-]{8}$/.test(mark)))];
+  if (wanted.length === 0) return {};
+  const found = new Map<string, NoteRun | null>();
+  for (const { run, answer } of await server.chatStore.marked(user, wanted, MESSAGES_SHOWN)) {
+    const mark = run.id.slice('run_'.length, 'run_'.length + 8);
+    found.set(mark, found.has(mark) ? null : { conversation: run.conversation, message: answer, at: run.takenAt, routine: run.routine?.title ?? null });
+  }
+  return Object.fromEntries([...found].filter((entry): entry is [string, NoteRun] => entry[1] !== null));
+}
+
+/** Why the runner said nothing: it is not connected, or it took too long. */
+type Unanswered = 'offline' | 'timeout';
+const isUnanswered = (answer: unknown): answer is Unanswered => answer === 'offline' || answer === 'timeout';
 
 /** Those entries of a set as the workspace has them now, where it is awake and says it; null for no proper answer. */
 async function entriesNow(server: ServerParts, owner: string, set: SetKey, entries: string[]): Promise<PageEntries[] | null> {
-  if (!server.triggers.knows(owner, 'notes-entries')) return null;
+  if (!server.triggers.isOnline(owner)) return null;
   const answer = entriesAnswer.safeParse(await server.notes.answers.ask(owner, (id) => server.triggers.push(owner, { type: 'notes-entries', id, set, entries }), WAIT_MS));
   return answer.success ? answer.data.pages : null;
 }
@@ -286,10 +277,10 @@ async function entriesNow(server: ServerParts, owner: string, set: SetKey, entri
  * each run, and when their workspace is back. It never wakes one; without an answer everything stays.
  */
 export async function checkShown(server: ServerParts, owner: string): Promise<void> {
-  for (const set of server.entryShares.sets(owner)) {
-    const asked = server.entryShares.entriesOf(owner, set);
+  for (const set of await server.entryShares.sets(owner)) {
+    const asked = await server.entryShares.entriesOf(owner, set);
     const pages = await entriesNow(server, owner, set, asked);
-    if (pages && server.accounts.stands(owner)) server.entryShares.check(owner, set, asked, pages);
+    if (pages && server.accounts.stands(owner)) await server.entryShares.check(owner, set, asked, pages);
   }
 }
 
@@ -308,42 +299,41 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     return apiError(c, 429, 'too_many_requests', 'asked often just now; try again in a minute');
   };
 
-  /** Asks the runner of `owner`, whose workspace is woken for it; one from before these questions is not asked. */
+  /** Asks the runner of `owner`, whose workspace is woken for it. */
   const ask = async (owner: string, trigger: (id: string) => DirectTrigger): Promise<unknown | Unanswered> => {
     await server.sleep.awake(owner, 'notes');
     if (!workspaceStatus(server, owner).online) return 'offline';
-    if (!server.triggers.knows(owner, 'notes')) return 'before';
     return server.notes.answers.ask(owner, (id) => server.triggers.push(owner, trigger(id)), WAIT_MS);
   };
 
   const unanswered = (c: Context<Env>, answer: Unanswered) => {
     if (answer === 'offline') return workspaceOffline(c, 'your workspace is offline; start it to see what your assistant knows');
-    if (answer === 'before') return apiError(c, 409, 'runner_before_notes', 'your workspace runs a version from before its notes could be shown; it needs an update');
     return apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
   };
 
   /** A page as its owner gets it: with the runs its notes came from, with what others may change marked as theirs, and with who else sees any of it. */
-  const pageFor = (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null, readers: NoteReader[] = []): NotePageResponse => {
+  const pageFor = async (reader: { user: string }, entry: { owner: string; set: SetKey }, page: NotePageShown | null, readers: NoteReader[] = []): Promise<NotePageResponse> => {
     if (!page || !mayRead(reader, entry)) return { page: null, runs: {} };
     const shared = server.sharing.editedByOthers(entry.owner);
     const facts = page.parts.flatMap((part) => ('fact' in part ? [part.fact] : []));
     for (const fact of facts) if (shared.has(tileIn(fact.source)?.tile ?? '')) fact.other = true;
-    return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs: server.notes.runs(entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : []))), ...(readers.length > 0 && { readers }) };
+    const runs = await writers(server, entry.owner, facts.flatMap((fact) => (fact.run ? [fact.run] : [])));
+    return { page: { ...page, others: facts.filter((fact) => fact.other).length }, runs, ...(readers.length > 0 && { readers }) };
   };
 
   /** Who else sees anything of the page at `path`, by what the workspace has of it now. */
   const readersOf = async (entry: { owner: string; set: SetKey }, path: string, pages?: readonly PageEntries[]): Promise<NoteReader[]> => {
-    if (!server.entryShares.shows(entry.owner, entry.set)) return [];
-    const now = pages ?? (await entriesNow(server, entry.owner, entry.set, server.entryShares.entriesOf(entry.owner, entry.set)));
+    if (!(await server.entryShares.shows(entry.owner, entry.set))) return [];
+    const now = pages ?? (await entriesNow(server, entry.owner, entry.set, await server.entryShares.entriesOf(entry.owner, entry.set)));
     const page = now?.find((one) => one.path === path);
-    return page ? server.entryShares.readers(entry.owner, entry.set, page) : [];
+    return page ? await server.entryShares.readers(entry.owner, entry.set, page) : [];
   };
 
   /** What the runner refused, in the hub's words; a page that changed meanwhile comes with it. */
-  const refusal = (c: Context<Env>, entry: { owner: string; set: SetKey }, answer: unknown): Response => {
+  const refusal = async (c: Context<Env>, entry: { owner: string; set: SetKey }, answer: unknown): Promise<Response> => {
     const said = refusedAnswer.safeParse(answer);
     const [status, code, message] = REFUSED[said.success ? said.data.error.code : 'unavailable'];
-    const now = said.success && said.data.page ? pageFor({ user: c.get('user') }, entry, said.data.page) : null;
+    const now = said.success && said.data.page ? await pageFor({ user: c.get('user') }, entry, said.data.page) : null;
     return now ? c.json({ error: { code, message }, ...now }, status) : apiError(c, status, code, message);
   };
 
@@ -353,16 +343,15 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, listBody);
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
-    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, check: true, tiles: true, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const outline = outlineAnswer.safeParse(answer);
     if (!outline.success) return refusal(c, entry, answer);
-    const nothing: NotesOutline = { entries: [], left: [], more: 0, sets: null };
-    if (!mayRead({ user: c.get('user') }, entry)) return c.json({ outline: nothing } satisfies NotesListResponse);
-    const shown = server.entryShares.entriesOf(entry.owner, entry.set);
+    if (!mayRead({ user: c.get('user') }, entry)) return c.json({ outline: EMPTY_OUTLINE } satisfies NotesListResponse);
+    const shown = await server.entryShares.entriesOf(entry.owner, entry.set);
     const pages = shown.length > 0 ? await entriesNow(server, entry.owner, entry.set, shown) : null;
-    if (pages) server.entryShares.check(entry.owner, entry.set, shown, pages);
-    const older = pages ? server.entryShares.older(entry.owner, entry.set, pages) : [];
+    if (pages) await server.entryShares.check(entry.owner, entry.set, shown, pages);
+    const older = pages ? await server.entryShares.older(entry.owner, entry.set, pages) : [];
     return c.json({ outline: { ...outline.data.outline, ...(older.length > 0 && { older }) } } satisfies NotesListResponse);
   });
 
@@ -375,7 +364,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-page', id, set: body.set, path: body.path }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const page = pageAnswer.safeParse(answer);
-    return page.success ? c.json(pageFor({ user: c.get('user') }, entry, page.data.page, await readersOf(entry, body.path))) : refusal(c, entry, answer);
+    return page.success ? c.json(await pageFor({ user: c.get('user') }, entry, page.data.page, await readersOf(entry, body.path))) : refusal(c, entry, answer);
   });
 
   // A page's text goes up whole, and JSON may write a character of it in six.
@@ -386,14 +375,13 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
     const { change } = body;
-    if ((change.do === 'ids' || change.do === 'link') && workspaceStatus(server, entry.owner).online && !server.triggers.knows(entry.owner, 'notes-entries')) return beforeShown(c);
     if (change.do === 'link') {
       // Only a page or a note that the person sees; every other one is answered alike.
       const far = farIn(change.to)!;
-      if (!server.entryShares.sees(entry.owner, far.owner, far.entry)) return apiError(c, 404, 'notes_gone', 'nobody shows you this note');
+      if (!(await server.entryShares.sees(entry.owner, idOf(server.db, far.owner), far.entry))) return apiError(c, 404, 'notes_gone', 'nobody shows you this note');
     }
     // What of these notes others see: right before the change and right after it.
-    const shown = server.entryShares.entriesOf(entry.owner, entry.set);
+    const shown = await server.entryShares.entriesOf(entry.owner, entry.set);
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-change', id, set: body.set, change, ...(shown.length > 0 && { shown }) }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const changed = changedAnswer.safeParse(answer);
@@ -403,21 +391,18 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
       return refusal(c, entry, answer);
     }
     const { page, was = [], now = [] } = changed.data;
-    // Without the two (a workspace that went back to an older version) nothing is known to be there any more.
-    if (shown.length > 0) server.entryShares.follow(entry.owner, entry.set, shown, was, now);
-    return c.json(pageFor({ user: c.get('user') }, entry, page, page ? await readersOf(entry, page.path, now) : []));
+    if (shown.length > 0) await server.entryShares.follow(entry.owner, entry.set, shown, was, now);
+    return c.json(await pageFor({ user: c.get('user') }, entry, page, page ? await readersOf(entry, page.path, now) : []));
   });
 
   // --- what others see of them ----------------------------------------------------------------------
 
-  const beforeShown = (c: Context<Env>) => apiError(c, 409, 'runner_before_shown', 'your workspace runs a version from before notes could be shown to others; it needs an update');
-
-  app.get('/api/notes/shown', (c) => {
+  app.get('/api/notes/shown', async (c) => {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, sees whom they show notes to');
     const user = c.get('user');
-    const shown = server.entryShares.overview(user);
-    const listed = new Set(shown.map((person) => person.id));
-    return c.json({ shown, known: server.sharing.known(user).filter((person) => !listed.has(person.id)) } satisfies ShownNotesResponse);
+    const shown = await server.entryShares.overview(user);
+    const listed = new Set(shown.map((person) => person.handle));
+    return c.json({ shown, known: server.sharing.known(user).filter((person) => !listed.has(person.handle)) } satisfies ShownNotesResponse);
   });
 
   app.post('/api/notes/show', bodyMax(64 * 1024, 'the body is too large'), async (c) => {
@@ -428,14 +413,13 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const { set, path } = body;
     const owner = c.get('user');
     if (!server.accounts.person(owner)) return apiError(c, 409, 'people_only', 'only a person shows their notes to somebody, not a page account');
-    const person = normalizeHandle(body.person);
-    if (person === owner) return apiError(c, 400, 'own_notes', 'you always see your own notes');
-    const blocked = server.handleMisses.tooMany(c, [person], (handle) => server.sharing.knows(owner, handle) || server.entryShares.knows(owner, handle));
+    const person = server.handleMisses.named(body.person);
+    if (person.id === owner) return apiError(c, 400, 'own_notes', 'you always see your own notes');
+    const blocked = server.handleMisses.tooMany(c, [person], (id) => server.sharing.knows(owner, id) || server.entryShares.knows(owner, id));
     if (blocked) return blocked;
     // A page account is nobody here, as everywhere a person is named.
-    if (!server.accounts.person(person)) return server.handleMisses.unknown(c, person);
+    if (!server.accounts.person(person.id)) return server.handleMisses.unknown(c, person.handle);
     await server.sleep.awake(owner, 'notes');
-    if (workspaceStatus(server, owner).online && !server.triggers.knows(owner, 'notes-entries')) return beforeShown(c);
     const answer = await ask(owner, (id) => ({ type: 'notes-entries', id, set, path }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const found = entriesAnswer.safeParse(answer);
@@ -446,7 +430,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!page) return apiError(c, ...REFUSED.gone);
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     if (page.sha !== body.sha) return changed();
-    switch (server.entryShares.show(owner, person, set, page, body.facts, body.beside ?? null)) {
+    switch (await server.entryShares.show(owner, person.id, set, page, body.facts, body.beside ?? null)) {
       case 'changed':
         return changed();
       case 'never':
@@ -458,7 +442,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
       case 'too_long':
         return apiError(c, 409, 'note_too_long', `a note that is shown has at most ${NOTE_LIMITS.fact} characters`);
       case 'ok':
-        return c.json({ readers: server.entryShares.readers(owner, set, page) } satisfies NoteReadersResponse);
+        return c.json({ readers: await server.entryShares.readers(owner, set, page) } satisfies NoteReadersResponse);
     }
   });
 
@@ -467,7 +451,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, ends what they show');
     const body = await readBody(c, unshowBody);
     if (body instanceof Response) return body;
-    server.entryShares.stop(c.get('user'), normalizeHandle(body.person), body.entry);
+    await server.entryShares.stop(c.get('user'), server.handleMisses.named(body.person).id, body.entry);
     return c.json({ ok: true });
   });
 
@@ -479,27 +463,27 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     await server.sleep.awake(user, 'notes');
     if (!workspaceStatus(server, user).online) return workspaceOffline(c, 'your workspace is offline; start it to put this tile on your board');
-    if (!server.triggers.knows(user, 'memory')) return apiError(c, 409, 'runner_before_memory', 'your workspace runs a version from before this tile; it needs an update');
     const { widgets } = await ctx.boards.load(user, 'draft');
     const there = Object.keys(widgets).find((name) => widgets[name]!.manifest.kind === 'memory');
     if (there !== undefined) return apiError(c, 409, 'memory_there', `your board has this tile already: "${there}"`);
-    const trigger = server.triggers.send(user, { type: 'memory-tile', avoid: ctx.store.widgetsWithData(user) });
+    const trigger = server.triggers.send(user, { type: 'memory-tile', avoid: await ctx.store.widgetsWithData(user) });
     return trigger ? c.json({ trigger: trigger.id } satisfies MemoryTileResponse, 202) : workspaceOffline(c);
   });
 
-  app.get('/api/notes/wishes', (c) => refusedFor(c) ?? c.json({ wishes: server.notes.wishes(c.get('user')) } satisfies AssistantWishesResponse));
+  app.get('/api/notes/wishes', async (c) => refusedFor(c) ?? c.json({ wishes: server.notes.wishes(await server.accountRecords.of(c.get('user'))) } satisfies AssistantWishesResponse));
 
   app.put('/api/notes/wish', small, async (c) => {
     const refused = refusedFor(c);
     if (refused) return refused;
     const body = await readBody(c, wishBody);
     if (body instanceof Response) return body;
-    const user = c.get('user');
+    const own = await server.accountRecords.of(c.get('user'));
     const text = wishText(body.text);
     if ([...text].length > WISH_MAX) return apiError(c, 400, 'invalid_body', `at most ${WISH_MAX} characters`);
-    if (text && body.set !== null && !(await hasAssistant(server, user, body.set))) return apiError(c, 404, 'unknown_widget', `there is no tile or folder "${body.set}" on your board`);
-    if (!server.notes.setWish(user, body.set, text)) return apiError(c, 409, 'too_many_wishes', `at most ${WISHES_MAX} assistants can have words of their own`);
-    return c.json({ wishes: server.notes.wishes(user) } satisfies AssistantWishesResponse);
+    if (text && body.set !== null && !(await hasAssistant(server, own, body.set))) return apiError(c, 404, 'unknown_widget', `there is no tile or folder "${body.set}" on your board`);
+    if (!server.notes.setWish(own, body.set, text)) return apiError(c, 409, 'too_many_wishes', `at most ${WISHES_MAX} assistants can have words of their own`);
+    await own.saved();
+    return c.json({ wishes: server.notes.wishes(own) } satisfies AssistantWishesResponse);
   });
 
   app.post('/api/workspace/notes-answers/:id', bodyMax(ANSWER_MAX_BYTES, `an answer has at most ${ANSWER_MAX_BYTES} bytes`, 'too_large'), async (c) => {
@@ -517,8 +501,8 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
 }
 
 /** Whether a tile or a folder of the board, or a tile chat that is open, has this key. */
-async function hasAssistant(server: ServerParts, user: string, key: string): Promise<boolean> {
-  if (server.tileChats.get(user, key)) return true;
-  const pinned = (await server.snapshots.get(user, 'draft'))?.snapshot.board.pinned ?? [];
+async function hasAssistant(server: ServerParts, own: Records, key: string): Promise<boolean> {
+  if (server.tileChats.get(own, key)) return true;
+  const pinned = (await server.snapshots.get(own.account, 'draft'))?.snapshot.board.pinned ?? [];
   return folderByKey(pinned, key) !== null || hasPinnedWidget(pinned, key);
 }

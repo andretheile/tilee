@@ -5,6 +5,7 @@
 import { ChannelHub } from './channels.ts';
 import { Devices } from './devices.ts';
 import { DeviceWaits } from './device-waits.ts';
+import type { Database } from './sqlite-db.ts';
 import { loadOrCreateVapidKey, WebPush, type PushNet } from './web-push.ts';
 import { PUBLIC_ONLY, systemLookup } from './net-guard.ts';
 import type { TelegramTimes } from './telegram.ts';
@@ -12,18 +13,22 @@ import http from 'node:http';
 import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
-import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accounts.ts';
-import { clearLeftoverFolders, registerAccountCheck, sweepLeftovers } from './account-stands.ts';
+import { AccountFiles } from './account-files.ts';
+import { AccountRecords } from './account-records.ts';
+import { AccountStore, openHubDb } from './accounts.ts';
+import { idOf, withHandles } from './account-ids.ts';
+import { registerAccountCheck } from './account-stands.ts';
 import { AccountDeletions, type DeletionStep, type DeletionTimes } from './deletions.ts';
 import { Passkeys } from './passkeys.ts';
 import { Identities } from './identities.ts';
 import { strandedAccounts } from './identity-store.ts';
 import type { OidcRequestLimits } from './oidc.ts';
-import { AgentAccessStore } from './agent-access.ts';
+import { AgentAccessHub } from './agent-access.ts';
 import { CheckHub, probeOrigins } from './checks.ts';
 import { UploadStore } from './uploads.ts';
-import { AgentStore } from './agents.ts';
+import { chooseIfOnly } from './agents.ts';
 import { AssetStore } from './assets.ts';
+import { Front } from './front.ts';
 import { FitHub } from './fits.ts';
 import { GivenFileStore } from './given-files.ts';
 import { PictureLane } from './picture-lane.ts';
@@ -31,11 +36,14 @@ import { createShellApp } from './api.ts';
 import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
+import { ChatStore } from './chat-store.ts';
 import { TileChatStore } from './tile-chats.ts';
-import { reported, say } from './said.ts';
-import { BusyNowFile } from './busy.ts';
+import { RefreshWakes } from './refresh-wakes.ts';
+import { repeat, type Repeated } from './repeat.ts';
+import { reported } from './said.ts';
+import { BusyNowFile, runInProgress, type InProgress } from './busy.ts';
 import { ConnectHub } from './connects.ts';
-import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, type HubConfig } from './config.ts';
+import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, serverName, type HubConfig } from './config.ts';
 import { PairingNotices } from './pairing.ts';
 import { RunnerUploads } from './runner-uploads.ts';
 import { TileExports, type ExportBounds } from './export.ts';
@@ -51,11 +59,10 @@ import type { HOST_LIMITS } from './gallery-host.ts';
 import { GalleryProposals } from './gallery-proposals.ts';
 import { openLocalLibraryDb, tilePages, TileLibraries, type LibraryBounds, type LibraryFetch } from './tile-libraries.ts';
 import { DEFAULT_GALLERIES } from './gallery-settings.ts';
-import { boardCameToHub, bringBackBoards, foldersOnHub, HubBoards, isHubNativeBoard } from './hub-board.ts';
+import { boardCameToHub, bringBackBoards, HubBoards, isHubNativeBoard } from './hub-board.ts';
 import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
-import { ModelSettings } from './models.ts';
 import { LineTells } from './line-tells.ts';
 import { NowLines, NowZone, TileLines } from './now.ts';
 import { FinishedLines } from './now-done.ts';
@@ -67,27 +74,28 @@ import { adminMail } from './mail-texts.ts';
 import { OnboardingHub } from './onboarding.ts';
 import { PageStore } from './pages.ts';
 import { servedPageBuild, withPageBuild } from './page-build.ts';
-import { isPublicDocument, MANIFEST_PATH, withHomeScreen } from './static.ts';
+import { isPublicDocument, MANIFEST_PATH, shellFiles, withHomeScreen } from './static.ts';
 import { createProvisionerApp, listenOnSocket } from './provisioner-api.ts';
 import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
 import { PushStore } from './push.ts';
 import { JobHub } from './jobs.ts';
-import { AssistantGrantStore } from './assistant-grants.ts';
 import { checkShown, NotesHub } from './notes-api.ts';
 import { EntryShares } from './entry-shares.ts';
 import { HandleMisses } from './handle-misses.ts';
+import { OtherServers, type OtherServersOptions } from './other-servers.ts';
 import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
-import { UsageStore } from './usage.ts';
+import { usageOf } from './usage.ts';
 import { RoutineHub } from './routines.ts';
 import { ArrangedBoards } from './arranged.ts';
 import { AskHub } from './asks.ts';
 import { TileNewsHub } from './tile-news.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
-import { MailboxStore } from './mailboxes.ts';
+import { mailAnswered } from './mailboxes.ts';
 import { SessionStreams } from './session-streams.ts';
 import { sdkSource } from './sdk.ts';
+import { LiveStreams } from './sse.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
@@ -99,28 +107,31 @@ import { ConnectorStore } from './connectors.ts';
 import { WorkspaceWatcher } from './watcher.ts';
 import { createWidgetApp } from './widget-server.ts';
 import { createSiteParts } from './site-server.ts';
-import { WorkspaceRecords } from './workspace-records.ts';
+import { RunnersSeen } from './runners-seen.ts';
 import { SleepHub, type SleepTimes } from './sleep.ts';
 import { heldNow, holdReason } from './workspace-hold.ts';
 import { HubWorkers, type KindLimit, type TaskKind } from './workers.ts';
 import { LOAD_FILE, LoadMonitor, type LoadCounts } from './load.ts';
+import { EventsOut, type EventsOutOptions } from './events-out.ts';
 import { createMetricsServer, HubMetrics } from './metrics.ts';
-import { METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
+import { eventsTokenHash, METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
 import { logOperatorTexts, readOperatorTexts } from './operator-texts.ts';
 import { BODY_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, uploadTimeout } from './http.ts';
 import { SourceStore } from './sources.ts';
 import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
-import { ProjectSettingsStore } from './project-settings.ts';
+import { ProjectSettingsHub } from './project-settings.ts';
 import { proposedTo } from './proposed-api.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
+import { libraryChanged } from './library-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
 import { tileRunInfos } from './connectors-api.ts';
 import { OauthStore } from './oauth-store.ts';
 import { ClientDocuments, hostName, type ClientFetchOptions } from './oauth-clients.ts';
 import { RunWaits } from './mcp-waits.ts';
+import { refreshStatus } from './refresh-status.ts';
 
 export interface Hub {
   readonly config: HubConfig;
@@ -144,6 +155,8 @@ export interface HubOptions {
   exportBounds?: Partial<ExportBounds>;
   /** How long a trigger may wait for the runner's answer (tests shorten it). */
   triggerTimeoutMs?: number;
+  /** What draws a new account's number (tests give each handle one of its own). */
+  newAccountId?: (handle: string, draw: number) => string;
   /** How often a connected runner's token is checked (tests shorten it). */
   tokenCheckMs?: number;
   /** After how long without an event a run is given up (tests shorten it). */
@@ -197,17 +210,12 @@ export interface HubOptions {
   givenSweepMs?: number;
   /** How long a given file's body has to arrive (tests make it short). */
   giveBodyMs?: number;
-  /** The drawing process's code, and its time (tests). */
-  pictureChildUrl?: URL;
-  pictureTimeoutMs?: number;
   /** How long the runner has to take a widget and a site (tests). */
   publishAnswerMs?: { widget: number; site: number };
   /** How long a body has to arrive whole (tests). */
   publishBodyMs?: { widget: number; data: number; site: number };
   /** How long the hub waits for the answer to a widget's query (tests shorten it). */
   queryWaitMs?: number;
-  /** How much a user's kept answers of queries may take (tests make it smaller). */
-  answersBudgetBytes?: number;
   /** The limits of the jobs that make workspaces (tests shorten them). */
   provisionTimes?: Partial<ProvisionTimes>;
   /** How often the hub looks for jobs the admin CLI queued; 0 starts no timer (tests call sync()). */
@@ -227,6 +235,13 @@ export interface HubOptions {
    * no setting of the environment reaches this.
    */
   galleryFetch?: GalleryFetchOptions;
+  /**
+   * How the hub reaches other Tilee servers. Tests only, in code, like galleryFetch: without it the hub
+   * talks to servers at public addresses only, with the system's authorities.
+   */
+  otherServers?: Partial<OtherServersOptions>;
+  /** Tests only, in code: how long what is counted is counted together. */
+  events?: Partial<EventsOutOptions>;
   /** Tests only, in code: the fetch and the bounds of the requests to the gallery's host (their stand-in is at GALLERY_API_URL). */
   galleryHost?: { fetch?: typeof fetch; limits?: Partial<typeof HOST_LIMITS> };
   /**
@@ -281,30 +296,23 @@ const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 const PLAYBOOK_SWEEP_MS = 30_000;
 /** How often the authorization server of apps with access takes away its expired codes, tokens and apps. */
 const OAUTH_SWEEP_MS = 10 * 60_000;
-/** How often tiles' earlier contents that are older than they are kept are deleted, also in files nobody writes to. */
-const EARLIER_SWEEP_MS = 6 * 60 * 60_000;
+/** How often the hub goes through every account's data file for what is no longer kept (DataStore.sweep), also those nobody writes to. */
+const FILES_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
-function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
-  const db = openHubDb(config.dataDir);
+function createServerParts(config: HubConfig, db: Database, bus: EventBus, options: HubOptions, files: AccountFiles, store: DataStore, workers: HubWorkers): ServerParts {
   const secret = loadOrCreateSecret(config.dataDir);
-  // A retired handle is taken, for every way an account is made.
-  const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret));
+  const accounts = new AccountStore(db, Date.now, options.newAccountId);
   accounts.prune();
   const log = options.log ?? ((line: string) => console.error(line));
-  // A new account never takes over a folder.
-  accounts.beforeMade((user) => clearLeftoverFolders(config.dataDir, user, log));
-  // What a made account's step moved
-  // aside and nothing removed yet (a stop in between, the admin CLI's process that ended) goes now.
-  void sweepLeftovers(config.dataDir, log);
   // Only persons are administrators. Said once, at start.
   for (const handle of config.admins) {
-    const account = accounts.user(handle);
+    const account = accounts.byHandle(handle);
     if (account?.kind === 'page') log(`ADMINS names "${handle}", a page account: ignored, only persons are administrators`);
     else if (!account) log(`ADMINS names "${handle}", which has no account yet`);
   }
   // The first time a runner is heard from, its workspace is there.
-  const records = new WorkspaceRecords(db, Date.now, (user) => parts.onboarding.workspaceChanged(user));
+  const runnersSeen = new RunnersSeen(db, Date.now, (user) => parts.onboarding.workspaceChanged(user));
   // Mail and codes, only while mail is set up; the privacy notice, read once.
   const mail = config.mail
     ? new MailHub({
@@ -326,8 +334,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   // before a text's addresses were reserved keeps its handle, the address is the text's, and the start
   // names the account.
   logOperatorTexts(config, accounts, log);
+  /** Work nobody waits for: a failure is logged, by its kind alone. */
+  const unasked = (name: string, work: Promise<unknown>) => void work.catch((error: unknown) => (options.log ?? console.error)(`${name} ${(error as Error).name}`));
   /** Of what this account shows of its notes, what is no longer in them goes. */
-  const lookAtShown = (user: string) => void checkShown(parts, user).catch((error: unknown) => (options.log ?? console.error)(`shown.check ${(error as Error).name}`));
+  const lookAtShown = (user: string) => unasked('shown.check', checkShown(parts, user));
   const triggers = new TriggerHub({
     timeoutMs: options.triggerTimeoutMs,
     onOutcome: (user, outcome, record, timedOut) => {
@@ -348,7 +358,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         case 'access-set':
         case 'pause':
         case 'resume':
-          if (!outcome.ok || timedOut) (options.log ?? console.error)(`${record.type} for ${user}/${record.agent ?? ''}: ${outcome.message || 'not answered'}`);
+          if (!outcome.ok || timedOut) (options.log ?? console.error)(`${record.type} for @${user}/${record.agent ?? ''}: ${outcome.message || 'not answered'}`);
           return;
         case 'agent-run':
         case 'run-cancel':
@@ -356,7 +366,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           return;
         // The runner is ready to sleep, or in the middle of something.
         case 'sleep':
-          parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
+          void parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
           return;
         // A take and an update tell the page (a take writes no data).
         case 'library-take':
@@ -365,6 +375,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           return;
         // The update's dialog waits for this answer itself (library-api.ts).
         case 'library-update-check':
+        // As does the page's form of a script (scripts-api.ts).
+        case 'script-read':
           return;
         // A switch of a tile's instructions for the assistant: settled by its answer, which the page hears too.
         case 'playbook-set':
@@ -375,7 +387,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         case 'mail-set':
         case 'mail-test':
         case 'mail-delete':
-          if (parts.mailboxes?.answered(user, record, outcome, timedOut)) bus.publish(user, { event: 'mailbox', data: {} });
+          unasked('mailbox.answered', parts.accountRecords.of(user).then((own) => mailAnswered(own, record, outcome, timedOut, Date.now()) && bus.publish(user, { event: 'mailbox', data: {} })));
           return;
         // A check reports by itself; a refusal ends it.
         case 'agent-check':
@@ -395,7 +407,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // switches off of instructions for the assistant that waited for it go first, and its runs wait for them.
       if (online) {
         parts.playbooks.runnerBack(user);
-        parts.chat.dispatch(user);
+        void parts.chat.dispatch(user);
         // A channel's message that waited for the runner goes on.
         parts.channels.runnerBack(user);
         // What a source published while the workspace slept goes now.
@@ -430,98 +442,93 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       if (row) bus.publish(row.user, { event: 'connectors', data: {} });
     },
   });
-  const models = new ModelSettings(db);
-  const access = new AgentAccessStore(db, options.now);
-  const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
+  const access = new AgentAccessHub(options.now);
+  const accountRecords = new AccountRecords(files, log);
+  const tileChats = new TileChatStore({ now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
   /** The user's board, as far as this process holds it: where a tile's folder is. */
   const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
   /** The tiles' playbooks the working board holds, as far as this process holds it. */
   const playbooksOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.playbooks ?? {};
+  const chatStore = new ChatStore(files);
   const chat = new ChatHub({
-    db,
+    store: chatStore,
+    records: accountRecords,
     triggers,
-    models,
     onSettings: (user) => {
       bus.publish(user, { event: 'models', data: {} });
       // `/web` may change the assistant's level, which "Check"'s third point is about.
       bus.publish(user, { event: 'agents', data: {} });
     },
     publish: (user, event) => bus.publish(user, { event: 'chat', data: event }),
-    onRunEnded: (user, run) => {
-      parts.routines.runEnded(user, run);
+    onUnderway: () => busyNow.changed(),
+    onRunEnded: (own, run) => {
+      const user = own.account;
+      parts.routines.runEnded(own, run);
       // An answer to a channel's message goes back there, a routine's result where its `tell` says.
-      parts.channels.runEnded(user, run);
+      parts.channels.runEnded(own, run);
       // An app's tool call that waits for this run goes on.
       parts.mcpWaits?.ended(user, run.id);
+      const ran = run.startedAt === null ? 0 : (options.now ?? Date.now)() - Date.parse(run.startedAt);
+      events?.tell('run.ended', { account: user, cause: run.routine ? 'routine' : 'chat', outcome: run.status, seconds: Math.max(0, Math.round(ran / 1000)) });
       // It may have deleted a note that somebody else sees.
       lookAtShown(user);
     },
-    proposals: (user, run) => parts.routines.proposedBy(user, run).length,
-    // An answer says what its run changed in tiles, those shared with the person included.
-    contentsChanged: (user, tile, run) => {
-      const ref = parseWidgetRef(tile);
-      if (!ref) return store.changesOfRun(user, tile, run, null);
-      return accounts.user(ref.owner) ? store.changesOfRun(ref.owner, ref.name, run, user) : null;
-    },
+    proposals: (own, run) => parts.routines.proposedBy(own, run).length,
     // A builder's answer says when it changed a tile that is in this server's gallery.
     offered: (user, widget) => {
       const entry = parts.library.entryOf(user, widget);
       return entry !== null && entry.removedAt === null;
     },
     // A run its widget asked for also only while that is still allowed.
-    routineAllowed: (user, routine, run) => parts.routines.mayStart(user, routine, run),
-    // A runner from before such runs would let one change the notes, which the person was told it cannot.
-    routineBeyond: (user, routine) => (parts.routines.get(user, routine)?.tidies && !parts.triggers.knows(user, 'notes-look') ? say('chat.runner_before_look') : null),
+    routineAllowed: (own, routine, run) => parts.routines.mayStart(own, routine, run),
     // A routine runs only once allowed, so its level is what the user allowed.
-    routineInternet: (user, routine) => parts.routines.get(user, routine)?.internet ?? null,
-    internetLevels: (user, agent) => parts.agents.agent(user, agent)?.internetLevels ?? null,
-    listedModels: (user, agent) => parts.agents.agent(user, agent)?.models ?? [],
+    routineInternet: (own, routine) => parts.routines.get(own, routine)?.internet ?? null,
     // While a check of an agent is going, the user's runs wait, and while the
     // workspace gets ready to sleep or its stop is under way.
     // And the assistant's runs while instructions for it that the person switched off are still in the workspace.
     held: (user, mode) => parts.checks.going(user) !== null || parts.sleep.holds(user) || (mode === 'assistant' && parts.playbooks.holds(user)),
     // The hub's own check before a run starts: paused, or its time is up.
-    unavailable: (user, agent) => access.unavailable(user, agent)?.message ?? null,
+    unavailable: (own, agent) => access.unavailable(own, agent)?.message ?? null,
     // Every run is told the person's language, when they chose one.
     language: (user) => accounts.language(user),
     // An administrator switched the person's builder off (builder-switch.ts).
     builderOff: (person) => !accounts.hasBuilder(person),
     // The files of a message that are still here for the runner to fetch.
-    uploads: (user, attachments) => parts.uploads.present(user, attachments),
+    uploads: (own, attachments) => parts.uploads.present(own, attachments),
     // `first` is true until the account's first chat message.
     onUserMessage: (user) => parts.onboarding.messageSent(user),
-    tileConversations: (user) => tileChats.list(user).map((t) => tileConversation(t.widget)),
+    tileConversations: (own) => tileChats.list(own).map((t) => tileConversation(t.widget)),
     // A routine of a tile in a folder runs in the folder's chat, one of a tile on its own in its tile chat.
-    tileChatFor: (user, widget) => {
-      const folder = folderOf(pinnedOf(user), widget)?.folder;
-      if (folder && tileChats.get(user, folder)) return folder;
-      return tileChats.get(user, widget) ? widget : null;
+    tileChatFor: (own, widget) => {
+      const folder = folderOf(pinnedOf(own.account), widget)?.folder;
+      if (folder && tileChats.get(own, folder)) return folder;
+      return tileChats.get(own, widget) ? widget : null;
     },
     // A tile's chat has its own notes, a folder's its own and those of the tiles in it now, the board's
     // every one, and it can pass something on to each that is or could be opened. A routine uses those of the chat it answers in; one of a tile that answers in the
     // board's chat, since the tile has none, the tile's or its folder's all the same.
     // The one that goes through the notes, to suggest what to tidy, looks at every one and changes none.
-    notesFor: (user, chat, routine) => {
-      const pinned = pinnedOf(user);
-      const its = !chat && routine ? parts.routines.get(user, routine) : null;
+    notesFor: (own, chat, routine) => {
+      const pinned = pinnedOf(own.account);
+      const its = !chat && routine ? parts.routines.get(own, routine) : null;
       if (its?.tidies) return { own: null, read: 'all', look: true };
       const widget = its?.widget ?? null;
       const key = chat ?? (widget && !parseWidgetRef(widget) ? (folderOf(pinned, widget)?.folder ?? widget) : null);
       if (!key) {
-        const chats = [...tileChats.list(user).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];
+        const chats = [...tileChats.list(own).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];
         return { own: null, read: 'all', make: [...new Set(chats)].filter((w) => !parseWidgetRef(w)) };
       }
       const tiles = folderByKey(pinned, key)?.subTiles.map((sub) => sub.widget) ?? [];
       return { own: key, read: tiles.filter((w) => w !== key && !parseWidgetRef(w)) };
     },
-    wishFor: (user, set) => parts.notes.wish(user, set),
+    wishFor: (own, set) => parts.notes.wish(own, set),
     // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
-    tileChatContext: (user, key) => {
-      const row = tileChats.get(user, key);
+    tileChatContext: (own, key) => {
+      const row = tileChats.get(own, key);
       if (!row) return null;
-      const pinned = pinnedOf(user);
+      const pinned = pinnedOf(own.account);
       // The playbooks the workspace has of the chat's widgets: the agent is told where they are.
-      const playbooks = (widgets: readonly string[]) => widgets.filter((w) => Object.hasOwn(playbooksOf(user), w));
+      const playbooks = (widgets: readonly string[]) => widgets.filter((w) => Object.hasOwn(playbooksOf(own.account), w));
       const folder = folderByKey(pinned, key);
       if (folder) {
         const widgets = folder.subTiles.map((sub) => sub.widget).filter((w) => !parseWidgetRef(w));
@@ -531,15 +538,15 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, playbooks: playbooks([key]), introduced: row.introducedSession };
     },
     // Without a topic of its own in Telegram, a tile chat's reports arrive where the board's assistant answers.
-    phoneChats: (user) =>
+    phoneChats: (own) =>
       tileChats
-        .list(user)
+        .list(own)
         .filter((chat) => chat.threadId === null || !parts.channels.topicsOn())
         .map((chat) => ({ conversation: tileConversation(chat.widget), key: chat.widget, title: chat.title })),
     settledAsks: (user, since, tiles, most) => parts.asks.settledSince(user, since, tiles, most),
-    tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
-    tileChatGone: (user, files) => {
-      for (const id of files) parts.uploads.delete(user, id);
+    tileChatIntroduced: (own, widget, session) => tileChats.introduced(own, widget, session),
+    tileChatGone: (own, files) => {
+      for (const id of files) parts.uploads.delete(own, id);
     },
     log: options.log,
     staleMs: options.runStaleMs,
@@ -547,20 +554,16 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // With apps with access, every run is told the hub's own MCP endpoint, so that it does not load it.
     ownMcp: config.mcp?.resource ?? null,
   });
-  const agents = new AgentStore(db);
-  const usage = new UsageStore(db, options.now);
   const adminBus = new EventBus();
-  // What is in progress only in this process's memory, for `hub admin busy`.
-  const busyNow = new BusyNowFile({
-    dataDir: config.dataDir,
-    read: () => [
-      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
-      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
-      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
-      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
-    ],
-    log,
-  });
+  /** What is in progress only in this process's memory, of every account: it keeps a workspace awake, and `hub admin busy` tells it. */
+  const inProgress = (only?: string): InProgress[] => [
+    ...Array.from(chat.underway(only), ({ user, run }) => runInProgress(user, run)),
+    ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
+    ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
+    ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
+    ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
+  ];
+  const busyNow = new BusyNowFile({ dataDir: config.dataDir, read: inProgress, log });
   const invitations = new InvitationHub({
     accounts,
     admins: config.admins,
@@ -572,17 +575,18 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   });
   // The values of the projects' settings; a `time_zone` and a `language` setting are the account's
   // (an account that never chose a language gets English, as its mails do).
-  const projectSettings = new ProjectSettingsStore({
-    db,
+  const projectSettings = new ProjectSettingsHub({
     triggers,
     account: (user) => ({ timeZone: parts.routines.timezone(user), language: accounts.language(user) ?? 'en' }),
     now: options.now,
   });
+  const events = config.eventsTokenFile ? new EventsOut(config.dataDir, { log, ...options.events }) : null;
   // The authorization server of apps with access: its apps, grants, codes and tokens, only while MCP is on.
   const oauth = config.mcp ? new OauthStore(db, options.now) : null;
   const parts: ServerParts = {
     db,
     accounts,
+    accountRecords,
     // Only where the administrator switched passkeys on.
     passkeys: config.passkeys
       ? new Passkeys({ db, accounts, appName: config.appName, publicOrigin: config.publicOrigin, algorithms: config.passkeys.algorithms, now: options.now, log, secret })
@@ -591,7 +595,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     identities: config.oidc
       ? new Identities({ db, providers: config.oidc.providers, publicOrigin: config.publicOrigin, secret, fetch: options.oidcFetch, now: options.now, requestLimits: options.oidcLimits, log })
       : null,
-    records,
+    runnersSeen,
     // A stored snapshot is read and validated in a worker.
     snapshots: new SnapshotStore(config.dataDir, {
       load: (target) => workers.run('snapshot-load', target),
@@ -616,16 +620,16 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       now: options.now,
       sweepMs: options.givenSweepMs,
     }),
-    pictures: new PictureLane({ log: options.log ?? ((line) => console.error(line)), childUrl: options.pictureChildUrl, timeoutMs: options.pictureTimeoutMs }),
+    pictures: new PictureLane({ program: config.pictureProgram, log: options.log ?? ((line) => console.error(line)) }),
     signer: new UrlSigner(secret),
     // Whether pages exist is read on every check, so that "off" means off everywhere.
-    sharing: new SharingStore(db, Date.now, () => config.pages),
+    sharing: new SharingStore(db, Date.now, (owner, change) => events?.shareChanged(owner, change)),
     // A yes that ends leaves no name on the tile's data.
-    people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => void store.forgetWriters(owner, widget, persons) }),
+    people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => unasked('data.forget-writers', store.forgetWriters(owner, widget, persons)) }),
     sealer: new Sealer(secret),
     publicBus: new EventBus<PublicEvent>(),
     publicClients: new OpenCounts(),
-    pages: new PageStore(db, Date.now, () => config.pages),
+    pages: new PageStore(db),
     pageBus: new EventBus<PageSignal>(),
     pageClients: new OpenCounts(),
     maxPageAccounts: config.maxPageAccounts,
@@ -639,15 +643,13 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     triggers,
     connectors,
     connectorTriggers,
-    agents,
-    models,
     access,
     chat,
+    chatStore,
     tileChats,
     routines: new RoutineHub({
-      db,
+      records: accountRecords,
       accounts,
-      agents,
       access,
       chat,
       triggers,
@@ -660,8 +662,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       },
       // A routine due while its workspace sleeps runs as always, after the wake.
       sleeping: (user) => parts.sleep.wakeIfAsleep(user, 'routine'),
-      // The day's order goes with the arranging routine's mark; the publish after it tells the page.
-      arrangeEnded: (user) => void parts.arranged.drop(user),
+      // The day's order goes with the arranging routine's mark, and then the page hears of it.
+      arrangeEnded: (user) => unasked('arranged.drop', parts.arranged.drop(user).then((dropped) => dropped && bus.publish(user, { event: 'board', data: {} }))),
       now: options.now,
       tickMs: options.routineTickMs,
       log: options.log ?? ((line) => console.error(line)),
@@ -676,10 +678,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     devices: null,
     deviceWaits: null,
     checks: new CheckHub({
-      db,
       triggers,
-      // "Check"'s third point follows the assistant's level of internet.
-      internet: (user) => models.internetForRun(user, 'assistant'),
       // The addresses that can be seen from outside, with a public name or two.
       probe: probeOrigins(config.publicOrigin, config.widgetOrigin),
       now: options.now,
@@ -688,22 +687,23 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       changed: (user, ended) => {
         bus.publish(user, { event: 'agents', data: {} });
         // Runs that waited for the check go now.
-        if (ended) chat.dispatch(user);
+        if (ended) void chat.dispatch(user);
       },
     }),
     logins: new LoginHub({
       triggers,
       publish: (user, event) => bus.publish(user, { event: 'login', data: event }),
-      onSignedIn: (user, agent) => {
-        chat.signedIn(user, agent);
+      onSignedIn: (own, agent) => {
+        const user = own.account;
+        unasked('chat.signed-in', chat.signedIn(user, agent));
         // A sign-in that ends well ends the first visit, with a greeting.
         parts.onboarding.signedIn(user, agent);
         // The end of a guided sign-in is when the hub learns of it; the
         // runner's report follows. The only signed-in agent answers the chat at once.
-        parts.agents.chooseIfOnly(user, { alsoSignedIn: agent });
+        chooseIfOnly(own, { alsoSignedIn: agent });
         // The time of "Stay signed in" starts at the end of a guided sign-in.
         // Also for a sign-in made while the agent was already signed in: it is a new sign-in.
-        triggers.send(user, { type: 'access-set', agent, ...access.startCounting(user, agent) });
+        triggers.send(user, { type: 'access-set', agent, ...access.startCounting(own, agent) });
         bus.publish(user, { event: 'agents', data: {} });
       },
       limitMs: options.loginLimitMs,
@@ -712,8 +712,6 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       changed: () => busyNow.changed(),
     }),
     secretReports: new SecretReports(db),
-    // Only where the administrator switched mailboxes on.
-    mailboxes: config.mailboxes ? new MailboxStore(db, options.now) : null,
     connects: new ConnectHub({
       triggers,
       publish: (user, event) => bus.publish(user, { event: 'connect', data: event }),
@@ -723,21 +721,18 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       changed: () => busyNow.changed(),
     }),
     push: new PushStore(db),
-    usage,
     queries: new QueryHub({
       triggers,
       store,
       // A database for widgets needs separate users and a runner that has one, which it says by
       // reporting its usage.
-      available: (owner) =>
+      available: async (owner) => {
         // A board kept on the hub has no workspace, and so no database yet.
-        accounts.user(owner)?.workspaceMode === 'hub'
-          ? { ok: false, reason: 'no_workspace' }
-          : !isProtected(parts, owner)
-            ? { ok: false, reason: 'not_protected' }
-            : usage.get(owner)
-              ? { ok: true }
-              : { ok: false, reason: 'no_database' },
+        if (accounts.user(owner)?.workspaceMode === 'hub') return { ok: false, reason: 'no_workspace' };
+        const own = await accountRecords.of(owner);
+        if (!isProtected(parts, own)) return { ok: false, reason: 'not_protected' };
+        return usageOf(own) ? { ok: true } : { ok: false, reason: 'no_database' };
+      },
       now: options.now,
       waitMs: options.queryWaitMs,
       // A viewer's query without a stored answer may wake a sleeping workspace, for others than its account at most once in 10 minutes.
@@ -745,12 +740,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // What everyone but the owner can tell, where the workspace sleeps.
       sleeps: (owner) => parts.sleep.possible(owner),
     }),
-    tablesAndKept: new TablesAndKeptHub({ store: new AssistantGrantStore(db, options.now), triggers, publish: (user, event) => {
+    tablesAndKept: new TablesAndKeptHub({ triggers, publish: (user, event) => {
         bus.publish(user, { event, data: {} });
         // A table the assistant asks for is a notice.
         if (event === 'assistant-grants') noticesChanged(bus, user);
       }, now: options.now }),
-    notes: new NotesHub({ db, now: options.now }),
+    notes: new NotesHub({ now: options.now }),
     entryShares: new EntryShares({
       db,
       store,
@@ -762,9 +757,9 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         for (const person of people) noticesChanged(bus, person);
       },
     }),
-    handleMisses: new HandleMisses(),
+    handleMisses: new HandleMisses(serverName(config), (handle) => idOf(db, handle)),
     jobs: new JobHub({
-      db,
+      records: accountRecords,
       triggers,
       publish: (user) => bus.publish(user, { event: 'jobs', data: {} }),
       notices: (user) => noticesChanged(bus, user),
@@ -772,7 +767,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       sweepMs: options.jobSweepMs,
     }),
     uploads: new UploadStore({
-      db,
+      records: accountRecords,
       dataDir: config.dataDir,
       now: options.now,
       sweepMs: options.uploadSweepMs,
@@ -784,10 +779,9 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     onboarding: new OnboardingHub({
       db,
       accounts,
-      agents,
       chat,
       online: (user) => triggers.isOnline(user),
-      lastSeen: (user) => records.lastSeen(user),
+      lastSeen: (user) => runnersSeen.lastSeen(user),
       publish: (user, view) => bus.publish(user, { event: 'onboarding', data: view }),
       invitationsChanged: () => invitations.changed(),
       // The state of the account's latest create job, once there is one.
@@ -807,7 +801,6 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           timers: options.embedTimers,
           // The library's entries and starters, compared for every asker.
           library: librarySource(() => parts),
-          workers,
         })
       : null,
     searchLimiter: searchLimiter(),
@@ -823,12 +816,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       log,
       now: options.now,
       changed: () => {
-        for (const user of bus.users()) {
-          bus.publish(user, { event: 'library', data: {} });
-          // A gallery's newer version of a tile someone took is a notice of theirs.
-          noticesChanged(bus, user);
-        }
-        parts.embed?.libraryChanged();
+        libraryChanged(bus, parts, 'ideas');
         // An idea the gallery no longer lists takes the instructions for the assistant it brought out of every workspace.
         void parts.playbooks.sweep().catch((error: unknown) => log(`playbooks.sweep ${(error as Error).name}`));
       },
@@ -840,7 +828,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           judge: (input) => parts.galleries.judgeFolder(input),
           judgeProject: (input) => parts.galleries.judgeProjectFolder(input),
           hubHost: new URL(config.publicOrigin).host,
-          admins: () => config.admins,
+          admins: () => config.admins.flatMap((handle) => accounts.byHandle(handle)?.id ?? []),
           publish: (users) => {
             for (const user of users) {
               bus.publish(user, { event: 'library', data: {} });
@@ -860,10 +848,14 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       db,
       triggers,
       draft: async (user) => (await parts.snapshots.get(user, 'draft'))?.snapshot ?? null,
-      // The page reads them again, and its board, whose tiles' menus say which have them.
-      changed: (user) => bus.publish(user, { event: 'playbooks', data: {} }),
+      // The page reads them again, and its board, whose tiles' menus say which have them; and the
+      // notices, which say what the hub switched off by itself.
+      changed: (user) => {
+        bus.publish(user, { event: 'playbooks', data: {} });
+        noticesChanged(bus, user);
+      },
       // The runs that waited for a switch off go now.
-      released: (user) => parts.chat.dispatch(user),
+      released: (user) => void parts.chat.dispatch(user),
       language: (user) => accounts.language(user) ?? 'en',
       standing: (entry) => parts.galleries.store.standing(entry),
       wake: (user) => void parts.sleep.awake(user, 'setting'),
@@ -906,7 +898,6 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // Runner uploads on their way in, and what an account's uploads keep.
     runnerUploads: new RunnerUploads({
       dataDir: config.dataDir,
-      db,
       limitBytes: config.uploadsLimitBytes ?? DEFAULT_UPLOADS_LIMIT_MB * 1024 * 1024,
       onRefused: (user, holds, limit) => parts.pairing.uploadsRefused(user, holds, limit),
       givenBytes: (user) => parts.givenFiles.usedBytes(user),
@@ -930,8 +921,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     }),
     // External repository projects and owner-approved update requests.
     projects: new ProjectHub({
-      db,
       triggers,
+      offererOf: (entry) => parts.library.entry(entry)?.ownerName ?? null,
       publish: (user) => {
         bus.publish(user, { event: 'projects', data: {} });
         noticesChanged(bus, user);
@@ -958,6 +949,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           })
         : null,
     mcpWaits: config.mcp ? new RunWaits() : null,
+    others: null,
+    events,
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.
   busyNow.write();
@@ -984,69 +977,62 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       accounts,
       appName: config.appName,
       publicOrigin: config.publicOrigin,
-      changed: (handle) => parts.onboarding.workspaceChanged(handle),
+      changed: (user) => parts.onboarding.workspaceChanged(user),
       // The account's workspace could not be made, or was made after all: a notice of its own and of the administrators.
-      failedChanged: (handle) => {
-        noticesChanged(bus, handle);
+      failedChanged: (user) => {
+        noticesChanged(bus, user);
         adminNoticesChanged(adminBus);
       },
-      mark: (handle) => parts.secretReports.setMarked(handle, true),
-      online: (handle) => triggers.isOnline(handle),
+      mark: (user) => parts.secretReports.setMarked(user, true),
+      online: (user) => triggers.isOnline(user),
       notify: mailNotices(log, mail, accounts),
       log,
       now: options.now,
       times: options.provisionTimes,
       syncMs: options.provisionSyncMs,
       // What a start or a stop did, and every inventory, go to the sleeping workspaces.
-      sleepJobEnded: (row, ok, code) => parts.sleep.jobEnded(row, ok, code),
+      sleepJobEnded: (user, row, ok, code) => parts.sleep.jobEnded(user, row, ok, code),
       inventoryArrived: (machine, inventory) => parts.sleep.inventory(machine, inventory),
       // No job of a workspace while its archive is written or read.
-      held: (handle) => {
-        const hold = heldNow(config.dataDir, handle);
+      held: (user) => {
+        const hold = heldNow(config.dataDir, user);
         return hold ? holdReason(hold) : null;
       },
       // A request for a managed workspace that ended without one.
-      requestEnded: (handle, why, move) => {
+      requestEnded: (user, why, move) => {
         // The board is the hub's again; the mark went with the move. In the
         // account's queue, which this call joins at once, before any edit that comes after it.
-        parts.hubBoards.cameToHub(handle, move);
-        parts.pairing.requestEnded(handle, why);
+        parts.hubBoards.cameToHub(user, move);
+        parts.pairing.requestEnded(user, why);
       },
       // A removal of a deleted account's workspace ended.
       removeEnded: (row, ok, code) => parts.deletions.removeEnded(row, ok, code),
     });
   }
+  const refreshWakes = new RefreshWakes({
+    draft: (user) => parts.snapshots.get(user, 'draft'),
+    status: async (user) => refreshStatus(await accountRecords.of(user)),
+    timeZone: (user) => parts.routines.timezone(user),
+    now: options.now ?? Date.now,
+  });
+  parts.snapshots.whenStored((user, view) => {
+    if (view === 'draft') refreshWakes.forget(user);
+  });
   // Workspaces that sleep. Without a provisioner it never acts, and everything
   // behaves as without sleeping (status() is undefined, awake() answers whether the runner is connected).
   parts.sleep = new SleepHub({
     db,
+    records: accountRecords,
     dataDir: config.dataDir,
     triggers,
     provisioning: parts.provisioning,
     times: { afterMs: config.sleepAfterMs ?? 30 * 60_000, refreshEveryMs: config.sleepRefreshEveryMs ?? 60 * 60_000, ...options.sleepTimes },
-    inProgress: () => [
-      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
-      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
-      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
-      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
-    ],
+    inProgress,
+    runWaits: (user) => chat.firstWaiting(user),
     checking: (user) => parts.checks.going(user) !== null,
-    refreshWakes: async (user) => {
-      const draft = await parts.snapshots.get(user, 'draft');
-      // A tile that runs at a connector never wakes the workspace.
-      const here = Object.entries(draft?.snapshot.widgets ?? {}).filter(([, w]) => w.manifest.refresh && !w.manifest.runsAt);
-      const statuses = here.length > 0 ? records.refreshStatus(user) : {};
-      const time = (iso: string | null | undefined): number | null => (typeof iso === 'string' && Number.isFinite(Date.parse(iso)) ? Date.parse(iso) : null);
-      const asleep = here.filter(([, w]) => w.manifest.refresh!.whileAsleep === true).map(([name]) => name);
-      const times = asleep.map((name) => time(statuses[name]?.nextRun)).filter((t): t is number => t !== null);
-      return {
-        timeZone: parts.routines.timezone(user),
-        whileAsleep: { any: asleep.length > 0, next: times.length > 0 ? Math.min(...times) : null },
-        windows: here.flatMap(([name, w]) => (w.manifest.refresh!.window ? [{ widget: name, window: w.manifest.refresh!.window, endedAt: time(statuses[name]?.windowEnded) }] : [])),
-      };
-    },
+    refreshWakes,
     awakeAgain: (user) => {
-      chat.dispatch(user);
+      void chat.dispatch(user);
       parts.publishes.dispatch(user);
     },
     publish: (user) => {
@@ -1067,10 +1053,15 @@ interface ViteLike {
   close(): Promise<void>;
 }
 
-export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
+export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
+  const db = config.mode === 'server' ? openHubDb(config.dataDir, { pages: config.pages }) : null;
+  // Inside the hub a line names an account by its id; whoever reads the log knows it by its handle.
+  const write = given.log ?? ((line: string) => console.error(line));
+  const options: HubOptions = { ...given, log: db ? (line) => write(withHandles(db, line)) : write };
   // Events are handed on in slices; all at once with the work inline (tests).
   const bus = new EventBus({ slices: !options.workersInline });
-  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now, log: options.log });
+  const files = new AccountFiles(config.dataDir, { limitBytes: config.dataLimitBytes, now: options.now });
+  const store = new DataStore(files);
   // The numbers for Prometheus, counted as things happen (the workers' times, the listeners' answers).
   let metricsRef: HubMetrics | null = null;
   // Started with the hub (start), or as a task needs one before; ended with it.
@@ -1081,7 +1072,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     inline: options.workersInline,
     onTaskDuration: (kind, ms) => metricsRef?.recordWorkerTaskDuration(kind, ms),
   });
-  const server = config.mode === 'server' ? createServerParts(config, bus, options, store, workers) : null;
+  const server = db ? createServerParts(config, db, bus, options, files, store, workers) : null;
   // What `hub admin load` reads, every account's counts together. All of
   // it is in memory but the workspaces' states, which are read from the database when a report is made.
   const memoryCounts = (): Omit<LoadCounts, 'sleep'> => {
@@ -1132,13 +1123,13 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
           // Nothing is fetched for an account suspended or being deleted.
           paused: (user: string) => server.accounts.suspended(user),
           // What only such accounts name is neither served nor kept.
-          active: notSuspended,
+          active: (alias: string) => `EXISTS (SELECT 1 FROM standing s WHERE s.id = ${alias}.id)`,
           // A suspension, or a mark of deletion, made by any
           // process, starts a collector's round, which drops what only such accounts name.
           suspensions: () => {
             const marks = server.db
               .prepare(
-                "SELECT (SELECT COUNT(*) FROM users WHERE suspended_at IS NOT NULL) AS n, (SELECT COALESCE(MAX(suspended_at), '') FROM users) AS at, (SELECT COUNT(*) FROM account_deletions) AS d, (SELECT COALESCE(MAX(started_at), '') FROM account_deletions) AS dat",
+                "SELECT (SELECT COUNT(*) FROM users WHERE suspended_at IS NOT NULL) AS n, (SELECT COALESCE(MAX(suspended_at), '') FROM users WHERE suspended_at IS NOT NULL) AS at, (SELECT COUNT(*) FROM account_deletions) AS d, (SELECT COALESCE(MAX(started_at), '') FROM account_deletions) AS dat",
               )
               .get() as { n: number; at: string; d: number; dat: string };
             return `${marks.n} ${marks.at} ${marks.d} ${marks.dat}`;
@@ -1153,6 +1144,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   });
   const context: HubContext = {
     config,
+    accountFiles: files,
     store,
     nowZone: new NowZone(store, options.now),
     nowLines: new NowLines(store, options.now),
@@ -1160,7 +1152,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     finishedLines: new FinishedLines(options.now),
     bus,
     runtimeErrors: new RuntimeErrorLog(),
-    openStreams: new Set(),
+    live: new LiveStreams(),
     // Local mode has one user and no sessions: its streams always hold.
     sessionStreams: new SessionStreams(server ? (hash) => server.accounts.sessionActs(hash) : () => ({ person: LOCAL_USER, account: LOCAL_USER })),
     boards: server ? snapshotBoards(server.snapshots) : folderBoards(config),
@@ -1218,16 +1210,19 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       if (event.event === 'notices') waits.changed(user);
     });
   }
-  if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
+  if (server) server.lineTells = new LineTells({ records: server.accountRecords, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.asks = new AskHub({ db: server.db, context, now: options.now, tickMs: options.askTickMs, log: options.log ?? ((line) => console.error(line)) });
   // What must fit: every write of a tile's data is heard here, and what else decides which tiles a person has.
   if (server) {
-    const fits = new FitHub({ db: server.db, context: () => context, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.fits });
+    const fits = new FitHub({ records: server.accountRecords, context: () => context, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.fits });
     server.fits = fits;
     bus.watch((user, event) => {
       if (event.event === 'data') fits.dataChanged(user, event.data.name);
       else if (event.event === 'board' || event.event === 'widget' || event.event === 'shares' || event.event === 'shared' || event.event === 'shared-widget') fits.changed(user);
     });
+  }
+  if (server && config.servers) {
+    server.others = new OtherServers(context, { net: { policy: PUBLIC_ONLY, lookup: systemLookup() }, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.otherServers });
   }
   if (server) server.tileNews = new TileNewsHub({ db: server.db, context, now: options.now });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
@@ -1238,21 +1233,25 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   // When an account is deleted, the fetches of tile libraries waiting for it are let go.
   server?.deletions.alsoForget((user) => libraries.forget(user));
   server?.deletions.alsoForget((user) => server.fits.forget(user));
+  server?.deletions.alsoForget((user) => server.others?.forgetAccount(user));
   const shellApp = createShellApp(context);
   const widgetApp = createWidgetApp(context);
-  server?.deletions.alsoForget((user) => widgetApp.compressedBodies.forget(user));
+  server?.deletions.alsoForget((user) => {
+    widgetApp.documents.forget(user);
+    front?.forget(user);
+  });
   const watchers: WorkspaceWatcher[] = [];
   const servers: http.Server[] = [];
   let metricsServer: http.Server | null = null;
+  let front: Front | null = null;
   let vite: ViteLike | null = null;
   // The four once-only rounds started at start(): each runs until its controller is aborted at close().
   let telegramRun: AbortController | null = null;
   let snapshotRun: AbortController | null = null;
   let galleryRun: AbortController | null = null;
   let libraryRun: AbortController | null = null;
-  // Apps with access: what has expired is taken away from start() until close().
-  let oauthSweep: NodeJS.Timeout | null = null;
-  let earlierSweep: NodeJS.Timeout | null = null;
+  /** The sweeps the hub makes itself, for parts that have no timer of their own, from start() until close(). */
+  const sweeps: Repeated[] = [];
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -1282,16 +1281,15 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // listener for Prometheus on any address but a loopback one needs the token file.
       const metricsHost = config.metricsHost ?? METRICS_DEFAULT_HOST;
       const metricsHash = config.metricsPort !== undefined && config.metricsPort !== null ? metricsTokenHash(metricsHost, config.metricsTokenFile) : null;
+      const events = server?.events && config.eventsTokenFile ? { events: server.events, tokenHash: eventsTokenHash(config.eventsTokenFile, metricsHash) } : null;
       // Fails loudly here, not on the first widget request, if the SDK file is broken.
       sdkSource();
+      // Before anything asks of a run: those that waited or went when the hub stopped.
+      await server?.chat.load();
       workers.start();
       load.start();
-      // Whether pictures can be drawn here, said once in the log (and by `hub admin load`).
-      void server?.pictures.check();
       // A board that came back to the hub and was not brought back yet.
       bringBackBoards(context);
-      // A board on the hub from before folders gets them, once (schema step 55).
-      foldersOnHub(context);
       // Server mode never reads a workspace folder.
       for (const [user, dir] of server ? [] : Object.entries(config.workspaces)) {
         const watcher = new WorkspaceWatcher(dir, {
@@ -1306,13 +1304,14 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         watchers.push(watcher);
       }
 
-      const listener = getRequestListener(shellApp.fetch);
-      // How long the hub waits for a request's body. Node's server
-      // gives every request at most the time of an upload of a file (UPLOAD_TIMEOUT_MS), and its
-      // headers at most BODY_TIMEOUT_MS, checked every second; a request with a body that is not a
-      // file has BODY_TIMEOUT_MS from its headers on (bodyDeadline). Each ends in a 408 of the
-      // hub's. A stream is not affected: its request has no body and is complete with its headers.
+      // How long the hub waits for a request's body. Its headers have BODY_TIMEOUT_MS at the web front.
+      // Node's server gives every request at most the time of an upload of a file (UPLOAD_TIMEOUT_MS),
+      // checked every second; a request with a body that is not a file has BODY_TIMEOUT_MS from its
+      // headers on (bodyDeadline). Each ends in a 408 of the hub's. A stream is not affected: its request
+      // has no body and is complete with its headers.
       const bodyTimeout = options.bodyTimeoutMs ?? BODY_TIMEOUT_MS;
+      front = new Front({ program: config.frontProgram, host: config.host, page: config.port, tiles: config.widgetPort, headersMs: bodyTimeout, shell: shellFiles(config), log: options.log ?? ((line) => console.error(line)) });
+      const listener = front.listener(shellApp);
       const uploadLimit = Math.max(options.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS, bodyTimeout);
       const serverOptions: http.ServerOptions = {
         requestTimeout: uploadLimit,
@@ -1327,8 +1326,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         res.once('finish', () => metrics.recordHttpResponse('shell', res.statusCode));
         const url = req.url ?? '/';
         const pathname = url.split('?')[0] ?? '/';
-        // With apps with access, the documents under /.well-known/ are the hub's, also in dev mode.
-        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH || (config.mcp && pathname.startsWith('/.well-known/'))) {
+        // With apps with access or other servers, the documents under /.well-known/ are the hub's, also in dev mode.
+        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH || ((config.mcp || config.servers) && pathname.startsWith('/.well-known/'))) {
           void honoShell(req, res);
           return;
         }
@@ -1344,7 +1343,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
           vite.middlewares(req, res, () => void honoShell(req, res));
         }
       });
-      const widgetListener = getRequestListener(widgetApp.fetch);
+      const widgetListener = front.listener(widgetApp);
       const widgetServer = http.createServer(serverOptions, (req, res) => {
         res.once('finish', () => metrics.recordHttpResponse('widget', res.statusCode));
         void widgetListener(req, res);
@@ -1367,16 +1366,16 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         servers.push(socketServer);
       }
 
-      // The listener for Prometheus, apart from both origins.
+      // The listener for Prometheus and for who reads the events, apart from both origins.
       if (config.metricsPort !== undefined && config.metricsPort !== null) {
-        const mServer = createMetricsServer(metrics, serverOptions, metricsHash);
+        const mServer = createMetricsServer(metrics, serverOptions, metricsHash, events);
         mServer.on('clientError', answerClientError);
         await listen(mServer, config.metricsPort, metricsHost);
         metricsServer = mServer;
         servers.push(mServer);
       }
 
-      if (config.dev) vite = await startVite(config, shellServer);
+      if (config.dev) vite = await startVite(config);
 
       // The relay is checked at start, without sending anything; the
       // hub starts whatever the answer (mail.ready, or mail.unreachable and mail down for 5 minutes).
@@ -1397,6 +1396,10 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       server?.devices?.start();
       server?.deviceWaits?.start();
 
+      // Other servers are talked to by the hub's one process, until close().
+      server?.others?.start();
+      server?.events?.start();
+
       // The collector of snapshot files runs by itself; what it removes no view links.
       if (server) {
         snapshotRun = new AbortController();
@@ -1411,29 +1414,28 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         server.galleries.start(galleryRun.signal);
         // An administrator hides an idea from another process (hub admin): the instructions for the
         // assistant it brought are switched off within PLAYBOOK_SWEEP_MS, and at the start.
-        const sweep = () => void server.playbooks.sweep().catch((error: unknown) => (options.log ?? console.error)(`playbooks.sweep ${(error as Error).name}`));
-        sweep();
-        const timer = setInterval(sweep, PLAYBOOK_SWEEP_MS);
-        timer.unref();
-        galleryRun.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+        const hidden = repeat({ name: 'playbooks.sweep', everyMs: PLAYBOOK_SWEEP_MS, work: () => server.playbooks.sweep(), log: options.log });
+        void hidden.now();
+        sweeps.push(hidden);
       }
 
       // Apps with access: expired codes, tokens and apps go at the start and every OAUTH_SWEEP_MS.
       const oauth = server?.oauth;
       if (oauth) {
         oauth.sweep();
-        oauthSweep = setInterval(() => oauth.sweep(), OAUTH_SWEEP_MS);
-        oauthSweep.unref();
+        sweeps.push(repeat({ name: 'oauth.sweep', everyMs: OAUTH_SWEEP_MS, work: () => oauth.sweep(), log: options.log }));
       }
 
-      // Copies of notes that nobody sees any more: what a hub that stopped in between left behind.
-      const sweepShown = () => void server?.entryShares.sweep().catch((error: unknown) => (options.log ?? console.error)(`shown.sweep ${(error as Error).name}`));
-      sweepShown();
-      earlierSweep = setInterval(() => {
-        void context.store.sweepEarlier();
-        sweepShown();
-      }, EARLIER_SWEEP_MS);
-      earlierSweep.unref();
+      // The pass over every account's data file, at the start and every FILES_SWEEP_MS: earlier and proposed
+      // contents past their days, and copies of notes that nobody sees any more, which a hub that stopped in
+      // between left behind.
+      const sweepFiles = async () => {
+        const { showing } = await context.accountFiles.sweep();
+        for (const owner of showing) await server?.entryShares.sweep(owner);
+      };
+      const files = repeat({ name: 'files.sweep', everyMs: FILES_SWEEP_MS, work: sweepFiles, log: options.log });
+      void files.now();
+      sweeps.push(files);
 
       // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
@@ -1441,13 +1443,13 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         libraries.start(libraryRun.signal, options.libraryCollect);
       }
 
-      await listen(shellServer, config.port);
-      await listen(widgetServer, config.widgetPort);
+      await front.start(shellServer, widgetServer);
     },
 
     async close() {
       metricsServer = null;
-      context.server?.deletions.close();
+      const deletionsClosed = context.server?.deletions.close();
+      context.server?.others?.close();
       const channelsClosed = context.server?.channels.close();
       telegramRun?.abort();
       telegramRun = null;
@@ -1459,10 +1461,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraryRun?.abort();
       libraryRun = null;
       libraries.close();
-      if (oauthSweep) clearInterval(oauthSweep);
-      oauthSweep = null;
-      if (earlierSweep) clearInterval(earlierSweep);
-      earlierSweep = null;
+      for (const sweep of sweeps.splice(0)) sweep.close();
       // The tool calls of apps that wait for a run end now, before the chat closes.
       context.server?.mcpWaits?.close();
       context.server?.triggers.close();
@@ -1483,7 +1482,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.jobs.close();
       context.server?.uploads.close();
       context.server?.givenFiles.close();
-      await context.server?.pictures.close();
+      context.server?.pictures.close();
       context.server?.publishes.close();
       context.server?.invitations.close();
       context.server?.provisioning?.close();
@@ -1493,7 +1492,9 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // The tries that run end, or wait a moment for the relay, before the database closes.
       const mailClosed = context.server?.mail?.close();
       context.server?.busyNow.close();
-      for (const close of [...context.openStreams]) close();
+      await context.live.endAll();
+      await front?.close();
+      front = null;
       await Promise.all(watchers.map((w) => w.close()));
       watchers.length = 0;
       await vite?.close();
@@ -1509,11 +1510,13 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         ),
       );
       servers.length = 0;
+      await deletionsClosed;
+      await context.server?.events?.close();
       await load.close();
       await workers.close();
       await mailClosed;
       await channelsClosed;
-      context.store.close();
+      await context.accountFiles.close();
       unregisterAccountCheck();
       if (context.server) {
         try {
@@ -1569,8 +1572,8 @@ function answerClientError(error: Error & { code?: string }, socket: import('nod
   socket.destroy(error);
 }
 
-/** Dev mode: the shell is served by Vite inside the hub, so everything is on one port with HMR. */
-async function startVite(config: HubConfig, server: http.Server): Promise<ViteLike> {
+/** Dev mode: the shell is served by Vite inside the hub; only its hot reload has a port of its own, the one after the tiles'. */
+async function startVite(config: HubConfig): Promise<ViteLike> {
   const { createServer } = await import('vite');
   return createServer({
     root: config.shellSourceDir,
@@ -1589,8 +1592,8 @@ async function startVite(config: HubConfig, server: http.Server): Promise<ViteLi
       },
     ],
     server: {
-      middlewareMode: { server },
-      ws: { server },
+      middlewareMode: true,
+      ws: { port: config.widgetPort + 1 },
       // Hosts are checked before Vite sees a request (shellDecision); this keeps the HMR socket working on PUBLIC_ORIGIN.
       allowedHosts: [new URL(config.publicOrigin).hostname],
     },

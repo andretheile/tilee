@@ -60,7 +60,7 @@ const ENTRY = path.join(ROOT, 'hub', 'dist', 'main.js');
 const ADMIN = path.join(ROOT, 'hub', 'dist', 'admin.js');
 
 function requireBuild(): void {
-  if (!fs.existsSync(ENTRY) || !fs.existsSync(ADMIN) || !fs.existsSync(path.join(ROOT, 'shell', 'dist', 'index.html'))) {
+  if (!fs.existsSync(ENTRY) || !fs.existsSync(ADMIN) || !fs.existsSync(path.join(ROOT, 'shell', 'dist', 'index.html')) || !fs.existsSync(path.join(ROOT, 'target', 'release', 'tilee-front'))) {
     throw new Error('The end-to-end tests run against the production build. Run "pnpm build" first (pnpm e2e does).');
   }
 }
@@ -97,6 +97,12 @@ export interface ServerHub extends Omit<RunningHub, 'workspace'> {
   skipFirstVisit?(handle: string): void;
 }
 
+/** Where a hub listens on this machine, whatever its addresses say. */
+interface Ports {
+  port: number;
+  widgetPort: number;
+}
+
 /** What a run of the admin CLI ended with. */
 interface AdminRun {
   code: number | null;
@@ -107,7 +113,7 @@ interface AdminRun {
 /** The admin CLI as a process of its own, with the hub's environment; spawnSync would hold this process meanwhile. */
 function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ADMIN, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [ADMIN, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -126,7 +132,7 @@ function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
  * their own, under the limit of 30 sign-in attempts per address. A request
  * without the header is counted under 127.0.0.1.
  */
-export async function startServerHub(extraEnv: Record<string, string> = {}, options: { oidc?: readonly object[] } = {}): Promise<{ hub: ServerHub; stop: () => Promise<void> }> {
+export async function startServerHub(extraEnv: Record<string, string> = {}, options: { oidc?: readonly object[] } = {}): Promise<{ hub: ServerHub & Ports; stop: () => Promise<void> }> {
   requireBuild();
   const temp = tempFolder('pa-e2e-server-');
   const dataDir = path.join(temp, 'data');
@@ -138,22 +144,22 @@ export async function startServerHub(extraEnv: Record<string, string> = {}, opti
   // The tests make many accounts by invitation, each taking a place.
   const { hub, env, stop } = await spawnHub(temp, { MODE: 'server', DATA_DIR: dataDir, PAGES: 'on', TRUSTED_PROXIES: '127.0.0.1,::1', MAX_WORKSPACES: '1000', ...extraEnv });
   const admin = (...args: string[]): string => {
-    const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', ADMIN, ...args], { env, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [ADMIN, ...args], { env, encoding: 'utf8' });
     if (result.status !== 0) throw new Error(`admin ${args.join(' ')} failed (${result.status}):\n${result.stderr}`);
     return result.stdout.trim();
   };
-  return { hub: { url: hub.url, widgetOrigin: hub.widgetOrigin, dataDir: hub.dataDir, output: hub.output, admin, adminLater: (...args) => adminLater(env, args) }, stop };
+  return { hub: { ...hub, admin, adminLater: (...args) => adminLater(env, args) }, stop };
 }
 
 async function spawnHub(
   temp: string,
   extraEnv: Record<string, string>,
   fixed?: { port: number; widgetPort: number; publicOrigin?: string },
-): Promise<{ hub: Omit<RunningHub, 'workspace'>; env: NodeJS.ProcessEnv; stop: () => Promise<void>; kill: () => Promise<void> }> {
+): Promise<{ hub: Omit<RunningHub, 'workspace'> & Ports; env: NodeJS.ProcessEnv; stop: () => Promise<void>; kill: () => Promise<void>; killFront: () => void }> {
   const dataDir = extraEnv.DATA_DIR ?? path.join(temp, 'data');
   const [port, widgetPort] = fixed ? [fixed.port, fixed.widgetPort] : await freePorts(2);
-  const url = fixed?.publicOrigin ?? `http://localhost:${port}`;
-  const widgetOrigin = `http://localhost:${widgetPort}`;
+  const url = extraEnv.PUBLIC_ORIGIN ?? fixed?.publicOrigin ?? `http://localhost:${port}`;
+  const widgetOrigin = extraEnv.WIDGET_ORIGIN ?? `http://localhost:${widgetPort}`;
   let log = '';
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -163,7 +169,7 @@ async function spawnHub(
     WIDGET_ORIGIN: widgetOrigin,
     ...extraEnv,
   };
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ENTRY], {
+  const child = spawn(process.execPath, [ENTRY], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -182,6 +188,10 @@ async function spawnHub(
       clearTimeout(timer);
     }
   };
+  const killFront = () => {
+    const ended = spawnSync('pkill', ['-KILL', '-P', String(child.pid), 'tilee-front'], { encoding: 'utf8' });
+    if (ended.status !== 0) throw new Error(`the hub has no web front to kill: ${ended.stderr}`);
+  };
   const stop = async () => {
     forget();
     await kill();
@@ -196,7 +206,7 @@ async function spawnHub(
     await stop();
     throw error;
   }
-  return { hub: { url, widgetOrigin, dataDir, output }, env, stop, kill };
+  return { hub: { url, widgetOrigin, port, widgetPort, dataDir, output }, env, stop, kill, killFront };
 }
 
 /**
@@ -220,6 +230,8 @@ interface RestartableHub extends ServerHub {
   cutStreams(): number;
   /** Stops the hub process, keeping its data. */
   kill(): Promise<void>;
+  /** Kills the web front alone, as a crash does; the hub goes on. */
+  killFront(): void;
   /** Starts it again on the same ports and data; `env` changes some of its settings, as a change of .env does. */
   restart(env?: Record<string, string>): Promise<void>;
   stop(): Promise<void>;
@@ -265,6 +277,8 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
       }
       res.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(res);
+      // An answer that breaks off breaks off for the visitor too, as Caddy and Traefik do it.
+      answer.on('error', () => res.destroy());
     });
     upstream.on('error', gone);
     // A stream the proxy cut ends at the hub too, as it would when the visitor's connection drops.
@@ -274,7 +288,7 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
   await new Promise<void>((resolve) => proxy.listen(proxyPort, '127.0.0.1', resolve));
 
   const admin = (...args: string[]): string => {
-    const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', ADMIN, ...args], { env: running.env, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [ADMIN, ...args], { env: running.env, encoding: 'utf8' });
     if (result.status !== 0) throw new Error(`admin ${args.join(' ')} failed (${result.status}):\n${result.stderr}`);
     return result.stdout.trim();
   };
@@ -294,6 +308,7 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
       return cut;
     },
     kill: () => running.kill(),
+    killFront: () => running.killFront(),
     restart: async (env = {}) => {
       Object.assign(extra, env);
       running = await spawnHub(temp, extra, { ...ports, publicOrigin: url });

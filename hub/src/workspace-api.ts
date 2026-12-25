@@ -6,7 +6,7 @@ import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { authEnded, type Env } from './auth.ts';
-import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
+import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { answerHub, tooManyHubEdits } from './edit-api.ts';
 import { HANDOVER_PENDING, handoverOf, storeUpload, hubBoardHistory, hubWidgetHistory, isHubNativeBoard, restoreHubBoard, restoreHubWidget } from './hub-board.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
@@ -14,9 +14,9 @@ import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { UNSHOWN } from './provisioning.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
+import { abilitiesOf } from '@tilee/rules/abilities';
 import { SNAPSHOT_MAX_BYTES } from '@tilee/rules/snapshot';
 import type { UploadCheck } from './snapshots.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import {
   BOARD_VIEWS,
   isSecretName,
@@ -32,8 +32,10 @@ import {
 } from './shared/types.ts';
 import { transferOf } from './workers.ts';
 import { factsOf } from '@tilee/rules/taken';
+import { SCRIPT_OUTPUT_MAX, shownScriptOf } from '@tilee/rules/tile-script';
 import { markedTiles, refreshAtConnector } from './connectors-api.ts';
-import { own, readHistory, type HistoryAnswer, type HistoryQuestion, type HistoryUpload } from './history.ts';
+import { own, readHistory, storedHistory, storeHistory, type HistoryAnswer, type HistoryQuestion, type HistoryUpload } from './history.ts';
+import { keepRefreshStatus, mergeRefreshStatus, refreshStatus } from './refresh-status.ts';
 
 /** The history upload with every widget's own history. */
 const MAX_HISTORY_BODY_BYTES = 8 * 1024 * 1024;
@@ -62,6 +64,8 @@ export const refreshStatusSchema = z.object({
         message: z.string().optional(),
         // The code of a message that is the runner's own sentence.
         messageSaid: z.unknown().optional().transform((v) => saidOf(v)),
+        // What the last run printed, for a tile that shows it.
+        output: z.string().optional(),
         // Declared secrets that were not set for the last run.
         missingSecrets: z
           .array(z.string().refine(isSecretName, { error: 'missingSecrets holds secret names' }))
@@ -69,7 +73,7 @@ export const refreshStatusSchema = z.object({
           .optional(),
         // When the script last ended its refresh window for the day.
         windowEnded: isoTime.optional(),
-        // How many runs in a row failed, and since when; an older runner does not say it.
+        // How many runs in a row failed, and since when; left out while none did.
         failing: z.object({ times: z.number().int().min(1).max(1_000_000_000), since: isoTime }).optional(),
         // The script runs again because the person entered a secret it declares.
         retrying: z.boolean().optional(),
@@ -93,6 +97,7 @@ export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['wi
     };
     // Its code only with the whole message.
     if (s.messageSaid && (s.message ?? '').length <= 500) statuses[name]!.messageSaid = s.messageSaid;
+    if (s.output) statuses[name]!.output = s.output.slice(-SCRIPT_OUTPUT_MAX);
     if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
     if (s.windowEnded) statuses[name]!.windowEnded = new Date(s.windowEnded).toISOString();
     if (s.failing && s.ok === false) statuses[name]!.failing = s.failing;
@@ -117,6 +122,8 @@ export const triggerResultSchema = z.object({
   widget: z.unknown().optional().transform((v) => (typeof v === 'string' ? v : null)),
   // A tile's facts before an update; the hub reads them of that check only, and only facts.
   tile: z.unknown().optional().transform((v) => factsOf(v)),
+  // The script of a tile; the hub reads it of `script-read` only, and passes it on.
+  script: z.unknown().optional().transform((v) => shownScriptOf(v)),
 });
 
 const restoreSchema = z.object({ sha: z.string({ error: 'sha is required' }).regex(SHA, { error: 'sha must be a commit sha' }) });
@@ -201,7 +208,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   // Up to 8 MB of history is read, checked and made into what is stored in a
   // worker (history.ts), and what a route needs of it is read there too.
   const read = async (user: string, question: HistoryQuestion): Promise<HistoryAnswer> => {
-    const bytes = server.records.historyBytes(user);
+    const bytes = await storedHistory(ctx.config.dataDir, user);
     return bytes ? ctx.workers.run<HistoryAnswer>('history', { read: bytes, question }, transferOf(bytes)) : readHistory(null, question);
   };
   const boardHistory = async (user: string) => (await read(user, { part: 'board' })) as Extract<HistoryAnswer, { part: 'board' }>;
@@ -222,7 +229,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!checked.ok) return apiError(c, checked.status, checked.code, checked.message);
     const full = await uploads.refusal(user, { kind: 'history' }, checked.stored.byteLength);
     if (full) return uploadsFull(c, full);
-    if (server.records.setHistory(user, checked.stored)) bus.publish(user, { event: 'history', data: {} });
+    if (await storeHistory(ctx.config.dataDir, user, checked.stored)) bus.publish(user, { event: 'history', data: {} });
     return c.json({ ok: true });
   });
 
@@ -313,7 +320,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   // A report keeps a row only for a widget of the account's
   // draft (at most 200, as a board has), rows of widgets that left go, and only what changed is sent
   // to the account's pages. 30 reports a minute, counted before the body is read.
-  app.put('/api/workspace/refresh-status', bodyMax(1024 * 1024), async (c) => {
+  app.put('/api/workspace/refresh-status', bodyMax(4 * 1024 * 1024), async (c) => {
     const user = c.get('user');
     if (!refreshLimiter.take(user)) return tooMany(c, refreshLimiter.retryAfterMs(user), 'refresh status');
     const body = await readBody(c, refreshStatusSchema);
@@ -322,11 +329,14 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     // A tile that runs at a connector has its status from there, never from the workspace.
     const atConnector = await markedTiles(server, user);
     const statuses = refreshStatuses(body.widgets, (name) => draft.has(name) && !atConnector.has(name));
-    server.records.keepRefreshStatus(user, [...draft]);
-    const before = server.records.refreshStatus(user);
-    const changed = server.records.mergeRefreshStatus(user, statuses);
+    const records = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    keepRefreshStatus(records, [...draft]);
+    const before = refreshStatus(records);
+    const changed = mergeRefreshStatus(records, statuses);
+    await records.saved();
     if (Object.keys(changed).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: changed } });
-    forgetLinesOfFailedRefreshes(ctx, user, changed);
+    await forgetLinesOfFailedRefreshes(ctx, user, changed);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
     if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
     // The account's time zone, in which the refresh windows are: a change reaches the runner here.
@@ -338,7 +348,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   // account's time zone, in which the refresh windows are.
   // The account's language beside it, which scripts and jobs get as BOARD_LANGUAGE (English for an
   // account that never chose one).
-  app.get('/api/workspace/refresh-status', (c) => c.json({ widgets: server.records.refreshStatus(c.get('user')), timezone: server.routines.timezone(c.get('user')), language: server.accounts.language(c.get('user')) ?? 'en' }));
+  app.get('/api/workspace/refresh-status', async (c) => c.json({ widgets: refreshStatus(await server.accountRecords.of(c.get('user'))), timezone: server.routines.timezone(c.get('user')), language: server.accounts.language(c.get('user')) ?? 'en' }));
 
   // The page, the workspace token, and a builder run's token (`bin/board refresh`).
   // With `?wait=1` the answer comes once the script has finished, with its result, so
@@ -374,25 +384,20 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // --- the runner's connection ------------------------------------------------
 
-  app.get('/api/workspace/triggers', (c) => {
-    // HEAD would hold a connection nobody reads, and keep the workspace "online" for good.
-    if (c.req.method === 'HEAD') return sseHead();
+  app.get('/api/workspace/triggers', async (c) => {
     const user = c.get('user');
-    server.records.touch(user, true);
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
-      open: ctx.openStreams,
-      subscribe: (send, close) => {
-        // What the runner knows of the board's shape, in its own words: `folders`.
-        const knows = new Set((c.req.header('x-board-knows') ?? '').split(',').map((word) => word.trim()).filter((word) => /^[a-z][a-z-]{0,31}$/.test(word)).slice(0, 8));
-        const disconnect = server.triggers.connect(user, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close(), knows });
+    const own = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    return ctx.live.answer(c, {
+      subscribe: ({ send, close }) => {
+        server.runnersSeen.touch(user, true);
+        const disconnect = server.triggers.connect(user, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close(), knows: abilitiesOf(c.req.header('x-board-knows')) });
         // A workspace a provisioner made is ready when its runner connects.
         server.provisioning?.runnerConnected(user);
         // The person's tables for the assistant, at every connection, the empty list too.
-        server.tablesAndKept.connected(user);
+        server.tablesAndKept.connected(own);
         // The values of the projects' settings, at every connection.
-        server.projectSettings.connected(user);
+        server.projectSettings.connected(own);
         // The admin CLI revokes or replaces tokens from another process; the stream ends once the
         // token it was opened with is no longer the user's. It also marks a
         // workspace as running with separate users, or takes the mark away:
@@ -401,22 +406,22 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
         // start, a report that told the page "protected" and a mark taken away before the next look
         // would show no change, and the page would never hear that the mark went.
         const tokenHash = c.get('tokenHash') ?? '';
-        const atConnect = server.secretReports.state(user).available;
+        const atConnect = isProtected(server, own);
         const check = setInterval(() => {
           // Also while its account, being deleted, waits for its `logout` answers.
-          if (!server.accounts.holdsStream(user, tokenHash)) close();
-          if (!server.secretReports.untold(user, atConnect)) return;
+          if (!server.accounts.holdsToken(user, tokenHash, true)) close();
+          if (!server.secretReports.untold(own, atConnect)) return;
           bus.publish(user, { event: 'secrets', data: {} });
           bus.publish(user, { event: 'agents', data: {} });
         }, server.tokenCheckMs);
         check.unref();
         return () => {
           clearInterval(check);
-          server.records.touch(user, true);
+          server.runnersSeen.touch(user, true);
           disconnect();
         };
       },
-      onKeepalive: () => server.records.touch(user),
+      onKeepalive: () => server.runnersSeen.touch(user),
     });
   });
 
@@ -425,7 +430,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, triggerResultSchema);
     if (body instanceof Response) return body;
     // A code goes with the message only when the message came whole.
-    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body.widget, body.tile)) {
+    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body)) {
       return apiError(c, 404, 'unknown_trigger', 'no trigger with this id is waiting for an answer (it may have timed out)');
     }
     return c.json({ ok: true });

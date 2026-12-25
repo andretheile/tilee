@@ -21,7 +21,8 @@ import path from 'node:path';
 import * as zlib from 'node:zlib';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { boardFiles, removeTempDirs, tempDir } from './helpers.ts';
+import { aMessage, keptIn } from './chat-records.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -89,7 +90,7 @@ beforeAll(async () => {
   const sealer = world.hub.context.server!.sealer;
   const publicDoc = (await world.api('GET', `/api/public/${publicToken}`)).body.url as string;
   REAL.widgets['a widget document: the owner\'s (/w/)']!.push(new URL(board.widgets.todo.url).pathname + new URL(board.widgets.todo.url).search);
-  REAL.widgets['a widget document: shared (/s/)']!.push(`/s/${sealer.seal('shared', { o: 'alice', w: 'todo', u: 'bob' })}/`);
+  REAL.widgets['a widget document: shared (/s/)']!.push(`/s/${sealer.seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') })}/`);
   REAL.widgets['a widget document: a public link\'s (/p/)']!.push(new URL(publicDoc).pathname);
   REAL.widgets['a widget document: on a page (/v/)']!.push(new URL(onPage.widgets.todo.url).pathname);
   // A picture given to the tile, at the address each kind of viewer's document names, and
@@ -110,9 +111,7 @@ beforeAll(async () => {
   REAL.widgets['a given picture: a viewer\'s of a shared tile (/f/)']!.push(await pictureOf(REAL.widgets['a widget document: shared (/s/)']![0]!));
   REAL.widgets['a given picture: a page\'s visitor\'s (/f/)']!.push(await pictureOf((await world.api('GET', '/api/pages/alice')).body.widgets.todo.url));
   REAL.widgets['a given picture: a public link\'s (/f/)']!.push(await pictureOf((await world.api('GET', `/api/public/${publicToken}`)).body.url));
-  world.hub.context
-    .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-    .run('msg-c105-file', 'alice', 'assistant', 'agent', `Here: ${file.body.ref}`, new Date().toISOString());
+  await keptIn(world).keep(idFor('alice'), null, [aMessage(`Here: ${file.body.ref}`)]);
   const chat = (await world.api('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
   const download = chat.messages.flatMap((m: { files?: { id: string; url: string | null }[] }) => m.files ?? []).find((f: { id: string }) => f.id === file.body.id);
   REAL.widgets['a given file: a download of the chat (/f/)']!.push(new URL(download.url).pathname);
@@ -125,7 +124,7 @@ beforeAll(async () => {
   fs.mkdirSync(path.join(world.hub.config.dataDir, 'tile-libraries'), { recursive: true });
   fs.writeFileSync(path.join(world.hub.config.dataDir, 'tile-libraries', sha256), script);
   world.hub.context.server!.db.prepare("INSERT INTO tile_library_files (path, state, bytes, sha256, reason, at, retry_at) VALUES (?, 'kept', ?, ?, '', ?, 0)").run(scriptPath, script.length, sha256, Date.now());
-  world.hub.context.server!.db.prepare("INSERT INTO tile_library_names (user_id, view, path, named_at) VALUES ('alice', 'published', ?, ?)").run(scriptPath, Date.now());
+  world.hub.context.server!.db.prepare(`INSERT INTO tile_library_names (user_id, view, path, named_at) VALUES ('${idFor('alice')}', 'published', ?, ?)`).run(scriptPath, Date.now());
   REAL.widgets['a script of a tile\'s library (/npm/)']!.push(scriptPath);
   REAL.shell['the page (board)']!.push('/');
   REAL.shell['the page (an account\'s page)']!.push('/alice');
@@ -182,7 +181,7 @@ const cookies = new Map<string, string>();
 async function sessionCookie(handle: string): Promise<string | undefined> {
   if (!cookies.has(handle)) {
     const { sessionCookieName } = await import('../src/auth.ts');
-    cookies.set(handle, `${sessionCookieName(world.hub.config)}=${world.hub.context.server!.accounts.createSession(handle)}`);
+    cookies.set(handle, `${sessionCookieName(world.hub.config)}=${world.hub.context.server!.accounts.createSession(idFor(handle))}`);
   }
   return cookies.get(handle);
 }
@@ -203,6 +202,8 @@ const libraryScript = (s: Seen) => /^widgets GET \/(npm|gh|ajax\/libs)\//.test(s
 describe('every route of both origins', () => {
   it('walks every route with made-up parameters, and every kind of REAL at its real address, which answers 200', async () => {
     const seen = [...(await walk('shell')), ...(await walk('widgets'))];
+    // A name that nobody has is refused as any other, and is no fault of the hub.
+    expect(seen.filter((s) => s.status >= 500).map((s) => `${s.where} → ${s.status}`)).toEqual([]);
     for (const name of ['shell', 'widgets'] as const) {
       for (const [kind, addresses] of Object.entries(REAL[name])) {
         expect(addresses.length, kind).toBeGreaterThan(0);

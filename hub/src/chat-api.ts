@@ -5,6 +5,8 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import type { Records } from './account-records.ts';
+import { activeAgent, readyAgent } from './agents.ts';
 import type { Env } from './auth.ts';
 import { BUILDER_OFF_MESSAGE } from './builder-switch.ts';
 import { CHAT_TEXT_MAX, NEXT_STEPS_MAX, nextStepProblem, QUEUE_MAX, SUGGESTION_MAX } from './chat.ts';
@@ -16,12 +18,12 @@ import { checkRunEvents, EVENTS_BODY_MAX, EVENTS_INLINE_BYTES, type RunEventsChe
 import { refuseUpload, uploadRefusal } from './uploads-api.ts';
 import { UPLOADS_PER_MESSAGE, validPreview } from './uploads.ts';
 import { transferOf } from './workers.ts';
-import { cleanTileChatTitle, type TileChatRow } from './tile-chats.ts';
+import { cleanTileChatTitle, type TileChatRecord } from './tile-chats.ts';
 import {
   folderByKey,
   folderName,
   folderOf,
-  AGENT_LABELS,
+  AGENT_SERVICES,
   conversationMode,
   DEFAULT_CONVERSATION,
   isConversation,
@@ -102,9 +104,9 @@ type Submitted =
   | { ok: false; status: 400 | 403 | 404 | 409 | 429; code: string; message: string; said?: Sentence };
 
 /** Whether a conversation is one the user has: the board's assistant, the builder, or a tile chat of theirs. */
-function hasConversation(server: ServerParts, user: string, chat: Conversation): boolean {
+function hasConversation(server: ServerParts, own: Records, chat: Conversation): boolean {
   const tile = tileOfConversation(chat);
-  return tile === null || server.tileChats.get(user, tile) !== null;
+  return tile === null || server.tileChats.get(own, tile) !== null;
 }
 
 const NO_TILE_CHAT = 'there is no tile chat of yours for this tile; open one first';
@@ -129,13 +131,14 @@ export async function submitMessage(
   const { conversation: chat, text, attachments, key } = input;
   const channel = input.channel ?? null;
   const person = input.person ?? user;
+  const own = await server.accountRecords.of(user);
   // A person whose builder an administrator switched off: before a command of the hub's or a wake.
   if (chat === 'builder' && !server.accounts.hasBuilder(person)) return { ok: false, status: 403, code: 'builder_off', message: BUILDER_OFF_MESSAGE };
-  if (!hasConversation(server, user, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
+  if (!hasConversation(server, own, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
   // The hub's own commands start no run, so they work while the workspace is offline.
   if (attachments.length === 0) {
-    const command = server.chat.command(user, chat, text, server.agents.active(user), key, channel);
-    if (command) return { ok: true, status: 200, body: command satisfies ChatCommandResponse };
+    const command = await server.chat.command(own, chat, text, activeAgent(own), key, channel);
+    if (command) return { ok: true, status: 200, body: command };
   } else if (server.chat.isCommand(text)) {
     return { ok: false, status: 400, code: 'command_with_attachments', message: 'a command of the board takes no files; send the files in a message of their own' };
   }
@@ -147,34 +150,35 @@ export async function submitMessage(
   }
   // The same message sent again while it waited (the page lost its answer) was taken by
   // the copy that went first; this one gets its answer, as after a restart.
-  const taken = key ? server.chat.byKey(user, key) : null;
+  const taken = key ? await server.chat.byKey(user, key) : null;
   if (taken) return { ok: true, status: taken.run === null ? 200 : 202, body: taken };
   // A tile chat removed while the message waited (in another tab, say) takes nothing more.
-  if (!hasConversation(server, user, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
+  if (!hasConversation(server, own, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
   if (!server.triggers.isOnline(user)) {
     return { ok: false, status: 409, code: 'workspace_offline', message: 'the workspace is not connected; start it and try again' };
   }
-  const ready = server.agents.ready(user);
+  const ready = readyAgent(own);
   if (!ready.ok && ready.reason === 'no_active_agent') {
     return { ok: false, status: 409, code: 'no_active_agent', message: 'connect an agent and choose it for the chat first' };
   }
   // Paused, or the time the user chose is up, also once the runner has signed it out for that:
   // nothing that needs the model starts. Before not_signed_in, which stays
   // for an agent that was never signed in or that the user signed out.
-  const unavailable = ready.agent ? server.access.unavailable(user, ready.agent) : null;
+  const unavailable = ready.agent ? server.access.unavailable(own, ready.agent) : null;
   if (unavailable) return { ok: false, status: 409, code: 'agent_unavailable', message: unavailable.message.text, said: unavailable.message };
-  if (!ready.ok) return { ok: false, status: 409, code: 'not_signed_in', message: `sign in to ${AGENT_LABELS[ready.agent ?? 'claude']} again first` };
+  if (!ready.ok) return { ok: false, status: 409, code: 'not_signed_in', message: `sign in to ${AGENT_SERVICES[ready.agent ?? 'claude']} again first` };
   // One queue per mode: the board's assistant and every tile chat share the assistant's.
   if (server.chat.queuedInMode(user, conversationMode(chat)) >= QUEUE_MAX) {
     return { ok: false, status: 429, code: 'queue_full', message: `${QUEUE_MAX} messages are already waiting; send this one when the agent has caught up` };
   }
-  const posted = server.chat.post(user, chat, text, ready.agent, key, attachments, channel, person, input.app ?? null);
+  const posted = await server.chat.post(own, chat, text, ready.agent, { key, attachments, channel, sentBy: person, app: input.app ?? null });
   // The files wait for the runner now, a day at most (uploads.ts).
-  if (attachments.length > 0) server.uploads.name(user, attachments.map((a) => a.id), posted.message.id);
-  return { ok: true, status: 202, body: posted satisfies PostMessageResponse };
+  if (attachments.length > 0) server.uploads.name(own, attachments.map((a) => a.id), posted.message.id);
+  await own.saved();
+  return { ok: true, status: 202, body: posted };
 }
 
-function tileChatOf(server: ServerParts, row: TileChatRow): TileChat {
+function tileChatOf(server: ServerParts, row: TileChatRecord): TileChat {
   return {
     conversation: tileConversation(row.widget),
     widget: row.widget,
@@ -184,15 +188,18 @@ function tileChatOf(server: ServerParts, row: TileChatRow): TileChat {
 }
 
 /**
- * Removes a tile chat and everything of it: the row, its runs (the waiting ones cancelled, the running
+ * Removes a tile chat and everything of it: what is kept of it, its runs (the waiting ones cancelled, the running
  * one stopped), its messages and the files they carried, its agent session, what waits to go out for
  * it to a channel; its Telegram topic is marked as removed, never closed or deleted. False when there was none.
  */
-function removeTileChat(server: ServerParts, user: string, widget: string): boolean {
-  const removed = server.tileChats.remove(user, widget);
+async function removeTileChat(server: ServerParts, user: string, widget: string): Promise<boolean> {
+  const own = await server.accountRecords.of(user);
+  const removed = server.tileChats.remove(own, widget);
   if (!removed) return false;
-  for (const id of server.chat.endTileChat(user, widget)) server.uploads.delete(user, id);
+  const files = server.chat.endTileChat(user, widget);
   server.channels.tileChatRemoved(user, removed);
+  for (const id of await files) server.uploads.delete(own, id);
+  await own.saved();
   return true;
 }
 
@@ -202,9 +209,9 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
   const unknownRun = (c: Context) => apiError(c, 404, 'unknown_run', 'there is no such run');
   const ended = (c: Context) => apiError(c, 409, 'run_ended', 'this run is already over');
 
-  app.get('/api/chat/tiles', (c) => {
-    const user = c.get('user');
-    return c.json({ tileChats: server.tileChats.list(user).map((row) => tileChatOf(server, row)) } satisfies TileChatsResponse);
+  app.get('/api/chat/tiles', async (c) => {
+    const own = await server.accountRecords.of(c.get('user'));
+    return c.json({ tileChats: server.tileChats.list(own).map((row) => tileChatOf(server, row)) } satisfies TileChatsResponse);
   });
 
   // Opens a tile's chat or a folder's (or finds it open): a widget of the user's own board or the key
@@ -228,7 +235,9 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     };
     const named = folder ? folderName(folder, titleOf) : (titleOf(body.widget) ?? body.widget);
     const title = cleanTileChatTitle((folder && folder.folder !== body.widget ? undefined : body.title) ?? named, key);
-    const opened = server.tileChats.open(user, key, title);
+    const own = await server.accountRecords.of(user);
+    const opened = server.tileChats.open(own, key, title);
+    await own.saved();
     if (!opened.ok) {
       return opened.reason === 'too_many'
         ? apiError(c, 409, 'too_many_tile_chats', `at most ${TILE_CHATS_MAX} tile chats per account; remove one first`)
@@ -239,9 +248,9 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ tileChat: tileChatOf(server, opened.chat) }, opened.created ? 201 : 200);
   });
 
-  app.delete('/api/chat/tiles/:widget', (c) => {
+  app.delete('/api/chat/tiles/:widget', async (c) => {
     const widget = c.req.param('widget') ?? '';
-    if (!WIDGET_NAME_PATTERN.test(widget) || !removeTileChat(server, c.get('user'), widget)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
+    if (!WIDGET_NAME_PATTERN.test(widget) || !(await removeTileChat(server, c.get('user'), widget))) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     return c.json({ ok: true });
   });
 
@@ -249,9 +258,9 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const asked = c.req.query('conversation') || DEFAULT_CONVERSATION;
     if (!isConversation(asked)) return apiError(c, 400, 'invalid_conversation', CONVERSATION_IS);
     const user = c.get('user');
-    if (!hasConversation(server, user, asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
+    if (!hasConversation(server, await server.accountRecords.of(user), asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     const sessionHash = c.get('session');
-    const state = server.chat.state(user, asked);
+    const state = await server.chat.state(user, asked);
     const messages = (await withStanding(ctx, user, state.messages)).map((message) => {
       if (message.role !== 'agent' && message.notice !== 'told') return message;
       const files = server.givenFiles.resolveRefsForChat(user, message.text, sessionHash, server.sealer, ctx.config.widgetOrigin);
@@ -277,15 +286,16 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const key = body.key ?? null;
     // Already here: the page did not get the answer (the hub restarted). The same answer again.
-    const earlier = key ? server.chat.byKey(user, key) : null;
+    const earlier = key ? await server.chat.byKey(user, key) : null;
     if (earlier) return c.json(earlier, earlier.run === null ? 200 : 202);
     // The files: the user's own, uploaded for a message and not yet named by one; a preview only for
     // a picture, and only what the page makes of it (uploads.ts, validPreview).
     let attachments: ChatAttachment[] = [];
     if (ids.length > 0) {
-      const refusal = uploadRefusal(server, user);
+      const own = await server.accountRecords.of(user);
+      const refusal = uploadRefusal(server, own);
       if (refusal && refusal !== 'workspace_offline') return refuseUpload(c, refusal);
-      const found = server.uploads.unnamed(user, ids);
+      const found = server.uploads.unnamed(own, ids);
       if (!found) return apiError(c, 400, 'unknown_upload', 'a file of this message is not waiting at the hub any more (it may have waited more than an hour); attach it again');
       const previews = body.previews ?? {};
       for (const id of Object.keys(previews)) if (!ids.includes(id)) return apiError(c, 400, 'invalid_preview', 'a preview is for a file of this message');
@@ -303,8 +313,8 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return submitted.said ? sayingError(c, submitted.status, submitted.code, submitted.said) : apiError(c, submitted.status, submitted.code, submitted.message);
   });
 
-  app.post('/api/chat/runs/:id/cancel', (c) => {
-    const result = server.chat.cancel(c.get('user'), c.req.param('id') ?? '');
+  app.post('/api/chat/runs/:id/cancel', async (c) => {
+    const result = await server.chat.cancel(c.get('user'), c.req.param('id') ?? '');
     if (!result.ok) return result.reason === 'not_found' ? unknownRun(c) : ended(c);
     return c.json({ run: result.run, stopping: result.stopping }, result.stopping ? 202 : 200);
   });
@@ -314,8 +324,8 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const chat: Conversation = (body.conversation as Conversation | undefined) ?? DEFAULT_CONVERSATION;
     if (chat === 'builder' && !server.accounts.hasBuilder(c.get('actor') || c.get('user'))) return apiError(c, 403, 'builder_off', BUILDER_OFF_MESSAGE);
-    if (!hasConversation(server, c.get('user'), chat)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
-    return c.json({ message: server.chat.newConversation(c.get('user'), chat) });
+    if (!hasConversation(server, await server.accountRecords.of(c.get('user')), chat)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
+    return c.json({ message: await server.chat.newConversation(c.get('user'), chat) });
   });
 
   // --- the runner's side -------------------------------------------------------------------
@@ -333,7 +343,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
       const checked = body.byteLength <= EVENTS_INLINE_BYTES ? checkRunEvents(body) : await ctx.workers.run<RunEventsCheck>('events', { body }, transferOf(body));
       if (!checked.ok) return apiError(c, checked.status, checked.code, checked.message);
       await turn.ready;
-      const result = ctx.bus.sliced(user, () => server.chat.events(user, run, checked.events));
+      const result = await ctx.bus.sliced(user, () => server.chat.events(user, run, checked.events));
       if (result === 'not_found') return unknownRun(c);
       if (result === 'ended') return ended(c);
       // Answered once the open streams have them; they are handed on in slices (events.ts).
@@ -359,12 +369,11 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     if (new Set(body.texts).size !== body.texts.length) return apiError(c, 400, 'invalid_suggestion', 'each suggestion once');
     const answer = server.chat.suggestNext(c.get('user'), run.id, body.texts);
-    if (answer.result === 'not_found') return unknownRun(c);
     if (answer.result === 'ended') return ended(c);
     // Nobody can press a button there: said, and nothing is kept.
     if (answer.result === 'channel') return c.json({ shown: false, reason: 'channel', channel: answer.channel });
     // A routine's report may also go where there are none.
-    const also = run.routine ? (server.routines.get(c.get('user'), run.routine)?.tell ?? []) : [];
+    const also = run.routine ? (server.routines.get(await server.accountRecords.of(c.get('user')), run.routine)?.tell ?? []) : [];
     return c.json({ shown: true, ...(also.length > 0 ? { also } : {}) });
   });
 

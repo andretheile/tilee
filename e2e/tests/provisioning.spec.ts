@@ -88,30 +88,29 @@ async function accept(page: Page, link: string, handle: string, name: string): P
 
 const workspaceState = async (page: Page): Promise<string> => (await (await page.request.get('/api/onboarding')).json()).workspace.state;
 
-test('/welcome follows the workspace the provisioner makes, from being set up to ready', async ({ browser }) => {
+test('the workspace the provisioner makes, from being set up to ready: /welcome says nothing about it, for nothing is wrong', async ({ browser }) => {
   const env = await provisionerHub(browser);
   const { hub, stand } = env;
   try {
     const page = await env.stranger();
     await accept(page, hub.admin('invite'), 'wren', 'Wren Example');
+    await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
     const strip = page.getByTestId('workspace-strip');
-    await expect(strip).toContainText('Setting up your workspace');
-    await expect(strip).toContainText('The private place on the server where your AI builds your board. This usually takes less than a minute.');
+    await expect(strip).toHaveCount(0);
     const job = await stand.waitForJob((j) => j.handle === 'wren');
     expect(job.raw).toEqual({ id: job.id, type: 'create', handle: 'wren', token: expect.stringMatching(/^bw_/) });
     expect(await workspaceState(page)).toBe('queued');
     // Accepted, its steps, its end: still being set up for the person, until the runner is there.
     await stand.steps(job.id);
     await expect.poll(() => workspaceState(page)).toBe('making');
-    await expect(strip).toContainText('Setting up your workspace');
     expect((await stand.done(job.id, true, null, 'made board-ws-wren on main')).status).toBe(200);
     await expect.poll(() => workspaceState(page)).toBe('starting');
-    await expect(strip).toContainText('Setting up your workspace');
+    await expect(strip).toHaveCount(0);
     const runner = new FakeRunner(hub.url, job.token!);
     try {
       await runner.connect();
-      await expect(strip).toHaveText('Your workspace is ready');
-      expect(await workspaceState(page)).toBe('ready');
+      await expect.poll(() => workspaceState(page)).toBe('ready');
+      await expect(strip).toHaveCount(0);
       // The provisioner's own words never reach the page.
       expect(await page.content()).not.toContain('board-ws-wren');
     } finally {
@@ -134,15 +133,15 @@ test('a workspace that could not be made: the person is told, the administrator 
 
     // The person: the fixed sentences, never the provisioner's message.
     const strip = person.getByTestId('workspace-strip');
-    await expect(strip).toContainText("Your workspace couldn't be set up");
+    await expect(strip).toContainText("Your AI’s place couldn't be set up");
     await expect(strip).toContainText(/The person who runs .+ has been told and will fix it\. You don't need to do anything\./);
     expect(await person.content()).not.toContain('not on this machine');
     expect(await person.content()).not.toContain('image_missing');
     // The choice is kept; the sign-in cannot start yet.
-    await person.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Codex').click();
-    await person.getByRole('button', { name: 'Continue with ChatGPT' }).click();
-    await expect(person.getByRole('heading', { name: 'Sign in to Codex' })).toBeVisible();
-    await expect(person.getByText("Your workspace couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toBeVisible();
+    await person.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('ChatGPT', { exact: true }).click();
+    await person.getByRole('button', { name: 'Connect ChatGPT' }).click();
+    await expect(person.getByRole('heading', { name: 'Connect ChatGPT' })).toBeVisible();
+    await expect(person.getByText("Your AI’s place couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toBeVisible();
     await expect(person.getByRole('button', { name: 'Start sign-in' })).toBeDisabled();
 
     // The administrator: the account's row in Accounts, with "Try again".
@@ -171,10 +170,10 @@ test('a workspace that could not be made: the person is told, the administrator 
     // A new job, with a new token; the person's page is being set up again, and the sign-in can start.
     const second = await stand.waitForJob((j) => j.handle === 'otto' && j.id !== first.id);
     expect(second.token).not.toBe(first.token);
-    await expect(person.getByText("Your workspace couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toHaveCount(0);
+    await expect(person.getByText("Your AI’s place couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toHaveCount(0);
     await person.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(person.getByRole('button', { name: 'Starting…' })).toBeDisabled();
-    await expect(person.getByText('Your workspace is almost ready. The sign-in starts by itself in a moment.')).toBeVisible();
+    await expect(person.getByText('It is almost ready. The sign-in starts by itself in a moment.')).toBeVisible();
 
     await stand.step(second.id, 'accepted');
     await expect(chip).toHaveText('Setting up the workspace…');

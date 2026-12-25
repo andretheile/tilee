@@ -8,7 +8,6 @@
 // the build's; hiding an idea and a gallery; the settings.
 
 import fs from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { takenHash } from '../../rules/taken.ts';
@@ -20,8 +19,9 @@ import { seedHubBoard } from '../src/hub-board.ts';
 import type { GalleryFetchOptions } from '../src/galleries.ts';
 import { PUBLIC_ONLY } from '../src/net-guard.ts';
 import { GALLERY_IDEA_ID_PATTERN, type LibraryEntry, type LibraryEntryFull } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
@@ -262,7 +262,7 @@ describe('a gallery served by a stand-in', () => {
     expect(report.out).toMatch(/wrong-hash\/index\.html: This file is not the one the gallery's index names/);
     expect(report.out).toMatch(/breaks-page\/index\.html:\d+: The page opens a connection of its own/);
     expect(report.out).toMatch(/with-address\/index\.html:\d+: An email address is in this line/);
-    expect(report.out).toMatch(/with-key\/index\.html:\d+: Something in this line looks like a key or a token/);
+    expect(report.out).toMatch(/with-key\/index\.html:\d+: Something in this line looks like a key or a password/);
     expect(report.out).toMatch(/with-queries\/widget\.json: A tile with queries cannot be offered/);
     expect(report.out).toMatch(/with-from\/widget\.json: widget\.json says where it was taken from/);
     expect(s.world.log.some((l) => l.startsWith(`gallery.idea-failed ${s.stranger.id} wrong-hash hash`))).toBe(true);
@@ -291,7 +291,7 @@ describe('a gallery served by a stand-in', () => {
     expect((await s.world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'plant-round' } })).status).toBe(200);
     await waitFor(async () => ((await listed(s.world)).find((e) => e.id === plant)!.taken === 1 ? true : undefined));
     // Its example is the gallery's preview only: the copy starts without data.
-    expect(s.world.hub.context.store.get('bob', 'plant-round')).toBeNull();
+    expect(await s.world.hub.context.store.get(idFor('bob'), 'plant-round')).toBeNull();
     // An idea with a script: only once the page showed it.
     const rain = s.id(s.stranger, 'rain-today');
     const unseen = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: 1 } });
@@ -346,8 +346,8 @@ describe('a gallery served by a stand-in', () => {
     const s = await setUp();
     await galleries(s.world).round();
     const accounts = s.world.hub.context.server!.accounts;
-    accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(s.world.hub.context, 'alice', 'en');
+    accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(s.world.hub.context, idFor('alice'), 'en');
     const plant = s.id(s.stranger, 'plant-round');
     const taken = await s.world.api('POST', `/api/library/${plant}/take`, { as: 'alice', body: { version: 1 } });
     expect(taken.status, taken.text).toBe(202);
@@ -364,7 +364,7 @@ describe('a gallery served by a stand-in', () => {
     await galleries(s.world).round();
     const plant = s.id(s.stranger, 'plant-round');
     // What the hub kept of it changed under it: the take judges the kept files again, against their index.
-    const db = new DatabaseSync(path.join(s.world.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(s.world.dataDir, 'hub.sqlite'));
     const row = db.prepare("SELECT files FROM gallery_ideas WHERE name = 'plant-round'").get() as { files: string };
     const files = (JSON.parse(row.files) as { path: string; content: string }[]).map((f) => (f.path === 'index.html' ? { ...f, content: f.content.replace('<p id="v">', '<p id="v">fetch(') } : f));
     db.prepare("UPDATE gallery_ideas SET files = ? WHERE name = 'plant-round'").run(JSON.stringify(files));

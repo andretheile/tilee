@@ -2,13 +2,13 @@
 // files of tiles that run at a connector, the sites, the prepared offers, the history, the refresh
 // status, the agents report, the secrets' names, the mailbox and the projects' state. Each kind is
 // marked when it may have changed and uploaded in rounds, in the order of KINDS; a kind whose content
-// is what the hub has already is skipped. A failed upload waits for a retry with backoff, and a
-// refusal because the hub holds a board for this workspace to take over takes that board first.
+// is what the hub has already is skipped. A failed upload waits for a retry with backoff, and the
+// others with it; one kind that the hub takes no more of for now waits alone. A refusal because the
+// hub holds a board for this workspace to take over takes that board first.
 
 import type { AgentAccess } from './access.ts';
 import type { AgentMonitor } from './agents-report.ts';
 import type { BoardEditor } from './board-edit.ts';
-import { foldersInBoard } from './folders.ts';
 import type { Git } from './git.ts';
 import { HubError, HubUnreachable, type HubClient, type TriggerResult } from './hub.ts';
 import { notTakenOf, readTaken, takeHandover } from './handover.ts';
@@ -24,7 +24,7 @@ import type { SecretStore } from './secrets.ts';
 import { SiteUploads } from './sites.ts';
 import { buildDraft, buildPublished, MAX_PROBLEMS, problemsFor, snapshotHash, type BuiltSnapshot, type Problem, type Skipped, type Snapshot } from './snapshot.ts';
 import { buildTileRuns, type TileRun } from './tile-runs.ts';
-import { Coalescer, backoffDelay } from './timing.ts';
+import { Coalescer, retryDelay } from './timing.ts';
 import { historyBody, type HistoryBody } from './widget-history.ts';
 
 export type UploadKind = 'draft' | 'published' | 'tile-runs' | 'sites' | 'offers' | 'history' | 'status' | 'agents' | 'secrets' | 'mailbox' | 'projects';
@@ -71,6 +71,11 @@ export class RunnerUploads {
   private publishBlocked: { commit: string; skipped: Skipped[] } | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryAttempt = 0;
+  /**
+   * Kinds the hub took too often within its minute (429), each until the time it named: the hub counts
+   * each kind by itself, so the others go on, and a history that waits holds back no draft.
+   */
+  private readonly held = new Map<UploadKind, ReturnType<typeof setTimeout>>();
   /** The hub has the current draft, so refresh scripts can store data for its widgets. */
   private draftDelivered = false;
   /** Hand-overs taken after a refused upload, since the last upload of a view was taken. */
@@ -167,6 +172,7 @@ export class RunnerUploads {
 
   stop(): void {
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.releaseHeld();
     if (this.sitesRetry) clearTimeout(this.sitesRetry);
   }
 
@@ -187,6 +193,7 @@ export class RunnerUploads {
     this.retryAttempt = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    this.releaseHeld();
     this.o.log.info('sync.all', { reason });
     for (const kind of KINDS) this.dirty.add(kind);
     void this.rounds.request();
@@ -222,11 +229,26 @@ export class RunnerUploads {
     this.mark('draft');
   }
 
+  /** The kind stays marked, and is not tried before `ms` have passed. */
+  private hold(kind: UploadKind, ms: number): void {
+    this.dirty.add(kind);
+    this.held.set(kind, setTimeout(() => {
+      this.held.delete(kind);
+      if (!this.retryTimer) void this.rounds.request();
+    }, ms));
+  }
+
+  private releaseHeld(): void {
+    for (const timer of this.held.values()) clearTimeout(timer);
+    this.held.clear();
+  }
+
   /** Uploads everything marked dirty. On failure the rest waits for a retry with backoff. */
   private async flush(): Promise<void> {
     const { log, retryMinMs, retryMaxMs } = this.o;
-    while (!this.o.stopped() && this.dirty.size > 0) {
-      const kind = KINDS.find((k) => this.dirty.has(k)) as UploadKind;
+    while (!this.o.stopped()) {
+      const kind = KINDS.find((k) => this.dirty.has(k) && !this.held.has(k));
+      if (!kind) return;
       this.dirty.delete(kind);
       try {
         await this.upload(kind);
@@ -245,7 +267,7 @@ export class RunnerUploads {
             await this.takeHandoverNow();
             continue;
           } catch (taking) {
-            const delay = backoffDelay(this.retryAttempt++, retryMinMs, retryMaxMs);
+            const delay = retryDelay(this.retryAttempt++, retryMinMs, retryMaxMs, taking);
             log.warn('handover.fetch-failed', { error: errorText(taking), retryInMs: delay, effect: 'the uploads wait for the hand-over' });
             this.handoverTries = 0;
             this.retryTimer = setTimeout(() => {
@@ -262,10 +284,16 @@ export class RunnerUploads {
           log.error('upload.rejected', { kind, error: errorText(error) });
           continue;
         }
+        if (error instanceof HubError && error.status === 429 && error.retryAfterMs !== undefined) {
+          const delay = retryDelay(0, retryMinMs, retryMaxMs, error);
+          log.warn('upload.held', { kind, error: errorText(error), retryInMs: delay });
+          this.hold(kind, delay);
+          continue;
+        }
         this.dirty.add(kind);
         // After the wait, a refusal for the hand-over is answered by taking it again.
         if (error instanceof HubError && error.code.startsWith('handover_')) this.handoverTries = 0;
-        const delay = backoffDelay(this.retryAttempt++, retryMinMs, retryMaxMs);
+        const delay = retryDelay(this.retryAttempt++, retryMinMs, retryMaxMs, error);
         log.warn('upload.failed', { kind, error: errorText(error), retryInMs: delay });
         this.retryTimer = setTimeout(() => {
           this.retryTimer = undefined;
@@ -293,7 +321,6 @@ export class RunnerUploads {
     const taken = await this.o.withGitLock(async () => {
       await takeHandover(git, handover, log, this.o.handoverMode);
       const read = await readTaken(git);
-      await foldersInBoard(git, log);
       return read;
     });
     hub.handover = handover.id;
@@ -364,7 +391,7 @@ export class RunnerUploads {
         }
         const head = await git.head();
         if (!head) {
-          log.warn('upload.skipped', { kind, reason: 'the repository has no commits yet' });
+          log.warn('upload.skipped', { kind, reason: 'nothing has been saved yet' });
           return;
         }
         const built = await buildPublished(git, head, this.o.guard);

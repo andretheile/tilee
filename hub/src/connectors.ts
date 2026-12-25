@@ -21,11 +21,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
-import { notSuspended } from './accounts.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import type { PublicJwk, TileRunState, WidgetManifest } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { DIGEST_PATTERN } from './tile-runs.ts';
 import type { TileRunFile } from '@tilee/rules/tile-runs';
 import { writeFileAtomic } from './files.ts';
@@ -78,7 +77,7 @@ interface Raw {
 const rowOf = (r: Raw): ConnectorRow => ({ id: r.id, user: r.user_id, name: r.name, createdAt: r.created_at, hasToken: r.hash !== null, firstUsedAt: r.first_used_at, lastSeen: r.last_seen_at });
 
 export class ConnectorStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #dataDir: string;
   readonly #now: () => number;
   /** The connector's key while it is connected (it reported one). */
@@ -86,7 +85,7 @@ export class ConnectorStore {
   /** Since when each connected connector is connected. */
   readonly #since = new Map<string, string>();
 
-  constructor(db: DatabaseSync, dataDir: string, now: () => number = Date.now) {
+  constructor(db: Database, dataDir: string, now: () => number = Date.now) {
     this.#db = db;
     this.#dataDir = dataDir;
     this.#now = now;
@@ -119,27 +118,16 @@ export class ConnectorStore {
 
   /** A new connector and its token, shown once; `limit` at MAX_CONNECTORS, `taken` for a name the account has. */
   create(user: string, name: string): { id: string; token: string; createdAt: string } | 'limit' | 'taken' {
-    this.#db.exec('BEGIN IMMEDIATE');
-    try {
+    return transaction(this.#db, () => {
       const count = (this.#db.prepare('SELECT COUNT(*) AS n FROM connectors WHERE user_id = ?').get(user) as { n: number }).n;
-      if (count >= MAX_CONNECTORS) {
-        this.#db.exec('ROLLBACK');
-        return 'limit';
-      }
-      if (this.#db.prepare('SELECT 1 FROM connectors WHERE user_id = ? AND name = ?').get(user, name)) {
-        this.#db.exec('ROLLBACK');
-        return 'taken';
-      }
+      if (count >= MAX_CONNECTORS) return 'limit';
+      if (this.#db.prepare('SELECT 1 FROM connectors WHERE user_id = ? AND name = ?').get(user, name)) return 'taken';
       const id = `cn_${randomSecret().slice(0, 12)}`;
       const token = `${CONNECTOR_TOKEN_PREFIX}${randomSecret()}`;
       const createdAt = this.#iso();
       this.#db.prepare('INSERT INTO connectors (id, user_id, name, hash, created_at) VALUES (?, ?, ?, ?, ?)').run(id, user, name, hashSecret(token), createdAt);
-      this.#db.exec('COMMIT');
       return { id, token, createdAt };
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
 
   /** A new token for the connector; the previous one stops at once. Null when there is no such connector. */
@@ -166,14 +154,14 @@ export class ConnectorStore {
   lookup(token: string): { id: string; user: string; name: string; firstUse: boolean } | null {
     if (!CONNECTOR_TOKEN_PATTERN.test(token)) return null;
     const row = this.#db
-      .prepare(`SELECT c.* FROM connectors c JOIN users u ON u.id = c.user_id WHERE c.hash = ? AND ${notSuspended('u')}`)
+      .prepare(`SELECT c.* FROM connectors c JOIN standing u ON u.id = c.user_id WHERE c.hash = ?`)
       .get(hashSecret(token)) as Raw | undefined;
     return row ? { id: row.id, user: row.user_id, name: row.name, firstUse: row.first_used_at === null } : null;
   }
 
   /** Whether `tokenHash` is still the connector's token, its account not suspended. */
   holds(id: string, tokenHash: string): boolean {
-    return Boolean(this.#db.prepare(`SELECT 1 FROM connectors c JOIN users u ON u.id = c.user_id WHERE c.id = ? AND c.hash = ? AND ${notSuspended('u')}`).get(id, tokenHash));
+    return Boolean(this.#db.prepare(`SELECT 1 FROM connectors c JOIN standing u ON u.id = c.user_id WHERE c.id = ? AND c.hash = ?`).get(id, tokenHash));
   }
 
   /** The first use of the token, noted once: true for the one request that noted it. */
@@ -379,7 +367,7 @@ export class ConnectorStore {
   }
 
   #dir(user: string): string | null {
-    return USER_ID_PATTERN.test(user) ? path.join(this.#dataDir, 'users', user, 'tile-runs') : null;
+    return isAccountId(user) ? path.join(this.#dataDir, 'users', user, 'tile-runs') : null;
   }
 }
 

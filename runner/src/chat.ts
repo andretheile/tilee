@@ -35,6 +35,7 @@ import type { Git } from './git.ts';
 import { AssistantCheck, REVERTED_MAX, type CheckOutcome } from './guard.ts';
 import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
+import { RUN_TOKEN_PATTERN } from '@tilee/rules/agent-words';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
 import { HUB_ID, MAX_WIDGETS, WIDGET_NAME } from './limits.ts';
@@ -85,11 +86,9 @@ const NOTES_KEYS_MAX = 2 * MAX_WIDGETS;
 
 /**
  * Whose notes a trigger gives the run: `notes`, {own, read, make, look}, each key checked before it is ever part
- * of a path. Null when it carries none (a hub from before the notes were separate), an error's text
- * when it is anything else.
+ * of a path. An error's text when it is anything else.
  */
-export function notesOfTrigger(value: unknown): RunNotes | string | null {
-  if (value === undefined) return null;
+export function notesOfTrigger(value: unknown): RunNotes | string {
   const { own, read, make, look } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const key = (v: unknown): v is string => typeof v === 'string' && WIDGET_NAME.test(v);
   if (own !== null && !key(own)) return `"notes" names no tile or folder: ${JSON.stringify(own)?.slice(0, 80)}`;
@@ -133,7 +132,6 @@ export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.j
 const COMMIT_SUBJECT_MAX = 72;
 /** The most of AGENTS.md that goes to a CLI with `passesManual`. */
 const MANUAL_MAX = 128 * 1024;
-const RUN_TOKEN = /^br_[A-Za-z0-9_-]{43}$/;
 const PROMPT_MAX = 32_000;
 /** The longest `ownMcp` (the hub's own MCP endpoint) the runner takes from a trigger. */
 const OWN_MCP_MAX = 300;
@@ -210,6 +208,8 @@ interface ChatOptions {
   socketPath?: () => string;
   sessions: SessionStore;
   timings: ChatTimings;
+  /** Brings the board as it is in the workspace to the hub, and waits for that a limited time. */
+  uploadBoard: () => Promise<void>;
   /** A run ended and may have moved HEAD. */
   afterRun: () => void;
   /** The folders of the projects' own commands, appended to an assistant run's search path. */
@@ -424,8 +424,6 @@ export class Chat {
   private stopped = false;
   /** The change to the notes that their owner is making, once it is done. */
   private notesChanged: Promise<void> = Promise.resolve();
-  /** The log was told that this hub names no notes. */
-  private notesUnnamed = false;
   /** Builder runs and restores going on now. */
   private writers = 0;
   /** Changes with every start and end of a builder run or restore. */
@@ -555,7 +553,7 @@ export class Chat {
     if (origin === 'routine' && mode !== 'assistant') return { ok: false, message: 'a routine runs as the assistant' };
     // Every run has a token of its own, builder runs too.
     const runToken = trigger.runToken;
-    if (typeof runToken !== 'string' || !RUN_TOKEN.test(runToken)) return { ok: false, message: `${mode === 'assistant' ? 'an assistant' : 'a builder'} run needs a valid "runToken"` };
+    if (typeof runToken !== 'string' || !RUN_TOKEN_PATTERN.test(runToken)) return { ok: false, message: `${mode === 'assistant' ? 'an assistant' : 'a builder'} run needs a valid "runToken"` };
     // The model and the thinking level, each null for the CLI's own.
     if (!('model' in trigger) || !('effort' in trigger)) return { ok: false, message: 'agent-run needs "model" and "effort" (each null for the CLI\'s own)' };
     const model = trigger.model;
@@ -573,15 +571,11 @@ export class Chat {
     if ('error' in attachments) return { ok: false, message: `agent-run: ${attachments.error}` };
     const notes = mode === 'assistant' ? notesOfTrigger(trigger.notes) : null;
     if (typeof notes === 'string') return { ok: false, message: `agent-run: ${notes}` };
-    if (mode === 'assistant' && !notes && !this.notesUnnamed) {
-      this.notesUnnamed = true;
-      this.opts.log.warn('run.notes-unnamed', { run, effect: 'the hub does not say whose notes a run uses: every chat uses the board\'s until the hub is updated' });
-    }
     const current: Current = {
       run, agent, mode, origin, runToken, cliPids: [], routine,
       model: model as string | null, effort: effort as string | null, raw, userPrompt: prompt, check: null, process: null, cancelled: false, stopError: null, dropSession: false, attachments,
       language: languageLine(trigger.language),
-      notes: mode === 'assistant' ? (notes ?? BOARD_NOTES) : null,
+      notes,
       ownMcp: ownMcpOf(trigger.ownMcp),
       // No level, or one the runner does not know, is off; a builder run has none.
       internet: mode === 'assistant' ? internetOfTrigger(trigger) : null,
@@ -1008,7 +1002,12 @@ export class Chat {
     try {
       await this.checking; // an assistant run that just ended finishes its check first
       const headBefore = await this.opts.git.head().catch(() => null);
-      await this.runAgent(current, text, conversation, fresh, async (result) => ({ ...(await this.commitAfter(text, headBefore, current.run)), result }));
+      await this.runAgent(current, text, conversation, fresh, async (result) => {
+        const committed = await this.commitAfter(text, headBefore, current.run);
+        // Before the hub hears that the run is over: a tile that the answer speaks of is there for whoever comes next.
+        await this.opts.uploadBoard();
+        return { ...committed, result };
+      });
     } finally {
       this.writers -= 1;
       this.epoch += 1;

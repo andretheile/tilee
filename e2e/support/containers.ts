@@ -178,7 +178,7 @@ export function hubInContainer(hub: string, at: { url: string; widgetOrigin: str
     // Its data is in the volume, not in a folder of this machine.
     dataDir: '',
     output: o.output,
-    admin: (...args: string[]) => must(['exec', hub, 'node', '--disable-warning=ExperimentalWarning', 'hub/dist/admin.js', ...args]).trim(),
+    admin: (...args: string[]) => must(['exec', hub, 'node', 'hub/dist/admin.js', ...args]).trim(),
     skipFirstVisit: o.skipFirstVisit,
   };
 }

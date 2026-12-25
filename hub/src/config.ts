@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HANDLE_PATTERN, serverNameOf } from '@tilee/rules/addresses';
 import { parseAddress, parseMailbox } from './addresses.ts';
 import { readPasswordFile, type MailSettings } from './mail.ts';
 import { parseMcpSettings, type McpSettings } from './mcp-settings.ts';
 import { parseMetricsSettings } from './metrics-settings.ts';
 import type { OperatorFileSetting } from './operator-texts.ts';
 import { parseOidcFile, type OidcSettings } from './oidc-settings.ts';
+import { ownBuild, type OwnBuild } from './own-build.ts';
 import { parsePasskeySettings, type PasskeySettings } from './passkey-settings.ts';
 import { readTelegramToken, TELEGRAM_API } from './telegram.ts';
 import { GALLERY_API, readGalleryKey, type GalleryAccountSettings } from './gallery-host.ts';
@@ -19,12 +21,10 @@ import { MAX_WORKERS } from './workers.ts';
 
 
 /**
- * The only user in local mode. Every layer takes a user id all the same, so that both modes run the
- * same code.
+ * The only account in local mode, its id and its handle alike. Every layer takes an account's id all the
+ * same, so that both modes run the same code.
  */
 export const LOCAL_USER = 'local';
-
-export const USER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export interface HubConfig {
   appName: string;
@@ -106,6 +106,10 @@ export interface HubConfig {
    * which /api/health names; null (or left out, as in a config made by hand) for a build without it.
    */
   revision?: string | null;
+  /** What the hub may say of its own build to another server (own-build.ts); left out in a config made by hand. */
+  ownBuild?: OwnBuild;
+  /** SERVERS: whether tiles can be shared with people on other Tilee servers (docs/between-servers.md). Server mode only; left out is off. */
+  servers?: boolean;
   /** WORKSPACE_MODE: `provisioned` (the default), `byo`, or `hybrid`. Optional for hand-built test configs. */
   workspaceMode?: WorkspaceMode;
   /**
@@ -175,6 +179,10 @@ export interface HubConfig {
    * loop, default 2.
    */
   workers: number;
+  /** The web front's program (crates/front), which answers on the hub's two ports. */
+  frontProgram: string;
+  /** The program that draws a picture anew (crates/pictures), started for each one. */
+  pictureProgram: string;
   /**
    * PUBLISH_ARRIVING_MB, how many bytes of publishes' bodies may be on
    * their way into the hub at once, from every account together (64 MB when not set). Optional, so that
@@ -213,6 +221,8 @@ export interface HubConfig {
   metricsHost?: string;
   /** The file of its token (`METRICS_TOKEN_FILE`), needed on any address but a loopback one. */
   metricsTokenFile?: string | null;
+  /** The file of the token that reads the events there (`EVENTS_TOKEN_FILE`); without it nothing is kept of them. */
+  eventsTokenFile?: string | null;
   /**
    * PASSKEYS=on and PASSKEY_ALGORITHMS: the algorithms a server with passkeys
    * switched on accepts, in order of preference; null (or left out, as in a config made by hand) while
@@ -279,6 +289,11 @@ function parseOrigin(name: string, value: string | undefined, fallback: string):
     throw new Error(`${name} must use http or https, got "${raw}"`);
   }
   return url.origin;
+}
+
+/** This server's name in the full addresses of its people and tiles, such as `tilee.example` in `anna@tilee.example` (rules/addresses.ts). */
+export function serverName(config: Pick<HubConfig, 'publicOrigin'>): string {
+  return serverNameOf(config.publicOrigin);
 }
 
 function parseMode(value: string | undefined): HubMode {
@@ -359,6 +374,7 @@ export function loadConfig(
     uploadsLimitBytes: parseMegabytes('UPLOADS_LIMIT_MB', env.UPLOADS_LIMIT_MB, DEFAULT_UPLOADS_LIMIT_MB),
     registration,
     revision: parseRevision(env.REVISION),
+    ownBuild: ownBuild(env),
     workspaceMode,
     provisionerSocket,
     embedUrl: parseEmbedUrl(env.EMBED_URL),
@@ -368,6 +384,9 @@ export function loadConfig(
     imprintFile,
     termsFile,
     workers: parseWorkers(env.HUB_WORKERS),
+    // Where cargo puts it; the image has it at the same place.
+    frontProgram: path.join(repoRoot, 'target', 'release', 'tilee-front'),
+    pictureProgram: path.join(repoRoot, 'target', 'release', 'tilee-picture'),
     publishArrivingBytes: parseMegabytes('PUBLISH_ARRIVING_MB', env.PUBLISH_ARRIVING_MB, 64),
     publishBytesPerDay: parseMegabytes('PUBLISH_MB_PER_DAY', env.PUBLISH_MB_PER_DAY, 100),
     snapshotCacheBytes: parseMegabytes('SNAPSHOT_CACHE_MB', env.SNAPSHOT_CACHE_MB, 128),
@@ -381,12 +400,25 @@ export function loadConfig(
     oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE, publicOrigin) : null,
     // Off unless the administrator switches it on, in server mode only.
     mcp: parseMcpSettings(mode === 'server' && parseSwitch('MCP', env.MCP), env.MCP_REDIRECT_HOSTS, publicOrigin),
+    servers: mode === 'server' && parseServers(env.SERVERS, publicOrigin),
     // Off unless the administrator switches it on, in server mode only.
     mailboxes: mode === 'server' && parseSwitch('MAILBOXES', env.MAILBOXES),
     // On unless the administrator switches it off, in server mode only.
     deviceNotifications: mode === 'server' && parseSwitch('DEVICE_NOTIFICATIONS', env.DEVICE_NOTIFICATIONS, true),
     ...parseMetricsSettings(env, port, widgetPort),
   };
+}
+
+/**
+ * SERVERS: off unless the administrator switches it on. Other servers find this one at its address and
+ * believe it because of that address's certificate, so it has to be https, at a name.
+ */
+function parseServers(value: string | undefined, publicOrigin: string): boolean {
+  if (!parseSwitch('SERVERS', value)) return false;
+  const { protocol, hostname } = new URL(publicOrigin);
+  if (protocol !== 'https:') throw new Error(`SERVERS=on needs an https PUBLIC_ORIGIN, which other servers can check; it is ${publicOrigin}`);
+  if (hostname.startsWith('[') || net.isIP(hostname) !== 0) throw new Error(`SERVERS=on needs a PUBLIC_ORIGIN with a name, by which other servers know this one; it is ${publicOrigin}`);
+  return true;
 }
 
 /**
@@ -603,7 +635,7 @@ function parseAdmins(value: string | undefined): string[] {
   for (const raw of (value ?? '').split(',')) {
     const handle = raw.trim().toLowerCase();
     if (!handle) continue;
-    if (!USER_ID_PATTERN.test(handle)) throw new Error(`ADMINS names handles separated by commas, such as ADMINS=ann; "${raw.trim()}" is not a handle`);
+    if (!HANDLE_PATTERN.test(handle)) throw new Error(`ADMINS names handles separated by commas, such as ADMINS=ann; "${raw.trim()}" is not a handle`);
     if (!admins.includes(handle)) admins.push(handle);
   }
   return admins;

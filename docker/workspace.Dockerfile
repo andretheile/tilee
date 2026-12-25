@@ -20,7 +20,7 @@
 # WITH_ANTIGRAVITY, WITH_COPILOT =0; OpenCode comes in only with WITH_OPENCODE=1), for one when a
 # vendor's download is broken. With all six at 0 the image has no agent program: the one that may be
 # published, as it redistributes no vendor's program (compose.connector.yaml builds it so, and
-# compose.workspace.yaml when WITH_AGENTS=0 is set; .github/workflows/workspace-image-publish.yml
+# compose.workspace.yaml when WITH_AGENTS=0 is set; .github/workflows/release.yml
 # publishes it). It then leaves out, too, the tools only the agent programs use.
 #
 # Every version is fixed: the base image by digest, each

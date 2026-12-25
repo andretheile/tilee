@@ -12,11 +12,20 @@ import { hasOwnPage } from './tile-kinds.ts';
 
 /** A widget's name: `widgets/<name>/` in the workspace. */
 export const WIDGET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
-/**
- * A widget someone else shares, as it appears in board.json: `@<owner handle>/<widget name>`.
- * The handle follows the pattern of a user id (USER_ID_PATTERN).
- */
-export const WIDGET_REF_PATTERN = /^@([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})$/;
+/** Whose a widget is in a reference to it: a handle, with the server behind it for somebody on another one (addresses.ts). */
+export const OWNER_PATTERN = /[a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?/;
+/** A widget someone else shares, as it appears in board.json: `@<owner>/<widget name>`. */
+export const WIDGET_REF_PATTERN = new RegExp(`^@(${OWNER_PATTERN.source})\\/([a-z0-9][a-z0-9-]{0,39})$`);
+/** A connector's name, which `runsAt` of a widget.json names. */
+export const CONNECTOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+/** A place's name in `reaches` of a widget.json. */
+export const REACH_NAME_PATTERN = /^[a-z][a-z0-9_]{0,23}$/;
+/** A job's name in `jobs` of a widget.json: lower-case letters, digits and -, starting with a letter. */
+export const JOB_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+/** At most this many jobs per widget. */
+export const JOBS_MAX = 10;
+/** The longest limit a job may ask for. */
+export const JOB_LIMIT_MAX_MS = 12 * 60 * 60 * 1000;
 export const GRID_COLUMNS = 12;
 /** The last row a tile of an edit may reach, as the runner checks an edit. */
 export const MAX_ROW = 10_000;
@@ -41,9 +50,9 @@ const isInt = (v: unknown): v is number => Number.isInteger(v);
 /** A text's size in UTF-8 bytes, as Node's Buffer.byteLength counts it (a lone surrogate as the 3 bytes of U+FFFD). */
 const utf8Bytes = (text: string): number => new TextEncoder().encode(text).byteLength;
 /** An entry's place in its column on a phone, as it is kept: a whole number from 0 to PHONE_MAX, or none. */
-export const phoneField = (v: unknown): { phone?: number } => (isInt(v) && v >= 0 && v <= PHONE_MAX ? { phone: v } : {});
+const phoneField = (v: unknown): { phone?: number } => (isInt(v) && v >= 0 && v <= PHONE_MAX ? { phone: v } : {});
 /** A tile's collapse, as it is kept: true (the user collapsed it) or false (the user opened it), or none (by itself). */
-export const collapsedField = (v: unknown): { collapsed?: boolean } => (typeof v === 'boolean' ? { collapsed: v } : {});
+const collapsedField = (v: unknown): { collapsed?: boolean } => (typeof v === 'boolean' ? { collapsed: v } : {});
 
 /** An own property, also for a key such as "__proto__" that JSON.parse can produce. */
 function setOwn(target: Json, key: string, value: unknown): void {
@@ -301,80 +310,6 @@ function folderOf(folder: PinnedFolder, subTiles: PinnedTile[]): PinnedFolder {
   };
 }
 
-/** The commit of board.json alone that `foldersFromTopics` made. */
-export const FOLDERS_MESSAGE = 'Tiles that belonged together are in folders now';
-
-/**
- * board.json with every entry of the shape before folders (`widget` and `subTiles`: a main tile and
- * its sub-tiles) written as a folder; null when the file holds none, or is no board to read (left
- * as it is). `{ widget: W, x, y, w, h, groupTitle?, subMode?, subTiles }` becomes
- * `{ folder: W, groupTitle?, cover: W, x, y, w, h, subTiles }` whose tiles are W at 0,0, at least 6
- * wide and as high as it was, then the sub-tiles moved down by that height; `subMode` goes, and any
- * other field stays. A main tile that is another account's (`@owner/name`) gives the folder the key of
- * its name, with `-2`, `-3`, ... when a tile or a folder of the board has that name. An entry with an
- * empty list is a tile of five fields. Running it on its own output changes nothing.
- *
- * The one reader of that shape. It runs in five places and no others: the runner at its start after
- * a hand-over, after a hand-over it takes while it runs, and after a restore; the hub once for every
- * board that lives on the hub, and at a restore of such a board from its history.
- */
-export function foldersFromTopics(text: string): string | null {
-  const parsed = parseBoardText(text);
-  if (!parsed.ok || !Array.isArray(parsed.board.pinned)) return null;
-  const pinned = parsed.board.pinned;
-  const isTopic = (e: unknown): e is Json => isJsonObject(e) && e.folder === undefined && typeof e.widget === 'string' && Array.isArray(e.subTiles);
-  if (!pinned.some(isTopic)) return null;
-  const taken = new Set<string>();
-  for (const e of pinned) {
-    if (!isJsonObject(e)) continue;
-    if (typeof e.widget === 'string') taken.add(e.widget);
-    if (typeof e.folder === 'string') taken.add(e.folder);
-    if (Array.isArray(e.subTiles)) for (const sub of e.subTiles) if (isJsonObject(sub) && typeof sub.widget === 'string') taken.add(sub.widget);
-  }
-  const keyOf = (widget: string): string => {
-    if (!widget.startsWith('@')) return widget;
-    const base = widget.slice(widget.indexOf('/') + 1);
-    for (let n = 1; n <= TAKE_MAX_TRIES * 2; n++) {
-      const name = candidate(base, n);
-      if (name && !taken.has(name)) {
-        taken.add(name);
-        return name;
-      }
-    }
-    return base;
-  };
-  const rewritten = pinned.map((entry): unknown => {
-    if (!isTopic(entry)) return entry;
-    const widget = entry.widget as string;
-    const subs = entry.subTiles as unknown[];
-    const rest = Object.keys(entry).filter((k) => !['widget', 'groupTitle', 'subMode', 'subTiles', 'x', 'y', 'w', 'h'].includes(k));
-    const out: Json = {};
-    if (subs.length === 0) {
-      setOwn(out, 'widget', widget);
-      for (const k of ['x', 'y', 'w', 'h', ...rest]) if (k in entry) setOwn(out, k, entry[k]);
-      return out;
-    }
-    const w = isInt(entry.w) ? Math.min(Math.max(entry.w, 6), GRID_COLUMNS) : 6;
-    const h = isInt(entry.h) && entry.h >= 1 ? entry.h : 3;
-    const moved = subs.map((sub) => {
-      if (!isJsonObject(sub) || !isInt(sub.y)) return sub;
-      const copy: Json = {};
-      for (const k of Object.keys(sub)) setOwn(copy, k, k === 'y' ? (sub.y as number) + h : sub[k]);
-      return copy;
-    });
-    setOwn(out, 'folder', keyOf(widget));
-    if (entry.groupTitle !== undefined) setOwn(out, 'groupTitle', entry.groupTitle);
-    setOwn(out, 'cover', widget);
-    for (const k of ['x', 'y', 'w', 'h']) if (k in entry) setOwn(out, k, entry[k]);
-    setOwn(out, 'subTiles', [{ widget, x: 0, y: 0, w, h }, ...moved]);
-    for (const k of rest) setOwn(out, k, entry[k]);
-    return out;
-  });
-  const board: Json = {};
-  for (const key of Object.keys(parsed.board)) setOwn(board, key, key === 'pinned' ? rewritten : parsed.board[key]);
-  return formatJson(board);
-}
-
 /** board.json with `pinned` replaced (a layout edit): every other field as the file has it. */
 export function boardWithLayout(board: Json, pinned: unknown[]): Json {
   const out: Json = {};
@@ -512,8 +447,16 @@ export function candidate(base: string, n: number): string | null {
 
 // ---------------------------------------------------------------- what a take may bring
 
+/**
+ * The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the
+ * manifest, the example, its scripts and its instructions for the assistant (`playbook.md`).
+ */
+export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/** At most this many prepared copies per workspace: one per folder of `offers/`. */
+export const OFFERS_MAX = 50;
 /** What a take may write: the files of an offer but example.json. */
 export const TAKE_FILE = /^(?:index\.html|widget\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/** One file of a take, and all of them together; so also a prepared copy's and an entry's. */
 export const TAKE_FILE_MAX_BYTES = 256 * 1024;
 export const TAKE_TOTAL_MAX_BYTES = 512 * 1024;
 /**
@@ -529,7 +472,7 @@ export const TAKE_MAX_TRIES = 50;
  * hub, the record of the person who offered it; in the workspace, the runner's own record), never the
  * files. Only a project of packages may; without this, no project does.
  */
-export type ProjectVouch = (name: string) => boolean;
+type ProjectVouch = (name: string) => boolean;
 
 /** The script a command names (`./refresh.mjs --x`), when it is one of `kind`. */
 function namedScript(command: unknown, kind: 'refresh' | 'connect' | 'job'): string | null {

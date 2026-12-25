@@ -133,7 +133,7 @@ describe('model and thinking level', () => {
     expect(outcome.ok).toBe(true);
     await until(() => n.log.events.some((e) => e.event === 'run.end' && e.fields.run === 'run_nolevel'), 10_000, 'the run');
     expect(argvOf(n, 'run_nolevel')[0]!).not.toContain('--reasoning-effort');
-    expect(n.log.events.filter((e) => e.event === 'run.effort-ignored').map((e) => e.fields)).toEqual([{ run: 'run_nolevel', agent: 'grok', effort: 'high', reason: 'Grok Build has no setting for a thinking level' }]);
+    expect(n.log.events.filter((e) => e.event === 'run.effort-ignored').map((e) => e.fields)).toEqual([{ run: 'run_nolevel', agent: 'grok', effort: 'high', reason: 'Grok has no setting for a thinking level' }]);
 
     const g = await setup('antigravity');
     await setModels(g, { builder: { model: 'gemini-fake', effort: 'low' } });
@@ -276,7 +276,7 @@ describe('raw messages', () => {
   it('a routine run never goes raw', async () => {
     const s = await setup('claude');
     const prompt = 'This is the routine "R", running by itself.\n\n/not-a-command';
-    await until(async () => (await s.hub.sendTrigger('ann', { type: 'agent-run', run: 'run_r', agent: 'claude', prompt, conversation: 'routine:rt_r', newConversation: true, mode: 'assistant', origin: 'routine', model: null, effort: null, runToken: `br_${'c'.repeat(43)}`, raw: true }).outcome).ok, 10_000, 'taken');
+    await until(async () => (await s.hub.sendTrigger('ann', { type: 'agent-run', run: 'run_r', agent: 'claude', prompt, conversation: 'routine:rt_r', newConversation: true, mode: 'assistant', origin: 'routine', model: null, effort: null, runToken: `br_${'c'.repeat(43)}`, raw: true, notes: BOARD_NOTES }).outcome).ok, 10_000, 'taken');
     await until(() => s.log.events.some((e) => e.event === 'run.end' && e.fields.run === 'run_r'), 10_000, 'run_r');
     expect(allPrompts(s)).toContainEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${prompt}`]);
   });

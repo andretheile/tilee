@@ -74,8 +74,8 @@ test.beforeAll(async ({ browser }) => {
   server = hubInContainer(HUB, at, {
     output: () => logs(HUB),
     skipFirstVisit: (handle: string) => {
-      must(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', '-e',
-        "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/hub.sqlite'); try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = ?').run(process.argv[1]); } finally { db.close(); }",
+      must(['exec', HUB, 'node', '-e',
+        "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/hub.sqlite'); try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(process.argv[1]); } finally { db.close(); }",
         handle]);
     },
   });
@@ -111,13 +111,13 @@ test('a workspace with a database, a file, a repository with history and a signe
   await openSetting(page, 'Your AI');
   const agents = page.getByRole('dialog', { name: 'Your AI' });
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   const field = dialog.getByLabel('Code from claude.com');
   await expect(field).toBeEnabled({ timeout: 90_000 });
   await field.fill(FAKE_CODE);
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 90_000 });
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible({ timeout: 90_000 });
   await dialog.getByRole('button', { name: 'Done' }).click();
   await until('claude signed in, by the runner\'s report', () => signedIn(from), 120_000);
   await page.close();
@@ -185,7 +185,9 @@ test('a workspace with a database, a file, a repository with history and a signe
   // of them holds (gc-snapshots looks at every view and removes nothing a board uses).
   await until('the imported workspace\'s published view', () => {
     const head = as(B, 'work', ['git', '-C', '/workspace', 'rev-parse', 'HEAD']).stdout.trim();
-    const r = docker(['exec', HUB, 'cat', `/data/users/${to}/snapshots/published/.snapshot.json`]);
+    const r = docker(['exec', HUB, 'node', '-e',
+      "const { DatabaseSync } = require('node:sqlite'); const { id } = new DatabaseSync('/data/hub.sqlite', { readOnly: true }).prepare('SELECT id FROM users WHERE handle = ?').get(process.argv[1]); process.stdout.write(require('node:fs').readFileSync(`/data/users/${id}/snapshots/published/.snapshot.json`))",
+      to]);
     return r.code === 0 && head !== '' && (JSON.parse(r.stdout) as { commit: string | null }).commit === head;
   }, 120_000, 2_000);
   expect(server.admin('gc-snapshots')).toMatch(/^store: /);

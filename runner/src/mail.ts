@@ -54,10 +54,10 @@ import { MAIL_SERVER_PATTERN, MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/
 import { safeUploadName, type Uploads } from './uploads.ts';
 
 /** The image's mail helper, which the service of `imap` starts by this path and no other. */
-export const IMAGE_MAIL_HELPER = '/opt/board/runner/exec/board-mail';
+const IMAGE_MAIL_HELPER = '/opt/board/runner/exec/board-mail';
 /** The helper in this tree, which a runner without separate users starts as itself (tests only). */
 const TREE_MAIL_HELPER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'exec', 'board-mail');
-export const MAIL_PORT = 993;
+const MAIL_PORT = 993;
 
 const USER_MAX = 320;
 const PASSWORD_MAX_BYTES = 1024;
@@ -87,9 +87,9 @@ export interface MailBounds {
   testGapMs: number;
 }
 
-export const MAIL_BOUNDS: MailBounds = { seconds: 30, answerBytes: 1024 * 1024, fileBytes: 10 * 1024 * 1024, saveSeconds: 60, lookupMs: 5000, calls: 30, windowMs: 10 * 60_000, testGapMs: 60_000 };
+const MAIL_BOUNDS: MailBounds = { seconds: 30, answerBytes: 1024 * 1024, fileBytes: 10 * 1024 * 1024, saveSeconds: 60, lookupMs: 5000, calls: 30, windowMs: 10 * 60_000, testGapMs: 60_000 };
 /** What the helper gives at most, and the runner keeps. */
-export const LIST_MAX = 50;
+const LIST_MAX = 50;
 const FIELD_CHARS = 300;
 const TEXT_CHARS = 20_000;
 const ATTACHMENTS_MAX = 20;
@@ -283,7 +283,7 @@ const FAILED: Readonly<Record<string, { status: number; message: string }>> = {
   certificate: { status: 502, message: "The mail server's certificate is not valid for its name, so nothing was sent to it." },
   tls: { status: 502, message: 'The mail server did not speak TLS as expected.' },
   unavailable: { status: 503, message: 'The mail server is not available right now.' },
-  protocol: { status: 502, message: 'The mail server answered in a way this workspace does not read.' },
+  protocol: { status: 502, message: 'The mail server gave an answer that cannot be read here.' },
   too_large: { status: 502, message: 'The mail server sent more than this workspace reads at once.' },
   no_folder: { status: 404, message: 'There is no folder of that name; bin/board mail folders lists them.' },
   no_message: { status: 404, message: 'There is no mail with this id in that folder.' },

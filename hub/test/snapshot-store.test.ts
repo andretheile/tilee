@@ -5,17 +5,17 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { runGcSnapshotsCommand } from '../src/admin-commands.ts';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { readSnapshotFiles, seedHubBoard } from '../src/hub-board.ts';
+import { native } from '../src/native.ts';
 import type { BoardView } from '../src/shared/types.ts';
-import { blobFilePath, blobHash, checkSnapshotUpload, loadSnapshotDir, SnapshotStore, storedBytes, type CheckedUpload } from '../src/snapshots.ts';
+import { checkSnapshotUpload, SnapshotStore, storedBytes, type CheckedUpload } from '../src/snapshots.ts';
 import { loadWorkspace } from '../src/workspace.ts';
-import { boardFiles, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, hashOf, idFor, removeTempDirs, serverConfig, storedCopyOf, tempDir, unwritable, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const MB = 1024 * 1024;
@@ -33,6 +33,7 @@ async function made(files: Record<string, string>, commit = 'abc1234'): Promise<
   return checked.upload;
 }
 
+const viewDir = (dataDir: string, user: string, view: BoardView) => path.join(dataDir, 'users', user, 'snapshots', view);
 const blobsOf = (dataDir: string) => path.join(dataDir, 'snapshots', 'blobs');
 
 /** Every name in the store with its link count and size. */
@@ -62,7 +63,7 @@ function checkViews(dataDir: string): { views: number; files: Map<string, number
       const meta = JSON.parse(fs.readFileSync(path.join(dir, '.snapshot.json'), 'utf8')) as { files: Record<string, { sha256: string; bytes: number }> };
       for (const [rel, recorded] of Object.entries(meta.files)) {
         const bytes = fs.readFileSync(path.join(dir, rel));
-        expect(blobHash(bytes.toString('utf8')), `${user}/${view}/${rel}`).toBe(recorded.sha256);
+        expect(hashOf(bytes.toString('utf8')), `${user}/${view}/${rel}`).toBe(recorded.sha256);
         files.set(recorded.sha256, recorded.bytes);
       }
     }
@@ -75,11 +76,11 @@ describe('equal files are one file', () => {
     const dir = await tempDir('snap-share-');
     const store = new SnapshotStore(dir);
     const up = await made(boardFiles());
-    for (const user of ['ann', 'ben']) for (const view of ['draft', 'published'] as const) await store.put(user, view, up);
+    for (const user of ['ann', 'ben']) for (const view of ['draft', 'published'] as const) await store.put(idFor(user), view, up);
     // Each account's published view took its draft's files at once (its own); the store has nothing
     // yet, and each account keeps its own copies until the collector's next run shares them, so that
     // no upload's time told an account anything of the other's.
-    const ino = (user: string, view: string) => fs.statSync(path.join(dir, 'users', user, 'snapshots', view, 'widgets', 'todo', 'index.html')).ino;
+    const ino = (user: string, view: string) => fs.statSync(path.join(dir, 'users', idFor(user), 'snapshots', view, 'widgets', 'todo', 'index.html')).ino;
     expect(ino('ann', 'published')).toBe(ino('ann', 'draft'));
     expect(ino('ben', 'draft')).not.toBe(ino('ann', 'draft'));
     expect(storeEntries(dir)).toEqual([]);
@@ -91,8 +92,8 @@ describe('equal files are one file', () => {
     const entries = storeEntries(dir);
     expect(entries).toHaveLength(different);
     for (const entry of entries) expect(entry.nlink).toBe(5);
-    const page = fs.statSync(path.join(dir, 'users', 'ben', 'snapshots', 'published', 'widgets', 'todo', 'index.html'));
-    expect(page.ino).toBe(fs.statSync(blobFilePath(blobsOf(dir), blobHash('<!doctype html><p>todo v1</p>'))).ino);
+    const page = fs.statSync(path.join(dir, 'users', idFor('ben'), 'snapshots', 'published', 'widgets', 'todo', 'index.html'));
+    expect(page.ino).toBe(fs.statSync(storedCopyOf(dir, '<!doctype html><p>todo v1</p>')).ino);
     // Four snapshots in memory, two pages.
     expect(store.stats()).toMatchObject({ cachedSnapshots: 4, uniqueBlobs: 2 });
   });
@@ -103,11 +104,11 @@ describe('equal files are one file', () => {
     fs.mkdirSync(path.join(dir, 'snapshots'), { recursive: true });
     fs.symlinkSync(outside, blobsOf(dir));
     const store = new SnapshotStore(dir);
-    await store.put('ann', 'draft', await made(boardFiles()));
+    await store.put(idFor('ann'), 'draft', await made(boardFiles()));
     await expect(store.collect({ share: true })).rejects.toThrow(/not a directory/);
     await expect(store.collect()).rejects.toThrow(/not a directory/);
     expect(fs.readdirSync(outside)).toEqual([]);
-    expect((await new SnapshotStore(dir).get('ann', 'draft'))?.damaged).toEqual([]);
+    expect((await new SnapshotStore(dir).get(idFor('ann'), 'draft'))?.damaged).toEqual([]);
   });
 });
 
@@ -115,85 +116,22 @@ describe('a file system that makes no hard link between the views and the store'
   it('uploads keep copies, boards read whole, the log says so once per start, and gc-snapshots says sharing is off', async () => {
     const dir = await tempDir('snap-nolinks-');
     const lines: string[] = [];
-    const realLink = fsp.link.bind(fsp);
-    vi.spyOn(fsp, 'link').mockImplementation((async (from: fs.PathLike, to: fs.PathLike) => {
-      if ([from, to].some((p) => String(p).includes(path.join('snapshots', 'blobs')))) throw Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' });
-      return realLink(from, to);
-    }) as typeof fsp.link);
+    vi.spyOn(native.Views.prototype, 'cannotShare').mockResolvedValue('Invalid cross-device link (os error 18)');
     const store = new SnapshotStore(dir, { log: (line) => lines.push(line) });
-    for (const user of ['ann', 'ben']) for (const view of ['draft', 'published'] as const) await store.put(user, view, await made(boardFiles()));
+    for (const user of ['ann', 'ben']) for (const view of ['draft', 'published'] as const) await store.put(idFor(user), view, await made(boardFiles()));
     await store.collect({ share: true });
     await store.collect({ share: true });
     const out: string[] = [];
     expect(await runGcSnapshotsCommand([], serverConfig(dir), { out: (l) => out.push(l), err: () => {} })).toBe(0);
     vi.restoreAllMocks();
-    expect(lines.filter((l) => l.startsWith('snapshots.no-links'))).toEqual([expect.stringMatching(/^snapshots\.no-links EXDEV: .*nothing is shared/)]);
-    expect(out[1]).toMatch(/^sharing: off \(EXDEV\)/);
+    expect(lines.filter((l) => l.startsWith('snapshots.no-links'))).toEqual([expect.stringMatching(/^snapshots\.no-links Invalid cross-device link .*nothing is shared/)]);
+    expect(out[1]).toMatch(/^sharing: off \(Invalid cross-device link/);
     expect(storeEntries(dir)).toEqual([]);
-    for (const user of ['ann', 'ben']) for (const view of ['draft', 'published'] as const) expect((await new SnapshotStore(dir).get(user, view))?.damaged).toEqual([]);
+    for (const user of ['ann', 'ben']) for (const view of ['draft', 'published'] as const) expect((await new SnapshotStore(dir).get(idFor(user), view))?.damaged).toEqual([]);
   });
 });
 
 describe('the collector never takes a file a view uses', () => {
-  it('a restore while the collector removes the old version\'s store name keeps its file', async () => {
-    const dir = await tempDir('snap-race-a-');
-    const store = new SnapshotStore(dir, { log: () => {} });
-    const old = '<!doctype html><p>the version from last week</p>';
-    const oldHash = blobHash(old);
-    // A name only the store holds, as a crash between a swap and its release leaves one.
-    fs.mkdirSync(path.dirname(blobFilePath(blobsOf(dir), oldHash)), { recursive: true });
-    fs.writeFileSync(blobFilePath(blobsOf(dir), oldHash), old);
-    // The collector has seen its link count of 1; before it removes it, the person restores that version
-    // (written as the account's own copy: the upload touches nothing of the store).
-    const realUnlink = fsp.unlink.bind(fsp);
-    let restored = false;
-    vi.spyOn(fsp, 'unlink').mockImplementation(async (p) => {
-      if (String(p) === blobFilePath(blobsOf(dir), oldHash) && !restored) {
-        restored = true;
-        await store.put('ann', 'draft', await made(boardFiles({ 'widgets/todo/index.html': old })));
-      }
-      return realUnlink(p);
-    });
-    const swept = await store.collect();
-    vi.restoreAllMocks();
-    expect(restored).toBe(true);
-    expect(swept.removed).toBe(1);
-    // The store's name went; the view kept the data, and a start reads it whole.
-    const again = new SnapshotStore(dir, { log: () => {} });
-    const loaded = await again.get('ann', 'draft');
-    expect(loaded?.damaged).toEqual([]);
-    expect(loaded?.html.get('todo')).toBe(old);
-    expect((await again.readFiles('ann', 'draft'))['widgets/todo/index.html']).toBe(old);
-  });
-
-  it('a sharing whose link to the store finds the name gone (another process collected it) keeps the view\'s copy, which becomes the store\'s', async () => {
-    const dir = await tempDir('snap-race-b-');
-    const store = new SnapshotStore(dir, { log: () => {} });
-    const page = '<!doctype html><p>a theme chosen again</p>';
-    await store.put('ben', 'draft', await made(boardFiles({ 'widgets/todo/index.html': page })));
-    await store.collect({ share: true });
-    await store.put('ben', 'draft', await made(boardFiles({ 'widgets/todo/index.html': '<!doctype html><p>another</p>' })));
-    await store.put('ann', 'draft', await made(boardFiles({ 'widgets/todo/index.html': page })));
-    // The store's name of the page now has no view but itself; Ann's sharing is about to take it, and
-    // the administrator's collector, in another process, removes it in that moment.
-    const realLink = fsp.link.bind(fsp);
-    let taken = false;
-    vi.spyOn(fsp, 'link').mockImplementation(async (from, to) => {
-      if (String(from) === blobFilePath(blobsOf(dir), blobHash(page)) && !taken) {
-        taken = true;
-        fs.unlinkSync(String(from));
-      }
-      return realLink(from, to);
-    });
-    await store.collect({ share: true });
-    vi.restoreAllMocks();
-    expect(taken).toBe(true);
-    expect(fs.statSync(blobFilePath(blobsOf(dir), blobHash(page))).ino).toBe(fs.statSync(path.join(store.dir('ann', 'draft'), 'widgets', 'todo', 'index.html')).ino);
-    const again = new SnapshotStore(dir, { log: () => {} });
-    for (const user of ['ann', 'ben']) expect((await again.get(user, 'draft'))?.damaged).toEqual([]);
-    expect((await again.get('ann', 'draft'))?.html.get('todo')).toBe(page);
-  });
-
   it('runs against uploads in a loop, in this process and in another one, and every view stays whole', { timeout: 120_000 }, async () => {
     const dir = await tempDir('snap-loop-');
     const log: string[] = [];
@@ -213,13 +151,15 @@ describe('the collector never takes a file a view uses', () => {
       const { SnapshotStore } = await import(${JSON.stringify(snapshotsModule)});
       const store = new SnapshotStore(${JSON.stringify(dir)}, { log: () => {} });
       let runs = 0;
+      console.log('collecting');
       while (!fs.existsSync(${JSON.stringify(stop)})) { await store.collect(); runs++; }
       console.log(runs);
     `;
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
     let childOut = '';
     child.stdout.on('data', (chunk: Buffer) => (childOut += chunk.toString()));
     const childDone = new Promise<number>((resolve) => child.on('exit', (code) => resolve(code ?? 1)));
+    await waitFor(() => childOut.includes('collecting') || undefined, 30_000);
 
     // And this process collects too, back to back, beside its own uploads.
     let collecting = true;
@@ -232,23 +172,17 @@ describe('the collector never takes a file a view uses', () => {
       }
     })();
 
-    const realWriteFile = fsp.writeFile.bind(fsp);
-    for (let round = 0; round < 24; round++) {
+    for (let round = 0; round < 240; round++) {
       if (round % 6 === 5) {
-        // An upload cut off half way (the disk filled): nothing of it is kept, and it links nothing.
-        let calls = 0;
-        vi.spyOn(fsp, 'writeFile').mockImplementation(async (...args: Parameters<typeof fsp.writeFile>) => {
-          if (++calls === 3) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
-          return realWriteFile(...args);
-        });
-        await expect(store.put('dan', 'draft', await made(versionOf(round, 3)))).rejects.toThrow(/no space/);
-        vi.restoreAllMocks();
+        // An upload cut off half way: nothing of it is kept.
+        await expect(store.put(idFor('dan'), 'draft', unwritable(await made(versionOf(round, 3))))).rejects.toThrow(/too long/);
+        expect(fs.readdirSync(path.dirname(viewDir(dir, idFor('dan'), 'draft')))).toEqual([]);
       }
       const work: Promise<unknown>[] = [];
       for (const [who, user] of users.entries()) {
         const up = await made(versionOf(round, who));
         // Both views of one account at once, and two accounts at once.
-        work.push(store.put(user, 'draft', up), store.put(user, 'published', await made(versionOf(round + 1, who))));
+        work.push(store.put(idFor(user), 'draft', up), store.put(idFor(user), 'published', await made(versionOf(round + 1, who))));
       }
       await Promise.all(work);
       if (round % 8 === 7) {
@@ -256,7 +190,7 @@ describe('the collector never takes a file a view uses', () => {
         store = new SnapshotStore(dir, { maxCacheBytes: 256 * 1024, log: (line) => log.push(line) });
         for (const user of users) {
           for (const view of ['draft', 'published'] as BoardView[]) {
-            const loaded = await store.get(user, view);
+            const loaded = await store.get(idFor(user), view);
             expect(loaded?.damaged, `${user}/${view} after round ${round}`).toEqual([]);
             expect(Object.keys(loaded?.snapshot.widgets ?? {}).sort()).toEqual(['notes', 'todo']);
           }
@@ -267,7 +201,7 @@ describe('the collector never takes a file a view uses', () => {
     await collector;
     fs.writeFileSync(stop, '');
     expect(await childDone).toBe(0);
-    expect(Number(childOut.trim())).toBeGreaterThan(0);
+    expect(Number(childOut.trim().split('\n').at(-1))).toBeGreaterThan(0);
     expect(inProcessRuns).toBeGreaterThan(0);
 
     // Every view whole; after one more run the store holds only files the views use (a name the
@@ -311,7 +245,7 @@ describe('the collector runs by itself, and the disk holds what the views hold',
     let shared = 0;
     for (let i = 0; i < 12; i++) {
       const files = boardFiles({ 'widgets/todo/index.html': `<!doctype html><p>${i}</p><script>const d="${randomBytes(150_000).toString('base64')}"</script>` });
-      await store.put('ann', 'draft', await made(files));
+      await store.put(idFor('ann'), 'draft', await made(files));
       live = Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0);
       // Before any sharing, or right after one: what the view holds. Between: also the store's name of
       // the page the last run shared, which no view has any more.
@@ -333,16 +267,16 @@ describe('the collector runs by itself, and the disk holds what the views hold',
     world.addUser('ann');
     expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'ann', body: { commit: 'abc1234', files: boardFiles() } })).status).toBe(200);
     // A name no view links any more, and an interrupted write's folder, both older than 10 minutes.
-    const lost = blobFilePath(blobsOf(world.dataDir), blobHash('lost'));
+    const lost = storedCopyOf(world.dataDir, 'lost');
     fs.mkdirSync(path.dirname(lost), { recursive: true });
     fs.writeFileSync(lost, 'lost');
-    const incoming = path.join(world.dataDir, 'users', 'ann', 'snapshots', '.incoming-draft-x1y2z3');
+    const incoming = path.join(world.dataDir, 'users', idFor('ann'), 'snapshots', '.incoming-draft-x1y2z3');
     fs.mkdirSync(path.join(incoming, 'widgets', 'todo'), { recursive: true });
     fs.writeFileSync(path.join(incoming, 'board.json'), '{}');
     const anHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     fs.utimesSync(incoming, anHourAgo, anHourAgo);
     // A young one may be a write still running: it stays.
-    const young = path.join(world.dataDir, 'users', 'ann', 'snapshots', '.incoming-draft-young1');
+    const young = path.join(world.dataDir, 'users', idFor('ann'), 'snapshots', '.incoming-draft-young1');
     fs.mkdirSync(young);
     await world.hub.start();
     const deadline = Date.now() + 5000;
@@ -361,9 +295,9 @@ describe('the collector runs by itself, and the disk holds what the views hold',
   it('the admin command collects once, beside the hub, and takes no arguments', async () => {
     const dir = await tempDir('snap-admin-');
     const store = new SnapshotStore(dir);
-    await store.put('ann', 'draft', await made(boardFiles()));
+    await store.put(idFor('ann'), 'draft', await made(boardFiles()));
     await store.collect({ share: true });
-    const lost = blobFilePath(blobsOf(dir), blobHash('lost'));
+    const lost = storedCopyOf(dir, 'lost');
     fs.mkdirSync(path.dirname(lost), { recursive: true });
     fs.writeFileSync(lost, 'lost');
     const out: string[] = [];
@@ -372,7 +306,7 @@ describe('the collector runs by itself, and the disk holds what the views hold',
     expect(await runGcSnapshotsCommand([], serverConfig(dir), io)).toBe(0);
     expect(out).toEqual([`store: ${new Set(Object.values(boardFiles())).size} files kept; removed 1 that no board uses (4 bytes) and 0 leftovers of interrupted uploads`, 'sharing: on']);
     expect(await runGcSnapshotsCommand(['--min-age-minutes', '0'], serverConfig(dir), io)).toBe(2);
-    expect((await new SnapshotStore(dir).get('ann', 'draft'))?.damaged).toEqual([]);
+    expect((await new SnapshotStore(dir).get(idFor('ann'), 'draft'))?.damaged).toEqual([]);
   });
 });
 
@@ -412,11 +346,11 @@ describe("one limit counts snapshots: UPLOADS_LIMIT_MB", () => {
           else if (e.isFile()) total += fs.lstatSync(path.join(d, e.name)).size;
         }
       };
-      walk(path.join(world!.dataDir, 'users', user, 'snapshots', view));
+      walk(path.join(world!.dataDir, 'users', idFor(user), 'snapshots', view));
       return total;
     };
     for (const user of ['ann', 'ben']) {
-      const usage = await world.hub.context.server!.runnerUploads.usage(user);
+      const usage = await world.hub.context.server!.runnerUploads.usage(idFor(user));
       expect(usage.total).toBe(viewBytes(user, 'draft') + viewBytes(user, 'published'));
       expect(usage.total).toBeGreaterThan(2 * Buffer.byteLength(page));
     }
@@ -425,7 +359,7 @@ describe("one limit counts snapshots: UPLOADS_LIMIT_MB", () => {
     const refused = await put(world, 'ann', 'draft', two);
     expect(refused.status).toBe(413);
     expect(refused.body.error.code).toBe('workspace_uploads_full');
-    expect(fs.readFileSync(path.join(world.dataDir, 'users', 'ann', 'snapshots', 'draft', 'widgets', 'notes', 'index.html'), 'utf8')).toBe('<!doctype html><p>notes</p>');
+    expect(fs.readFileSync(path.join(world.dataDir, 'users', idFor('ann'), 'snapshots', 'draft', 'widgets', 'notes', 'index.html'), 'utf8')).toBe('<!doctype html><p>notes</p>');
     // The same files again replace what they replace and are taken; Ben's room is his own.
     expect((await put(world, 'ann', 'draft', files(page))).status).toBe(200);
     expect((await put(world, 'ben', 'draft', files(page))).status).toBe(200);
@@ -439,17 +373,17 @@ describe('a file is what its name says', () => {
     const dir = await tempDir('snap-empty-');
     const store = new SnapshotStore(dir, { log: () => {} });
     const up = await made(boardFiles({ 'widgets/todo/index.html': page }));
-    await store.put('ann', 'draft', up);
+    await store.put(idFor('ann'), 'draft', up);
     await store.collect({ share: true });
     // The view's file and the store's, one file, emptied.
-    fs.truncateSync(blobFilePath(blobsOf(dir), blobHash(page)), 0);
-    await store.put('ann', 'draft', up);
-    const loaded = await new SnapshotStore(dir).get('ann', 'draft');
+    fs.truncateSync(storedCopyOf(dir, page), 0);
+    await store.put(idFor('ann'), 'draft', up);
+    const loaded = await new SnapshotStore(dir).get(idFor('ann'), 'draft');
     expect(loaded?.damaged).toEqual([]);
     expect(loaded?.html.get('todo')).toBe(page);
     // The collector gives the store the view's checked copy.
     await store.collect({ share: true });
-    expect(fs.readFileSync(blobFilePath(blobsOf(dir), blobHash(page)), 'utf8')).toBe(page);
+    expect(fs.readFileSync(storedCopyOf(dir, page), 'utf8')).toBe(page);
   });
 
   it('a file changed on disk is found at the next read, left out with a problem and a log line, and the next upload repairs it', async () => {
@@ -461,7 +395,7 @@ describe('a file is what its name says', () => {
     // The collector shares the two accounts' copies of the page.
     expect((await world.hub.context.server!.snapshots.collect({ share: true })).shared).toBeGreaterThan(0);
     // One byte flipped, the size the same: the file both views link.
-    const blob = blobFilePath(blobsOf(world.dataDir), blobHash(page));
+    const blob = storedCopyOf(world.dataDir, page);
     const bytes = fs.readFileSync(blob);
     bytes[20] = bytes[20]! ^ 1;
     fs.writeFileSync(blob, bytes);
@@ -481,7 +415,7 @@ describe('a file is what its name says', () => {
     });
     expect(world.log).toContainEqual(expect.stringMatching(/^snapshots\.damaged @ann draft: 1 stored file\(s\) .*\(widgets\/todo\/index\.html\)/));
     // A board the hub edits reads what is whole, and does not fail.
-    expect(Object.keys(await world.hub.context.server!.snapshots.readFiles('ann', 'draft'))).not.toContain('widgets/todo/index.html');
+    expect(Object.keys(await world.hub.context.server!.snapshots.readFiles(idFor('ann'), 'draft'))).not.toContain('widgets/todo/index.html');
     // Ann's runner uploads again: her own copy was damaged, so the page is written anew; the
     // collector's next run gives the store her checked copy.
     expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'ann', body: { commit: 'abc1234', files: f } })).status).toBe(200);
@@ -503,40 +437,12 @@ describe('a file is what its name says', () => {
     const dir = await tempDir('snap-missing-');
     const log: string[] = [];
     const store = new SnapshotStore(dir, { log: (line) => log.push(line) });
-    await store.put('ann', 'published', await made(boardFiles()));
-    fs.unlinkSync(path.join(dir, 'users', 'ann', 'snapshots', 'published', 'widgets', 'notes', 'widget.json'));
-    const loaded = await new SnapshotStore(dir, { log: (line) => log.push(line) }).get('ann', 'published');
+    await store.put(idFor('ann'), 'published', await made(boardFiles()));
+    fs.unlinkSync(path.join(dir, 'users', idFor('ann'), 'snapshots', 'published', 'widgets', 'notes', 'widget.json'));
+    const loaded = await new SnapshotStore(dir, { log: (line) => log.push(line) }).get(idFor('ann'), 'published');
     expect(loaded?.damaged).toEqual(['widgets/notes/widget.json']);
     expect(Object.keys(loaded!.snapshot.widgets)).toEqual(['todo']);
-    expect(log).toEqual([expect.stringMatching(/^snapshots\.damaged @ann published: 1 stored file/)]);
-  });
-
-  it('the check of every file at a read costs a small part of the read (measured)', async () => {
-    const dir = await tempDir('snap-measure-');
-    const store = new SnapshotStore(dir);
-    const page = `<!doctype html><p>${'A page of text with words in it. '.repeat(29_000)}</p>`;
-    const files: Record<string, string> = { 'board.json': '{ "version": 1, "title": "Stored" }', 'theme.json': '{ "version": 1 }' };
-    for (let i = 0; i < 7; i++) {
-      files[`widgets/w${i}/index.html`] = `${page}${i}`;
-      files[`widgets/w${i}/widget.json`] = JSON.stringify({ version: 1, title: `W${i}` });
-    }
-    await store.put('ann', 'draft', await made(files));
-    const viewDir = path.join(dir, 'users', 'ann', 'snapshots', 'draft');
-    const bytes = Object.values(files).reduce((sum, t) => sum + Buffer.byteLength(t), 0);
-    const reads: number[] = [];
-    const hashes: number[] = [];
-    for (let i = 0; i < 5; i++) {
-      let t = performance.now();
-      expect((await loadSnapshotDir(viewDir))?.damaged).toEqual([]);
-      reads.push(performance.now() - t);
-      const buffers = await Promise.all(Object.keys(files).map((rel) => fsp.readFile(path.join(viewDir, rel))));
-      t = performance.now();
-      for (const b of buffers) blobHash(b.toString('utf8'));
-      hashes.push(performance.now() - t);
-    }
-    const best = (xs: number[]) => Math.min(...xs);
-    console.log(`[snapshot-store] a stored snapshot of ${(bytes / MB).toFixed(1)} MB: read and checked in ${best(reads).toFixed(1)} ms, of which the hashes ${best(hashes).toFixed(1)} ms`);
-    expect(best(hashes)).toBeLessThan(best(reads));
+    expect(log).toEqual([expect.stringMatching(new RegExp(`^snapshots\\.damaged @${idFor('ann')} published: 1 stored file`))]);
   });
 });
 
@@ -552,33 +458,35 @@ describe('the cache is bounded by what it holds, and an eviction never changes a
       files[`widgets/w${w}/widget.json`] = JSON.stringify({ version: 1, title: `W${w}`, queries });
     }
     const up = await made(files);
-    for (let u = 0; u < 5; u++) await store.put(`user${u}`, 'published', up);
-    const held = JSON.stringify((await store.get('user4', 'published'))!.snapshot).length;
+    for (let u = 0; u < 5; u++) await store.put(idFor(`user${u}`), 'published', up);
+    const held = JSON.stringify((await store.get(idFor('user4'), 'published'))!.snapshot).length;
     const stats = store.stats();
     expect(stats.cachedBytes).toBeGreaterThanOrEqual(held);
     expect(stats.cachedBytes).toBeLessThanOrEqual(2 * MB);
-    // user4's published snapshot, and its draft, which it has none of.
-    expect(stats.cachedSnapshots).toBe(2);
+    // Only user4's published snapshot; that there is no draft is known once somebody asked.
+    expect(stats.cachedSnapshots).toBe(1);
+    expect(store.current('user4', 'draft')).toBeUndefined();
+    expect(await store.get('user4', 'draft')).toBeNull();
     expect(store.current('user4', 'draft')).toBeNull();
     expect(store.current('user0', 'published')).toBeUndefined();
     // Read again from disk when asked.
-    expect(Object.keys((await store.get('user0', 'published'))!.snapshot.widgets)).toHaveLength(10);
+    expect(Object.keys((await store.get(idFor('user0'), 'published'))!.snapshot.widgets)).toHaveLength(10);
   });
 
   it('a snapshot held for a write is not evicted, and goes once it is let go', async () => {
     const dir = await tempDir('snap-hold-');
     const store = new SnapshotStore(dir, { maxCacheBytes: 100 * 1024 });
     const big = (label: string) => made(boardFiles({ 'widgets/todo/index.html': `<!doctype html><p>${label}</p><!--${label.repeat(60_000)}-->` }));
-    await store.put('owner', 'published', await big('o'));
-    const release = await store.hold('owner', 'published');
-    await store.put('other1', 'published', await big('a'));
-    expect(store.current('owner', 'published')).toBeTruthy();
+    await store.put(idFor('owner'), 'published', await big('o'));
+    const release = await store.hold(idFor('owner'), 'published');
+    await store.put(idFor('other1'), 'published', await big('a'));
+    expect(store.current(idFor('owner'), 'published')).toBeTruthy();
     release();
-    await store.put('other2', 'published', await big('b'));
-    expect(store.current('owner', 'published')).toBeUndefined();
+    await store.put(idFor('other2'), 'published', await big('b'));
+    expect(store.current(idFor('owner'), 'published')).toBeUndefined();
     // Holding one that fell out reads it again from disk.
-    const again = await store.hold('owner', 'published');
-    expect(store.current('owner', 'published')?.html.get('todo')).toMatch(/^<!doctype html><p>o<\/p>/);
+    const again = await store.hold(idFor('owner'), 'published');
+    expect(store.current(idFor('owner'), 'published')?.html.get('todo')).toMatch(/^<!doctype html><p>o<\/p>/);
     again();
   });
 
@@ -608,7 +516,7 @@ describe('the cache is bounded by what it holds, and an eviction never changes a
         const big = boardFiles({ 'widgets/todo/index.html': `<!doctype html><p>${user}</p><!--${randomBytes(40_000).toString('hex')}${i}-->` });
         expect((await world!.api('PUT', '/api/workspace/snapshot/published', { token: user, body: { commit: 'abc1234', files: big } })).status).toBe(200);
       }
-      expect(world!.hub.context.server!.snapshots.current('ann', 'published')).toBeUndefined();
+      expect(world!.hub.context.server!.snapshots.current(idFor('ann'), 'published')).toBeUndefined();
     };
     const headers = { 'content-type': 'application/json' };
 
@@ -627,7 +535,7 @@ describe('the cache is bounded by what it holds, and an eviction never changes a
     go();
     const answer = await edited;
     expect(answer.status, await answer.clone().text()).toBe(200);
-    expect(JSON.parse(world.hub.context.store.get('ann', 'todo')!.json)).toEqual({ items: ['edited'] });
+    expect(JSON.parse((await world.hub.context.store.get(idFor('ann'), 'todo'))!.json)).toEqual({ items: ['edited'] });
   });
 });
 
@@ -643,7 +551,7 @@ describe('view folders without a record of their files, and the reading of a vie
     ];
     for (const [what, text, found] of kinds) {
       const dir = await tempDir('snap-unrecorded-');
-      const view = path.join(dir, 'users', 'ann', 'snapshots', 'draft');
+      const view = path.join(dir, 'users', idFor('ann'), 'snapshots', 'draft');
       fs.mkdirSync(path.join(view, 'widgets', 'todo'), { recursive: true });
       fs.writeFileSync(path.join(view, 'board.json'), JSON.stringify({ version: 1, title: 'Unrecorded', pinned: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 4 }] }));
       fs.writeFileSync(path.join(view, 'theme.json'), JSON.stringify({ version: 1 }));
@@ -653,23 +561,23 @@ describe('view folders without a record of their files, and the reading of a vie
       const before = Object.fromEntries(fs.readdirSync(view, { recursive: true, encoding: 'utf8' }).sort().map((rel) => [rel, fs.statSync(path.join(view, rel)).isFile() ? fs.readFileSync(path.join(view, rel), 'utf8') : null]));
       const log: string[] = [];
       const store = new SnapshotStore(dir, { log: (line) => log.push(line) });
-      const loaded = await store.get('ann', 'draft');
+      const loaded = await store.get(idFor('ann'), 'draft');
       expect(loaded?.snapshot.board, what).toMatchObject({ pinned: [] });
       expect(loaded?.snapshot.widgets, what).toEqual({});
       expect(loaded?.snapshot.problems.map((p) => ({ level: p.level, file: p.file, said: p.messageSaid?.code })), what).toEqual([{ level: 'error', file: '.snapshot.json', said: 'problem.damaged' }]);
       expect(loaded?.damaged, what).toEqual(['.snapshot.json']);
-      const line = `snapshots.damaged @ann draft: ${found}; the folder is not read, and the view is served without its files until the next upload`;
+      const line = `snapshots.damaged @${idFor('ann')} draft: ${found}; the folder is not read, and the view is served without its files until the next upload`;
       expect(log, what).toEqual([line]);
       // Each read from disk names it again.
-      expect(await store.readChecked('ann', 'draft'), what).toEqual({ files: {}, damaged: [{ path: '.snapshot.json', sha256: null }] });
+      expect(await store.readChecked(idFor('ann'), 'draft'), what).toEqual({ files: {}, damaged: [{ path: '.snapshot.json', sha256: null }] });
       expect(log, what).toEqual([line, line]);
       await store.collect({ share: true });
       const after = Object.fromEntries(fs.readdirSync(view, { recursive: true, encoding: 'utf8' }).sort().map((rel) => [rel, fs.statSync(path.join(view, rel)).isFile() ? fs.readFileSync(path.join(view, rel), 'utf8') : null]));
       expect(after, what).toEqual(before);
       // The next upload of the view records it.
-      await store.put('ann', 'draft', await made(boardFiles()));
+      await store.put(idFor('ann'), 'draft', await made(boardFiles()));
       const again = new SnapshotStore(dir, { log: (line) => log.push(line) });
-      expect((await again.get('ann', 'draft'))?.damaged, what).toEqual([]);
+      expect((await again.get(idFor('ann'), 'draft'))?.damaged, what).toEqual([]);
       expect(log, what).toHaveLength(2);
     }
   });
@@ -677,10 +585,10 @@ describe('view folders without a record of their files, and the reading of a vie
   it('what this hub writes reads as a plain folder, with the fields of .snapshot.json a plain reader knows', async () => {
     const dir = await tempDir('snap-back-');
     const store = new SnapshotStore(dir);
-    await store.put('ann', 'published', await made(boardFiles(), '9f2c1e7'));
+    await store.put(idFor('ann'), 'published', await made(boardFiles(), '9f2c1e7'));
     // A plain reader reads a view as loadWorkspace reads a folder, and commit, uploadedAt and problems
     // of .snapshot.json; it ignores what else that file holds.
-    const view = store.dir('ann', 'published');
+    const view = viewDir(dir, idFor('ann'), 'published');
     const snapshot = await loadWorkspace(view);
     expect(snapshot.board.title).toBe('Snapshot board');
     expect(Object.keys(snapshot.widgets).sort()).toEqual(['notes', 'todo']);
@@ -691,42 +599,10 @@ describe('view folders without a record of their files, and the reading of a vie
     // And this hub, started again, finds it as it left it.
     const hub = createHub(serverConfig(dir));
     try {
-      expect((await hub.context.server!.snapshots.get('ann', 'published'))?.commit).toBe('9f2c1e7');
+      expect((await hub.context.server!.snapshots.get(idFor('ann'), 'published'))?.commit).toBe('9f2c1e7');
     } finally {
       await hub.close();
     }
-  });
-});
-
-describe('what one account can learn of another\'s files', () => {
-  it('an upload of files new to the account does nothing to the store: the same calls whether or not another account has them', async () => {
-    const dir = await tempDir('snap-same-work-');
-    const store = new SnapshotStore(dir, { log: () => {} });
-    const secret = `<!doctype html><p>${randomBytes(200_000).toString('base64')}</p>`;
-    await store.put('victim', 'draft', await made(boardFiles({ 'widgets/todo/index.html': secret })));
-    await store.collect({ share: true });
-    expect(fs.existsSync(blobFilePath(blobsOf(dir), blobHash(secret)))).toBe(true);
-    const measure = async (prober: string, page: string) => {
-      const calls: Record<string, number> = {};
-      const store: string[] = [];
-      for (const name of ['writeFile', 'readFile', 'link', 'rename', 'unlink', 'lstat', 'stat', 'open', 'rm', 'mkdir', 'readdir'] as const) {
-        const real = (fsp[name] as (...a: unknown[]) => Promise<unknown>).bind(fsp);
-        vi.spyOn(fsp, name).mockImplementation((async (...args: unknown[]) => {
-          calls[name] = (calls[name] ?? 0) + 1;
-          for (const arg of args.slice(0, 2)) if (typeof arg === 'string' && arg.includes(path.join('snapshots', 'blobs'))) store.push(`${name} ${arg}`);
-          return real(...args);
-        }) as never);
-      }
-      await new SnapshotStore(dir, { log: () => {} }).put(prober, 'draft', await made(boardFiles({ 'widgets/todo/index.html': page })));
-      vi.restoreAllMocks();
-      return { calls, store };
-    };
-    // Two accounts in the same state: one uploads the victim's page, the other a page nobody has.
-    const held = await measure('prober1', secret);
-    const fresh = await measure('prober2', secret.replace('<p>', '<p>x'));
-    expect(held.store).toEqual([]);
-    expect(fresh.store).toEqual([]);
-    expect(held.calls).toEqual(fresh.calls);
   });
 });
 
@@ -735,14 +611,14 @@ describe('an edit of a board on the hub, with views kept by their content', () =
   async function hubBoard(): Promise<World> {
     const w = await createWorld({ routineTickMs: 0 });
     w.addUser('alice');
-    w.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(w.hub.context, 'alice', 'en');
+    w.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(w.hub.context, idFor('alice'), 'en');
     // A new board has no tile: the person takes the gallery's to-do list.
     const version = (await w.api('GET', '/api/library/st_todo?lang=en', { as: 'alice' })).body.version;
     expect((await w.api('POST', '/api/library/st_todo/take?lang=en', { as: 'alice', body: { version } })).status).toBe(202);
     return w;
   }
-  const viewFile = (w: World, view: string, rel: string) => path.join(w.dataDir, 'users', 'alice', 'snapshots', view, ...rel.split('/'));
+  const viewFile = (w: World, view: string, rel: string) => path.join(w.dataDir, 'users', idFor('alice'), 'snapshots', view, ...rel.split('/'));
   /** Damage written into the file itself, as a power cut or a bad disk would leave it: every view that links it has it. */
   const damage = (w: World, rel: string, text: string) => fs.writeFileSync(viewFile(w, 'published', rel), text);
   async function restart(w: World): Promise<World> {
@@ -753,9 +629,9 @@ describe('an edit of a board on the hub, with views kept by their content', () =
     return again;
   }
 
-  it('patch writes a new folder with its record, links what did not change, and never writes into a view\'s file', async () => {
+  it('an edit writes a new folder with its record, links what did not change, and never writes into a view\'s file', async () => {
     world = await hubBoard();
-    const before = await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', 'published');
+    const before = await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), 'published');
     const page = viewFile(world, 'published', 'widgets/todo/index.html');
     const inode = fs.statSync(page).ino;
     const folder = fs.statSync(path.dirname(path.dirname(path.dirname(page)))).ino;
@@ -768,25 +644,25 @@ describe('an edit of a board on the hub, with views kept by their content', () =
     // A new folder, swapped in whole, whose record names the new theme.
     expect(fs.statSync(path.dirname(path.dirname(path.dirname(page)))).ino).not.toBe(folder);
     const meta = JSON.parse(fs.readFileSync(viewFile(world, 'published', '.snapshot.json'), 'utf8')) as { files: Record<string, { sha256: string }> };
-    expect(meta.files['theme.json']!.sha256).toBe(blobHash(fs.readFileSync(viewFile(world, 'published', 'theme.json'), 'utf8')));
+    expect(meta.files['theme.json']!.sha256).toBe(hashOf(fs.readFileSync(viewFile(world, 'published', 'theme.json'), 'utf8')));
     expect(fs.existsSync(viewFile(world, 'published', '.unshared'))).toBe(true);
     // Checked at a read like any other, and its digest is that of the files as stored.
     const digest = (await world.api('GET', '/api/board?view=published', { as: 'alice' })).body;
     world = await restart(world);
-    const loaded = await world.hub.context.server!.snapshots.get('alice', 'published');
+    const loaded = await world.hub.context.server!.snapshots.get(idFor('alice'), 'published');
     expect(loaded?.damaged).toEqual([]);
     expect((await world.api('GET', '/api/board?view=published', { as: 'alice' })).body.widgets.todo.revision).toBe(digest.widgets.todo.revision);
   });
 
   it('a file damaged on disk comes back from the board\'s history at its next edit, board.json too, and is not lost', async () => {
     world = await hubBoard();
-    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', 'published');
+    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), 'published');
     damage(world, 'widgets/todo/index.html', '\0'.repeat(10));
     damage(world, 'board.json', '');
     world = await restart(world);
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
     for (const view of ['published', 'draft'] as const) {
-      const files = await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', view);
+      const files = await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), view);
       expect(files['widgets/todo/index.html']).toBe(original['widgets/todo/index.html']);
       expect(files['board.json']).toBe(original['board.json']);
       expect(JSON.parse(files['theme.json']!).accent).toBe('#2f9e44');
@@ -799,10 +675,10 @@ describe('an edit of a board on the hub, with views kept by their content', () =
 
   it('with no copy anywhere, an edit that would lose the file is refused with what to do, and one that removes its tile is taken', async () => {
     world = await hubBoard();
-    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', 'published');
+    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), 'published');
     damage(world, 'widgets/todo/index.html', '\0'.repeat(10));
     // The history's copy is gone too, and the store has none (nothing was shared).
-    fs.rmSync(path.join(world.dataDir, 'users', 'alice', 'hub-history', 'blobs', blobHash(original['widgets/todo/index.html']!)));
+    fs.rmSync(path.join(world.dataDir, 'users', idFor('alice'), 'hub-history', 'blobs', hashOf(original['widgets/todo/index.html']!)));
     expect(fs.existsSync(path.join(world.dataDir, 'snapshots', 'blobs'))).toBe(false);
     world = await restart(world);
     const refused = await world.api('PUT', '/api/theme', { as: 'alice', body: THEME });
@@ -810,7 +686,7 @@ describe('an edit of a board on the hub, with views kept by their content', () =
     expect(refused.body.error.code).toBe('board_damaged');
     expect(refused.body.error.message).toMatch(/widgets\/todo\/index\.html.*not saved.*History, or remove those tiles/);
     // Nothing changed: the theme is as it was, the damaged file still where it was.
-    expect(JSON.parse((await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', 'published'))['theme.json']!).accent).not.toBe('#2f9e44');
+    expect(JSON.parse((await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), 'published'))['theme.json']!).accent).not.toBe('#2f9e44');
     expect(fs.readFileSync(viewFile(world, 'published', 'widgets/todo/index.html'), 'utf8')).toBe('\0'.repeat(10));
     // Removing that tile loses nothing that is not meant to go.
     expect((await world.api('DELETE', '/api/widgets/todo', { as: 'alice' })).status).toBe(202);
@@ -820,9 +696,9 @@ describe('an edit of a board on the hub, with views kept by their content', () =
 
   it('a damaged board.json with no copy anywhere is never replaced by an empty board', async () => {
     world = await hubBoard();
-    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', 'published');
+    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), 'published');
     damage(world, 'board.json', '');
-    fs.rmSync(path.join(world.dataDir, 'users', 'alice', 'hub-history', 'blobs', blobHash(original['board.json']!)));
+    fs.rmSync(path.join(world.dataDir, 'users', idFor('alice'), 'hub-history', 'blobs', hashOf(original['board.json']!)));
     world = await restart(world);
     const refused = await world.api('PUT', '/api/theme', { as: 'alice', body: THEME });
     expect(refused.status).toBe(409);
@@ -832,7 +708,7 @@ describe('an edit of a board on the hub, with views kept by their content', () =
 
   it('a view without a record of its files is never replaced by an edit, only by a restore from the history', async () => {
     world = await hubBoard();
-    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', 'published');
+    const original = await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), 'published');
     for (const view of ['published', 'draft']) fs.rmSync(viewFile(world, view, '.snapshot.json'));
     world = await restart(world);
     const board = (await world.api('GET', '/api/board', { as: 'alice' })).body;
@@ -848,7 +724,7 @@ describe('an edit of a board on the hub, with views kept by their content', () =
     // Going back to a state of the history writes both views again, with their records.
     const commits = (await world.api('GET', '/api/history', { as: 'alice' })).body.commits as { sha: string }[];
     expect((await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: commits[0]!.sha } })).status).toBe(202);
-    expect(await readSnapshotFiles(world.hub.context.server!.snapshots, 'alice', 'published')).toEqual(original);
+    expect(await readSnapshotFiles(world.hub.context.server!.snapshots, idFor('alice'), 'published')).toEqual(original);
     expect(fs.existsSync(viewFile(world, 'published', '.snapshot.json'))).toBe(true);
   });
 
@@ -856,10 +732,10 @@ describe('an edit of a board on the hub, with views kept by their content', () =
     world = await hubBoard();
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
     const server = world.hub.context.server!;
-    const onDisk = await server.runnerUploads.usage('alice');
+    const onDisk = await server.runnerUploads.usage(idFor('alice'));
     for (const view of ['published', 'draft'] as const) {
-      const files = await readSnapshotFiles(server.snapshots, 'alice', view);
-      const kept = Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0) + (await server.snapshots.recordBytes('alice', view));
+      const files = await readSnapshotFiles(server.snapshots, idFor('alice'), view);
+      const kept = Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0) + (await server.snapshots.recordBytes(idFor('alice'), view));
       expect(onDisk.of({ kind: 'snapshot', view })).toBe(kept);
     }
     // The two views link one file each: both count it.
@@ -869,30 +745,24 @@ describe('an edit of a board on the hub, with views kept by their content', () =
   it("a put's beforeSwap runs once the new folder is on the disk and before it is seen, and never when writing fails", async () => {
     const dir = await tempDir('snap-before-');
     const store = new SnapshotStore(dir, { log: () => {} });
-    await store.put('ann', 'published', await made(boardFiles()));
-    const page = (view: BoardView) => fs.readFileSync(path.join(store.dir('ann', view), 'widgets', 'todo', 'index.html'), 'utf8');
+    await store.put(idFor('ann'), 'published', await made(boardFiles()));
+    const page = (view: BoardView) => fs.readFileSync(path.join(viewDir(dir, idFor('ann'), view), 'widgets', 'todo', 'index.html'), 'utf8');
     const next = await made(boardFiles({ 'widgets/todo/index.html': '<!doctype html><p>todo v2</p>' }));
     const seen: string[] = [];
-    await store.patch('ann', 'published', next, { write: ['widgets/todo/index.html'], remove: [] }, {
+    await store.put(idFor('ann'), 'published', next, {
       beforeSwap: () => {
         // The old state is what is seen, on disk and in memory; the new folder is written.
-        seen.push(page('published'), store.current('ann', 'published')!.html.get('todo')!);
-        const incoming = fs.readdirSync(path.dirname(store.dir('ann', 'published'))).filter((n) => n.startsWith('.incoming-published-'));
+        seen.push(page('published'), store.current(idFor('ann'), 'published')!.html.get('todo')!);
+        const incoming = fs.readdirSync(path.dirname(viewDir(dir, idFor('ann'), 'published'))).filter((n) => n.startsWith('.incoming-published-'));
         seen.push(String(incoming.length));
       },
     });
     expect(seen).toEqual(['<!doctype html><p>todo v1</p>', '<!doctype html><p>todo v1</p>', '1']);
     expect(page('published')).toBe('<!doctype html><p>todo v2</p>');
-    // A write that fails (the disk fills) calls nothing.
-    const realWrite = fsp.writeFile.bind(fsp);
-    vi.spyOn(fsp, 'writeFile').mockImplementation(async (...args: Parameters<typeof fsp.writeFile>) => {
-      if (String(args[0]).endsWith('index.html')) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
-      return realWrite(...args);
-    });
+    // A write that fails calls nothing.
     let called = false;
-    const third = await made(boardFiles({ 'widgets/todo/index.html': '<!doctype html><p>todo v3</p>' }));
-    await expect(store.patch('ann', 'published', third, { write: ['widgets/todo/index.html'], remove: [] }, { beforeSwap: () => (called = true) })).rejects.toThrow(/no space/);
-    vi.restoreAllMocks();
+    const third = unwritable(await made(boardFiles({ 'widgets/todo/index.html': '<!doctype html><p>todo v3</p>' })));
+    await expect(store.put(idFor('ann'), 'published', third, { beforeSwap: () => (called = true) })).rejects.toThrow(/too long/);
     expect(called).toBe(false);
     expect(page('published')).toBe('<!doctype html><p>todo v2</p>');
   });
@@ -901,7 +771,7 @@ describe('an edit of a board on the hub, with views kept by their content', () =
     const dir = await tempDir('snap-count-');
     const store = new SnapshotStore(dir);
     const up = await made(boardFiles());
-    await store.put('ann', 'draft', up);
+    await store.put(idFor('ann'), 'draft', up);
     let onDisk = 0;
     const walk = (d: string) => {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -909,7 +779,7 @@ describe('an edit of a board on the hub, with views kept by their content', () =
         else onDisk += fs.lstatSync(path.join(d, e.name)).size;
       }
     };
-    walk(store.dir('ann', 'draft'));
+    walk(viewDir(dir, idFor('ann'), 'draft'));
     expect(storedBytes(up)).toBe(onDisk);
   });
 });

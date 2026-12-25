@@ -17,7 +17,7 @@ import { indexEntryOf, indexText, type IdeaFile, type IndexIdea } from '../src/g
 import { galleryId, type GallerySetting } from '../src/gallery-settings.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
 import { LIBRARY_CONSENT_VERSION, type LibraryEntryFull, type NoticesResponse, type PlaybookInfo, type PlaybooksResponse, type PreparedOffer, type TileUpdate } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -84,7 +84,7 @@ const draft = (files: { path: string; content: string }[], playbook: string | nu
     token: as,
     body: { commit: `abc${(1000 + ++commits).toString()}`, files: boardFiles({ ...Object.fromEntries(files.filter((f) => f.path === 'index.html' || f.path === 'widget.json').map((f) => [`widgets/packing/${f.path}`, f.content])), ...(playbook ? { 'playbooks/packing.md': playbook } : {}) }) },
   });
-const record = (as = 'bob') => server().db.prepare('SELECT widget, entry, version, sha256, agreed_at, stopped FROM taken_playbooks WHERE user_id = ?').all(as).map((r) => ({ ...r }));
+const record = (as = 'bob') => server().db.prepare('SELECT widget, entry, version, sha256, agreed_at, stopped FROM taken_playbooks WHERE user_id = ?').all(idFor(as)).map((r) => ({ ...r }));
 const switches = (runner: EventStream) => runner.events.map((e) => e.data as Record<string, any>).filter((t) => t?.type === 'playbook-set');
 
 /** Bob takes `packing` with `word` on its playbook; his workspace writes it as the trigger says and answers. */
@@ -95,7 +95,7 @@ async function taken(runner: EventStream, word: string): Promise<{ trigger: Reco
   const trigger = await triggerOf(runner, 'library-take', after);
   expect((await draft(trigger.files, trigger.playbook?.text ?? null)).status).toBe(200);
   expect((await answer('bob', trigger.id, { widget: 'packing' })).status).toBe(200);
-  await waitFor(() => (server().takes.waiting('bob').length === 0 ? true : undefined));
+  await waitFor(() => (server().takes.waiting(idFor('bob')).length === 0 ? true : undefined));
   return { trigger };
 }
 
@@ -161,7 +161,7 @@ describe('a take of an idea of the product\'s gallery that brings instructions f
     expect(record()).toEqual([{ widget: 'packing', entry: PACKING, version: 1, sha256: SHA, agreed_at: null, stopped: null }]);
     expect(await packing()).toMatchObject({ state: 'off', pending: false, text: TEXT, sha256: SHA, taken: { agreedAt: null, edited: false } });
     // Nothing waits: the assistant runs as before.
-    expect(server().playbooks.holds('bob')).toBe(false);
+    expect(server().playbooks.holds(idFor('bob'))).toBe(false);
 
     const after = runner.events.length;
     const on = await world.api('PUT', '/api/playbooks/packing', { as: 'bob', body: { on: true, sha: SHA } });
@@ -197,7 +197,7 @@ describe('a take of an idea of the product\'s gallery that brings instructions f
     expect(trigger).not.toHaveProperty('playbook');
     expect(JSON.stringify(trigger)).not.toContain('Packing-mark-0710');
     expect((await answer('bob', trigger.id, { widget: 'packing' })).status).toBe(200);
-    await waitFor(() => (server().takes.waiting('bob').length === 0 ? true : undefined));
+    await waitFor(() => (server().takes.waiting(idFor('bob')).length === 0 ? true : undefined));
     expect(record()).toEqual([]);
 
     // The server's own library: an entry that holds playbook.md is taken without it.
@@ -214,8 +214,8 @@ describe('a take of an idea of the product\'s gallery that brings instructions f
 
     // A board on the hub takes the product's idea as a tile without them, and needs no word on them.
     world.addUser('carol');
-    server().accounts.moveWorkspace('carol', 'hub');
-    await seedHubBoard(world.hub.context, 'carol', 'en');
+    server().accounts.moveWorkspace(idFor('carol'), 'hub');
+    await seedHubBoard(world.hub.context, idFor('carol'), 'en');
     expect((await world.api<LibraryEntryFull>('GET', `/api/library/${PACKING}`, { as: 'carol' })).body).not.toHaveProperty('instructions');
     const onHub = await take({}, 'carol');
     expect(onHub.status, onHub.text).toBe(202);
@@ -305,12 +305,15 @@ describe('an idea the gallery no longer lists, or an administrator hides', () =>
     const off = await waitFor(() => switches(runner).slice(before).find((t) => t.on === false));
     expect(off).toMatchObject({ widget: 'packing', on: false });
     // While it is under way, the assistant starts no run.
-    expect(server().playbooks.holds('bob')).toBe(true);
+    expect(server().playbooks.holds(idFor('bob'))).toBe(true);
     expect((await draft(trigger.files, null)).status).toBe(200);
     expect((await answer('bob', off.id)).status).toBe(200);
     await waitFor(async () => ((await packing())?.pending === false ? true : undefined));
     expect(await packing()).toMatchObject({ state: 'off', text: TEXT, taken: { stopped: 'dropped', hidden: false } });
-    expect(shell.events.some((e) => e.event === 'playbooks')).toBe(true);
+    const said = shell.events.findIndex((e) => e.event === 'playbooks');
+    expect(said).toBeGreaterThanOrEqual(0);
+    // The page asks for its notices once the hub has written down what it switched off.
+    expect(shell.events.slice(said).some((e) => e.event === 'notices')).toBe(true);
     const notices = await world.api<NoticesResponse>('GET', '/api/notices', { as: 'bob' });
     expect(notices.body.notices.find((n) => n.kind === 'playbook-stopped')).toMatchObject({ group: 'new', tile: { widget: 'packing' }, why: 'dropped' });
     // A sweep again does nothing more.
@@ -346,10 +349,10 @@ describe('an idea the gallery no longer lists, or an administrator hides', () =>
     let runner = await world.runner('bob');
     await taken(runner, SHA);
     runner.close();
-    await waitFor(() => (server().triggers.isOnline('bob') ? undefined : true));
+    await waitFor(() => (server().triggers.isOnline(idFor('bob')) ? undefined : true));
     writeGallery(buildDir, {});
     await server().galleries.loadBuild();
-    await waitFor(() => (server().playbooks.holds('bob') ? true : undefined));
+    await waitFor(() => (server().playbooks.holds(idFor('bob')) ? true : undefined));
     expect(await packing()).toMatchObject({ state: 'off', pending: true });
     runner = await world.runner('bob');
     const off = await waitFor(() => switches(runner).find((t) => t.on === false));

@@ -258,7 +258,7 @@ export function shellFiles(): string[] {
   };
   walk(SHELL_SRC);
   // The tables of error sentences and of the hub's and the runner's sentences are read as source too: their keys count.
-  for (const name of ['errors.ts', 'said.ts']) {
+  for (const name of ['errors.ts', 'said.ts', 'said-table.ts']) {
     const full = path.join(SHELL_SRC, 'i18n', name);
     if (fs.existsSync(full)) out.push(full);
   }

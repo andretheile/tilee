@@ -19,12 +19,15 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { navigate, SETTINGS_ENTRY } from '../hooks.ts';
 import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { accountMark } from '../marks.ts';
 import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
+import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** The package's words in the page's language, else in English. */
 function words(text: SettingWords | undefined): string | null {
@@ -265,8 +268,7 @@ function proposalError(failure: unknown): string {
  * value). [Set] makes it the person's own value; [Not now] puts it away.
  */
 export function SettingProposalCard({ proposal, client, place }: { proposal: ProjectSettingProposal; client: BoardClient; place: 'chat' | 'card' }) {
-  const [busy, setBusy] = useState<'set' | 'drop' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(proposalError);
   const cut = place === 'chat';
   const label = labelOf(proposal.setting);
   const values = {
@@ -274,18 +276,6 @@ export function SettingProposalCard({ proposal, client, place }: { proposal: Pro
     project: proposal.projectTitle,
     old: proposalValue(proposal.setting, proposal.current, cut),
     new: <strong className="setting-proposal-value">{proposalValue(proposal.setting, proposal.value, cut)}</strong>,
-  };
-  const act = async (set: boolean) => {
-    setBusy(set ? 'set' : 'drop');
-    setError(null);
-    try {
-      if (set) await client.setSettingProposal(proposal.project, proposal.id);
-      else await client.dropSettingProposal(proposal.project, proposal.id);
-    } catch (failure) {
-      setError(proposalError(failure));
-    } finally {
-      setBusy(null);
-    }
   };
   return (
     <div
@@ -303,11 +293,11 @@ export function SettingProposalCard({ proposal, client, place }: { proposal: Pro
         </span>
       </p>
       <div className="routine-proposal-actions">
-        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void act(true)}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void run(() => client.setSettingProposal(proposal.project, proposal.id), 'set')}>
           {busy === 'set' && <SpinnerIcon size={12} />}
           {t('Set')}
         </button>
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(false)}>
+        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.dropSettingProposal(proposal.project, proposal.id), 'drop')}>
           {busy === 'drop' && <SpinnerIcon size={12} />}
           {t('Not now')}
         </button>
@@ -383,13 +373,13 @@ function ResetNotice({ settings, project, handle }: { settings: readonly Project
 function stateSentence(view: ProjectSettingsResponse): string | null {
   switch (view.state) {
     case 'not_read':
-      return t('The workspace reads this project’s settings after it is installed.');
+      return t('This project’s settings show once it is installed.');
     case 'none':
       return t('This project has no settings.');
     case 'repository':
       return t('Settings are read only for a project of packages, not for a repository.');
     case 'refused':
-      return view.problem ? t('The package declares its settings in a way the workspace does not take, so none of them count: {why}', { why: view.problem }) : t('The package declares its settings in a way the workspace does not take, so none of them count.');
+      return view.problem ? t('The package declares its settings in a way that is not accepted here, so none of them count: {why}', { why: view.problem }) : t('The package declares its settings in a way that is not accepted here, so none of them count.');
     case 'declared':
       return view.settings.length === 0 ? t('This project has no settings.') : null;
   }
@@ -435,6 +425,8 @@ export function ProjectSettingsForm({ project, client, summary, place, handle }:
   useEffect(() => {
     void load();
   }, [load, key]);
+
+  useUnsaved(!busy && view !== null && view.settings.some((s) => edits[s.env] !== undefined && edits[s.env] !== s.value));
 
   if (!view) {
     return loadError ? (
@@ -527,8 +519,9 @@ export function ProjectSettingsForm({ project, client, summary, place, handle }:
       {ordered.length > 0 && <div className="project-settings-rows">{ordered.map(row)}</div>}
       {consent.length > 0 && (
         <section className="project-settings-consent" data-testid="project-settings-consent" aria-label={t('Health data')}>
-          <p className="field-label">{t('Health data')}</p>
-          <p className="field-hint">{t('Only you turn these on, here. Nobody can turn them on for you, not the builder and not the assistant.')}</p>
+          <WithHint about={t('Health data')} hint={t('Only you turn these on, here. Nobody can turn them on for you, not the builder and not the assistant.')}>
+            <p className="field-label">{t('Health data')}</p>
+          </WithHint>
           {consent.map(row)}
         </section>
       )}

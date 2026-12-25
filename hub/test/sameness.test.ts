@@ -8,7 +8,7 @@
 import { performance } from 'node:perf_hooks';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RESEND_AFTER_MS } from '../src/codes.ts';
-import { removeTempDirs } from './helpers.ts';
+import { createInvite, removeTempDirs } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 
 let world: MailWorld;
@@ -38,7 +38,7 @@ async function seen(browser: Browser, method: string, url: string, body: unknown
 async function journey(purpose: 'signup' | 'reset', address: string): Promise<unknown[]> {
   const began = world.clock.now;
   const browser = world.browser();
-  const invite = server().accounts.createInvite(null);
+  const invite = createInvite(server().accounts, null);
   const steps: unknown[] = [];
   steps.push(await seen(browser, 'POST', '/api/codes', { purpose, address, ...(purpose === 'signup' ? { invite } : {}) }, address));
   steps.push(await seen(browser, 'GET', '/api/codes/current', undefined, address));
@@ -90,7 +90,7 @@ describe('the same answers', () => {
     await reset.api('POST', '/api/codes', { purpose: 'reset', address: KNOWN });
     const code = codeIn((await world.mailsTo(KNOWN))[0]);
     const signup = world.browser();
-    await signup.api('POST', '/api/codes', { purpose: 'signup', invite: server().accounts.createInvite(null), address: KNOWN });
+    await signup.api('POST', '/api/codes', { purpose: 'signup', invite: createInvite(server().accounts, null), address: KNOWN });
     expect((await signup.api('POST', '/api/codes/current/verify', { code })).body.error.code).toBe('wrong_code');
     expect((await reset.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
   });
@@ -162,7 +162,7 @@ describe('no account is looked at before the answer', () => {
     for (const purpose of ['signup', 'reset'] as const) {
       for (const address of [KNOWN, UNKNOWN]) {
         lookups.length = 0;
-        const res = await world.browser().api('POST', '/api/codes', { purpose, address, ...(purpose === 'signup' ? { invite: accounts.createInvite(null) } : {}) });
+        const res = await world.browser().api('POST', '/api/codes', { purpose, address, ...(purpose === 'signup' ? { invite: createInvite(accounts, null) } : {}) });
         expect(res.status).toBe(202);
         // The answer is there, and nothing was looked up yet.
         expect(lookups, `${purpose} ${address}`).toEqual([]);

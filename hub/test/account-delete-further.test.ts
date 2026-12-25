@@ -7,15 +7,16 @@ import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
-import { PAGE_ACCOUNTS_PER_DAY, RETIRED_KEEP_MS, retiredHandleKey } from '../src/accounts.ts';
+import { PAGE_ACCOUNTS_PER_DAY } from '../src/accounts.ts';
 import { RETIRED_FILE } from '../src/deletions.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { loadOrCreateSecret } from '../src/secrets.ts';
+import { AccountFiles } from '../src/account-files.ts';
 import { DataStore } from '../src/store.ts';
-import { boardFiles, freePort, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { StandInProvisioner } from './stand-in-provisioner.ts';
 import { createWorld, REPORT } from './world.ts';
@@ -34,14 +35,20 @@ afterAll(removeTempDirs);
 
 const deletedMails = async (w: MailWorld, address: string) => (await w.mailsTo(address)).filter((m) => /account was deleted/.test(m.subject));
 const stepsOf = (w: MailWorld, user: string) => w.log.filter((line) => line.startsWith(`account.step @${user} `)).map((line) => line.split(' ')[2]);
-const retiredLine = (dataDir: string, handle: string, at: string) => `${createHmac('sha256', retiredHandleKey(loadOrCreateSecret(dataDir))).update(handle).digest('hex')} ${at}\n`;
+/** A handle stays retired for so long. */
+const RETIRED_KEEP_MS = 365 * 24 * 60 * 60 * 1000;
+/** A line of the file with the retired handles' hashes: under a key of their own, made of the hub's secret. */
+const retiredLine = (dataDir: string, handle: string, at: string) => {
+  const key = createHmac('sha256', loadOrCreateSecret(dataDir)).update('retired handles v1').digest();
+  return `${createHmac('sha256', key).update(handle).digest('hex')} ${at}\n`;
+};
 
-/** A hub with a provisioner's socket, ADMIN_MAIL and root as its administrator; the stand-in provisioner connected. */
+/** A hub with a provisioner's socket, ADMIN_MAIL and ruth as its administrator; the stand-in provisioner connected. */
 async function provisioned(maxWorkspaces: number): Promise<{ w: MailWorld; stand: StandInProvisioner }> {
   const socket = path.join(await tempDir('delete-further-prov-'), 'hub.sock');
   const w = await createMailWorld({
-    config: { registration: 'invite', workspaceMode: 'hybrid', provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['root'], maxWorkspaces },
-    mail: { adminMail: parseAddress('root@example.org') },
+    config: { registration: 'invite', workspaceMode: 'hybrid', provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['ruth'], maxWorkspaces },
+    mail: { adminMail: parseAddress('ruth@example.org') },
     hub: { provisionSyncMs: 0, triggerTimeoutMs: 400, tokenCheckMs: 100, deletionTimes: TIMES },
   });
   worlds.push(w);
@@ -51,10 +58,10 @@ async function provisioned(maxWorkspaces: number): Promise<{ w: MailWorld; stand
   const stand = new StandInProvisioner(socket, out[0]!);
   stands.push(stand);
   expect(await stand.connect()).toBe(200);
-  await w.person('root');
-  w.session('root');
+  await w.person('ruth');
+  w.session('ruth');
   // The administrator's own account uses no place here.
-  w.hub.context.server!.accounts.moveWorkspace('root', 'hub');
+  w.hub.context.server!.accounts.moveWorkspace(idFor('ruth'), 'hub');
   return { w, stand };
 }
 
@@ -63,7 +70,7 @@ async function managedThenDeleted(w: MailWorld, stand: StandInProvisioner, handl
   const server = w.hub.context.server!;
   await w.person(handle, `${handle}@example.org`);
   w.session(handle);
-  server.accounts.moveWorkspace(handle, 'hub');
+  server.accounts.moveWorkspace(idFor(handle), 'hub');
   const asked = await w.api('POST', '/api/me/workspace/request-managed', { as: handle });
   expect(asked.status, asked.text).toBe(202);
   const create = await stand.waitForJob((job) => job.handle === handle && job.type === 'create', 4000);
@@ -72,7 +79,7 @@ async function managedThenDeleted(w: MailWorld, stand: StandInProvisioner, handl
   expect((await w.api('DELETE', '/api/me', { as: handle, body: { password: PASSWORD, handle } })).status).toBe(202);
   const remove = await stand.waitForJob((job) => job.handle === handle && job.type === 'remove', 4000);
   expect((await stand.done(remove.id, false, 'invalid_job', 'Removals are off (PROVISION_REMOVE).')).status).toBe(200);
-  await waitFor(() => (server.accounts.deletion(handle) === null ? true : undefined), 4000);
+  await waitFor(() => (server.accounts.deletion(idFor(handle)) === null ? true : undefined), 4000);
 }
 
 describe('several hub processes', () => {
@@ -89,7 +96,7 @@ describe('several hub processes', () => {
       worlds.push(two);
       await one.person('quentin', 'quentin@example.org');
       one.session('quentin');
-      one.hub.context.server!.accounts.moveWorkspace('quentin', 'provisioned');
+      one.hub.context.server!.accounts.moveWorkspace(idFor('quentin'), 'provisioned');
       const runner = await one.runner('quentin');
       streams.push(runner);
       expect((await one.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
@@ -98,17 +105,17 @@ describe('several hub processes', () => {
       // Process 2 looks many times meanwhile and does nothing: process 1 holds the lease, and renews it.
       await new Promise((resolve) => setTimeout(resolve, 600));
       expect(stepsOf(two, 'quentin')).toEqual([]);
-      expect(two.hub.context.server!.accounts.deletion('quentin')?.step).toBe('marked');
+      expect(two.hub.context.server!.accounts.deletion(idFor('quentin'))?.step).toBe('marked');
       // The lease goes to another owner (a process that thought process 1 gone): process 1 stops at once,
       // without waiting for the logout's answer, and records nothing more.
       const db = two.hub.context.server!.db;
-      db.prepare("UPDATE account_deletions SET lease_owner = 'another', lease_until = ? WHERE user_id = 'quentin'").run(Date.now() + 60_000);
+      db.prepare(`UPDATE account_deletions SET lease_owner = 'another', lease_until = ? WHERE user_id = '${idFor('quentin')}'`).run(Date.now() + 60_000);
       const stopped = Date.now();
       await one.hub.context.server!.deletions.settled();
       expect(Date.now() - stopped).toBeLessThan(2000);
       expect(stepsOf(one, 'quentin')).toEqual([]);
       // Once that lease ends, process 2 takes it and carries out every step, each once.
-      db.prepare("UPDATE account_deletions SET lease_until = 0 WHERE user_id = 'quentin'").run();
+      db.prepare(`UPDATE account_deletions SET lease_until = 0 WHERE user_id = '${idFor('quentin')}'`).run();
       await waitFor(() => (two.log.includes('account.deleted @quentin') ? true : undefined), 15_000);
       expect(stepsOf(two, 'quentin')).toEqual(['logout', 'tokens', 'remove', 'database', 'disk', 'memory', 'workspace', 'mailed']);
       expect(stepsOf(one, 'quentin')).toEqual([]);
@@ -131,15 +138,15 @@ describe('several hub processes', () => {
     w.session('quentin');
     expect((await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
     await server.deletions.settled();
-    expect(server.accounts.deletion('quentin')?.step).toBe('tokens');
+    expect(server.accounts.deletion(idFor('quentin'))?.step).toBe('tokens');
     // Another owner's lease: this one records nothing, and the one that holds it only over its own step.
-    server.db.prepare("UPDATE account_deletions SET lease_owner = 'another', lease_until = ? WHERE user_id = 'quentin'").run(Date.now() + 60_000);
-    expect(server.accounts.deletionStepIf('quentin', 'tokens', 'remove', 'me')).toBe(false);
-    expect(server.accounts.deletionStepIf('quentin', 'marked', 'logout', 'another')).toBe(false);
-    expect(server.accounts.deletionStepIf('quentin', 'tokens', 'remove', 'another')).toBe(true);
-    expect(server.accounts.deletion('quentin')?.step).toBe('remove');
-    expect(server.accounts.takeDeletionLease('quentin', 'me', Date.now(), 1000)).toBe(false);
-    expect(server.accounts.endDeletion('quentin', 'another')).toBe(false);
+    server.db.prepare(`UPDATE account_deletions SET lease_owner = 'another', lease_until = ? WHERE user_id = '${idFor('quentin')}'`).run(Date.now() + 60_000);
+    expect(server.accounts.deletionStepIf(idFor('quentin'), 'tokens', 'remove', 'me')).toBe(false);
+    expect(server.accounts.deletionStepIf(idFor('quentin'), 'marked', 'logout', 'another')).toBe(false);
+    expect(server.accounts.deletionStepIf(idFor('quentin'), 'tokens', 'remove', 'another')).toBe(true);
+    expect(server.accounts.deletion(idFor('quentin'))?.step).toBe('remove');
+    expect(server.accounts.takeDeletionLease(idFor('quentin'), 'me', Date.now(), 1000)).toBe(false);
+    expect(server.accounts.endDeletion(idFor('quentin'), 'another')).toBe(false);
   });
 
   it('a writer outside a request after the account\'s row went (a runner\'s stream in a process that had not looked yet) ends nothing', async () => {
@@ -155,7 +162,7 @@ describe('several hub processes', () => {
       await one.person('quentin', 'quentin@example.org');
       one.session('quentin');
       two.session('quentin');
-      one.hub.context.server!.accounts.moveWorkspace('quentin', 'byo');
+      one.hub.context.server!.accounts.moveWorkspace(idFor('quentin'), 'byo');
       const runner = await one.runner('quentin');
       streams.push(runner);
       expect((await one.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
@@ -165,7 +172,7 @@ describe('several hub processes', () => {
       await runner.ended;
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(crashes).toEqual([]);
-      expect(one.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM workspace_state WHERE user_id = 'quentin'").get()).toEqual({ n: 0 });
+      expect(one.hub.context.server!.db.prepare(`SELECT COUNT(*) AS n FROM workspace_state WHERE user_id = '${idFor('quentin')}'`).get()).toEqual({ n: 0 });
     } finally {
       process.off('uncaughtException', caught);
     }
@@ -182,12 +189,12 @@ describe('a workspace that waits to be removed uses its place', () => {
     // The next stranger is refused a managed workspace, as on a full server.
     await w.person('strangerb', 'strangerb@example.org');
     w.session('strangerb');
-    server.accounts.moveWorkspace('strangerb', 'hub');
+    server.accounts.moveWorkspace(idFor('strangerb'), 'hub');
     const refused = await w.api('POST', '/api/me/workspace/request-managed', { as: 'strangerb' });
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('no_places_left');
     // The administrator removed it (no inventory names it): the place is free.
-    expect((await w.api('DELETE', '/api/admin/workspace-removals/strangera', { as: 'root' })).status).toBe(200);
+    expect((await w.api('DELETE', '/api/admin/workspace-removals/strangera', { as: 'ruth' })).status).toBe(200);
     expect(server.accounts.places(1)).toMatchObject({ used: 0, left: 1 });
     expect((await w.api('POST', '/api/me/workspace/request-managed', { as: 'strangerb' })).status).toBe(202);
   });
@@ -197,20 +204,20 @@ describe('a workspace that waits to be removed uses its place', () => {
     const server = w.hub.context.server!;
     await w.person('pia', 'pia@example.org');
     w.session('pia');
-    server.accounts.moveWorkspace('pia', 'hub');
+    server.accounts.moveWorkspace(idFor('pia'), 'hub');
     expect((await w.api('POST', '/api/me/workspace/request-managed', { as: 'pia' })).status).toBe(202);
     const create = await stand.waitForJob((job) => job.handle === 'pia' && job.type === 'create', 4000);
     await stand.steps(create.id);
     expect((await stand.done(create.id, true)).status).toBe(200);
     expect((await w.api('DELETE', '/api/me', { as: 'pia', body: { password: PASSWORD, handle: 'pia' } })).status).toBe(202);
     const remove = await stand.waitForJob((job) => job.handle === 'pia' && job.type === 'remove', 4000);
-    await waitFor(() => (server.accounts.user('pia') === null ? true : undefined), 4000);
+    await waitFor(() => (server.accounts.user(idFor('pia')) === null ? true : undefined), 4000);
     // The row is gone; the workspace is not yet.
     expect(server.accounts.places(1).left).toBe(0);
     expect((await stand.step(remove.id, 'accepted')).status).toBe(200);
     expect(server.accounts.places(1).left).toBe(0);
     expect((await stand.done(remove.id, true, null, 'Removed; the volumes are deleted on 2027-01-05T00:00:00.000Z.')).status).toBe(200);
-    await waitFor(() => (server.accounts.deletion('pia') === null ? true : undefined), 4000);
+    await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     expect(server.accounts.places(1).left).toBe(1);
   });
 });
@@ -252,36 +259,37 @@ describe('making and deleting page accounts in a loop', () => {
 
   it('the writer\'s name goes from other accounts\' data in pieces, the loop let run between them: 2,000 accounts', async () => {
     const dir = await tempDir('delete-further-writers-');
-    const store = new DataStore(dir);
-    for (let i = 0; i < 2000; i++) store.write(`user${i}`, 'todo', '{"a":1}', { by: i % 2 === 0 ? 'quentin' : `user${i}`, allowed: () => true });
-    store.close();
-    const fresh = new DataStore(dir);
+    const files = new AccountFiles(dir);
+    const store = new DataStore(files);
+    for (let i = 0; i < 2000; i++) await store.write(idFor(`user${i}`), 'todo', '{"a":1}', { by: i % 2 === 0 ? idFor('quentin') : idFor(`user${i}`) });
+    await files.close();
+    const fresh = new AccountFiles(dir);
     // How late a timer of 5 ms comes while it runs: the loop's longest hold.
     const delay = monitorEventLoopDelay({ resolution: 5 });
     delay.enable();
     let ticks = 0;
     const ticker = setInterval(() => ticks++, 5);
     const started = performance.now();
-    const done = await fresh.forgetWriter('quentin', ['user4', 'user6'], true);
+    const done = await fresh.forgetPerson({ id: idFor('quentin'), handle: 'quentin' }, [idFor('user4'), idFor('user6')], true);
     const ms = performance.now() - started;
     clearInterval(ticker);
     delay.disable();
-    const nobody = await fresh.forgetWriter('nobodywrote', [], true);
-    fresh.close();
+    const nobody = await fresh.forgetPerson({ id: idFor('nobodywrote'), handle: 'nobodywrote' }, [], true);
+    await fresh.close();
     console.log(
-      `the writer's name out of 2,000 accounts' data files: ${done.changed} rows changed in ${ms.toFixed(0)} ms in all; the longest piece held the loop ${done.longestMs.toFixed(1)} ms, the loop's longest delay ${(delay.max / 1e6).toFixed(1)} ms, ${ticks} timer ticks ran meanwhile; for a person who wrote nowhere the longest piece ${nobody.longestMs.toFixed(1)} ms`,
+      `the writer's name out of 2,000 accounts' data files: ${done.changed} rows changed in ${ms.toFixed(0)} ms in all; the loop's longest delay ${(delay.max / 1e6).toFixed(1)} ms, ${ticks} timer ticks ran meanwhile`,
     );
     expect(done.changed).toBe(1000);
     expect(nobody.changed).toBe(0);
     // One account's file at a time: each piece far below a second, where the whole takes twenty seconds and more.
     // (The bounds leave room for a machine that runs other suites beside this one: a piece of 10 ms was seen to take 220 ms there.)
-    expect(done.longestMs).toBeLessThan(1000);
     expect(delay.max / 1e6).toBeLessThan(1000);
     expect(ticks).toBeGreaterThan(100);
-    const check = new DataStore(dir);
-    expect(check.get('user0', 'todo')?.by).toBeNull();
-    expect(check.get('user1', 'todo')?.by).toBe('user1');
-    check.close();
+    const after = new AccountFiles(dir);
+    const check = new DataStore(after);
+    expect((await check.get(idFor('user0'), 'todo'))?.by).toBeNull();
+    expect((await check.get(idFor('user1'), 'todo'))?.by).toBe(idFor('user1'));
+    await after.close();
   }, 300_000);
 });
 
@@ -297,14 +305,14 @@ describe('"Removed" only once no provisioner reports the workspace', () => {
     server.db.prepare('DELETE FROM retired_handles').run();
     fs.writeFileSync(path.join(w.dataDir, RETIRED_FILE), '');
     expect(server.accounts.handleProblem('pia')).toBe('taken');
-    const refused = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
+    const refused = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' });
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({ error: { code: 'workspace_still_listed' }, machine: 'main' });
     expect(server.accounts.workspaceRemovals().map((r) => r.handle)).toEqual(['pia']);
     // The workspace is gone from the machine's report: still taken while the entry names it.
     expect((await report([])).status).toBe(200);
     expect(server.accounts.handleProblem('pia')).toBe('taken');
-    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' })).status).toBe(200);
+    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' })).status).toBe(200);
     expect(server.accounts.workspaceRemovals()).toEqual([]);
     expect(server.accounts.handleProblem('pia')).toBeNull();
   });
@@ -314,9 +322,9 @@ describe('"Removed" only once no provisioner reports the workspace', () => {
     const server = w.hub.context.server!;
     expect((await stand.inventory({ machine: 'main', workspaces: [{ handle: 'leftover', running: false, managed: true, memory: 0, deleteAt: '2027-01-01T00:00:00.000Z' }], capacity: { maxWorkspaces: 8, workspaces: 1, memoryBudget: '12g', memoryCommitted: 0 } })).status).toBe(200);
     expect(server.accounts.handleProblem('leftover')).toBe('taken');
-    expect(server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'leftover', name: 'L', password: 'x' }, { registration: 'invite' })).toMatchObject({ ok: false, reason: 'taken' });
-    expect((await w.api('POST', '/api/page-accounts', { as: 'root', body: { handle: 'leftover', name: 'L' } })).status).toBe(409);
-    expect(runAdmin(['page-account', 'leftover', '--manager', 'root'], w.hub.config, { out: () => {}, err: () => {} })).not.toBe(0);
+    expect(server.accounts.acceptInvite(createInvite(server.accounts, null), { handle: 'leftover', name: 'L', password: 'x' })).toMatchObject({ ok: false, reason: 'taken' });
+    expect((await w.api('POST', '/api/page-accounts', { as: 'ruth', body: { handle: 'leftover', name: 'L' } })).status).toBe(409);
+    expect(runAdmin(['page-account', 'leftover', '--manager', 'ruth'], w.hub.config, { out: () => {}, err: () => {} })).not.toBe(0);
   });
 });
 
@@ -342,15 +350,15 @@ describe('nothing is written into the folders of an account that is deleted or b
     const other = await w.signedIn('quentin');
     expect((await other.api('DELETE', '/api/me', { password: PASSWORD, handle: 'quentin' })).status).toBe(202);
     await server.deletions.settled();
-    await waitFor(() => (server.accounts.deletion('quentin') === null ? true : undefined), 4000);
+    await waitFor(() => (server.accounts.deletion(idFor('quentin')) === null ? true : undefined), 4000);
     push(new Uint8Array(png.subarray(100)));
     push(null);
     const answered = await uploading;
     expect(answered.status).toBe(401);
-    expect(fs.existsSync(path.join(w.dataDir, 'users', 'quentin'))).toBe(false);
+    expect(fs.existsSync(path.join(w.dataDir, 'users', idFor('quentin')))).toBe(false);
     // A widget's data written for it now (a late write of any store) makes no file either.
-    w.hub.context.store.write('quentin', 'todo', '{"late":true}', { by: null, allowed: () => true });
-    expect(fs.existsSync(path.join(w.dataDir, 'users', 'quentin'))).toBe(false);
+    await w.hub.context.store.write(idFor('quentin'), 'todo', '{"late":true}', { by: null });
+    expect(fs.existsSync(path.join(w.dataDir, 'users', idFor('quentin')))).toBe(false);
     // Twelve months on, a new person of the handle starts with nothing.
     server.db.prepare('DELETE FROM retired_handles').run();
     fs.writeFileSync(path.join(w.dataDir, RETIRED_FILE), '');
@@ -359,20 +367,64 @@ describe('nothing is written into the folders of an account that is deleted or b
     expect((await w.api('GET', '/api/assets', { as: 'quentin' })).body.background).toBeNull();
     expect((await w.api('GET', '/api/data/todo', { as: 'quentin' })).status).not.toBe(200);
   });
+});
 
-  it('an account that is made never takes over a folder that is there: it is removed first, and the log says so', async () => {
-    const w = await createMailWorld({ config: { registration: 'invite', pages: true }, hub: { deletionTimes: TIMES } });
-    worlds.push(w);
-    for (const part of ['users/newbie/assets', 'uploads/newbie', 'publish/newbie']) fs.mkdirSync(path.join(w.dataDir, part), { recursive: true });
-    fs.writeFileSync(path.join(w.dataDir, 'users', 'newbie', 'assets', 'background'), 'someone else\'s');
-    await w.person('newbie', 'newbie@example.org');
-    for (const part of ['users', 'uploads', 'publish']) expect(fs.existsSync(path.join(w.dataDir, part, 'newbie')), part).toBe(false);
-    expect(w.log).toContain('account.leftover-folder @newbie: users/newbie was there before the account was made; it is moved aside and removed');
-    // A page account too.
-    w.session('newbie');
-    fs.mkdirSync(path.join(w.dataDir, 'users', 'newclub'), { recursive: true });
-    expect((await w.api('POST', '/api/page-accounts', { as: 'newbie', body: { handle: 'newclub', name: 'N' } })).status).toBe(201);
-    expect(fs.existsSync(path.join(w.dataDir, 'users', 'newclub'))).toBe(false);
+describe('a hub that closes while it deletes an account', () => {
+  it('has closed only once the step under way ended: nothing is written after that, and the next hub finishes', async () => {
+    const config = { registration: 'invite' as const };
+    const first = await createMailWorld({ config, hub: { deletionTimes: TIMES } });
+    const { deletions, hubBoards } = first.hub.context.server!;
+    await first.person('quentin', 'quentin@example.org');
+    first.session('quentin');
+    const clear = hubBoards.history.clear.bind(hubBoards.history);
+    let goOn!: () => void;
+    const held = new Promise<void>((resolve) => (goOn = resolve));
+    const cleared = vi.spyOn(hubBoards.history, 'clear').mockImplementation(async (user) => {
+      await held;
+      await clear(user);
+    });
+    expect((await first.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
+    await waitFor(() => (cleared.mock.calls.length > 0 ? true : undefined));
+    let closed = false;
+    const closing = first.close().then(() => (closed = true));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(closed).toBe(false);
+    goOn();
+    await closing;
+    const left = fs.readdirSync(first.dataDir, { recursive: true }).sort();
+    await deletions.settled();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fs.readdirSync(first.dataDir, { recursive: true }).sort()).toEqual(left);
+    expect(first.log.filter((line) => /failed/.test(line))).toEqual([]);
+
+    const second = await createMailWorld({ config, hub: { deletionTimes: TIMES, dataDir: first.dataDir } as HubOptions });
+    worlds.push(second);
+    await waitFor(() => (second.log.includes('account.deleted @quentin') ? true : undefined), 4000);
+    await first.settle();
+    await second.settle();
+    expect([...(await deletedMails(first, 'quentin@example.org')), ...(await deletedMails(second, 'quentin@example.org'))]).toHaveLength(1);
+  });
+
+  it('does not wait for the answers to a `logout`; the next hub does that step again', async () => {
+    const config = { registration: 'invite' as const, workspaceMode: 'provisioned' as const };
+    const first = await createMailWorld({ config, hub: { deletionTimes: { ...TIMES, logoutMs: 60_000 } } });
+    await first.person('quentin', 'quentin@example.org');
+    first.session('quentin');
+    first.hub.context.server!.accounts.moveWorkspace(idFor('quentin'), 'provisioned');
+    const runner = await first.runner('quentin');
+    streams.push(runner);
+    expect((await first.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
+    expect((await first.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
+    await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type: string }).type === 'logout');
+    const began = Date.now();
+    await first.close();
+    expect(Date.now() - began).toBeLessThan(5000);
+    expect(stepsOf(first, 'quentin')).toEqual([]);
+
+    const second = await createMailWorld({ config, hub: { deletionTimes: TIMES, dataDir: first.dataDir } as HubOptions });
+    worlds.push(second);
+    await waitFor(() => (second.log.includes('account.deleted @quentin') ? true : undefined), 4000);
+    expect(stepsOf(second, 'quentin')).toEqual(['logout', 'tokens', 'remove', 'database', 'disk', 'memory', 'workspace', 'mailed']);
   });
 });
 
@@ -393,7 +445,7 @@ describe('a page account is never left with no manager', () => {
     expect(left.status).toBe(409);
     expect(left.body.error.code).toBe('last_manager');
     // His deletion took him off it when it began.
-    expect(server.accounts.managers('sharedclub').map((m) => m.id)).toEqual(['rosa']);
+    expect(server.accounts.managers(idFor('sharedclub')).map((m) => m.id)).toEqual([idFor('rosa')]);
   });
 });
 
@@ -415,7 +467,7 @@ describe('the admin CLI, a start, another process and waiting mails', () => {
       err: (line) => err.push(line),
       // While the question waits, rosa leaves sharedclub: quentin is its last manager now.
       in: () => {
-        server.db.prepare("DELETE FROM page_managers WHERE account_id = 'sharedclub' AND manager_id = 'rosa'").run();
+        server.db.prepare(`DELETE FROM page_managers WHERE account_id = '${idFor('sharedclub')}' AND manager_id = '${idFor('rosa')}'`).run();
         return 'quentin\n';
       },
     }, { waitMs: 1000, pollMs: 20 });
@@ -433,9 +485,9 @@ describe('the admin CLI, a start, another process and waiting mails', () => {
     await first.person('oldperson', 'old@example.org');
     await first.person('backagain', 'back@example.org');
     const db = first.hub.context.server!.db;
-    db.prepare("UPDATE users SET created_at = ? WHERE id = 'oldperson'").run(new Date(Date.now() - 2 * RETIRED_KEEP_MS).toISOString());
-    db.prepare("UPDATE users SET created_at = ? WHERE id = 'backagain'").run(new Date(Date.now() - 10 * 86_400_000).toISOString());
-    const made = (db.prepare("SELECT created_at FROM users WHERE id = 'newperson'").get() as { created_at: string }).created_at;
+    db.prepare(`UPDATE users SET created_at = ? WHERE id = '${idFor('oldperson')}'`).run(new Date(Date.now() - 2 * RETIRED_KEEP_MS).toISOString());
+    db.prepare(`UPDATE users SET created_at = ? WHERE id = '${idFor('backagain')}'`).run(new Date(Date.now() - 10 * 86_400_000).toISOString());
+    const made = (db.prepare(`SELECT created_at FROM users WHERE id = '${idFor('newperson')}'`).get() as { created_at: string }).created_at;
     const dataDir = first.dataDir;
     worlds.splice(worlds.indexOf(first), 1);
     await first.close();
@@ -453,9 +505,9 @@ describe('the admin CLI, a start, another process and waiting mails', () => {
     const server = second.hub.context.server!;
     expect(second.log.filter((line) => line.startsWith('account.restored')).map((line) => line.split(':')[0])).toEqual(['account.restored @backagain']);
     await waitFor(() => (server.accounts.deletions().length === 0 ? true : undefined), 10_000);
-    expect(server.accounts.user('backagain')).toBeNull();
-    expect(server.accounts.user('newperson')).not.toBeNull();
-    expect(server.accounts.user('oldperson')).not.toBeNull();
+    expect(server.accounts.user(idFor('backagain'))).toBeNull();
+    expect(server.accounts.user(idFor('newperson'))).not.toBeNull();
+    expect(server.accounts.user(idFor('oldperson'))).not.toBeNull();
   });
 
   it('what a process keeps of an account is served only while the account exists, also by a process that missed the forgetting', async () => {
@@ -468,18 +520,18 @@ describe('the admin CLI, a start, another process and waiting mails', () => {
     await one.person('quentin', 'quentin@example.org');
     one.session('quentin');
     two.session('quentin');
-    one.hub.context.server!.accounts.moveWorkspace('quentin', 'byo');
+    one.hub.context.server!.accounts.moveWorkspace(idFor('quentin'), 'byo');
     for (const view of ['draft', 'published']) {
       const put = await one.api('PUT', `/api/workspace/snapshot/${view}`, { token: 'quentin', body: { commit: 'abc1234', files: boardFiles({ 'widgets/todo/index.html': '<!doctype html><p>a list</p>' }) } });
       expect(put.status, put.text).toBe(200);
     }
     const signer = one.hub.context.server!.signer;
-    const url = `${one.hub.config.widgetOrigin}/w/quentin/todo/?v=published&t=${encodeURIComponent(signer.sign('quentin', 'todo', 'published'))}`;
+    const url = `${one.hub.config.widgetOrigin}/w/${idFor('quentin')}/todo/?v=published&t=${encodeURIComponent(signer.sign(idFor('quentin'), 'todo', 'published'))}`;
     expect((await one.hub.widgetApp.request(url)).status).toBe(200);
     expect((await two.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
     await waitFor(() => (two.log.includes('account.deleted @quentin') ? true : undefined), 10_000);
     // Process 1 never looked: the mark is gone, and it still holds the snapshot in memory.
-    expect(one.hub.context.server!.accounts.suspended('quentin')).toBe(false);
+    expect(one.hub.context.server!.accounts.suspended(idFor('quentin'))).toBe(false);
     expect((await one.hub.widgetApp.request(url)).status).toBe(404);
   });
 
@@ -489,14 +541,14 @@ describe('the admin CLI, a start, another process and waiting mails', () => {
     try {
       const server = w.hub.context.server!;
       w.addUser('quentin');
-      server.db.prepare("INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ('quentin', 'quentin@example.org', 'Quentin@example.org', ?)").run(new Date().toISOString());
+      server.db.prepare(`INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ('${idFor('quentin')}', 'quentin@example.org', 'Quentin@example.org', ?)`).run(new Date().toISOString());
       const insert = server.db.prepare('INSERT INTO mail_waiting (kind, code, recipient, ref, subject, body, queued_at, tries, delivering) VALUES (?, 0, ?, ?, ?, ?, ?, 0, 0)');
       insert.run('workspace-removal', 'QUENTIN@example.org', 'r1', 'to the administrator', 'b', Date.now());
       insert.run('password-changed', 'QUENTIN@example.org', 'r2', 'to the person', 'b', Date.now());
       insert.run('password-changed', 'rosa@example.org', 'r3', 'to someone else', 'b', Date.now());
-      expect(server.deletions.begin('quentin', { by: 'admin', pageAccounts: [] })).toMatchObject({ ok: true });
-      await server.deletions.run('quentin');
-      expect(server.accounts.user('quentin')).toBeNull();
+      expect(server.deletions.begin(idFor('quentin'), { by: 'admin', pageAccounts: [] })).toMatchObject({ ok: true });
+      await server.deletions.run(idFor('quentin'));
+      expect(server.accounts.user(idFor('quentin'))).toBeNull();
       expect((server.db.prepare("SELECT ref FROM mail_waiting WHERE ref IN ('r1', 'r2', 'r3') ORDER BY ref").all() as { ref: string }[]).map((r) => r.ref)).toEqual(['r1', 'r3']);
     } finally {
       await w.close();

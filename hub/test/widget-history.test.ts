@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { HistoryResponse, WidgetHistoryResponse } from '../src/shared/types.ts';
-import { boardFiles } from './helpers.ts';
+import { boardFiles, idFor } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -163,7 +163,7 @@ describe('GET /api/widgets/:name/history', () => {
       expect((await world.api('POST', '/api/widgets/todo/history/restore', { headers, body: { sha: sha('a') } })).status, conversation).toBe(403);
       await world.api('POST', `/api/workspace/runs/${sent.body.run.id}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'Done.', error: null, commit: null }] } });
     }
-    expect(world.hub.context.server!.triggers.pending('alice').filter((t) => t.type === 'restore')).toEqual([]);
+    expect(world.hub.context.server!.triggers.pending(idFor('alice')).filter((t) => t.type === 'restore')).toEqual([]);
   });
 
   it('never serves one account\'s history to another, also not to someone the widget is shared with', async () => {
@@ -193,7 +193,7 @@ describe('GET /api/widgets/:name/history', () => {
   it('a session that acts for a page account sees that account\'s widgets, never its own', async () => {
     await report();
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'projectx', name: 'Project X' } })).status).toBe(201);
-    const cookie = `board_session=${world.hub.context.server!.accounts.createSession('alice')}`;
+    const cookie = `board_session=${world.hub.context.server!.accounts.createSession(idFor('alice'))}`;
     const call = (method: string, path: string, body?: unknown) =>
       world.hub.shellApp.request(`${BASE}${path}`, { method, headers: { cookie, origin: BASE, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     expect((await call('POST', '/api/session/act-as', { handle: 'projectx' })).status).toBe(200);
@@ -229,9 +229,9 @@ describe('POST /api/widgets/:name/history/restore', () => {
     const id = res.body.trigger;
     const received = await runner.waitFor((e) => e.event === 'trigger' && (e.data as { id: string }).id === id);
     expect(received.data).toEqual({ id, type: 'restore', sha: sha('a'), widget: 'todo' });
-    expect(await world.answer('alice', id, false, 'commit aaaaaaa did not change widgets/todo/')).toBe(200);
+    expect(await world.answer('alice', id, false, 'Version aaaaaaa did not change the tile todo')).toBe(200);
     const outcome = await events.waitFor((e) => e.event === 'trigger' && (e.data as { id: string }).id === id);
-    expect(outcome.data).toEqual({ id, type: 'restore', ok: false, message: 'commit aaaaaaa did not change widgets/todo/', widget: 'todo', sha: sha('a') });
+    expect(outcome.data).toEqual({ id, type: 'restore', ok: false, message: 'Version aaaaaaa did not change the tile todo', widget: 'todo', sha: sha('a') });
   });
 
   it('"Bring back" restores a removed widget from the commit that removed it', async () => {

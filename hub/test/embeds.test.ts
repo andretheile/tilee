@@ -7,9 +7,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFrameHosts, sharedWithMe } from '../src/shares.ts';
 import { shellCsp } from '../src/static.ts';
 import type { BoardResponse, PageResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 let world: World;
@@ -154,6 +155,54 @@ describe('the shell\'s policy', () => {
     expect(await frameSources(new URL(link).pathname)).toEqual([widgetOrigin, 'https://notes.example.org']);
     // What the policy is made of is checked again: a host can never add a directive.
     expect(shellCsp(world.hub.config, ["x; script-src 'unsafe-eval'", 'a b'])).toBe(shellCsp(world.hub.config));
+  });
+
+  it('lists the hosts of what others share in every way, and reads the boards of those only who allow a host', async () => {
+    const server = world.hub.context.server!;
+    // Each owner shares an embed, and a plain tile beside it, in one way; `site` shares on a page only.
+    const owners = { person: ['good'], list: ['good'], everyone: ['good', 'other'], other: ['other'], none: [], unshared: ['good'], suspended: ['good'], site: ['good'] };
+    for (const [owner, allowed] of Object.entries(owners)) {
+      world.addUser(owner);
+      await upload(owner, boardFiles({ 'widgets/tool/widget.json': embed(`https://${owner}.good.example.org/`) }));
+      server.pages.setEmbedHosts(idFor(owner), allowed.map((name) => `${owner}.${name}.example.org`));
+    }
+    const { sharing } = server;
+    for (const widget of ['tool', 'todo']) {
+      sharing.sharePerson(idFor('person'), widget, idFor('carol'), 'view');
+      const made = sharing.createList(idFor('list'), widget);
+      if (!made.ok) throw new Error('no list');
+      sharing.addMember(idFor('list'), made.list.id, idFor('carol'));
+      sharing.setAudience(idFor('list'), widget, [{ id: made.list.id, access: 'view' }], null);
+      for (const owner of ['everyone', 'other', 'none', 'suspended']) sharing.setAudience(idFor(owner), widget, [], 'view');
+      sharing.setAudience(idFor('site'), widget, [], null, true);
+    }
+    await world.api('PUT', '/api/me/page', { as: 'site', body: { enabled: true } });
+    server.accounts.setSuspended(idFor('suspended'), true);
+    // The tile of a page is only for who put it on their board.
+    const pinned = ['@site/tool', '@unshared/tool', '@none/tool'].map((widget, i) => ({ widget, x: i * 4, y: 0, w: 4, h: 3 }));
+    await upload('bob', boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'Bob', pinned }) }));
+
+    const read: string[] = [];
+    const hold = server.snapshots.hold.bind(server.snapshots);
+    server.snapshots.hold = (user, view) => {
+      read.push(user);
+      return hold(user, view);
+    };
+    const hostsFor = async (as: string) => {
+      read.length = 0;
+      return { hosts: await boardFrameHosts(world.hub.context, idFor(as)), read: [...new Set(read)].sort() };
+    };
+    expect(await hostsFor('carol')).toEqual({
+      hosts: ['everyone.good.example.org', 'list.good.example.org', 'person.good.example.org'],
+      read: ['everyone', 'list', 'other', 'person', 'suspended'].map((handle) => idFor(handle)).sort(),
+    });
+    expect((await hostsFor('bob')).hosts).toEqual(['everyone.good.example.org', 'site.good.example.org']);
+    // As many as the check itself admits.
+    for (const as of ['alice', 'carol', 'person', 'none']) {
+      const admitted = (await sharedWithMe(world.hub.context, idFor(as))).flatMap((target) => (target.manifest.embed ? [new URL(target.manifest.embed.url).host] : []));
+      const own = server.pages.allowsHost(idFor(as), `${as}.good.example.org`) ? [`${as}.good.example.org`] : [];
+      expect((await hostsFor(as)).hosts, as).toEqual([...new Set([...admitted, ...own])].sort());
+    }
   });
 
   it('lets a page that chose indexing be indexed, and no other', async () => {

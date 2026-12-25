@@ -5,8 +5,11 @@
 import { runAdmin } from '../src/admin-commands.ts';
 import { sessionCookieName } from '../src/auth.ts';
 import type { HubConfig } from '../src/config.ts';
-import { createHub, type Hub, type HubOptions } from '../src/hub.ts';
-import { readEvents, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import type { Records } from '../src/account-records.ts';
+import type { Hub, HubOptions } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
+import { createInvite, idFor, readEvents, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import { noNumberIn } from './numbers.ts';
 
 export const BASE = 'http://localhost:4400';
 
@@ -24,6 +27,11 @@ export interface RequestInit {
   noOrigin?: boolean;
   /** A body as it is, such as a file's bytes or a stream; no Content-Type is set for it. */
   raw?: NonNullable<FetchInit>['body'];
+  /**
+   * Asked in the hub's process, not over the web front: the hub then sends or takes exactly what the test
+   * reads or gives. On the wire the system's buffers hold a few MB for a caller that takes nothing.
+   */
+  inProcess?: boolean;
 }
 
 export interface World {
@@ -35,6 +43,8 @@ export interface World {
   /** A new session for an account that exists already (made in an earlier world on the same data). */
   session(handle: string): void;
   tokenFor(handle: string): string;
+  /** The account's records, as the hub has them (account-records.ts). */
+  records(handle: string): Promise<Records>;
   request(method: string, path: string, init?: RequestInit): Promise<Response>;
   api<T = any>(method: string, path: string, init?: RequestInit): Promise<{ status: number; body: T; text: string }>;
   /** The runner's trigger stream, held open with the user's workspace token. */
@@ -57,6 +67,8 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
   const dataDir = given ?? (await tempDir('hub-world-'));
   const log: string[] = [];
   const hub = createHub({ ...serverConfig(dataDir), ...config }, { log: (line) => log.push(line), ...hubOptions });
+  // As a hub that starts: the runs it finds go on.
+  await hub.context.server!.chat.load();
   const cookies = new Map<string, string>();
   const tokens = new Map<string, string>();
   const streams: EventStream[] = [];
@@ -68,18 +80,19 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
     log,
     addUser(handle, name = `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`) {
       const accounts = server().accounts;
-      const result = accounts.acceptInvite(accounts.createInvite(null), { id: handle, name, password: 'not used in these tests' });
+      const result = accounts.acceptInvite(createInvite(accounts, null), { handle, name, password: 'not used in these tests' });
       if (!result.ok) throw new Error(`could not create ${handle}`);
       // The name the hub reads for its origin (`__Host-board_session` for an https PUBLIC_ORIGIN).
-      cookies.set(handle, `${sessionCookieName(hub.config)}=${accounts.createSession(handle)}`);
+      cookies.set(handle, `${sessionCookieName(hub.config)}=${accounts.createSession(idFor(handle))}`);
     },
     session(handle) {
-      cookies.set(handle, `${sessionCookieName(hub.config)}=${server().accounts.createSession(handle)}`);
+      cookies.set(handle, `${sessionCookieName(hub.config)}=${server().accounts.createSession(idFor(handle))}`);
     },
+    records: (handle) => server().accountRecords.of(idFor(handle)),
     tokenFor(handle) {
       let token = tokens.get(handle);
       if (!token) {
-        token = server().accounts.createWorkspaceToken(handle);
+        token = server().accounts.createWorkspaceToken(idFor(handle));
         tokens.set(handle, token);
       }
       return token;
@@ -92,11 +105,12 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
       // A browser sends the hub's own origin, whatever address the test reaches it at.
       if (method !== 'GET' && !init.noOrigin && !headers.has('origin')) headers.set('origin', hub.config.publicOrigin);
       const body = init.raw ?? (init.body === undefined ? undefined : typeof init.body === 'string' ? init.body : JSON.stringify(init.body));
-      return hub.shellApp.request(`${BASE}${path}`, { method, headers, body, ...(init.raw instanceof ReadableStream ? { duplex: 'half' } : {}) } as FetchInit);
+      return hub.shellApp.request(`${BASE}${path}`, { method, headers, body, ...(init.raw instanceof ReadableStream ? { duplex: 'half' } : {}) } as FetchInit, init.inProcess ? {} : undefined);
     },
     async api(method, path, init = {}) {
       const res = await world.request(method, path, init);
       const text = await res.text();
+      noNumberIn(hub, text, `the answer to ${method} ${path}`);
       let body;
       try {
         body = JSON.parse(text);
@@ -105,7 +119,7 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
       }
       return { status: res.status, body, text };
     },
-    async runner(handle, knows = 'folders, notes, notes-look, intake') {
+    async runner(handle, knows = 'intake') {
       const controller = new AbortController();
       // As a runner in its container says it (runner/src/hub.ts).
       const res = await hub.shellApp.request(`${BASE}/api/workspace/triggers`, {
@@ -132,8 +146,14 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
       if (code !== 0) throw new Error(`separate-users ${handle}: ${errors.join(' ')}`);
     },
     async close() {
+      const told = streams.flatMap((stream) => stream.events.map((event) => JSON.stringify(event)));
       for (const stream of streams.splice(0)) stream.close();
-      await hub.close();
+      try {
+        for (const event of told) noNumberIn(hub, event, 'an event');
+        for (const line of log) noNumberIn(hub, line, 'the log');
+      } finally {
+        await hub.close();
+      }
     },
   };
   return world;

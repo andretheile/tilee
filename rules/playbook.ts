@@ -22,7 +22,7 @@ export type PlaybookRule =
   | 'fence_tilde' | 'code_open' | 'code_not_ascii'
   | 'html' | 'entity' | 'image' | 'link' | 'reference' | 'address' | 'email' | 'key';
 
-export interface PlaybookProblem {
+interface PlaybookProblem {
   /** The 1-based line; null for the whole file. */
   line: number | null;
   rule: PlaybookRule;

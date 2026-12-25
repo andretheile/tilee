@@ -7,7 +7,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Audience, BoardResponse, HubEvent, SharedResponse, SharesResponse, WorkspaceSharedResponse } from '../src/shared/types.ts';
-import { boardFiles, readEvents, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, readEvents, removeTempDirs } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -30,7 +30,7 @@ const ownData = async (owner = 'alice', widget = 'todo') => (await world.api('GE
 
 function listen(handle: string): HubEvent[] {
   const events: HubEvent[] = [];
-  world.hub.context.bus.subscribe(handle, (event) => events.push(event));
+  world.hub.context.bus.subscribe(idFor(handle), (event) => events.push(event));
   return events;
 }
 
@@ -245,7 +245,7 @@ describe('what an editor may do', () => {
     expect(forBob.map((w) => [w.ref, w.access])).toEqual([['@alice/todo', 'edit']]);
     expect(forCarol.map((w) => [w.ref, w.access])).toEqual([['@alice/todo', 'view']]);
     const board = (await world.api<BoardResponse>('GET', '/api/board', { as: 'bob' })).body;
-    expect(board.widgets['@alice/todo']?.shared).toEqual({ owner: { id: 'alice', name: 'Alice Example' }, via: ['list'], access: 'edit' });
+    expect(board.widgets['@alice/todo']?.shared).toEqual({ owner: { handle: 'alice', name: 'Alice Example' }, via: ['list'], access: 'edit' });
     // The workspace sees it too: its agent knows what others may change.
     const workspace = (await world.api<WorkspaceSharedResponse>('GET', '/api/workspace/shared-with-me', { token: 'bob' })).body.widgets;
     expect(workspace.map((w) => w.access)).toEqual(['edit']);
@@ -278,7 +278,7 @@ describe('what an editor may do', () => {
     expect((await world.api('GET', '/api/shared/alice/todo/data', { as: 'bob' })).body.by).toEqual({ id: 'alice', name: 'Alice Example' });
     // A new display name shows at once: the hub keeps the id and looks the name up.
     await write('bob', 'todo', { items: ['again'] });
-    server().db.prepare("UPDATE users SET name = 'Robert' WHERE id = 'bob'").run();
+    server().db.prepare(`UPDATE users SET name = 'Robert' WHERE id = '${idFor('bob')}'`).run();
     expect((await ownData()).by).toEqual({ id: 'bob', name: 'Robert' });
   });
 
@@ -354,35 +354,6 @@ describe('what an editor may do', () => {
     const retry = await write(a.status === 409 ? 'bob' : 'dave', 'todo', { items: [...loser.body.data.items, 'second'] }, `?base=${encodeURIComponent(loser.body.updatedAt)}`);
     expect(retry.status).toBe(200);
     expect((await ownData()).data.items).toHaveLength(2);
-    expect(server().sharing.audience('alice', 'todo').lists.map((l) => l.access)).toEqual(['edit', 'view']);
-  });
-});
-
-describe('stored data without who wrote it', () => {
-  it('a data file without that column, or without the sizes, is not opened, and nothing in it is changed', async () => {
-    const { DatabaseSync } = await import('node:sqlite');
-    const { DataStore } = await import('../src/store.ts');
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const forms: [string, string][] = [
-      ['widget TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL', 'widget_data without by_id, size, gone_since'],
-      ['widget TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL, by_id TEXT', 'widget_data without size, gone_since'],
-    ];
-    for (const [columns, found] of forms) {
-      const dir = path.join(world.dataDir, `other-store-${forms.findIndex(([c]) => c === columns)}`);
-      const file = path.join(dir, 'users', 'erin', 'data.sqlite');
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const other = new DatabaseSync(file);
-      other.exec(`CREATE TABLE widget_data (${columns}) STRICT`);
-      other.prepare('INSERT INTO widget_data (widget, json, updated_at) VALUES (?, ?, ?)').run('todo', '{"items":[1]}', '2026-11-01T00:00:00.000Z');
-      other.close();
-      const bytes = fs.readFileSync(file);
-      const store = new DataStore(dir);
-      const refused = `users/erin/data.sqlite has another form than this hub writes (${found}); it was not opened, and nothing in it was changed`;
-      expect(() => store.get('erin', 'todo'), found).toThrow(refused);
-      expect(() => store.write('erin', 'todo', '{}', { base: '2026-11-01T00:00:00.000Z', by: 'bob', allowed: () => true }), found).toThrow(refused);
-      store.close();
-      expect(fs.readFileSync(file).equals(bytes), found).toBe(true);
-    }
+    expect(server().sharing.audience(idFor('alice'), 'todo').lists.map((l) => l.access)).toEqual(['edit', 'view']);
   });
 });

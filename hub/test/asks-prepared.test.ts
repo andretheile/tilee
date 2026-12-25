@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runDeleteAccount } from '../src/admin-commands.ts';
 import { ASK_PREPARED_MAX, type Ask, type AskPeopleResponse, type AsksResponse, type NoticesResponse, type PreparedAsk } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const HOUR = 60 * 60_000;
@@ -35,7 +35,7 @@ beforeEach(async () => {
   real = false;
   await start();
   for (const [handle, name] of [['alice', 'Alice'], ['bob', 'Bob'], ['carol', 'Carol'], ['dave', 'Dave']] as const) world.addUser(handle, name);
-  server().accounts.setTimezone('alice', 'Europe/Berlin');
+  server().accounts.setTimezone(idFor('alice'), 'Europe/Berlin');
   await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT });
   await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } });
   const files = boardFiles({
@@ -189,7 +189,7 @@ describe('preparing a question', () => {
     for (const [more, code] of refused) expect(codeOf(await prepare(run, more)), JSON.stringify(more)).toBe(code);
     expect(count('ask_prepared')).toBe(0);
     // In the language of the person whose words they become.
-    server().accounts.setLanguage('alice', 'de');
+    server().accounts.setLanguage(idFor('alice'), 'de');
     expect(await prepared(run)).toMatchObject({ answers: ['Ja', 'Nein'], title: 'Fahrten' });
   });
 
@@ -206,7 +206,7 @@ describe('preparing a question', () => {
     expect(codeOf(await prepare(run, { text: 'Question 4?' }))).toBe('too_many_prepared');
     // Once more the same, though this run has its three: nothing is lost by a refusal either.
     await prepared(run, { text: 'Question 3?' });
-    for (let i = 3; i < ASK_PREPARED_MAX; i++) server().db.prepare("INSERT INTO ask_prepared (id, asker_id, owner_id, widget, text, answers, need, run, made_at) VALUES (?, 'alice', 'alice', 'rides', ?, '[]', 1, 'r', ?)").run(`pa_${i}`, `more ${i}`, new Date(clock).toISOString());
+    for (let i = 3; i < ASK_PREPARED_MAX; i++) server().db.prepare(`INSERT INTO ask_prepared (id, asker_id, owner_id, widget, text, answers, need, run, made_at) VALUES (?, '${idFor('alice')}', '${idFor('alice')}', 'rides', ?, '[]', 1, 'r', ?)`).run(`pa_${i}`, `more ${i}`, new Date(clock).toISOString());
     await end(run);
     expect(codeOf(await prepare(await morning.run(), { text: 'One more?' }))).toBe('too_many_prepared');
     expect(count('ask_prepared')).toBe(ASK_PREPARED_MAX);
@@ -302,8 +302,8 @@ describe('the reminder', () => {
   };
 
   it('comes once, the next day at 18:00 on each one’s own clock, to whoever has not answered', async () => {
-    server().accounts.setTimezone('bob', 'Europe/Berlin');
-    server().accounts.setTimezone('carol', 'America/New_York');
+    server().accounts.setTimezone(idFor('bob'), 'Europe/Berlin');
+    server().accounts.setTimezone(idFor('carol'), 'America/New_York');
     const told: string[] = [];
     const id = await ask({ people: ['bob', 'carol', 'dave'] });
     vi.spyOn(server().channels, 'tellAsk').mockImplementation((person, one) => told.push(`${person} ${one === id}`) > 0);
@@ -311,23 +311,23 @@ describe('the reminder', () => {
     tick('2027-01-05T16:59:00Z');
     expect(told).toEqual([]);
     tick('2027-01-05T17:00:30Z');
-    expect(told).toEqual(['bob true']);
+    expect(told).toEqual([`${idFor('bob')} true`]);
     // Its entry in the bell comes anew, which is what tells a device.
     expect(await keys('bob')).toEqual([`ask:${id}:1r`]);
     expect(await keys('carol')).toEqual([`ask:${id}:1`]);
     tick('2027-01-05T23:00:30Z');
-    expect(told).toEqual(['bob true', 'carol true']);
+    expect(told).toEqual([`${idFor('bob')} true`, `${idFor('carol')} true`]);
     for (let day = 6; day < 18; day++) tick(`2027-01-${String(day).padStart(2, '0')}T17:01:00Z`);
     expect(told).toHaveLength(2);
   });
 
   it('never at night, not even on the clock of somebody who moved meanwhile, and not once the question is over', async () => {
-    for (const person of ['bob', 'carol']) server().accounts.setTimezone(person, 'Europe/Berlin');
+    for (const person of ['bob', 'carol']) server().accounts.setTimezone(idFor(person), 'Europe/Berlin');
     const id = await ask({ until: '2027-01-05T11:00:00Z' });
     // Halfway is 00:00 in Berlin; at eight Bob is in New York, where it is two in the morning.
     tick('2027-01-05T00:30:00Z');
     expect(await keys('bob')).toEqual([`ask:${id}:1`]);
-    server().accounts.setTimezone('bob', 'America/New_York');
+    server().accounts.setTimezone(idFor('bob'), 'America/New_York');
     tick('2027-01-05T07:00:30Z');
     expect(await keys('carol')).toEqual([`ask:${id}:1r`]);
     expect(await keys('bob')).toEqual([`ask:${id}:1`]);

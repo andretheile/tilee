@@ -4,7 +4,7 @@
 import { createContext, useContext } from 'react';
 import { STYLE_LOOKS, type StyleLook, type ThemeTokens } from '@tilee/hub/shared';
 
-/** Set by the board's page (App.tsx); null on the pages around it, which show a look as it is. */
+/** Set by the board's page (SignedIn.tsx); null on the pages around it, which show a look as it is. */
 export const LookInUse = createContext<StyleLook | null>(null);
 
 export function useLook(tokens: ThemeTokens): StyleLook {

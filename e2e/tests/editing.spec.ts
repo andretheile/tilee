@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { Frame, FrameLocator, Locator, Page } from '@playwright/test';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
-import { tileMenuEntry } from '../support/menu.ts';
+import { readHint, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 
 const manifest = (title: string, size = { w: 4, h: 3 }) => JSON.stringify({ version: 1, title, size });
@@ -177,9 +177,9 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   await dialog.getByRole('checkbox', { name: /Friends/ }).check();
   await expect(dialog.getByRole('combobox', { name: 'What Friends may do' })).toHaveValue('view');
   await expect(dialog.getByTestId('share-edit-hint')).toContainText('their name shows with their change');
-  // Said where edit rights are given.
-  await expect(dialog.getByTestId('share-edit-hint')).toContainText('so it can learn who its editors are');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  // What that lets the tile know stands behind the "?" beside it.
+  expect(await readHint(dialog, 'Can tick and add')).toContain('so it can learn who its editors are');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   const audience = (await (await alice.page.request.get('/api/shares')).json()).widgets.todo;
   expect(audience.lists).toEqual([
     { id: ids.Family, name: 'Family', access: 'edit' },
@@ -414,7 +414,7 @@ test('a share reduced to view, or a member removed, ends the right at once in an
   const dialog = await openShareDialog(alice.page, 'counter', 'Counter');
   await dialog.getByRole('combobox', { name: 'What Family may do' }).selectOption('view');
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveValue('view');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(alice.page.locator(`${pinned('counter')} .share-badge`)).not.toHaveAttribute('title', /can tick and add/);
   await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /Read-only\./);
   await expect(tile).toHaveAttribute('data-access', 'view');

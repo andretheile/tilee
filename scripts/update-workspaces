@@ -106,11 +106,6 @@ if [[ "$wait_minutes" == *.* ]]; then
   wait_seconds=$((wait_seconds + 10#${fraction:0:3} * 60 / 1000))
 fi
 
-# The hub's admin CLI, in the hub's container, as the other scripts ask it.
-admin() {
-  docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js "$@"
-}
-
 # What may be printed of other programs' words: never a token, and nothing but
 # printable ASCII, the tab and the line end. A control character (an escape sequence, say) would
 # reach the administrator's terminal and act there; nothing of what the hub, Docker and the scripts
@@ -174,7 +169,7 @@ short_id="${image_id#sha256:}"
 image_text="$image (${short_id:0:12})"
 # The hub's admin CLI must answer before anything is done (`busy` without a handle lists the
 # workspaces in use).
-if ! probe="$(admin busy 2>&1)"; then
+if ! probe="$(hub_admin busy 2>&1)"; then
   die "the hub's admin CLI cannot say which workspaces are in use ($(head -n 1 <<<"$probe" | printable)); nothing was changed"
 fi
 
@@ -228,7 +223,7 @@ asleep=()
 woken=()
 not_woken=()
 not_woken_why=()
-listed="$(admin workspaces 2>&1)" \
+listed="$(hub_admin workspaces 2>&1)" \
   || die "the hub's admin CLI cannot say which workspaces sleep ($(head -n 1 <<<"$listed" | printable)); nothing was changed"
 for handle in "${handles[@]}"; do
   container_running "board-ws-$handle" && continue
@@ -253,7 +248,7 @@ elif [[ ${#asleep[@]} -gt 0 ]]; then
   for handle in "${asleep[@]}"; do
     out="$(mktemp)"
     wake_outs+=("$out")
-    admin wake "$handle" >"$out" 2>/dev/null &
+    hub_admin wake "$handle" >"$out" 2>/dev/null &
     wake_pids+=("$!")
   done
   for i in "${!asleep[@]}"; do
@@ -277,7 +272,6 @@ fi
 # and is not paused is paused now and resumed at the end, however the script ends (the trap: also
 # after exit codes 4 and 5, a failure, and a signal); one that was paused already stays paused. Its
 # own answer to `pause` says which it was ("Paused already."), in the same step.
-PROVISIONER_CONTAINER="${BOARD_PROVISIONER_CONTAINER:-board-provisioner}"
 paused_it=0
 resume_provisioner() {
   [[ "$paused_it" == 1 ]] || return 0
@@ -347,7 +341,7 @@ update_one() {
 
   # Whether the hub says the workspace is in use, right before it is recreated.
   local said code=0
-  said="$(admin busy "$handle" 2>&1)" || code=$?
+  said="$(hub_admin busy "$handle" 2>&1)" || code=$?
   if [[ "$code" == 1 && "$said" == *"there is no user"* ]]; then
     OUTCOME=no-account
     say "$handle: the hub has no account of this handle; left as it is"
@@ -358,12 +352,12 @@ update_one() {
   elif [[ "$code" != 0 ]]; then busy="the hub could not say whether it is in use: $(head -n 1 <<<"$said" | printable)"; fi
   # Not while an archive of it is written or read; it waits as a busy one does.
   local held hcode=0
-  held="$(admin hold "$handle" --check 2>&1)" || hcode=$?
+  held="$(hub_admin hold "$handle" --check 2>&1)" || hcode=$?
   if [[ "$hcode" == 3 ]]; then busy="${busy:+$busy; }$(tail -n 1 <<<"$held" | printable)"; fi
 
   # The sign-ins before.
   local agents_before before=() line
-  if ! agents_before="$(admin agents "$handle" 2>&1)"; then
+  if ! agents_before="$(hub_admin agents "$handle" 2>&1)"; then
     busy="${busy:+$busy; }the hub could not say which of its agents are signed in: $(head -n 1 <<<"$agents_before" | printable)"
   fi
   while IFS= read -r line; do
@@ -436,7 +430,7 @@ update_one() {
     reported=""
     lost=()
     out_of_time=()
-    if now_agents="$(admin agents "$handle" 2>/dev/null)"; then
+    if now_agents="$(hub_admin agents "$handle" 2>/dev/null)"; then
       line="$(head -n 1 <<<"$now_agents")"
       if [[ "$line" =~ ^reported\ (.+)$ ]]; then
         local key

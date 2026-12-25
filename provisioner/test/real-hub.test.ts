@@ -8,10 +8,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
-import { freePort, readEvents, removeTempDirs, tempDir, type EventStream } from '../../hub/test/helpers.ts';
+import { Database } from '../../hub/src/sqlite-db.ts';
+import { freePort, idFor, readEvents, removeTempDirs, tempDir, type EventStream } from '../../hub/test/helpers.ts';
 import { BASE, createWorld, type World as HubWorld } from '../../hub/test/world.ts';
 import { loadSettings } from '../src/config.ts';
 import { Provisioner } from '../src/provisioner.ts';
@@ -27,7 +27,7 @@ interface Both {
   log: LogLines;
   /** Moves the hub's clock. */
   advance(ms: number): void;
-  db(): DatabaseSync;
+  db(): Database;
   stop(): Promise<void>;
 }
 
@@ -49,10 +49,10 @@ async function both(): Promise<Both> {
     tokenCheckMs: 100,
     provisionSyncMs: 0,
     now,
-    config: { port: await freePort(), widgetPort: await freePort(), admins: ['root'], maxWorkspaces: 100, provisionerSocket: socket },
+    config: { port: await freePort(), widgetPort: await freePort(), admins: ['ruth'], maxWorkspaces: 100, provisionerSocket: socket },
   });
   await hub.hub.start();
-  hub.addUser('root');
+  hub.addUser('ruth');
   const out: string[] = [];
   expect(runAdmin(['provisioner-token'], hub.hub.config, { out: (l) => out.push(l), err: () => {} }, now)).toBe(0);
   const dir = tmpDir('pv-p-');
@@ -81,7 +81,7 @@ async function both(): Promise<Both> {
     docker,
     log,
     advance: (ms) => (offset += ms),
-    db: () => new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite')),
+    db: () => new Database(path.join(hub.dataDir, 'hub.sqlite')),
     async stop() {
       await provisioner.stop(10_000);
       // What its stop does not wait for (the docker calls of an inventory, say), before the folders go.
@@ -95,7 +95,7 @@ async function both(): Promise<Both> {
 
 /** A new account made by an invitation from the page; its create is queued in the same step. */
 async function invited(b: Both, handle: string): Promise<void> {
-  const made = await b.hub.api('POST', '/api/admin/invitations', { as: 'root', body: { note: handle } });
+  const made = await b.hub.api('POST', '/api/admin/invitations', { as: 'ruth', body: { note: handle } });
   expect(made.status, made.text).toBe(201);
   const res = await b.hub.request('POST', `/api/invites/${String(made.body.link).split('/').at(-1)}/accept`, { body: { handle, name: `${handle} Example`, password: PASSWORD } });
   expect(res.status).toBe(201);
@@ -154,7 +154,7 @@ describe('with the real hub: waiting for a place is not being accepted', () => {
     expect(given).toHaveLength(1);
     expect(job(b, 'rosa')).toMatchObject({ attempts: 0, token_hash: sha(given[0]!) });
     await runner(b, given[0]!);
-    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup('rosa')?.state === 'ready');
+    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup(idFor('rosa'))?.state === 'ready');
     expect(job(b, 'pia').state).toBe('done');
   }, 120_000);
 
@@ -179,6 +179,6 @@ describe('with the real hub: waiting for a place is not being accepted', () => {
     expect(sha(given[0]!)).toBe(job(b, 'rosa').token_hash);
     expect(sha(given[0]!)).not.toBe(first);
     await runner(b, given[0]!);
-    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup('rosa')?.state === 'ready');
+    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup(idFor('rosa'))?.state === 'ready');
   }, 120_000);
 });

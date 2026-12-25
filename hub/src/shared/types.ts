@@ -1,6 +1,7 @@
 // Types shared by the hub and the shell.
 
 import type { ThemeTokens } from './theme.ts';
+import type { TriggerType } from './triggers.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
@@ -16,11 +17,20 @@ export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
+// What the hub and the runner say to each other about agents and files, for the page too.
+import { AGENT_NAMES, INTERNET_LEVELS, type AgentName, type AssistantDbPrivilege, type InternetLevel, type SeparationPoint, type StaySignedIn } from '@tilee/rules/agent-words';
+export { AGENT_NAMES, ASSISTANT_DB_PRIVILEGES, INTERNET_LEVELS, isAgentName, SEPARATION_POINTS, STAY_SIGNED_IN } from '@tilee/rules/agent-words';
+export type { AgentName, AssistantDbPrivilege, InternetLevel, SeparationPoint, StaySignedIn };
+import { PUBLISH_VERSION_PATTERN } from '@tilee/rules/passed-files';
+export { GIVEN_FILE_MAX_BYTES, KEPT_NAME_PATTERN, KEPT_REF_PATTERN, PICTURE_KEY_PATTERN, PUBLISH_VERSION_PATTERN, UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE } from '@tilee/rules/passed-files';
+import { secretNameFault } from '@tilee/rules/secret-names';
+
 import type { TileKind } from '@tilee/rules/tile-kinds';
-export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+export { hasOwnPage, refreshes, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '@tilee/rules/tile-script';
 
 export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
-export { farIn } from '@tilee/rules/note-types';
+export { EMPTY_OUTLINE, farIn } from '@tilee/rules/note-types';
 export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
@@ -30,15 +40,19 @@ import {
   GRID_COLUMNS,
   GROUP_TITLE_MAX,
   isFolder,
+  OFFERS_MAX,
   overlaps,
   PHONE_MAX,
+  TAKE_FILE_MAX_BYTES,
+  TAKE_TOTAL_MAX_BYTES,
   WIDGET_NAME_PATTERN,
+  OWNER_PATTERN,
   WIDGET_REF_PATTERN,
   type PinnedEntry,
   type PinnedFolder,
   type PinnedTile,
 } from '@tilee/rules/board-rules';
-export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, PHONE_MAX, WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN };
+export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, PHONE_MAX, OWNER_PATTERN, WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN };
 export type { PinnedEntry, PinnedFolder, PinnedTile };
 
 /**
@@ -51,6 +65,9 @@ export function parseWidgetRef(value: string): { owner: string; name: string } |
   const match = WIDGET_REF_PATTERN.exec(value);
   return match ? { owner: match[1] ?? '', name: match[2] ?? '' } : null;
 }
+
+/** Whether the owner in a reference is on another server: they are named by their full address then. */
+export const isFarOwner = (owner: string): boolean => owner.includes('@');
 
 export function widgetRef(owner: string, name: string): string {
   return `@${owner}/${name}`;
@@ -109,25 +126,6 @@ export const RESERVED_HANDLES: readonly string[] = [
 
 export function isReservedHandle(handle: string): boolean {
   return handle.length < 3 || RESERVED_HANDLES.includes(handle);
-}
-
-/**
- * Names that pass for the
- * server, its operator or the product, which no new account may take, by any way (an open sign-up, an
- * invitation, a page account). An account that already has one keeps it. Who may have such a name is
- * the hub's decision alone: the provisioner keeps no copy, and makes a workspace for whatever account
- * the hub names.
- */
-export const SERVER_HANDLES: readonly string[] = [
-  'administrator', 'root', 'support', 'security', 'abuse', 'info', 'postmaster', 'hostmaster', 'webmaster',
-  'tilee', 'www', 'app', 'status', 'team', 'staff', 'official', 'register', 'join', 'mail',
-  'noreply', 'no-reply', 'contact', 'legal', 'imprint', 'impressum', 'terms', 'system', 'operator', 'moderator',
-  // The paths of apps with access (/oauth/authorize, /api/mcp), so that no page reads as one of them.
-  'oauth', 'mcp',
-];
-
-export function isServerHandle(handle: string): boolean {
-  return SERVER_HANDLES.includes(handle);
 }
 
 /** An allowed embed host: `host` or `host:port`, lowercase, as a policy's host-source names it. */
@@ -206,7 +204,7 @@ export interface NowResponse {
  */
 export const NOW_LINES_MAX = 3;
 export const NOW_LINE_TEXT_MAX = 80;
-export const NOW_LINE_AHEAD_DAYS = 30;
+const NOW_LINE_AHEAD_DAYS = 30;
 const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
 
 /**
@@ -225,7 +223,7 @@ export interface NowLineInput {
 }
 
 /** What the hub fills in for a line's `done`: the day of whoever presses. */
-export const NOW_LINE_WORDS = ['$today'] as const;
+const NOW_LINE_WORDS = ['$today'] as const;
 
 /** A line's `done` checked and in one form; or why it is refused. */
 export function lineDoneOf(value: unknown): { change: ItemChange } | { error: string } {
@@ -935,17 +933,13 @@ export interface WidgetReach {
   label: string;
 }
 
-/** A connector's name, which `runsAt` names. */
-export const CONNECTOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
-/** A place's name in `reaches`. */
-export const REACH_NAME_PATTERN = /^[a-z][a-z0-9_]{0,23}$/;
+export { CONNECTOR_NAME_PATTERN, REACH_NAME_PATTERN } from '@tilee/rules/board-rules';
 /** At most this many places in one tile's `reaches`. */
 export const MAX_REACHES = 8;
 /** At most this many characters of a place's label. */
 export const REACH_LABEL_MAX = 80;
 
-/** The image's users for projects, and so the most projects a workspace holds. */
-export const PROJECT_SLOTS = 4;
+export { PROJECT_SLOTS } from '@tilee/rules/project-request';
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
 
@@ -1043,7 +1037,7 @@ export interface ProjectSettingProposal {
   current: string;
   by: 'builder' | 'assistant';
   /** The run that proposed it, under whose answer the card stands. */
-  run: string | null;
+  run: string;
   at: string;
 }
 
@@ -1071,8 +1065,8 @@ interface PackagesProjectView extends ProjectStateView {
   purpose: string;
   /** The sha256 of the lock the runner last reported its environment built from. */
   stateLock: string | null;
-  /** Who offered the tile whose take made it (their display name then, the server's name once their account is deleted); null for a project the builder asked for. */
-  offeredBy: string | null;
+  /** Who offers the tile whose take made it, null when nobody does any more; null for a project the builder asked for. */
+  offered: { by: string | null } | null;
 }
 
 interface RequestViewBase {
@@ -1085,8 +1079,8 @@ interface RequestViewBase {
   purpose: string;
   /** The hub's word: this request replaced one of the same project that waited. */
   replaced?: boolean;
-  /** A request the hub made when the person took a tile of the library: the entry, its title and who offered it (the server's name once their account is deleted). */
-  take?: { entry: string; title: string; by: string };
+  /** A request the hub made when the person took a tile of the library: the entry, its title and who offers it, null when nobody does any more. */
+  take?: { entry: string; title: string; by: string | null };
   status: 'pending' | 'applying' | 'applied' | 'declined' | 'failed' | 'expired';
   message: string | null;
   requestedAt: string;
@@ -1230,26 +1224,15 @@ export interface WidgetConnect {
 
 // --- secrets (server mode) --------------------------------------------------------------------
 
-/** A secret's name: 2 to 64 capital letters, digits and underscores, starting with a letter. */
-export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
-/** Names a secret may not start with, so that it can never replace a login or change how a tool runs. */
-export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
-/** Names a secret may not have. */
-export const SECRET_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
-/** At most this many secrets per workspace. */
-export const MAX_SECRETS = 50;
-/** A value has at most 8 KB of UTF-8; encrypted, with its 16-byte tag, at most this plus 16. */
-export const SECRET_VALUE_MAX_BYTES = 8 * 1024;
+export { MAX_SECRETS, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES, SECRET_VALUE_MAX_BYTES } from '@tilee/rules/secret-names';
 
-/** Why `name` cannot be a secret's name, as one sentence; null when it can. */
+/** Why `name` cannot be a secret's name (rules/secret-names.ts), as one sentence; null when it can. */
 export function secretNameProblem(name: unknown): string | null {
-  if (typeof name !== 'string' || !SECRET_NAME_PATTERN.test(name)) {
-    return 'A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
-  }
-  const prefix = SECRET_RESERVED_PREFIXES.find((p) => name.startsWith(p));
-  if (prefix) return `A secret name may not start with ${prefix}: such a name could change how the workspace's tools run.`;
-  if (SECRET_RESERVED_NAMES.includes(name)) return `${name} cannot be the name of a secret: it would change how the workspace's tools run.`;
-  return null;
+  const fault = secretNameFault(name);
+  if (!fault) return null;
+  if (fault.why === 'form') return 'The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
+  if (fault.why === 'prefix') return `The name of a key may not start with ${fault.prefix}: such a name could change how the server's tools run.`;
+  return `${String(name)} cannot be the name of a key: it would change how the server's tools run.`;
 }
 
 export function isSecretName(name: unknown): name is string {
@@ -1472,6 +1455,8 @@ export interface ConnectInfo {
 /** `GET /api/connects` */
 export interface ConnectsResponse {
   connect: ConnectInfo | null;
+  /** How the user's last connection ended, for ten minutes: for a page whose stream was down at that moment. */
+  ended?: ConnectEvent;
 }
 
 // --- push addresses (server mode) -------------------------------------------------------------
@@ -1521,6 +1506,8 @@ export interface RefreshStatus {
   message: string;
   /** The code of `message` when it is the runner's own sentence, not the script's output. */
   messageSaid?: Said;
+  /** The end of what the last run printed, of a script whose tile shows it (`"kind": "script"`); left out otherwise. */
+  output?: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
   /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
@@ -1724,10 +1711,12 @@ export interface SiteInfo {
 
 interface SharedInfo {
   owner: AccountUser;
-  /** Why the user sees it: `person` (shared with them), `list` (they are on a list of the owner's; never which), `instance`, `page`. */
+  /** Why the user sees it: `person` (shared with them), `list` (they are on a list of the owner's; never which), `instance`, `page`; `server` for a tile from another server. */
   via: string[];
   /** Whether the user may change its data, or only see it. */
   access: ShareAccess;
+  /** Set for a tile from another server. */
+  server?: TileServer;
 }
 
 /** What a tile is called, as its manifest says it: only the parts that name it. */
@@ -1741,6 +1730,8 @@ export interface SharedTitle {
 export interface EndedShare {
   owner: AccountUser;
   title: SharedTitle;
+  /** Not over: the tile is on another server, which has not sent it yet or was not heard for days. */
+  waits?: true;
 }
 
 /** `GET /api/board` */
@@ -1748,6 +1739,7 @@ export interface BoardResponse {
   appName: string;
   /** Which kind of hub answered. The shell shows the account interface only in server mode. */
   mode: HubMode;
+  /** The handle of the account whose board it is; `local` in local mode. */
   user: string;
   widgetOrigin: string;
   board: BoardFile;
@@ -1871,7 +1863,7 @@ export interface PhoneState {
 }
 
 export interface AccountUser {
-  id: string;
+  handle: string;
   name: string;
 }
 
@@ -1920,6 +1912,10 @@ export interface MeResponse {
    * Server mode: the confirmed address of the person who signed in, as typed, or null.
    */
   address?: string | null;
+  /** Server mode: this server's name in full addresses, `tilee.example` in `anna@tilee.example` (rules/addresses.ts). */
+  server?: string;
+  /** Tiles can be shared with people on other servers. */
+  otherServers?: true;
   /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
   workspaceMode?: UserWorkspaceMode;
   /**
@@ -2194,7 +2190,7 @@ export const AGENT_PLANS: Record<AgentName, { vendor: string; needs: string; pla
   claude: { vendor: 'Anthropic', needs: 'included in Claude Pro and Max', plan: 'Claude Pro or Max' },
   codex: { vendor: 'OpenAI', needs: 'included in paid ChatGPT plans', plan: 'a paid ChatGPT plan' },
   copilot: { vendor: 'GitHub', needs: 'included in GitHub Copilot plans', plan: 'GitHub Copilot' },
-  antigravity: { vendor: 'Google', needs: 'sign in with your Google account', plan: 'Antigravity with your Google account' },
+  antigravity: { vendor: 'Google', needs: 'sign in with your Google account', plan: 'Google AI with your Google account' },
   grok: { vendor: 'SpaceXSI', needs: 'included in SuperGrok and X Premium Plus', plan: 'SuperGrok or X Premium Plus' },
   opencode: { vendor: 'OpenCode', needs: 'an API key of a model provider, such as OpenRouter', plan: 'OpenCode' },
 };
@@ -2267,12 +2263,8 @@ export interface QueryAnswer {
 export const QUERY_ERROR_CODES = ['timeout', 'too_large', 'sql_error', 'unavailable'] as const;
 export type QueryErrorCode = (typeof QUERY_ERROR_CODES)[number];
 
-/** A job's name in the manifest. */
-export const JOB_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
-/** At most this many jobs per widget. */
-export const JOBS_MAX = 10;
-/** The longest limit a job may ask for, and the limit of one that asks for none. */
-export const JOB_LIMIT_MAX_MS = 12 * 60 * 60 * 1000;
+export { JOB_LIMIT_MAX_MS, JOB_NAME_PATTERN, JOBS_MAX } from '@tilee/rules/board-rules';
+/** The limit of a job that asks for none. */
 export const JOB_LIMIT_DEFAULT = '1h';
 
 /** One job of a widget's manifest. `limit` is a number followed by m or h. */
@@ -2383,10 +2375,6 @@ export interface DbTable {
   bytes: number;
 }
 
-/** What an assistant's run may be allowed to do to a table. */
-export const ASSISTANT_DB_PRIVILEGES = ['insert', 'update', 'delete'] as const;
-export type AssistantDbPrivilege = (typeof ASSISTANT_DB_PRIVILEGES)[number];
-
 /** What the runner read of a table in the workspace's database, for the person's question. */
 export interface AssistantTableFacts {
   table: string;
@@ -2443,12 +2431,6 @@ export interface AssistantGrantsResponse {
   confirmedAt: string | null;
 }
 
-/** A kept original's name: one part of a path, no leading dot, no control character. */
-export const KEPT_NAME_PATTERN = /^[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
-
-/** A kept file as the page and its removal name it: "<widget>/<name>". */
-export const KEPT_REF_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}\/[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
-
 /** One original kept in /files/kept/<widget>/, as its ledger says. */
 export interface KeptFileInfo {
   /** The widget whose script or job kept it: its folder in /files/kept/. */
@@ -2489,6 +2471,11 @@ export interface MemoryTileResponse {
   trigger: string;
 }
 
+/** `POST /api/scripts` and `PUT /api/scripts/:widget`: the id under which the workspace's answer comes as a `trigger` event. */
+export interface ScriptWrittenResponse {
+  trigger: string;
+}
+
 /** The run that wrote a note: the conversation it was in, its answer while the chat still shows it, and the routine's title for a routine's. */
 export interface NoteRun {
   conversation: Conversation;
@@ -2507,7 +2494,7 @@ export interface NotePageResponse {
 
 /** Somebody the person shows a page to, and what they see of it. */
 export interface NoteReader {
-  id: string;
+  handle: string;
   name: string;
   /** The title, kind and first words they still see, where the page has others by now; null: as it is. */
   head: ShownHead | null;
@@ -2522,7 +2509,7 @@ export interface NoteReadersResponse {
 
 /** Somebody the person shows notes to, with the pages: what the hub knows without asking the workspace. */
 export interface ShownToPerson {
-  id: string;
+  handle: string;
   name: string;
   pages: { id: string; set: string | null; title: string; kind: PageKind; facts: number }[];
 }
@@ -2648,6 +2635,10 @@ export interface SigninOptions {
   apps?: true;
   /** There, and true, only where the server proposes tiles to the gallery through its account there. */
   galleryProposals?: true;
+  /** There, and true, only where tiles can be shared with people on other Tilee servers (SERVERS). */
+  otherServers?: true;
+  /** There, and true, only where a monitoring program can read what happens on the server (EVENTS_TOKEN_FILE; docs/events.md). */
+  events?: true;
   /**
    * There, and true, only where the server has terms of use (TERMS_FILE):
    * every page links /terms, and making an account takes their acceptance. Left out without them.
@@ -2920,66 +2911,6 @@ export interface WidgetHistoryResponse {
   commits: WidgetHistoryCommit[];
 }
 
-export type TriggerType =
-  | 'restore'
-  | 'refresh'
-  | 'sync'
-  | 'logout'
-  | 'login-start'
-  | 'login-code'
-  | 'login-cancel'
-  | 'agent-run'
-  | 'run-cancel'
-  | 'board-edit'
-  | 'access-set'
-  | 'pause'
-  | 'resume'
-  | 'secret-set'
-  | 'secret-delete'
-  // The mailbox: taken (its sign-in sealed for the runner), tried once, forgotten.
-  | 'mail-set'
-  | 'mail-test'
-  | 'mail-delete'
-  | 'connect-start'
-  | 'connect-code'
-  | 'connect-cancel'
-  | 'agent-check'
-  // The runner gets ready to sleep, or says it is in the middle of something.
-  | 'sleep'
-  // Answered on their own paths, never with a trigger result.
-  | 'db-query'
-  | 'db-info'
-  | 'job-start'
-  | 'job-stop'
-  // Taking an entry of the library or a starter of the gallery, and updating a tile taken so.
-  | 'library-take'
-  | 'library-update-check'
-  | 'library-update'
-  // The tile of what the assistant knows, put on the board by the person.
-  | 'memory-tile'
-  // A tile's instructions for the assistant switched off or on by the person.
-  | 'playbook-set'
-  // A source's publish, answered on its own path, never with a trigger result.
-  | 'publish'
-  // The person's yes to a project's request, and a project removed.
-  | 'project-apply'
-  | 'project-remove'
-  // A project's settings: the values the person set, for its programs.
-  | 'project-settings'
-  // The person's tables for the assistant, a look at one table, and the kept originals.
-  | 'db-assistant-grants'
-  | 'db-assistant-table'
-  | 'kept-list'
-  | 'kept-remove'
-  | 'kept-verify'
-  // The person looks at their assistants' notes, or changes something there.
-  | 'notes-list'
-  | 'notes-page'
-  | 'notes-entries'
-  | 'notes-change'
-  // A connector: the tiles it runs, or the addresses they reach, changed.
-  | 'tiles';
-
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
  * names what the trigger was about by id only; nothing a trigger carried (a code, a prompt) is
@@ -3012,11 +2943,12 @@ export interface TriggerOutcome {
 }
 
 /**
- * Who changed a widget's data last: a person in a browser. Null for a write
+ * Who changed a widget's data last, as the tile is told of people: a person in a browser. `id` is their
+ * handle, or the tile's own id for them where the tile knows its people (TilePerson). Null for a write
  * by a script or an agent, before the first write, and always on a public link and for a visitor
  * who is not signed in.
  */
-export type DataBy = AccountUser | null;
+export type DataBy = { id: string; name: string } | null;
 
 /** `GET /api/data/:widget`, and the data of a shared, public or page widget. */
 export interface DataResponse {
@@ -3127,7 +3059,7 @@ export type ProposedState = 'open' | 'changed' | 'taken' | 'back' | 'no' | 'agai
 
 /**
  * New contents for a tile that the assistant made from a file, a picture, a mail or a page, and that only
- * the person puts into it (hub/src/proposed-data.ts). `changes` is what the hub found when it compared
+ * the person puts into it (hub/src/proposed-api.ts). `changes` is what the hub found when it compared
  * them with what the tile holds, never what the assistant says of them.
  */
 export interface ProposedContents {
@@ -3325,7 +3257,7 @@ interface PublicLinkInfo {
 export interface Audience {
   lists: { id: string; name: string; access: ShareAccess }[];
   /** The people it is shared with one by one, without a list; left out where there are none. */
-  persons?: { id: string; name: string; access: ShareAccess }[];
+  persons?: { handle: string; name: string; access: ShareAccess }[];
   /** All users of this instance, and what they may do; false when it is not shared with them. */
   instance: false | ShareAccess;
   /** Always view-only. */
@@ -3400,6 +3332,67 @@ export interface SharedWidget {
   access: ShareAccess;
   /** The tile knows the people it is shared with, the user among them. */
   people?: TilePeople;
+  /** Set for a tile from another server. */
+  server?: TileServer;
+}
+
+// --- other Tilee servers (docs/between-servers.md) ------------------------------------------------
+
+/** What is known of another server: it says that it runs an official release, it does not say, or it says that it was changed. */
+export type ServerStanding = 'official' | 'unproven' | 'changed';
+
+/** The server a tile comes from; `standing` is null while nothing is exchanged with it. */
+export interface TileServer {
+  name: string;
+  standing: ServerStanding | null;
+}
+
+/** Where a share between two servers stands. `why` says how one ended. */
+export interface FarShare {
+  share: string;
+  title: SharedTitle;
+  state: 'offered' | 'accepted' | 'ended';
+  why: 'stopped' | 'declined' | 'left' | 'tile' | 'account' | 'expired' | 'blocked' | 'replaced' | 'refused' | null;
+  offeredAt: string;
+  answeredAt: string | null;
+  endedAt: string | null;
+}
+
+/** A tile of the account's, shared with somebody on another server or offered to them. */
+export interface GivenAway extends FarShare {
+  widget: string;
+  /** Their full address. */
+  person: string;
+  /** What they call themselves, once they took it. */
+  name: string | null;
+  /** The other server has yet to hear of the offer or of its end. */
+  onItsWay: boolean;
+}
+
+/** A tile that somebody on another server shares with the account, or offers. */
+export interface TakenIn extends FarShare {
+  /** `@andi@tilee.example/budget`, as board.json names it. */
+  ref: string;
+  /** By their full address. */
+  owner: AccountUser;
+  server: TileServer;
+}
+
+/** `GET /api/other-servers`, the newest first, with what ended within the last year. */
+export interface OtherServersResponse {
+  given: GivenAway[];
+  received: TakenIn[];
+}
+
+/** `POST /api/other-servers/given`: what would be shared, for the person to look at, and the code that confirms exactly this. */
+export interface ShareProposal {
+  code: string;
+  until: string;
+  widget: string;
+  title: SharedTitle;
+  person: string;
+  server: string;
+  standing: ServerStanding;
 }
 
 /** `GET /api/shared`: everything other users share with the session's user. */
@@ -3544,7 +3537,7 @@ export interface AskChange {
 }
 
 /** Somebody a question went to, as the one who asked it and the tile's owner see them. */
-export interface AskedPerson {
+interface AskedPerson {
   /** The handle; for an asker who only edits the tile, the tile's own id of the person. */
   id: string;
   name: string;
@@ -3744,25 +3737,12 @@ export interface PublicResponse {
 
 // --- agents, guided sign-in and chat (server mode) --------------------------------------------
 
-/**
- * The agents, in the order the page lists them. A new agent is added here and then wherever the
- * compiler asks for it (every table keyed by AgentName), and in the runner's adapters
- * (runner/src/agents/), which hub/test/checks.test.ts and security.test.ts compare with the hub's
- * copies. GitHub Copilot CLI is the fifth.
- */
-export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
-export type AgentName = (typeof AGENT_NAMES)[number];
-
-export function isAgentName(value: unknown): value is AgentName {
-  return typeof value === 'string' && (AGENT_NAMES as readonly string[]).includes(value);
-}
-
 /** The refusal's sentence for a name that is not an agent's: 'agents are "claude", "codex", … and "opencode"'. */
 export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
   .map((name) => `"${name}"`)
   .join(', ')} and "${AGENT_NAMES.at(-1)}"`;
 
-/** The product names, for the page. */
+/** The programs that answer, by their own names: only where the page says which program runs, and its version. */
 export const AGENT_LABELS: Record<AgentName, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
@@ -3773,21 +3753,35 @@ export const AGENT_LABELS: Record<AgentName, string> = {
 };
 
 /**
+ * The names a person knows an AI by: the service they pay for or signed up with, the same in every
+ * language. Every text for a person says these. The program (AGENT_LABELS) and its maker stand beside
+ * the name only where a person connects it.
+ */
+export const AGENT_SERVICES: Record<AgentName, string> = {
+  claude: 'Claude',
+  codex: 'ChatGPT',
+  grok: 'Grok',
+  antigravity: 'Google AI',
+  copilot: 'GitHub Copilot',
+  opencode: 'OpenCode',
+};
+
+/**
  * Agents that left, with their product names: a run one of them did stays named for it (in the
  * API, the page and every text that names a run's agent), and nothing offers one for choosing.
  */
 export const GONE_AGENT_LABELS = { cursor: 'Cursor' } as const satisfies Record<string, string>;
-export type GoneAgentName = keyof typeof GONE_AGENT_LABELS;
+type GoneAgentName = keyof typeof GONE_AGENT_LABELS;
 /** The agent a run was done by: one of the agents, or one that left. */
 export type RunAgentName = AgentName | GoneAgentName;
 
-export function isGoneAgentName(value: unknown): value is GoneAgentName {
+function isGoneAgentName(value: unknown): value is GoneAgentName {
   return typeof value === 'string' && Object.hasOwn(GONE_AGENT_LABELS, value);
 }
 
-/** The product name of the agent a run was done by. */
+/** The name a person knows the agent of a run by. */
 export function runAgentLabel(agent: RunAgentName): string {
-  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : AGENT_LABELS[agent];
+  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : AGENT_SERVICES[agent];
 }
 
 /** What the runner found about one agent CLI. Never an account name, an email or a token. */
@@ -3842,10 +3836,6 @@ export interface LoginInfo {
   link: Extract<LoginStep, { step: 'link' }> | null;
 }
 
-/** "Stay signed in": always, or for this many hours. */
-export const STAY_SIGNED_IN = ['always', 1, 4, 12, 24] as const;
-export type StaySignedIn = (typeof STAY_SIGNED_IN)[number];
-
 /** The longest pause with an end, in hours (this hub's limit). */
 export const PAUSE_MAX_HOURS = 24 * 30;
 
@@ -3877,10 +3867,6 @@ export interface WorkspaceAgentAccess {
   agents: Record<AgentName, RunnerAccess & { paused: boolean; pausedUntil: string | null }>;
 }
 
-/** The three points of separation: whether an agent can get at its own CLI's login. */
-export const SEPARATION_POINTS = ['commands', 'tools', 'network'] as const;
-export type SeparationPoint = (typeof SEPARATION_POINTS)[number];
-
 /**
  * A point as a check reports it: `not_possible` means the CLI has no way to do it at all. `open`
  * is for the point `network` only: the user chose `open` for the assistant,
@@ -3907,7 +3893,7 @@ export function checkable(state: SeparationState): boolean {
  * the entry of the highest number listed that is not above it, so an entry holds from its number on;
  * every agent has an entry for 1, which a workspace that reports no number counts as.
  */
-export type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonly SeparationPoint[]>>>>;
+type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonly SeparationPoint[]>>>>;
 
 /**
  * The hub's copy of what each CLI cannot do at all: the points the runner's
@@ -4070,6 +4056,8 @@ export interface AgentsResponse {
   activeChosenBy: AgentChosenBy | null;
   workspace: WorkspaceStatus;
   login: LoginInfo | null;
+  /** How the user's last sign-in ended, for ten minutes: for a page whose stream was down at that moment. */
+  loginEnded?: LoginEvent;
 }
 
 /** How the chat's agent was chosen. */
@@ -4080,14 +4068,7 @@ export type AgentChosenBy = (typeof AGENT_CHOSEN_BY)[number];
 export const RUN_KINDS = ['builder', 'assistant', 'routine'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
-/**
- * How much internet the CLI's own web tools have in an assistant or routine run, from the strictest:
- * none, web search, search and pages on the user's listed sites, any page.
- * The commands of such a run have no network at any level; a builder run always has the internet.
- */
-export const INTERNET_LEVELS = ['off', 'search', 'sites', 'open'] as const;
-export type InternetLevel = (typeof INTERNET_LEVELS)[number];
-/** The kinds of run that have a level. */
+/** The kinds of run that have a level of internet (INTERNET_LEVELS). */
 export const INTERNET_KINDS = ['assistant', 'routine'] as const;
 export type InternetKind = (typeof INTERNET_KINDS)[number];
 /** At most this many sites in the list. */
@@ -4128,37 +4109,6 @@ export function internetFit(level: InternetLevel, levels: readonly InternetLevel
     if (levels.includes(INTERNET_LEVELS[i]!)) return { kind: 'stricter', given: INTERNET_LEVELS[i]! };
   }
   return { kind: 'refuses', can: INTERNET_LEVELS.filter((l) => levels.includes(l)) };
-}
-
-const CANNOT_TEXT: Record<InternetLevel, string> = {
-  off: 'cannot switch its web search off',
-  search: 'cannot be kept to searching',
-  sites: 'cannot limit pages to your sites',
-  open: 'cannot open any page',
-};
-
-const WILL_TEXT: Record<InternetLevel, string> = {
-  off: 'it will have no web tools',
-  search: 'it will search only',
-  sites: 'it will search and open pages on your sites only',
-  open: 'it will open any page',
-};
-
-const quoteList = (levels: readonly InternetLevel[]) =>
-  levels.length === 1 ? `“${levels[0]}”` : `${levels.slice(0, -1).map((l) => `“${l}”`).join(', ')} or “${levels.at(-1)}”`;
-
-/**
- * What the page and `/web` say of a level the agent cannot give: "Codex cannot limit pages to your
- * sites; it will have no web tools." or "OpenCode cannot be kept to searching, so its runs will not
- * start at “search”: choose another agent, or the level “open”." Null when it gives the level or does
- * not say which it can give.
- */
-export function internetCannotText(agentLabel: string, level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): string | null {
-  const fit = internetFit(level, levels);
-  if (!fit || fit.kind === 'gives') return null;
-  if (fit.kind === 'stricter') return `${agentLabel} ${CANNOT_TEXT[level]}; ${WILL_TEXT[fit.given]}.`;
-  const what = fit.can.length === 0 ? 'another agent' : `another agent, or ${fit.can.length === 1 ? 'the level' : 'one of the levels'} ${quoteList(fit.can)}`;
-  return `${agentLabel} ${CANNOT_TEXT[level]}, so its runs will not start at “${level}”: choose ${what}.`;
 }
 
 /** `internet` in GET and PUT /api/agents/models: per kind of run, and one list of sites for both. */
@@ -4214,7 +4164,7 @@ type ChatRole = 'user' | 'agent' | 'notice';
 export const CONVERSATIONS = ['assistant', 'builder'] as const;
 export type ChatMode = (typeof CONVERSATIONS)[number];
 /** A tile's own chat with the assistant: `assistant:<key>`, the tile's widget, or a folder's key for the folder's chat. */
-export type TileConversation = `assistant:${string}`;
+type TileConversation = `assistant:${string}`;
 /**
  * A conversation of the chat: the board's assistant, the builder, or a tile chat. A tile chat is a
  * conversation of the assistant's mode with its own messages and agent session.
@@ -4269,6 +4219,35 @@ export interface RoutineRef {
   title: string;
 }
 
+/**
+ * The kinds of notices in a chat, among them: `auth` (the login ended; sign in again), `signed-in`
+ * (signed in again after that), `conversation` (a new conversation starts here), `failed` and
+ * `cancelled` (how a run that gave no answer ended, so that it still shows after a reload), `reverted`
+ * (the files an assistant run changed and the runner put back), `routine` (a run without an answer
+ * proposed a routine, or a change to one), `unavailable` (a run that did not start or was stopped
+ * because its agent is paused, out of time or signed out).
+ */
+export const CHAT_NOTICES = [
+  'auth',
+  'signed-in',
+  'conversation',
+  'failed',
+  'cancelled',
+  'reverted',
+  'command',
+  'model',
+  'routine',
+  'unavailable',
+  'internet',
+  'agent',
+  'attachment',
+  'welcome',
+  'told',
+  'channel',
+  'workspace',
+] as const;
+export type ChatNotice = (typeof CHAT_NOTICES)[number];
+
 /** A chat message. */
 export interface ChatMessage {
   id: string;
@@ -4278,15 +4257,8 @@ export interface ChatMessage {
   at: string;
   /** The run it started, or the run it is about. */
   run: string | null;
-  /**
-   * Notices only: `auth` (the login ended; sign in again), `signed-in` (signed in again after
-   * that), `conversation` (a new conversation starts here), `failed` and `cancelled` (how a run
-   * that gave no answer ended, so that it still shows after a reload), `reverted` (the files an
-   * assistant run changed and the runner put back), `routine` (a run without an answer proposed a
-   * routine, or a change to one), `unavailable` (a run that did not start or
-   * was stopped because its agent is paused, out of time or signed out).
-   */
-  notice?: 'auth' | 'signed-in' | 'conversation' | 'failed' | 'cancelled' | 'reverted' | 'command' | 'model' | 'routine' | 'unavailable' | 'internet' | 'agent' | 'attachment' | 'welcome' | 'told' | 'channel' | 'workspace';
+  /** Notices only: what it is about. */
+  notice?: ChatNotice;
   /**
    * On a user's message, the channel it came through (none: typed on the board);
    * on a notice `told`, the channel the assistant's text went to (bin/board tell); on a notice
@@ -4509,6 +4481,7 @@ export const ROUTINE_TIMES_MAX = 12;
 
 /** Why a routine did not run when it was due; `unavailable`: its agent is paused or its time is up. */
 export type RoutineSkip = 'offline' | 'busy' | 'limit' | 'no_agent' | 'unavailable' | 'took_over';
+export const ROUTINE_SKIPS: readonly RoutineSkip[] = ['offline', 'busy', 'limit', 'no_agent', 'unavailable', 'took_over'];
 
 export interface RoutineLastRun {
   at: string;
@@ -4603,6 +4576,7 @@ export const ROUTINE_WAIT_MINUTES = 30;
 
 /** What asked for a routine's run: its schedule, the user (run now), or its widget's refresh script or job. */
 export type RoutineAsker = 'schedule' | 'user' | 'refresh' | 'job';
+export const ROUTINE_ASKERS: readonly RoutineAsker[] = ['schedule', 'user', 'refresh', 'job'];
 
 /** One of a routine's last runs. */
 export interface RoutineRunEntry {
@@ -4697,8 +4671,7 @@ export function eventKeyUnshown(key: string): boolean {
 export interface RoutineAllowed {
   title: string;
   prompt: string;
-  /** Null when the stored schedule cannot be read back. */
-  schedule: RoutineSchedule | null;
+  schedule: RoutineSchedule;
   quiet: boolean;
   widget: string | null;
   /** Its own level of internet; null for the user's level for routines. */
@@ -4812,14 +4785,14 @@ export interface PageView {
 /** Who looks at a page. */
 export type PageViewer =
   | { kind: 'anonymous' }
-  | { kind: 'user'; id: string }
+  | { kind: 'user'; handle: string }
   /** The owner, looking as `as` would. */
   | { kind: 'owner'; as: string; views: PageView[] };
 
 /** `GET /api/pages/:handle`: what this visitor may see. */
 export interface PageResponse {
   appName: string;
-  owner: { id: string; name: string; about: string; kind: AccountKind };
+  owner: { handle: string; name: string; about: string; kind: AccountKind };
   /** The owner's look; a picture only when the owner shows it on the page. */
   theme: ThemeFile;
   /** The owner's order with the tiles this visitor does not see taken out, moved up. */
@@ -4835,12 +4808,12 @@ export interface PageResponse {
 
 /** `GET /api/explore` */
 export interface ExploreResponse {
-  pages: { id: string; name: string; about: string; kind: AccountKind }[];
+  pages: { handle: string; name: string; about: string; kind: AccountKind }[];
 }
 
 /** One of the page accounts a user manages. */
 export interface PageAccount {
-  id: string;
+  handle: string;
   name: string;
   /** The longest-standing manager first: its owner. */
   managers: AccountUser[];
@@ -4933,6 +4906,8 @@ export type NoticeFacts =
   | { kind: 'ask-prepared'; prepared: PreparedAsk; tile: NoticeTile }
   /** Somebody wants to show the account pages of their notes: how many, and no word of them. No device is told of it. */
   | { kind: 'shown-notes'; owner: AccountUser; pages: number }
+  /** Somebody on another server offers the account a tile. No device is told of it: anybody anywhere may offer one. */
+  | { kind: 'tile-offer'; offer: TakenIn }
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
@@ -4947,9 +4922,9 @@ export type NoticeFacts =
   /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
   | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.
-  | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
+  | { kind: 'share'; ref: string; owner: { handle: string; name: string }; tile: NoticeTile }
   /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */
-  | { kind: 'shares'; owner: { id: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
+  | { kind: 'shares'; owner: { handle: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
   | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
   /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
   | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
@@ -4971,9 +4946,9 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
-/** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes`, which can wait until they look. */
+/** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes` and `tile-offer`, which can wait until they look. */
 export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
-export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
+type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
 export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
 export const isWaitingNotice = (notice: Notice): notice is WaitingNotice => notice.group === 'waiting' && (NOTICE_WAITING_KINDS as readonly string[]).includes(notice.kind);
@@ -5236,7 +5211,7 @@ export type ShellToWidgetMessage =
  */
 export const LIBRARY_CONSENT_VERSION = '1';
 export const LIBRARY_CONSENT_TEXT =
-  "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.";
+  "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.";
 
 /** An entry a person offered: `le_` and 12 url-safe characters. */
 export const ENTRY_ID_PATTERN = /^le_[A-Za-z0-9_-]{12}$/;
@@ -5271,11 +5246,7 @@ export function isLibraryId(id: unknown): id is string {
   return typeof id === 'string' && (ENTRY_ID_PATTERN.test(id) || STARTER_ID_PATTERN.test(id) || GALLERY_IDEA_ID_PATTERN.test(id));
 }
 
-/**
- * The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the
- * manifest, the example, its scripts and its instructions for the assistant (PLAYBOOK_FILE).
- */
-export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+export { ENTRY_FILE_PATTERN } from '@tilee/rules/board-rules';
 /**
  * A tile's instructions for the assistant, its playbook (`playbooks/<widget>.md` of a workspace), as a
  * file of a prepared copy, an entry and an idea. It travels with them on the way to the product's
@@ -5291,10 +5262,10 @@ export const LIBRARY_LIMITS = {
   entriesPerAccount: 50,
   offersPerHour: 10,
   /** One file of a copy, and all of its files. */
-  fileBytes: 256 * 1024,
-  copyBytes: 512 * 1024,
+  fileBytes: TAKE_FILE_MAX_BYTES,
+  copyBytes: TAKE_TOTAL_MAX_BYTES,
   /** Prepared copies the hub keeps of one account: one per folder of `offers/`. */
-  preparedPerAccount: 50,
+  preparedPerAccount: OFFERS_MAX,
   /** The entries of one answer of the gallery's search. */
   searchEntries: 24,
   /** The offer cards under one answer, and the length of each one's sentence. */
@@ -6028,12 +5999,6 @@ export const PREVIEW_UPDATED_AT = '1970-01-01T00:00:00.000Z';
 export const SOURCE_TOKEN_PATTERN = /^bs_[A-Za-z0-9_-]{43}$/;
 /** A source's id: `ps_` and 12 url-safe characters. */
 export const SOURCE_ID_PATTERN = /^ps_[A-Za-z0-9_-]{12}$/;
-/**
- * The source's own word for what it publishes, such as a commit or a tag: at most 80
- * characters of letters, digits and `. _ + : @ / -`, starting with a letter or a digit. It stands in a
- * commit message and in a manifest that agents read, so it is a word and never a sentence.
- */
-export const PUBLISH_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+:@/-]{0,79}$/;
 
 export const PUBLISH_LIMITS = {
   /** Sources an account may have at once. */
@@ -6081,7 +6046,7 @@ export interface PublishSource {
   ended: boolean;
   createdAt: string;
   /** The person who made it (a manager, for a page account). */
-  createdBy: { id: string; name: string } | null;
+  createdBy: { handle: string; name: string } | null;
   last: SourcePublish | null;
 }
 
@@ -6117,7 +6082,6 @@ export function publishedFromOf(raw: unknown): PublishedFrom | null {
  */
 export const CHANNEL_NAMES = ['telegram', 'mail', 'device'] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
-export const isChannelName = (value: unknown): value is ChannelName => value === 'telegram' || value === 'mail' || value === 'device';
 
 /** At most this many devices an account allows notifications on. */
 export const DEVICES_MAX = 10;
@@ -6207,16 +6171,13 @@ export interface TellResponse {
 
 // --- Files and pictures from a workspace to its person ----------------------------------------
 
-/** At most 20 MB per file and 30 days for a chat's file; what an account keeps counts toward UPLOADS_LIMIT_MB. */
-export const GIVEN_FILE_MAX_BYTES = 20 * 1024 * 1024;
+/** A chat's file is there for 30 days; what an account keeps counts toward UPLOADS_LIMIT_MB. */
 export const GIVEN_FILE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** At most 20 pictures per widget. */
 export const WIDGET_PICTURES_MAX = 20;
 /** At most 4 files attached to a single `bin/board tell --file`. */
 export const TELL_FILES_MAX = 4;
 
-/** A widget picture's key (`--as <key>`): lowercase letters, digits, dots, hyphens, underscores. */
-export const PICTURE_KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 /** The 24-hex id of a given file (`file:<id>`). */
 export const GIVEN_FILE_ID_PATTERN = /^[0-9a-f]{24}$/;
 /** Pattern matching `file:<id>` references in assistant/builder answers. */

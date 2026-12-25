@@ -39,7 +39,7 @@ export const OUTLINE_MAX_CHARS = 8_000;
 /** A tile's data notes: at most this many characters. */
 export const DATA_NOTES_MAX = 1_500;
 /** Data notes are looked for in this much of a tile's page. */
-export const DATA_NOTES_READ = 200_000;
+const DATA_NOTES_READ = 200_000;
 /** A JSON Pointer: at most this many characters. */
 export const POINTER_MAX = 500;
 
@@ -91,7 +91,7 @@ export function cutAnswer(text: string, max: number = ANSWER_MAX_CHARS): string 
 }
 
 /** The type of a JSON value as an outline names it. */
-export function jsonType(value: unknown): 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' {
+function jsonType(value: unknown): 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' {
   if (value === null || value === undefined) return 'null';
   if (Array.isArray(value)) return 'array';
   if (typeof value === 'object') return 'object';

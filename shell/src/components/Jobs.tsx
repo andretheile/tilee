@@ -18,6 +18,7 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { askDays, checkAnswer, type JobAsk, type JobDefinition, type JobRequest, type JobRun, type JobsResponse } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
@@ -32,17 +33,17 @@ export function useJobs(client: BoardClient): JobsResponse | null {
 /** Why a start or a stop did not go, in the page's words. */
 export function jobErrorText(error: unknown): string {
   // The start waited for a wake that failed.
-  if (notWoken(error)) return t('Your workspace could not be woken, so the job did not start. Try again in a moment.');
+  if (notWoken(error)) return t('Your AI could not be woken, so the job did not start. Try again in a moment.');
   if (error instanceof HubError) {
     switch (error.code) {
       case 'job_running':
-        return t('Another job is running in your workspace. One runs at a time.');
+        return t('Another job is running. One runs at a time.');
       case 'workspace_offline':
         return offlineSentence(error);
       case 'not_protected':
-        return t('Jobs need a workspace that runs with separate users. It needs an update first.');
+        return t('Jobs need an update of this server first. Ask your administrator.');
       case 'over_allowance':
-        return t('Your workspace is over its allowance for files and the database. Make room first.');
+        return t('Your space for files and the database is full. Make room first.');
       case 'unknown_job':
         return t('This job is not in the tile any more.');
       case 'job_changed':
@@ -55,7 +56,7 @@ export function jobErrorText(error: unknown): string {
         return errorSentence(error);
     }
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** "6 h", "30 min": how long a job may run. */
@@ -77,8 +78,8 @@ export function JobDefinitionView({ definition }: { definition: JobDefinition })
         </dd>
       </div>
       <div>
-        <dt>{t('Secrets')}</dt>
-        <dd>{definition.secrets.length > 0 ? definition.secrets.join(', ') : t('none#secrets')}</dd>
+        <dt>{t('Keys and passwords')}</dt>
+        <dd>{definition.secrets.length > 0 ? definition.secrets.join(', ') : t('none#keys')}</dd>
       </div>
       <div>
         <dt>{t('May run')}</dt>
@@ -196,9 +197,9 @@ function titleWith(title: string, ask: JobAsk | undefined, run: JobRun): string 
 
 /** Why no job can start now, or null. `online`: the workspace takes a start now, also by waking for it (canReach). */
 export function jobsBlocked(jobs: JobsResponse, online: boolean): string | null {
-  if (!jobs.available) return t('Jobs need a workspace that runs with separate users; it needs an update first.');
-  if (!online) return t('Your workspace is offline.');
-  if (jobs.over) return t('Your workspace is over its allowance for files and the database.');
+  if (!jobs.available) return t('Jobs need an update of this server first. Ask your administrator.');
+  if (!online) return t('Your AI is offline.');
+  if (jobs.over) return t('Your space for files and the database is full.');
   return null;
 }
 
@@ -304,11 +305,11 @@ function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose, on
           ))}
       </ul>
       {(why || other) && !waiting && (
-        <p className="jobs-popover-note">{why ?? t('Another job is running in your workspace; one runs at a time.')}</p>
+        <p className="jobs-popover-note">{why ?? t('Another job is running; one runs at a time.')}</p>
       )}
       {waiting && (
         <p className="jobs-popover-note" role="status" data-testid="job-waiting-wake">
-          {t('Started: it runs as soon as your workspace is awake.')}
+          {t('Started: it runs as soon as your AI is awake.')}
         </p>
       )}
       {error && (
@@ -316,7 +317,7 @@ function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose, on
           {error}
         </p>
       )}
-      <p className="jobs-popover-foot">{t('A job runs in your workspace while refresh scripts go on. What it wrote stays when it stops.')}</p>
+      <p className="jobs-popover-foot">{t('Refresh scripts go on while a job runs. What it wrote stays when it stops.')}</p>
     </div>
   );
 }
@@ -343,8 +344,6 @@ function JobsItem({ job: j, now, busy, waiting, blocked, title, onStart }: JobsI
         <p className="jobs-item-title">{j.title}</p>
         <p className="jobs-item-meta">
           {running ? t('Running since {when}', { when: relativeTime(j.run!.startedAt, now) }) : j.run ? lastText(j.run, now) : t('Not run yet')}
-          {' · '}
-          {t('may run {limit}', { limit: limitText(j.limit) })}
         </p>
         <JobDefinitionView definition={{ command: j.command, secrets: j.secrets, limit: j.limit }} />
         {!running && <JobAskField answer={answer} disabled={busy !== null} />}
@@ -420,24 +419,12 @@ export function JobStrip({ widget, client }: { widget: string; client: BoardClie
 /** A builder's request to start a job, under the run's answer in the chat. */
 export function JobRequestCard({ request, client, widgetTitle }: { request: JobRequest; client: BoardClient; widgetTitle: string }) {
   const jobs = useJobs(client);
-  const [busy, setBusy] = useState<'start' | 'decline' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(jobErrorText);
   const waking = useWaking(client);
   const job = jobs?.jobs.find((j) => j.widget === request.widget && j.job === request.job);
   const title = request.title || job?.title || request.job;
   // The question as it was when the builder asked, with the answer it proposed picked.
   const answer = useJobAnswer(request.definition.ask, request.input);
-  const act = async (start: boolean) => {
-    setBusy(start ? 'start' : 'decline');
-    setError(null);
-    try {
-      await client.answerJobRequest(request.id, start, start ? answer.input : undefined);
-    } catch (failure) {
-      setError(jobErrorText(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
   if (request.state !== 'waiting') {
     const ended = request.state === 'expired' || request.state === 'changed';
     return (
@@ -475,11 +462,11 @@ export function JobRequestCard({ request, client, widgetTitle }: { request: JobR
       <JobDefinitionView definition={request.definition} />
       <JobAskField answer={answer} disabled={busy !== null} />
       <div className="routine-proposal-actions">
-        <button type="button" className="button button-small button-primary" disabled={busy !== null || !answer.ready} data-waiting={busy === 'start' && waking ? '' : undefined} onClick={() => void act(true)}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null || !answer.ready} data-waiting={busy === 'start' && waking ? '' : undefined} onClick={() => void run(() => client.answerJobRequest(request.id, true, answer.input), 'start')}>
           {busy === 'start' ? <SpinnerIcon size={12} /> : <PlayIcon size={11} />}
           {busy === 'start' && waking ? waitingWord() : t('Start')}
         </button>
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(false)}>
+        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.answerJobRequest(request.id, false, undefined), 'decline')}>
           {busy === 'decline' ? <SpinnerIcon size={12} /> : null}
           {t('Not now')}
         </button>

@@ -16,7 +16,6 @@
 
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { normalizeHandle } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { apiError, bodyMax, readBody } from './http.ts';
@@ -30,21 +29,21 @@ export function registerShownRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { entryShares } = server;
   const small = bodyMax(1024, 'the body is too large');
 
-  const all = (user: string): NotesFromOthersResponse => ({ offers: entryShares.offers(user), from: entryShares.shownTo(user), never: entryShares.never(user) });
+  const all = async (user: string): Promise<NotesFromOthersResponse> => ({ offers: await entryShares.offers(user), from: await entryShares.shownTo(user), never: entryShares.never(user) });
 
-  app.get('/api/shown-notes', (c) => (c.get('auth') === 'session' ? c.json(all(c.get('user'))) : apiError(c, 403, 'token_not_allowed', 'only the person, on the page, looks at what others show them')));
+  app.get('/api/shown-notes', async (c) => (c.get('auth') === 'session' ? c.json(await all(c.get('user'))) : apiError(c, 403, 'token_not_allowed', 'only the person, on the page, looks at what others show them')));
 
   app.put('/api/shown-notes/:owner', small, async (c) => {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, answers this');
     const body = await readBody(c, answerBody);
     if (body instanceof Response) return body;
-    entryShares.answer(c.get('user'), normalizeHandle(c.req.param('owner') ?? ''), body.answer);
-    return c.json(all(c.get('user')));
+    await entryShares.answer(c.get('user'), server.handleMisses.named(c.req.param('owner') ?? '').id, body.answer);
+    return c.json(await all(c.get('user')));
   });
 
-  app.get('/api/workspace/shown-notes', (c) => {
+  app.get('/api/workspace/shown-notes', async (c) => {
     const run = c.get('run');
     if (!run || !server.chat.isBoardChatRun(c.get('user'), run.id)) return apiError(c, 403, 'board_chat_only', 'only the assistant in the chat of the board reads what others show of their notes; a tile\'s chat, a routine, the builder and a message that came through an app do not');
-    return c.json({ from: entryShares.shownTo(c.get('user')) } satisfies ShownNotesOfRun);
+    return c.json({ from: await entryShares.shownTo(c.get('user')) } satisfies ShownNotesOfRun);
   });
 }

@@ -33,6 +33,19 @@ describe('the German catalog', () => {
     expect(scan.untranslated, `shown without the catalog (wrap it in t(), or mark a text that is not words with i18n-ignore):\n${where(scan.untranslated)}`).toEqual([]);
   });
 
+  it('calls a thing by the word a person knows (DESIGN.md, "What a page shows"); the workspace only where an administrator reads', () => {
+    /** Names of files and commands, words that mean something else, and what Google calls its own page. */
+    const literal = /compose\.workspace\.yaml|\/workspace|\.env\.workspace|connector-token|opencode auth login|exec .* workspace <|privacy notice|notices? (?:by itself|something|nothing)|keep it secret|a full commit|ganzen Commit|(?:Google's|its) Antigravity|antigravity\.google/gi;
+    const inside = /\b(?:hub|workspaces?|agents?|secrets?|tokens?|notices?|committed|commits?|logins?|Claude Code|Codex|Antigravity|Grok Build)\b/i;
+    const insideGerman = /\b(?:Hub|Arbeitsbereich(?:s|e|en)?|Agent(?:en)?|Tokens?|Secrets?|Benachrichtigung(?:en)?|Commits?|committet|Claude Code|Codex|Grok Build)\b/;
+    const words = (text: string) => text.replace(/\{\w+\}/g, '').replace(literal, '');
+    const administrators = new Set(['components/Accounts.tsx', 'components/NewAccounts.tsx', 'components/NoticesPanel.tsx', 'i18n/errors.ts']);
+    const found = scan.keys
+      .filter((f) => !f.text.endsWith('#search') && (inside.test(words(f.text)) || insideGerman.test(words(catalog[f.text]!))))
+      .filter((f) => !(administrators.has(f.file) && /workspace/i.test(f.text)));
+    expect(found, `say it in the person's words:\n${where(found)}`).toEqual([]);
+  });
+
   it('gives each sentence the same places, and a sentence with a number both forms', () => {
     const wrong: string[] = [];
     for (const [key, german] of Object.entries(catalog)) {
@@ -80,14 +93,14 @@ describe('a sentence in each language', () => {
     setLanguage('en');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 1 })).toBe('1 invitation is waiting');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 2 })).toBe('2 invitations are waiting');
-    expect(t('{n} tile|{n} tiles', { n: 0 })).toBe('0 tiles');
-    expect(t('{n} tile|{n} tiles', { n: 1200 })).toBe('1,200 tiles');
+    expect(t('{n} page|{n} pages', { n: 0 })).toBe('0 pages');
+    expect(t('{n} page|{n} pages', { n: 1200 })).toBe('1,200 pages');
     setLanguage('de');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 1 })).toBe('1 Einladung wartet');
     expect(t('{n} invitation is waiting|{n} invitations are waiting', { n: 2 })).toBe('2 Einladungen warten');
-    expect(t('{n} tile|{n} tiles', { n: 1 })).toBe('1 Kachel');
-    expect(t('{n} tile|{n} tiles', { n: 2 })).toBe('2 Kacheln');
-    expect(t('{n} tile|{n} tiles', { n: 1200 })).toBe('1.200 Kacheln');
+    expect(t('{n} page|{n} pages', { n: 1 })).toBe('1 Seite');
+    expect(t('{n} page|{n} pages', { n: 2 })).toBe('2 Seiten');
+    expect(t('{n} page|{n} pages', { n: 1200 })).toBe('1.200 Seiten');
   });
 
   it('writes numbers, sizes and dates in the language’s form', () => {
@@ -117,7 +130,7 @@ describe('a sentence in each language', () => {
 
   it('puts elements in their places with tx', () => {
     setLanguage('de');
-    const node = tx('{n} tile|{n} tiles', { n: 3 }) as { props: { children: unknown[] } };
-    expect(node.props.children).toEqual(['3', ' Kacheln']);
+    const node = tx('{n} page|{n} pages', { n: 3 }) as { props: { children: unknown[] } };
+    expect(node.props.children).toEqual(['3', ' Seiten']);
   });
 });

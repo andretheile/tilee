@@ -5,14 +5,15 @@
 // container appears, it reports its agents to the hub with the token add-workspace gave it, or
 // reports a sign-in lost, or says nothing.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { removeTempDirs } from '../../hub/test/helpers.ts';
 import { createWorld, REPORT, type World as HubWorld } from '../../hub/test/world.ts';
-import { freePort, readEvents, tempDir, type EventStream } from '../../hub/test/helpers.ts';
+import { freePort, idFor, readEvents, tempDir, type EventStream } from '../../hub/test/helpers.ts';
 import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
+import { AGENT_ACCESS } from '../../hub/src/agent-access.ts';
+import type { Database } from '../../hub/src/sqlite-db.ts';
 import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, ROOT, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './helpers.ts';
 
 const NEXT = 'board-workspace:next';
@@ -35,7 +36,7 @@ interface Machine {
   /** The order in which workspace containers were started, by name. */
   started(): string[];
   update(args?: string[], env?: Record<string, string>, onSpawn?: (child: import('node:child_process').ChildProcess) => void): Promise<{ code: number | null; stdout: string; stderr: string }>;
-  db(): DatabaseSync;
+  db(): Database;
   stop(): Promise<void>;
 }
 
@@ -182,14 +183,19 @@ function runAdminInProcess(hub: HubWorld, ...args: string[]): string {
 /** Asleep by the hub's word: the workspace sleeps, its container is stopped. */
 function asleep(m: Machine, handle: string): void {
   m.docker.update((s) => (s.containers[`board-ws-${handle}`]!.running = false));
-  m.db().prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(handle, new Date().toISOString());
+  m.db().prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(idFor(handle), new Date().toISOString());
 }
 const fields = { title: 'Morning', prompt: 'Say hello', quiet: false, widget: null, writes: [], wantsWrites: [], proposedRun: null, internet: null };
 /** A routine due within the next minute makes the workspace busy; returns how to end that. */
-function dueRoutine(m: Machine, handle: string): () => void {
+async function dueRoutine(m: Machine, handle: string): Promise<() => Promise<void>> {
   const routines = m.hub.hub.context.server!.routines;
-  const routine = routines.create(handle, { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: true })!;
-  return () => void routines.update(handle, routine.id, { enabled: false });
+  const own = await m.hub.records(handle);
+  const routine = routines.create(own, { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: true })!;
+  await own.saved();
+  return async () => {
+    routines.update(own, routine.id, { enabled: false });
+    await own.saved();
+  };
 }
 
 describe('scripts/update-workspaces', () => {
@@ -244,11 +250,11 @@ describe('scripts/update-workspaces', () => {
 
   it('puts a busy workspace at the end of its list and does it once it is not busy any more', async () => {
     const m = await machine([{ handle: 'ann' }, { handle: 'bob' }, { handle: 'carol' }]);
-    const notBusy = dueRoutine(m, 'bob');
+    const notBusy = await dueRoutine(m, 'bob');
     const updating = m.update(['--image', NEXT]);
     // Bob is no longer busy once carol is done.
     await until('carol done', () => m.docker.read().containers['board-ws-carol']?.image === NEXT_ID, 60_000);
-    notBusy();
+    await notBusy();
     const r = await updating;
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(m.started()).toEqual(['board-ws-ann', 'board-ws-carol', 'board-ws-bob']);
@@ -259,7 +265,7 @@ describe('scripts/update-workspaces', () => {
 
   it('leaves a workspace still busy at the end as it is, names it, and ends with exit code 4', async () => {
     const m = await machine([{ handle: 'ann' }, { handle: 'bob' }]);
-    dueRoutine(m, 'bob');
+    await dueRoutine(m, 'bob');
     const before = m.docker.read().containers['board-ws-bob']!;
     const started = Date.now();
     const r = await m.update(['--image', NEXT, '--wait', '0.05']);
@@ -308,12 +314,9 @@ describe('scripts/update-workspaces', () => {
     const m = await machine([{ handle: 'ann' }]);
     m.runner.ann = 'lost';
     // Signed in, and its time is up: the runner signs it out.
-    m.db()
-      .prepare(
-        `INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting) VALUES ('ann', 'claude', '1', ?, 1)
-         ON CONFLICT (user_id, agent) DO UPDATE SET stay = excluded.stay, signed_in_until = excluded.signed_in_until, counting = 1`,
-      )
-      .run(new Date(Date.now() - 1000).toISOString());
+    const own = await m.hub.records('ann');
+    own.put(AGENT_ACCESS, { agent: 'claude', stay: 1, signedInUntil: new Date(Date.now() - 1000).toISOString(), counting: true, paused: false, pausedUntil: null });
+    await own.saved();
     const r = await m.update(['--image', NEXT]);
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toMatch(/ann: updated in \d+ s, .*; signed in as before: claude; the time chosen for claude ran out meanwhile/);
@@ -337,7 +340,7 @@ describe('scripts/update-workspaces', () => {
 
   it('--dry-run says what it would do for each, with its limits and whether it is busy, and changes nothing', async () => {
     const m = await machine([{ handle: 'ann', env: { BOARD_WS_MEMORY: '1536m' } }, { handle: 'bob' }]);
-    dueRoutine(m, 'bob');
+    await dueRoutine(m, 'bob');
     const before = m.docker.read();
     const r = await m.update(['--image', NEXT, '--dry-run']);
     expect(r.code, r.stdout + r.stderr).toBe(0);
@@ -401,14 +404,14 @@ describe('while it works, the provisioner is paused', () => {
   it('resumes it however the script ends: with 4, with 5, and on a signal', async () => {
     const m = await machine([{ handle: 'ann' }, { handle: 'bob' }]);
     withProvisioner(m);
-    const notBusy = dueRoutine(m, 'bob');
+    const notBusy = await dueRoutine(m, 'bob');
     const four = await m.update(['--image', NEXT, '--wait', '0']);
     expect(four.code, four.stdout).toBe(4);
     expect(asked(m)).toEqual(['board-provisioner pause', 'board-provisioner resume']);
     expect(m.docker.read().provisionerPaused).toBe(false);
 
     m.docker.clearCalls();
-    notBusy();
+    await notBusy();
     m.docker.update((s) => (s.faults.noConnect = ['board-ws-bob']));
     const five = await m.update(['--image', NEXT]);
     expect(five.code, five.stdout).toBe(5);
@@ -490,7 +493,7 @@ describe('a workspace that sleeps', () => {
     expect(m.provisioner!.jobs.filter((j) => j.type === 'start').map((j) => j.handle)).toEqual(['ann']);
     // Nothing here puts it to sleep again: that is the hub's, by itself.
     expect(m.provisioner!.jobs.filter((j) => j.type === 'stop')).toEqual([]);
-    expect(m.hub.hub.context.server!.sleep.state('ann')).toBe('awake');
+    expect(m.hub.hub.context.server!.sleep.state(idFor('ann'))).toBe('awake');
   }, 120_000);
 
   it('one that cannot be woken is named and left as it is; the others are updated', async () => {

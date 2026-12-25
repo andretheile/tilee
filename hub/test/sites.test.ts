@@ -7,9 +7,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { runAdmin } from '../src/admin-commands.ts';
 import { siteCsp, SITE_FRAME_SANDBOX, SITE_PAGE_SANDBOX } from '../src/site-server.ts';
 import { SITE_TYPES, sitePathProblem, SITE_FILE_MAX_BYTES, SITE_MAX_FILES, SITES_MAX } from '@tilee/rules/sites';
-import { siteUploadBody } from '../src/sites.ts';
 import { widgetErrorLog } from '../src/widget-server.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, siteUploadBody } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';
@@ -172,7 +171,7 @@ describe("the owner's address", () => {
 
   it('serves each file with its own type and the policy that lets it load its own files and nothing else', async () => {
     const url = await ownUrl('alice');
-    expect(url).toMatch(/^http:\/\/localhost:4401\/site\/alice\/budget\/draft\/[0-9a-f]{16}\.\d+\.[A-Za-z0-9_-]{43}\/$/);
+    expect(url).toMatch(new RegExp(`^http://localhost:4401/site/${idFor('alice')}/budget/draft/[0-9a-f]{16}\\.\\d+\\.[A-Za-z0-9_-]{43}/$`));
     const page = await world.hub.widgetApp.request(url, { headers: { 'sec-fetch-dest': 'iframe' } });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('<p id="v">draft</p>');
@@ -215,7 +214,7 @@ describe("the owner's address", () => {
     // site it is the site's own file; above the site it is no site's path at all.
     expect((await world.hub.widgetApp.request(`${url}assets/%2e%2e/data.json`)).status).toBe(200);
     // Above it, the path is the widget origin's own: a widget document wants its own token.
-    expect((await world.hub.widgetApp.request(`${url}%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/w/alice/todo/`)).status).toBe(403);
+    expect((await world.hub.widgetApp.request(`${url}%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/w/${idFor('alice')}/todo/`)).status).toBe(403);
     for (const rel of ['site.json', 'assets/', 'assets', 'missing.js', '..%2F..%2Fwidgets%2Ftodo%2Findex.html', '.hidden.js', 'assets%2Fmain.js']) {
       const res = await world.hub.widgetApp.request(`${url}${rel}`);
       expect(res.status, rel).toBe(404);
@@ -233,7 +232,7 @@ describe("the owner's address", () => {
     const cases = [
       url.replace(`${mac}`, `${mac!.slice(0, -1)}${mac!.endsWith('A') ? 'B' : 'A'}`),
       url.replace(`${expires}`, String(Number(expires) + 86_400)),
-      url.replace('/site/alice/', '/site/bob/'),
+      url.replace(`/site/${idFor('alice')}/`, `/site/${idFor('bob')}/`),
       url.replace('/draft/', '/published/'),
       url.replace('/budget/', '/other/'),
       url.replace(`${version}.`, `${'0'.repeat(16)}.`),
@@ -341,7 +340,7 @@ describe('a host name of its own', () => {
     expect(page.headers.get('content-security-policy')).toBe(siteCsp('http://notes.example.org/', SHELL, true));
     expect((await at('/assets/style.css')).headers.get('content-type')).toBe(SITE_TYPES.css);
     // Nothing of the widget origin is there: no widget, no other site, no other path.
-    expect((await at('/w/alice/todo/')).status).toBe(404);
+    expect((await at(`/w/${idFor('alice')}/todo/`)).status).toBe(404);
     expect((await at('/sites/alice/budget/')).status).toBe(404);
     expect((await at('/probe/x')).status).toBe(404);
     expect((await at('/', { 'content-type': 'text/plain' })).status).toBe(200);
@@ -442,8 +441,8 @@ describe('a refusal names nothing of the request', () => {
         `/site/${bad}`,
         `/sites/${bad}`,
         `/w/${bad}/todo/?v=draft&t=x`,
-        `/w/alice/${bad}`,
-        `/w/alice/todo/?v=${bad}&t=${bad}`,
+        `/w/${idFor('alice')}/${bad}`,
+        `/w/${idFor('alice')}/todo/?v=${bad}&t=${bad}`,
         `/s/${bad}/`,
         `/s/${bad}`,
         `/p/${bad}/`,

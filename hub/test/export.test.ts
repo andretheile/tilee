@@ -21,12 +21,12 @@ import {
   exportUploadBody,
   unpackableNames,
 } from '../src/export.ts';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { uploadTimeout } from '../src/http.ts';
 import { runTokenMay } from '@tilee/rules/run-paths';
 import { boardCameToHub } from '../src/hub-board.ts';
-import { readZip } from '../src/zip.ts';
-import { freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { createInvite, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { readZip } from './read-zip.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
@@ -159,7 +159,7 @@ async function bobShares(w: World): Promise<void> {
     'widgets/diary/index.html': page(BOB_PAGE),
     'widgets/diary/widget.json': json({ title: 'Diary', size: { w: 3, h: 3 } }),
   });
-  w.hub.context.store.set('bob', 'diary', JSON.stringify({ text: BOB_DATA }));
+  await w.hub.context.store.write(idFor('bob'), 'diary', JSON.stringify({ text: BOB_DATA }));
   await shareWith(w, 'bob', 'diary', 'alice');
 }
 
@@ -201,11 +201,11 @@ describe('the archive', () => {
     // A tile Alice shares is hers: it is in the archive, with its data.
     await shareWith(w, 'alice', 'notes', 'bob');
     const store = w.hub.context.store;
-    store.set('alice', 'notes', JSON.stringify({ items: ['milk', 'bread'] }));
-    store.set('alice', 'chart', JSON.stringify({ points: [1, 2, 3] }));
-    store.set('alice', 'keys', JSON.stringify({ status: 'ok' }));
+    await store.write(idFor('alice'), 'notes', JSON.stringify({ items: ['milk', 'bread'] }));
+    await store.write(idFor('alice'), 'chart', JSON.stringify({ points: [1, 2, 3] }));
+    await store.write(idFor('alice'), 'keys', JSON.stringify({ status: 'ok' }));
     // Data of a tile that left the board, which the hub still keeps for a while: not a tile of the archive.
-    store.set('alice', 'gone', JSON.stringify({ old: true }));
+    await store.write(idFor('alice'), 'gone', JSON.stringify({ old: true }));
 
     const guard = (text: string) => containsValue(text, [{ name: 'API_KEY', value: KEY }]);
     const { res, put } = await exportThroughRunner(w, 'alice', async () => runnerExport.exportBody(await runnerExport.buildExport(repo.git, guard)));
@@ -243,8 +243,8 @@ describe('the archive', () => {
     expect(readme).toContain('bin/board data set <name> data/<name>.json');
     expect(readme).toContain('The data of a tile you share with others holds what they wrote into it too.');
     expect(readme).toContain('Die Daten einer Kachel, die du mit anderen teilst, enthalten auch, was diese hineingeschrieben haben.');
-    expect(readme).toContain('widgets/keys/config.txt: it holds the value of a secret');
-    expect(readme).toContain('widgets/keys/config.txt: sie enthält den Wert eines Secrets');
+    expect(readme).toContain('widgets/keys/config.txt: it holds the value of a key');
+    expect(readme).toContain('widgets/keys/config.txt: sie enthält den Wert eines Schlüssels');
     expect(readme).toContain('widgets/notes/login.json: it is a link or another repository, not a file');
     // Bob's own archive: his tile is his, never Alice's.
     const bobs = await w.request('POST', '/api/me/export', { as: 'bob', body: { from: 'hub' } });
@@ -269,9 +269,9 @@ describe('the archive', () => {
     };
     await upload(w, 'carol', files);
     // The workspace goes, and the board comes to the hub, which keeps it from then on.
-    server(w).accounts.revokeWorkspaceToken('carol');
-    await boardCameToHub(w.hub.context, 'carol', server(w).accounts.moveWorkspace('carol', 'hub'));
-    w.hub.context.store.set('carol', 'pace', JSON.stringify({ km: 5 }));
+    server(w).accounts.revokeWorkspaceToken(idFor('carol'));
+    await boardCameToHub(w.hub.context, idFor('carol'), server(w).accounts.moveWorkspace(idFor('carol'), 'hub'));
+    await w.hub.context.store.write(idFor('carol'), 'pace', JSON.stringify({ km: 5 }));
     const res = await w.request('POST', '/api/me/export', { as: 'carol', body: {} });
     expect(res.status).toBe(200);
     expect(res.headers.get('x-export-from')).toBe('hub');
@@ -290,7 +290,7 @@ describe('the archive', () => {
     w.addUser('dave');
     const repo = await aliceRepo();
     await upload(w, 'dave', snapshotOf(repo.files));
-    w.hub.context.store.set('dave', 'notes', JSON.stringify({ items: [1] }));
+    await w.hub.context.store.write(idFor('dave'), 'notes', JSON.stringify({ items: [1] }));
     const ask = () => w.api('POST', '/api/me/export', { as: 'dave', body: {} });
 
     // No runner connected: refused at once, and not counted.
@@ -302,7 +302,7 @@ describe('the archive', () => {
     expect(failed.res.status).toBe(409);
     expect(await failed.res.json()).toMatchObject({ error: { code: 'workspace_unreachable', message: 'the workspace could not give its files: git cat-file failed (exit 128)' }, reason: 'failed' });
     // The runner was asked: that counts toward the hour; offline did not.
-    expect(server(w).tileExports.perHour.holds('dave')).toBe(true);
+    expect(server(w).tileExports.perHour.holds(idFor('dave'))).toBe(true);
 
     // What the hub holds instead: each tile's page and widget.json, and what is missing.
     const res = await w.request('POST', '/api/me/export', { as: 'dave', body: { from: 'hub' } });
@@ -312,9 +312,9 @@ describe('the archive', () => {
     const entries = await entriesOf(res);
     expect([...entries.keys()].sort()).toEqual([`${top}/README.txt`, ...Object.keys(snapshotOf(repo.files)).map((rel) => `${top}/${rel}`), `${top}/data/notes.json`].sort());
     const readme = entries.get(`${top}/README.txt`)!.text;
-    expect(readme).toContain('because your workspace could not be reached');
+    expect(readme).toContain('because your AI was offline');
     expect(readme).toContain('Tiles whose widget.json names a script: keys, notes.');
-    expect(readme).toContain('weil dein Arbeitsbereich nicht erreichbar war');
+    expect(readme).toContain('weil deine KI offline war');
   });
 
   it('a runner that does not answer in time', async () => {
@@ -326,7 +326,7 @@ describe('the archive', () => {
     expect(EXPORT_WAIT_MS).toBe(60_000);
     // The wait is the hub's; a shorter one for the test.
     const exports = server(w).tileExports;
-    const asked = exports.ask('erin', (id) => server(w).triggers.push('erin', { type: 'export', id }), 50);
+    const asked = exports.ask(idFor('erin'), (id) => server(w).triggers.push(idFor('erin'), { type: 'export', id }), 50);
     expect(await asked).toBe('timeout');
     // What arrives after it is nobody's: refused before its body is read.
     const trigger = await stream.waitFor((e) => e.event === 'trigger' && (e.data as { type?: string }).type === 'export');
@@ -392,7 +392,7 @@ describe('whose, and the refusals', () => {
     expect(again.headers.get('retry-after')).toBe('10');
     expect(((await again.json()) as { error: { code: string } }).error.code).toBe('busy');
     // Two accounts waiting for their runners keep nobody else from downloading.
-    const second = w.request('POST', '/api/me/export', { as: 'bob', body: {} });
+    const second = w.request('POST', '/api/me/export', { as: 'bob', body: {}, inProcess: true });
     const bobTrigger = await bob.waitFor((e) => e.event === 'trigger');
     const third = await w.request('POST', '/api/me/export', { as: 'carol', body: { from: 'hub' } });
     expect(third.status).toBe(200);
@@ -461,7 +461,7 @@ describe('nobody keeps the others from downloading', () => {
     world = await createWorld({ exportBounds: { graceMs: 200, checkMs: 20, minRate: 10 * 1024 * 1024 } });
     const w = world;
     await people(w, 'mallory', 'mona', 'carol');
-    const unread = [await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' } }), await w.request('POST', '/api/me/export', { as: 'mona', body: { from: 'hub' } })];
+    const unread = [await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' }, inProcess: true }), await w.request('POST', '/api/me/export', { as: 'mona', body: { from: 'hub' }, inProcess: true })];
     expect(unread.map((r) => r.status)).toEqual([200, 200]);
     expect(server(w).tileExports.heldBytes).toBeGreaterThan(0);
     await carolGets(w);
@@ -475,7 +475,7 @@ describe('nobody keeps the others from downloading', () => {
     world = await createWorld({ exportBounds: { sendMs: 300, minRate: 0 } });
     const w = world;
     await people(w, 'mallory');
-    const res = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' } });
+    const res = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' }, inProcess: true });
     expect(res.status).toBe(200);
     await waitFor(() => (server(w).tileExports.making === 0 ? true : undefined), 4000);
     await expect(res.arrayBuffer()).rejects.toThrow();
@@ -491,12 +491,12 @@ describe('nobody keeps the others from downloading', () => {
     for (const handle of ['alice', 'bob', 'carol']) {
       w.addUser(handle);
       // Data that hardly compresses, about 600 KB: an archive of about 460 KB, given some 2.4 s by its size.
-      for (const tile of tiles) w.hub.context.store.set(handle, tile, JSON.stringify({ blob: randomBytes(150 * 1024).toString('base64') }));
+      for (const tile of tiles) await w.hub.context.store.write(idFor(handle), tile, JSON.stringify({ blob: randomBytes(150 * 1024).toString('base64') }));
       await upload(w, handle, { ...board, 'board.json': json({ version: 1, pinned: tiles.map((t, i) => ({ widget: t, x: i * 3, y: 0, w: 3, h: 3 })) }), 'widgets/more/index.html': page('MORE'), 'widgets/most/index.html': page('MOST') });
     }
     /** Reads a slice of 64 KB every `pause` ms, `slices` at most: the archive, or why it was cut. */
     const read = async (handle: string, pause: number, slices = Infinity) => {
-      const res = await w.request('POST', '/api/me/export', { as: handle, body: { from: 'hub' } });
+      const res = await w.request('POST', '/api/me/export', { as: handle, body: { from: 'hub' }, inProcess: true });
       expect(res.status).toBe(200);
       const reader = res.body!.getReader();
       const chunks: Uint8Array[] = [];
@@ -535,7 +535,7 @@ describe('nobody keeps the others from downloading', () => {
     world = await createWorld({ exportBounds: { heldBytes: 200 * 1024, minRate: 0 } });
     const w = world;
     await people(w, 'mallory', 'mona');
-    const held = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' } });
+    const held = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' }, inProcess: true });
     expect(held.status).toBe(200);
     const refused = await w.request('POST', '/api/me/export', { as: 'mona', body: { from: 'hub' } });
     expect(refused.status).toBe(503);
@@ -565,7 +565,7 @@ describe('nobody keeps the others from downloading', () => {
     expect((await w.api('POST', '/api/session/act-as', { as: 'alice', body: { handle: 'projectx' } })).status).toBe(200);
     for (let i = 0; i < EXPORTS_PER_HOUR / 2; i++) expect(await ask()).toBe(200);
     expect(await ask()).toBe(429);
-    expect(server(w).tileExports.perHour.holds('projectx')).toBe(false);
+    expect(server(w).tileExports.perHour.holds(idFor('projectx'))).toBe(false);
   });
 });
 
@@ -694,10 +694,10 @@ describe('the runner’s answer on its way, and the hub stopping', () => {
     await hub.start();
     try {
       const accounts = hub.context.server!.accounts;
-      accounts.acceptInvite(accounts.createInvite(null), { id: 'alice', name: 'Alice', password: 'not used here' });
-      const token = accounts.createWorkspaceToken('alice');
+      accounts.acceptInvite(createInvite(accounts, null), { handle: 'alice', name: 'Alice', password: 'not used here' });
+      const token = accounts.createWorkspaceToken(idFor('alice'));
       let id = '';
-      const asked = hub.context.server!.tileExports.ask('alice', (given) => {
+      const asked = hub.context.server!.tileExports.ask(idFor('alice'), (given) => {
         id = given;
         return true;
       });
@@ -790,7 +790,7 @@ describe('an account being deleted gets no download', () => {
   /** Nothing of the account is held by the downloads, and no path of the data folder names it. */
   async function goneWhole(w: World, handle: string): Promise<void> {
     await server(w).deletions.settled();
-    await waitFor(() => (server(w).accounts.deletion(handle) === null ? true : undefined), 8000);
+    await waitFor(() => (server(w).accounts.deletion(idFor(handle)) === null ? true : undefined), 8000);
     const exports = server(w).tileExports;
     expect(exports.holds(handle)).toBe(false);
     expect(exports.making).toBe(0);
@@ -803,27 +803,27 @@ describe('an account being deleted gets no download', () => {
     const w = world;
     w.addUser('alice');
     await upload(w, 'alice', { 'board.json': json({ version: 1, pinned: [{ widget: 'notes', x: 0, y: 0, w: 3, h: 3 }] }), 'theme.json': json(THEME), 'widgets/notes/index.html': page('NOTES') });
-    w.hub.context.store.set('alice', 'notes', JSON.stringify({ items: [1] }));
+    await w.hub.context.store.write(idFor('alice'), 'notes', JSON.stringify({ items: [1] }));
     // One download this hour, so that there is a count to forget.
     const before = await w.request('POST', '/api/me/export', { as: 'alice', body: { from: 'hub' } });
     expect(before.status).toBe(200);
     await before.arrayBuffer();
     const exports = server(w).tileExports;
-    expect(exports.perHour.holds('alice')).toBe(true);
+    expect(exports.perHour.holds(idFor('alice'))).toBe(true);
 
     const stream = await w.runner('alice');
     const asked = w.api('POST', '/api/me/export', { as: 'alice', body: {} });
     const trigger = await stream.waitFor((e) => e.event === 'trigger' && (e.data as { type?: string }).type === 'export');
     const id = (trigger.data as { id: string }).id;
-    expect(exports.waiting('alice', id)).toBe(true);
+    expect(exports.waiting(idFor('alice'), id)).toBe(true);
     expect(exports.making).toBe(1);
     const started = Date.now();
-    expect(server(w).deletions.begin('alice', { by: 'person', pageAccounts: [] }).ok).toBe(true);
+    expect(server(w).deletions.begin(idFor('alice'), { by: 'person', pageAccounts: [] }).ok).toBe(true);
     // The session ended with the mark: the wait ends within its second, refused, long before the runner's 60 s.
     const refused = await asked;
     expect(refused.status).toBe(401);
     expect(Date.now() - started).toBeLessThan(5000);
-    expect(exports.waiting('alice', id)).toBe(false);
+    expect(exports.waiting(idFor('alice'), id)).toBe(false);
     expect(exports.making).toBe(0);
     // The runner's answer after the mark: its token reaches no path but the logout's answers.
     const late = await w.api('PUT', `/api/workspace/export/${id}`, { token: 'alice', raw: exportUploadBody({ commit: null, files: [{ path: 'widgets/notes/index.html', bytes: Buffer.from('LATE') }] }) });
@@ -839,10 +839,10 @@ describe('an account being deleted gets no download', () => {
     const w = world;
     w.addUser('alice');
     await upload(w, 'alice', { 'board.json': json({ version: 1, pinned: [{ widget: 'notes', x: 0, y: 0, w: 3, h: 3 }] }), 'theme.json': json(THEME), 'widgets/notes/index.html': page('NOTES') });
-    const sent = await w.request('POST', '/api/me/export', { as: 'alice', body: { from: 'hub' } });
+    const sent = await w.request('POST', '/api/me/export', { as: 'alice', body: { from: 'hub' }, inProcess: true });
     expect(sent.status).toBe(200);
     expect(server(w).tileExports.making).toBe(1);
-    expect(server(w).deletions.begin('alice', { by: 'person', pageAccounts: [] }).ok).toBe(true);
+    expect(server(w).deletions.begin(idFor('alice'), { by: 'person', pageAccounts: [] }).ok).toBe(true);
     await expect(sent.arrayBuffer()).rejects.toThrow();
     expect(server(w).tileExports.making).toBe(0);
     await goneWhole(w, 'alice');

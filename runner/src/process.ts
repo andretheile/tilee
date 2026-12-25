@@ -5,12 +5,16 @@
 
 import { plainSpawn, type ExecChild, type ExecUser, type Spawner } from './exec.ts';
 import type { ScriptSpec } from './manifest.ts';
+import { SECRET_VALUE_MAX_BYTES } from '@tilee/rules/secret-names';
+import { SCRIPT_OUTPUT_MAX } from '@tilee/rules/tile-script';
 
 export interface ScriptExit {
   code: number | null;
   signal: NodeJS.Signals | null;
   /** The end of the script's error output. */
   stderr: string;
+  /** The end of what it printed, of a script whose tile shows that (`spec.output`). */
+  stdout?: string;
   /** Set when the script could not be started at all. */
   error?: string;
 }
@@ -27,6 +31,8 @@ export interface ScriptHandle {
 export type Launch = (spec: ScriptSpec, extraEnv?: Readonly<Record<string, string>>) => ScriptHandle;
 
 const STDERR_KEEP = 4096;
+/** Characters kept of what a script printed: more than its tile shows, so that a secret's value cut in half at the start is never shown. */
+const STDOUT_KEEP = SCRIPT_OUTPUT_MAX + SECRET_VALUE_MAX_BYTES;
 
 function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
@@ -99,6 +105,7 @@ export function createLauncher(env: NodeJS.ProcessEnv, graceMs = 3000, spawner: 
   return (spec, extraEnv) => {
     const spawn = spec.user && spawnerOf ? spawnerOf(spec.user) : spawner;
     let stderr = '';
+    let stdout = '';
     let pid: number | undefined;
     let exited = false;
     let forceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -110,7 +117,7 @@ export function createLauncher(env: NodeJS.ProcessEnv, graceMs = 3000, spawner: 
     const done = new Promise<ScriptExit>((resolve) => {
       let child: ExecChild;
       try {
-        child = spawn(spec.script, spec.args, { cwd: spec.cwd, env: extraEnv ? withoutTokens({ ...base, ...extraEnv }) : base, detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        child = spawn(spec.script, spec.args, { cwd: spec.cwd, env: extraEnv ? withoutTokens({ ...base, ...extraEnv }) : base, detached: true, stdio: ['ignore', spec.output ? 'pipe' : 'ignore', 'pipe'] });
       } catch (error) {
         resolveStarted(null);
         resolve({ code: null, signal: null, stderr: '', error: (error as Error).message });
@@ -121,6 +128,10 @@ export function createLauncher(env: NodeJS.ProcessEnv, graceMs = 3000, spawner: 
       child.stderr?.setEncoding('utf8');
       child.stderr?.on('data', (chunk: string) => {
         stderr = (stderr + chunk).slice(-STDERR_KEEP);
+      });
+      child.stdout?.setEncoding('utf8');
+      child.stdout?.on('data', (chunk: string) => {
+        stdout = (stdout + chunk).slice(-STDOUT_KEEP);
       });
       child.on('error', (error: NodeJS.ErrnoException) => {
         exited = true;
@@ -136,13 +147,18 @@ export function createLauncher(env: NodeJS.ProcessEnv, graceMs = 3000, spawner: 
         if (forceTimer) clearTimeout(forceTimer);
         // Anything the script left running in its group goes with it.
         if (child.pid) signalGroup(child.pid, 'SIGKILL');
-        // Collect what is still in the pipe, but do not wait for a stray holder of it.
-        const finish = () => resolve({ code, signal, stderr });
+        // Collect what is still in the pipes, but do not wait for a stray holder of one.
+        const finish = () => resolve({ code, signal, stderr, ...(spec.output ? { stdout } : {}) });
         const wait = setTimeout(finish, 200);
-        child.stderr?.once('close', () => {
-          clearTimeout(wait);
-          finish();
-        });
+        const open = [child.stderr, child.stdout].filter((pipe) => pipe !== null && !pipe.closed);
+        let closed = 0;
+        for (const pipe of open) {
+          pipe!.once('close', () => {
+            if (++closed < open.length) return;
+            clearTimeout(wait);
+            finish();
+          });
+        }
       });
     });
 

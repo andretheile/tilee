@@ -109,7 +109,7 @@ describe('preparing the workspace', () => {
       hubUrl: 'http://hub:4400',
       git: g,
       log: memoryLogger(),
-      handoverRetryMs: [5],
+      handoverRetryMinMs: 5,
       fetchHandover: async () => {
         calls++;
         // Until the hub answers, the folder holds nothing of the template.
@@ -203,7 +203,7 @@ describe('the runner process', () => {
     initRepo(dir, env);
     commitAll(dir, env, 'Work from before');
 
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
     const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
@@ -229,7 +229,7 @@ describe('the runner process', () => {
     writeWorkspace(template);
     const dir = path.join(tmpDir('ws-'), 'workspace');
     const env = { ...gitEnv(tmpDir('home-'), { PATH: `${FAKE_CLI_DIR}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}` }), BOARD_HUB_URL: hub.url, BOARD_TOKEN: token, WORKSPACE_DIR: dir, BOARD_TEMPLATE_DIR: template, [UNSEPARATED_FOR_TESTS]: '1' };
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
     const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
@@ -258,7 +258,7 @@ describe('the runner process', () => {
     writeWorkspace(template);
     const dir = path.join(tmpDir('ws-'), 'workspace');
     const env = { ...gitEnv(tmpDir('home-'), { PATH: `${FAKE_CLI_DIR}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}` }), BOARD_HUB_URL: hub.url, BOARD_TOKEN: token, WORKSPACE_DIR: dir, BOARD_TEMPLATE_DIR: template, [UNSEPARATED_FOR_TESTS]: '1' };
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
     const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
@@ -294,7 +294,7 @@ describe('the runner process', () => {
     agents.claude = { staySignedIn: 4, signedInUntil: ended, endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null };
     fs.writeFileSync(record, JSON.stringify({ version: 1, agents }), { mode: 0o600 });
     const env = { ...gitEnv(home, { PATH: `${FAKE_CLI_DIR}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}` }), BOARD_HUB_URL: `http://127.0.0.1:${port}`, BOARD_TOKEN: `bw_${'a'.repeat(43)}`, WORKSPACE_DIR: dir, BOARD_TEMPLATE_DIR: template, [UNSEPARATED_FOR_TESTS]: '1' };
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
     const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));

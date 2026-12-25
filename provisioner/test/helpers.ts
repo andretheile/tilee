@@ -124,6 +124,8 @@ export interface FakeState {
   networks: Record<string, { id?: string; name: string; labels: Record<string, string>; containers: string[]; subnet?: string | null }>;
   volumes: Record<string, { name: string; labels: Record<string, string>; createdAt: string }>;
   images: Record<string, string>;
+  /** What `docker pull` finds, by <name>:<tag>, and who signed it (scripts/official-build). */
+  registry?: Record<string, { digest: string; labels?: Record<string, string>; signedBy?: string }>;
   /** false: Docker cannot limit a container's memory (`docker info`, MemoryLimit; true when not set). */
   memoryLimit?: boolean;
   faults: Record<string, unknown>;
@@ -133,6 +135,9 @@ export interface FakeState {
   /** What scripts/start-provisioner's store-token got on its standard input, and how many tokens the stand-in hub's admin CLI made. */
   storedToken?: string;
   tokensMade?: number;
+  /** The machines the stand-in link lets in, each with the address it calls (scripts/machines), and what this machine joined with (scripts/join-hub). */
+  machines?: Record<string, string>;
+  link?: { machine: string; address: string; token: string };
   /** The lines the stand-in `ip -4 route` prints besides one per network (null: the default ones). */
   hostRoutes?: string[] | null;
   /** Whether the stand-in provisioner is paused. */

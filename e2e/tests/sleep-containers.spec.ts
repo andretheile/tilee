@@ -73,7 +73,7 @@ async function askBuilder(page: Page, text: string): Promise<string> {
 }
 const running = (c: string) => must(['inspect', '-f', '{{.State.Running}}', c]).trim() === 'true';
 /** The admin CLI in the hub's container, with its exit code: `sleep` and `wake` wait for the running hub's answer. */
-const adminRun = (...args: string[]) => docker(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', 'hub/dist/admin.js', ...args], { timeoutMs: 150_000 });
+const adminRun = (...args: string[]) => docker(['exec', HUB, 'node', 'hub/dist/admin.js', ...args], { timeoutMs: 150_000 });
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(60 * 60_000);
@@ -138,16 +138,18 @@ test(`a workspace with a signed-in agent, data in its database and a file sleeps
   let page: Page = await context.newPage();
   await page.goto('/');
   await expect(page).toHaveURL(/\/welcome$/);
-  await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready', { timeout: 5 * 60_000 });
-  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
-  await page.getByRole('button', { name: 'Continue with Claude' }).click();
+  await expect
+    .poll(async () => ((await (await page.request.get('/api/onboarding')).json()) as { workspace: { state: string } }).workspace.state, { timeout: 5 * 60_000, intervals: [1000] })
+    .toBe('ready');
+  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
+  await page.getByRole('button', { name: 'Connect Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 90_000 });
   const field = page.getByLabel('Code from claude.com');
   await expect(field).toBeEnabled({ timeout: 60_000 });
   await field.fill(FAKE_CODE);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Claude Code is connected' })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole('heading', { name: 'Claude is connected' })).toBeVisible({ timeout: 90_000 });
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).not.toHaveURL(/\/welcome$/);
   await until('claude signed in, by the runner\'s report', () => server.admin('agents', handle).split('\n').some((l) => l === 'claude signed-in'), 120_000);

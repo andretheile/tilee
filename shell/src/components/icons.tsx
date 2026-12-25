@@ -272,11 +272,12 @@ export const PlayIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** A four-pointed star: the assistant. */
-export const SparkIcon = (p: IconProps) => (
+/** Two sliders: how much of something. */
+export const LevelsIcon = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M8 2.25c.35 2.9 1.85 4.4 4.75 4.75-2.9.35-4.4 1.85-4.75 4.75C7.65 8.85 6.15 7.35 3.25 7 6.15 6.65 7.65 5.15 8 2.25Z" />
-    <path d="M12.5 10.75v2.5M11.25 12h2.5" />
+    <path d="M2.5 5.25h6M12 5.25h1.5M2.5 10.75H4M7.5 10.75h6" />
+    <circle cx="10.25" cy="5.25" r="1.75" />
+    <circle cx="5.75" cy="10.75" r="1.75" />
   </Svg>
 );
 

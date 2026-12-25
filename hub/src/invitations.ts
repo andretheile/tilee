@@ -36,7 +36,8 @@ export class InvitationHub {
 
   /** Whether `person`, who signed in, is an administrator: named in ADMINS, and a person. */
   isAdmin(person: string): boolean {
-    return person !== '' && this.#options.admins.includes(person) && this.#options.accounts.person(person) !== null;
+    const known = this.#options.accounts.person(person);
+    return known !== null && this.#options.admins.includes(known.handle);
   }
 
   /** Something on the administrators' list changed: they hear it, and the timer follows. */
@@ -45,13 +46,12 @@ export class InvitationHub {
     this.#schedule();
   }
 
-  /** Tells the administrators of invitations that ran out since the last look, and forgets old records. */
+  /** Tells the administrators of invitations that ran out since the last look. */
   tick(): void {
     const { accounts } = this.#options;
-    accounts.pruneInvitations();
     const from = this.#checkedAt;
     this.#checkedAt = new Date().toISOString();
-    if (accounts.expiredSince(from) > 0) this.#options.publish();
+    if (accounts.anyExpired(from)) this.#options.publish();
     this.#schedule();
   }
 

@@ -3,8 +3,7 @@
 // itself.
 //
 // What crosses to a worker is data that the main loop read first, never the database handle, a
-// token or a secret of the hub's: the files of a copy and the owner's data as text, the vectors of a
-// search as buffers, the text of a page, the bytes of an upload, the folder of a stored snapshot.
+// token or a secret of the hub's: the files of a copy and the owner's data as text, the text of a page, the bytes of an upload, the folder of a stored snapshot.
 // What the work does is in worker.ts, which calls the functions of the hub's modules that do it.
 //
 // Each kind of task has a limit of tasks that wait for a worker and a limit of time once it runs.
@@ -17,7 +16,7 @@
 import { performance } from 'node:perf_hooks';
 import { Worker, type Transferable } from 'node:worker_threads';
 
-export type TaskKind = 'judge' | 'search' | 'events' | 'prepare' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'compress' | 'gallery' | 'library' | 'archive';
+export type TaskKind = 'judge' | 'events' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'gallery' | 'library';
 
 export interface KindLimit {
   /** Tasks that may wait for a worker; one more is refused. */
@@ -30,9 +29,6 @@ export interface KindLimit {
  * The limits of each kind:
  * - judge: judging a prepared copy, at most 20 an account a minute, a tenth of
  *   a second each at most when the machine is quiet;
- * - search: comparing a request with vectors, 30 an account a minute;
- * - prepare: a widget's text for the index, one at a time from the index's queue; a page that the
- *   preparation cannot finish in its time counts as one the service refused (embed.ts);
  * - snapshot: reading, checking and validating an upload, from each runner;
  * - snapshot-load: reading a stored snapshot after a start, once per account and view;
  * - history: reading and checking the runner's history (8 MB at most), and reading what the page
@@ -41,38 +37,26 @@ export interface KindLimit {
  *   one batch at a time per run, every 300 ms; a page watches them come;
  * - publish: reading and checking a widget a source publishes, up to 8 MB of
  *   JSON, at most 30 a source an hour and one at a time per name;
- * - compress: compressing a widget document of more than 64 KB, at most once at a time per version
- *   and encoding and two at a time per account; nobody waits for it, the document
- *   goes out as it is meanwhile, and one refused is tried again at the next request.
  * - gallery: reading a gallery's index (1 MB at most) and judging one of its ideas (its files
  *   against their hashes, and as an offer is judged), one at a time per gallery in
  *   a round; also a take's judgment again and a person's contribution, which the takes' and the
  *   judgments' limits bound.
  * - library: hashing a file of a tile's library that the hub fetched (10 MB at most) and reading what
- *   it names in turn, at most four at a time, as many as fetches run at once;
- *   before an archive's part, which takes a worker for longer, so that a frame that waits for the file
- *   waits behind no download that has not begun.
- * - archive: a part of a person's download of their tiles: about 8 MB of files deflated
- *   into the records of a zip archive, one part at a time for each download, at most two downloads at
- *   once (TileExports).
+ *   it names in turn, at most four at a time, as many as fetches run at once.
  */
 const TASK_LIMITS: Record<TaskKind, KindLimit> = {
-  search: { waiting: 32, timeoutMs: 2_000 },
   judge: { waiting: 16, timeoutMs: 2_000 },
   events: { waiting: 32, timeoutMs: 5_000 },
   'snapshot-load': { waiting: 64, timeoutMs: 10_000 },
   history: { waiting: 32, timeoutMs: 10_000 },
   snapshot: { waiting: 16, timeoutMs: 10_000 },
-  prepare: { waiting: 4, timeoutMs: 5_000 },
   publish: { waiting: 16, timeoutMs: 5_000 },
-  compress: { waiting: 8, timeoutMs: 5_000 },
   gallery: { waiting: 16, timeoutMs: 5_000 },
   library: { waiting: 16, timeoutMs: 5_000 },
-  archive: { waiting: 4, timeoutMs: 20_000 },
 };
 
 /** The order in which waiting tasks get a free worker. */
-const PRIORITY: readonly TaskKind[] = ['search', 'judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library', 'archive', 'compress', 'prepare'];
+const PRIORITY: readonly TaskKind[] = ['judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library'];
 
 export const TASK_KINDS: readonly TaskKind[] = PRIORITY;
 

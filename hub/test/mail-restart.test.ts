@@ -4,14 +4,15 @@
 // the same data: each is sent once, none twice, none lost; the log and `mail-status` say of them
 // what they say of any mail.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin } from '../src/admin-commands.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { Database } from '../src/sqlite-db.ts';
+import { createHub } from './test-hub.ts';
 import { readMailStatus, type MailHub, type MailTimes } from '../src/mail.ts';
-import { removeTempDirs, waitFor } from './helpers.ts';
+import { createInvite, removeTempDirs, waitFor } from './helpers.ts';
 import { createMailWorld, type MailWorld } from './mail-world.ts';
 
 const worlds: MailWorld[] = [];
@@ -52,7 +53,7 @@ interface Row {
 }
 
 function rows(w: MailWorld): Row[] {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare('SELECT * FROM mail_waiting ORDER BY id').all() as unknown as Row[];
   } finally {
@@ -236,7 +237,7 @@ describe('mail that waits survives a restart', () => {
   it('a code asked for through the path waits in the database as the mail, and goes with it', async () => {
     const w = await world();
     w.relay.fail('hang');
-    const invite = w.hub.context.server!.accounts.createInvite(null);
+    const invite = createInvite(w.hub.context.server!.accounts, null);
     const browser = w.browser();
     const res = await browser.api('POST', '/api/codes', { purpose: 'signup', invite, address: 'fred@example.org' });
     expect(res.status).toBe(202);

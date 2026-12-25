@@ -22,7 +22,6 @@
 //   signature, against the stored key or a stand-in, and get the same answer.
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -40,6 +39,7 @@ import { ConcurrencyLimit, FailureLimiter, RateLimiter } from './limiter.ts';
 import { PASSKEY_ALGORITHMS, POST_QUANTUM, type PasskeyAlgorithm } from './passkey-settings.ts';
 import { MAX_PASSKEYS, passkeyInfo, passkeyProblem, PasskeyStore, TRANSPORTS, type StoredPasskey } from './passkey-store.ts';
 import type { PasskeyInfo, PasskeyRefusal } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 
 export { MAX_PASSKEYS, PASSKEY_ID, type StoredPasskey } from './passkey-store.ts';
 
@@ -197,7 +197,7 @@ export class PasskeyChallenges {
 // --- the ceremonies ------------------------------------------------------------------------------
 
 interface PasskeysOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   appName: string;
   /** PUBLIC_ORIGIN: the origin every ceremony must come from; its host is the relying party. */
@@ -319,7 +319,7 @@ export class Passkeys {
       rpName: this.#appName,
       rpID: this.rpId,
       userID: isoBase64URL.toBuffer(this.store.userHandle(person.id)),
-      userName: person.id,
+      userName: person.handle,
       userDisplayName: person.name,
       timeout: PASSKEY_CHALLENGE_MS,
       attestationType: 'none',

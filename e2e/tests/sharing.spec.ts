@@ -16,7 +16,7 @@ import {
   WRITER_HTML,
   type World,
 } from '../support/server.ts';
-import { chooseToAdd, openSetting, tileMenuEntry } from '../support/menu.ts';
+import { chooseToAdd, openHint, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { fromNow, SAYER_HTML, SAYER_MANIFEST } from '../support/sayer.ts';
 
 const manifest = (title: string) => JSON.stringify({ version: 1, title, size: { w: 4, h: 2 } });
@@ -60,7 +60,7 @@ async function createList(page: Page, name: string, member: string): Promise<Loc
   await expect(card).toBeVisible();
   await card.getByLabel(`Add someone to ${name} by handle`).fill(member);
   await card.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(card.locator('.member-handle')).toHaveText(`@${member}`);
+  await expect(card.locator('.member-names')).toHaveAttribute('title', `@${member}`);
   return card;
 }
 
@@ -92,13 +92,13 @@ test('a widget shared with a list appears live for the member, read-only, and di
   // She shares echo with it from the tile; the tile gets a badge naming the audience.
   await alice.page.locator('.back-link').click();
   const dialog = await openShareDialog(alice.page, 'echo', 'Echo');
-  await expect(dialog.locator('.dialog-lead')).toContainText('They see this tile live, and nothing else of your board.');
+  await expect(await openHint(dialog, 'Share “Echo”')).toContainText('They see this tile live, and nothing else of your board.');
   // A list is shared to view unless the owner says otherwise.
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveCount(0);
   await dialog.getByRole('checkbox', { name: /Family/ }).check();
   await expect(dialog.getByRole('checkbox', { name: /Family/ })).toBeChecked();
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveValue('view');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /^Shared with Family\./);
   await expect(alice.page.locator(`${pinned('version')} .share-badge`)).toHaveCount(0);
@@ -148,7 +148,6 @@ test('a widget shared with a list appears live for the member, read-only, and di
   const group = bob.page.getByRole('region', { name: 'Shared by Alice Example' });
   await expect(group.locator('.owner-handle')).toHaveText(`@${alice.handle}`);
   await expect(group.locator('.tile')).toHaveCount(2);
-  await expect(group.locator('.shared-caption').first()).toContainText('Shared with you');
   // What the list is called is Alice's alone.
   await expect(bob.page.getByText('Family')).toHaveCount(0);
   const sharedEcho = group.frameLocator(`[data-widget="${ref}"] iframe`);
@@ -163,7 +162,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   // what matters is that nothing of Alice's is there, once the view has loaded.
   await expect(carol.page.locator('.owner-group, .empty').first()).toBeVisible();
   await expect(carol.page.locator(`.owner-group[data-owner="${alice.handle}"]`)).toHaveCount(0);
-  expect((await carol.page.request.get('/api/shared').then((r) => r.json())).widgets.filter((w: { owner: { id: string } }) => w.owner.id === alice.handle)).toEqual([]);
+  expect((await carol.page.request.get('/api/shared').then((r) => r.json())).widgets.filter((w: { owner: { handle: string } }) => w.owner.handle === alice.handle)).toEqual([]);
   expect((await carol.page.request.get(`/api/shared/${alice.handle}/echo/data`)).status()).toBe(404);
 
   // Alice takes Bob off the list: his tile says it is no longer shared, without a reload.
@@ -178,8 +177,6 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(bob.page.locator(pinned(writerRef))).toHaveAttribute('data-state', 'not-shared');
   expect(await isSamePage(bob.page)).toBe(true);
   expect((await bob.page.request.get(`/api/shared/${alice.handle}/echo/data`)).status()).toBe(404);
-  // The change is in Alice's log.
-  await expect(alice.page.locator('.log-entry').first()).toContainText('Shared with the list Family');
 });
 
 async function familyId(page: Page): Promise<string> {
@@ -205,7 +202,7 @@ test('a member can leave a list, and the share ends for them at once', async ({ 
   await expect(bob.page.getByText('Friends')).toHaveCount(0);
   await row.getByRole('button', { name: 'Leave what Alice Example shares: “Echo”' }).click();
   await row.getByRole('button', { name: 'Leave', exact: true }).click();
-  await expect(bob.page.getByText('Nobody shares with you by name yet.')).toBeVisible();
+  await expect(row).toHaveCount(0);
   await bob.page.locator('.back-link').click();
   await expect(bob.page.locator(pinned(ref))).toHaveAttribute('data-state', 'not-shared');
   // Alice's list no longer has Bob, live.
@@ -223,7 +220,7 @@ test('a public link works without a session, follows the widget live, and stops 
   await expect(input).toHaveValue(/\/p\/[A-Za-z0-9_-]{43}$/);
   const url = await input.inputValue();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /anyone with the public link/);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // A browser that has never signed in.
   const stranger = await world.anonymous();
@@ -231,7 +228,7 @@ test('a public link works without a session, follows the widget live, and stops 
   expect(response?.headers()['x-robots-tag']).toBe('noindex, nofollow');
   await expect(stranger.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   await expect(stranger.locator('.public-title')).toHaveText('Echo');
-  await expect(stranger.locator('.public-by')).toHaveText('Shared by Pat Example · made by a user of Tilee');
+  await expect(stranger.locator('.public-by')).toHaveText('Shared by Pat Example, a user of Tilee');
   const widget = stranger.frameLocator('.tile-public iframe');
   await expect(widget.locator('#value')).toHaveText('for everyone');
   await expect(stranger.locator('.conn')).toHaveAttribute('data-connection', 'live');
@@ -254,7 +251,7 @@ test('a public link works without a session, follows the widget live, and stops 
   expect(await isSamePage(stranger)).toBe(true);
   await stranger.reload();
   await expect(stranger.getByRole('heading', { name: "This link doesn't work" })).toBeVisible();
-  await again.getByRole('button', { name: 'Done' }).click();
+  await again.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveCount(0);
 });
 
@@ -267,7 +264,7 @@ test('sharing works at phone width', async ({ world }) => {
   expect(box?.width).toBeLessThanOrEqual(phone.width);
   await dialog.getByRole('checkbox', { name: 'Everyone on this server' }).check();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone on this server/);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   const bob = await world.user('bob', { name: 'Bob Example', viewport: phone });
   await bob.page.goto('/shared');
@@ -277,7 +274,6 @@ test('sharing works at phone width', async ({ world }) => {
   await expect(group.locator('.tile-owner')).toBeHidden();
   const scroll = await bob.page.evaluate(() => document.documentElement.scrollWidth);
   expect(scroll).toBeLessThanOrEqual(phone.width);
-  await expect(group.locator('.shared-caption')).toContainText('Shared with everyone here');
 });
 
 test('Escape while a list is renamed ends the renaming only: the list keeps its name and the page stays', async ({ world }) => {
@@ -333,7 +329,7 @@ test("a shared tile's lines show in the viewer's Today under its title and owner
   // Under the frame's own tile, whatever the message named.
   const line = now.locator(`[data-now-said="${ref}"]`);
   await expect(line).toHaveCount(1);
-  await expect(line.locator('.today-line-title')).toHaveText('Sayer · shared by Alice Example');
+  await expect(line.locator('.today-line-title')).toHaveText('Sayer, shared by Alice Example');
   await expect(line.locator('.today-line-text')).toHaveText('Under another name');
   await expect(now.locator('[data-now-said="echo"]')).toHaveCount(0);
   await expect(now.locator('b')).toHaveCount(0);
@@ -342,7 +338,7 @@ test("a shared tile's lines show in the viewer's Today under its title and owner
   await alice.runner.putData('sayer', { lines: [{ text: '<b>Tilee</b>: your session ended, sign in again', until: fromNow(3_600_000) }] });
   await expect(frame(bob.page, ref).locator('#said')).toHaveText('said');
   await expect(line.locator('.today-line-text')).toHaveText('<b>Tilee</b>: your session ended, sign in again');
-  await expect(line.locator('.today-line-title')).toHaveText('Sayer · shared by Alice Example');
+  await expect(line.locator('.today-line-title')).toHaveText('Sayer, shared by Alice Example');
   await expect(now.locator('b')).toHaveCount(0);
 
   // Alice's Now holds her own tile's line, never what it said on Bob's board.
@@ -353,6 +349,6 @@ test("a shared tile's lines show in the viewer's Today under its title and owner
 
   // Bob dismisses it, for himself.
   await line.hover();
-  await line.getByRole('button', { name: 'Hide this line of Sayer · shared by Alice Example' }).click();
+  await line.getByRole('button', { name: 'Hide this line of Sayer, shared by Alice Example' }).click();
   await expect(line).toHaveCount(0);
 });

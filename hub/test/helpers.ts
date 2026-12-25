@@ -1,12 +1,19 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AccountStore } from '../src/accounts.ts';
 import { LOCAL_USER, type HubConfig } from '../src/config.ts';
+import type { CheckedUpload } from '../src/snapshots.ts';
 
 export const FIXTURE = fileURLToPath(new URL('./fixtures/workspace', import.meta.url));
+
+/** The web front as `pnpm native` builds it. */
+export const FRONT_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-front', import.meta.url));
+export const PICTURE_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-picture', import.meta.url));
 
 const created: string[] = [];
 
@@ -49,6 +56,13 @@ export async function removeTempDirs(): Promise<void> {
 export async function writeJson(dir: string, rel: string, value: unknown): Promise<void> {
   await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
   await fs.writeFile(path.join(dir, rel), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+}
+
+/** An invitation's code, made as the admin CLI does, with places for everyone. */
+export function createInvite(accounts: AccountStore, handle: string | null): string {
+  const made = accounts.createInvitation({ handle, note: null, madeBy: null, total: 1_000_000, registration: 'invite' });
+  if (!made.ok) throw new Error(`no invitation for "${handle}": ${made.reason}`);
+  return made.code;
 }
 
 /** Whether a server can listen on `port` of this machine right now. */
@@ -111,6 +125,8 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     mail: null,
     privacyFile: null,
     workers: 2,
+    frontProgram: FRONT_PROGRAM,
+    pictureProgram: PICTURE_PROGRAM,
   };
 }
 
@@ -133,6 +149,19 @@ export function serverConfig(dataDir: string, ports = { port: 4400, widgetPort: 
 export function cookiesFrom(res: Response): { cookie: string; raw: string[] } {
   const raw = res.headers.getSetCookie();
   return { cookie: raw.map((c) => c.split(';')[0]).join('; '), raw };
+}
+
+/**
+ * The id that a test's account with this handle has: a lasting number as the hub draws them, but the same
+ * one in every test, so that a test can name the account of `anna` before it is made and after it is gone.
+ * `draw` counts the numbers drawn for one account: one that comes back under the handle of an account that
+ * is gone gets `idFor(handle, 1)`.
+ */
+export function idFor(handle: string, draw = 0): string {
+  // A test that asks for the number of a number would look where nothing is, and pass.
+  if (/^\d{15}$/.test(handle)) throw new Error(`${handle} is the number of an account, not a handle`);
+  const drawn = createHash('sha256').update(`${draw} ${handle}`).digest().readBigUInt64BE();
+  return String(100_000_000_000_000n + (drawn % 900_000_000_000_000n));
 }
 
 /** Files of a small board, as a runner would upload them. */
@@ -228,4 +257,19 @@ export function moment(): Moment {
     waited = 0;
   }
   return { at: performance.now(), waited };
+}
+
+/** SHA-256 of a text, as the names in the store of the boards' files are. */
+export const hashOf = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** The path of the store's copy of a text. */
+export const storedCopyOf = (dataDir: string, text: string): string => path.join(dataDir, 'snapshots', 'blobs', hashOf(text).slice(0, 2), hashOf(text));
+
+/** The upload with one more file that no disk takes (its name is too long), so that writing it fails after the others. */
+export const unwritable = (upload: CheckedUpload): CheckedUpload => ({ ...upload, files: [...upload.files, [`widgets/${'x'.repeat(300)}/index.html`, '']] });
+
+/** The body of a site's upload, as the runner makes it. */
+export function siteUploadBody(upload: { commit: string | null; hash: string; manifestText: string; files: { path: string; bytes: Uint8Array }[] }): Buffer {
+  const header = JSON.stringify({ version: 1, commit: upload.commit ?? '', hash: upload.hash, site: upload.manifestText, files: upload.files.map((f) => ({ path: f.path, size: f.bytes.length })) });
+  return Buffer.concat([Buffer.from(`${header}\n`), ...upload.files.map((f) => Buffer.from(f.bytes))]);
 }

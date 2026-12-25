@@ -14,8 +14,8 @@
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { idOf, toldOf } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
-import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { RateLimiter } from './limiter.ts';
@@ -63,9 +63,9 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   /** The tile of the path, when it knows its people now and the session's person is one of them. */
   async function tileOf(c: Context<Env>): Promise<{ owner: string; widget: string; person: string; people: string[] } | Response> {
-    const owner = c.req.param('owner') ?? '';
+    const owner = idOf(server.db, c.req.param('owner') ?? '');
     const widget = c.req.param('widget') ?? '';
-    if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
+    if (!WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
     // Read from disk once; from then on the hub holds it, and tilePeople() needs no waiting.
     await server.snapshots.get(owner, 'published');
     const person = c.get('user');
@@ -110,10 +110,10 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
   // be changed while the tile does not know its people for a time (more than 30 of them): it is kept
   // for every person the tile is shared with by name while its switch is on.
   app.put('/api/people/:owner/:widget/answer', limit, async (c) => {
-    const owner = c.req.param('owner') ?? '';
+    const owner = idOf(server.db, c.req.param('owner') ?? '');
     const widget = c.req.param('widget') ?? '';
     const person = c.get('user');
-    if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
+    if (!WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
     const body = await readBody(c, answerSchema);
     if (body instanceof Response) return body;
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
@@ -157,10 +157,10 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
   // change. One's own marks are cleared while the switch is on, also while the tile does not know its
   // people for a time; everyone's only while it does.
   app.post('/api/people/:owner/:widget/marks/clear', limit, async (c) => {
-    const owner = c.req.param('owner') ?? '';
+    const owner = idOf(server.db, c.req.param('owner') ?? '');
     const widget = c.req.param('widget') ?? '';
     const person = c.get('user');
-    if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
+    if (!WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
     await server.snapshots.get(owner, 'published');
     const body = await readBody(c, clearSchema, 'invalid_mark');
     if (body instanceof Response) return body;
@@ -193,7 +193,7 @@ export function registerPeopleRoutes(app: Hono<Env>, ctx: HubContext): void {
       const title = manifest ? manifestTitle(manifest, lang) : row.widget;
       // The person's own marks there, to see what was marked in their name and to clear it.
       const marks = server.people.marks(row.owner, row.widget, undefined, person).map((m) => ({ key: m.key, value: JSON.parse(m.value) as unknown, at: m.at }));
-      answers.push({ owner: { id: owner.id, name: owner.name }, widget: row.widget, title, answer: row.answer, at: row.at, marks });
+      answers.push({ owner: toldOf(owner), widget: row.widget, title, answer: row.answer, at: row.at, marks });
     }
     return c.json({ answers } satisfies PeopleAnswersResponse);
   });

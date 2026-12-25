@@ -16,17 +16,20 @@
 //   commits are.
 
 import { randomBytes, randomUUID } from 'node:crypto';
+import { withHandles } from './account-ids.ts';
 import type { WorkspaceMove } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { errorScope, workspaceStatus } from './context.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { HANDOVER_TRIES, HandoverState, sameText, type Left, type LeftFile, type NotHeld } from './handover-state.ts';
 import { HubHistory, REVISION_ID_PATTERN, textHash, type HubRevision } from './hub-history.ts';
+import { InTurn } from './in-turn.ts';
 import { noteTaken } from './library.ts';
 import { RateLimiter } from './limiter.ts';
 import { megabytes } from './runner-uploads.ts';
 import { say, sentences, type Sentence } from './said.ts';
 import { noteTake } from './people.ts';
+import { keepRefreshStatus } from './refresh-status.ts';
 import { afterPublishedUpload } from './shares.ts';
 import { SNAPSHOT_RECORD, storedBytes, type CheckedUpload, type LoadedSnapshot, type SnapshotStore, type UploadCheck } from './snapshots.ts';
 import {
@@ -55,8 +58,6 @@ import {
   TAKE_MAX_TRIES,
   withoutTile,
   withTile,
-  FOLDERS_MESSAGE,
-  foldersFromTopics,
 } from '@tilee/rules/board-rules';
 import { DEFAULT_THEME } from './shared/theme.ts';
 import { diffSnapshots } from './watcher.ts';
@@ -93,7 +94,7 @@ export class HubBoards {
   readonly edits: RateLimiter;
   /** The limit of `GET /api/workspace/handover`, per account, as the runner's uploads. */
   readonly handovers: RateLimiter;
-  readonly #queues = new Map<string, Promise<unknown>>();
+  readonly #edits = new InTurn();
   readonly #taking = new Set<string>();
 
   constructor(dataDir: string, now: () => number = Date.now) {
@@ -105,17 +106,7 @@ export class HubBoards {
 
   /** Runs `fn` after every earlier piece of work of the account's queue: one writer at a time. */
   serial<T>(user: string, fn: () => Promise<T>): Promise<T> {
-    const previous = this.#queues.get(user) ?? Promise.resolve();
-    const next = previous.then(fn, fn);
-    const settled = next.then(
-      () => {},
-      () => {},
-    );
-    this.#queues.set(user, settled);
-    void settled.then(() => {
-      if (this.#queues.get(user) === settled) this.#queues.delete(user);
-    });
-    return next;
+    return this.#edits.run(user, fn);
   }
 
   #cameToHub: (user: string, move: WorkspaceMove) => Promise<void> = async () => {};
@@ -219,7 +210,7 @@ export class HubBoards {
 export function isHubNativeBoard(server: ServerParts, userId: string): boolean {
   if (server.triggers.isOnline(userId)) return false;
   if (server.accounts.user(userId)?.workspaceMode !== 'hub') return false;
-  return !server.accounts.workspaceTokenInfo(userId).hasToken;
+  return server.accounts.workspaceToken(userId) === null;
 }
 
 /**
@@ -246,12 +237,12 @@ async function readBoardFiles(server: ServerParts, user: string, view: BoardView
       continue;
     }
     const fromOther = other && Object.hasOwn(other, rel) && textHash(other[rel]!) === sha256 ? other[rel]! : null;
-    const text = fromOther ?? (await server.hubBoards.history.blob(user, sha256)) ?? (await server.snapshots.storedCopy(sha256));
+    const text = fromOther ?? (await server.hubBoards.history.text(user, sha256)) ?? (await server.snapshots.storedCopy(sha256));
     if (text === null) lost.push(rel);
     else setFile(files, rel, text);
   }
   if (damaged.length > 0) {
-    console.error(`hubboard.damaged @${user} ${view}: ${damaged.length - lost.length} file(s) brought back from a copy that checks out, ${lost.length} not (${lost.slice(0, 5).join(', ')})`);
+    console.error(withHandles(server.db, `hubboard.damaged @${user} ${view}: ${damaged.length - lost.length} file(s) brought back from a copy that checks out, ${lost.length} not (${lost.slice(0, 5).join(', ')})`));
   }
   return { files, lost };
 }
@@ -311,12 +302,16 @@ async function afterViewPut(ctx: HubContext, user: string, kind: BoardView, prev
   // Its widgets are embedded in the background; vectors of widgets that left go now.
   if (kind === 'published') server.embed?.published(user, current);
   // A routine whose widget left the draft is switched off and waits for the user.
-  if (kind === 'draft') server.routines.orphan(user, new Set(current.snapshot.widgetDirs));
-  // The refresh status keeps the draft's widgets only.
-  if (kind === 'draft') server.records.keepRefreshStatus(user, current.snapshot.widgetDirs);
+  if (kind === 'draft') {
+    const own = await server.accountRecords.of(user);
+    server.routines.orphan(own, new Set(current.snapshot.widgetDirs));
+    // The refresh status keeps the draft's widgets only.
+    keepRefreshStatus(own, current.snapshot.widgetDirs);
+    await own.saved();
+  }
   // The data of a widget in neither snapshot is deleted 7 days after it left.
   const keepWidgets = [...current.snapshot.widgetDirs, ...(other?.snapshot.widgetDirs ?? [])];
-  ctx.store.keepOnly(user, keepWidgets);
+  await ctx.store.keepOnly(user, keepWidgets);
   // Widget pictures leave with their widget, from a workspace's board and
   // from one on the hub alike; the page's list says so.
   if (server.givenFiles.pruneRemovedWidgets(user, keepWidgets).length > 0) ctx.bus.publish(user, { event: 'given-files', data: {} });
@@ -333,8 +328,6 @@ async function afterViewPut(ctx: HubContext, user: string, kind: BoardView, prev
 interface Views {
   draft: Record<string, string>;
   published: Record<string, string>;
-  /** The published view came from the hub's own copy in memory, written by it (not read from disk). */
-  recalled: boolean;
   /** Both views hold the same files (always, on the hub): one is changed, both are written. */
   same: boolean;
   /** Neither view has a snapshot: the edit starts from an empty board. */
@@ -393,7 +386,7 @@ async function readViews(server: ServerParts, user: string): Promise<Views> {
   if (same) lost.draft = lost.published;
   else if (draft) ({ files: dr, lost: lost.draft } = await readBoardFiles(server, user, 'draft', pub));
   else dr = {};
-  return { draft: dr, published: pub, same, none: !draft && !published, recalled: recalled !== null, lost };
+  return { draft: dr, published: pub, same, none: !draft && !published, lost };
 }
 
 /**
@@ -438,7 +431,7 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     // A board that came back and was not brought back yet is brought back
     // first, also after a restart.
     const back = server.accounts.boardBack(user);
-    if (back) await cameToHub(ctx, user, back === 'taken');
+    if (back) await cameToHub(ctx, user, back);
     const lang = server.accounts.language(user) ?? 'en';
     const views = await readViews(server, user);
     if (views.none) {
@@ -485,18 +478,16 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     if (!('files' in forPublished)) return { kind: 'refused', ...forPublished };
     const forDraft = draft === published ? forPublished : await check(draft);
     if (!('files' in forDraft)) return { kind: 'refused', ...forDraft };
-    // The files this edit left as they were: not written again, and their blobs kept.
-    const unchanged = new Set(Object.keys(published).filter((rel) => Object.hasOwn(views.published, rel) && views.published[rel] === published[rel]));
-    const draftAsPublished = new Set(Object.keys(draft).filter((rel) => Object.hasOwn(published, rel) && published[rel] === draft[rel]));
     // What the board keeps on the hub (both views and its history) counts toward the account's
     // UPLOADS_LIMIT_MB, as a workspace's uploads do; an edit that does not raise
     // it is always taken.
     const bytesOf = (files: Record<string, string>) => Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text, 'utf8'), 0);
-    const added = Object.entries(published).reduce((sum, [rel, text]) => sum + (unchanged.has(rel) ? 0 : Buffer.byteLength(text, 'utf8')), 0);
+    const unchanged = (rel: string, text: string) => Object.hasOwn(views.published, rel) && views.published[rel] === text;
+    /** What the history gets anew: it keeps a file once, however many states have it. */
+    const added = Object.entries(published).reduce((sum, [rel, text]) => sum + (unchanged(rel, text) ? 0 : Buffer.byteLength(text, 'utf8')), 0);
     // For a board on the hub the account's UPLOADS_LIMIT_MB counts its two
     // views and its history, nothing a former workspace left (its sites, its repository's history),
-    // which the person cannot remove without one. The views are in memory and the history's bytes are
-    // kept, so nothing is read from disk here. An edit that does not raise what the board keeps is
+    // which the person cannot remove without one. The views are in memory. An edit that does not raise what the board keeps is
     // always taken; one that does makes room first by the history's oldest states, and is refused only
     // when the board itself does not fit.
     // Each view counts with its record (`.snapshot.json`), as it lies on the disk.
@@ -524,35 +515,23 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     // The session's right, at the moment of the write.
     if (!may()) return { kind: 'ended' };
 
-    // Each view gets only the files this edit wrote or removed in it.
-    const changesOf = (before: Record<string, string>, after: Record<string, string>) => ({
-      write: Object.keys(after).filter((rel) => !Object.hasOwn(before, rel) || before[rel] !== after[rel]),
-      remove: Object.keys(before).filter((rel) => !Object.hasOwn(after, rel)),
-    });
     const otherBefore = await server.snapshots.get(user, 'draft');
     // A write that fails midway (a full disk) leaves no copy in memory that claims the board before it.
     boards.forget(user);
     // `before` runs once the published view's new folder is on the disk, right
     // before it is swapped in, and not at all when writing it fails.
-    const pub = views.none
-      ? await server.snapshots.put(user, 'published', forPublished, { beforeSwap: planned.before })
-      : await server.snapshots.patch(user, 'published', forPublished, changesOf(views.published, published), { beforeSwap: planned.before });
+    const pub = await server.snapshots.put(user, 'published', forPublished, { beforeSwap: planned.before });
     await afterViewPut(ctx, user, 'published', pub.previous, pub.current, otherBefore);
-    const dr = views.none
-      ? await server.snapshots.put(user, 'draft', forDraft, { linkFrom: { view: 'published', paths: draftAsPublished } })
-      : await server.snapshots.patch(user, 'draft', forDraft, changesOf(views.draft, draft));
+    const dr = await server.snapshots.put(user, 'draft', forDraft);
     await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, pub.current);
     boards.remember(user, pub.current.digest, published);
     try {
-      // The blobs of unchanged files are taken from the newest state only when the board came from
-      // the hub's own copy in memory: a view read from disk may be one an interrupted edit left part
-      // new, whose record still names the state before; then every file is hashed.
-      await boards.history.record(user, published, planned.message, planned.author ?? authorOf(server, user), id, views.recalled ? { from: pub.previous?.commit ?? null, paths: unchanged } : undefined);
+      await boards.history.record(user, published, planned.message, planned.author ?? authorOf(server, user), id);
       await planned.after?.();
       ctx.bus.publish(user, { event: 'history', data: {} });
     } catch (error) {
       // The board is written; only its state in the history is missing, which the log says.
-      console.error(`hubboard.history ${user}: ${(error as Error).message.slice(0, 200)}`);
+      console.error(withHandles(server.db, `hubboard.history @${user}: ${(error as Error).message.slice(0, 200)}`));
     }
     return finish(ctx, user, outcome, id);
   });
@@ -655,7 +634,7 @@ export function applyHubTheme(ctx: HubContext, userId: string, theme: ThemeFile,
 export async function seedHubBoard(ctx: HubContext, userId: string, lang: Language): Promise<void> {
   // Whoever made the account goes on; the failure is logged.
   await makeFirstBoard(ctx, userId, lang).catch((error: Error) => {
-    console.error(`hubboard.seed-failed ${userId}: ${error.name} ${String(error.message).slice(0, 200)}`);
+    console.error(withHandles(ctx.server!.db, `hubboard.seed-failed @${userId}: ${error.name} ${String(error.message).slice(0, 200)}`));
   });
 }
 
@@ -688,6 +667,7 @@ interface HubTakeOptions {
  */
 export async function takeIntoHubBoard(ctx: HubContext, userId: string, options: HubTakeOptions): Promise<HubAnswer> {
   const server = ctx.server!;
+  const withData = await ctx.store.widgetsWithData(userId);
   let chosen = '';
   const answer = await runEdit(
     ctx,
@@ -697,7 +677,7 @@ export async function takeIntoHubBoard(ctx: HubContext, userId: string, options:
       if (Math.max(widgetDirsOf(views.published).size, widgetDirsOf(views.draft).size) >= BOARD_MAX_WIDGETS) {
         return { refuse: { status: 413, code: 'too_many_widgets', message: `the board already has ${BOARD_MAX_WIDGETS} tiles; remove one first` } };
       }
-      const avoid = new Set([...dirs, ...ctx.store.widgetsWithData(userId)]);
+      const avoid = new Set([...dirs, ...withData]);
       for (let n = 1; n <= TAKE_MAX_TRIES && !chosen; n++) {
         const name = candidate(options.name, n);
         if (name && !avoid.has(name)) chosen = name;
@@ -824,9 +804,9 @@ export async function hubBoardHistory(ctx: HubContext, user: string): Promise<Hi
 async function manifestOf(server: ServerParts, user: string, revision: HubRevision, name: string): Promise<Record<string, unknown> | null> {
   const rel = `widgets/${name}/widget.json`;
   if (!Object.hasOwn(revision.files, rel)) return null;
-  const files = await server.hubBoards.history.files(user, { ...revision, files: { [rel]: revision.files[rel]! } });
+  const text = await server.hubBoards.history.text(user, revision.files[rel]!);
   try {
-    const parsed: unknown = JSON.parse(files?.[rel] ?? '');
+    const parsed: unknown = JSON.parse(text ?? '');
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -879,13 +859,7 @@ export function restoreHubBoard(ctx: HubContext, user: string, id: string, may?:
       return {
         outcome: { type: 'restore', sha: state.id },
         message: `Restore the board from ${timeOf(state.at)} (${state.id.slice(0, 7)})`,
-        // A state from before folders comes back with folders (foldersFromTopics).
-        build: () => {
-          const out = copyFiles(files);
-          const folders = Object.hasOwn(out, 'board.json') ? foldersFromTopics(out['board.json']!) : null;
-          if (folders !== null) setFile(out, 'board.json', folders);
-          return { files: out };
-        },
+        build: () => ({ files: copyFiles(files) }),
         restores: true,
       };
     },
@@ -1085,7 +1059,7 @@ export function storeUpload(
       await boards.handover.clearTries(user).catch(() => {});
       if (ending && ending.files.length > 0) {
         const left = await boards.handover.keepLeft(user, { id: mark, by: ending.by, files: ending.files }).catch((error: Error) => {
-          console.error(`hubboard.handover-left ${user}: ${error.message.slice(0, 200)}`);
+          console.error(withHandles(server.db, `hubboard.handover-left @${user}: ${error.message.slice(0, 200)}`));
           return null;
         });
         server.pairing.handoverLeft(user, ending.files.map((f) => f.path), left?.until ?? null);
@@ -1113,37 +1087,7 @@ export function bringBackBoards(ctx: HubContext): void {
   const server = ctx.server;
   if (!server) return;
   for (const { user, back } of server.accounts.boardsBack()) {
-    void boardCameToHub(ctx, user, { from: 'byo', to: 'hub', toHub: { handedOver: back === 'taken' } });
-  }
-}
-
-/**
- * At the hub's start, every board on the hub that is due to get folders (schema step 55) gets them,
- * each in its queue: both views with board.json written by foldersFromTopics, as one new state of its
- * history. A board without the shape from before folders is left as it is. The account is due no more
- * once that is done, or once its board is not the hub's; an edit that fails leaves it due, for the
- * next start.
- */
-export function foldersOnHub(ctx: HubContext): void {
-  const server = ctx.server;
-  if (!server) return;
-  for (const user of server.accounts.foldersDue()) {
-    // A board that was never written is none to give folders, and none is made for it here.
-    void runEdit(ctx, user, (views) => views.none ? { refuse: { status: 404, code: 'no_board', message: 'there is no board on the hub' } } : {
-      outcome: { type: 'board-edit', edit: 'layout' },
-      message: FOLDERS_MESSAGE,
-      build: (files) => {
-        const folders = Object.hasOwn(files, 'board.json') ? foldersFromTopics(files['board.json']!) : null;
-        if (folders !== null) setFile(files, 'board.json', folders);
-        return { files };
-      },
-    }).then(
-      (answer) => {
-        if (answer.kind === 'not_hub' || (answer.kind === 'refused' && answer.code === 'no_board') || (answer.kind === 'done' && answer.outcome.ok)) server.accounts.foldersDone(user);
-        else console.error(`hubboard.folders ${user}: ${answer.kind === 'refused' ? answer.code : answer.kind}`);
-      },
-      (error: Error) => console.error(`hubboard.folders ${user}: ${error.name} ${String(error.message).slice(0, 200)}`),
-    );
+    void boardCameToHub(ctx, user, { from: 'byo', to: 'hub', back });
   }
 }
 
@@ -1158,18 +1102,18 @@ export function foldersOnHub(ctx: HubContext): void {
  */
 export function boardCameToHub(ctx: HubContext, user: string, move: WorkspaceMove | null): Promise<void> {
   const server = ctx.server;
-  if (!server || !move?.toHub) return Promise.resolve();
-  const handedOver = move.toHub.handedOver;
+  if (!server || !move?.back) return Promise.resolve();
+  const { back } = move;
   // The token is gone and the mode is `hub` already: what fails here is logged, and the board stays
   // safe anyway, since every hub edit changes the two views apart.
-  return server.hubBoards.serial(user, () => cameToHub(ctx, user, handedOver)).catch((error: Error) => {
-    console.error(`hubboard.came-to-hub ${user}: ${error.name} ${String(error.message).slice(0, 200)}`);
+  return server.hubBoards.serial(user, () => cameToHub(ctx, user, back)).catch((error: Error) => {
+    console.error(withHandles(server.db, `hubboard.came-to-hub @${user}: ${error.name} ${String(error.message).slice(0, 200)}`));
   });
 }
 
-async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Promise<void> {
+async function cameToHub(ctx: HubContext, user: string, back: 'taken' | 'waited'): Promise<void> {
   const server = ctx.server!;
-  if (!handedOver) {
+  if (back === 'waited') {
     // The hand-over still waited: the published view and the history are the hub's as they were. A
     // draft the workspace uploaded meanwhile (one that named the hand-over) goes: the draft is the
     // published view again.
@@ -1179,7 +1123,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
       const body = new TextEncoder().encode(JSON.stringify({ commit: published.commit, files }));
       const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
       if (checked.ok) {
-        const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
+        const dr = await server.snapshots.put(user, 'draft', checked.upload);
         await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, published);
       }
     }
@@ -1201,7 +1145,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
   if (!checked.ok) {
     // What the view holds is no board the hub can write: logged, and tried again at the next edit or start.
-    console.error(`hubboard.came-to-hub ${user}: ${checked.code}`);
+    console.error(withHandles(server.db, `hubboard.came-to-hub @${user}: ${checked.code}`));
     return;
   }
   const draftBefore = await server.snapshots.get(user, 'draft');
@@ -1211,12 +1155,12 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   }
   const currentPublished = await server.snapshots.get(user, 'published');
   if (!draftBefore || draftBefore.digest !== currentPublished?.digest) {
-    const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
+    const dr = await server.snapshots.put(user, 'draft', checked.upload);
     await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, currentPublished);
   }
   await server.hubBoards.history.clear(user).catch(() => {});
   await server.hubBoards.history.record(user, files, published ? 'The board as it was published by the workspace' : 'Initial board', ctx.config.appName, id).catch((error: Error) => {
-    console.error(`hubboard.history ${user}: ${error.message.slice(0, 200)}`);
+    console.error(withHandles(server.db, `hubboard.history @${user}: ${error.message.slice(0, 200)}`));
   });
   server.accounts.boardBrought(user, 'taken');
   ctx.bus.publish(user, { event: 'history', data: {} });

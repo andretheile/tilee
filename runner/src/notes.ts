@@ -46,6 +46,7 @@ import { WIDGET_NAME_PATTERN } from '@tilee/rules/board-rules';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { notesFolder, type RepoFiles } from './repo-files.ts';
+import type { TriggerKinds } from './trigger-kinds.ts';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -104,9 +105,13 @@ interface NotesOptions {
 }
 
 export class Notes {
-  static readonly TRIGGERS: ReadonlySet<string> = new Set(['notes-list', 'notes-page', 'notes-entries', 'notes-change']);
-  /** Only a look: no reason to say no to `sleep`, nor one to wake. */
-  static readonly QUERIES: readonly string[] = ['notes-list', 'notes-page', 'notes-entries'];
+  /** What it carries out for the hub (trigger-kinds.ts). */
+  readonly kinds: TriggerKinds = {
+    'notes-list': { answered: 'own', counts: 'look', run: (trigger) => this.trigger(trigger) },
+    'notes-page': { answered: 'own', counts: 'look', run: (trigger) => this.trigger(trigger) },
+    'notes-entries': { answered: 'own', counts: 'look', run: (trigger) => this.trigger(trigger) },
+    'notes-change': { answered: 'own', counts: 'work', run: (trigger) => this.trigger(trigger) },
+  };
 
   private readonly opts: NotesOptions;
   /** Suggestions that went with a note since the runner started, by their set, with the place each had, in case the note comes back. */
@@ -122,7 +127,7 @@ export class Notes {
     try {
       const set = trigger.set;
       if (set !== null && (typeof set !== 'string' || !WIDGET_NAME_PATTERN.test(set))) throw new Refusal('invalid', 'not the notes of a tile, a folder or the board');
-      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true ? new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : []) : null, trigger.tiles === true) };
+      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : [])) };
       else if (trigger.type === 'notes-page') answer = { page: this.shown(await this.read(set), trigger.path) };
       else if (trigger.type === 'notes-entries') answer = { pages: this.entries(set, await this.read(set), trigger.path, Array.isArray(trigger.entries) ? new Set((trigger.entries as unknown[]).map(String)) : null) };
       else answer = await this.change(set, trigger.change as NoteChange, Array.isArray(trigger.shown) ? new Set((trigger.shown as unknown[]).map(String)) : null);
@@ -160,16 +165,16 @@ export class Notes {
     };
   }
 
-  private async outline(set: SetKey, theirs: ReadonlySet<string> | null, tiles: boolean): Promise<NotesOutline> {
+  private async outline(set: SetKey, theirs: ReadonlySet<string>): Promise<NotesOutline> {
     const notes = await this.read(set);
     const files = notes.files.filter((file) => mayRead({ set }, file));
     const linked = pageFinder(files);
     return {
-      entries: files.map((file) => (tiles ? { ...entryOf(linked, file), tiles: tilesOf(file.facts) } : entryOf(linked, file))),
+      entries: files.map((file) => ({ ...entryOf(linked, file), tiles: tilesOf(file.facts) })),
       left: notes.left,
       more: notes.more,
       sets: set === null ? await this.others() : null,
-      ...(theirs ? { check: this.checks(files, notes.marks, theirs) } : {}),
+      check: this.checks(files, notes.marks, theirs),
     };
   }
 

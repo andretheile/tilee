@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   BACKGROUND_BLUR_MAX,
   BACKGROUND_DIM_MAX,
@@ -41,19 +41,23 @@ import {
   type ThemePalette,
   variantsOf,
 } from '@tilee/hub/shared';
-import { canReach, editWaits, errorSentence, HubError, loadPage, type BoardClient, type ClientState } from '../client.ts';
-import { prefersDark, revealNextLook, useReveal } from '../hooks.ts';
+import { useAction } from '../action.ts';
+import { canReach, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { loadPage, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
-import { chooseLite, drawnTheme, lite } from '../lite.ts';
+import { chooseLite, lite } from '../lite.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { screenHint } from './Wall.tsx';
-import { cannotText, levelName, levelText } from '../internet.ts';
+import { cannotText, levelName } from '../internet.ts';
+import { boardTitle } from '../tile-names.ts';
 import { GRADIENTS } from './Backdrop.tsx';
-import { boardTitle } from './Chrome.tsx';
-import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { Hint, WithHint } from './Hint.tsx';
+import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { LookCards, lookText, PatternCards, VariantCards } from './StylePicker.tsx';
+import { SwitchRow } from './SwitchRow.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** The look is sent this long after the last change. */
 const SEND_AFTER_MS = 600;
@@ -122,7 +126,12 @@ function DrawingChoice() {
   const name = useId();
   return (
     <section className="settings-section" data-testid="drawing-choice">
-      <h3 className="settings-heading">{t('Drawing')}</h3>
+      <WithHint
+        about={t('Drawing')}
+        hint={t('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.')}
+      >
+        <h3 className="settings-heading">{t('Drawing')}</h3>
+      </WithHint>
       <div className="segmented" role="radiogroup" aria-label={t('Drawing')}>
         {([false, true] as const).map((on) => (
           <label key={String(on)}>
@@ -131,7 +140,6 @@ function DrawingChoice() {
           </label>
         ))}
       </div>
-      <p className="field-hint">{t('Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.')}</p>
     </section>
   );
 }
@@ -141,7 +149,6 @@ function DrawingChoice() {
  * button, not a switch: on a wall there are no settings, and its way out is on the wall itself.
  */
 function WallChoice() {
-  const hint = useId();
   const [night, setNight] = useState(readNight);
   const change = (patch: Partial<Night>) => {
     const next = { ...night, ...patch };
@@ -150,23 +157,23 @@ function WallChoice() {
   };
   return (
     <section className="settings-section wall-choice" data-testid="wall-choice">
-      <h3 className="settings-heading">{t('Wall mode')}</h3>
-      <p className="field-hint">
-        {t('For a tablet on the wall: only the tiles, all day. To leave it, press the screen, then the button that shows in the corner. Kept in this browser.')}{' '}
-        <a href="/help/wall">{t('How to set it up')}</a>
-      </p>
-      <label className="page-switch">
-        <span className="switch">
-          <input type="checkbox" aria-label={t('Black at night')} aria-describedby={hint} checked={night.on} onChange={(event) => change({ on: event.target.checked })} />
-          <span />
-        </span>
-        <span className="page-switch-text">
-          <span className="page-switch-name">{t('Black at night')}</span>
-          <span className="field-hint" id={hint}>
-            {t('A touch shows the board for a minute. The page can only turn black: the light behind the screen stays on.')}
-          </span>
-        </span>
-      </label>
+      <WithHint
+        about={t('Wall mode')}
+        hint={
+          <>
+            {t('For a tablet on the wall: only the tiles, all day. To leave it, press the screen, then the button that shows in the corner. Kept in this browser.')}{' '}
+            <a href="/help/wall">{t('How to set it up')}</a>
+          </>
+        }
+      >
+        <h3 className="settings-heading">{t('Wall mode')}</h3>
+      </WithHint>
+      <SwitchRow
+        label={t('Black at night')}
+        hint={t('A touch shows the board for a minute. The page can only turn black: the light behind the screen stays on.')}
+        checked={night.on}
+        onChange={(on) => change({ on })}
+      />
       {night.on && (
         <div className="wall-times">
           {(['from', 'to'] as const).map((edge) => (
@@ -177,7 +184,7 @@ function WallChoice() {
           ))}
         </div>
       )}
-      <p className="field-hint">{canStayAwake ? t('The screen stays awake while the board shows.') : screenHint()}</p>
+      {!canStayAwake && <p className="field-hint">{screenHint()}</p>}
       <button type="button" className="button" onClick={() => chooseWall(true)}>
         {t('Start the wall mode')}
       </button>
@@ -193,7 +200,6 @@ function WallChoice() {
  */
 export function SleepChoice({ state, client, className }: { state: ClientState; client: BoardClient; className?: string }) {
   const sleep = state.board?.workspace?.sleep;
-  const hint = useId();
   // The choice on its way to the hub shows at once; a choice the hub did not keep goes back.
   const [saving, setSaving] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
@@ -211,32 +217,17 @@ export function SleepChoice({ state, client, className }: { state: ClientState; 
     }
   };
   return (
-    <section className={className ? `settings-section ${className}` : 'settings-section'} data-testid="sleep-choice" data-on={on ? '' : undefined}>
-      <h3 className="settings-heading">{t('Sleeping')}</h3>
-      <label className="page-switch">
-        <span className="switch">
-          {/* Not disabled while it saves, which would take the focus from a keyboard; a change meanwhile waits for the answer. */}
-          <input
-            type="checkbox"
-            aria-label={t('Let your workspace sleep')}
-            aria-describedby={hint}
-            aria-busy={saving !== null || undefined}
-            checked={on}
-            onChange={(event) => {
-              if (saving === null) void change(event.target.checked);
-            }}
-          />
-          <span />
-        </span>
-        <span className="page-switch-text">
-          <span className="page-switch-name">{t('Let your workspace sleep')}</span>
-          <span className="field-hint" id={hint}>
-            {on
-              ? t('Your workspace sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.')
-              : t('Your workspace stays awake all the time. Switched on, it sleeps while nobody uses it, and wakes when you open your board or something is due.')}
-          </span>
-        </span>
-      </label>
+    <section className={className ? `settings-section ${className}` : 'settings-section'} aria-label={t('Sleeping')} data-testid="sleep-choice" data-on={on ? '' : undefined}>
+      {/* Not disabled while it saves, which would take the focus from a keyboard; a change meanwhile waits for the answer. */}
+      <SwitchRow
+        label={t('Let your AI sleep')}
+        hint={t('Your AI sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.')}
+        checked={on}
+        busy={saving !== null}
+        onChange={(next) => {
+          if (saving === null) void change(next);
+        }}
+      />
       {failed && (
         <p className="field-hint" role="alert">
           {t('Your choice could not be saved. Try again in a moment.')}
@@ -292,7 +283,6 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   const text = lookText(draft);
   // In a look whose accent is the second colour of its print, its own is the red it prints today in.
   const ownAccent = look.print ? preset[scheme].danger : presetAccent(draft, scheme);
-  const tokens = drawnTheme(draft, scheme === 'dark');
   const background = draft.background;
   /** A setting the look brings itself is not offered. */
   const offers = (setting: LookSetting) => !look.own?.includes(setting);
@@ -303,13 +293,15 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
     <fieldset className="settings-body" disabled={!online}>
       {!online && (
         <p className="dialog-notice" role="status">
-          <PlugIcon size={13} /> {t('Your workspace is offline, so the look cannot be changed now: the runner writes it into your board. Start it, then try again.')}
+          <PlugIcon size={13} /> {t('Your AI is offline, so the look cannot be changed now. Try again once it is back.')}
         </p>
       )}
       {online && editWaits(state, 'theme') && <WaitingForWorkspace />}
 
       <section className="settings-section">
-        <h3 className="settings-heading">{t('Light or dark')}</h3>
+        <WithHint about={t('Light or dark')} hint={draft.mode === 'auto' && preset.darkFirst && t('Neon is made for the dark, so Automatic shows it dark.')}>
+          <h3 className="settings-heading">{t('Light or dark')}</h3>
+        </WithHint>
         <div className="segmented" role="radiogroup" aria-label={t('Light or dark')}>
           {(['auto', 'light', 'dark'] as const).map((mode) => (
             <label key={mode}>
@@ -318,274 +310,69 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
             </label>
           ))}
         </div>
-        {draft.mode === 'auto' && preset.darkFirst && <p className="field-hint">{t('Neon is made for the dark, so Automatic shows it dark.')}</p>}
       </section>
 
       <section className="settings-section">
-        <h3 className="settings-heading">{t('Style')}</h3>
-        <LookCards theme={draft} label={t('Style')} onPick={(style) => change(withStyle(latest.current, style))} />
+        <h3 className="settings-heading">{t('Choose a look')}</h3>
+        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => change(withStyle(latest.current, style))} />
       </section>
 
-      <section className="settings-section look-adjust" aria-labelledby={ids.adjust}>
-        <h3 className="settings-heading" id={ids.adjust}>
-          {t('Adjust “{look}”', { look: text.name() })}
-        </h3>
-        <p className="field-hint">
-          {offers('background') ? t('These settings belong to this look. Another look starts with its own; only the background stays.') : t('These settings belong to this look. Another look starts with its own.')}
-        </p>
-
-        {variantsOf(lookStyle(draft)).length > 0 && (
-          <section className="settings-section">
-            <h4 className="settings-heading">{t('Variant')}</h4>
-            <VariantCards theme={draft} onPick={(variant) => change(withVariant(latest.current, variant))} />
-          </section>
-        )}
-
-        {look.adjusts && (
-          <section className="settings-section settings-pair">
-            <div>
-              <h4 className="settings-heading">{t('Today')}</h4>
-              <div className="segmented" role="radiogroup" aria-label={t('Today')}>
-                {(['headline', 'card'] as const).map((today) => (
-                  <label key={today}>
-                    <input type="radio" name={ids.today} checked={layout.today === today} onChange={() => change(withLayout(latest.current, { today }))} />
-                    <span>{today === 'headline' ? t('As a headline') : t('On a card')}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h4 className="settings-heading">{t('Chat button')}</h4>
-              <div className="segmented" role="radiogroup" aria-label={t('Chat button')}>
-                {(['bar', 'float'] as const).map((chat) => (
-                  <label key={chat}>
-                    <input type="radio" name={ids.chat} checked={layout.chat === chat} onChange={() => change(withLayout(latest.current, { chat }))} />
-                    <span>{chat === 'bar' ? t('At the top') : t('Floating')}</span>
-                  </label>
-                ))}
-              </div>
-              <p className="field-hint">{t('On a phone it is at the foot of the screen either way.')}</p>
-            </div>
-          </section>
-        )}
-
-        {look.mosaic && (
-          <section className="settings-section">
-            <h4 className="settings-heading">{t('Pattern')}</h4>
-            <PatternCards theme={draft} boardName={boardTitle(board?.board.title ?? '')} onPick={(pattern) => set({ pattern })} />
-            <p className="field-hint">{t('It fills the middle of the top bar and the free places between your tiles.')}</p>
-          </section>
-        )}
-
-        {offers('palette') && (
-          <section className="settings-section">
-            <h4 className="settings-heading">{t('Colour plate')}</h4>
-            <div className="palette-options" role="radiogroup" aria-label={t('Colour plate')}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={draft.palette === undefined}
-                className="palette-option"
-                onClick={() => set({ palette: undefined })}
-              >
-                <span
-                  className="palette-swatch"
-                  aria-hidden="true"
-                  style={{ '--plate-bg': preset[scheme].bg, '--plate-surface': preset[scheme].surface, '--plate-border': preset[scheme].border } as React.CSSProperties}
-                />
-                <span>{t("Style's own")}</span>
-              </button>
-              {THEME_PALETTES.map((palette) => {
-                const sample = COLOR_PLATES[palette][scheme];
-                return (
-                  <button
-                    key={palette}
-                    type="button"
-                    role="radio"
-                    aria-checked={draft.palette === palette}
-                    className="palette-option"
-                    onClick={() => set({ palette })}
-                  >
-                    <span
-                      className="palette-swatch"
-                      aria-hidden="true"
-                      style={{ '--plate-bg': sample.bg, '--plate-surface': sample.surface, '--plate-border': sample.border } as React.CSSProperties}
-                    />
-                    <span>{PALETTE_NAMES[palette]()}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {offers('accent') && (
-          <section className="settings-section">
-            <h4 className="settings-heading">{text.accent?.name() ?? t('Accent')}</h4>
-            <div className="accent-row" role="radiogroup" aria-label={t('Accent colour')}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={draft.accent === undefined}
-                className="accent-swatch accent-own"
-                title={t("The style's own: {color}", { color: ownAccent })}
-                aria-label={t("The style's own accent")}
-                style={{ '--swatch': ownAccent } as React.CSSProperties}
-                onClick={() => set({ accent: undefined })}
-              >
-                <span>{t('Style')}</span>
-              </button>
-              {ACCENTS.map((accent) => (
-                <button
-                  key={accent}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.accent === accent}
-                  className="accent-swatch"
-                  aria-label={t('Accent {color}', { color: accent })}
-                  title={accent}
-                  style={{ '--swatch': accent } as React.CSSProperties}
-                  onClick={() => set({ accent })}
-                />
-              ))}
-              <label className="accent-custom" title={t('Any colour')}>
+      {offers('background') && (
+        <section className="settings-section">
+          <h3 className="settings-heading">{t('Background')}</h3>
+          <BackgroundPicker draft={draft} scheme={scheme} state={state} client={client} onChange={(next) => set({ background: next })} />
+          {background.kind !== 'none' && (
+            <div className="settings-pair settings-pair-wrap">
+              <div>
+                <h4 className="settings-subheading">
+                  <label htmlFor={ids.dim}>{t('Dim')}</label>
+                  <span className="settings-value">{percent(background.dim ?? 0)}</span>
+                </h4>
                 <input
-                  id={ids.accent}
-                  type="color"
-                  aria-label={t('Custom accent colour')}
-                  value={draft.accent ?? ownAccent}
-                  onChange={(event) => set({ accent: event.target.value.toLowerCase() })}
-                />
-              </label>
-            </div>
-            {text.accent && <p className="field-hint">{text.accent.hint()}</p>}
-            {(preset.minContrast !== null || draft.palette !== undefined) && draft.accent !== undefined && tokens.accent !== draft.accent && (
-              <p className="field-hint">
-                {tx('Text in the accent uses a {shade}, so that it stays readable.', {
-                  shade: (
-                    <span className="accent-shown" style={{ color: tokens.accent }}>
-                      {t('deeper shade')}
-                    </span>
-                  ),
-                })}
-              </p>
-            )}
-          </section>
-        )}
-
-        {offers('font') && (
-          <section className="settings-section">
-            <h4 className="settings-heading">{t('Font')}</h4>
-            <div className="segmented segmented-wrap" role="radiogroup" aria-label={t('Font')}>
-                <label>
-                  <input type="radio" name="font" checked={draft.font === undefined} onChange={() => set({ font: undefined })} />
-                  <span>{t("Style's own")}</span>
-                </label>
-                {FONTS.map((font) => (
-                  <label key={font.value}>
-                    <input type="radio" name="font" checked={draft.font === font.value} onChange={() => set({ font: font.value })} />
-                    <span style={{ fontFamily: FONT_STACKS[font.value] }}>{font.label()}</span>
-                  </label>
-                ))}
-            </div>
-          </section>
-        )}
-
-        {offers('radius') && (
-          <section className="settings-section">
-            <div>
-              <h4 className="settings-heading">
-                <label htmlFor={ids.radius}>{t('Corners')}</label>
-                {/* i18n-ignore: a unit, the same in both languages. */}
-                <span className="settings-value">{formatNumber(draft.radius ?? preset.radius)} px</span>
-              </h4>
-              <div className="range-row">
-                <input
-                  id={ids.radius}
+                  id={ids.dim}
                   type="range"
                   min={0}
-                  max={24}
-                  step={1}
-                  value={draft.radius ?? preset.radius}
-                  onChange={(event) => set({ radius: Number(event.target.value) })}
+                  max={BACKGROUND_DIM_MAX}
+                  step={0.05}
+                  value={background.dim ?? 0}
+                  onChange={(event) => set({ background: { ...background, dim: Number(event.target.value) } })}
                 />
-                <button type="button" className="button button-small" disabled={draft.radius === undefined} onClick={() => set({ radius: undefined })}>
-                  {t("Style's own")}
-                </button>
+              </div>
+              <div>
+                <h4 className="settings-subheading">
+                  <label htmlFor={ids.blur}>{t('Blur')}</label>
+                  {/* i18n-ignore: a unit, the same in both languages. */}
+                  <span className="settings-value">{formatNumber(background.blur ?? 0)} px</span>
+                </h4>
+                <input
+                  id={ids.blur}
+                  type="range"
+                  min={0}
+                  max={BACKGROUND_BLUR_MAX}
+                  step={1}
+                  value={background.blur ?? 0}
+                  onChange={(event) => set({ background: { ...background, blur: Number(event.target.value) } })}
+                />
+              </div>
+              <div>
+                <h4 className="settings-subheading">
+                  <label htmlFor={ids.opacity}>{t('Tiles')}</label>
+                  <span className="settings-value">{draft.tileOpacity >= 1 ? t('Solid') : percent(draft.tileOpacity)}</span>
+                </h4>
+                <input
+                  id={ids.opacity}
+                  type="range"
+                  min={TILE_OPACITY_MIN}
+                  max={1}
+                  step={0.05}
+                  value={draft.tileOpacity}
+                  onChange={(event) => set({ tileOpacity: Number(event.target.value) })}
+                />
               </div>
             </div>
-          </section>
-        )}
-
-        {offers('background') && (
-          <section className="settings-section">
-            <h4 className="settings-heading">{t('Background')}</h4>
-            <BackgroundPicker draft={draft} scheme={scheme} state={state} client={client} onChange={(next) => set({ background: next })} />
-            {background.kind !== 'none' && (
-              <div className="settings-pair">
-                <div>
-                  <h5 className="settings-subheading">
-                    <label htmlFor={ids.dim}>{t('Dim')}</label>
-                    <span className="settings-value">{percent(background.dim ?? 0)}</span>
-                  </h5>
-                  <input
-                    id={ids.dim}
-                    type="range"
-                    min={0}
-                    max={BACKGROUND_DIM_MAX}
-                    step={0.05}
-                    value={background.dim ?? 0}
-                    onChange={(event) => set({ background: { ...background, dim: Number(event.target.value) } })}
-                  />
-                </div>
-                <div>
-                  <h5 className="settings-subheading">
-                    <label htmlFor={ids.blur}>{t('Blur')}</label>
-                    {/* i18n-ignore: a unit, the same in both languages. */}
-                    <span className="settings-value">{formatNumber(background.blur ?? 0)} px</span>
-                  </h5>
-                  <input
-                    id={ids.blur}
-                    type="range"
-                    min={0}
-                    max={BACKGROUND_BLUR_MAX}
-                    step={1}
-                    value={background.blur ?? 0}
-                    onChange={(event) => set({ background: { ...background, blur: Number(event.target.value) } })}
-                  />
-                </div>
-              </div>
-            )}
-            <div>
-              <h5 className="settings-subheading">
-                <label htmlFor={ids.opacity}>{t('Tiles')}</label>
-                <span className="settings-value">{draft.tileOpacity >= 1 ? t('Solid') : percent(draft.tileOpacity)}</span>
-              </h5>
-              <input
-                id={ids.opacity}
-                type="range"
-                min={TILE_OPACITY_MIN}
-                max={1}
-                step={0.05}
-                value={draft.tileOpacity}
-                disabled={background.kind === 'none'}
-                onChange={(event) => set({ tileOpacity: Number(event.target.value) })}
-              />
-              <p className="field-hint">
-                {background.kind === 'none'
-                  ? t('With a background, tiles can let it show through.')
-                  : t('Below solid, tiles let the background through, blurred, and their text stays readable.')}
-              </p>
-            </div>
-          </section>
-        )}
-
-        <div>
-          <button type="button" className="button button-small" disabled={!isAdjusted(draft)} onClick={() => change(withStyle(latest.current, lookStyle(latest.current)))}>
-            {t('Undo the adjustments')}
-          </button>
-        </div>
-      </section>
+          )}
+        </section>
+      )}
 
       <section className="settings-section settings-pair">
         <div>
@@ -616,11 +403,194 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         )}
       </section>
 
+      <details className="fold fold-plain look-adjust">
+        <summary>{t('Adjust “{look}”', { look: text.name() })}</summary>
+        <div className="fold-body">
+          {variantsOf(lookStyle(draft)).length > 0 && (
+            <section className="settings-section">
+              <h4 className="settings-heading">{t('Version')}</h4>
+              <VariantCards theme={draft} onPick={(variant) => change(withVariant(latest.current, variant))} />
+            </section>
+          )}
+
+          {look.adjusts && (
+            <section className="settings-section settings-pair">
+              <div>
+                <h4 className="settings-heading">{t('Today')}</h4>
+                <div className="segmented" role="radiogroup" aria-label={t('Today')}>
+                  {(['headline', 'card'] as const).map((today) => (
+                    <label key={today}>
+                      <input type="radio" name={ids.today} checked={layout.today === today} onChange={() => change(withLayout(latest.current, { today }))} />
+                      <span>{today === 'headline' ? t('As a headline') : t('On a card')}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <WithHint about={t('Chat button')} hint={t('On a phone it is at the foot of the screen either way.')}>
+                  <h4 className="settings-heading">{t('Chat button')}</h4>
+                </WithHint>
+                <div className="segmented" role="radiogroup" aria-label={t('Chat button')}>
+                  {(['bar', 'float'] as const).map((chat) => (
+                    <label key={chat}>
+                      <input type="radio" name={ids.chat} checked={layout.chat === chat} onChange={() => change(withLayout(latest.current, { chat }))} />
+                      <span>{chat === 'bar' ? t('At the top') : t('Floating')}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {look.mosaic && (
+            <section className="settings-section">
+              <h4 className="settings-heading">{t('Pattern')}</h4>
+              <PatternCards theme={draft} boardName={boardTitle(board?.board.title ?? '')} onPick={(pattern) => set({ pattern })} />
+            </section>
+          )}
+
+          {offers('palette') && (
+            <section className="settings-section">
+              <h4 className="settings-heading">{t('Colour plate')}</h4>
+              <div className="palette-options" role="radiogroup" aria-label={t('Colour plate')}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.palette === undefined}
+                  className="palette-option"
+                  onClick={() => set({ palette: undefined })}
+                >
+                  <span
+                    className="palette-swatch"
+                    aria-hidden="true"
+                    style={{ '--plate-bg': preset[scheme].bg, '--plate-surface': preset[scheme].surface, '--plate-border': preset[scheme].border } as React.CSSProperties}
+                  />
+                  <span>{t("From the look")}</span>
+                </button>
+                {THEME_PALETTES.map((palette) => {
+                  const sample = COLOR_PLATES[palette][scheme];
+                  return (
+                    <button
+                      key={palette}
+                      type="button"
+                      role="radio"
+                      aria-checked={draft.palette === palette}
+                      className="palette-option"
+                      onClick={() => set({ palette })}
+                    >
+                      <span
+                        className="palette-swatch"
+                        aria-hidden="true"
+                        style={{ '--plate-bg': sample.bg, '--plate-surface': sample.surface, '--plate-border': sample.border } as React.CSSProperties}
+                      />
+                      <span>{PALETTE_NAMES[palette]()}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {offers('accent') && (
+            <section className="settings-section">
+              <WithHint about={text.accent?.name() ?? t('Accent')} hint={text.accent?.hint()}>
+                <h4 className="settings-heading">{text.accent?.name() ?? t('Accent')}</h4>
+              </WithHint>
+              <div className="accent-row" role="radiogroup" aria-label={t('Accent colour')}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.accent === undefined}
+                  className="accent-swatch accent-own"
+                  title={t("The look's own: {color}", { color: ownAccent })}
+                  aria-label={t("The look's own accent")}
+                  style={{ '--swatch': ownAccent } as React.CSSProperties}
+                  onClick={() => set({ accent: undefined })}
+                >
+                  <span>{t('Choose a look')}</span>
+                </button>
+                {ACCENTS.map((accent) => (
+                  <button
+                    key={accent}
+                    type="button"
+                    role="radio"
+                    aria-checked={draft.accent === accent}
+                    className="accent-swatch"
+                    aria-label={t('Accent {color}', { color: accent })}
+                    title={accent}
+                    style={{ '--swatch': accent } as React.CSSProperties}
+                    onClick={() => set({ accent })}
+                  />
+                ))}
+                <label className="accent-custom" title={t('Any colour')}>
+                  <input
+                    id={ids.accent}
+                    type="color"
+                    aria-label={t('Custom accent colour')}
+                    value={draft.accent ?? ownAccent}
+                    onChange={(event) => set({ accent: event.target.value.toLowerCase() })}
+                  />
+                </label>
+              </div>
+            </section>
+          )}
+
+          {offers('font') && (
+            <section className="settings-section">
+              <h4 className="settings-heading">{t('Font')}</h4>
+              <div className="segmented segmented-wrap" role="radiogroup" aria-label={t('Font')}>
+                  <label>
+                    <input type="radio" name="font" checked={draft.font === undefined} onChange={() => set({ font: undefined })} />
+                    <span>{t("From the look")}</span>
+                  </label>
+                  {FONTS.map((font) => (
+                    <label key={font.value}>
+                      <input type="radio" name="font" checked={draft.font === font.value} onChange={() => set({ font: font.value })} />
+                      <span style={{ fontFamily: FONT_STACKS[font.value] }}>{font.label()}</span>
+                    </label>
+                  ))}
+              </div>
+            </section>
+          )}
+
+          {offers('radius') && (
+            <section className="settings-section">
+              <div>
+                <h4 className="settings-heading">
+                  <label htmlFor={ids.radius}>{t('Corners')}</label>
+                  {/* i18n-ignore: a unit, the same in both languages. */}
+                  <span className="settings-value">{formatNumber(draft.radius ?? preset.radius)} px</span>
+                </h4>
+                <div className="range-row">
+                  <input
+                    id={ids.radius}
+                    type="range"
+                    min={0}
+                    max={24}
+                    step={1}
+                    value={draft.radius ?? preset.radius}
+                    onChange={(event) => set({ radius: Number(event.target.value) })}
+                  />
+                  <button type="button" className="button button-small" disabled={draft.radius === undefined} onClick={() => set({ radius: undefined })}>
+                    {t("From the look")}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <div>
+            <button type="button" className="button button-small" disabled={!isAdjusted(draft)} onClick={() => change(withStyle(latest.current, lookStyle(latest.current)))}>
+              {t('Undo the adjustments')}
+            </button>
+          </div>
+        </div>
+      </details>
+
       <footer className="settings-reset">
         <button type="button" className="button" onClick={() => change({ ...DEFAULT_THEME })}>
           {t('Back to the defaults')}
         </button>
-        <span className="field-hint">{t('Calm, light, and the Mist gradient. Your picture stays until you remove it.')}</span>
       </footer>
     </fieldset>
   );
@@ -637,40 +607,26 @@ interface BackgroundPickerProps {
 /** None, the gradient presets, or the user's own picture with upload and remove. */
 function BackgroundPicker({ draft, scheme, state, client, onChange }: BackgroundPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<'upload' | 'remove' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction((failure) => (failure instanceof HubError && failure.code === 'unsupported_image' ? t('Use a PNG, JPEG or WebP picture.') : errorSentence(failure)));
   const background = draft.background;
   const picture = state.assets?.background ?? null;
   const keep = { ...(background.kind !== 'none' && background.dim !== undefined ? { dim: background.dim } : {}), ...(background.kind !== 'none' && background.blur !== undefined ? { blur: background.blur } : {}) };
 
-  const upload = async (file: File) => {
-    setBusy('upload');
-    setError(null);
-    try {
-      await client.uploadBackground(file);
-      onChange({ kind: 'image', ...keep });
-    } catch (failure) {
-      if (failure instanceof HubError && failure.code === 'unsupported_image') setError(t('Use a PNG, JPEG or WebP picture.'));
-      else if (failure instanceof HubError && failure.status === 413) setError(errorSentence(failure));
-      else setError(errorSentence(failure));
-    } finally {
-      setBusy(null);
-      if (fileRef.current) fileRef.current.value = '';
-    }
-  };
+  const upload = (file: File) =>
+    run(async () => {
+      try {
+        await client.uploadBackground(file);
+        onChange({ kind: 'image', ...keep });
+      } finally {
+        if (fileRef.current) fileRef.current.value = '';
+      }
+    }, 'upload');
 
-  const remove = async () => {
-    setBusy('remove');
-    setError(null);
-    try {
+  const remove = () =>
+    run(async () => {
       await client.removeBackground();
       if (background.kind === 'image') onChange({ kind: 'none' });
-    } catch (failure) {
-      setError(errorSentence(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
+    }, 'remove');
 
   return (
     <div className="background-picker">
@@ -730,7 +686,7 @@ function BackgroundPicker({ draft, scheme, state, client, onChange }: Background
             {t('Remove picture')}
           </button>
         )}
-        <span className="field-hint">{t('PNG, JPEG or WebP, up to 5 MB. Only you see it; it never reaches a tile or a shared page.')}</span>
+        <Hint about={t('Your picture')}>{t('PNG, JPEG or WebP, up to 5 MB. Only you see it; it never reaches a tile or a shared page.')}</Hint>
       </div>
       {error && (
         <p className="form-error" role="alert">
@@ -744,6 +700,8 @@ function BackgroundPicker({ draft, scheme, state, client, onChange }: Background
 // --- Page ---------------------------------------------------------------------------------
 
 const ABOUT_MAX = 160;
+/** What is left of a field is said from here on: before, nobody has to count. */
+const FEW_LEFT = 20;
 
 export function PageSettingsPanel({ state, client }: { state: ClientState; client: BoardClient }) {
   // What the user just chose shows at once, until the hub has answered.
@@ -756,8 +714,10 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
   useEffect(() => {
     void client.loadPageSettings();
   }, [client]);
+  useUnsaved(busy !== 'about' && about !== null && about !== settings?.about);
   if (!settings) return <p className="share-hint settings-body">{t('Loading…')}</p>;
   const shown = about ?? settings.about;
+  const left = ABOUT_MAX - [...shown].length;
   const picture = state.board?.theme.background.kind === 'image';
   const save = async (key: string, patch: Parameters<BoardClient['savePageSettings']>[0]) => {
     setBusy(key);
@@ -782,50 +742,33 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
         </p>
       ) : (
         <section className="settings-section">
-          <label className="page-switch">
-            <span className="switch">
-              <input
-                type="checkbox"
-                aria-label={t('Show my page')}
-                checked={settings.enabled}
-                disabled={busy !== null}
-                onChange={(event) => void save('enabled', { enabled: event.target.checked })}
-              />
-              <span />
-            </span>
-            <span className="page-switch-text">
-              <span className="page-switch-name">{t('Show my page')}</span>
-              <span className="field-hint">
-                {settings.enabled
-                  ? tx('On at {address}. Your handle and your name are public.', {
-                      address: (
-                        <a
-                          href={settings.url}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            loadPage(settings.url);
-                          }}
-                        >
-                          {address}
-                        </a>
-                      ),
-                    })
-                  : t('Off. Switching it on makes your handle and your name public.')}
-              </span>
-            </span>
-          </label>
-          <p className="field-hint">
-            {t('Who sees what is decided per tile, in its share dialog: tiles “On my page” for everyone, and more for the people on your lists who are signed in.')}
-          </p>
+          <SwitchRow
+            label={t('Show my page')}
+            hint={t('Who sees what is decided per tile, in its share dialog: tiles “On my page” for everyone, and more for the people on your lists who are signed in.')}
+            note={settings.enabled ? undefined : t('Your handle and your name become public.')}
+            checked={settings.enabled}
+            disabled={busy !== null}
+            onChange={(on) => void save('enabled', { enabled: on })}
+          />
+          {settings.enabled && (
+            <a
+              className="page-address"
+              href={settings.url}
+              onClick={(event) => {
+                event.preventDefault();
+                loadPage(settings.url);
+              }}
+            >
+              {address}
+            </a>
+          )}
         </section>
       )}
 
       <section className="settings-section">
         <h3 className="settings-heading">
           <label htmlFor={ids.about}>{t('A line about you')}</label>
-          <span className="settings-value">
-            {[...shown].length}/{ABOUT_MAX}
-          </span>
+          {left <= FEW_LEFT && <span className="settings-value">{t('{n} character left|{n} characters left', { n: left })}</span>}
         </h3>
         <form
           className="page-about"
@@ -850,22 +793,10 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
       </section>
 
       <section className="settings-section page-options">
-        <PageOption
-          label={t('Search engines may index it')}
-          hint={t('Off: the page asks search engines to stay away.')}
-          checked={settings.indexing}
-          disabled={busy !== null}
-          onChange={(on) => void save('indexing', { indexing: on })}
-        />
-        <PageOption
-          label={t('Show my background picture')}
-          hint={picture ? t('Otherwise the page shows your look without the picture.') : t('Your look has no picture now; a gradient is always shown.')}
-          checked={settings.background}
-          disabled={busy !== null}
-          onChange={(on) => void save('background', { background: on })}
-        />
+        <SwitchRow label={t('Search engines may index it')} checked={settings.indexing} disabled={busy !== null} onChange={(on) => void save('indexing', { indexing: on })} />
+        {picture && <SwitchRow label={t('Show my background picture')} checked={settings.background} disabled={busy !== null} onChange={(on) => void save('background', { background: on })} />}
         {settings.explore && (
-          <PageOption
+          <SwitchRow
             label={t('List it on Explore')}
             hint={t('Explore lists the pages of this server whose owners chose so.')}
             checked={settings.listed}
@@ -894,27 +825,12 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
   );
 }
 
-function PageOption({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <label className="page-switch">
-      <span className="switch">
-        <input type="checkbox" aria-label={label} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-        <span />
-      </span>
-      <span className="page-switch-text">
-        <span className="page-switch-name">{label}</span>
-        <span className="field-hint">{hint}</span>
-      </span>
-    </label>
-  );
-}
-
 // --- Agent --------------------------------------------------------------------------------
 
-const KIND_NAMES: Record<RunKind, { name: () => string; text: () => string }> = {
-  builder: { name: () => t('Builder'), text: () => t('Changes tiles, layout and look') },
-  assistant: { name: () => t('Assistant'), text: () => t('Answers about your data and day') },
-  routine: { name: () => t('Routines'), text: () => t('Run by themselves on a schedule') },
+const KIND_NAMES: Record<RunKind, () => string> = {
+  builder: () => t('Builder'),
+  assistant: () => t('Assistant'),
+  routine: () => t('Routines'),
 };
 
 export function AgentSettings({ state, client, focus = null }: { state: ClientState; client: BoardClient; focus?: 'internet' | null }) {
@@ -943,16 +859,30 @@ export function AgentSettings({ state, client, focus = null }: { state: ClientSt
   const listId = `models-${agent}`;
   return (
     <div className="settings-body">
-      <p className="dialog-notice settings-allowance">
-        {t("A larger model and a higher thinking level use more of your plan's allowance. Routines run often and by themselves: they are the place to save.")}
-      </p>
+      <WithHint
+        about={t('Models')}
+        hint={
+          <>
+            <p>{t("A larger model and a higher thinking level use more of your plan's allowance. Routines run often and by themselves: they are the place to save.")}</p>
+            <p>
+              {tx('In a chat, {model} and {effort} change the setting of that conversation, and {help} lists the commands.', {
+                model: <code>{'/model'}</code>,
+                effort: <code>{'/effort'}</code>,
+                help: <code>{'/help'}</code>,
+              })}
+            </p>
+          </>
+        }
+      >
+        <h3 className="settings-heading">{t('Models')}</h3>
+      </WithHint>
       {(installed.length > 1 || (agents?.active && !installed.includes(agents.active))) && (
         <label className="field settings-agent">
           <span className="field-label">{t('For')}</span>
           <select className="input" value={agent} onChange={(event) => setPicked(event.target.value as AgentName)}>
             {(installed.length > 0 ? installed : AGENT_NAMES).map((name) => (
               <option key={name} value={name}>
-                {agents?.active === name ? t('{agent} (answers the chat)', { agent: AGENT_LABELS[name] }) : AGENT_LABELS[name]}
+                {agents?.active === name ? t('{agent} (answers the chat)', { agent: AGENT_SERVICES[name] }) : AGENT_SERVICES[name]}
               </option>
             ))}
           </select>
@@ -963,19 +893,12 @@ export function AgentSettings({ state, client, focus = null }: { state: ClientSt
           <option key={model} value={model} />
         ))}
       </datalist>
-      <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_LABELS[agent] })}>
+      <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
         {/* Without the builder (switched off by an administrator), no row for it. */}
         {RUN_KINDS.filter((kind) => !(state.noBuilder && kind === 'builder')).map((kind) => (
           <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} models={models} listId={listId} client={client} onTyping={onTyping} />
         ))}
       </ul>
-      <p className="field-hint">
-        {tx('In a chat, {model} and {effort} change the setting of that conversation, and {help} lists the commands.', {
-          model: <code>{'/model'}</code>,
-          effort: <code>{'/effort'}</code>,
-          help: <code>{'/help'}</code>,
-        })}
-      </p>
       <InternetChoice state={state} client={client} focus={focus === 'internet'} />
     </div>
   );
@@ -987,14 +910,13 @@ const INTERNET_KIND_NAMES: Record<InternetKind, () => string> = { assistant: () 
 
 /** What the levels mean for one agent in particular, when the agent answering the chat is it. */
 const INTERNET_AGENT_NOTES: Partial<Record<AgentName, () => string>> = {
-  copilot: () => t('GitHub Copilot CLI searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.'),
+  copilot: () => t('GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.'),
 };
 
 
 /**
- * The level for the assistant and for routines, each with the sentence of what a run that was
- * steered could do with it; the list of sites when a level uses it or it has names; and what stays
- * true at every level.
+ * The level for the assistant and for routines, and the list of sites when a level uses it or it has
+ * names. What stays true at every level stands behind the title's "?".
  */
 function InternetChoice({ state, client, focus = false }: { state: ClientState; client: BoardClient; focus?: boolean }) {
   const models = state.models;
@@ -1012,7 +934,7 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
   const active = state.agents?.active ?? null;
   const info = active ? state.agents?.agents[active] : undefined;
   const given = info ? info.internetLevels : undefined;
-  const cannot = (level: InternetLevel) => (active && given ? cannotText(AGENT_LABELS[active], level, given) : null);
+  const cannot = (level: InternetLevel) => (active && given ? cannotText(AGENT_SERVICES[active], level, given) : null);
   // A level the agent gives less of is a note; one at which its runs do not start, a warning.
   const fit = (level: InternetLevel) => (given ? internetFit(level, given)?.kind : undefined);
   // A routine of its own at `sites` uses the list too.
@@ -1034,24 +956,20 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
 
   return (
     <section ref={sectionRef} className="settings-section internet" aria-labelledby="internet-title" data-testid="internet-settings">
-      <h3 className="settings-heading" id="internet-title">
-        {t('Internet')}
-      </h3>
-      <p className="field-hint">
-        {state.noBuilder
-          ? tx('How much of the web the assistant and routines may use. The commands of an assistant or routine run have no network at any level. In the assistant’s chat, {web} changes its level.', {
-              web: <code>{'/web'}</code>,
-            })
-          : tx(
-              'How much of the web the assistant and routines may use. The builder always has the internet, and the commands of an assistant or routine run have no network at any level. In the assistant’s chat, {web} changes its level.',
-              { web: <code>{'/web'}</code> },
-            )}
-      </p>
-      {active && INTERNET_AGENT_NOTES[active] && (
-        <p className="field-hint" data-testid="internet-agent-note">
-          {INTERNET_AGENT_NOTES[active]()}
-        </p>
-      )}
+      <WithHint
+        about={t('Internet')}
+        hint={
+          <>
+            <p>{t('Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.')}</p>
+            <p>{state.noBuilder ? t('The commands of a run have no network at any level.') : t('The builder always has the internet. The commands of an assistant or routine run have no network at any level.')}</p>
+            {active && INTERNET_AGENT_NOTES[active] && <p>{INTERNET_AGENT_NOTES[active]()}</p>}
+          </>
+        }
+      >
+        <h3 className="settings-heading" id="internet-title">
+          {t('Internet')}
+        </h3>
+      </WithHint>
       <div className="internet-kinds">
         {INTERNET_KINDS.map((kind) => (
           <fieldset key={kind} className="internet-kind" data-kind={kind}>
@@ -1070,11 +988,7 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
                 >
                   <input type="radio" name={`internet-${kind}`} value={level} checked={internet[kind] === level} onChange={() => void choose(kind, level)} />
                   <span className="internet-level-text">
-                    <span className="internet-level-name">
-                      {levelName(level)}
-                      {models.internetDefaults[kind] === level && <span className="internet-default">{t('default')}</span>}
-                    </span>
-                    <span className="internet-level-meaning">{levelText(level)}</span>
+                    {levelName(level)}
                     {/* Still a choice: the user may switch to an agent that can give it. */}
                     {cannot(level) && (
                       <span className="internet-level-cannot" data-fit={fit(level)}>
@@ -1094,12 +1008,6 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
         ))}
       </div>
       {showSites && <SiteList sites={internet.sites} client={client} used={internet.assistant === 'sites' || internet.routine === 'sites' || routineSites} />}
-      <p className="internet-strangers" data-testid="internet-strangers">
-        <WarningIcon size={13} />
-        <span>
-          {t('Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.')}
-        </span>
-      </p>
     </section>
   );
 }
@@ -1107,23 +1015,10 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
 /** The sites of the level `sites`: host names, a leading `*.` for a host and its subdomains. */
 function SiteList({ sites, client, used }: { sites: string[]; client: BoardClient; used: boolean }) {
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, clear, run } = useAction();
   const full = sites.length >= INTERNET_SITES_MAX;
 
-  const save = async (next: string[]) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.setInternet({ sites: next });
-      return true;
-    } catch (failure) {
-      setError(errorSentence(failure));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const save = (next: string[]) => run(() => client.setInternet({ sites: next }));
   const add = async () => {
     // The hub checks the name strictly; the page only takes away what a name never has.
     const site = draft.trim().toLowerCase();
@@ -1137,23 +1032,29 @@ function SiteList({ sites, client, used }: { sites: string[]; client: BoardClien
 
   return (
     <div className="internet-sites" data-testid="internet-sites">
-      <p className="field-label">{t('Your sites')}</p>
-      <p className="field-hint">
-        {tx('For “{level}”. A name such as {host} is that host only; {wildcard} is the host and its subdomains. At most {max}.', {
-          level: levelName('sites'),
-          host: <code>{'example.org'}</code>,
-          wildcard: <code>{'*.example.org'}</code>,
-          max: INTERNET_SITES_MAX,
-        })}
-        {used && sites.length === 0 ? ` ${t('The list is empty: until you add a site, a run at this level can only search.')}` : ''}
-        {!used ? ` ${t('No level uses the list now.')}` : ''}
-      </p>
+      <WithHint
+        about={t('Your sites')}
+        hint={
+          <>
+            {tx('For “{level}”. A name such as {host} is that host only; {wildcard} is the host and its subdomains. At most {max}.', {
+              level: levelName('sites'),
+              host: <code>{'example.org'}</code>,
+              wildcard: <code>{'*.example.org'}</code>,
+              max: INTERNET_SITES_MAX,
+            })}
+          </>
+        }
+      >
+        <h4 className="settings-heading">{t('Your sites')}</h4>
+      </WithHint>
+      {used && sites.length === 0 && <p className="field-hint">{t('The list is empty: until you add a site, a run at this level can only search.')}</p>}
+      {!used && <p className="field-hint">{t('No level uses the list now.')}</p>}
       {sites.length > 0 && (
         <ul className="internet-site-list" aria-label={t('Your sites')}>
           {sites.map((site) => (
             <li key={site} className="internet-site">
               <code>{site}</code>
-              <button type="button" className="icon-button" aria-label={t('Remove {site}', { site })} disabled={busy} onClick={() => void save(sites.filter((s) => s !== site))}>
+              <button type="button" className="icon-button" aria-label={t('Remove {site}', { site })} disabled={busy !== null} onClick={() => void save(sites.filter((s) => s !== site))}>
                 <TrashIcon size={12} />
               </button>
             </li>
@@ -1181,10 +1082,10 @@ function SiteList({ sites, client, used }: { sites: string[]; client: BoardClien
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value);
-            setError(null);
+            clear();
           }}
         />
-        <button type="submit" className="button" disabled={busy || full || !draft.trim()}>
+        <button type="submit" className="button" disabled={busy !== null || full || !draft.trim()}>
           {busy ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
           {t('Add')}
         </button>
@@ -1224,7 +1125,7 @@ function ModelRow({
   // What was last asked for: a change to one field must not send the other as it was before the
   // previous change came back.
   const wanted = useRef<{ model: string | null; effort: string | null }>({ model: setting.model, effort: setting.effort });
-  const label = AGENT_LABELS[agent];
+  const label = AGENT_SERVICES[agent];
   useEffect(() => {
     setModel(setting.model ?? '');
     setEffort(setting.effort ?? '');
@@ -1258,7 +1159,7 @@ function ModelRow({
       setError(
         problem === 'slash'
           ? agent === 'codex'
-            ? t('Codex takes a "/" only for its local models: ollama/<model> or lmstudio/<model>.')
+            ? t('ChatGPT takes a "/" only for its local models: ollama/<model> or lmstudio/<model>.')
             : t('{agent} takes a model name without "/".', { agent: label })
           : problem === 'provider'
             ? t('OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4.')
@@ -1270,21 +1171,10 @@ function ModelRow({
   };
 
   const defaultModel = fallback.model ? t('default: {model}', { model: fallback.model }) : t("default: {agent}'s own", { agent: label });
-  const kindName = KIND_NAMES[kind].name();
-  // What the row says while nothing is set: the defaults, the model's and, where there is one, the thinking level's.
-  const defaults = fallback.model
-    ? efforts.length > 0
-      ? t("Uses the defaults: {model}, {agent}'s own thinking level.", { model: fallback.model, agent: label })
-      : t('Uses the defaults: {model}.', { model: fallback.model })
-    : efforts.length > 0
-      ? t("Uses the defaults: {agent}'s own model, {agent}'s own thinking level.", { agent: label })
-      : t("Uses the defaults: {agent}'s own model.", { agent: label });
+  const kindName = KIND_NAMES[kind]();
   return (
     <li className="model-row" data-kind={kind}>
-      <div className="model-kind">
-        <p className="model-name">{kindName}</p>
-        <p className="model-text">{KIND_NAMES[kind].text()}</p>
-      </div>
+      <p className="model-name">{kindName}</p>
       <label className="model-field">
         <span className="field-label">{t('Model')}</span>
         <input
@@ -1331,7 +1221,7 @@ function ModelRow({
         </label>
       )}
       <p className="model-status" role={error ? 'alert' : 'status'} data-error={error ? '' : undefined}>
-        {error ?? (saved ? t('Saved.') : setting.model === null && setting.effort === null ? defaults : '')}
+        {error ?? (saved ? t('Saved.') : '')}
       </p>
     </li>
   );

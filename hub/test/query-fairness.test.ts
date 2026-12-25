@@ -10,14 +10,14 @@
 // on lists are counted apart per minute; the kept answers have a budget of their own, outside the
 // data's limit, and the owner's own sets of parameters are kept apart from visitors'.
 
-import fs from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { QUEUE_MAX, QueryHub, RUNNING_MAX, VISITOR_WIDGET_PER_MINUTE, VISITORS_PER_MINUTE, VISITORS_RUNNING_MAX, type QueryAsker } from '../src/queries.ts';
 import type { WidgetQuery } from '../src/shared/types.ts';
-import { ANSWERS_PER_QUERY, DataStore } from '../src/store.ts';
+import { AccountFiles } from '../src/account-files.ts';
+import { DataStore } from '../src/store.ts';
+import { keptAnswers } from './data-files.ts';
 import type { TriggerHub } from '../src/triggers.ts';
-import { boardFiles, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -29,6 +29,7 @@ const SPEC: WidgetQuery = { sql: 'select week, km from weekly where week >= $1 o
 const day = (i: number) => new Date(Date.UTC(2001, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
 
 describe('turns and lines', () => {
+  let files: AccountFiles;
   let store: DataStore;
   let hub: QueryHub;
   let pushed: Trigger[];
@@ -37,25 +38,26 @@ describe('turns and lines', () => {
 
   beforeEach(async () => {
     clock = Date.parse('2026-11-27T10:00:00Z');
-    store = new DataStore(await tempDir('fair-'));
+    files = new AccountFiles(await tempDir('fair-'));
+    store = new DataStore(files);
     pushed = [];
     auto = false;
     const triggers = {
       isOnline: () => true,
       push: (_owner: string, trigger: Trigger) => {
         pushed.push(trigger);
-        if (auto) queueMicrotask(() => hub.answer('alice', trigger.id, ROWS));
+        if (auto) queueMicrotask(() => hub.answer(idFor('alice'), trigger.id, ROWS));
         return true;
       },
     } as unknown as TriggerHub;
-    hub = new QueryHub({ triggers, store, available: () => ({ ok: true }), now: () => clock, waitMs: 60_000 });
+    hub = new QueryHub({ triggers, store, available: async () => ({ ok: true }), now: () => clock, waitMs: 60_000 });
   });
-  afterEach(() => {
+  afterEach(async () => {
     hub.close();
-    store.close();
+    await files.close();
   });
 
-  const ask = (asker: QueryAsker, i: number, widget = 'runs') => hub.ask({ owner: 'alice', widget, query: 'weeks', spec: SPEC, params: [day(i)], asker });
+  const ask = (asker: QueryAsker, i: number, widget = 'runs') => hub.ask({ owner: idFor('alice'), widget, query: 'weeks', spec: SPEC, params: [day(i)], asker });
   const settle = () => new Promise((r) => setTimeout(r, 10));
 
   it('a stranger keeps four slow questions going, and the owner\'s board still gets its turn at once', async () => {
@@ -63,7 +65,7 @@ describe('turns and lines', () => {
     await settle();
     // Visitors hold at most 2 of the 4; the other two wait in their own line.
     expect(pushed).toHaveLength(VISITORS_RUNNING_MAX);
-    expect(hub.running('alice')).toBe(VISITORS_RUNNING_MAX);
+    expect(hub.running(idFor('alice'))).toBe(VISITORS_RUNNING_MAX);
     const owner = [100, 101].map((i) => ask('owner', i));
     await settle();
     expect(pushed).toHaveLength(RUNNING_MAX);
@@ -72,19 +74,19 @@ describe('turns and lines', () => {
     const third = ask('owner', 102);
     await settle();
     expect(pushed).toHaveLength(RUNNING_MAX);
-    expect(hub.answer('alice', pushed[0]!.id, ROWS)).toEqual({ ok: true });
+    expect(hub.answer(idFor('alice'), pushed[0]!.id, ROWS)).toEqual({ ok: true });
     await settle();
     expect(pushed.at(-1)!.params[0]).toBe(day(102));
     // Only when the owner's line is empty does a visitor's next one go.
-    expect(hub.answer('alice', pushed[1]!.id, ROWS)).toEqual({ ok: true });
+    expect(hub.answer(idFor('alice'), pushed[1]!.id, ROWS)).toEqual({ ok: true });
     await settle();
     expect(pushed.at(-1)!.params[0]).toBe(day(2));
-    for (const trigger of [...pushed]) hub.answer('alice', trigger.id, ROWS);
+    for (const trigger of [...pushed]) hub.answer(idFor('alice'), trigger.id, ROWS);
     await settle();
-    for (const trigger of [...pushed]) hub.answer('alice', trigger.id, ROWS);
+    for (const trigger of [...pushed]) hub.answer(idFor('alice'), trigger.id, ROWS);
     const outcomes = await Promise.all([...stranger, ...owner, third]);
     expect(outcomes.every((o) => o.ok)).toBe(true);
-    expect(hub.running('alice')).toBe(0);
+    expect(hub.running(idFor('alice'))).toBe(0);
   });
 
   it('the visitors\' line holds 16; beyond it a visitor is refused while the owner still asks', async () => {
@@ -98,7 +100,7 @@ describe('turns and lines', () => {
     await settle();
     expect(pushed.at(-1)!.params[0]).toBe(day(500));
     auto = true;
-    for (const trigger of [...pushed]) hub.answer('alice', trigger.id, ROWS);
+    for (const trigger of [...pushed]) hub.answer(idFor('alice'), trigger.id, ROWS);
     expect((await owner).ok).toBe(true);
     await Promise.all(waiting);
   });
@@ -125,74 +127,53 @@ describe('turns and lines', () => {
 
 describe('kept answers are a cache', () => {
   it('do not count toward the limit for stored data; the owner\'s own sets are kept apart from visitors\'', async () => {
-    const store = new DataStore(await tempDir('kept-'), { limitBytes: 64 * 1024 });
+    const dir = await tempDir('kept-');
+    const files = new AccountFiles(dir, { limitBytes: 64 * 1024 });
+    const store = new DataStore(files);
     try {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(10_000)]] });
-      expect(store.keepAnswer('alice', 'runs', 'one', 'own-key', 'h', answer('own'), '2026-11-27T10:00:00.000Z', 'owner')).toBe(true);
-      for (let i = 0; i < 12; i++) expect(store.keepAnswer('alice', 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), `2026-11-27T10:00:${String(i + 1).padStart(2, '0')}.000Z`, 'visitor')).toBe(true);
+      expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', 'own-key', 'h', answer('own'), '2026-11-27T10:00:00.000Z', 'owner')).toBe(true);
+      for (let i = 0; i < 12; i++) expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), `2026-11-27T10:00:${String(i + 1).padStart(2, '0')}.000Z`, 'visitor')).toBe(true);
       // The limit of 64 KB is for data alone: kept answers of about 120 KB leave it untouched.
-      expect(store.usage('alice').used).toBe(0);
-      expect(store.write('alice', 'notes', JSON.stringify({ text: 'y'.repeat(60_000) }), { allowed: () => true }).ok).toBe(true);
+      expect((await store.usage(idFor('alice'))).used).toBe(0);
+      expect((await store.write(idFor('alice'), 'notes', JSON.stringify({ text: 'y'.repeat(60_000) }), {})).ok).toBe(true);
       // Visitors' twelve sets kept their ten newest; the owner's own is still there.
-      expect(store.answerUsage('alice')).toMatchObject({ count: ANSWERS_PER_QUERY + 1, owner: 1 });
-      expect(store.lastAnswer('alice', 'runs', 'one', 'own-key', 'h')?.json).toContain('own');
-      expect(store.lastAnswer('alice', 'runs', 'one', 'v0', 'h')).toBeNull();
-      expect(store.lastAnswer('alice', 'runs', 'one', 'v11', 'h')?.json).toContain('visitor-11');
+      expect(keptAnswers(dir, idFor('alice'))).toMatchObject({ count: 11, owner: 1 });
+      expect((await store.lastAnswer(idFor('alice'), 'runs', 'one', 'own-key', 'h'))?.json).toContain('own');
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v0', 'h')).toBeNull();
+      expect((await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v11', 'h'))?.json).toContain('visitor-11');
     } finally {
-      store.close();
+      await files.close();
     }
   });
 
   it('have a budget of their own: the oldest go first, visitors\' before the owner\'s own', async () => {
-    const store = new DataStore(await tempDir('budget-'), { answersBudgetBytes: 100_000 });
+    const dir = await tempDir('budget-');
+    const files = new AccountFiles(dir, { budgets: { answers: 100_000 } });
+    const store = new DataStore(files);
     try {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(30_000)]] });
       let second = 0;
       const at = () => `2026-11-27T10:00:${String(++second).padStart(2, '0')}.000Z`;
-      store.keepAnswer('alice', 'runs', 'one', 'own-1', 'h', answer('own-1'), at(), 'owner');
-      store.keepAnswer('alice', 'runs', 'two', 'own-2', 'h', answer('own-2'), at(), 'owner');
-      for (let i = 0; i < 5; i++) store.keepAnswer('alice', 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), at(), 'visitor');
-      const usage = store.answerUsage('alice');
+      await store.keepAnswer(idFor('alice'), 'runs', 'one', 'own-1', 'h', answer('own-1'), at(), 'owner');
+      await store.keepAnswer(idFor('alice'), 'runs', 'two', 'own-2', 'h', answer('own-2'), at(), 'owner');
+      for (let i = 0; i < 5; i++) await store.keepAnswer(idFor('alice'), 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), at(), 'visitor');
+      const usage = keptAnswers(dir, idFor('alice'));
       expect(usage.bytes).toBeLessThanOrEqual(100_000);
       // Visitors' oldest went; the owner's two stay.
       expect(usage.owner).toBe(2);
-      expect(store.lastAnswer('alice', 'runs', 'one', 'v4', 'h')).not.toBeNull();
-      expect(store.lastAnswer('alice', 'runs', 'one', 'v0', 'h')).toBeNull();
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v4', 'h')).not.toBeNull();
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v0', 'h')).toBeNull();
       // The owner's own alone over the budget: the owner's oldest go.
-      for (let i = 3; i <= 5; i++) store.keepAnswer('alice', 'runs', 'one', `own-${i}`, 'h', answer(`own-${i}`), at(), 'owner');
-      expect(store.answerUsage('alice').bytes).toBeLessThanOrEqual(100_000);
-      expect(store.lastAnswer('alice', 'runs', 'one', 'own-5', 'h')).not.toBeNull();
-      expect(store.lastAnswer('alice', 'runs', 'one', 'own-1', 'h')).toBeNull();
+      for (let i = 3; i <= 5; i++) await store.keepAnswer(idFor('alice'), 'runs', 'one', `own-${i}`, 'h', answer(`own-${i}`), at(), 'owner');
+      expect(keptAnswers(dir, idFor('alice')).bytes).toBeLessThanOrEqual(100_000);
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'own-5', 'h')).not.toBeNull();
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'own-1', 'h')).toBeNull();
       // An answer larger than the whole budget is not kept.
-      expect(store.keepAnswer('alice', 'runs', 'one', 'huge', 'h', JSON.stringify({ rows: ['z'.repeat(120_000)] }), at(), 'owner')).toBe(false);
+      expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', 'huge', 'h', JSON.stringify({ rows: ['z'.repeat(120_000)] }), at(), 'owner')).toBe(false);
     } finally {
-      store.close();
+      await files.close();
     }
-  });
-
-  it('a file whose kept answers lack whose question they were is not opened, and nothing in it is changed', async () => {
-    const dir = await tempDir('other-answers-');
-    const first = new DataStore(dir);
-    first.set('alice', 'notes', '{"keep":true}');
-    const file = first.pathFor('alice');
-    first.close();
-    const db = new DatabaseSync(file);
-    db.exec(`DROP TABLE query_answers;
-      CREATE TABLE query_answers (widget TEXT NOT NULL, query TEXT NOT NULL, key TEXT NOT NULL, sql_hash TEXT NOT NULL, answer TEXT NOT NULL, as_of TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (widget, query, key)) STRICT;
-      INSERT INTO query_answers VALUES ('runs', 'one', 'k', 'h', '{}', '2026-11-27T10:00:00.000Z', 102);`);
-    db.close();
-    const bytes = fs.readFileSync(file);
-    const again = new DataStore(dir);
-    try {
-      const refused = 'users/alice/data.sqlite has another form than this hub writes (query_answers without asker); it was not opened, and nothing in it was changed';
-      expect(() => again.answerUsage('alice')).toThrow(refused);
-      expect(() => again.get('alice', 'notes')).toThrow(refused);
-      expect(() => again.keepAnswer('alice', 'runs', 'one', 'k', 'h', '{"rows":[]}', '2026-11-27T10:00:01.000Z', 'visitor')).toThrow(refused);
-    } finally {
-      again.close();
-    }
-    expect(fs.readFileSync(file).equals(bytes)).toBe(true);
-    expect(fs.existsSync(`${file}-wal`)).toBe(false);
   });
 });
 
@@ -246,10 +227,10 @@ describe('the kept answers under a stranger\'s load, through the hub', () => {
       expect(grow.status, grow.text).toBe(200);
       expect((await world.api('PUT', '/api/data/notes', { token: 'alice', body: { fetched: 'z'.repeat(300 * 1024) } })).status).toBe(200);
       const store = world.hub.context.store;
-      expect(store.answerUsage('alice').bytes + store.usage('alice').used).toBeGreaterThan(3 * MB);
+      expect(keptAnswers(world.dataDir, idFor('alice')).bytes + (await store.usage(idFor('alice'))).used).toBeGreaterThan(3 * MB);
       // The workspace restarts: the owner's board gets its own last answer, marked stale.
       runner.close();
-      await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+      await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
       clock += 11_000;
       const after = await world.api('POST', '/api/queries/runs/one', { as: 'alice', body: { params: [4242] } });
       expect(after.status).toBe(200);

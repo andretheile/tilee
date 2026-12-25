@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actEnv } from '../src/mcp-act.ts';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { ChatMessage, ChatResponse, EarlierContentsResponse, HubEvent, PostMessageResponse, PutDataResponse, Routine } from '../src/shared/types.ts';
 import { exportAccountArchive } from '../src/workspace-archive.ts';
-import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig, type EventStream } from './helpers.ts';
+import { boardFiles, copyFixture, idFor, removeTempDirs, tempDir, testConfig, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -101,7 +101,7 @@ describe('who learns of earlier contents', () => {
       ['POST', `/api/widgets/todo/contents/${kept!.id}/restore`, { base: (await now()).updatedAt }],
       ['POST', '/api/shared/alice/todo/contents/undo', { run: 'run_x' }],
     ];
-    const app = actEnv({ user: 'alice', grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
+    const app = actEnv({ user: idFor('alice'), grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
     for (const [method, at, body] of paths) {
       expect((await world.api(method, at, { body })).status, `nobody ${at}`).toBe(401);
       for (const init of [{ token: 'alice' }, bearer(token)]) {
@@ -138,7 +138,7 @@ describe('who learns of earlier contents', () => {
       expect(res.status).toBe(200);
       expect(res.text).not.toContain('marmalade');
     }
-    expect(JSON.stringify(world.hub.context.store.exportUserData('alice'))).not.toContain('marmalade');
+    expect(JSON.stringify(await world.hub.context.store.exportUserData(idFor('alice')))).not.toContain('marmalade');
     // Only the names of what changed, to the owner; never the contents.
     expect(JSON.stringify(await list())).not.toContain('"done"');
   });
@@ -192,7 +192,7 @@ describe('putting earlier contents back', () => {
     await put({ token: 'alice' }, items('Milk', 'Flour'));
     const at = await put({ as: 'alice' }, items('Milk'));
     const heard: HubEvent[] = [];
-    for (const who of ['alice', 'bob']) world.hub.context.bus.subscribe(who, (event) => heard.push(event));
+    for (const who of ['alice', 'bob']) world.hub.context.bus.subscribe(idFor(who), (event) => heard.push(event));
     const before = await list();
     expect(before).toMatchObject({ widget: 'todo', updatedAt: at, dataVersion: 1 });
     expect(before.earlier).toMatchObject([{ otherVersion: false, change: { changes: { lists: [{ list: 'items', removed: { count: 1, names: ['Flour'] } }], other: false } } }]);
@@ -270,7 +270,7 @@ describe('putting earlier contents back', () => {
       await call('POST', `/api/widgets/todo/contents/${body.earlier[0]!.id}/restore`, { base: body.updatedAt });
       expect((await call('GET', OWN)).data).toEqual({ n: 1 });
     } finally {
-      hub.context.store.close();
+      await hub.context.accountFiles.close();
     }
   });
 });
@@ -446,7 +446,7 @@ describe('what an answer says its run changed', () => {
     await put(bearer(token), items('Milk'));
     await end(run);
     expect(JSON.stringify(await answered())).toContain('marmalade');
-    const { archive } = exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
+    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.accountFiles, world.dataDir, idFor('alice'), { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).toContain('Done.');
     expect(JSON.stringify(archive)).not.toContain('marmalade');
   });
@@ -497,7 +497,7 @@ describe('"undo that", said to the assistant', () => {
     const at = `/api/workspace/runs/${mine.run}/undo`;
     expect((await world.api('POST', at, { token: 'alice', body: { widget: 'todo' } })).status).toBe(403);
     expect((await world.api('POST', at, { as: 'alice', body: { widget: 'todo' } })).status).toBe(403);
-    const app = actEnv({ user: 'alice', grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
+    const app = actEnv({ user: idFor('alice'), grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
     expect((await world.hub.shellApp.request(`${BASE}${at}`, { method: 'POST', body: '{"widget":"todo"}' }, app)).status).toBe(403);
     expect((await now()).data).toEqual(items('Milk'));
   });
@@ -549,7 +549,7 @@ describe('a tile that knows its people', () => {
   const answer = (as: string, value: 'yes' | 'no') => world.api('PUT', '/api/people/alice/chores/answer', { as, body: { answer: value } });
   /** The bytes of Alice's data file and its log. */
   const bytes = () => {
-    const file = path.join(world.dataDir, 'users', 'alice', 'data.sqlite');
+    const file = path.join(world.dataDir, 'users', idFor('alice'), 'data.sqlite');
     return [file, `${file}-wal`].filter((name) => fs.existsSync(name)).map((name) => fs.readFileSync(name).toString('latin1')).join('');
   };
 
@@ -562,7 +562,7 @@ describe('a tile that knows its people', () => {
     await put({ as: 'alice' }, { n: 0 }, '/api/data/chores');
     await put({ as: 'bob' }, { n: 1 }, CHORES);
     expect((await list('chores')).earlier[0]!.change.writer).toEqual({ kind: 'person', own: false, by: null });
-    expect(bytes()).not.toContain('bob');
+    expect(bytes()).not.toContain(idFor('bob'));
     expect((await answer('bob', 'yes')).status).toBe(200);
     const bobs = await chatRun('bob');
     await put(bearer(bobs.token), { n: 2 }, CHORES);
@@ -573,7 +573,7 @@ describe('a tile that knows its people', () => {
     expect(bytes()).toContain(bobs.run);
     expect((await answer('bob', 'no')).status).toBe(200);
     expect((await list('chores')).earlier.map((e) => e.change.writer.by)).toEqual([null, null]);
-    for (const text of ['bob', bobs.run]) expect(bytes(), text).not.toContain(text);
+    for (const text of [idFor('bob'), bobs.run]) expect(bytes(), text).not.toContain(text);
     // The answer no longer offers what the owner's side has forgotten.
     expect((await answered('bob')).contents).toMatchObject([{ tile: '@alice/chores', stands: 'gone' }]);
     // A later yes does not bring it back.

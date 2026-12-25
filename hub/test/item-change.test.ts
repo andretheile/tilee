@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canBeSeen, itemChangeOf, itemPlace, itemState, makeItemChange, takeBackItemChange, type ItemChange } from '@tilee/rules/item-change';
 import { changeItem, takeBackItem, type ItemWriter } from '../src/item-write.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const change = (value: unknown, words: Parameters<typeof itemChangeOf>[1] = ['$today', '$name']): ItemChange => {
@@ -154,11 +154,11 @@ describe('making a change and taking it back', () => {
 
 describe('the hub makes it for a person', () => {
   let world: World;
-  const tile = { owner: 'alice', widget: 'todo' };
+  const tile = { owner: idFor('alice'), widget: 'todo' };
   const by = (person: string, more: Partial<ItemWriter> = {}): ItemWriter => ({ person, writer: { kind: 'person', run: null }, ...more });
   const tick = change({ list: 'items', id: 'milk', set: { done: true } });
   const items = (...ids: string[]) => ({ items: ids.map((id) => ({ id, text: id, done: false })) });
-  const now = () => JSON.parse(world.hub.context.store.get('alice', 'todo')!.json) as { items: { id: string; done: boolean }[] };
+  const now = async () => JSON.parse((await world.hub.context.store.get(idFor('alice'), 'todo'))!.json) as { items: { id: string; done: boolean }[] };
   const share = async (access: 'view' | 'edit' | null) => {
     const res = await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: access ?? false } });
     expect(res.status, res.text).toBe(200);
@@ -181,68 +181,68 @@ describe('the hub makes it for a person', () => {
       const out = await changeItem(ctx, who, tile, tick);
       return out.ok ? 'written' : out.reason;
     };
-    expect(await reason(by('bob'))).toBe('not_shared');
+    expect(await reason(by(idFor('bob')))).toBe('not_shared');
     await share('view');
-    expect(await reason(by('bob'))).toBe('read_only');
+    expect(await reason(by(idFor('bob')))).toBe('read_only');
     // Whoever may not is told nothing of the contents either.
-    expect(await changeItem(ctx, by('bob'), tile, { ...tick, id: 'nothing' })).toEqual({ ok: false, reason: 'read_only' });
+    expect(await changeItem(ctx, by(idFor('bob')), tile, { ...tick, id: 'nothing' })).toEqual({ ok: false, reason: 'read_only' });
     await share('edit');
-    expect(await reason(by('bob', { signedIn: () => false }))).toBe('ended');
+    expect(await reason(by(idFor('bob'), { signedIn: () => false }))).toBe('ended');
     // The right ends between the first look at it and the write.
     let asked = 0;
-    expect(await reason(by('bob', { signedIn: () => (asked += 1) < 2 }))).toBe('ended');
+    expect(await reason(by(idFor('bob'), { signedIn: () => (asked += 1) < 2 }))).toBe('ended');
     expect(asked).toBe(2);
-    expect(await reason(by('nobody'))).toBe('ended');
-    ctx.server!.accounts.setSuspended('bob', true);
-    expect(await reason(by('bob'))).toBe('ended');
-    expect(now()).toEqual(items('milk', 'bread'));
+    expect(await reason(by(idFor('nobody')))).toBe('ended');
+    ctx.server!.accounts.setSuspended(idFor('bob'), true);
+    expect(await reason(by(idFor('bob')))).toBe('ended');
+    expect(await now()).toEqual(items('milk', 'bread'));
   });
 
   it('writes as the person, so that it is told, named and kept as any change of theirs', async () => {
     await share('edit');
-    const out = await changeItem(world.hub.context, by('bob'), tile, tick);
+    const out = await changeItem(world.hub.context, by(idFor('bob')), tile, tick);
     if (!out.ok) throw new Error(out.reason);
-    expect(now().items[0]).toEqual({ id: 'milk', text: 'milk', done: true });
+    expect((await now()).items[0]).toEqual({ id: 'milk', text: 'milk', done: true });
     const earlier = (await world.api('GET', '/api/widgets/todo/contents', { as: 'alice' })).body;
     expect(earlier.updatedAt).toBe(out.updatedAt);
     expect(earlier.earlier[0].change).toMatchObject({ writer: { kind: 'person', own: false }, changes: { lists: [{ list: 'items', ticked: { count: 1, names: ['milk'] } }] } });
-    expect(await changeItem(world.hub.context, by('alice'), tile, tick)).toEqual({ ok: false, reason: 'made' });
-    expect(await takeBackItem(world.hub.context, by('bob'), tile, out.made)).toMatchObject({ ok: true });
-    expect(now()).toEqual(items('milk', 'bread'));
-    expect(await takeBackItem(world.hub.context, by('bob'), tile, out.made)).toEqual({ ok: false, reason: 'gone' });
+    expect(await changeItem(world.hub.context, by(idFor('alice')), tile, tick)).toEqual({ ok: false, reason: 'made' });
+    expect(await takeBackItem(world.hub.context, by(idFor('bob')), tile, out.made)).toMatchObject({ ok: true });
+    expect(await now()).toEqual(items('milk', 'bread'));
+    expect(await takeBackItem(world.hub.context, by(idFor('bob')), tile, out.made)).toEqual({ ok: false, reason: 'gone' });
   });
 
   it('two changes at the same moment both stand', async () => {
     await share('edit');
     const [a, b] = await Promise.all([
-      changeItem(world.hub.context, by('alice'), tile, tick),
-      changeItem(world.hub.context, by('bob'), tile, { ...tick, id: 'bread' }),
+      changeItem(world.hub.context, by(idFor('alice')), tile, tick),
+      changeItem(world.hub.context, by(idFor('bob')), tile, { ...tick, id: 'bread' }),
     ]);
     expect([a.ok, b.ok]).toEqual([true, true]);
-    expect(now().items.map((item) => item.done)).toEqual([true, true]);
+    expect((await now()).items.map((item) => item.done)).toEqual([true, true]);
   });
 
   it('is made again in what somebody else wrote in between, and gives up when that never ends', async () => {
     const { store } = world.hub.context;
     const real = store.write.bind(store);
     let others = 1;
-    const spy = vi.spyOn(store, 'write').mockImplementation((user, widget, json, options) => {
-      if (others-- > 0) real(user, widget, JSON.stringify({ items: [...now().items, { id: `new${others}`, text: 'new', done: false }] }), { ...options, base: undefined });
+    const spy = vi.spyOn(store, 'write').mockImplementation(async (user, widget, json, options) => {
+      if (others-- > 0) await real(user, widget, JSON.stringify({ items: [...(await now()).items, { id: `new${others}`, text: 'new', done: false }] }), { ...options, base: undefined });
       return real(user, widget, json, options);
     });
-    expect(await changeItem(world.hub.context, by('alice'), tile, tick)).toMatchObject({ ok: true });
-    expect(now().items.map((item) => [item.id, item.done])).toEqual([['milk', true], ['bread', false], ['new0', false]]);
+    expect(await changeItem(world.hub.context, by(idFor('alice')), tile, tick)).toMatchObject({ ok: true });
+    expect((await now()).items.map((item) => [item.id, item.done])).toEqual([['milk', true], ['bread', false], ['new0', false]]);
     others = 1000;
-    expect(await changeItem(world.hub.context, by('alice'), tile, { ...tick, id: 'bread' })).toEqual({ ok: false, reason: 'busy' });
+    expect(await changeItem(world.hub.context, by(idFor('alice')), tile, { ...tick, id: 'bread' })).toEqual({ ok: false, reason: 'busy' });
     spy.mockRestore();
   });
 
   it('holds to what the place was when the change was agreed on', async () => {
     const who = change({ list: 'items', id: 'milk', set: { who: '$name' } });
-    const expect0 = itemPlace(now(), who)!;
-    expect(await changeItem(world.hub.context, by('alice'), tile, who, { words: { $name: 'Theo' }, expect: expect0 })).toMatchObject({ ok: true });
-    expect(now().items[0]).toMatchObject({ who: 'Theo' });
-    expect(await changeItem(world.hub.context, by('alice'), tile, who, { words: { $name: 'Mira' }, expect: expect0 })).toEqual({ ok: false, reason: 'changed' });
-    expect(now().items[0]).toMatchObject({ who: 'Theo' });
+    const expect0 = itemPlace(await now(), who)!;
+    expect(await changeItem(world.hub.context, by(idFor('alice')), tile, who, { words: { $name: 'Theo' }, expect: expect0 })).toMatchObject({ ok: true });
+    expect((await now()).items[0]).toMatchObject({ who: 'Theo' });
+    expect(await changeItem(world.hub.context, by(idFor('alice')), tile, who, { words: { $name: 'Mira' }, expect: expect0 })).toEqual({ ok: false, reason: 'changed' });
+    expect((await now()).items[0]).toMatchObject({ who: 'Theo' });
   });
 });

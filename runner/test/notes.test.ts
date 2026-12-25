@@ -29,8 +29,6 @@ describe('the notes a trigger names', () => {
     expect(notesOfTrigger({ own: null, read: 'all', make: ['coach'] })).toEqual({ own: null, read: 'all', make: ['coach'] });
     expect(notesOfTrigger({ own: null, read: 'all', look: true })).toEqual({ own: null, read: 'all', look: true });
     expect(notesOfTrigger({ own: null, read: 'all', look: false })).toEqual(BOARD_NOTES);
-    // A hub from before names none.
-    expect(notesOfTrigger(undefined)).toBeNull();
   });
 
   it('are refused with anything else, so that no path is made of it', () => {
@@ -41,7 +39,7 @@ describe('the notes a trigger names', () => {
     for (const make of [null, 'coach', ['..'], Array(5000).fill('coach')]) expect(notesOfTrigger({ own: null, read: 'all', make })).toBe('"notes" has a "make" that is no list of tiles and folders');
     for (const look of [null, 'true', 1]) expect(notesOfTrigger({ own: null, read: 'all', look })).toBe('"notes" has a "look" that is not true or false');
     for (const read of [undefined, null, 'ALL', 'coach', {}, Array(5000).fill('coach')]) expect(typeof notesOfTrigger({ own: 'coach', read }), JSON.stringify(read)?.slice(0, 40)).toBe('string');
-    for (const value of [null, 'coach', 7, []]) expect(typeof notesOfTrigger(value), JSON.stringify(value)).toBe('string');
+    for (const value of [undefined, null, 'coach', 7, []]) expect(typeof notesOfTrigger(value), JSON.stringify(value)).toBe('string');
   });
 });
 
@@ -276,12 +274,4 @@ describe('a run and its notes', () => {
     expect(s.asked).toEqual([]);
   }, 60_000);
 
-  it('without the field (a hub from before) uses the board\'s with every set open, as before, and the log says so once', async () => {
-    const s = await setup();
-    s.user.notes = undefined;
-    for (const text of ['One', 'Two']) await ended(s, await start(s, text));
-    expect(s.asked).toEqual([BOARD_NOTES, 'closed', BOARD_NOTES, 'closed']);
-    expect(prompts(s)[0]).toBe(`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nOne`);
-    expect(s.log.events.filter((e) => e.event === 'run.notes-unnamed')).toHaveLength(1);
-  }, 60_000);
 });

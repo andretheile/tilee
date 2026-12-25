@@ -7,11 +7,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runDeleteAccount } from '../src/admin-commands.ts';
 import type { Ask, AskPeopleResponse, AsksResponse, AskStopsResponse, EarlierContentsResponse, HubEvent, NoticesResponse, PeopleState } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { Database } from '../src/sqlite-db.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -59,7 +59,11 @@ const codeOf = (res: { body: unknown }) => (res.body as { error?: { code: string
 const data = async () => (await world.api<{ data: unknown; updatedAt: string; by: { id: string; name: string } | null }>('GET', '/api/data/rides', { as: 'alice' })).body;
 const write = (as: string, value: unknown) => world.api('PUT', as === 'alice' ? '/api/data/rides' : '/api/shared/alice/rides/data', { as, body: value });
 /** What a question's end does after its transaction: the change entered, the asker told. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
+async function settled(): Promise<void> {
+  const left = server().db.prepare("SELECT 1 FROM asks WHERE ending = 'settled' AND change IS NOT NULL AND entered IS NULL");
+  await waitFor(() => (left.get() ? undefined : true));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+}
 
 beforeEach(async () => {
   skew = 0;
@@ -245,7 +249,7 @@ describe('answering and settling', () => {
     expect(phone).toEqual([]);
     await answer('carol', yes, 0);
     await settled();
-    expect(phone).toEqual([{ user: 'alice', telegram: 'Tile "Rides": Carol said yes: Who can drive on Thursday?', title: 'Rides', text: 'Carol said yes: Who can drive on Thursday?', widget: 'rides' }]);
+    expect(phone).toEqual([{ user: idFor('alice'), telegram: 'Tile "Rides": Carol said yes: Who can drive on Thursday?', title: 'Rides', text: 'Carol said yes: Who can drive on Thursday?', widget: 'rides' }]);
 
     const no = await asked('alice', ['bob']);
     await answer('bob', no, 1);
@@ -306,7 +310,7 @@ describe('answering and settling', () => {
     const events = new Map<string, HubEvent['event'][]>();
     for (const person of ['alice', 'bob', 'carol', 'dave']) {
       events.set(person, []);
-      world.hub.context.bus.subscribe(person, (event) => events.get(person)!.push(event.event));
+      world.hub.context.bus.subscribe(idFor(person), (event) => events.get(person)!.push(event.event));
     }
     const id = await asked('alice', ['bob', 'carol'], { need: 2 });
     expect(events.get('bob')).toEqual(['asks', 'notices']);
@@ -366,7 +370,7 @@ describe('the first yes entered in the tile', () => {
     await settled();
     expect((await seen('bob', id))!.entered).toBe('no_right');
     expect((await data()).data).toEqual(RIDES);
-    expect(phone).toMatchObject([{ user: 'bob', title: 'Rides of Alice', text: 'Alice said yes: Who can drive on Thursday? Not entered: you may no longer change the tile.' }]);
+    expect(phone).toMatchObject([{ user: idFor('bob'), title: 'Rides of Alice', text: 'Alice said yes: Who can drive on Thursday? Not entered: you may no longer change the tile.' }]);
   });
 
   it('the place gone, a place that is not there, and a change that is none', async () => {
@@ -460,10 +464,10 @@ describe('a right taken away', () => {
   it('what a suspended owner shares asks nobody, and is there again once that is lifted', async () => {
     await give('bob');
     const id = await asked('alice', ['bob']);
-    server().accounts.setSuspended('alice', true);
+    server().accounts.setSuspended(idFor('alice'), true);
     expect(await asks('bob')).toEqual([]);
     expect((await answer('bob', id, 0)).status).toBe(404);
-    server().accounts.setSuspended('alice', false);
+    server().accounts.setSuspended(idFor('alice'), false);
     expect((await asks('bob')).map((one) => one.id)).toEqual([id]);
   });
 });
@@ -581,6 +585,6 @@ describe('an account that is deleted', () => {
       const bytes = fs.readFileSync(one).toString('latin1');
       expect(bytes).not.toContain('Quillfeather');
     }
-    new DatabaseSync(file, { readOnly: true }).close();
+    new Database(file, { readOnly: true }).close();
   });
 });

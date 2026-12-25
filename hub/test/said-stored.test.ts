@@ -4,10 +4,10 @@
 // vouch for is left out, and the English text stays.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 
 import type { ChatMessage, ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -34,11 +34,11 @@ describe('what the runner says of a run', () => {
   it('reaches the chat with its codes, as notices and activity lines that keep them across a restart', async () => {
     const { body } = await send('What is on my list?', 'assistant');
     await triggered(body.run.id);
-    const note = 'Claude Code cannot search without also opening pages; this run has no web access.';
+    const note = 'Claude cannot search without also opening pages; this run has no web access.';
     expect(
       (
         await events(body.run.id, [
-          { type: 'start', internet: { asked: 'search', given: 'off', note }, noteSaid: { code: 'internet.reduced.search.off', values: { agent: 'Claude Code' } } },
+          { type: 'start', internet: { asked: 'search', given: 'off', note }, noteSaid: { code: 'internet.reduced.search.off', values: { agent: 'Claude' } } },
           { type: 'activity', label: 'Reading widgets/todo/widget.json', labelSaid: { code: 'activity.reading', values: { what: 'widgets/todo/widget.json' } } },
           { type: 'activity', label: 'Running ls', labelSaid: { code: 'Not A Code' } },
         ])
@@ -48,30 +48,30 @@ describe('what the runner says of a run', () => {
     expect(during.run?.activity).toEqual(['Reading widgets/todo/widget.json', 'Running ls']);
     // A code that is not one is left out; the line stays as it came.
     expect(during.run?.activitySaid).toEqual([{ code: 'activity.reading', values: { what: 'widgets/todo/widget.json' } }, null]);
-    expect(during.run?.internet).toEqual({ asked: 'search', given: 'off', note, noteSaid: { code: 'internet.reduced.search.off', values: { agent: 'Claude Code' } } });
+    expect(during.run?.internet).toEqual({ asked: 'search', given: 'off', note, noteSaid: { code: 'internet.reduced.search.off', values: { agent: 'Claude' } } });
 
-    const failure = { kind: 'crash', message: 'Claude Code exited with code 3', messageSaid: { code: 'run.cli_exit', values: { agent: 'Claude Code', code: '3' } } };
+    const failure = { kind: 'crash', message: 'Claude exited with code 3', messageSaid: { code: 'run.cli_exit', values: { agent: 'Claude', code: '3' } } };
     expect((await events(body.run.id, [{ type: 'end', ok: false, text: 'Half an answer', error: failure, commit: null }])).status).toBe(200);
     const after = await chat('assistant');
     const [internet, failed] = notices(after.messages);
     expect(internet).toMatchObject({
       notice: 'internet',
       // The English text stays as it is.
-      text: 'Claude Code cannot search without also opening pages; this run has no web access; this run had no internet.',
+      text: 'Claude cannot search without also opening pages; this run has no web access; this run had no internet.',
       textSaid: {
         code: 'chat.internet.less_note.off',
-        values: { reason: { code: 'internet.reduced.search.off', values: { agent: 'Claude Code' } } },
+        values: { reason: { code: 'internet.reduced.search.off', values: { agent: 'Claude' } } },
       },
     });
-    expect(failed).toMatchObject({ notice: 'failed', text: 'Claude Code exited with code 3', textSaid: failure.messageSaid });
+    expect(failed).toMatchObject({ notice: 'failed', text: 'Claude exited with code 3', textSaid: failure.messageSaid });
     // The agent's own words carry no code.
     expect(after.messages.find((m) => m.role === 'agent')).not.toHaveProperty('textSaid');
 
-    // Kept in hub.sqlite: a new hub on the same data reads them with their codes.
+    // Kept in the account's file: a new hub on the same data reads them with their codes.
     await world.close();
     const again = createHub(serverConfig(world.dataDir), { routineTickMs: 0 });
     try {
-      const stored = again.context.server!.chat.state('alice', 'assistant');
+      const stored = await again.context.server!.chat.state(idFor('alice'), 'assistant');
       expect(notices(stored.messages).map((m) => m.textSaid)).toEqual([internet!.textSaid, failure.messageSaid]);
     } finally {
       await again.close();
@@ -91,7 +91,7 @@ describe('what the runner says of a run', () => {
     // A run the runner refuses with a sentence of its own: the notice carries the runner's code.
     const { body } = await send('Build it', 'builder');
     const trigger = (await waitFor(() => runner.events.find((e) => e.event === 'trigger' && (e.data as { run?: string }).run === body.run.id)))!.data as { id: string };
-    const refused = { ok: false, message: 'The workspace is restarting; the run did not start.', messageSaid: { code: 'run.restarting' } };
+    const refused = { ok: false, message: 'Your AI is restarting; the run did not start.', messageSaid: { code: 'run.restarting' } };
     expect((await world.request('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'alice', body: refused })).status).toBe(200);
     const failed = await waitFor(async () => notices((await chat('builder')).messages).find((m) => m.notice === 'failed'));
     expect(failed).toMatchObject({ text: refused.message, textSaid: { code: 'run.restarting' } });
@@ -111,7 +111,7 @@ describe('the share log', () => {
     await world.close();
     const again = createHub(serverConfig(world.dataDir), { routineTickMs: 0 });
     try {
-      expect(again.context.server!.sharing.log('alice')[0]).toMatchObject({ changeSaid: { code: 'share.instance_shared_edit' } });
+      expect(again.context.server!.sharing.log(idFor('alice'))[0]).toMatchObject({ changeSaid: { code: 'share.instance_shared_edit' } });
     } finally {
       await again.close();
     }

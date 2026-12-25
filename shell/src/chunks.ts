@@ -1,4 +1,5 @@
-// The parts of the page that load on their own: the German catalog (i18n/de.ts) and the help's
+// The parts of the page that load on their own: the board and what a session needs (App.tsx, BoardApp.tsx),
+// the help, the operator's texts, the German catalog (i18n/de.ts) and the help's
 // texts (i18n/help/). Their files are named by their contents' hashes, so a page that stays open
 // while the hub is updated asks for a name that is gone. The hub answers that with a plain 404
 // (hub/src/static.ts), never with the page's HTML, and the import fails.
@@ -26,19 +27,33 @@ export function whenBuildServed(hear: (id: string) => void): void {
   hearers.add(hear);
 }
 
+/** A part of the page: called, it loads and hands out the part. `useChunk` (hooks.ts) draws with it. */
+export interface Chunk<T> {
+  (): Promise<T>;
+  /** The part once it is there, for whoever draws and cannot wait; null before. */
+  readonly loaded: T | null;
+}
+
 /** `load` as a function that starts it once and hands out the same promise until it fails: the next call after a failure loads again. */
-export function chunk<T>(load: () => Promise<T>): () => Promise<T> {
+export function chunk<T>(load: () => Promise<T>): Chunk<T> {
   let pending: Promise<T> | null = null;
-  return () => {
-    pending ??= load().catch((error: unknown) => {
-      pending = null;
-      // Asked beside the failure, which goes on at once: a page that starts in German draws nothing until it knows (main.tsx).
-      // page-build.ts is not imported here: it needs a document, and the hub's tests import this without one.
-      void servedBuild().then((id) => {
-        if (id) for (const hear of [...hearers]) hear(id);
-      });
-      throw error;
-    });
-    return pending;
-  };
+  const part = Object.assign(
+    () => {
+      pending ??= load().then(
+        (loaded) => (part.loaded = loaded),
+        (error: unknown) => {
+          pending = null;
+          // Asked beside the failure, which goes on at once: a page that starts in German draws nothing until it knows (main.tsx).
+          // page-build.ts is not imported here: it needs a document, and the hub's tests import this without one.
+          void servedBuild().then((id) => {
+            if (id) for (const hear of [...hearers]) hear(id);
+          });
+          throw error;
+        },
+      );
+      return pending;
+    },
+    { loaded: null as T | null },
+  );
+  return part;
 }

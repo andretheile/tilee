@@ -7,7 +7,7 @@ import { parseAddress } from '../src/addresses.ts';
 import { CHALLENGE_TTL_MS, CODE_TTL_MS, MAX_CHALLENGES, RESEND_AFTER_MS } from '../src/codes.ts';
 import { addressKey } from '../src/proxies.ts';
 import type { CodeCurrent, CodeStarted } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor } from './helpers.ts';
+import { createInvite, removeTempDirs, waitFor } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, type MailWorld, type MailWorldOptions } from './mail-world.ts';
 import { createWorld } from './world.ts';
 
@@ -21,7 +21,7 @@ async function setUp(options: MailWorldOptions = {}): Promise<void> {
   world = await createMailWorld(options);
   invite = newInvite();
 }
-const newInvite = () => world.hub.context.server!.accounts.createInvite(null);
+const newInvite = () => createInvite(world.hub.context.server!.accounts, null);
 const server = () => world.hub.context.server!;
 
 afterEach(async () => {
@@ -197,7 +197,7 @@ describe('the code', () => {
 
   it('names the invitation’s fixed handle once verified, and nothing before', async () => {
     await setUp();
-    invite = server().accounts.createInvite('carla');
+    invite = createInvite(server().accounts, 'carla');
     const browser = world.browser();
     const address = fresh();
     await start(browser, address, 'signup', { invite });

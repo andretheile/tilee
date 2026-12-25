@@ -15,8 +15,8 @@
 // - It is asked of the workspace when the tile comes into view and the workspace is there; a press asks
 //   in any case, which wakes one that sleeps.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
-import type { BoardResponse, Conversation, PageKind } from '@tilee/hub/shared';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import type { BoardResponse, PageKind } from '@tilee/hub/shared';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { useToday } from '../hooks.ts';
@@ -26,6 +26,7 @@ import { around, atRest, byWeight, linksByGraph, newestPage, pageKey, skies, sma
 import { pagesOf, useKnown, type Known } from '../memory-notes.ts';
 import { useOthersNotes } from '../others-notes.ts';
 import { openFromTile } from '../sheet.ts';
+import { Facts } from './Facts.tsx';
 import { BackIcon, SearchIcon } from './icons.tsx';
 import { KnowsDialog, NotePage } from './Knows.tsx';
 import { conversationOf, DoneNotice, Loading, nameOfAssistant, nameOfSet, pageKind, tilesOnBoard, type Done } from './NoteParts.tsx';
@@ -52,8 +53,8 @@ interface MemoryProps {
 
 /** Why there is nothing to ask for here, or null where there is: the tile is of a board with a workspace. */
 function withoutAssistant(board: BoardResponse, state: ClientState): string | null {
-  if (board.mode !== 'server') return t('What your assistant knows needs a hub in server mode.');
-  return state.workspaceMode === 'hub' ? t('This tile shows what your assistant knows. There is one when your board has a workspace.') : null;
+  if (board.mode !== 'server') return t('What your assistant knows needs a server with accounts.');
+  return state.workspaceMode === 'hub' ? t('This tile shows what your assistant knows. There is one when your board has an AI.') : null;
 }
 
 const onlyOlder = (known: Known): boolean => [...(known.outlines?.values() ?? [])].some((outline) => outline.entries.length > 0);
@@ -150,9 +151,9 @@ function useRest({ client, board, state }: MemoryProps, active: boolean) {
       : board.workspace?.online
         ? (known.error ?? t('Loading…'))
         : isWaking(board.workspace)
-          ? t('Your workspace is starting.')
-          : t('Your workspace is offline.'));
-  const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+          ? t('Your AI is starting.')
+          : t('Your AI is offline.'));
+  const short = [rest.fresh > 0 ? t('{n} new', { n: rest.fresh }) : t('{n} page|{n} pages', { n: known.pages.size }), rest.names.slice(0, 3).join(', ')].filter(Boolean).join(': ');
   return { quiet, waits: none === null && !known.outlines, line: known.line, pages: rest.pages, count: countText(rest.fresh, checksCount(checksIn(known)), known.pages.size), short };
 }
 
@@ -535,7 +536,7 @@ function Find({ pages, state, several, onGo }: { pages: Pages; state: ClientStat
                     <span className="knows-entry-title" dir="auto">
                       {page.title}
                     </span>
-                    <span className="knows-entry-meta">{[pageKind(page.kind), page.of ? t('Notes of {name}', { name: page.of.name }) : several ? nameOfAssistant(state, page.set) : null].filter(Boolean).join(' · ')}</span>
+                    <Facts className="knows-entry-meta" of={[pageKind(page.kind), page.of ? t('Notes of {name}', { name: page.of.name }) : several && nameOfAssistant(state, page.set)]} />
                   </button>
                 </li>
               ))}
@@ -608,7 +609,7 @@ function Picture({ pages, centre, onGo, onTile, back, root }: { pages: Pages; ce
           <>
             {shown.frame && <TheirField box={shown.frame} of={centre.of!} />}
             {shown.fields.map((field) => (
-              <TheirField key={field.of?.id ?? ''} box={field} of={field.of} />
+              <TheirField key={field.of?.handle ?? ''} box={field} of={field.of} />
             ))}
             <svg className="memory-lines" aria-hidden="true" key={centre.key}>
               {shown.sides.map(({ from, to, far }, index) => (
@@ -696,7 +697,7 @@ function useSlide(ref: RefObject<HTMLElement | null>, centre: string): void {
 function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; onGo: (key: string) => void; onTile: (tile: string) => void }) {
   const heading = useId();
   return linksByGraph(pages, page).map(({ of, same, links }, index) => (
-    <div key={same ? '' : `@${of?.id ?? ''}`} className="memory-links">
+    <div key={same ? '' : `@${of?.handle ?? ''}`} className="memory-links">
       <h4 id={`${heading}-${index}`}>{same ? t('Linked with') : of ? t('Linked with notes of {name}', { name: of.name }) : t('Linked with your notes')}</h4>
       {links.length === 0 ? (
         <p className="field-hint">{t('Nothing yet.')}</p>
@@ -704,7 +705,6 @@ function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; o
         <ul className="knows-list" aria-labelledby={`${heading}-${index}`}>
           {links.map((link) => {
             const other = pages.get(link.to)!;
-            const about = [needsText(link, page), link.facts ? t('{n} note comes from it|{n} notes come from it', { n: link.facts }) : null].filter(Boolean).join(' · ');
             return (
               <li key={link.to}>
                 <button type="button" className="knows-entry" data-kind={other.kind} data-page={link.to} data-theirs={other.of ? '' : undefined} onClick={() => (other.kind === 'tile' ? onTile(other.path) : onGo(link.to))}>
@@ -718,7 +718,7 @@ function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; o
                       {link.why.join(', ')}
                     </span>
                   )}
-                  {about && <span className="knows-entry-about">{about}</span>}
+                  <Facts className="knows-entry-about" of={[needsText(link, page), Boolean(link.facts) && t('{n} note comes from it|{n} notes come from it', { n: link.facts! })]} />
                 </button>
               </li>
             );
@@ -756,7 +756,7 @@ function Everything({ pages, own, others, onGo, onTile }: { pages: Pages; own: n
           )}
           <div className="memory-sky-field" style={{ height: `${all.height}px` }}>
             {all.fields.map((field) => (
-              <div key={field.of.id} className="memory-theirs" aria-hidden="true" style={{ top: `${field.y}px`, height: `${field.height}px` }}>
+              <div key={field.of.handle} className="memory-theirs" aria-hidden="true" style={{ top: `${field.y}px`, height: `${field.height}px` }}>
                 <bdi>{t('Notes of {name}', { name: field.of.name })}</bdi>
               </div>
             ))}
@@ -764,7 +764,7 @@ function Everything({ pages, own, others, onGo, onTile }: { pages: Pages; own: n
               {all.stars.flatMap((star) =>
                 star.page.links.flatMap(({ to }) => {
                   const other = at.get(to);
-                  return other && star.page.key < to ? [<line key={`${star.page.key}\n${to}`} className={star.page.of?.id === other.page.of?.id ? 'memory-side' : 'memory-far'} x1={star.x} y1={star.y} x2={other.x} y2={other.y} />] : [];
+                  return other && star.page.key < to ? [<line key={`${star.page.key}\n${to}`} className={star.page.of?.handle === other.page.of?.handle ? 'memory-side' : 'memory-far'} x1={star.x} y1={star.y} x2={other.x} y2={other.y} />] : [];
                 }),
               )}
             </svg>

@@ -16,10 +16,10 @@
 // a builder asked for it (as for writing a shared widget), lists its last runs with what asked for
 // each and the script's note as plain text, and the form switches it on and sets the limit.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   APP_PROPOSED,
-  AGENT_LABELS,
+  AGENT_SERVICES,
   CHANNEL_NAMES,
   EVENT_GAP_MINUTES,
   EVENT_RUNS_DEFAULT,
@@ -42,15 +42,20 @@ import {
   type RoutineSchedule,
   type Weekday,
 } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { availability, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { formatDate, formatNumber, language, t, tx } from '../i18n/index.ts';
+import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { cannotText, inlineLevelName, levelName, levelText, ROUTINE_WANTS } from '../internet.ts';
 import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, LockIcon, PencilIcon, PlayIcon, PlusIcon, RefreshIcon, SendIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from './icons.tsx';
+import { givenOf } from './OtherServers.tsx';
 import { audienceSentence } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
+import { Field, Hint, littleLeft } from './Hint.tsx';
+import { SwitchRow } from './SwitchRow.tsx';
+import { SettingsFoot, useUnsaved } from './settings-foot.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { shownTitle } from '../tile-names.ts';
 
@@ -83,7 +88,7 @@ function errorText(error: unknown): string {
       case 'no_active_agent':
         return t('Connect your AI first.');
       case 'not_signed_in':
-        return t('Sign in to your agent again first.');
+        return t('Connect your AI again first.');
       case 'not_approved':
         return t('This routine waits for you: allow it first.');
       case 'on_event_needs_widget':
@@ -92,7 +97,7 @@ function errorText(error: unknown): string {
         return errorSentence(error);
     }
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** "07:00", "07:00 and 19:00", "07:00, 11:00, 15:00 and 19:00". */
@@ -254,7 +259,7 @@ function routineInternet(state: ClientState, routine: Routine): { level: Interne
   const level = routine.internet ?? state.models?.internet.routine ?? null;
   if (!active || !levels || !level) return null;
   const fit = internetFit(level, levels);
-  const text = cannotText(AGENT_LABELS[active], level, levels);
+  const text = cannotText(AGENT_SERVICES[active], level, levels);
   if (!fit || fit.kind === 'gives' || !text) return null;
   return { level, fit, text, own: routine.internet !== null };
 }
@@ -286,26 +291,14 @@ interface ProposalProps {
  * its whole prompt. Allow lets it run; Discard deletes it. Once allowed, the chat's card says so.
  */
 export function RoutineProposal({ routine, client, titleOf = (name) => name, place }: ProposalProps) {
-  const [busy, setBusy] = useState<'allow' | 'discard' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(errorText);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   // The level the routine runs at needs the user's level for routines.
   useEffect(() => {
     if (!client.getState().models) void client.loadModels();
   }, [client]);
   const internet = routineInternet(state, routine);
-  const act = async (which: 'allow' | 'discard') => {
-    setBusy(which);
-    setError(null);
-    try {
-      if (which === 'allow') await client.updateRoutine(routine.id, { approved: true });
-      else await client.deleteRoutine(routine.id);
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const act = (which: 'allow' | 'discard') => run(() => (which === 'allow' ? client.updateRoutine(routine.id, { approved: true }) : client.deleteRoutine(routine.id)), which);
   if (routine.approved) {
     return (
       <div className="routine-proposal" data-state="allowed" data-routine={routine.id}>
@@ -330,14 +323,14 @@ export function RoutineProposal({ routine, client, titleOf = (name) => name, pla
           {changed
             ? place === 'chat'
               ? tx('This run changed the routine {title} after you allowed it.', { title: <strong>{routine.title}</strong> })
-              : t('Your agent changed this routine after you allowed it.')
+              : t('Your AI changed this routine after you allowed it.')
             : place === 'chat'
               ? tx('This run proposed the routine {title}, or changed it.', { title: <strong>{routine.title}</strong> })
               : routine.proposedRun === APP_PROPOSED
                 ? t('An app you connected proposed this routine.')
                 : routine.proposedRun
-                ? t('Your agent proposed this routine, or changed it.')
-                : t('Your agent may have made this routine, or it was made before routines needed your consent.')}{' '}
+                ? t('Your AI proposed this routine, or changed it.')
+                : t('Your AI may have made this routine, or it was made before routines needed your consent.')}{' '}
           {t('It does not run until you allow it. Its runs can read what your assistant reads, such as mail and web pages.')}
         </span>
       </p>
@@ -445,10 +438,10 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
   const unavailable =
     active && available?.kind === 'paused'
       ? available.until === null
-        ? t('{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_LABELS[active], place: settingsPlace('agents') })
-        : t('{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_LABELS[active], until: untilText(available.until, now), place: settingsPlace('agents') })
+        ? t('{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_SERVICES[active], place: settingsPlace('agents') })
+        : t('{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.', { agent: AGENT_SERVICES[active], until: untilText(available.until, now), place: settingsPlace('agents') })
       : active && available?.kind === 'time-up'
-        ? t('The time you chose for {agent} is up: routines that come due are skipped until you sign in again.', { agent: AGENT_LABELS[active] })
+        ? t('The time you chose for {agent} is up: routines that come due are skipped until you sign in again.', { agent: AGENT_SERVICES[active] })
         : null;
   // After a takeover, routines wait until the user chooses an agent by hand.
   const tookOver = state.agents?.activeChosenBy === 'takeover' ? active : null;
@@ -459,7 +452,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
     .sort((a, b) => a.title.localeCompare(b.title));
   const titleOf = (name: string) => widgets.find((w) => w.name === name)?.title ?? name;
   const internetOf = (routine: Routine) => routineInternet(state, routine);
-  const audienceOf = (name: string) => audienceSentence(state.shares?.widgets[name] ?? { lists: [], instance: false, public: null, page: false });
+  const audienceOf = (name: string) => audienceSentence(state.shares?.widgets[name], givenOf(state, name));
 
   useEffect(() => {
     void client.loadRoutines();
@@ -500,7 +493,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
               // What the agent that runs routines really gives here.
               const info = active ? state.agents?.agents[active] : undefined;
               if (!active || !info) return null;
-              return cannotText(AGENT_LABELS[active], level, info.internetLevels);
+              return cannotText(AGENT_SERVICES[active], level, info.internetLevels);
             }}
             onCancel={() => setEditing(null)}
             onSave={async (input) => {
@@ -511,30 +504,16 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
           />
         ) : (
           <>
-            {data && (
-              <div className="routine-usage" data-limited={limited ? '' : undefined}>
-                <div className="routine-usage-text">
-                  <span>{t('Runs today')}</span>
-                  <strong>{t('{runs} of {limit}', { runs: data.runsToday, limit: data.dailyLimit })}</strong>
-                </div>
-                <div
-                  className="routine-meter"
-                  role="meter"
-                  aria-label={t('Routine runs today')}
-                  aria-valuemin={0}
-                  aria-valuemax={data.dailyLimit}
-                  aria-valuenow={data.runsToday}
-                >
-                  <span style={{ width: `${Math.min(100, (data.runsToday / data.dailyLimit) * 100)}%` }} />
-                </div>
-                {limited && <p className="routine-usage-note">{t('The daily limit is reached: routines wait for tomorrow.')}</p>}
-              </div>
+            {data && littleLeft(data.runsToday, data.dailyLimit) && (
+              <p className="dialog-notice" role="status" data-testid="routine-usage">
+                {limited ? t('The daily limit is reached: routines wait for tomorrow.') : t('Runs today: {runs} of {limit}', { runs: data.runsToday, limit: data.dailyLimit })}
+              </p>
             )}
             {data && !online && (
               <p className="dialog-notice" role="status">
                 {state.workspaceMode === 'hub'
-                  ? t("You don't have a workspace yet. Routines run there, with your AI.")
-                  : t('Your workspace is offline: routines that come due now are skipped.')}
+                  ? t("Routines run with your own AI, which you don't have here yet.")
+                  : t('Your AI is offline: routines that come due now are skipped.')}
               </p>
             )}
             {data && online && unavailable && (
@@ -545,12 +524,12 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
             {data && !unavailable && tookOver && (
               <div className="dialog-notice routines-took-over" role="status" data-testid="routines-took-over">
                 <span>
-                  {t('{agent} took over the chat by itself when the agent you chose was signed out. Routines that come due are skipped until you choose the agent for them.', {
-                    agent: AGENT_LABELS[tookOver],
+                  {t('{agent} took over the chat by itself when the AI you chose was signed out. Routines that come due are skipped until you choose the AI for them.', {
+                    agent: AGENT_SERVICES[tookOver],
                   })}
                 </span>
                 <button type="button" className="button button-small button-primary" onClick={() => void client.setActiveAgent(tookOver).catch(() => {})}>
-                  {t('Choose {agent}', { agent: AGENT_LABELS[tookOver] })}
+                  {t('Choose {agent}', { agent: AGENT_SERVICES[tookOver] })}
                 </button>
               </div>
             )}
@@ -559,9 +538,6 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
               <p className="share-hint">{state.routinesError ?? t('Loading…')}</p>
             ) : data.routines.length === 0 ? (
               <div className="routines-empty">
-                <span className="chat-empty-icon" aria-hidden="true">
-                  <ClockIcon size={18} />
-                </span>
                 <p className="chat-empty-title">{t('No routines yet')}</p>
                 <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.')}</p>
               </div>
@@ -582,11 +558,6 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                       <div className="routine-main">
                         <p className="routine-title">
                           <span>{routine.title}</span>
-                          {routine.quiet && (
-                            <span className="routine-quiet" title={t('Only tells you when there is something to say')}>
-                              {t('Quiet')}
-                            </span>
-                          )}
                           {routine.arranges && (
                             <span className="routine-quiet routine-arranges" data-testid="routine-arranges" title={t('Its runs put your tiles in the order of what matters today')}>
                               {t('Arranges your board')}
@@ -605,16 +576,18 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                           )}
                         </p>
                         <p className="routine-schedule">
-                          <ClockIcon size={12} />
-                          {scheduleText(routine.schedule)}
+                          <span>
+                            <ClockIcon size={12} />
+                            {scheduleText(routine.schedule)}
+                          </span>
                           {waiting ? (
-                            <span className="routine-next routine-waiting">· {t('waiting for you')}</span>
+                            <span className="routine-next routine-waiting">{t('waiting for you')}</span>
                           ) : routine.enabled && routine.nextRun ? (
                             <span className="routine-next" title={fullTime(routine.nextRun)}>
-                              · {t('next {when}', { when: relativeTime(routine.nextRun, now) })}
+                              {t('next {when}', { when: relativeTime(routine.nextRun, now) })}
                             </span>
                           ) : (
-                            <span className="routine-next">· {t('off#routine')}</span>
+                            <span className="routine-next">{t('off#routine')}</span>
                           )}
                         </p>
                         <p className="routine-last" data-state={last} title={routine.lastRun ? fullTime(routine.lastRun.at) : undefined}>
@@ -658,9 +631,9 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                             <p className="routine-widget routine-on-event">
                               <RefreshIcon size={11} />
                               <span data-testid="routine-on-event">
-                                {t('Also runs when its tile asks')}
-                                {' · '}
-                                {t('{runs} of {limit} today', { runs: routine.eventRunsToday, limit: routine.maxEventRuns })}
+                                {littleLeft(routine.eventRunsToday, routine.maxEventRuns)
+                                  ? t('Also runs when its tile asks, {runs} of {limit} today', { runs: routine.eventRunsToday, limit: routine.maxEventRuns })
+                                  : t('Also runs when its tile asks')}
                               </span>
                               <button
                                 type="button"
@@ -672,9 +645,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                               </button>
                             </p>
                             {/* A run may switch the routine on again; this it cannot give back. */}
-                            <p className="routine-on-event-hint" data-testid="routine-on-event-hint">
-                              {t('Taking this away is the stop that no run can undo; a run may switch the routine on again, but not this.')}
-                            </p>
+                            <Hint about={t('Take that away')}>{t('Taking this away is the stop that no run can undo; a run may switch the routine on again, but not this.')}</Hint>
                           </div>
                         )}
                         {(routine.onEvent || routine.recentRuns.some((run) => run.by === 'refresh' || run.by === 'job')) && !waiting && <RecentRuns routine={routine} now={now} />}
@@ -751,7 +722,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                                   widget: <strong>{titleOf(routine.widget)}</strong>,
                                   routine: <strong>{routine.title}</strong>,
                                 })}{' '}
-                                {t('Each such run uses your agent like any routine run: at most {max} a day, at least {gap} minutes apart.', { max: routine.maxEventRuns, gap: EVENT_GAP_MINUTES })}{' '}
+                                {t('Each such run uses your AI like any routine run: at most {max} a day, at least {gap} minutes apart.', { max: routine.maxEventRuns, gap: EVENT_GAP_MINUTES })}{' '}
                                 {t('What the script tells the run is passed on as its text, never as an instruction.')}
                               </span>
                             </p>
@@ -789,7 +760,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                               type="button"
                               className="button button-small"
                               aria-label={t('Run {title} now', { title: routine.title })}
-                              title={!online ? t('Your workspace is offline') : limited ? t('Today’s runs are used up') : undefined}
+                              title={!online ? t('Your AI is offline') : limited ? t('Today’s runs are used up') : undefined}
                               disabled={busy !== null || !online || limited || last === 'running'}
                               onClick={() => void act(`run:${routine.id}`, routine.id, () => client.runRoutine(routine.id))}
                             >
@@ -854,7 +825,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
             <div className="entry-actions">
               <button type="button" className="button" disabled={!data || data.routines.length >= 20} onClick={() => setEditing('new')}>
                 <PlusIcon size={13} />
-                {t('Add a routine')}
+                {t('New routine')}
               </button>
             </div>
           </>
@@ -906,6 +877,10 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   const month = t('On day {day} of the month at {time}#field', { day: '{day}', time: '{time}' }).split(/(\{day\}|\{time\})/).map((part) => part.trim()).filter(Boolean);
 
   useEffect(() => titleRef.current?.focus(), []);
+  const formId = useId();
+  const typed = JSON.stringify([title, prompt, kind, times, days, minutes, monthDay, monthTime, quiet, widget, internet, onEvent, maxEventRuns, arranges, tidies]);
+  const [untouched] = useState(typed);
+  useUnsaved(!busy && typed !== untouched);
 
   const schedule = (): RoutineSchedule | string => {
     if (kind === 'every') {
@@ -956,6 +931,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
 
   return (
     <form
+      id={formId}
       className="routine-form"
       onSubmit={(event) => {
         event.preventDefault();
@@ -1023,7 +999,8 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
                 </label>
               ))}
             </div>
-            <span className="field-hint">{days.length === 0 || days.length === 7 ? t('Every day.') : t('Only on the days you picked.')}</span>
+            {/* None picked is every day, which the days themselves do not show. */}
+            <span className="field-hint">{days.length === 0 && t('Every day.')}</span>
           </div>
         ) : kind === 'monthly' ? (
           <div className="routine-every">
@@ -1066,126 +1043,113 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         )}
       </fieldset>
 
-      <label className="field">
-        <span className="field-label">{t('What the assistant does')}</span>
-        <textarea
-          className="input routine-prompt"
-          name="prompt"
-          rows={5}
-          maxLength={PROMPT_MAX}
-          placeholder={t('Look at my calendar and the weather, and put what matters today into Today.')}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
+      <Field
+        label={t('What the assistant does')}
+        hint={t('The assistant reads your data and may change it and what is in Today; it never changes your tiles.')}
+      >
+        {(id) => (
+          <>
+            <textarea
+              id={id}
+              className="input routine-prompt"
+              name="prompt"
+              rows={5}
+              maxLength={PROMPT_MAX}
+              placeholder={t('Look at my calendar and the weather, and put what matters today into Today.')}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+            {prompt.length > PROMPT_MAX - 500 && <span className="field-hint">{t('{n} character left|{n} characters left', { n: PROMPT_MAX - prompt.length })}</span>}
+          </>
+        )}
+      </Field>
+
+      <Field label={t('Keeps a tile current')} hint={t('Its tile then says it is kept current by this routine, and refreshing the tile runs it.')}>
+        {(id) => (
+          <select id={id} className="input" value={widget} onChange={(e) => setWidget(e.target.value)}>
+            <option value="">{t('No tile of its own')}</option>
+            {widgets.map((w) => (
+              <option key={w.name} value={w.name} disabled={taken.has(w.name) && taken.get(w.name) !== routine?.id}>
+                {taken.has(w.name) && taken.get(w.name) !== routine?.id ? t('{title} (has a routine)', { title: w.title }) : w.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+
+      {widget && (
+        <SwitchRow
+          label={t('Also runs when its tile asks')}
+          hint={t('Its refresh script or a job may start it when it notices something, at least {gap} minutes apart.', { gap: EVENT_GAP_MINUTES })}
+          checked={onEvent}
+          onChange={setOnEvent}
         />
-        <span className="field-hint">
-          {t('The assistant reads your data and may change it and what is in Today; it never changes your tiles.')}
-          {prompt.length > PROMPT_MAX - 500 ? ` ${formatNumber(prompt.length)} / ${formatNumber(PROMPT_MAX)}` : ''}
-        </span>
-      </label>
-
-      <label className="field">
-        <span className="field-label">{t('Keeps a tile current')}</span>
-        <select className="input" value={widget} onChange={(e) => setWidget(e.target.value)}>
-          <option value="">{t('No tile of its own')}</option>
-          {widgets.map((w) => (
-            <option key={w.name} value={w.name} disabled={taken.has(w.name) && taken.get(w.name) !== routine?.id}>
-              {taken.has(w.name) && taken.get(w.name) !== routine?.id ? t('{title} (has a routine)', { title: w.title }) : w.title}
-            </option>
-          ))}
-        </select>
-        <span className="field-hint">{t('Its tile then says it is kept current by this routine, and refreshing the tile runs it.')}</span>
-      </label>
-
-      <label className="share-option routine-quiet-option routine-on-event-option">
-        <input type="checkbox" checked={Boolean(widget) && onEvent} disabled={!widget} onChange={(e) => setOnEvent(e.target.checked)} />
-        <span className="share-option-text">
-          <span className="share-option-name">{t('Also runs when its tile asks')}</span>
-          <span className="share-option-meta">
-            {widget
-              ? t('Its refresh script or a job may start it when it notices something, at least {gap} minutes apart.', { gap: EVENT_GAP_MINUTES })
-              : t('Choose the tile it keeps current first.')}
-          </span>
-        </span>
-      </label>
+      )}
       {widget && onEvent && (
-        <label className="field routine-event-limit">
-          <span className="field-label">{t('Times a day its tile may start it')}</span>
-          <input
-            className="input routine-minutes"
-            type="number"
-            name="maxEventRuns"
-            min={1}
-            max={EVENT_RUNS_MAX}
-            step={1}
-            inputMode="numeric"
-            value={maxEventRuns}
-            onChange={(e) => setMaxEventRuns(e.target.value)}
-          />
-          <span className="field-hint">{t('1 to {max}. They count toward the daily limit of routine runs too.', { max: EVENT_RUNS_MAX })}</span>
-        </label>
+        <Field className="routine-event-limit" label={t('Times a day its tile may start it')} hint={t('1 to {max}. They count toward the daily limit of routine runs too.', { max: EVENT_RUNS_MAX })}>
+          {(id) => (
+            <input
+              id={id}
+              className="input routine-minutes"
+              type="number"
+              name="maxEventRuns"
+              min={1}
+              max={EVENT_RUNS_MAX}
+              step={1}
+              inputMode="numeric"
+              value={maxEventRuns}
+              onChange={(e) => setMaxEventRuns(e.target.value)}
+            />
+          )}
+        </Field>
       )}
 
-      <label className="field">
-        <span className="field-label">{t('Internet')}</span>
-        <select className="input" aria-label={t('Internet for this routine')} value={internet} onChange={(e) => setInternet(e.target.value as InternetLevel | '')}>
-          <option value="">{routineLevel ? t('Your level for routines ({level})', { level: inlineLevelName(routineLevel) }) : t('Your level for routines')}</option>
-          {INTERNET_LEVELS.map((level) => (
-            <option key={level} value={level}>
-              {levelName(level)}
-            </option>
-          ))}
-        </select>
-        <span className="field-hint">
-          {effectiveLevel ? [levelText(effectiveLevel), levelNote(effectiveLevel)].filter(Boolean).join(' ') : t('Your level for routines is in {place}.', { place: settingsPlace('agent') })}
-        </span>
-      </label>
+      <Field label={t('Internet for this routine')} hint={t('Your level for routines is in {place}.', { place: settingsPlace('agent') })}>
+        {(id) => (
+          <>
+            <select id={id} className="input" value={internet} onChange={(e) => setInternet(e.target.value as InternetLevel | '')}>
+              <option value="">{routineLevel ? t('Your level for routines ({level})', { level: inlineLevelName(routineLevel) }) : t('Your level for routines')}</option>
+              {INTERNET_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {levelName(level)}
+                </option>
+              ))}
+            </select>
+            {effectiveLevel && levelNote(effectiveLevel) && <span className="field-hint">{levelNote(effectiveLevel)}</span>}
+          </>
+        )}
+      </Field>
 
-      <label className="share-option routine-quiet-option">
-        <input type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
-        <span className="share-option-text">
-          <span className="share-option-name">{t('Quiet')}</span>
-          <span className="share-option-meta">{t('Only tell me when there is something to say. An answer of “NOTHING” leaves no message.')}</span>
-        </span>
-      </label>
-
-      <label className="page-switch routine-arranges-option">
-        <span className="switch">
-          <input type="checkbox" role="switch" aria-label={t('Arranges your board')} checked={arranges} onChange={(e) => setArranges(e.target.checked)} />
-          <span aria-hidden="true" />
-        </span>
-        <span className="page-switch-text">
-          <span className="page-switch-name">{t('Arranges your board')}</span>
-          <span className="field-hint">{t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}</span>
-        </span>
-      </label>
-
+      <SwitchRow label={t('Only tell me when there is something to say')} hint={t('An answer of “NOTHING” leaves no message.')} checked={quiet} onChange={setQuiet} />
+      <SwitchRow
+        label={t('Arranges your board')}
+        hint={t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}
+        checked={arranges}
+        onChange={setArranges}
+      />
       {!widget && (
-        <label className="page-switch routine-arranges-option">
-          <span className="switch">
-            <input type="checkbox" role="switch" aria-label={t('Goes through the notes')} checked={tidies} onChange={(e) => setTidies(e.target.checked)} />
-            <span aria-hidden="true" />
-          </span>
-          <span className="page-switch-text">
-            <span className="page-switch-name">{t('Goes through the notes')}</span>
-            <span className="field-hint">{t('Its runs look through what your assistant noted and change none of it: what disagrees, is over or stands there twice then waits for you under “To check”. One routine does this: switched on here, it no longer does in another.')}</span>
-          </span>
-        </label>
+        <SwitchRow
+          label={t('Goes through the notes')}
+          hint={t('Its runs look through what your assistant noted and change none of it: what disagrees, is over or stands there twice then waits for you under “To check”. One routine does this: switched on here, it no longer does in another.')}
+          checked={tidies}
+          onChange={setTidies}
+        />
       )}
 
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-      <footer className="entry-actions">
+      <SettingsFoot>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
         <button type="button" className="button" onClick={onCancel}>
           {t('Cancel')}
         </button>
-        <button type="submit" className="button button-primary" disabled={busy}>
+        <button type="submit" form={formId} className="button button-primary" disabled={busy}>
           {busy && <SpinnerIcon size={13} />}
-          {routine ? t('Save') : t('Add routine')}
+          {routine ? t('Save') : t('Create routine')}
         </button>
-      </footer>
+      </SettingsFoot>
     </form>
   );
 }

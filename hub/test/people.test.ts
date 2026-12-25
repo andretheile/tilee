@@ -8,12 +8,13 @@
 // the frame, the notice) is in e2e/tests/people.spec.ts.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { judgeCopy } from '../src/library-check.ts';
 import { widgetJsonWithFrom } from '../src/library.ts';
 import { checkPublishedWidget } from '../src/publish-check.ts';
 import type { Audience, BoardResponse, HubEvent, LibraryFile, PageResponse, PeopleAnswersResponse, PeopleState, SharedResponse, ShareLogEntry, TileMark } from '../src/shared/types.ts';
-import { removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const PAGE = '<!doctype html><p id="v">-</p><script>board.onPeople(() => {});</script>';
@@ -32,10 +33,10 @@ const server = () => hub.context.server!;
 
 function addUser(handle: string, name: string): void {
   const accounts = server().accounts;
-  const result = accounts.acceptInvite(accounts.createInvite(null), { id: handle, name, password: 'not used here' });
+  const result = accounts.acceptInvite(createInvite(accounts, null), { handle, name, password: 'not used here' });
   if (!result.ok) throw new Error(`could not create ${handle}`);
-  cookies.set(handle, `board_session=${accounts.createSession(handle)}`);
-  tokens.set(handle, accounts.createWorkspaceToken(handle));
+  cookies.set(handle, `board_session=${accounts.createSession(idFor(handle))}`);
+  tokens.set(handle, accounts.createWorkspaceToken(idFor(handle)));
 }
 
 async function api(method: string, pathname: string, opts: { as?: string; token?: string; body?: unknown } = {}): Promise<Response> {
@@ -83,7 +84,7 @@ const setMark = (person: string, owner: string, widget: string, key: string, val
 const clearMark = (person: string, owner: string, widget: string, key: string | string[], all = false) =>
   api('POST', `/api/people/${owner}/${widget}/marks/clear`, { as: person, body: { ...(Array.isArray(key) ? { keys: key } : { key }), ...(all ? { all: true } : {}) } });
 /** The tile's id for a person who said yes, as the hub keeps it. */
-const idOf = (person: string, owner = 'alice', widget = 'chores') => server().people.answers(owner, widget).get(person)?.tileId ?? null;
+const idOf = (person: string, owner = 'alice', widget = 'chores') => server().people.answers(idFor(owner), widget).get(idFor(person))?.tileId ?? null;
 const byOf = async (person: string) => (await json<{ by: unknown }>(api('GET', person === 'alice' ? '/api/data/chores' : '/api/shared/alice/chores/data', { as: person }))).by;
 const write = (person: string, data: unknown) => api('PUT', person === 'alice' ? '/api/data/chores' : '/api/shared/alice/chores/data', { as: person, body: data });
 
@@ -126,7 +127,7 @@ describe('the switch, only where people were named, and only by the owner', () =
       expect((await api('PUT', `/api/lists/${big.id}/members/member${i}`, { as: 'alice' })).status).toBe(200);
     }
     expect((await json<{ error: { code: string } }>(share('alice', 'chores', { lists: [{ id: big.id, access: 'view' }], people: true }), 409)).error.code).toBe('too_many_people');
-    expect(server().people.switches('alice').size).toBe(0);
+    expect(server().people.switches(idFor('alice')).size).toBe(0);
   });
 
   it('a manifest alone switches nothing on: the owner does, in a share, and the log says so', async () => {
@@ -149,20 +150,20 @@ describe('the switch, only where people were named, and only by the owner', () =
     await family();
     expect((await share('bob', 'chores', { people: true })).status).not.toBe(200);
     expect((await api('PUT', '/api/shares/chores', { token: tokens.get('alice'), body: { lists: [], instance: false, people: false } })).status).toBe(403);
-    expect(server().people.switched('alice', 'chores')).not.toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).not.toBeNull();
   });
 
   it('while it is on, the tile is shared with everyone on the server only by switching it off in the same step', async () => {
     const id = await family();
     expect((await json<{ error: { code: string } }>(share('alice', 'chores', { lists: [{ id, access: 'edit' }], instance: 'view' }), 409)).error.code).toBe('people_named_only');
-    expect(server().people.switched('alice', 'chores')).not.toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).not.toBeNull();
     // Dave, on no list, is no person of it and is told nothing of it.
     expect((await state('dave', 'alice', 'chores')).status).toBe(404);
     expect((await setMark('dave', 'alice', 'chores', 'k')).status).toBe(404);
     expect((await answer('dave', 'alice', 'chores', 'yes')).status).toBe(404);
     // Switched off with it, it may.
     expect((await share('alice', 'chores', { lists: [{ id, access: 'edit' }], instance: 'view', people: false })).status).toBe(200);
-    expect(server().people.switched('alice', 'chores')).toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
     const dave = await json<SharedResponse>(api('GET', '/api/shared', { as: 'dave' }));
     expect(dave.widgets.find((w) => w.name === 'chores')).not.toHaveProperty('people');
   });
@@ -210,7 +211,7 @@ describe('what comes from others never brings the switch along, and whose page i
     // The manifest says "Mallory"; the hub recorded the take of that entry, offered by "Mallory Real".
     const taken = JSON.parse(widgetJsonWithFrom(JSON.stringify(PEOPLE), { entry: 'le_AAAAAAAAAAAA', version: 1, by: 'Mallory' })!) as Record<string, unknown>;
     await board('alice', { chores: taken, copied: { ...taken, from: { entry: 'le_BBBBBBBBBBBB', version: 1, by: 'A Friend' } } });
-    server().people.noteOrigin('alice', 'chores', { kind: 'entry', ref: 'le_AAAAAAAAAAAA', authorName: 'Mallory Real', authorId: null });
+    server().people.noteOrigin(idFor('alice'), 'chores', { kind: 'entry', ref: 'le_AAAAAAAAAAAA', authorName: 'Mallory Real', authorId: null });
     const own = await json<BoardResponse>(api('GET', '/api/board', { as: 'alice' }));
     expect(own.widgets.chores).not.toHaveProperty('people');
     expect(own.widgets.chores?.peopleOffer).toEqual({ author: { kind: 'gallery', name: 'Mallory Real' } });
@@ -221,7 +222,7 @@ describe('what comes from others never brings the switch along, and whose page i
     expect((await json<BoardResponse>(api('GET', '/api/board', { as: 'alice' }))).widgets.chores?.people).toEqual({ answer: null, others: 1, author: { kind: 'gallery', name: 'Mallory Real' } });
     // A starter's take is the server's own and names nobody.
     await board('alice', { chores: { ...PEOPLE, from: { entry: 'st_who-does-what', version: 1, by: 'Tilee' } } });
-    server().people.noteOrigin('alice', 'chores', { kind: 'starter', ref: 'st_who-does-what', authorName: null, authorId: null });
+    server().people.noteOrigin(idFor('alice'), 'chores', { kind: 'starter', ref: 'st_who-does-what', authorName: null, authorId: null });
     expect(whose(await json<BoardResponse>(api('GET', '/api/board', { as: 'alice' })))).toBeUndefined();
   });
 
@@ -231,27 +232,27 @@ describe('what comes from others never brings the switch along, and whose page i
     expect((await setMark('bob', 'alice', 'chores', 'dishes')).status).toBe(200);
     // A builder edits its own page by hand: the owner's own act, the switch stays.
     await board('alice', { chores: { ...PEOPLE, title: 'Chores, edited' }, plain: PLAIN });
-    expect(server().people.switched('alice', 'chores')).not.toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).not.toBeNull();
     // The name now holds a copy of a stranger's entry the hub has no record of: its origin changed as far as the hub knows.
     const taken = JSON.parse(widgetJsonWithFrom(JSON.stringify(PEOPLE), { entry: 'le_BBBBBBBBBBBB', version: 1, by: 'Mallory' })!) as Record<string, unknown>;
     await board('alice', { chores: taken, plain: PLAIN });
-    expect(server().people.switched('alice', 'chores')).toBeNull();
-    expect(server().people.marks('alice', 'chores')).toEqual([]);
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
+    expect(server().people.marks(idFor('alice'), 'chores')).toEqual([]);
     expect((await json<ShareLogEntry[]>(api('GET', '/api/shares/log', { as: 'alice' })))[0]?.changeSaid?.code).toBe('share.people_ended_page');
     // A source's widget: switched on for that source's id; a source made anew with the same name has another.
     const published = { ...PEOPLE, from: { source: 'family-repo', version: 'v1' } };
     await board('alice', { chores: published, plain: PLAIN });
-    server().people.noteOrigin('alice', 'chores', { kind: 'source', ref: 'ps_first', authorName: 'family-repo', authorId: null });
+    server().people.noteOrigin(idFor('alice'), 'chores', { kind: 'source', ref: 'ps_first', authorName: 'family-repo', authorId: null });
     const id = (await json<{ owned: { id: string }[] }>(api('GET', '/api/lists', { as: 'alice' }))).owned[0]!.id;
     expect((await share('alice', 'chores', { lists: [{ id, access: 'edit' }], people: true })).status).toBe(200);
     expect((await json<BoardResponse>(api('GET', '/api/board', { as: 'alice' }))).widgets.chores?.people?.author).toEqual({ kind: 'source', name: 'family-repo' });
-    server().people.noteOrigin('alice', 'chores', { kind: 'source', ref: 'ps_second', authorName: 'family-repo', authorId: null });
+    server().people.noteOrigin(idFor('alice'), 'chores', { kind: 'source', ref: 'ps_second', authorName: 'family-repo', authorId: null });
     await board('alice', { chores: { ...published, from: { source: 'family-repo', version: 'v2' } }, plain: PLAIN });
-    expect(server().people.switched('alice', 'chores')).toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
     // A tile whose manifest no longer asks for it loses it too.
     await family();
     await board('alice', { chores: PLAIN });
-    expect(server().people.switched('alice', 'chores')).toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
   });
 
   it('a source publishes the word, the hub and check.mjs agree, and the published manifest holds no switch', () => {
@@ -309,7 +310,7 @@ describe('each person\'s answer, and exactly what the tile is given', () => {
     expect((await setMark('bob', 'alice', 'chores', 't1', { text: 'Take the bins out' })).status).toBe(200);
     const listed = await json<PeopleAnswersResponse>(api('GET', '/api/me/people', { as: 'bob' }));
     expect(listed.answers.find((a) => a.widget === 'chores')).toEqual({
-      owner: { id: 'alice', name: 'Alice Owner' },
+      owner: { handle: 'alice', name: 'Alice Owner' },
       widget: 'chores',
       title: 'Chores',
       answer: 'yes',
@@ -337,7 +338,7 @@ describe('each person\'s answer, and exactly what the tile is given', () => {
     const heard = new Map<string, HubEvent[]>();
     for (const who of ['alice', 'bob', 'carol']) {
       heard.set(who, []);
-      hub.context.bus.subscribe(who, (event) => heard.get(who)!.push(event));
+      hub.context.bus.subscribe(idFor(who), (event) => heard.get(who)!.push(event));
     }
     const people = (who: string) => heard.get(who)!.filter((e) => e.event === 'people');
     expect((await answer('bob', 'alice', 'chores', 'no')).status).toBe(200);
@@ -355,7 +356,7 @@ describe('each person\'s answer, and exactly what the tile is given', () => {
     await answer('bob', 'alice', 'chores', 'yes');
     await answer('carol', 'alice', 'chores', 'yes');
     const heard: HubEvent[] = [];
-    hub.context.bus.subscribe('carol', (event) => heard.push(event));
+    hub.context.bus.subscribe(idFor('carol'), (event) => heard.push(event));
     expect((await setMark('bob', 'alice', 'chores', 'dishes', { text: 'Dishes' })).status).toBe(200);
     expect(heard.find((e) => e.event === 'people')?.data).toEqual({
       ref: '@alice/chores',
@@ -364,7 +365,7 @@ describe('each person\'s answer, and exactly what the tile is given', () => {
     });
     expect((await answer('bob', 'alice', 'chores', 'no')).status).toBe(200);
     expect((await json<PeopleState>(state('carol', 'alice', 'chores'))).marks).toEqual({});
-    expect(server().people.marks('alice', 'chores')).toEqual([]);
+    expect(server().people.marks(idFor('alice'), 'chores')).toEqual([]);
   });
 
   it('the old field is gone: a manifest with "viewer" is told so, and nothing is told who looks', async () => {
@@ -383,7 +384,7 @@ describe('who changed the data of a tile that knows its people', () => {
     await answer('carol', 'alice', 'chores', 'yes');
     await answer('bob', 'alice', 'chores', 'no');
     const heard: HubEvent[] = [];
-    hub.context.bus.subscribe('carol', (event) => heard.push(event));
+    hub.context.bus.subscribe(idFor('carol'), (event) => heard.push(event));
     expect((await json<{ by: unknown }>(write('bob', { items: ['made while unnamed'] }))).by).toBeNull();
     expect(heard.find((e) => e.event === 'shared-data')?.data).toMatchObject({ by: null });
     for (const who of ['alice', 'carol']) expect(await byOf(who)).toBeNull();
@@ -414,19 +415,19 @@ describe('who changed the data of a tile that knows its people', () => {
 });
 
 describe('a yes that ends leaves no name on what the person wrote', () => {
-  const stored = () => hub.context.store.get('alice', 'chores')?.by ?? null;
+  const stored = async () => (await hub.context.store.get(idFor('alice'), 'chores'))?.by ?? null;
 
   it('a no, and a later yes with its new id: the write under the old yes is nobody\'s, also once the owner switches off', async () => {
     const id = await family();
     await answer('bob', 'alice', 'chores', 'yes');
     const first = idOf('bob');
     expect((await json<{ by: unknown }>(write('bob', { items: ['bins'] }))).by).toEqual({ id: first, name: 'Bob Brother' });
-    expect(stored()).toBe('bob');
-    const before = hub.context.store.get('alice', 'chores')!.updatedAt;
+    expect(await stored()).toBe(idFor('bob'));
+    const before = (await hub.context.store.get(idFor('alice'), 'chores'))!.updatedAt;
     await answer('bob', 'alice', 'chores', 'no');
     // In the same step as the answer: the data and its version stay, its writer is nobody.
-    expect(stored()).toBeNull();
-    expect(hub.context.store.get('alice', 'chores')!.updatedAt).toBe(before);
+    expect(await stored()).toBeNull();
+    expect((await hub.context.store.get(idFor('alice'), 'chores'))!.updatedAt).toBe(before);
     expect(await byOf('carol')).toBeNull();
     await answer('bob', 'alice', 'chores', 'yes');
     expect(idOf('bob')).not.toBe(first);
@@ -442,24 +443,24 @@ describe('a yes that ends leaves no name on what the person wrote', () => {
     await answer('bob', 'alice', 'chores', 'yes');
     expect((await write('bob', { items: [1] })).status).toBe(200);
     expect((await share('alice', 'chores', { lists: [{ id, access: 'edit' }], people: false })).status).toBe(200);
-    expect(stored()).toBeNull();
+    expect(await stored()).toBeNull();
     expect(await byOf('alice')).toBeNull();
     // A member who leaves the list.
     expect((await share('alice', 'chores', { lists: [{ id, access: 'edit' }], people: true })).status).toBe(200);
     await answer('carol', 'alice', 'chores', 'yes');
     expect((await write('carol', { items: [2] })).status).toBe(200);
-    expect(stored()).toBe('carol');
+    expect(await stored()).toBe(idFor('carol'));
     expect((await api('DELETE', `/api/lists/${id}/members/carol`, { as: 'carol' })).status).toBe(200);
-    expect(stored()).toBeNull();
+    expect(await stored()).toBeNull();
     expect(await byOf('alice')).toBeNull();
     // The switch ends by itself: its page says it came from an entry the hub has no record of.
     await answer('bob', 'alice', 'chores', 'yes');
     expect((await write('bob', { items: [3] })).status).toBe(200);
-    expect(stored()).toBe('bob');
+    expect(await stored()).toBe(idFor('bob'));
     const taken = JSON.parse(widgetJsonWithFrom(JSON.stringify(PEOPLE), { entry: 'le_BBBBBBBBBBBB', version: 1, by: 'Mallory' })!) as Record<string, unknown>;
     await board('alice', { chores: taken, plain: PLAIN });
-    expect(server().people.switched('alice', 'chores')).toBeNull();
-    expect(stored()).toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
+    expect(await stored()).toBeNull();
     expect(await byOf('alice')).toBeNull();
     // Without the switch, a change is named by its editor's handle.
     expect((await json<{ by: unknown }>(write('bob', { items: [4] }))).by).toEqual({ id: 'bob', name: 'Bob Brother' });
@@ -471,7 +472,7 @@ describe('a yes that ends leaves no name on what the person wrote', () => {
     await answer('carol', 'alice', 'chores', 'yes');
     expect((await write('carol', { items: ['carol'] })).status).toBe(200);
     await answer('bob', 'alice', 'chores', 'no');
-    expect(stored()).toBe('carol');
+    expect(await stored()).toBe(idFor('carol'));
     expect(await byOf('alice')).toEqual({ id: idOf('carol'), name: 'Carol Cousin' });
   });
 });
@@ -502,7 +503,7 @@ describe('marks only their person sets or clears; the owner clears a key', () =>
     for (const key of ['a', 'b', 'c']) expect((await setMark('carol', 'alice', 'chores', key)).status).toBe(200);
     const cleared = await json<{ keys: Record<string, TileMark[]> }>(clearMark('alice', 'alice', 'chores', ['a', 'b'], true));
     expect(cleared.keys).toEqual({ a: [], b: [] });
-    expect(server().people.marks('alice', 'chores').map((m) => m.key)).toEqual(['c']);
+    expect(server().people.marks(idFor('alice'), 'chores').map((m) => m.key)).toEqual(['c']);
     expect(await json<{ keys: Record<string, TileMark[]> }>(clearMark('carol', 'alice', 'chores', ['c']))).toEqual({ keys: { c: [] } });
     expect((await clearMark('carol', 'alice', 'chores', Array.from({ length: 501 }, (_, i) => `k${i}`))).status).toBe(400);
   });
@@ -524,7 +525,7 @@ describe('the limits', () => {
     expect((await setMark('bob', 'alice', 'chores', '')).status).toBe(400);
     expect((await setMark('bob', 'alice', 'chores', 'k'.repeat(121))).status).toBe(400);
     expect((await setMark('bob', 'alice', 'chores', 'a\nb')).status).toBe(400);
-    for (let i = 1; i < 500; i++) expect(server().people.setMark('alice', 'chores', `key-${i}`, 'carol', 'true')).toBe('ok');
+    for (let i = 1; i < 500; i++) expect(server().people.setMark(idFor('alice'), 'chores', `key-${i}`, idFor('carol'), 'true')).toBe('ok');
     expect((await json<{ error: { code: string } }>(setMark('bob', 'alice', 'chores', 'one-more'), 409)).error.code).toBe('too_many_keys');
     expect((await setMark('bob', 'alice', 'chores', 'key-1')).status).toBe(200);
     let refused: Response | null = null;
@@ -561,23 +562,23 @@ describe('a tile unshared, or whose lists change, loses the people who left, and
     await setMark('bob', 'alice', 'chores', 'bins');
     await setMark('carol', 'alice', 'chores', 'bins');
     const heard: HubEvent[] = [];
-    hub.context.bus.subscribe('bob', (event) => heard.push(event));
+    hub.context.bus.subscribe(idFor('bob'), (event) => heard.push(event));
     expect((await api('DELETE', `/api/lists/${id}/members/bob`, { as: 'bob' })).status).toBe(200);
-    expect(server().people.answer('alice', 'chores', 'bob')).toBeNull();
-    expect(server().people.marks('alice', 'chores').map((m) => m.person)).toEqual(['carol']);
+    expect(server().people.answer(idFor('alice'), 'chores', idFor('bob'))).toBeNull();
+    expect(server().people.marks(idFor('alice'), 'chores').map((m) => m.person)).toEqual([idFor('carol')]);
     expect(heard.some((e) => e.event === 'people')).toBe(true);
     expect((await state('bob', 'alice', 'chores')).status).toBe(404);
     expect((await json<PeopleState>(state('alice', 'alice', 'chores'))).people.map((p) => p.name)).toEqual(['Alice Owner', 'Carol Cousin']);
     expect((await api('DELETE', `/api/lists/${id}/members/carol`, { as: 'alice' })).status).toBe(200);
-    expect(server().people.marks('alice', 'chores')).toEqual([]);
+    expect(server().people.marks(idFor('alice'), 'chores')).toEqual([]);
     const second = await list('alice', 'Cousins', ['carol']);
     expect((await share('alice', 'chores', { lists: [{ id, access: 'edit' }, { id: second, access: 'view' }], people: true })).status).toBe(200);
     await answer('carol', 'alice', 'chores', 'yes');
     expect((await api('DELETE', `/api/lists/${second}`, { as: 'alice' })).status).toBe(200);
-    expect(server().people.answer('alice', 'chores', 'carol')).toBeNull();
-    expect(server().people.switched('alice', 'chores')).not.toBeNull();
+    expect(server().people.answer(idFor('alice'), 'chores', idFor('carol'))).toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).not.toBeNull();
     expect((await api('DELETE', `/api/lists/${id}`, { as: 'alice' })).status).toBe(200);
-    expect(server().people.switched('alice', 'chores')).toBeNull();
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
     expect((await json<ShareLogEntry[]>(api('GET', '/api/shares/log', { as: 'alice' })))[0]?.changeSaid?.code).toBe('share.people_ended_lists');
   });
 
@@ -586,14 +587,14 @@ describe('a tile unshared, or whose lists change, loses the people who left, and
     for (const who of ['alice', 'bob']) await answer(who, 'alice', 'chores', 'yes');
     await setMark('bob', 'alice', 'chores', 'bins');
     expect((await share('alice', 'chores', { lists: [] })).status).toBe(200);
-    expect(server().people.switched('alice', 'chores')).toBeNull();
-    expect(server().people.marks('alice', 'chores')).toEqual([]);
-    expect(server().people.answersOf('bob')).toEqual([]);
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
+    expect(server().people.marks(idFor('alice'), 'chores')).toEqual([]);
+    expect(server().people.answersOf(idFor('bob'))).toEqual([]);
     await family();
     await answer('bob', 'alice', 'chores', 'yes');
     await board('alice', { plain: PLAIN });
-    expect(server().people.switched('alice', 'chores')).toBeNull();
-    expect(server().people.answersOf('bob')).toEqual([]);
+    expect(server().people.switched(idFor('alice'), 'chores')).toBeNull();
+    expect(server().people.answersOf(idFor('bob'))).toEqual([]);
   });
 });
 
@@ -602,9 +603,9 @@ describe('a person whose account goes, and a handle that comes back', () => {
     await family();
     await answer('bob', 'alice', 'chores', 'yes');
     expect((await setMark('bob', 'alice', 'chores', 'bins')).status).toBe(200);
-    server().db.prepare('DELETE FROM users WHERE id = ?').run('bob');
-    expect(server().people.answersOf('bob')).toEqual([]);
-    expect(server().people.marks('alice', 'chores')).toEqual([]);
+    server().db.prepare('DELETE FROM users WHERE id = ?').run(idFor('bob'));
+    expect(server().people.answersOf(idFor('bob'))).toEqual([]);
+    expect(server().people.marks(idFor('alice'), 'chores')).toEqual([]);
     addUser('bob', 'Another Bob');
     const id = (await json<{ owned: { id: string; name: string }[] }>(api('GET', '/api/lists', { as: 'alice' }))).owned.find((l) => l.name === 'Family')!.id;
     expect((await api('PUT', `/api/lists/${id}/members/bob`, { as: 'alice' })).status).toBe(200);

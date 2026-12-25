@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { FakeConnector, sendTileFiles } from '../support/fake-connector.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
-import { openSetting, tileMenuEntry } from '../support/menu.ts';
+import { openSetting, readHint, tileMenuEntry } from '../support/menu.ts';
 import { boardFiles, expect, PASSWORD, pinned, test, type World } from '../support/server.ts';
 
 const PLUG = {
@@ -75,16 +75,16 @@ test('making a connector: what it is, its token shown once with the server’s a
 
   const dialog = await openSetting(page, 'Connectors');
   await expect(dialog).toHaveAccessibleName('Connectors');
-  await expect(dialog.getByTestId('connector-settings')).toContainText('A connector is a small program on a computer in your home');
+  expect(await readHint(dialog, 'Connectors')).toContain('A connector is a small program on a computer in your home');
   await expect(dialog.getByLabel('Its name')).toHaveValue('home');
   await dialog.getByLabel('Current password').fill(PASSWORD);
-  await dialog.getByRole('button', { name: 'Make the connector' }).click();
+  await dialog.getByRole('button', { name: 'Create connector' }).click();
 
   const shown = dialog.getByTestId('connector-token');
-  await expect(shown).toContainText('This token is shown only once.');
-  await expect(shown.getByLabel('The connector’s token', { exact: true })).toHaveValue(/^bc_/);
+  await expect(shown).toContainText('This key is shown only once.');
+  await expect(shown.getByLabel('The connector’s key', { exact: true })).toHaveValue(/^bc_/);
   await expect(shown.getByLabel('Start command', { exact: true })).toHaveValue(`BOARD_HUB_URL=${new URL(page.url()).origin} docker compose -f compose.connector.yaml up -d --build`);
-  await expect(shown).toContainText('save the token in the file connector-token beside compose.connector.yaml');
+  await expect(shown).toContainText('save the key in the file connector-token beside compose.connector.yaml');
   await expect(shown).toContainText('docker/README.md, section “A connector at home”, says each step.');
   const made = dialog.getByTestId('connector');
   await expect(made).toHaveAttribute('data-connector', 'home');
@@ -92,13 +92,13 @@ test('making a connector: what it is, its token shown once with the server’s a
   await expect(made).toContainText('Smart plug');
   await expect(made.locator('[data-widget="plug"]')).toContainText('Its files have not come yet');
   // One connector an account: no second form.
-  await expect(dialog.getByRole('button', { name: 'Make the connector' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Create connector' })).toHaveCount(0);
   await shown.getByRole('button', { name: 'I have kept it' }).click();
   await expect(dialog.getByTestId('connector-token')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The board: the connector is there, the workspace has not sent the files yet.
-  await expect(line(page)).toHaveText('This tile’s script runs at your connector “home”. Your workspace has not sent its files yet; you can allow it once they are here.');
+  await expect(line(page)).toHaveText('This tile’s script runs at your connector “home”. Its files have not arrived yet; you can allow it once they are here.');
   // A reload shows the token nowhere.
   await page.reload();
   const again = await openSetting(page, 'Connectors');
@@ -200,21 +200,21 @@ test('a secret for the connector: under its own heading, encrypted for its key, 
   await send(server, runner, tileFiles());
 
   // Not connected: the connector's part says when its secrets can be entered.
-  let dialog = await openSetting(page, 'Secrets');
+  let dialog = await openSetting(page, 'Keys and passwords');
   const part = dialog.getByTestId('connector-secrets');
   await expect(part.getByRole('heading', { name: /^At home: home/ })).toBeVisible();
-  await expect(part.getByRole('status')).toHaveText('Your connector “home” is not connected. Its secrets can be entered once it is.');
-  await expect(part.locator('[data-state="wanted"][data-name="PLUG_KEY"]')).toContainText('Not set yet. Smart plug needs it.');
+  await expect(part.getByRole('status')).toHaveText('Your connector “home” is not connected. Its keys can be entered once it is.');
+  await expect(part.locator('[data-state="wanted"][data-name="PLUG_KEY"]')).toContainText('Needed by Smart plug');
   await expect(part.getByLabel('Value of PLUG_KEY')).toHaveCount(0);
   // The workspace's own list does not want it.
   await expect(dialog.locator('.secrets-settings > section:not([data-testid="connector-secrets"]) [data-name="PLUG_KEY"]')).toHaveCount(0);
 
   await connector.connect();
   await expect(part).toHaveAttribute('data-state', 'ready');
-  await expect(part.locator('.secret-note')).toHaveText(/The value goes encrypted from this page to your connector “home”\./);
+  expect(await readHint(part, 'At home: home')).toMatch(/The value goes encrypted from this page to your connector “home”\./);
   await part.getByLabel('Value of PLUG_KEY').fill(VALUE);
   await part.locator('[data-name="PLUG_KEY"]').getByRole('button', { name: 'Set' }).click();
-  await expect(part.locator('[data-state="set"][data-name="PLUG_KEY"]')).toContainText(/Set just now, used by Smart plug/);
+  await expect(part.locator('[data-state="set"][data-name="PLUG_KEY"]')).toContainText('Used by Smart plug');
   expect(connector.secrets.get('PLUG_KEY')?.value).toBe(VALUE);
   expect(runner.received.filter((t) => t.type === 'secret-set')).toEqual([]);
   const carrying = requests.filter((r) => r.body.includes('ciphertext'));
@@ -226,9 +226,9 @@ test('a secret for the connector: under its own heading, encrypted for its key, 
   await connector.disconnect();
   await expect(part).toHaveAttribute('data-state', 'offline');
   await expect(part.getByRole('button', { name: 'Replace' })).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   dialog = await openSetting(page, 'Connectors');
-  await expect(dialog.getByTestId('connector').getByTestId('connector-status')).toHaveText(/^Not connected · last seen/);
+  await expect(dialog.getByTestId('connector').getByTestId('connector-status')).toHaveText(/^Not connected, last seen/);
 });
 
 test('a tile’s set-up card enters its secret at the connector without the person having to know where it runs', async ({ world, server }) => {
@@ -245,7 +245,7 @@ test('a tile’s set-up card enters its secret at the connector without the pers
   expect((await apiFetch(page, server, 'POST', `/api/connectors/${id}/tiles/plug/approval`, { digest: run.body.digest, reaches: { plug: '192.168.1.0/24' } })).status).toBe(200);
   const setup = tile(page).getByTestId('tile-setup');
   await expect(setup).toBeVisible();
-  await expect(setup).toContainText('Your connector “home” is not connected. Its secrets can be entered once it is.');
+  await expect(setup).toContainText('Your connector “home” is not connected. Its keys can be entered once it is.');
   await connector.connect();
   await setup.getByLabel('Value of PLUG_KEY').fill(VALUE);
   await setup.getByRole('button', { name: 'Set' }).click();
@@ -303,8 +303,8 @@ test('a board on the hub has no connector, and Settings says so', async ({ world
   });
   await page.goto('/');
   const dialog = await openSetting(page, 'Connectors');
-  await expect(dialog.getByTestId('connector-unavailable')).toContainText('Your board runs on the hub, which runs no scripts, so it has no connector');
-  await expect(dialog.getByRole('button', { name: 'Make the connector' })).toHaveCount(0);
+  await expect(dialog.getByTestId('connector-unavailable')).toContainText('Your board has no AI of its own yet.');
+  await expect(dialog.getByRole('button', { name: 'Create connector' })).toHaveCount(0);
 });
 
 test('in German: the entry, the line on the tile and the yes card', async ({ world, server }) => {
@@ -315,8 +315,8 @@ test('in German: the entry, the line on the tile and the yes card', async ({ wor
   );
   const dialog = await openSetting(page, de.Connectors);
   await expect(dialog).toHaveAccessibleName('Verbindungen');
-  await expect(dialog.getByRole('button', { name: de['Make the connector'] })).toBeVisible();
-  await dialog.getByRole('button', { name: de.Done }).click();
+  await expect(dialog.getByRole('button', { name: de['Create connector'] })).toBeVisible();
+  await dialog.getByRole('button', { name: de.Close, exact: true }).click();
   await makeConnector(page, server.url);
   await send(server, runner, tileFiles());
   await expect(card(page).getByRole('heading', { name: de['Runs at home: waits for your yes'] })).toBeVisible();

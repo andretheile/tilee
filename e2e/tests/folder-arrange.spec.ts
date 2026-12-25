@@ -128,7 +128,7 @@ test("arranging in an open folder: close gaps moves its tiles up, and the folder
   await expect(page).toHaveURL(/\/folder\/plan$/);
   await expect(page.locator('.board-title')).toHaveText('Plan');
   await chooseInMenu(page, 'Arrange');
-  await expect(page.locator('.arrange-bar')).toContainText('Arranging the folder “Plan”.');
+  await expect(page.locator('.arrange-bar')).toContainText('Arranging the folder “Plan”');
   // Only the folder's tiles are arranged here.
   await expect(page.locator('.arrange-layer')).toHaveCount(2);
   const close = page.locator('.arrange-head').getByRole('button', { name: 'Close gaps', exact: true });

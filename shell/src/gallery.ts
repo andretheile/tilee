@@ -6,6 +6,9 @@
 import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
 import { t } from './i18n/index.ts';
 
+/** The gallery's address: for signed-in accounts of the server, and for visitors where anyone may register. */
+export const GALLERY_ROUTE = /^\/gallery\/?$/;
+
 /** At most this many previews are live at once; the others show their title on a plain tile. */
 const LIVE_PREVIEWS = 12;
 
@@ -190,7 +193,7 @@ export function playbookSentence(entry: Pick<LibraryEntry, 'playbook' | 'gallery
   if (!entry.playbook) return null;
   if (entry.gallery?.id === PRODUCT_GALLERY) {
     return onHub
-      ? t('It comes without the instructions for the assistant its maker wrote for it: a board without a workspace has no assistant to follow them.')
+      ? t('It comes without the instructions for the assistant its maker wrote for it: this board has no AI of its own, so no assistant follows them.')
       : t('It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.');
   }
   return entry.gallery
@@ -227,7 +230,7 @@ export function linesOf(text: string): string[] {
  */
 export function consentText(): string {
   return t(
-    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.",
+    "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.",
   );
 }
 
@@ -268,4 +271,24 @@ export function visibleSegments(text: string): (string | { code: string })[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
+}
+
+/**
+ * Whose tile it is, said wherever another person's widget comes onto the person's board: a take of their
+ * entry, an update of it, and putting their shared widget on one's board. "Comes from", not "made by":
+ * they may have taken it from somebody else. "May see": a tile's page can pass on what is typed into it,
+ * and what an editor writes into a shared tile is its owner's data.
+ */
+export function othersPageSentence(name: string): string {
+  return t('This tile comes from {name}, who may see what you type into it. Only add it if you trust them.', { name });
+}
+
+/**
+ * The same for an idea of a gallery: its page was written by someone outside
+ * this server, by the name they gave or by none.
+ */
+export function outsidePageSentence(credit: string): string {
+  return credit
+    ? t('This tile comes from {name}, outside this server, who may see what you type into it. Only add it if you trust them.', { name: credit })
+    : t('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
 }

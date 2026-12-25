@@ -33,28 +33,29 @@
 
 import { codePoints } from './text.ts';
 import { hiddenCharacterIn } from './project-request.ts';
+import { SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from './secret-names.ts';
 
-export const SETTING_TYPES = ['text', 'number', 'switch', 'choice', 'choices', 'time_zone', 'language'] as const;
-export type SettingType = (typeof SETTING_TYPES)[number];
+const SETTING_TYPES = ['text', 'number', 'switch', 'choice', 'choices', 'time_zone', 'language'] as const;
+type SettingType = (typeof SETTING_TYPES)[number];
 /** The older names of four types, as contracts of today write them. */
-export const SETTING_TYPE_ALIASES: Readonly<Record<string, SettingType>> = { string: 'text', int: 'number', bool: 'switch', iana_timezone: 'time_zone' };
+const SETTING_TYPE_ALIASES: Readonly<Record<string, SettingType>> = { string: 'text', int: 'number', bool: 'switch', iana_timezone: 'time_zone' };
 
 /** At most this many settings per project. */
 export const SETTINGS_MAX = 32;
 /** A label's and a help sentence's most characters. */
-export const SETTING_LABEL_MAX = 60;
-export const SETTING_HELP_MAX = 300;
+const SETTING_LABEL_MAX = 60;
+const SETTING_HELP_MAX = 300;
 /** A text setting's length: `max_length` when the contract gives one (1 to the most), else the default. */
-export const SETTING_TEXT_DEFAULT_LENGTH = 120;
-export const SETTING_TEXT_MAX_LENGTH = 200;
+const SETTING_TEXT_DEFAULT_LENGTH = 120;
+const SETTING_TEXT_MAX_LENGTH = 200;
 /** A number setting is an integer within these, whatever its `min` and `max`. */
-export const SETTING_NUMBER_LIMIT = 999_999_999;
+const SETTING_NUMBER_LIMIT = 999_999_999;
 /** A choice has this many choices, at least and at most; a value is as a job's question's. */
-export const SETTING_CHOICES_MIN = 2;
-export const SETTING_CHOICES_MAX = 24;
-export const SETTING_CHOICE_VALUE = /^[A-Za-z0-9._-]{1,64}$/;
+const SETTING_CHOICES_MIN = 2;
+const SETTING_CHOICES_MAX = 24;
+const SETTING_CHOICE_VALUE = /^[A-Za-z0-9._-]{1,64}$/;
 /** All values of one project together, in bytes of UTF-8 (their defaults among them). */
-export const SETTINGS_VALUES_MAX_BYTES = 4 * 1024;
+const SETTINGS_VALUES_MAX_BYTES = 4 * 1024;
 /** The declared list as JSON, at most: what the hub keeps of it. */
 export const SETTINGS_DECLARED_MAX_BYTES = 64 * 1024;
 /** The languages a label or a help sentence may come in, at most so many; English always. */
@@ -62,21 +63,20 @@ const LANGUAGE_KEY = /^[a-z]{2}$/;
 const LANGUAGES_MAX = 8;
 
 /** A setting's name: the name of an environment variable, as a secret's. */
-export const SETTING_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
+export const SETTING_NAME = SECRET_NAME_PATTERN;
 /**
  * Names no setting has, so that no value of a person's can change where a program connects, which
- * code it runs or how the workspace's tools run: the secrets' reserved prefixes and names (as
- * runner/src/secrets.ts and hub/src/shared/types.ts have them; runner/test/project-settings.test.ts
- * holds them equal), the database's, Python's, the locale's and the project's own variables, and
+ * code it runs or how the workspace's tools run: the secrets' reserved prefixes and names, the
+ * database's, Python's, the locale's and the project's own variables, and
  * those of the proxy and the certificates.
  */
 export const SETTING_RESERVED_PREFIXES: readonly string[] = [
-  'BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_',
+  ...SECRET_RESERVED_PREFIXES,
   'PG', 'PYTHON', 'LC_', 'PROJECT_', 'SSL_CERT_',
 ];
-export const SETTING_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG', 'TZ', 'NO_PROXY'];
+export const SETTING_RESERVED_NAMES: readonly string[] = [...SECRET_RESERVED_NAMES, 'TZ', 'NO_PROXY'];
 /** Parts of a name no setting has anywhere in it. */
-export const SETTING_RESERVED_PARTS: readonly string[] = ['PROXY', 'CA_BUNDLE'];
+const SETTING_RESERVED_PARTS: readonly string[] = ['PROXY', 'CA_BUNDLE'];
 
 const TIME_ZONE = /^(?:UTC|[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2})$/;
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,2}$/;
@@ -119,7 +119,7 @@ export interface DeclaredSettings {
  * The contract's other variables, which no setting may be named: the name and where the contract
  * names it (such as `[secrets].env`).
  */
-export type ContractNames = ReadonlyMap<string, string>;
+type ContractNames = ReadonlyMap<string, string>;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

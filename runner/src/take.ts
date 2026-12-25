@@ -28,7 +28,7 @@ import { playbookProblems, playbookSha } from '@tilee/rules/playbook';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
-import { takenHash, tileFacts, type TakenFile, type TileFacts } from '@tilee/rules/taken';
+import { scriptKind, takenHash, tileFacts, type TakenFile, type TileFacts } from '@tilee/rules/taken';
 import { MEMORY_TILE, memoryManifest, tileKind } from '@tilee/rules/tile-kinds';
 import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from '@tilee/rules/board-rules';
 import { say, type Said, type Sentence } from './said.ts';
@@ -81,6 +81,13 @@ function cleanTitle(value: unknown, fallback: string): string {
   return text || fallback;
 }
 
+/** A trigger's `avoid`: the names a new tile may not get, since the hub keeps contents under them; null when it is no such list. */
+export function avoidOf(value: unknown): Set<string> | null {
+  const names = value ?? [];
+  if (!Array.isArray(names) || names.length > AVOID_MAX) return null;
+  return new Set(names.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n)));
+}
+
 /**
  * The trigger, checked whole. Every fault is a sentence for the builder in English (a malformed
  * trigger is the hub's or a developer's mistake, not the person's), and nothing is written then.
@@ -93,9 +100,8 @@ export function parseTake(trigger: Record<string, unknown>, packagesAt: (name: s
   if (typeof trigger.entry !== 'string' || !ENTRY_ID.test(trigger.entry)) return { error: 'library-take needs "entry" to be an entry id' };
   const version = trigger.version === undefined || trigger.version === null ? null : trigger.version;
   if (version !== null && (typeof version !== 'number' || !Number.isInteger(version) || version < 1)) return { error: 'library-take needs "version" to be a whole number' };
-  const avoidList = trigger.avoid === undefined ? [] : trigger.avoid;
-  if (!Array.isArray(avoidList) || avoidList.length > AVOID_MAX) return { error: `library-take needs "avoid" to be a list of at most ${AVOID_MAX} names` };
-  const avoid = new Set(avoidList.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n)));
+  const avoid = avoidOf(trigger.avoid);
+  if (!avoid) return { error: `library-take needs "avoid" to be a list of at most ${AVOID_MAX} names` };
   if (trigger.place !== undefined && typeof trigger.place !== 'boolean') return { error: 'library-take needs "place" to be true or false' };
   const project = projectOf(trigger, 'library-take');
   if (project !== null && 'error' in project) return project;
@@ -177,6 +183,46 @@ async function mktree(git: Git, records: readonly TreeRecord[]): Promise<string>
 
 const result = (ok: boolean, sentence: Sentence, extra: Partial<TakeResult> = {}): TakeResult => ({ ok, message: sentence.text, ...(sentence.said ? { messageSaid: sentence.said } : {}), ...extra });
 
+/** The records of a commit's tree: its root, its widgets/, and the folder of one tile there. */
+interface TileTree {
+  root: readonly TreeRecord[];
+  widgets: readonly TreeRecord[];
+  folder: readonly TreeRecord[];
+}
+
+const isTaken = (record: TreeRecord): boolean => record.type === 'blob' && TAKE_FILE.test(record.name);
+
+/** The tile `name` at the commit `head`, with those of its files a take writes; null where there is none. */
+export async function tileAt(git: Git, head: string, name: string): Promise<{ tree: TileTree; files: TakenFile[] } | null> {
+  const root = await readTree(git, (await git.text(['rev-parse', `${head}^{tree}`])).trim());
+  const widgetsEntry = root.find((r) => r.name === 'widgets' && r.type === 'tree');
+  const widgets = widgetsEntry ? await readTree(git, widgetsEntry.oid) : [];
+  const folderEntry = widgets.find((r) => r.name === name && r.type === 'tree');
+  if (!folderEntry) return null;
+  const folder = await readTree(git, folderEntry.oid);
+  const taken = folder.filter(isTaken);
+  const blobs = await git.readBlobs(taken.map((r) => r.oid));
+  return { tree: { root, widgets, folder }, files: taken.map((r) => ({ path: r.name, content: blobs.get(r.oid)?.toString('utf8') ?? '' })) };
+}
+
+/**
+ * The root's records with `files` as the files of the tile `name` that a take writes, its scripts
+ * (refresh.*, connect.*, job.*) executable; every other file of its folder stays.
+ */
+export async function withTileFiles(git: Git, tree: TileTree, name: string, files: TakeRequest['files']): Promise<TreeRecord[]> {
+  const records = tree.folder.filter((r) => !isTaken(r));
+  for (const file of files) {
+    const oid = (await git.text(['hash-object', '-w', '--stdin'], file.content)).trim();
+    records.push({ mode: scriptKind(file.path) === null ? '100644' : '100755', type: 'blob', oid, name: file.path });
+  }
+  const folder: TreeRecord = { mode: '040000', type: 'tree', oid: await mktree(git, records), name };
+  const widgets: TreeRecord = { mode: '040000', type: 'tree', oid: await mktree(git, [...tree.widgets.filter((r) => r.name !== name), folder]), name: 'widgets' };
+  return [...tree.root.filter((r) => r.name !== 'widgets'), widgets];
+}
+
+/** Why git or the file system stopped a write, in its own words. */
+export const takeFailure = (error: unknown): string => ((error as { stderr?: string }).stderr || (error as Error).message || String(error)).trim().slice(0, ERROR_MAX);
+
 /** The size in widget.json, when it has one the board can use. */
 function sizeOf(files: TakeRequest['files']): { w: number; h: number } | null {
   return manifestSize(files.find((f) => f.path === 'widget.json')?.content);
@@ -213,17 +259,7 @@ export async function takeEntry(git: Git, take: TakeRequest, message?: (name: st
     const name = open.find((_, i) => missing(2 * i) && missing(2 * i + 1));
     if (!name) return result(false, say('take.no_name', { name: take.name }));
 
-    // The folder, from objects: refresh.*, connect.* and job.* executable, everything else not.
-    const records: TreeRecord[] = [];
-    for (const file of take.files) {
-      const oid = (await git.text(['hash-object', '-w', '--stdin'], file.content)).trim();
-      const script = file.path.startsWith('refresh.') || file.path.startsWith('connect.') || file.path.startsWith('job.');
-      records.push({ mode: script ? '100755' : '100644', type: 'blob', oid, name: file.path });
-    }
-    const folder = await mktree(git, records);
-    const widgetsTree = await mktree(git, [...widgets.filter((r) => r.name !== name), { mode: '040000', type: 'tree', oid: folder, name }]);
-
-    let rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    let rootRecords = await withTileFiles(git, { root, widgets, folder: [] }, name, take.files);
     if (take.playbook) rootRecords = await withPlaybook(git, rootRecords, playbooks, name, take.playbook.text);
     const placed = take.place ? await placeTile(git, root, rootRecords, name, sizeOf(take.files)) : { records: rootRecords, unplaced: false, later: false };
     // said-ignore: commit messages
@@ -234,8 +270,7 @@ export async function takeEntry(git: Git, take: TakeRequest, message?: (name: st
     if (unplaced) return result(true, say('take.unplaced', { title: take.title }), { widget: name, commit });
     return { ok: true, message: '', widget: name, commit };
   } catch (error) {
-    const text = ((error as { stderr?: string }).stderr || (error as Error).message || String(error)).trim().slice(0, ERROR_MAX);
-    return result(false, say('take.failed', { error: text }));
+    return result(false, say('take.failed', { error: takeFailure(error) }));
   }
 }
 
@@ -246,8 +281,8 @@ export async function takeEntry(git: Git, take: TakeRequest, message?: (name: st
  * board has one: while a folder holds one, on the board or off it, nothing is written.
  */
 export async function takeMemoryTile(git: Git, trigger: Record<string, unknown>): Promise<TakeResult> {
-  const avoid = trigger.avoid === undefined ? [] : trigger.avoid;
-  if (!Array.isArray(avoid) || avoid.length > AVOID_MAX) return { ok: false, message: `memory-tile needs "avoid" to be a list of at most ${AVOID_MAX} names` };
+  const avoid = avoidOf(trigger.avoid);
+  if (!avoid) return { ok: false, message: `memory-tile needs "avoid" to be a list of at most ${AVOID_MAX} names` };
   const folders = (await git.files.list('widgets').catch(() => [])).filter((f) => f.type === 'dir' && WIDGET_NAME.test(f.name));
   for (const { name } of folders) {
     const manifest = await readManifest(`widgets/${name}/widget.json`, git.files);
@@ -259,7 +294,7 @@ export async function takeMemoryTile(git: Git, trigger: Record<string, unknown>)
     version: null,
     title: 'Memory',
     name: MEMORY_TILE,
-    avoid: new Set(avoid.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n))),
+    avoid,
     files: [{ path: 'widget.json', content: memoryManifest() }],
     place: true,
     playbook: null,
@@ -394,17 +429,24 @@ function recordIn(widgetJson: string | undefined): { entry: string; hash: string
   }
 }
 
-/** The facts of `widgets/<widget>/` in the working folder, when its record names `entry`. Reads, never writes. */
-export async function checkTile(git: Git, check: { widget: string; entry: string }): Promise<CheckResult> {
-  const folder = `widgets/${check.widget}`;
+/** The files of `widgets/<widget>/` in the working folder that a take writes; null where there is no such folder. */
+export async function tileFilesNow(git: Git, widget: string): Promise<TakenFile[] | null> {
+  const folder = `widgets/${widget}`;
   const entries = await git.files.list(folder).catch(() => null);
-  if (!entries) return result(false, say('update.no_tile', { name: check.widget }));
+  if (!entries) return null;
   const files: TakenFile[] = [];
   for (const entry of entries) {
     if (entry.type !== 'file' || !TAKE_FILE.test(entry.name)) continue;
     const data = await git.files.readFile(`${folder}/${entry.name}`, SNAPSHOT_MAX_FILE_BYTES);
     if (data) files.push({ path: entry.name, content: data.toString('utf8') });
   }
+  return files;
+}
+
+/** The facts of `widgets/<widget>/` in the working folder, when its record names `entry`. Reads, never writes. */
+export async function checkTile(git: Git, check: { widget: string; entry: string }): Promise<CheckResult> {
+  const files = await tileFilesNow(git, check.widget);
+  if (!files) return result(false, say('update.no_tile', { name: check.widget }));
   const record = recordIn(files.find((f) => f.path === 'widget.json')?.content);
   if (!record || record.entry !== check.entry) return result(false, say('update.no_source', { name: check.widget }));
   return { ok: true, message: '', tile: tileFacts(files) };
@@ -420,20 +462,14 @@ export async function updateEntry(git: Git, update: UpdateRequest): Promise<Take
   try {
     await git.commitAll(UPDATE_SAVE_MESSAGE);
     const head = (await git.head())!;
-    const root = await readTree(git, (await git.text(['rev-parse', `${head}^{tree}`])).trim());
-    const widgetsEntry = root.find((r) => r.name === 'widgets' && r.type === 'tree');
-    const widgets = widgetsEntry ? await readTree(git, widgetsEntry.oid) : [];
-    const folderEntry = widgets.find((r) => r.name === update.widget && r.type === 'tree');
-    if (!folderEntry) return result(false, say('update.no_tile', { name: update.widget }));
-    const folder = await readTree(git, folderEntry.oid);
-    const taken = folder.filter((r) => r.type === 'blob' && TAKE_FILE.test(r.name));
-    const blobs = await git.readBlobs(taken.map((r) => r.oid));
-    const now: TakenFile[] = taken.map((r) => ({ path: r.name, content: blobs.get(r.oid)?.toString('utf8') ?? '' }));
+    const tile = await tileAt(git, head, update.widget);
+    if (!tile) return result(false, say('update.no_tile', { name: update.widget }));
+    const { tree, files: now } = tile;
     const record = recordIn(now.find((f) => f.path === 'widget.json')?.content);
     if (!record || record.entry !== update.entry) return result(false, say('update.no_source', { name: update.widget }));
     if (takenHash(now) !== update.base) return result(false, say('update.changed', { name: update.widget }));
     // The playbook it writes or takes out must still be the file the dialog showed.
-    const playbooksEntry = root.find((r) => r.name === 'playbooks' && r.type === 'tree');
+    const playbooksEntry = tree.root.find((r) => r.name === 'playbooks' && r.type === 'tree');
     const playbooks = playbooksEntry ? await readTree(git, playbooksEntry.oid) : [];
     if (update.playbook !== undefined) {
       const there = playbooks.find((r) => r.name === `${update.widget}.md`);
@@ -442,23 +478,13 @@ export async function updateEntry(git: Git, update: UpdateRequest): Promise<Take
       if (sha !== update.playbookBase) return result(false, say('update.playbook_changed', { name: update.widget }));
     }
 
-    // The folder: what the take did not write stays; the taken files are the new ones.
-    const records = folder.filter((r) => !(r.type === 'blob' && TAKE_FILE.test(r.name)));
-    for (const file of update.files) {
-      const oid = (await git.text(['hash-object', '-w', '--stdin'], file.content)).trim();
-      const script = file.path.startsWith('refresh.') || file.path.startsWith('connect.') || file.path.startsWith('job.');
-      records.push({ mode: script ? '100755' : '100644', type: 'blob', oid, name: file.path });
-    }
-    const folderTree = await mktree(git, records);
-    const widgetsTree = await mktree(git, [...widgets.filter((r) => r.name !== update.widget), { mode: '040000', type: 'tree', oid: folderTree, name: update.widget }]);
-    let rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    let rootRecords = await withTileFiles(git, tree, update.widget, update.files);
     if (update.playbook !== undefined) rootRecords = await withPlaybook(git, rootRecords, playbooks, update.widget, update.playbook?.text ?? null);
     const message = `Update widgets/${update.widget}/ from the library to version ${update.version}`; // said-ignore: a commit message
     const commit = await commitTree(git, head, rootRecords, message, 'library');
     return { ok: true, message: '', widget: update.widget, commit };
   } catch (error) {
-    const text = ((error as { stderr?: string }).stderr || (error as Error).message || String(error)).trim().slice(0, ERROR_MAX);
-    return result(false, say('update.failed', { error: text }));
+    return result(false, say('update.failed', { error: takeFailure(error) }));
   }
 }
 

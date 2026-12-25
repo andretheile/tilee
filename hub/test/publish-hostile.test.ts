@@ -9,14 +9,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { PUBLISHED_ERROR_TEXT } from '../src/api.ts';
-import { busyReasons } from '../src/busy.ts';
+import { busyNow } from '../src/busy.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from '../src/publish-api.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { sessionCookieName } from '../src/auth.ts';
-import { siteUploadBody } from '../src/sites.ts';
 import type { MadeSourceResponse, SourcesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, siteUploadBody, type EventStream, waitFor } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const MB = 1024 * 1024;
@@ -40,8 +39,9 @@ async function makeSource(as: string, body: Record<string, unknown> = {}, header
   return res.body;
 }
 
-async function put(token: string, route: string, body: string | Uint8Array | ReadableStream<Uint8Array>, headers: Record<string, string> = {}): Promise<Response> {
-  return await world.hub.shellApp.request(`${BASE}${route}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream', ...headers }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1]);
+/** `inProcess`: past the web front, for what the hub itself reads and what it answers to a caller that has gone. */
+async function put(token: string, route: string, body: string | Uint8Array | ReadableStream<Uint8Array>, headers: Record<string, string> = {}, { inProcess = false } = {}): Promise<Response> {
+  return await world.hub.shellApp.request(`${BASE}${route}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream', ...headers }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1], inProcess ? {} : undefined);
 }
 
 /** A body whose first `first` bytes come at once and the rest never, until `end()`; `pulled` counts the hub's reads. */
@@ -59,7 +59,7 @@ function hanging(first: Uint8Array | null) {
 type Trigger = Record<string, any>;
 const publishTriggers = (stream: EventStream): Trigger[] => stream.events.filter((e) => e.event === 'trigger' && (e.data as Trigger).type === 'publish').map((e) => e.data as Trigger);
 const nextPublish = (stream: EventStream, count = 1) => waitFor(() => publishTriggers(stream)[count - 1], 4000);
-const leftovers = (handle: string) => (fs.existsSync(path.join(world.dataDir, 'publish', handle)) ? fs.readdirSync(path.join(world.dataDir, 'publish', handle)) : []);
+const leftovers = (handle: string) => (fs.existsSync(path.join(world.dataDir, 'publish', idFor(handle))) ? fs.readdirSync(path.join(world.dataDir, 'publish', idFor(handle))) : []);
 
 const SITE_JSON = JSON.stringify({ version: 1, title: 'Simulator', entry: 'index.html' });
 function siteBody(files: Record<string, Uint8Array | string>, manifest = SITE_JSON, version = 'build-1'): Buffer {
@@ -79,15 +79,16 @@ describe('what is on its way is bounded', () => {
     await world.runner('alice');
     const body = hanging(new TextEncoder().encode(widgetBody().slice(0, 40)));
     const answer = put(token, '/api/publish/widgets/budget', body.stream, { 'content-type': 'application/json' });
-    await waitFor(() => (leftovers('alice').some((f) => f.endsWith('.part') && fs.statSync(path.join(world.dataDir, 'publish', 'alice', f)).size === 40) ? true : undefined));
+    await waitFor(() => (leftovers('alice').some((f) => f.endsWith('.part') && fs.statSync(path.join(world.dataDir, 'publish', idFor('alice'), f)).size === 40) ? true : undefined));
     // While it arrives it is nothing the workspace is busy with.
     expect(server().publishes.inProgress()).toEqual([]);
-    expect(busyReasons(server().db, world.dataDir, 'alice', Date.now(), server().publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: p.name, since: p.since })))).toEqual([]);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((await busyNow(server().accountRecords, world.dataDir, Date.now(), idFor('alice')))(idFor('alice'))).toEqual([]);
     body.more(new TextEncoder().encode(widgetBody().slice(40)));
     body.close();
     await waitFor(() => (server().publishes.inProgress().length === 1 ? true : undefined));
-    expect(server().publishes.inProgress()[0]).toMatchObject({ user: 'alice', kind: 'widget', name: 'budget' });
-    void answer;
+    expect(server().publishes.inProgress()[0]).toMatchObject({ user: idFor('alice'), kind: 'widget', name: 'budget' });
+    void answer.catch(() => null);
   });
 
   it('at most 2 publishes of an account arrive at once: a third is refused 503 busy before a byte of it is read', async () => {
@@ -103,7 +104,7 @@ describe('what is on its way is bounded', () => {
     await waitFor(() => (server().publishes.all().length === 2 ? true : undefined));
     let pulled = 0;
     const third = new ReadableStream<Uint8Array>({ pull: (c) => void (pulled++, c.enqueue(new Uint8Array(MB))) }, { highWaterMark: 0 });
-    const refused = await put(token, '/api/publish/widgets/w2', third, small);
+    const refused = await put(token, '/api/publish/widgets/w2', third, small, { inProcess: true });
     expect(refused.status).toBe(503);
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('busy');
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
@@ -112,7 +113,7 @@ describe('what is on its way is bounded', () => {
     const bob = await makeSource('bob', { name: 'bobs-repo' });
     await world.runner('bob');
     const other = hanging(null);
-    void put(bob.token, '/api/publish/widgets/budget', other.stream);
+    void put(bob.token, '/api/publish/widgets/budget', other.stream).catch(() => null);
     await waitFor(() => (server().publishes.all().length === 3 ? true : undefined));
     for (const b2 of [first, second, other]) b2.end();
     await Promise.allSettled([a, b]);
@@ -125,7 +126,7 @@ describe('what is on its way is bounded', () => {
     await world.runner('alice');
     await world.runner('bob');
     const first = hanging(null);
-    void put(alice.token, '/api/publish/sites/simulator', first.stream, { 'content-length': String(10 * MB) });
+    void put(alice.token, '/api/publish/sites/simulator', first.stream, { 'content-length': String(10 * MB) }).catch(() => null);
     await waitFor(() => (server().publishes.all().length === 1 ? true : undefined));
     const refused = await put(bob.token, '/api/publish/sites/simulator', siteBody({ 'index.html': '<p>x</p>' }), { 'content-length': String(4 * MB) });
     expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([503, 'busy']);
@@ -254,11 +255,11 @@ describe('a manager who leaves takes no source along', () => {
   it('removing a manager ends the sources that manager made for the page account, in the same step, and names the push addresses', async () => {
     await start();
     const accounts = server().accounts;
-    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', 'alice', 5).ok).toBe(true);
-    expect(accounts.addManager('fieldnotes', 'bob', 5)).toBe('added');
+    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', idFor('alice'), 5).ok).toBe(true);
+    expect(accounts.addManager(idFor('fieldnotes'), idFor('bob'), 5)).toBe('added');
     const act = (who: string) => {
-      const id = accounts.createSession(who);
-      accounts.setActingAs(id, 'fieldnotes');
+      const id = accounts.createSession(idFor(who));
+      accounts.setActingAs(id, idFor('fieldnotes'));
       return { cookie: `${sessionCookieName(world.hub.config)}=${id}` };
     };
     const bobs = await makeSource('', { name: 'bobs-pipeline' }, act('bob'));
@@ -286,18 +287,16 @@ describe('a manager removed by whatever path takes no source along', () => {
   it("the store's removal ends the manager's sources too, and what they had on its way is neither fetched nor taken", async () => {
     await start();
     const accounts = server().accounts;
-    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', 'alice', 5).ok).toBe(true);
-    expect(accounts.addManager('fieldnotes', 'bob', 5)).toBe('added');
-    const id = accounts.createSession('bob');
-    accounts.setActingAs(id, 'fieldnotes');
+    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', idFor('alice'), 5).ok).toBe(true);
+    expect(accounts.addManager(idFor('fieldnotes'), idFor('bob'), 5)).toBe('added');
+    const id = accounts.createSession(idFor('bob'));
+    accounts.setActingAs(id, idFor('fieldnotes'));
     const bobs = await makeSource('', { name: 'bobs-pipeline' }, { cookie: `${sessionCookieName(world.hub.config)}=${id}` });
     const runner = await world.runner('fieldnotes');
     const answer = put(bobs.token, '/api/publish/widgets/budget', widgetBody(), { 'content-type': 'application/json' });
     const trigger = await nextPublish(runner);
     // Not through the page's route: the account store's own step.
-    let ended: { name: string }[] = [];
-    expect(accounts.removeManager('fieldnotes', 'bob', (sources) => (ended = sources))).toBe('removed');
-    expect(ended.map((s) => s.name)).toEqual(['bobs-pipeline']);
+    expect(accounts.removeManager(idFor('fieldnotes'), idFor('bob'), idFor('bob'))).toMatchObject({ ok: true, value: [{ name: 'bobs-pipeline' }] });
     expect((await world.request('GET', `/api/workspace/publish/${trigger.id}`, { token: 'fieldnotes' })).status).toBe(404);
     expect((await world.request('POST', `/api/workspace/publish/${trigger.id}/take`, { token: 'fieldnotes' })).status).toBe(410);
     expect((await answer).status).toBe(401);
@@ -319,7 +318,7 @@ describe('what a source may fill', () => {
     expect((await first).status).toBe(200);
     // 400 KB cut off half way: counted too.
     const half = hanging(siteBody({ 'index.html': '<p>x</p>', 'a.js': big }).subarray(0, 300 * 1024));
-    const cut = put(token, '/api/publish/sites/simulator', half.stream);
+    const cut = put(token, '/api/publish/sites/simulator', half.stream, {}, { inProcess: true });
     await waitFor(() => (server().publishes.all().length === 1 ? true : undefined));
     half.end();
     expect((await cut).status).toBe(400);
@@ -350,7 +349,7 @@ describe("what is on its way: one account's share of the room, and a body withou
       const first = hanging(null);
       held.push(first);
       answers.push(put(token, '/api/publish/sites/simulator', first.stream, { 'content-length': String(16 * MB) }));
-      await waitFor(() => (server().publishes.all().filter((p) => p.user === who).length === 1 ? true : undefined));
+      await waitFor(() => (server().publishes.all().filter((p) => p.user === idFor(who)).length === 1 ? true : undefined));
       // A second 16 MB of the same account is beyond its share: refused before its body is read.
       const second = hanging(null);
       held.push(second);
@@ -389,7 +388,7 @@ describe("what is on its way: one account's share of the room, and a body withou
     const made = await makeSource('alice', { sites: ['simulator'] });
     await world.runner('alice');
     const largest = hanging(null);
-    const c = put(made.token, '/api/publish/sites/simulator', largest.stream, { 'content-length': String(PUBLISH_SITE_BODY_MAX_BYTES) });
+    const c = put(made.token, '/api/publish/sites/simulator', largest.stream, { 'content-length': String(PUBLISH_SITE_BODY_MAX_BYTES) }, { inProcess: true });
     await waitFor(() => (server().publishes.all().length === 1 ? true : undefined));
     largest.end();
     expect((await c).status).toBe(400);
@@ -408,7 +407,7 @@ describe("what is on its way: one account's share of the room, and a body withou
     // Bob's in chunks too: 8 and 8 are more than 10, refused before a byte of it is read.
     let pulled = 0;
     const chunks = new ReadableStream<Uint8Array>({ pull: (c) => void (pulled++, c.enqueue(new Uint8Array(1024).fill(0x20))) }, { highWaterMark: 0 });
-    expect(await codeOf(await put(bob.token, '/api/publish/widgets/budget', chunks, { 'content-type': 'application/json' }))).toEqual([503, 'busy']);
+    expect(await codeOf(await put(bob.token, '/api/publish/widgets/budget', chunks, { 'content-type': 'application/json' }, { inProcess: true }))).toEqual([503, 'busy']);
     expect(pulled).toBeLessThanOrEqual(1);
     // Bob's with its length announced holds what it says, and goes in.
     const small = put(bob.token, '/api/publish/widgets/budget', widgetBody(), announced(widgetBody()));

@@ -13,7 +13,7 @@ export const EXPORT_HEADER_MAX_BYTES = 256 * 1024;
 /** The files a runner names as left out, at most; how many more there were is a number. */
 export const EXPORT_LEFT_MAX = 200;
 /** A path inside the archive's top folder: at most 300 characters, 10 folders below a tile's own. */
-export const EXPORT_PATH_MAX = 300;
+const EXPORT_PATH_MAX = 300;
 const EXPORT_DEPTH_MAX = 10;
 
 /**

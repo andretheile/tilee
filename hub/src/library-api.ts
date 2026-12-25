@@ -29,6 +29,7 @@
 // project away again, and a project whose take no longer waits is taken away when it is done. A preview's address is sealed for one signed-in
 // viewer and their session (widget-server.ts checks both again on every request).
 
+import { withHandles } from './account-ids.ts';
 import { coverWarnings } from './cover-check.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
@@ -39,10 +40,10 @@ import { libraryMatches, SEARCH_MAX_LENGTH, SEARCHES_PER_MINUTE, type Findable, 
 import type { LibrarySource } from './embed.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { isHubNativeBoard } from './hub-board.ts';
-import { entryProjectView, projectYes } from './projects.ts';
+import { entryProjectView, lockSha256, projectStanding, projectYes } from './projects.ts';
 import { orderedProblems, readCopy, runnerProblemsOf, scanKey, type JudgedCopy, type ProjectLookup, type ReadCopy } from './library-check.ts';
 import { BusyError, transferOf, type HubWorkers } from './workers.ts';
-import type { HistoryAnswer } from './history.ts';
+import { storedHistory, type HistoryAnswer } from './history.ts';
 import { RateLimiter } from './limiter.ts';
 import {
   entryFull,
@@ -59,6 +60,7 @@ import {
   type EntryRecord,
   type LoadedStarter,
 } from './library.ts';
+import { libraryChanged } from './library-events.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
 import type { PlaybookDelivery } from './playbooks.ts';
 import { changesOf, takenTiles } from './tile-updates.ts';
@@ -66,7 +68,6 @@ import { tileFacts } from '@tilee/rules/taken';
 import { contributionFiles, creditProblem, ideaInputOf, IDEA_NAME_PATTERN, GALLERY_LIMITS } from './gallery-idea.ts';
 import { projectFolderFiles, projectPath, purposeProblem } from './gallery-project.ts';
 import { PROPOSAL_LIMITS, projectInputOf, proposalHash, type StoredProject } from './gallery-proposals.ts';
-import { lockSha256 } from './projects.ts';
 import { packageKey, packageLock } from '@tilee/rules/project-request';
 import { noteTake } from './people.ts';
 import {
@@ -214,8 +215,8 @@ export class TakeWaits {
  * The owner's stored data of a widget, as its JSON text, with its version (its `updatedAt`); null
  * when there is none. The worker reads the JSON: up to 1 MB of it.
  */
-function ownerData(ctx: HubContext, user: string, widget: string): { json: string | null; version: string | null } {
-  const stored = ctx.store.get(user, widget);
+async function ownerData(ctx: HubContext, user: string, widget: string): Promise<{ json: string | null; version: string | null }> {
+  const stored = await ctx.store.get(user, widget);
   return stored ? { json: stored.json, version: stored.updatedAt } : { json: null, version: null };
 }
 
@@ -337,16 +338,6 @@ interface GalleryStanding {
 }
 /** Contributions an account may make in an hour: each is a judgment in a worker. */
 const CONTRIBUTIONS_PER_HOUR = 20;
-
-/** Tells every account with an open page that the library changed, and the index to look again. */
-function libraryChanged(ctx: HubContext): void {
-  for (const user of ctx.bus.users()) {
-    ctx.bus.publish(user, { event: 'library', data: {} });
-    // A newer version of a tile someone took is a notice of theirs.
-    noticesChanged(ctx.bus, user);
-  }
-  ctx.server?.embed?.libraryChanged();
-}
 
 /**
  * What the searches find of the library for an asker: every visible entry and starter with their
@@ -492,7 +483,10 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
   const library = server.library;
   const finder = libraryFinder(ctx);
   /** What the record of `user` says of a project, for a copy that names one. */
-  const projectsOf = (user: string): ProjectLookup => (name) => server.projects.standing(user, name);
+  const projectsOf = async (user: string): Promise<ProjectLookup> => {
+    const own = await server.accountRecords.of(user);
+    return (name) => projectStanding(own, name);
+  };
 
   /** A session's session hash: previews are made for it; null for a run token. */
   const sessionOf = (c: Context<Env>): string | null => (c.get('auth') === 'session' ? (c.get('session') ?? null) : null);
@@ -570,10 +564,10 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   /** The owner's prepared copy, read without looking into its text (cheap); null when nothing is prepared. */
-  const readPrepared = (user: string, widget: string): { read: ReadCopy; commit: string; at: string } | null => {
+  const readPrepared = async (user: string, widget: string): Promise<{ read: ReadCopy; commit: string; at: string } | null> => {
     const record = library.prepared(user, widget);
     if (!record) return null;
-    return { read: readCopy(record.files, record.problems, widget, projectsOf(user)), commit: record.commit, at: record.uploadedAt };
+    return { read: readCopy(record.files, record.problems, widget, await projectsOf(user)), commit: record.commit, at: record.uploadedAt };
   };
 
   /** The owner's entry of a widget as the Share dialog shows it beside a copy whose hash is `shown` (null: none prepared). */
@@ -588,7 +582,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
    * the account has had its judgments. The scan runs in a worker.
    */
   const judged = async (user: string, widget: string, read: ReadCopy): Promise<JudgedCopy | null> => {
-    const scanned = await server.judge.scan(user, read.files, ownerData(ctx, user, widget));
+    const scanned = await server.judge.scan(user, read.files, await ownerData(ctx, user, widget));
     return scanned ? { ...read, problems: orderedProblems([...read.problems, ...scanned]) } : null;
   };
 
@@ -597,7 +591,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   /** When the tile's own folder last changed, by the history the runner reported (read in a worker); null when it is not known. */
   const tileChangedAt = async (user: string, widget: string): Promise<string | null> => {
-    const bytes = server.records.historyBytes(user);
+    const bytes = await storedHistory(ctx.config.dataDir, user);
     if (!bytes) return null;
     const answer = await ctx.workers.run<HistoryAnswer>('history', { read: bytes, question: { part: 'widget', widget } }, transferOf(bytes));
     return answer.part === 'widget' ? (answer.commits?.[0]?.at ?? null) : null;
@@ -678,7 +672,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'session') return tokenNotAllowed(c, "a prepared copy is its owner's, on the page");
     const widget = c.req.param('widget');
     if (!WIDGET_NAME_PATTERN.test(widget)) return invalidName(c);
-    const found = readPrepared(c.get('user'), widget);
+    const found = await readPrepared(c.get('user'), widget);
     if (!found) {
       // What the dialog shows beside "nothing prepared": the entry of this widget, if there is one.
       return c.json({ error: { code: 'not_prepared', message: `nothing is prepared for "${widget}": the builder makes offers/${widget}/ with bin/board library prepare` }, entry: ownEntry(c.get('user'), widget, null), tileChangedAt: await tileChangedAt(c.get('user'), widget) }, 404);
@@ -689,12 +683,12 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
   });
 
   // Where a tile stands in this server's gallery, for the hint under a builder's answer: cheap, nothing judged.
-  app.get('/api/library/standing/:widget', (c) => {
+  app.get('/api/library/standing/:widget', async (c) => {
     if (c.get('auth') !== 'session') return tokenNotAllowed(c, "where a tile stands in the gallery is its owner's, on the page");
     const widget = c.req.param('widget');
     if (!WIDGET_NAME_PATTERN.test(widget)) return invalidName(c);
     const user = c.get('user');
-    const found = readPrepared(user, widget);
+    const found = await readPrepared(user, widget);
     return c.json({ entry: ownEntry(user, widget, found?.read.shown ?? null), preparedAt: found?.at ?? null } satisfies CopyStanding);
   });
 
@@ -713,7 +707,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'run' || run?.mode !== 'builder') return tokenNotAllowed(c, 'the check of a prepared copy is for the builder, in a run (bin/board library prepare --check)');
     const body = await readBody(c, checkSchema);
     if (body instanceof Response) return body;
-    const copy = await judged(c.get('user'), body.widget, readCopy(body.files, runnerProblemsOf(body.problems ?? []), body.widget, projectsOf(c.get('user'))));
+    const copy = await judged(c.get('user'), body.widget, readCopy(body.files, runnerProblemsOf(body.problems ?? []), body.widget, await projectsOf(c.get('user'))));
     if (!copy) return tooManyJudgments(c);
     // What goes with it, from the record now, and what it changes against the version in this
     // server's gallery: what the builder tells the person.
@@ -732,7 +726,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body.consent !== LIBRARY_CONSENT_VERSION) {
       return c.json({ error: { code: 'consent_outdated', message: 'the consent text has changed; show the current one' }, consent: { version: LIBRARY_CONSENT_VERSION, text: LIBRARY_CONSENT_TEXT } }, 409);
     }
-    const found = readPrepared(user, body.widget);
+    const found = await readPrepared(user, body.widget);
     if (!found) return apiError(c, 404, 'not_prepared', `nothing is prepared for "${body.widget}"`);
     // The limits before anything is judged.
     const limits = (): Response | null => {
@@ -763,7 +757,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const entry = library.offer(user, body.widget, copy, body.consent, c.get('actor') || user);
-    libraryChanged(ctx);
+    libraryChanged(ctx.bus, server, { entry: entry.id, owner: user });
+    server.events?.tell('library.offered', { account: user });
     return c.json(full(c, entry.id), 201);
   });
 
@@ -776,7 +771,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!library.withdraw(c.get('user'), id)) return unknownEntry(c);
     // What the index keeps of it goes with it.
     server.embed?.forgetEntry(id);
-    libraryChanged(ctx);
+    libraryChanged(ctx.bus, server, { entry: id, owner: c.get('user') });
     return c.json({ ok: true });
   });
 
@@ -805,9 +800,9 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
    * Null for a tile that names none; a refusal when the record has no such project of packages that
    * is ready, or it is not the one the entry was offered with.
    */
-  const projectStanding = (user: string, entry: EntryRecord): GalleryStanding | null | { refused: string } => {
+  const standingToGallery = async (user: string, entry: EntryRecord): Promise<GalleryStanding | null | { refused: string }> => {
     if (!entry.project) return null;
-    const standing = server.projects.standing(user, entry.project.name);
+    const standing = projectStanding(await server.accountRecords.of(user), entry.project.name);
     if (standing.kind !== 'packages' || !standing.ready) return { refused: `this tile runs the project ${entry.project.name}, which is not a ready project of packages of your workspace now; only such a project can be shared with it` };
     const part = standing.part;
     // The folder is made of the record as the entry was offered with it, which the consent names; a record changed since is offered again first.
@@ -884,7 +879,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const read = readCopy(entry.files.filter((f) => f.path !== 'example.json'), [], entry.widget);
     const size = read.manifest?.size ?? { w: 4, h: 3 };
     const files = contributionFiles(entry.files, entry.exampleText, { name: body.name, version: body.version, credit, en: body.en, de: body.de ?? null, tags: body.tags ?? [] }, size);
-    const standing = projectStanding(user, entry);
+    const standing = await standingToGallery(user, entry);
     if (standing && 'refused' in standing) return apiError(c, 409, 'not_shareable', standing.refused);
     // A purpose is judged, and written, only for a project that goes along.
     let purpose: { en: string; de: string | null } = { en: '', de: null };
@@ -925,13 +920,13 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   if (proposals) {
     // Before the folder is made: whether the tile's project goes with it, and the gallery's purpose of it.
-    app.get('/api/library/:id/contribution', (c) => {
+    app.get('/api/library/:id/contribution', async (c) => {
       if (c.get('auth') !== 'session') return tokenNotAllowed(c, "sharing an entry with everyone is its owner's, on the page");
       const user = c.get('user');
       const id = c.req.param('id');
       const entry = ENTRY_ID_PATTERN.test(id) ? library.entry(id) : null;
       if (!entry || entry.user !== user) return unknownEntry(c);
-      const standing = projectStanding(user, entry);
+      const standing = await standingToGallery(user, entry);
       if (standing && 'refused' in standing) return apiError(c, 409, 'not_shareable', standing.refused);
       const answer: ContributionStanding = {
         project: standing ? { kind: standing.kind, name: standing.part.name, gallery: standing.there ? { en: standing.there.card.purpose.en, de: standing.there.card.purpose.de } : null } : null,
@@ -984,7 +979,14 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The page waits under the id the take answered first, when it set up its project before.
     const outcome: TriggerOutcome = wait?.alias ? { ...rawOutcome, id: wait.alias } : rawOutcome;
     // A take that made its project and then did not write the tile takes the project away again.
-    if (!outcome.ok && wait?.madeProject) server.projects.remove(user, wait.madeProject);
+    if (!outcome.ok && wait?.madeProject) {
+      const { madeProject } = wait;
+      // It stays when the hub is closing, or the account went meanwhile.
+      void server.accountRecords.of(user).then(
+        (own) => server.projects.remove(own, madeProject),
+        (error: Error) => console.error(`library.take-answer @${user}: ${error.name}`),
+      );
+    }
     // The hub's record of whose page the copy is, at once, in the same
     // turn as the take stops waiting, so that the switch never finds neither (originPending).
     if (outcome.ok && outcome.widget && wait && !wait.update) noteTake(ctx, user, outcome.widget, wait.entry);
@@ -995,7 +997,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (outcome.ok && outcome.widget && wait && !wait.update && WIDGET_NAME_PATTERN.test(outcome.widget)) noteTaken(server, wait.entry, user);
     } catch (error) {
       // The hub is closing, or the account went meanwhile: the take is done, its count is not.
-      console.error(`library.take-answer ${user}: ${(error as Error).name}`);
+      console.error(withHandles(server.db, `library.take-answer @${user}: ${(error as Error).name}`));
     }
     ctx.bus.publish(user, { event: 'trigger', data: outcome });
   });

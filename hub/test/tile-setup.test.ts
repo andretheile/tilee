@@ -65,14 +65,14 @@ describe('the steps reach the tile\'s owner only', () => {
       {
         version: 1,
         title: 'Example Sync',
-        connect: { command: './connect.py', title: 'Sign in to Example' },
-        setup: [{ id: 'signin', title: 'Sign in to Example', does: 'connect' }],
+        connect: { command: './connect.py', title: 'Connect Example' },
+        setup: [{ id: 'signin', title: 'Connect Example', does: 'connect' }],
       },
       'widgets/sync/widget.json',
       problems,
     );
     expect(problems).toEqual([]);
-    expect(manifest?.setup).toEqual([{ id: 'signin', title: 'Sign in to Example', does: 'connect' }]);
+    expect(manifest?.setup).toEqual([{ id: 'signin', title: 'Connect Example', does: 'connect' }]);
     expect(viewerManifest(manifest!)).not.toHaveProperty('setup');
     expect(viewerManifest(manifest!)).not.toHaveProperty('connect');
   });

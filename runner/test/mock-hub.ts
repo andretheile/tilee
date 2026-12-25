@@ -276,6 +276,8 @@ export interface RefreshState {
   lastSuccess: string | null;
   nextRun: string | null;
   message: string;
+  /** The end of what the last run printed, of a script whose tile shows it. */
+  output?: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
   /** When the script last ended its refresh window; left out when never. */
@@ -388,7 +390,7 @@ export interface AgentAccess {
   counting: boolean;
 }
 /** The hub's names of the agents, for its messages. */
-export const AGENT_LABELS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build', antigravity: 'Antigravity', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode' };
+export const AGENT_LABELS: Record<string, string> = { claude: 'Claude', codex: 'ChatGPT', grok: 'Grok', antigravity: 'Google AI', copilot: 'GitHub Copilot', opencode: 'OpenCode' };
 
 export type LoginStep =
   | { step: 'link'; url: string; userCode: string | null }
@@ -668,7 +670,7 @@ export interface GivenRecord {
 /** One widget someone shares with the user (`GET /api/workspace/shared-with-me`). */
 export interface SharedWidget {
   ref: string;
-  owner: { id: string; name: string };
+  owner: { handle: string; name: string };
   name: string;
   manifest: Record<string, unknown>;
   revision: string;
@@ -1614,7 +1616,7 @@ export class MockHub {
         trigger: pending.trigger, ok: body.ok, message: (body.message as string | undefined) ?? '',
         ...(extra.messageSaid !== undefined ? { messageSaid: extra.messageSaid } : {}),
         // Only what puts a tile on the board names the widget it made.
-        ...((pending.trigger.type === 'library-take' || pending.trigger.type === 'memory-tile') && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
+        ...(['library-take', 'memory-tile', 'script-write'].includes(pending.trigger.type) && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
         ...(pending.trigger.type === 'library-update-check' && extra.tile !== undefined ? { tile: extra.tile } : {}),
       };
       user.outcomes.push(outcome);
@@ -3284,7 +3286,7 @@ export class MockHub {
         for (const r of user.routines) r.nextRun = r.enabled ? this.nextRunOf(user, r, Date.now()) : null;
         this.pushEvent(user, 'routines', {});
       }
-      this.json(res, 200, { user: { id: user.id, name: user.id, timezone: user.timezone } });
+      this.json(res, 200, { user: { handle: user.id, name: user.id, timezone: user.timezone } });
       return true;
     }
 

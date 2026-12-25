@@ -7,13 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderMarkdown } from '../../shell/src/markdown-render.ts';
-import { createHub, PASSWORD_CHECKS, SIGN_IN_ATTEMPTS } from '../src/hub.ts';
+import { PASSWORD_CHECKS, SIGN_IN_ATTEMPTS } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { ConcurrencyLimit, FailureLimiter, RateLimiter } from '../src/limiter.ts';
 import { allowedSignInLink, SIGN_IN_HOSTS } from '../src/logins.ts';
 import { addressKey } from '../src/proxies.ts';
-import { checkDisplayName, cleanDisplayName } from '../src/shared/names.ts';
 import type { ChatResponse, Routine, RoutinesResponse } from '../src/shared/types.ts';
-import { boardFiles, freePort, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -66,13 +66,13 @@ describe('routines that an agent makes or changes', () => {
     expect(made.body).toMatchObject({ approved: false, enabled: true, nextRun: null, proposedRun: steered.run, writes: [] });
     // Neither on its schedule ...
     clock += 15 * 60_000 + 1000;
-    tick();
+    await tick();
     // ... nor when anyone asks to run it now: a token may not, and the user must allow it first.
     expect((await withRun(steered.token, 'POST', `/api/routines/${made.body.id}/run`)).status).toBe(403);
     expect((await asUser('POST', `/api/routines/${made.body.id}/run`)).body).toMatchObject({ error: { code: 'not_approved' } });
     await end(steered.run);
     clock += 60 * 60_000;
-    tick();
+    await tick();
     await new Promise((r) => setTimeout(r, 30));
     expect(routineRuns()).toEqual([]);
     expect((await list())[0]).toMatchObject({ approved: false, lastRun: null });
@@ -92,7 +92,7 @@ describe('routines that an agent makes or changes', () => {
     const allowed = await asUser('PATCH', `/api/routines/${made.body.id}`, { approved: true });
     expect(allowed.body).toMatchObject({ approved: true, enabled: true, nextRun: new Date(clock + 15 * 60_000).toISOString() });
     clock += 15 * 60_000 + 1000;
-    tick();
+    await tick();
     await waitFor(() => (routineRuns().length === 1 ? true : undefined));
   });
 
@@ -105,7 +105,7 @@ describe('routines that an agent makes or changes', () => {
     const later = await world.api<Routine>('POST', '/api/routines', { token: 'alice', body: { ...planted, title: 'Later' } });
     expect(later.body).toMatchObject({ approved: false, proposedRun: null });
     clock += 60 * 60_000;
-    tick();
+    await tick();
     await new Promise((r) => setTimeout(r, 30));
     expect(routineRuns()).toEqual([]);
   });
@@ -195,7 +195,7 @@ describe('signing in', { timeout: 90_000 }, () => {
   afterEach(() => hub.close());
 
   const signUp = async (handle: string) => {
-    const code = hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub.context.server!.accounts, null);
     const res = await hub.shellApp.request('http://localhost:4400/api/invites/' + code + '/accept', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' },
@@ -241,8 +241,8 @@ describe('signing in', { timeout: 90_000 }, () => {
     // Invites and password resets share the limit: with two checks running, both are refused at once.
     const server = hub.context.server!;
     await signUp('carol');
-    const reset = server.accounts.createPasswordReset('carol');
-    const code = server.accounts.createInvite(null);
+    const reset = server.accounts.createPasswordReset(idFor('carol'));
+    const code = createInvite(server.accounts, null);
     const post = (url: string, body: unknown) =>
       hub.shellApp.request(`http://localhost:4400${url}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' }, body: JSON.stringify(body) });
     const hold = Promise.all([0, 1].map(() => server.passwordChecks.run(() => new Promise((r) => setTimeout(r, 300)))));
@@ -542,7 +542,7 @@ describe('widget documents', () => {
     expect((await world.api('PUT', '/api/me/page', { as: 'alice', body: { enabled: true, background: true } })).status).toBe(200);
     const link = await world.api('POST', '/api/shares/notes/public-link', { as: 'alice' });
     const token = new URL(link.body.url).pathname.split('/').at(-1);
-    await server.assets.put('alice', 'background', fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'images', 'small.png')), 'image/png');
+    await server.assets.put(idFor('alice'), 'background', fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'images', 'small.png')), 'image/png');
     const urls = {
       own: (await world.api('GET', '/api/board', { as: 'alice' })).body.widgets.todo.url as string,
       shared: ((await world.api('GET', '/api/shared', { as: 'bob' })).body.widgets as { url: string }[])[0]!.url,
@@ -567,7 +567,7 @@ describe('widget documents', () => {
     }
     // Even an address that only redirects, or one that is not valid, is no page.
     expect((await get(urls.own.replace(/\/\?/, '?'), 'document')).status).toBe(403);
-    expect((await get(`${new URL(urls.own).origin}/w/alice/todo/`, 'document')).status).toBe(403);
+    expect((await get(`${new URL(urls.own).origin}/w/${idFor('alice')}/todo/`, 'document')).status).toBe(403);
     // The background picture is an image, not a document: it keeps loading.
     expect((await get(picture, 'image')).status).toBe(200);
     expect((await get(picture, 'document')).status).toBe(403);
@@ -584,7 +584,7 @@ describe('display names', () => {
   afterEach(() => world.close());
 
   const accept = (name: string, handle = 'mallory') => {
-    const code = world.hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(world.hub.context.server!.accounts, null);
     return world.api('POST', `/api/invites/${code}/accept`, { body: { handle, name, password: PASSWORD } });
   };
 
@@ -622,15 +622,7 @@ describe('display names', () => {
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'club', name: SPOOF } })).status).toBe(400);
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'club', name: 'Chess  club' } })).body.name).toBe('Chess club');
     expect((await world.api('PATCH', '/api/page-accounts/club', { as: 'alice', body: { name: 'Bob (@bob)' } })).status).toBe(400);
-    expect(() => world.hub.context.server!.accounts.rename('club', SPOOF)).toThrow(/not a valid display name/);
-  });
-
-  it('cleans a stored name to the same rules', () => {
-    expect(cleanDisplayName(SPOOF, 'mallory')).toBe('Alice alice');
-    expect(cleanDisplayName('⠀​()', 'mallory')).toBe('mallory');
-    expect(cleanDisplayName('Zoé  (work)', 'zoe')).toBe('Zoé work');
-    expect(cleanDisplayName('x'.repeat(80), 'x')).toBe('x'.repeat(40));
-    expect(checkDisplayName(cleanDisplayName(SPOOF, 'mallory'))).toEqual({ ok: true, name: 'Alice alice' });
+    expect(() => world.hub.context.server!.accounts.rename(idFor('club'), SPOOF)).toThrow(/not a valid display name/);
   });
 });
 
@@ -725,7 +717,7 @@ describe('the sign-in link', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('link_host_not_allowed');
     const done = await page.waitFor((e) => e.event === 'login' && (e.data as { login?: string }).login === login && (e.data as { step?: string }).step === 'done');
-    expect(done.data).toMatchObject({ ok: false, message: expect.stringMatching(/^Antigravity showed a sign-in link that is not its vendor's sign-in page/) });
+    expect(done.data).toMatchObject({ ok: false, message: expect.stringMatching(/^Google AI showed a sign-in link that is not its vendor's sign-in page/) });
     await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type?: string; login?: string }).type === 'login-cancel' && (e.data as { login?: string }).login === login);
     expect(page.events.some((e) => e.event === 'login' && (e.data as { url?: string }).url === other)).toBe(false);
     // Its own link is shown.
@@ -774,7 +766,7 @@ describe('the sign-in link', () => {
       ['a user name', 'https://someone@github.com/login/device'],
       ['plain http', 'http://github.com/login/device'],
       ['upper case path', 'https://github.com/LOGIN/device'],
-      ['Codex\'s host', 'https://auth.openai.com/codex/device'],
+      ['ChatGPT\'s host', 'https://auth.openai.com/codex/device'],
     ];
     for (const [why, url] of refused) expect(allowedSignInLink('copilot', url), why).toBe(false);
     expect(allowedSignInLink('copilot', good)).toBe(true);
@@ -796,7 +788,7 @@ describe('the sign-in link', () => {
     expect(wrong.status).toBe(403);
     expect(wrong.body.error.code).toBe('link_host_not_allowed');
     const ended = await page.waitFor((e) => e.event === 'login' && (e.data as { login?: string }).login === first && (e.data as { step?: string }).step === 'done');
-    expect(ended.data).toMatchObject({ ok: false, message: expect.stringMatching(/^GitHub Copilot CLI showed a sign-in link that is not its vendor's sign-in page/) });
+    expect(ended.data).toMatchObject({ ok: false, message: expect.stringMatching(/^GitHub Copilot showed a sign-in link that is not its vendor's sign-in page/) });
     const second = await start();
     expect((await world.api('POST', `/api/workspace/logins/${second}/steps`, { token: 'alice', body: { step: 'link', url: good, userCode: 'ABCD-1234' } })).status).toBe(200);
     const shown = await page.waitFor((e) => e.event === 'login' && (e.data as { login?: string }).login === second && (e.data as { step?: string }).step === 'link');

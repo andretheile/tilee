@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { G } from '../support/german.ts';
 import { ROOT, startRestartableHub, type ServerHub } from '../support/hub.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, readHint } from '../support/menu.ts';
 import { tempFolder } from '../support/temp.ts';
 import { apiCall, boardFiles, createAccount, expect, frame, isSamePage, markPage, pinned, signIn, test, uniqueHandle } from '../support/server.ts';
 
@@ -151,7 +151,7 @@ test('the settings start it, keep the night’s times in this browser, and say w
   let section = (await openSetting(page, 'Look')).getByTestId('wall-choice');
   await expect(section.getByLabel('From')).toHaveValue('22:00');
   await expect(section.getByLabel('To')).toHaveValue('06:00');
-  await expect(section).toContainText('the light behind the screen stays on');
+  expect(await readHint(section, 'Black at night')).toContain('the light behind the screen stays on');
   await expect(section).toContainText('This browser cannot keep the screen awake: switch off the automatic lock');
   await section.getByLabel('From').fill('21:30');
   await section.locator('.page-switch').getByText('Black at night').click();

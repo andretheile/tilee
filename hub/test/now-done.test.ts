@@ -3,7 +3,7 @@
 // a line whose matter is done is gone without the tile's page; "Undo" takes back only what it changed;
 // "Tomorrow" ends at the person's midnight and is not offered where the line would be missed.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardResponse, NowDoneResponse, NowLine, NowRead } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -44,7 +44,8 @@ const say = async (lines: unknown[], as = 'alice', widget = 'todo') => {
 };
 const lines = async (as = 'alice') => (await world.api<BoardResponse>('GET', '/api/board', { as })).body.nowLines;
 const line = async (as = 'alice', text = RENT.text): Promise<NowLine | undefined> => (await lines(as)).find((one) => one.text === text);
-const done = (as = 'alice', widget = 'todo', text = RENT.text, more: Record<string, unknown> = {}) => world.api<NowDoneResponse>('POST', '/api/now-lines/done', { as, body: { widget, text, ...more } });
+const done = (as = 'alice', widget = 'todo', text = RENT.text, more: Record<string, unknown> = {}, inProcess = false) =>
+  world.api<NowDoneResponse>('POST', '/api/now-lines/done', { as, inProcess, body: { widget, text, ...more } });
 const undo = (id: string | null, as = 'alice') => world.api('POST', '/api/now-lines/undo', { as, body: { undo: id } });
 const later = (as = 'alice', widget = 'todo', text = RENT.text) => world.api<{ until: string }>('POST', '/api/now-lines/later', { as, body: { widget, text } });
 const code = (res: { body: any }) => res.body.error?.code as string | undefined;
@@ -214,12 +215,26 @@ describe('a tile of somebody else', () => {
     await say([RENT], 'carol', '@alice/todo');
     await say([RENT]);
     clock += 10 * 60_000;
-    const answers = await Promise.all([done('bob', '@alice/todo'), done('carol', '@alice/todo'), done()]);
-    // One came so late that the line was gone for it already, or all three were on their way together.
-    for (const res of answers) expect([200, 404]).toContain(res.status);
+    // Each has seen the line open before the first change is stored; for one that comes later it is gone already.
+    const { store: tiles } = world.hub.context;
+    const write = tiles.write.bind(tiles);
+    let writing = 0;
+    let start = () => {};
+    const allThere = new Promise<void>((resolve) => (start = resolve));
+    vi.spyOn(tiles, 'write').mockImplementation(async (...asked) => {
+      if (++writing === 3) start();
+      await allThere;
+      return write(...asked);
+    });
+    const answers = await Promise.all([done('bob', '@alice/todo', RENT.text, {}, true), done('carol', '@alice/todo', RENT.text, {}, true), done('alice', 'todo', RENT.text, {}, true)]);
+    expect(answers.map((res) => res.status)).toEqual([200, 200, 200]);
     const ids = answers.flatMap((res) => (res.body.undo ? [res.body.undo] : []));
     expect(ids).toHaveLength(1);
     expect((await data()).items[0]).toMatchObject({ done: true });
+    expect((await world.api('GET', '/api/widgets/todo/contents', { as: 'alice' })).body.earlier).toHaveLength(1);
+    // And whoever comes that late hears that the line is gone, and changes nothing.
+    const late = await done('bob', '@alice/todo');
+    expect([late.status, code(late)]).toEqual([409, 'line_changed']);
     expect((await world.api('GET', '/api/widgets/todo/contents', { as: 'alice' })).body.earlier).toHaveLength(1);
   });
 

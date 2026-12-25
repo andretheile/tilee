@@ -4,14 +4,15 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { native, type NativeSqlite } from '../src/native.ts';
+import { createHub } from './test-hub.ts';
 import { LABEL_VALUES, PROMETHEUS_CONTENT_TYPE } from '../src/metrics.ts';
 import { TASK_KINDS } from '../src/workers.ts';
-import { boardFiles, cookiesFrom, freePort, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, cookiesFrom, createInvite, freePort, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const TOKEN = 'm'.repeat(20) + '0123456789abcdefghij';
@@ -137,6 +138,13 @@ describe('compose', () => {
     expect(read('.gitignore')).toMatch(/^\/metrics-token$/m);
     expect(read('.dockerignore')).toMatch(/^metrics-token$/m);
   });
+
+  it('compose.events.yaml: only the token of the events, from a file it never makes, which is in neither git nor an image', () => {
+    const text = read('compose.events.yaml');
+    expect(text).toMatch(/\n {4}environment:\n(?: {6}#.*\n)? {6}EVENTS_TOKEN_FILE: \/run\/secrets\/events-token\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/events-token\n {8}target: \/run\/secrets\/events-token\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n$/);
+    expect(read('.gitignore')).toMatch(/^\/events-token$/m);
+    expect(read('.dockerignore')).toMatch(/^events-token$/m);
+  });
 });
 
 describe('the listener', () => {
@@ -216,7 +224,7 @@ describe('the listener', () => {
     expect(head.headers.get('cache-control')).toBe('no-store');
     expect(Number(head.headers.get('content-length'))).toBeGreaterThan(0);
 
-    const code = hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub.context.server!.accounts, null);
     const signUp = await hub.shellApp.request('http://localhost:4400/api/invites/' + code + '/accept', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' },
@@ -225,7 +233,7 @@ describe('the listener', () => {
     expect(signUp.status).toBe(201);
     expect(cookiesFrom(signUp).cookie).toBeTruthy();
 
-    const wsToken = hub.context.server!.accounts.createWorkspaceToken('secretperson99');
+    const wsToken = hub.context.server!.accounts.createWorkspaceToken(idFor('secretperson99'));
     const files = boardFiles({
       'widgets/privatewidget99/widget.json': JSON.stringify({ version: 1, title: 'Private Widget', size: { w: 4, h: 4 } }),
       'widgets/privatewidget99/index.html': '<!doctype html><p>secret</p>',
@@ -237,7 +245,7 @@ describe('the listener', () => {
     });
     expect(upload.status).toBe(200);
 
-    const unsubscribe = hub.context.bus.subscribe('secretperson99', () => {});
+    const unsubscribe = hub.context.bus.subscribe(idFor('secretperson99'), () => {});
     hub.metrics.recordHttpResponse('shell', 200);
     hub.metrics.recordHttpResponse('shell', 429);
 
@@ -296,9 +304,9 @@ describe('boards on the hub', () => {
     activeHub = hub;
     const server = hub.context.server!;
     expect(hub.metrics.render()).toContain('tilee_hub_boards_kept 0');
-    server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'carol', name: 'Carol', password: 'not used here' });
-    server.accounts.moveWorkspace('carol', 'hub');
-    await seedHubBoard(hub.context, 'carol', 'en');
+    server.accounts.acceptInvite(createInvite(server.accounts, null), { handle: 'carol', name: 'Carol', password: 'not used here' });
+    server.accounts.moveWorkspace(idFor('carol'), 'hub');
+    await seedHubBoard(hub.context, idFor('carol'), 'en');
     const text = hub.metrics.render();
     expect(text).toContain('tilee_hub_boards_kept 1');
     expect(Number(/^tilee_hub_boards_kept_chars (\d+)$/m.exec(text)?.[1])).toBeGreaterThan(100);
@@ -316,20 +324,10 @@ describe('what a scrape costs', () => {
     const asked: string[] = [];
     const note = (what: string) => () => void asked.push(what);
     const spy = () => {
-      const realPrepare = DatabaseSync.prototype.prepare;
-      vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
-        asked.push(`prepare ${sql.replace(/\s+/g, ' ').slice(0, 60)}`);
-        return realPrepare.call(this, sql);
-      });
-      const realExec = DatabaseSync.prototype.exec;
-      vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql: string) {
-        asked.push(`exec ${sql.slice(0, 60)}`);
-        return realExec.call(this, sql);
-      });
-      for (const method of ['all', 'get', 'run', 'iterate'] as const) {
-        const real = StatementSync.prototype[method] as (...args: unknown[]) => unknown;
-        vi.spyOn(StatementSync.prototype, method).mockImplementation(function (this: StatementSync, ...args: unknown[]) {
-          asked.push(`statement ${method}`);
+      for (const method of ['exec', 'run', 'get', 'all'] as const) {
+        const real = native.Sqlite.prototype[method] as (...args: unknown[]) => unknown;
+        vi.spyOn(native.Sqlite.prototype, method).mockImplementation(function (this: NativeSqlite, ...args: unknown[]) {
+          asked.push(`${method} ${String(args[0]).slice(0, 60)}`);
           return real.apply(this, args);
         } as never);
       }
@@ -373,7 +371,7 @@ describe('labels: every value from a fixed list, never input', () => {
     activeHub = hub;
     await hub.start();
     const odd = 'zz9label-leak';
-    const code = hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub.context.server!.accounts, null);
     await hub.shellApp.request(`http://localhost:4400/api/invites/${code}/accept`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' },
@@ -399,11 +397,11 @@ describe('labels: every value from a fixed list, never input', () => {
       for (const value of values) expect(LABEL_VALUES[name], `${name}="${value}"`).toContain(value);
     }
     // The fixed lists themselves hold no word of a request. `task` is the workers' kinds, and so
-    // follows them: `compress` is among them, and shows in the exposition.
+    // follows them: `judge` is among them, and shows in the exposition.
     expect(LABEL_VALUES.task).toEqual(TASK_KINDS);
-    expect(LABEL_VALUES.task).toContain('compress');
-    expect(text).toContain('tilee_worker_tasks_queued{task="compress"} 0');
-    expect(text).toMatch(/tilee_worker_task_duration_ms_count\{task="compress"\} \d+/);
+    expect(LABEL_VALUES.task).toContain('judge');
+    expect(text).toContain('tilee_worker_tasks_queued{task="judge"} 0');
+    expect(text).toMatch(/tilee_worker_task_duration_ms_count\{task="judge"\} \d+/);
     expect(LABEL_VALUES.origin).toEqual(['shell', 'widget']);
     expect(LABEL_VALUES.status_class).toEqual(['1xx', '2xx', '3xx', '4xx', '5xx']);
     expect(LABEL_VALUES.bus).toEqual(['board', 'pages', 'public', 'admin']);

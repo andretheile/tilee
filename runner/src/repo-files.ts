@@ -212,7 +212,7 @@ export interface MemoryKept {
   mode: boolean;
   /** Other folders of the runner's notes, closed and left where they are when there were several. */
   others: string[];
-  /** How many notes from before there were sets moved into the board's. */
+  /** How many files that belonged to no set moved into the board's. */
   moved: number;
   /** Those that could not be moved. */
   stuck: string[];

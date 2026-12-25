@@ -15,12 +15,13 @@ import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { offersAccountSettings } from '../settings-place.ts';
 import { DownloadFirst } from './Export.tsx';
+import { WithHint } from './Hint.tsx';
 import { SpinnerIcon, TrashIcon } from './icons.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
 /** The page accounts whose only manager `person` is: they go with the person. */
 function lastManaged(accounts: readonly PageAccount[], person: string): PageAccount[] {
-  return accounts.filter((account) => account.managers.length === 1 && account.managers[0]!.id === person);
+  return accounts.filter((account) => account.managers.length === 1 && account.managers[0]!.handle === person);
 }
 
 /** The form's sentence for what the hub refused. */
@@ -45,7 +46,7 @@ function refusalText(error: unknown, handle: string): string {
 }
 
 function administratorText(): string {
-  return t('You are an administrator of this server, so your account is not deleted from here. Whoever runs the server takes your handle out of ADMINS first, or deletes it with the admin command delete-account.');
+  return t('An administrator’s account is not deleted here. The administrator’s guide says how.');
 }
 
 /** What a deletion's form keeps across a confirmation through a sign-in: which deletion, and the handle typed. */
@@ -155,13 +156,13 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
   }, [client]);
 
   if (!me || !offersAccountSettings(state)) return null;
-  const handle = me.id;
+  const handle = me.handle;
   const accounts = state.pageAccounts?.accounts ?? [];
   const last = lastManaged(accounts, handle);
-  const goingHandles = named ?? last.map((account) => account.id);
-  const shared = accounts.filter((account) => !goingHandles.includes(account.id));
+  const goingHandles = named ?? last.map((account) => account.handle);
+  const shared = accounts.filter((account) => !goingHandles.includes(account.handle));
   const shown = (id: string) => {
-    const account = accounts.find((a) => a.id === id);
+    const account = accounts.find((a) => a.handle === id);
     return account ? `${account.name} (@${id})` : `@${id}`;
   };
   const mode = state.workspaceMode;
@@ -189,49 +190,12 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
         <h3 className="settings-heading" id={headingId}>
           {t('Delete your account')}
         </h3>
-        <p className="field-hint">
-          {t('Deleting your account cannot be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.', { handle: `@${handle}` })}
-        </p>
-        <div className="delete-what">
-          <div>
-            <p className="delete-what-title">{t('What goes')}</p>
-            <ul className="delete-list">
-              <li>{t('Your board, its tiles and their data')}</li>
-              <li>{t('Your chats and routines')}</li>
-              <li>{t('What you share, and your lists')}</li>
-              <li>{t('Your page and your sites')}</li>
-              <li>{t('Your e-mail address and your passkeys')}</li>
-              {mode === 'provisioned' && <li>{t('Your workspace on this server: its files and the AI sign-ins in it')}</li>}
-              {mode === 'byo' && <li>{t('The connection to your own workspace. Its files stay on your computer until you delete them.')}</li>}
-            </ul>
-            <DownloadFirst />
-          </div>
-          <div>
-            <p className="delete-what-title">{t('What does not go')}</p>
-            <ul className="delete-list">
-              <li>{t('Copies other people took of what you offered in the gallery or shared as an idea: they are theirs.')}</li>
-              <li>{t('A tile idea you proposed to a public gallery outside this server: it stays there.')}</li>
-              <li>{t('Mails that were sent: they stay sent.')}</li>
-              <li>{t("The server's backups and its log keep what they hold until they are replaced, as the server's privacy notice says.")}</li>
-            </ul>
-          </div>
-        </div>
-        {goingHandles.length > 0 && (
-          <div className="dialog-notice delete-pages" role="note" data-testid="delete-page-accounts">
-            <p>{t('You are the only manager of these page accounts. They are deleted with your account:')}</p>
-            <ul className="delete-list">
-              {goingHandles.map((id) => (
-                <li key={id}>{shown(id)}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {shared.length > 0 && <p className="field-hint">{t('The page accounts you manage with others stay, without you.')}</p>}
-
         {state.admin ? (
-          <p className="field-hint" role="note" data-testid="delete-account-admin">
-            {administratorText()}
-          </p>
+          <WithHint about={t('Delete your account')} hint={administratorText()}>
+            <p className="field-hint" role="note" data-testid="delete-account-admin">
+              {t('You are an administrator of this server, so your account is not deleted from here.')}
+            </p>
+          </WithHint>
         ) : !asking ? (
           <div className="secret-form">
             <button
@@ -246,19 +210,59 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
             </button>
           </div>
         ) : (
-          <Confirm
-            client={client}
-            back="account"
-            handle={handle}
-            button={t('Delete my account for good')}
-            busy={busy}
-            error={error}
-            onSubmit={remove}
-            onCancel={() => {
-              setAsking(false);
-              setError(null);
-            }}
-          />
+          <>
+            <p className="field-hint">
+              {t('Deleting your account cannot be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.', { handle: `@${handle}` })}
+            </p>
+            <div className="delete-what">
+              <div>
+                <p className="delete-what-title">{t('What goes')}</p>
+                <ul className="delete-list">
+                  <li>{t('Your board, its tiles and their data')}</li>
+                  <li>{t('Your chats and routines')}</li>
+                  <li>{t('What you share, and your lists')}</li>
+                  <li>{t('Your page and your sites')}</li>
+                  <li>{t('Your e-mail address and your passkeys')}</li>
+                  {mode === 'provisioned' && <li>{t('What your AI made and kept on this server: its files and its sign-ins')}</li>}
+                  {mode === 'byo' && <li>{t('The connection to your own computer. The files there stay until you delete them.')}</li>}
+                </ul>
+                <DownloadFirst />
+              </div>
+              <div>
+                <p className="delete-what-title">{t('What does not go')}</p>
+                <ul className="delete-list">
+                  <li>{t('Copies other people took of what you offered in the gallery or shared as an idea: they are theirs.')}</li>
+                  <li>{t('A tile idea you proposed to a public gallery outside this server: it stays there.')}</li>
+                  <li>{t('Mails that were sent: they stay sent.')}</li>
+                  <li>{t("The server's backups and its log keep what they hold until they are replaced, as the server's privacy notice says.")}</li>
+                </ul>
+              </div>
+            </div>
+            {goingHandles.length > 0 && (
+              <div className="dialog-notice delete-pages" role="note" data-testid="delete-page-accounts">
+                <p>{t('You are the only manager of these page accounts. They are deleted with your account:')}</p>
+                <ul className="delete-list">
+                  {goingHandles.map((id) => (
+                    <li key={id}>{shown(id)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {shared.length > 0 && <p className="field-hint">{t('The page accounts you manage with others stay, without you.')}</p>}
+            <Confirm
+              client={client}
+              back="account"
+              handle={handle}
+              button={t('Delete my account for good')}
+              busy={busy}
+              error={error}
+              onSubmit={remove}
+              onCancel={() => {
+                setAsking(false);
+                setError(null);
+              }}
+            />
+          </>
         )}
       </section>
     </div>
@@ -272,7 +276,7 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
  */
 export function DeletePageAccount({ account, client, busy: other }: { account: PageAccount; client: BoardClient; busy: boolean }) {
   // Back from confirming through a sign-in for this page account: the form is open again.
-  const [asking, setAsking] = useState(() => confirmationFor<DeletionKept>('page-accounts')?.remember.account === account.id);
+  const [asking, setAsking] = useState(() => confirmationFor<DeletionKept>('page-accounts')?.remember.account === account.handle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!asking) {
@@ -287,16 +291,16 @@ export function DeletePageAccount({ account, client, busy: other }: { account: P
   return (
     <div className="page-account-delete" data-testid="delete-page-account">
       <p className="field-hint">
-        {t('Deleting {name} cannot be undone: its board, its tiles and their data, its page, sites and shares go, and its workspace with them. Nobody can take the handle {handle} for 12 months.', {
+        {t('Deleting {name} cannot be undone: its board, its tiles and their data, its page, sites and shares go. Nobody can take the handle {handle} for 12 months.', {
           name: account.name,
-          handle: `@${account.id}`,
+          handle: `@${account.handle}`,
         })}
       </p>
       <Confirm
         client={client}
         back="page-accounts"
-        keep={{ account: account.id }}
-        handle={account.id}
+        keep={{ account: account.handle }}
+        handle={account.handle}
         button={t('Delete {name} for good', { name: account.name })}
         busy={busy}
         error={error}
@@ -304,9 +308,9 @@ export function DeletePageAccount({ account, client, busy: other }: { account: P
           setBusy(true);
           setError(null);
           try {
-            await client.deletePageAccount(account.id, password, typed);
+            await client.deletePageAccount(account.handle, password, typed);
           } catch (failure) {
-            setError(refusalText(failure, account.id));
+            setError(refusalText(failure, account.handle));
             setBusy(false);
             return { failure };
           }

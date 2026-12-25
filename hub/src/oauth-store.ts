@@ -1,6 +1,6 @@
 // The hub's own authorization server for apps with access (oauth-api.ts): the apps as they identified
 // themselves (oauth_clients), what a person allowed one (oauth_grants), authorization codes
-// (oauth_codes) and access and refresh tokens (oauth_tokens), in hub.sqlite (schema.ts, step 67).
+// (oauth_codes) and access and refresh tokens (oauth_tokens), in hub.sqlite.
 // Every code, token and client secret is kept as its SHA-256 alone (hashSecret), shown once to the
 // one it is for, and never logged; this file logs nothing at all. Secrets are compared in constant
 // time (safeEqual); a lookup goes by the hash. All times are milliseconds of the injected clock.
@@ -41,14 +41,13 @@
 // (accounts.ts), and the account's deletion (ON DELETE CASCADE). Its tokens go with it.
 
 import { createHash, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { notSuspended, transaction } from './accounts.ts';
 import { hashSecret, randomSecret, safeEqual } from './secrets.ts';
 import { APP_SCOPES, type AppScope } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 export const ACCESS_TOKEN_PREFIX = 'bma_',
-  REFRESH_TOKEN_PREFIX = 'bmr_',
-  CODE_PREFIX = 'bmc_',
+  REFRESH_TOKEN_PREFIX = 'bmr_';
+const CODE_PREFIX = 'bmc_',
   CLIENT_SECRET_PREFIX = 'bmk_';
 export const ACCESS_TTL_MS = 3_600_000,
   REFRESH_TTL_MS = 90 * 86_400_000,
@@ -96,7 +95,7 @@ export interface AccessInfo {
 }
 
 /** The answer of the token endpoint, before it is written as JSON. */
-export interface Issued {
+interface Issued {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;
@@ -188,10 +187,10 @@ function challengeOf(verifier: string): string {
 }
 
 export class OauthStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
 
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
+  constructor(db: Database, now: () => number = Date.now) {
     this.#db = db;
     this.#now = now;
   }
@@ -350,7 +349,7 @@ export class OauthStore {
         VERIFIER_PATTERN.test(c.verifier) &&
         safeEqual(challengeOf(c.verifier), row.challenge);
       if (!fits) return { ok: false, reason: 'invalid' } as const;
-      if (!this.#db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${notSuspended('u')}`).get(row.user_id)) return { ok: false, reason: 'invalid' } as const;
+      if (!this.#db.prepare(`SELECT 1 FROM standing WHERE id = ?`).get(row.user_id)) return { ok: false, reason: 'invalid' } as const;
       if (this.grantCount(row.user_id, row.client_id) >= GRANTS_PER_ACCOUNT) return { ok: false, reason: 'invalid' } as const;
       const grant = `mg_${randomBytes(9).toString('base64url')}`;
       this.#db
@@ -427,8 +426,8 @@ export class OauthStore {
     const tokenHash = hashSecret(token);
     const row = this.#db
       .prepare(
-        `SELECT g.id, g.user_id, g.client_id, g.client_name, g.scope FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = g.user_id
-         WHERE t.hash = ? AND t.kind = 'access' AND t.expires_at > ? AND ${notSuspended('u')}`,
+        `SELECT g.id, g.user_id, g.client_id, g.client_name, g.scope FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN standing u ON u.id = g.user_id
+         WHERE t.hash = ? AND t.kind = 'access' AND t.expires_at > ?`,
       )
       .get(tokenHash, this.#now()) as { id: string; user_id: string; client_id: string; client_name: string; scope: string } | undefined;
     if (!row) return null;
@@ -440,8 +439,8 @@ export class OauthStore {
     return Boolean(
       this.#db
         .prepare(
-          `SELECT 1 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = g.user_id
-           WHERE t.hash = ? AND t.grant_id = ? AND t.kind = 'access' AND t.expires_at > ? AND ${notSuspended('u')}`,
+          `SELECT 1 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN standing u ON u.id = g.user_id
+           WHERE t.hash = ? AND t.grant_id = ? AND t.kind = 'access' AND t.expires_at > ?`,
         )
         .get(tokenHash, grant, this.#now()),
     );

@@ -19,14 +19,13 @@ import path from 'node:path';
 import { writeFileAtomic } from './atomic.ts';
 import type { Spawner } from './exec.ts';
 import { WIDGET_NAME } from './limits.ts';
+import { REACH_NAME_PATTERN } from '@tilee/rules/board-rules';
 import { tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
 
 /** At most this many tiles run at one connector (the hub's MAX_CONNECTOR_TILES), one user each. */
 export const HOME_USERS = ['home1', 'home2', 'home3', 'home4'] as const;
 export type HomeUserName = (typeof HOME_USERS)[number];
 
-/** A place's name, as widget.json declares it (`reaches`). */
-const REACH_NAME = /^[a-z][a-z0-9_]{0,23}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 
 /** A tile the person said yes to, as GET /api/connector/tiles gives it. */
@@ -50,7 +49,7 @@ export function approvedTiles(body: unknown): { tiles: ApprovedTile[]; skipped: 
       continue;
     }
     const entries = Object.entries(reaches as Record<string, unknown>);
-    if (!entries.every(([k, v]) => REACH_NAME.test(k) && typeof v === 'string' && v.length <= 64)) {
+    if (!entries.every(([k, v]) => REACH_NAME_PATTERN.test(k) && typeof v === 'string' && v.length <= 64)) {
       skipped.push(widget);
       continue;
     }

@@ -13,7 +13,8 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { ANSWER_MAX, routinePrompt } from '../src/chat.ts';
-import { createHub, type Hub, type HubOptions } from '../src/hub.ts';
+import type { Hub, HubOptions } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { RateLimiter } from '../src/limiter.ts';
 import { addressKey } from '../src/proxies.ts';
 import { PUBLIC_REQUESTS_PER_MINUTE } from '../src/public-api.ts';
@@ -21,7 +22,7 @@ import { Sealer } from '../src/secrets.ts';
 import { compactLayout } from '../src/shares.ts';
 import { closeGaps, type PinnedEntry, type PinnedTile, type PostMessageResponse, type Problem } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
-import { boardFiles, freePort, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { fakeEncrypted, runnerKey } from './runner-key.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -41,9 +42,9 @@ async function listening(options: HubOptions = {}): Promise<{ hub: Hub; base: st
 
 function person(hub: Hub, id: string): { cookie: string; session: string; token: string } {
   const accounts = hub.context.server!.accounts;
-  accounts.acceptInvite(accounts.createInvite(null), { id, name: `${id[0]!.toUpperCase()}${id.slice(1)}`, password: 'not used here' });
-  const session = accounts.createSession(id);
-  return { cookie: `board_session=${session}`, session, token: accounts.createWorkspaceToken(id) };
+  accounts.acceptInvite(createInvite(accounts, null), { handle: id, name: `${id[0]!.toUpperCase()}${id.slice(1)}`, password: 'not used here' });
+  const session = accounts.createSession(idFor(id));
+  return { cookie: `board_session=${session}`, session, token: accounts.createWorkspaceToken(idFor(id)) };
 }
 
 /** A raw connection that sends `head` and then waits; `answer()` is what came back so far. */
@@ -72,11 +73,11 @@ describe('a live connection that is not read cannot fill the hub\'s memory', () 
         raw.socket.pause();
         sockets.push(raw);
       }
-      await waitFor(() => (hub.context.bus.count('mallory') === 6 ? true : undefined));
+      await waitFor(() => (hub.context.bus.count(idFor('mallory')) === 6 ? true : undefined));
       for (let i = 0; i < 24; i++) expect((await fetch(`${base}/api/data/notes`, { method: 'PUT', headers: json, body: BIG })).status).toBe(200);
       // Counted, not measured: every stream that fell behind was closed, and the hub holds none of it.
-      await waitFor(() => (hub.context.bus.count('mallory') === 0 ? true : undefined), 10_000);
-      await waitFor(() => (hub.context.openStreams.size === 0 ? true : undefined), 10_000);
+      await waitFor(() => (hub.context.bus.count(idFor('mallory')) === 0 ? true : undefined), 10_000);
+      await waitFor(() => (hub.context.live.size === 0 ? true : undefined), 10_000);
       for (const raw of sockets) raw.socket.destroy();
     } finally {
       await hub.close();
@@ -101,9 +102,9 @@ describe('a live connection that is not read cannot fill the hub\'s memory', () 
       const server = world.hub.context.server!;
       const hash = server.sharing.publicLink(token!)!.hash;
       expect(server.publicBus.count(hash)).toBe(3);
-      expect(server.pageBus.count('mallory')).toBe(3);
-      for (let i = 0; i < 6; i++) expect((await world.request('PUT', '/api/data/notes', { token: 'mallory', body: BIG })).status).toBe(200);
-      await waitFor(() => (server.publicBus.count(hash) === 0 && server.pageBus.count('mallory') === 0 ? true : undefined));
+      expect(server.pageBus.count(idFor('mallory'))).toBe(3);
+      for (let i = 0; i < 24; i++) expect((await world.request('PUT', '/api/data/notes', { token: 'mallory', body: BIG })).status).toBe(200);
+      await waitFor(() => (server.publicBus.count(hash) === 0 && server.pageBus.count(idFor('mallory')) === 0 ? true : undefined));
       // What waited is gone: the stream ends in an error, not with the megabytes it had queued.
       for (const res of unread) await expect(drain(res)).rejects.toThrow();
     } finally {
@@ -131,7 +132,7 @@ describe('a live connection that is not read cannot fill the hub\'s memory', () 
         }
       })();
       // An answer streamed into the chat: many small events at once.
-      for (let i = 0; i < 400; i++) world.hub.context.bus.publish('alice', { event: 'history', data: { n: i, pad: 'p'.repeat(200) } as never });
+      for (let i = 0; i < 400; i++) world.hub.context.bus.publish(idFor('alice'), { event: 'history', data: { n: i, pad: 'p'.repeat(200) } as never });
       await waitFor(() => (text.includes('"n":399') ? true : undefined), 10_000);
       // Two of the largest changes, one right after the other, and a small one behind them.
       expect((await world.request('PUT', '/api/data/notes', { token: 'alice', body: BIG })).status).toBe(200);
@@ -139,7 +140,7 @@ describe('a live connection that is not read cannot fill the hub\'s memory', () 
       expect((await world.request('PUT', '/api/data/notes', { token: 'alice', body: JSON.stringify({ last: true }) })).status).toBe(200);
       await waitFor(() => (text.includes('"last":true') ? true : undefined), 10_000);
       expect(text).toContain('"name":"todo"');
-      expect(world.hub.context.bus.count('alice')).toBe(1);
+      expect(world.hub.context.bus.count(idFor('alice'))).toBe(1);
       reading = false;
       await reader.cancel();
       await slow;
@@ -154,19 +155,19 @@ describe('a live connection that is not read cannot fill the hub\'s memory', () 
       world.addUser('alice');
       world.addUser('bob');
       const accounts = world.hub.context.server!.accounts;
-      const cookies = [0, 1, 2].map(() => `board_session=${accounts.createSession('alice')}`);
+      const cookies = [0, 1, 2].map(() => `board_session=${accounts.createSession(idFor('alice'))}`);
       const streams: EventStream[] = [];
       for (let i = 0; i < 12; i++) streams.push(await open(world, cookies[i % 3]!));
       const bobs = await world.shell('bob');
-      await waitFor(() => (world.hub.context.bus.count('alice') === 12 ? true : undefined));
+      await waitFor(() => (world.hub.context.bus.count(idFor('alice')) === 12 ? true : undefined));
       const thirteenth = await open(world, cookies[0]!);
       await streams[0]!.ended;
-      await waitFor(() => (world.hub.context.bus.count('alice') === 12 ? true : undefined));
+      await waitFor(() => (world.hub.context.bus.count(idFor('alice')) === 12 ? true : undefined));
       // The newest and the others still hear; another user is not affected.
-      world.hub.context.bus.publish('alice', { event: 'history', data: {} });
+      world.hub.context.bus.publish(idFor('alice'), { event: 'history', data: {} });
       await thirteenth.waitFor((e) => e.event === 'history');
       await streams[11]!.waitFor((e) => e.event === 'history');
-      expect(world.hub.context.bus.count('bob')).toBe(1);
+      expect(world.hub.context.bus.count(idFor('bob'))).toBe(1);
       bobs.close();
     } finally {
       await world.close();
@@ -401,9 +402,9 @@ describe('a workspace cannot fill the disk', () => {
     await upload(without(['a0']), ['draft']);
     clock += DAY + 1;
     await upload(without(['a0']), ['draft']);
-    expect(store.get('mallory', 'a0')).toBeNull();
-    expect(store.get('mallory', 'a1')?.json).toBe('{"n":1}');
-    expect(store.get('mallory', 'a2')?.json).toBe('{"n":1}');
+    expect(await store.get(idFor('mallory'), 'a0')).toBeNull();
+    expect((await store.get(idFor('mallory'), 'a1'))?.json).toBe('{"n":1}');
+    expect((await store.get(idFor('mallory'), 'a2'))?.json).toBe('{"n":1}');
   });
 
   it('has a limit for all of a user\'s data; a write beyond it is 413 storage_full and says what to do, and making room works', async () => {
@@ -450,7 +451,7 @@ describe('losing an account ends its connections', () => {
   afterEach(() => world.close());
 
   const actingCookie = async (handle: string, account: string | null): Promise<string> => {
-    const cookie = `board_session=${world.hub.context.server!.accounts.createSession(handle)}`;
+    const cookie = `board_session=${world.hub.context.server!.accounts.createSession(idFor(handle))}`;
     if (account) {
       const res = await world.hub.shellApp.request(`${BASE}/api/session/act-as`, { method: 'POST', headers: { cookie, origin: BASE, 'content-type': 'application/json' }, body: JSON.stringify({ handle: account }) });
       expect(res.status).toBe(200);
@@ -472,10 +473,10 @@ describe('losing an account ends its connections', () => {
   it('a new password ends every stream of the person, also those acting for a page account', async () => {
     const streams = [await open(world, await actingCookie('bob', 'proj')), await open(world, await actingCookie('bob', null))];
     const alice = await open(world, await actingCookie('alice', 'proj'));
-    const code = world.hub.context.server!.accounts.createPasswordReset('bob');
+    const code = world.hub.context.server!.accounts.createPasswordReset(idFor('bob'));
     expect((await world.api('POST', `/api/password-resets/${code}`, { body: { password: 'a brand new password' } })).status).toBe(200);
     await Promise.all(streams.map((s) => s.ended));
-    world.hub.context.bus.publish('proj', { event: 'history', data: {} });
+    world.hub.context.bus.publish(idFor('proj'), { event: 'history', data: {} });
     await alice.waitFor((e) => e.event === 'history');
   });
 
@@ -486,7 +487,7 @@ describe('losing an account ends its connections', () => {
     const other = await open(world, second);
     expect((await world.hub.shellApp.request(`${BASE}/api/session`, { method: 'DELETE', headers: { cookie: first, origin: BASE } })).status).toBe(200);
     await mine.ended;
-    world.hub.context.bus.publish('bob', { event: 'history', data: {} });
+    world.hub.context.bus.publish(idFor('bob'), { event: 'history', data: {} });
     await other.waitFor((e) => e.event === 'history');
     // The other session switches into proj: its stream of bob's own board ends; the page opens a new one.
     const switched = await world.hub.shellApp.request(`${BASE}/api/session/act-as`, { method: 'POST', headers: { cookie: second, origin: BASE, 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'proj' }) });
@@ -683,7 +684,7 @@ describe('a right is checked when it is used', () => {
       const json = (cookie: string) => ({ 'content-type': 'application/json', origin: base, cookie });
       expect((await fetch(`${base}/api/page-accounts`, { method: 'POST', headers: json(alice.cookie), body: JSON.stringify({ handle: 'proj', name: 'Project' }) })).status).toBe(201);
       expect((await fetch(`${base}/api/page-accounts/proj/managers/bob`, { method: 'PUT', headers: json(alice.cookie) })).status).toBe(200);
-      const projToken = hub.context.server!.accounts.createWorkspaceToken('proj');
+      const projToken = hub.context.server!.accounts.createWorkspaceToken(idFor('proj'));
       await fetch(`${base}/api/workspace/snapshot/draft`, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${projToken}` }, body: JSON.stringify({ commit: 'abc1234', files: boardFiles() }) });
       expect((await fetch(`${base}/api/session/act-as`, { method: 'POST', headers: json(bob.cookie), body: JSON.stringify({ handle: 'proj' }) })).status).toBe(200);
       const body = JSON.stringify({ text: 'written after I was removed' });
@@ -695,7 +696,7 @@ describe('a right is checked when it is used', () => {
       // Still signed in, so not 401 (which would show the sign-in page), but nothing was written.
       expect(slow.answer().split('\r\n')[0]).toBe('HTTP/1.1 403 Forbidden');
       expect(slow.answer()).toContain('"code":"not_acting"');
-      expect(hub.context.store.get('proj', 'notes')).toBeNull();
+      expect(await hub.context.store.get(idFor('proj'), 'notes')).toBeNull();
       slow.socket.destroy();
     } finally {
       await hub.close();
@@ -737,7 +738,7 @@ describe('a right is checked when it is used', () => {
       const controller = new AbortController();
       const stream = await readEvents(await fetch(`${base}/api/events`, { headers: { cookie: alice.cookie }, signal: controller.signal }), controller);
       await new Promise((r) => setTimeout(r, 1500));
-      hub.context.bus.publish('alice', { event: 'history', data: {} });
+      hub.context.bus.publish(idFor('alice'), { event: 'history', data: {} });
       await stream.waitFor((e) => e.event === 'history');
       stream.close();
     } finally {

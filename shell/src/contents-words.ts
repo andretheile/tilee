@@ -8,8 +8,8 @@
 // facts have no word for.
 
 import type { ChangedThings, ContentsWriter, DataChanges } from '@tilee/hub/shared';
-import { joinAnd } from './components/Tile.tsx';
 import { language, t } from './i18n/index.ts';
+import { joinAnd } from './tile-names.ts';
 
 /** At most this many parts are said ("added …" is one); what is beyond them is "something else". */
 const PARTS_MAX = 4;

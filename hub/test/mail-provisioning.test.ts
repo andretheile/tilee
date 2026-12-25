@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin } from '../src/admin-commands.ts';
-import { freePort, readEvents, removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, freePort, readEvents, removeTempDirs, tempDir } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
 import { BASE } from './world.ts';
@@ -19,8 +19,8 @@ const streams: { close(): void }[] = [];
 beforeEach(async () => {
   const socket = path.join(await tempDir('hub-mailprov-'), 'hub.sock');
   world = await createMailWorld({
-    config: { provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['root'] },
-    mail: { adminMail: parseAddress('root@example.org') },
+    config: { provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['ruth'] },
+    mail: { adminMail: parseAddress('ruth@example.org') },
     hub: { provisionSyncMs: 0, triggerTimeoutMs: 400, tokenCheckMs: 100 },
   });
   await world.hub.start();
@@ -39,7 +39,7 @@ afterAll(removeTempDirs);
 /** Registers `handle` with `address`, in German; the create job the provisioner gets. */
 async function registered(handle: string, address: string): Promise<StandInJob> {
   const browser = world.browser();
-  const invite = world.hub.context.server!.accounts.createInvite(null);
+  const invite = createInvite(world.hub.context.server!.accounts, null);
   await browser.api('POST', '/api/codes', { purpose: 'signup', invite, address, language: 'de' });
   await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo(address))[0]) });
   expect((await browser.api('POST', '/api/signup', { handle, name: 'Pia', password: PASSWORD })).status).toBe(201);
@@ -78,7 +78,7 @@ describe('the mails about making a workspace, with mail set up', () => {
   it('a workspace that could not be made: the report to ADMIN_MAIL, in English, with the job’s code and message', async () => {
     const job = await registered('pia', 'pia@example.org');
     expect((await stand.done(job.id, false, 'image_missing', 'board-workspace:latest is not there')).status).toBe(200);
-    const [report] = await world.mailsTo('root@example.org');
+    const [report] = await world.mailsTo('ruth@example.org');
     expect(report!.subject).toBe('Example: the workspace of @pia could not be made');
     expect(report!.text).toContain('image_missing\n\nboard-workspace:latest is not there\n\nTry again in Settings, Accounts, or on the server with provision pia.');
     // The person gets nothing about the failure: their page says it.

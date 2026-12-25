@@ -364,11 +364,7 @@ export function FirstSteps({ board, tokens, state, client, card, covered, onWork
         <h2 className="tile-title" id={headingId} tabIndex={-1} ref={headingRef}>
           {t('First steps')}
         </h2>
-        {step >= 0 ? (
-          <span className="first-steps-count">{t('Step {n} of {total}', { n: step + 1, total: STEPS.length })}</span>
-        ) : (
-          view === 'ai' && stepsDone && !stuck && ws.kind !== 'making' && <span className="first-steps-count">{t('Your board is ready')}</span>
-        )}
+        {step >= 0 && <span className="first-steps-count">{t('Step {n} of {total}', { n: step + 1, total: STEPS.length })}</span>}
         <button type="button" className="button button-small" title={t('First steps, in the account menu, brings it back.')} onClick={card.hide}>
           {t('Hide')}
         </button>
@@ -408,7 +404,7 @@ export function FirstSteps({ board, tokens, state, client, card, covered, onWork
         {step >= 0 && (
           <ol className="first-steps-list" aria-label={t('Steps')} start={step + 1}>
             {view === 'tiles' && (
-              <Step n={1} state="open" next title={t('Choose your first tiles')}>
+              <Step n={null} state="open" next title={t('Choose your first tiles')}>
                 <SuggestTiles
                   client={client}
                   tokens={tokens}
@@ -428,7 +424,7 @@ export function FirstSteps({ board, tokens, state, client, card, covered, onWork
               </Step>
             )}
             {view === 'look' && card.ownTheme && (
-              <Step n={2} state="open" next title={t('Choose your look')}>
+              <Step n={null} state="open" next title={t('Choose your look')}>
                 <ChooseLook
                   client={client}
                   own={card.ownTheme}

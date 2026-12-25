@@ -97,17 +97,18 @@ export function registerIntakeRoutes(app: Hono<Env>, ctx: HubContext, workspaceW
     const { widgets } = await ctx.boards.load(user, 'draft');
     const manifest = Object.hasOwn(widgets, widget) ? widgets[widget]!.manifest : null;
     if (!manifest) return apiError(c, 404, 'unknown_widget', `there is no widget "${widget.slice(0, 40)}" on your board`);
-    const refusal = uploadRefusal(server, user);
+    const own = await server.accountRecords.of(user);
+    const refusal = uploadRefusal(server, own);
     if (refusal) return refuseUpload(c, refusal);
     let name: string;
     let from: { upload: { id: string; name: string; size: number; type: string } } | { file: string };
     if ('upload' in body) {
-      const upload = server.uploads.unnamed(user, [body.upload])?.[0];
+      const upload = server.uploads.unnamed(own, [body.upload])?.[0];
       if (!upload) return apiError(c, 404, 'unknown_upload', 'this file is no longer here; choose it again');
       name = upload.name;
       from = { upload };
     } else {
-      const made = ctx.store.proposedContents(user, body.proposal);
+      const made = await ctx.store.proposedContents(user, body.proposal);
       if (!made?.read || made.tile !== widget || made.state !== 'open') return apiError(c, 404, 'not_kept', 'this proposed change is no longer kept');
       name = made.from;
       from = { file: made.read.file };

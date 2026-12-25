@@ -141,6 +141,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   const body = await readBody(c, takeSchema);
   if (body instanceof Response) return body;
   const lang = langOf(c, server);
+  const own = await server.accountRecords.of(user);
   // The version the person saw, or nothing is taken; the current one comes with the answer.
   const current = found.entry ? found.entry.version : found.idea ? found.idea.version : found.starter.version;
   if (body.version !== current) {
@@ -166,7 +167,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   };
   // A board that lives on the hub takes what it can show itself.
   const hub = isHubNativeBoard(server, user);
-  const needsWorkspace = () => apiError(c, 409, 'needs_workspace', 'this tile includes a script and needs a workspace, which Settings, Workspace sets up');
+  const needsWorkspace = () => apiError(c, 409, 'needs_workspace', 'this tile includes a script and needs an AI of your own, which Settings, Where your AI runs, sets up');
   if (found.entry) {
     const entry = found.entry;
     // A board on the hub is told that a script needs a workspace before it is shown another's script.
@@ -181,7 +182,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     }
     if (project && body.project !== projectYes(project)) return projectChanged();
     // A project and its jobs run as a user of their own, which only a workspace with separate users has.
-    if (project && !isProtected(server, user)) {
+    if (project && !isProtected(server, own)) {
       return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
     }
     const recorded = withRecord(entry.files, { entry: entry.id, version: entry.version, by: entry.ownerName });
@@ -203,7 +204,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
       return apiError(c, 409, 'project_not_seen', 'this idea goes with a project of packages of its gallery; show what will be installed and reached, and take it with "project": the digest of the project shown');
     }
     if (project && body.project !== projectYes(project)) return projectChanged();
-    if (project && !isProtected(server, user)) {
+    if (project && !isProtected(server, own)) {
       return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
     }
     // Its instructions for the assistant, of the product's gallery only, into a workspace only: the
@@ -301,9 +302,12 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
       ideaTakesJudged.delete(user);
     }
     if (refused) return refused;
-    if (server.takes.waiting(user).length > 0) return apiError(c, 409, 'take_pending', 'a take of this account is still on its way to the workspace; wait for its answer');
-    if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   }
+  // The names whose data the hub still keeps: a copy never gets someone's old data.
+  const avoid = await ctx.store.widgetsWithData(user);
+  // Nothing is awaited from here until the take is noted as on its way: of two at the same moment, one goes.
+  if (server.takes.waiting(user).length > 0) return apiError(c, 409, 'take_pending', 'a take of this account is still on its way to the workspace; wait for its answer');
+  if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
   // The text the person said yes to goes with the take; with their no, none does.
   const sent: PlaybookSend = delivery?.kind === 'shown' && delivery.yes ? { playbook: { text: delivery.text, sha256: delivery.sha256 } } : {};
@@ -311,10 +315,8 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   if (project && (found.entry || found.idea)) {
     // The project first: the person's own yes to a request of theirs, carried out at once; for an
     // idea, the gallery's project as the hub lists it, never anything of the tile's files.
-    const origin = found.entry
-      ? { entry: id, version, title, by: found.entry.ownerName.slice(0, 120), user: found.entry.user }
-      : { entry: id, version, title, by: galleryName(galleries.store.setting(found.idea!.gallery), ctx.config.appName), user: null };
-    const asked = server.projects.takeRequest(user, project, origin);
+    const gallery = found.idea ? galleryName(galleries.store.setting(found.idea.gallery), ctx.config.appName) : null;
+    const asked = server.projects.takeRequest(own, project, { entry: id, version, title, gallery });
     if (!asked.ok) return apiError(c, asked.status, asked.code, asked.message);
     if (asked.kind === 'requested') {
       const take = randomUUID();
@@ -354,8 +356,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     version,
     title,
     name: body.as ?? name,
-    // The names whose data the hub still keeps: a copy never gets someone's old data.
-    avoid: ctx.store.widgetsWithData(user),
+    avoid,
     files: toWrite,
     place: body.place ?? true,
     ...(project ? { project: { name: project.name, lockSha256: project.lockSha256 } } : {}),
@@ -385,11 +386,14 @@ export function failTake(ctx: HubContext, waiting: ProjectTake, sentence: Return
 /** When a take's or an update's project is done, the tile follows, naming it; or the page hears why not. */
 export function finishProjectTakes(parts: TakeParts): void {
   const { ctx, server, projectTakes } = parts;
-  server.projects.onDone((user, request, ok, message) => {
+  server.projects.onDone(async ({ account: user }, request, ok, message) => {
     const waiting = projectTakes.get(request);
     if (!waiting || waiting.user !== user) return { waited: false };
     projectTakes.delete(request);
     clearTimeout(waiting.timer);
+    // The names whose data the hub still keeps, as they are now: a copy never gets old data. Asked while
+    // the take still counts as on its way, so that no other one comes in between.
+    const avoid = !ok || waiting.update ? [] : await ctx.store.widgetsWithData(user);
     server.takes.drop(waiting.take);
     if (!ok) {
       failTake(ctx, waiting, say(waiting.update ? 'library.update.project_failed' : 'library.take.project_failed', { name: waiting.project.name, why: message ?? '' }));
@@ -405,7 +409,7 @@ export function finishProjectTakes(parts: TakeParts): void {
           version: waiting.version,
           title: waiting.title,
           name: waiting.name,
-          avoid: ctx.store.widgetsWithData(user),
+          avoid,
           files: waiting.files,
           place: waiting.place,
           project: waiting.project,

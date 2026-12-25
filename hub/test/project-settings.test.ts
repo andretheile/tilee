@@ -4,11 +4,12 @@
 // builder's or an assistant's run proposes, and the person sets with one press or puts away.
 
 import { createHash } from 'node:crypto';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readSettings } from '@tilee/rules/project-settings';
+import { PROJECT_SETTINGS } from '../src/project-settings.ts';
+import { PROJECT, type PackagesProject } from '../src/projects.ts';
 import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { patchRecord } from './records.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -87,14 +88,9 @@ const reading = (lock: string, settings: unknown, more: Record<string, unknown> 
 const get = () => world.api('GET', '/api/projects/coach_tool/settings', { as: 'alice' });
 const put = (values: Record<string, unknown>) => world.api('PUT', '/api/projects/coach_tool/settings', { as: 'alice', body: { values } });
 const byName = (view: { settings: Array<{ env: string }> }) => Object.fromEntries(view.settings.map((s) => [s.env, s])) as Record<string, any>;
-const rows = (sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
-  try {
-    return db.prepare(sql).all(...params);
-  } finally {
-    db.close();
-  }
-};
+/** What the hub keeps of the settings of `coach_tool`; undefined for nothing. */
+const kept = async () => (await world.records('alice')).get(PROJECT_SETTINGS, 'coach_tool');
+const valuesKept = async () => Object.fromEntries(Object.entries((await kept())?.values ?? {}).map(([name, { value }]) => [name, value]));
 
 let clock = Date.parse('2026-12-16T10:00:00.000Z');
 
@@ -238,7 +234,7 @@ describe('the person sets the values, on the page', () => {
     const res = await put(values);
     expect(res.status).toBe(400);
     expect(res.body.error).toMatchObject({ code: 'invalid_settings', message: 'Nothing was saved: the values together are 4200 bytes, more than the 4096 a project\'s settings hold.', fields: {} });
-    expect(rows('SELECT name FROM project_settings')).toEqual([]);
+    expect(await kept()).toBeUndefined();
     delete values.COACH_T20;
     expect((await put(values)).status).toBe(200);
   });
@@ -254,7 +250,7 @@ describe('what an event does to the values', () => {
     // Until the runner has read the new version's contract, nothing changes, and nothing is set.
     expect((await get()).body).toMatchObject({ state: 'not_read', package: 'coach-tool 2.0.0' });
     expect((await put({ COACH_NAME: 'Mia' })).body.error.code).toBe('not_read');
-    expect(rows("SELECT name FROM project_settings WHERE value IS NOT NULL ORDER BY name").map((r: any) => r.name)).toEqual(['COACH_CYCLE', 'COACH_HOME', 'COACH_NAME', 'COACH_PER_PASS', 'COACH_SEX', 'COACH_SPORTS']);
+    expect(await valuesKept()).toEqual({ COACH_CYCLE: 'true', COACH_HOME: 'Lisbon', COACH_NAME: 'Kai', COACH_PER_PASS: '20', COACH_SEX: 'f', COACH_SPORTS: 'run,swim' });
     // A reading of the old lock is not the record's: nothing follows it.
     expect((await reading(LOCK1, DECLARED2)).status).toBe(200);
     expect(lists()).toHaveLength(1);
@@ -267,7 +263,7 @@ describe('what an event does to the values', () => {
     expect(s).not.toHaveProperty('COACH_SEX');
     expect(s.COACH_HOME).toMatchObject({ value: 'Lisbon', from: 'person' });
     expect((await get()).body.missing).toEqual(['COACH_GOAL']);
-    expect(rows("SELECT name FROM project_settings WHERE name = 'COACH_SEX'")).toEqual([]);
+    expect(await valuesKept()).not.toHaveProperty('COACH_SEX');
     const sent = await waitFor(() => lists()[1]);
     expect(sent).toMatchObject({ version: 2, projects: [{ name: 'coach_tool', values: { COACH_HOME: 'Lisbon', COACH_NAME: 'Kai', COACH_SPORTS: 'run,swim' } }] });
     expect(Object.keys(sent.projects[0].values).sort()).toEqual(['COACH_HOME', 'COACH_NAME', 'COACH_SPORTS']);
@@ -287,10 +283,10 @@ describe('what an event does to the values', () => {
     await project(LOCK2, 'update');
     expect((await reading(LOCK2, null, { settingsProblem: 'the settings break a rule' })).status).toBe(200);
     expect((await get()).body).toMatchObject({ state: 'refused', problem: 'the settings break a rule', settings: [] });
-    expect(rows('SELECT name, value FROM project_settings')).toEqual([{ name: 'COACH_NAME', value: 'Kai' }]);
+    expect(await valuesKept()).toEqual({ COACH_NAME: 'Kai' });
     expect((await reading(LOCK2, null)).status).toBe(200);
     expect((await get()).body).toMatchObject({ state: 'none', settings: [] });
-    expect(rows('SELECT name FROM project_settings')).toEqual([]);
+    expect(await valuesKept()).toEqual({});
     expect(await waitFor(() => lists()[1])).toMatchObject({ version: 2, projects: [] });
   });
 
@@ -301,13 +297,9 @@ describe('what an event does to the values', () => {
     await waitFor(() => lists()[0]);
     const again = await world.runner('alice');
     expect(await waitFor(() => lists(again)[0])).toMatchObject({ version: 1, projects: [{ name: 'coach_tool', values: { COACH_NAME: 'Kai' } }] });
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
-    db.exec('PRAGMA foreign_keys = ON;');
-    db.prepare("INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, proposed_at) VALUES ('p1', 'alice', 'coach_tool', 'COACH_HOME', 'Porto', 'assistant', '2026-12-16T10:00:00.000Z')").run();
-    db.close();
+    await patchRecord(await world.records('alice'), PROJECT_SETTINGS, 'coach_tool', { proposals: { COACH_HOME: { id: 'p1', value: 'Porto', by: 'assistant', run: 'run_1', at: '2026-12-16T10:00:00.000Z' } } });
     expect((await world.api('DELETE', '/api/projects/coach_tool', { as: 'alice' })).status).toBe(200);
-    expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
-    expect(rows('SELECT 1 FROM project_setting_proposals')).toEqual([]);
+    expect(await kept()).toBeUndefined();
     expect(await waitFor(() => lists(again)[1])).toMatchObject({ version: 2, projects: [] });
   });
 
@@ -349,7 +341,7 @@ describe('a run proposes a value, the person sets it', () => {
     // The list of projects carries it, for the card under the answer.
     expect((await world.api('GET', '/api/projects', { as: 'alice' })).body.projects[0].settings.proposals).toHaveLength(1);
     // Nothing is set by a proposal.
-    expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
+    expect(await valuesKept()).toEqual({});
 
     const refusal = async (res: Promise<{ status: number; body: any }>, status: number, code: string, words: string) => {
       const r = await res;
@@ -419,7 +411,7 @@ describe('a run proposes a value, the person sets it', () => {
     world.addUser('bob');
     expect((await setIt(kai, { as: 'bob' })).status).toBe(404);
     expect((await world.api('DELETE', `/api/projects/coach_tool/settings/proposals/${kai}`, { ...bearer(assistant) })).status).toBe(403);
-    expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
+    expect(await valuesKept()).toEqual({});
 
     const set = await setIt(kai);
     expect(set.status, set.text).toBe(200);
@@ -448,14 +440,13 @@ describe('a run proposes a value, the person sets it', () => {
     const assistant = await runToken('assistant');
     const name = (await propose(assistant, 'COACH_NAME', 'Kaiser')).body.proposal as string;
     // The hub's record moves on (as a contract read again would leave it, before the pruning).
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
-    db.prepare("UPDATE workspace_projects SET settings_json = ? WHERE user_id = 'alice' AND name = 'coach_tool'").run(JSON.stringify(normal(DECLARED2)));
-    db.close();
+    const own = await world.records('alice');
+    const { contract } = own.get(PROJECT, 'coach_tool') as PackagesProject;
+    await patchRecord(own, PROJECT, 'coach_tool', { contract: { ...contract!, settings: normal(DECLARED2) } });
     const unfit = await setIt(name);
     expect(unfit.status).toBe(409);
     expect(unfit.body.error.code).toBe('proposal_unfit');
-    expect(rows('SELECT 1 FROM project_setting_proposals')).toEqual([]);
-    expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
+    expect(await kept()).toMatchObject({ values: {}, proposals: {} });
 
     // An update: a proposal for a setting no longer declared, or whose value no longer fits, goes; one that fits stays.
     await reading(LOCK1, DECLARED1);
@@ -468,7 +459,7 @@ describe('a run proposes a value, the person sets it', () => {
     expect((await waiting()).map((p) => [p.setting.env, p.value])).toEqual([['COACH_HOME', 'Porto']]);
 
     expect((await world.api('DELETE', '/api/projects/coach_tool', { as: 'alice' })).status).toBe(200);
-    expect(rows('SELECT 1 FROM project_setting_proposals')).toEqual([]);
+    expect(await kept()).toBeUndefined();
   });
 
   it('a waiting proposal is in Waiting of the notices, until it is answered', async () => {

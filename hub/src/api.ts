@@ -1,11 +1,13 @@
 // The shell origin: hub API and, in production, the built shell.
 
 import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
+import { handleOf } from './account-ids.ts';
 import { registerChannelRoutes } from './channels-api.ts';
 import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { registerAccountRoutes } from './account-api.ts';
+import type { Records } from './account-records.ts';
 import { registerAdminRoutes } from './admin-api.ts';
 import { ADMIN_STREAM } from './invitations.ts';
 import { registerOnboardingRoutes } from './onboarding-api.ts';
@@ -38,7 +40,6 @@ import { registerPageRoutes } from './pages-api.ts';
 import { registerVisitorGallery } from './visitors-gallery.ts';
 import { pageRouteLimit, publicGuard, publicLimiter, registerPublicRoutes } from './public-api.ts';
 import { BusyError } from './workers.ts';
-import { LeftoverFolderError } from './account-stands.ts';
 import { RateLimiter } from './limiter.ts';
 
 /** Widget data a workspace writes, per account and minute. */
@@ -54,6 +55,7 @@ import { problemOf, say } from './said.ts';
 import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
 import { isEmptyAudience } from './sharing.ts';
 import { registerSharingRoutes } from './sharing-api.ts';
+import { registerOtherServerRoutes, registerServersIntake } from './other-servers-api.ts';
 import { registerShownRoutes } from './shown-api.ts';
 import { registerPeopleRoutes } from './people-api.ts';
 import { registerAskRoutes } from './asks-api.ts';
@@ -61,7 +63,6 @@ import { byThemself, lookedToo, registerTileNewsRoutes } from './tile-news-api.t
 import { sendPageBuild } from './page-build.ts';
 import { madeForPeople, peopleInfo, whosePage } from './people.ts';
 import { sessionStream } from './session-streams.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import { isPageRoute, MANIFEST_PATH, serveManifest, serveShell } from './static.ts';
 import {
   allPinnedWidgets,
@@ -72,7 +73,6 @@ import {
   type BoardView,
   type CheckResponse,
   type Problem,
-  type PutDataResponse,
   type RefreshStatus,
   type WidgetInfo,
 } from './shared/types.ts';
@@ -86,10 +86,12 @@ import type { WorkspaceSnapshot } from './workspace.ts';
 import { registerProjectRoutes } from './projects-api.ts';
 import { registerNoticeRoutes } from './notices-api.ts';
 import { registerPlaybookRoutes } from './playbooks-api.ts';
+import { registerScriptRoutes } from './scripts-api.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { newerVersions } from './tile-updates.ts';
 import { registerOauthIntake, registerOauthRoutes } from './oauth-api.ts';
 import { registerMcpIntake } from './mcp-api.ts';
+import { refreshStatus } from './refresh-status.ts';
 
 const MAX_ERROR_REPORT_BYTES = 64 * 1024;
 /** What `GET /api/check` says of an error a published widget's page reported. */
@@ -133,6 +135,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   app.use('/api/*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
     await next();
+    if (c.res.status === 429) ctx.server?.events?.tell('request.limited', { account: c.get('user') || null });
   });
   // Public links: the limit applies before anything else is looked at. One
   // table of client addresses for every public path, the page of a handle included.
@@ -153,6 +156,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   // The gallery for visitors, on a hub with open registration: before the sign-in check, so that no
   // cookie is read or set on its paths.
   registerVisitorGallery(app, ctx, guard);
+  // Messages of other Tilee servers, only while SERVERS is on: judged by their signatures.
+  registerServersIntake(app, ctx);
   // Apps with access, only while MCP is on: the authorization server's documents and endpoints for
   // apps, and the MCP endpoint, each judged by its own credentials, before the sign-in check.
   registerOauthIntake(app, ctx);
@@ -196,6 +201,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     return apiError(c, 429, 'too_many_requests', `a workspace writes widget data at most ${WORKSPACE_DATA_WRITES_PER_MINUTE} times a minute; try again in a moment`);
   };
   registerSharingRoutes(app, ctx, workspaceWriteRate);
+  registerOtherServerRoutes(app, ctx);
   // What a tile's data was before, for its owner, and putting it back.
   registerContentsRoutes(app, ctx, workspaceWriteRate);
   // What the assistant proposes to put into a tile, and the person's answer.
@@ -240,6 +246,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerNoticeRoutes(app, ctx);
   // The tiles' instructions for the assistant: read, and switched off and on, by their owner only.
   registerPlaybookRoutes(app, ctx);
+  registerScriptRoutes(app, ctx);
 
   /** `?view=` in server mode: `draft` (the owner's default) or `published`. Local mode has one view. */
   const viewParam = (c: Context<Env>): BoardView | Response => {
@@ -255,9 +262,11 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (typeof view !== 'string') return view;
     const snapshot = await boards.load(user, view);
     // The Now zone is data, shown as board.now.
-    const board = { ...snapshot.board, now: boardNow(ctx, user) };
-    const statuses = ctx.server ? ctx.server.records.refreshStatus(user) : {};
-    const kept = ctx.server ? ctx.server.routines.byWidget(user) : new Map();
+    const today = await ctx.store.today(user);
+    const board = { ...snapshot.board, now: boardNow(ctx, today) };
+    const own = await ctx.server?.accountRecords.of(user);
+    const statuses = own ? refreshStatus(own) : {};
+    const kept = ctx.server && own ? ctx.server.routines.byWidget(own) : new Map();
     // The user's own tiles that know their people, and those the share dialog
     // offers the switch for, decided on the published board in either view.
     const switched = ctx.server ? ctx.server.people.switches(user) : new Map();
@@ -272,8 +281,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
       const info: WidgetInfo = { manifest: widget.manifest, revision: shownRevision(ctx.server?.givenFiles, user, name, widget.revision), url: widgetUrl(ctx, user, name, view) };
-      // The page draws what the assistant knows itself: there is no document to frame.
-      if (widget.manifest.kind === 'memory') info.url = '';
+      // The page draws what the assistant knows and what a script printed itself: there is no document to frame.
+      if (widget.manifest.kind === 'memory' || widget.manifest.kind === 'script') info.url = '';
       // An embed frames its address once the user allowed its host.
       if (widget.manifest.kind === 'embed' && widget.manifest.embed) {
         const embed = ctx.server ? embedInfo(ctx.server, user, widget.manifest) : null;
@@ -309,17 +318,17 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const references = await resolveReferences(ctx, user, board);
     Object.assign(widgets, references.widgets);
     // What others changed in a tile, for the person themself; `?visit=1`: the page begins a visit.
-    if (ctx.server && view === 'draft' && byThemself(c)) ctx.server.tileNews.addTo(user, widgets, c.req.query('visit') === '1');
+    if (ctx.server && view === 'draft' && byThemself(c)) await ctx.server.tileNews.addTo(user, widgets, c.req.query('visit') === '1');
     const body: BoardResponse = {
       appName: config.appName,
       mode: config.mode,
-      user,
+      user: ctx.server ? handleOf(ctx.server.db, user) : user,
       widgetOrigin: config.widgetOrigin,
       board,
       theme: snapshot.theme,
       widgets,
-      nowLines: boardNowLines(ctx, user, board.pinned, (widget) => (Object.hasOwn(widgets, widget) ? (widgets[widget]!.shared?.access ?? 'edit') : null), view === 'draft'),
-      nowNote: ctx.nowZone.note(user),
+      nowLines: await boardNowLines(ctx, user, today, board.pinned, (widget) => (Object.hasOwn(widgets, widget) ? (widgets[widget]!.shared?.access ?? 'edit') : null), view === 'draft'),
+      nowNote: ctx.nowZone.note(today),
       problems: [
         ...snapshot.problems,
         ...references.problems,
@@ -337,14 +346,14 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       body.pages = config.pages;
       if (ctx.server.proposals) body.galleryProposals = true;
       // A tile's lines can go to the phone while Telegram is paired or a device has notifications.
-      if (ctx.server.channels.phoneReachable(user)) {
+      if (own && ctx.server.channels.phoneReachable(user)) {
         // The working board says which tiles are on it: a switch of a tile that left it, or whose share ended, goes.
         const known = !snapshot.problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE);
-        if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
-        body.phone = ctx.server.lineTells.state(user);
+        if (view === 'draft' && known) ctx.server.lineTells.keepOnly(own, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
+        body.phone = ctx.server.lineTells.state(own);
       }
       // Today's order of the board, on the owner's own working board alone.
-      const arranged = view === 'draft' && c.get('auth') === 'session' ? ctx.server.arranged.shown(user) : null;
+      const arranged = view === 'draft' && c.get('auth') === 'session' ? ctx.server.arranged.shown(user, today) : null;
       if (arranged) body.arranged = arranged;
     }
     return c.json(body);
@@ -384,7 +393,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (refused) return refused;
     if (await keptBack(c, name)) return c.json(dataBody(ctx, null, true));
     // The owner sees who changed it, editors included.
-    return c.json(dataBody(ctx, ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
+    return c.json(dataBody(ctx, await ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
   });
 
   /**
@@ -393,21 +402,23 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
    * auth.ts decides: a builder's and an assistant's in a chat may, a routine's only where the user
    * let it. An app the person let in writes a shared one only while every run of the account that
    * is going may (Rule R, mcp-rights.ts): it could be that run, through the same vendor account.
-   * Asked before the body is read and again at the moment of the write.
+   * Asked before the body is read and again at the moment of the write. `own`: the user's records, for a
+   * run and an app, whose right a routine may decide.
    */
-  const ownRight = (c: Context<Env>, name: string): Response | null => {
+  const ownRight = (c: Context<Env>, own: Records | null, name: string): Response | null => {
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const user = c.get('user');
+    const routineOf = (id: string | null | undefined) => (own && id ? ctx.server!.routines.get(own, id) : null);
     if (c.get('auth') === 'mcp' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
       const server = ctx.server;
-      const held = server.chat.runningRuns(user).find((run) => !runTokenMayWriteShared(run, run.routine ? server.routines.get(user, run.routine) : null, name));
+      const held = server.chat.runningRuns(user).find((run) => !runTokenMayWriteShared(run, routineOf(run.routine), name));
       if (held) {
         return apiError(c, 409, 'held_by_run', `"${name}" is shared, and a routine's run of this board is going that may not change it; while it runs an app may only do what that run may, so nothing was done: try again when it has ended`);
       }
     }
     if (c.get('auth') === 'run' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
       const run = c.get('run');
-      const routine = run?.routine ? ctx.server.routines.get(user, run.routine) : null;
+      const routine = routineOf(run?.routine);
       if (!run || !runTokenMayWriteShared(run, routine, name)) {
         return apiError(
           c,
@@ -436,27 +447,25 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // A person in a browser is recorded as who changed it; a script or an agent is not. Local mode
     // cannot tell the two apart, so it records nobody.
     const by = c.get('auth') === 'session' ? user : null;
-    const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, name), full: ownerFull });
+    const own = ctx.server && ['run', 'mcp'].includes(c.get('auth')) ? await ctx.server.accountRecords.of(user) : null;
+    const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, own, name), full: ownerFull });
     if (written instanceof Response) return written;
-    lookedToo(ctx, c, name, written.updatedAt);
+    lookedToo(ctx, c, name, written.answer.updatedAt);
     // A script that changed rows says so by writing the widget's data, and the
     // widget, hearing board.onData, asks again. A write from the workspace (a script's or an agent's
     // token) therefore forgets the answers the hub keeps in memory for 10 seconds, so that the
     // widget gets the new rows. A write from the page changes no database and keeps them.
     if (c.get('auth') === 'token' || c.get('auth') === 'run' || c.get('auth') === 'connector') ctx.server?.queries.forget(user);
-    return c.json(written satisfies PutDataResponse);
+    return c.json(written.answer);
   });
 
   app.get('/api/events', (c) => {
-    if (c.req.method === 'HEAD') return sseHead();
     const user = c.get('user');
     // The stream belongs to its session: it ends when the session ends or no
     // longer acts for this account, and a person has at most 12 at once.
     const owned = sessionStream(ctx.sessionStreams, { person: c.get('actor') || user, session: c.get('session') ?? '', account: user, counted: true });
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
-      subscribe: (send, close, sendMany) => {
+    return ctx.live.answer(c, {
+      subscribe: ({ send, sendMany, close }) => {
         const release = owned.attach(close);
         // Which page the hub serves, for a page that was loaded from another build.
         sendPageBuild(config, send);
@@ -488,7 +497,6 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         };
       },
       onKeepalive: owned.keepalive,
-      open: ctx.openStreams,
     });
   });
 
@@ -504,7 +512,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       return source ? { ...e, message: PUBLISHED_ERROR_TEXT, stack: '', source } : e;
     });
     // The agent sees which references on its board, and in its Now zone, are not shared with its user.
-    const board = { ...snapshot.board, now: boardNow(ctx, user) };
+    const board = { ...snapshot.board, now: boardNow(ctx, await ctx.store.today(user)) };
     const problems = [
       ...snapshot.problems,
       ...(await resolveReferences(ctx, user, board)).problems,
@@ -512,7 +520,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       ...(await libraryProblems(ctx, user, 'draft', snapshot)),
       ...(ctx.server ? await connectorProblems(ctx.server, user) : []),
       // A refresh script that failed at its last run, wherever it runs: the end of what it said.
-      ...(ctx.server ? refreshProblems(ctx.server.records.refreshStatus(user), snapshot) : []),
+      ...(ctx.server ? refreshProblems(refreshStatus(await ctx.server.accountRecords.of(user)), snapshot) : []),
     ];
     const body: CheckResponse = {
       ok: !problems.some((p) => p.level === 'error') && runtimeErrors.length === 0,
@@ -563,9 +571,6 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   app.onError((error, c) => {
     // The workers had too much of this kind waiting, or the task ran past its time.
     if (error instanceof BusyError) return apiError(c, 503, 'busy', error.message);
-    // An account not made because a
-    // leftover folder could not be moved aside; its one line is in the log already.
-    if (error instanceof LeftoverFolderError) return apiError(c, 500, 'internal_error', 'internal error');
     console.error(error);
     return apiError(c, 500, 'internal_error', 'internal error');
   });

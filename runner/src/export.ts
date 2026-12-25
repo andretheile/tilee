@@ -23,7 +23,7 @@ const FILES_HEADER_BUDGET = EXPORT_HEADER_MAX_BYTES - 96 * 1024;
 const LEFT_NAME_MAX = 100;
 const HIDDEN = new RegExp(HIDDEN_IN_NAME, 'gu');
 
-export type LeftWhy = 'secret' | 'too_large' | 'too_many' | 'total' | 'name' | 'link' | 'same_name';
+type LeftWhy = 'secret' | 'too_large' | 'too_many' | 'total' | 'name' | 'link' | 'same_name';
 
 export interface BuiltExport {
   commit: string | null;

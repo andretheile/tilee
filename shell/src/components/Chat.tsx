@@ -14,11 +14,12 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   CHAT_COMMANDS,
   CONVERSATIONS,
   conversationMode,
+  isConversation,
   folderByKey,
   folderName,
   hasPinnedWidget,
@@ -39,12 +40,13 @@ import {
   type ThemeTokens,
   type TileChat,
 } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
 import { movedByItself } from '../fit.ts';
-import { fullTime, linkTo, navigate, pushedEntry, useNow, useNowUntil } from '../hooks.ts';
-import { MoreMenu, openSettingsFrom } from './Chrome.tsx';
+import { fullTime, linkTo, navigate, pushedEntry, replaceSearch, searchWith, useNow, useNowUntil, usePath, useSearch } from '../hooks.ts';
+import { MenuPopover, type MoreEntry, openSettingsFrom } from './Chrome.tsx';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
@@ -65,12 +67,14 @@ import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
+import { Facts } from './Facts.tsx';
 import {
   AgentIcon,
   AlertIcon,
   BackIcon,
   ChatIcon,
   CheckIcon,
+  ChevronIcon,
   ClockIcon,
   CloseIcon,
   ExternalIcon,
@@ -81,7 +85,6 @@ import {
   PlugIcon,
   PlusIcon,
   SendIcon,
-  SparkIcon,
   SpinnerIcon,
   StopIcon,
   TermsIcon,
@@ -101,7 +104,7 @@ const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number
     get label() {
       return t('Assistant');
     },
-    icon: SparkIcon,
+    icon: ChatIcon,
     get fresh() {
       return t('New conversation with the assistant: it starts fresh; earlier messages stay here');
     },
@@ -297,14 +300,18 @@ export function chatAboutRun(client: BoardClient, key: string, title: string): (
   return () => void client.chatAbout(key, title);
 }
 
-/** The entry "Chat about {title}" of a folder page's menu, or null where the folder cannot have a chat. */
-export function chatAboutEntry(client: BoardClient, key: string, title: string): { key: string; label: string; icon: React.ReactNode; onSelect: () => void } | null {
-  const run = chatAboutRun(client, key, title);
-  return run ? { key: 'chat-about', label: t('Chat about {title}', { title }), icon: <ChatIcon size={14} />, onSelect: run } : null;
-}
 
 /** The marker of the history entry pushed while the chat is the whole screen (a phone). */
 const CHAT_ENTRY = 'chat';
+/** The part of the address that says the chat is open, and on which conversation: `?chat=builder`. */
+const CHAT_PART = 'chat';
+
+/** The conversation the page's address opens the chat on; null: it says nothing of a chat. */
+function chatOfAddress(): Conversation | null {
+  const asked = new URLSearchParams(window.location.search).get(CHAT_PART);
+  return isConversation(asked) ? asked : null;
+}
+
 /** Where the chat is the whole screen (styles.css): there it has a history entry, and the back gesture closes it. */
 const CHAT_WHOLE_SCREEN = '(max-width: 720px)';
 
@@ -348,17 +355,25 @@ export interface ChatDock {
  * (Board.tsx). A second close before the browser went back does not go back again. On a wide screen
  * the chat is a panel beside the page and makes no entry. When the chat closes, the focus returns to
  * what had it before, else to the chat button.
+ *
+ * While it is open the address says so, with its conversation (`?chat=builder`), on whichever page it
+ * lies beside: a reload or a link opens the page with it. Under the settings window the address is that
+ * window's alone.
  */
 export function useChatDock({ board, state, client, tokens, onAgents, onInternet, onFirstSteps, onShow, under }: ChatDockOptions): ChatDock {
-  const [open, setOpen] = useState(false);
+  const server = board.mode === 'server';
+  const [linked] = useState(() => (server && !wall ? chatOfAddress() : null));
+  const [open, setOpen] = useState(linked !== null);
   // The panel came in once since the chat opened: when it moves (into an opened tile's sheet, and out
   // again) it is drawn anew in its new place, and stands there without coming in again.
   const cameIn = useRef(false);
-  const pushed = useRef(false);
+  const pushed = useRef(linked !== null && pushedEntry(CHAT_ENTRY));
   const closing = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const server = board.mode === 'server';
+  useEffect(() => {
+    if (linked) client.setChatTab(linked === 'builder' && client.getState().noBuilder ? 'assistant' : linked);
+  }, [linked, client]);
 
   const show = useCallback(() => {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
@@ -382,6 +397,16 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
     window.history.pushState({ ...underSheet(), [CHAT_ENTRY]: true }, '', window.location.href);
     pushed.current = true;
   }, [open]);
+
+  // The address follows the chat, also onto the next page it stays open beside. After the entry above,
+  // so that on a phone the entry under the chat keeps the address without it.
+  const path = usePath();
+  const search = useSearch();
+  const conversation = state.chatTab;
+  useEffect(() => {
+    if (!server || wall || settingsOfPath(path) !== null) return;
+    replaceSearch(searchWith(CHAT_PART, open ? conversation : null));
+  }, [server, open, conversation, path, search]);
 
   useEffect(() => {
     const onPop = () => {
@@ -517,23 +542,23 @@ const GETTING_READY_MS = 60_000;
 
 /** The one line while a message waits for the server (reach.ts): calm, and never a status code. */
 const waitingForServer = () => t('The server is restarting. Your message was not sent yet; it goes as soon as the server is back.');
-const waitingForWorkspace = () => t('The server is back. Your message goes as soon as your workspace has reconnected.');
+const waitingForWorkspace = () => t('The server is back. Your message goes as soon as your AI is back too.');
 
 /** Why a message did not go; `agent` is the name of the agent that answers, null while none does. */
 function sendErrorText(error: unknown, agent: string | null): string {
   if (error instanceof UnreachableError) return waitingForServer();
   // The message waited for the workspace's wake, which failed.
-  if (notWoken(error)) return t('Your workspace could not be woken, so your message was not sent. Try again in a moment.');
+  if (notWoken(error)) return t('Your AI could not be woken, so your message was not sent. Try again in a moment.');
   if (error instanceof HubError) {
     switch (error.code) {
       case 'queue_full':
-        return t('Five messages are already waiting. Send this one when the agent has caught up.');
+        return t('Five messages are already waiting. Send this one when your AI has caught up.');
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then send the message again.');
+        return t('Your AI is offline. Send the message again once it is back.');
       case 'no_active_agent':
         return t('Connect your AI first.');
       case 'not_signed_in':
-        return agent ? t('Sign in to {agent} again first.', { agent }) : t('Sign in to your agent again first.');
+        return agent ? t('Connect {agent} again first.', { agent }) : t('Connect your AI again first.');
       case 'agent_unavailable':
         // The hub says which: paused, or the time is up, and what to do, with its code.
         return error.said ? saidText(error.message, error.said) : errorSentence(error);
@@ -543,7 +568,7 @@ function sendErrorText(error: unknown, agent: string | null): string {
         return errorSentence(error);
     }
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 interface ChatPanelProps {
@@ -676,6 +701,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const activeAgent = active ? state.agents?.agents[active] : undefined;
   const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeAgent)));
   const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
+  const signedIn = Object.values(state.agents?.agents ?? {}).filter((agent) => agent.signedIn).length;
 
   // When the panel opens: the conversations, the agents as they are now, and the routines and the
   // rules, for the cards under the runs that proposed one (kept current from then on).
@@ -704,10 +730,8 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // The heading says whose chat this is. On a phone the way back stands beside it, and shows only its
-  // arrow where its words would be the heading once more; its name says where it leads all the same.
-  const heading = tileChat?.title ?? (mode === 'builder' ? t('Builder') : t('Board'));
-  const backTo = under ?? t('Board');
+  // Whose chat this is, for a screen reader; the switch and the menu under it show it.
+  const heading = tileChat?.title ?? (mode === 'builder' ? t('Builder') : t('Assistant'));
   const [knowsOpen, setKnowsOpen] = useState(false);
   const knows = tileChat ? t('What “{title}” knows', { title: heading }) : t('What your assistant knows');
 
@@ -724,19 +748,61 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   return (
     <aside id="chat-panel" className="chat-panel" aria-label={t('Chat')} data-conversation={tab} data-still={stands ? '' : undefined}>
       <header className="chat-head">
-        <div className="chat-head-text">
-          {/* On a phone the chat is the whole screen: the way back, to what lies under it, is at its start. */}
-          <button type="button" className="chat-back" aria-label={under ? t('Back to {board}', { board: under }) : t('Back to the board')} onClick={onClose}>
-            <BackIcon size={16} />
-            {backTo !== heading && <span>{backTo}</span>}
-          </button>
-          <h2 className="chat-title" title={heading}>
-            {heading}
-          </h2>
-          <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
-            <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
-            <span>{active ? AGENT_LABELS[active] : t('No AI yet')}</span>
-          </button>
+        {/* On a phone the chat is the whole screen: the way back, to what lies under it, is at its start. */}
+        <button type="button" className="chat-back" aria-label={under ? t('Back to {board}', { board: under }) : t('Back to the board')} onClick={onClose}>
+          <BackIcon size={16} />
+        </button>
+        <h2 className="sr-only">{heading}</h2>
+        <div
+          className="chat-tabs"
+          role="tablist"
+          aria-label={t('Conversations')}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
+            event.preventDefault();
+            const index = conversations.indexOf(mode);
+            const next =
+              event.key === 'Home'
+                ? conversations[0]
+                : event.key === 'End'
+                  ? conversations[conversations.length - 1]
+                  : conversations[(index + (event.key === 'ArrowRight' ? 1 : conversations.length - 1)) % conversations.length];
+            if (next) choose(next, true);
+          }}
+        >
+          {conversations.map((conversation) => {
+            const { label, icon: Icon } = TABS[conversation];
+            const selected = conversation === mode;
+            const running = ofMode(conversation).some((c) => Boolean(state.chats[c]?.run));
+            // Of the one that is open, the menu under it says where something is new.
+            const unseen = !selected && ofMode(conversation).some((c) => (Boolean(state.chatUnseen[c]) || state.chatReports[c] !== undefined));
+            return (
+              <button
+                key={conversation}
+                ref={(el) => {
+                  tabRefs.current[conversation] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`chat-tab-${conversation}`}
+                className="chat-tab"
+                aria-selected={selected}
+                aria-controls={`chat-view-${conversation}`}
+                tabIndex={selected ? 0 : -1}
+                data-conversation={conversation}
+                onClick={() => choose(conversation)}
+              >
+                <Icon size={14} />
+                <span>{label}</span>
+                {running && (
+                  <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
+                    <SpinnerIcon size={11} />
+                  </span>
+                )}
+                {unseen && <span className="chat-tab-dot" aria-label={t('new')} />}
+              </button>
+            );
+          })}
         </div>
         <div className="chat-head-actions">
           {/* What this assistant knows: the board's, or the tile's or folder's whose chat this is. */}
@@ -761,64 +827,21 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         </div>
       </header>
 
-      <div
-        className="chat-tabs"
-        role="tablist"
-        aria-label={t('Conversations')}
-        onKeyDown={(event) => {
-          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
-          event.preventDefault();
-          const index = conversations.indexOf(mode);
-          const next =
-            event.key === 'Home'
-              ? conversations[0]
-              : event.key === 'End'
-                ? conversations[conversations.length - 1]
-                : conversations[(index + (event.key === 'ArrowRight' ? 1 : conversations.length - 1)) % conversations.length];
-          if (next) choose(next, true);
-        }}
-      >
-        {conversations.map((conversation) => {
-          const { label, icon: Icon } = TABS[conversation];
-          const selected = conversation === mode;
-          const running = ofMode(conversation).some((c) => Boolean(state.chats[c]?.run));
-          const unseen = ofMode(conversation).some((c) => c !== tab && (Boolean(state.chatUnseen[c]) || state.chatReports[c] !== undefined));
-          return (
-            <button
-              key={conversation}
-              ref={(el) => {
-                tabRefs.current[conversation] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`chat-tab-${conversation}`}
-              className="chat-tab"
-              aria-selected={selected}
-              aria-controls={`chat-view-${conversation}`}
-              tabIndex={selected ? 0 : -1}
-              data-conversation={conversation}
-              onClick={() => choose(conversation)}
-            >
-              <Icon size={14} />
-              <span>{label}</span>
-              {running && (
-                <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
-                  <SpinnerIcon size={11} />
-                </span>
-              )}
-              {unseen && <span className="chat-tab-dot" aria-label={t('new')} />}
-            </button>
-          );
-        })}
+      <div className="chat-scope">
+        {mode === 'assistant' && <ChatScope board={board} state={state} client={client} tab={tab} tileChat={tileChat} />}
+        {/* Who answers, for whoever has more than one AI to choose from. */}
+        {active && signedIn > 1 && (
+          <button type="button" className="chat-agent" onClick={onAgents} title={t('Your AI: connect, sign out, or choose who answers')}>
+            {!ready && <span className="chat-agent-dot" aria-hidden="true" />}
+            <span>{AGENT_SERVICES[active]}</span>
+          </button>
+        )}
       </div>
-
-      {mode === 'assistant' && <TileChatRow board={board} state={state} client={client} tab={tab} tileChat={tileChat} />}
 
       <ConversationView
         key={tab}
         conversation={tab}
         tileTitle={tileChat?.title ?? null}
-        ofFolder={tileChat !== null && folderByKey(board.board.pinned, tileChat.widget) !== null}
         chat={chat}
         builder={state.chats.builder}
         board={board}
@@ -849,127 +872,110 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
 }
 
 /**
- * The chips under the assistant's tab: the board's chat and each tile chat, with a mark while one
- * works and a dot when something happened in it; a list to open the chat of one more tile; and, for
- * the tile chat shown, its Telegram topic and its removal, which asks first.
+ * What the assistant's chat is about: the whole board, or a tile or folder that has a chat of its own. One
+ * menu chooses among them, opens the chat of one more tile, and holds what a tile chat has besides: its
+ * Telegram topic, and its removal, which asks first.
  */
-function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResponse; state: ClientState; client: BoardClient; tab: Conversation; tileChat: TileChat | null }) {
+function ChatScope({ board, state, client, tab, tileChat }: { board: BoardResponse; state: ClientState; client: BoardClient; tab: Conversation; tileChat: TileChat | null }) {
   const tileChats = state.tileChats ?? [];
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+  const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   // The question belongs to the tile chat it was asked for.
   useEffect(() => setAsking(false), [tab]);
-  const open = new Set(tileChats.map((c) => c.widget));
-  const titleOf = (widget: string) => shownTitle(board.widgets[widget]?.manifest) || widget;
-  // The board's own tiles and its folders in their order, a folder by its name: a tile in a folder
-  // talks in the folder's chat, and a tile of someone else is not one.
-  const addable: { widget: string; title: string }[] = [];
-  for (const entry of board.board.pinned) {
-    const [key, title] = isFolder(entry) ? [entry.folder, folderName(entry, titleOf)] : [entry.widget, titleOf(entry.widget)];
-    if (isFolder(entry) || (!parseWidgetRef(key) && board.widgets[key])) {
-      if (!open.has(key) && !addable.some((a) => a.widget === key)) addable.push({ widget: key, title });
-    }
-  }
-  const act = (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    void work()
-      .catch((failure: unknown) => setError(errorSentence(failure)))
-      .finally(() => setBusy(false));
-  };
-  const chip = (conversation: Conversation, label: string, offBoard = false) => {
-    const selected = tab === conversation;
-    return (
-      <button
-        key={conversation}
-        type="button"
-        className="chat-tile-chip"
-        aria-pressed={selected}
-        data-conversation={conversation}
-        data-off-board={offBoard ? '' : undefined}
-        title={offBoard ? t('This tile is no longer on your board. Its chat stays; if the tile comes back, it goes on here.') : undefined}
-        onClick={() => client.setChatTab(conversation)}
-      >
-        <span className="chat-tile-chip-label">{label}</span>
-        {offBoard && <span className="chat-tile-chip-gone">{t('not on the board')}</span>}
-        {state.chats[conversation]?.run && (
-          <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
-            <SpinnerIcon size={10} />
-          </span>
-        )}
-        {!selected && (state.chatUnseen[conversation] || state.chatReports[conversation] !== undefined) && <span className="chat-tab-dot" aria-label={t('new')} />}
-      </button>
-    );
-  };
-  // The tile chat's own actions are in the menu beside the chips; the question before removing it
-  // takes the focus, and Keep gives it back to the menu's button.
+  const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const closeAndReturn = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  // The question takes the focus, and Keep gives it back to the menu's button.
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (asking) keep.current?.focus();
   }, [asking]);
-  const keepIt = () => {
-    setAsking(false);
-    menu.current?.querySelector<HTMLElement>('.chat-tile-more-button')?.focus();
-  };
+  const titleOf = (widget: string) => shownTitle(board.widgets[widget]?.manifest) || widget;
+  // The board's own tiles and its folders in their order, a folder by its name: a tile in a folder
+  // talks in the folder's chat, and a tile of someone else is not one.
+  const have = new Set(tileChats.map((c) => c.widget));
+  const addable: { widget: string; title: string }[] = [];
+  for (const entry of tileChats.length < TILE_CHATS_MAX ? board.board.pinned : []) {
+    const [key, title] = isFolder(entry) ? [entry.folder, folderName(entry, titleOf)] : [entry.widget, titleOf(entry.widget)];
+    if (isFolder(entry) || (!parseWidgetRef(key) && board.widgets[key])) {
+      if (!have.has(key) && !addable.some((a) => a.widget === key)) addable.push({ widget: key, title });
+    }
+  }
+  const unseen = (conversation: Conversation) => tab !== conversation && (Boolean(state.chatUnseen[conversation]) || state.chatReports[conversation] !== undefined);
+  const chat = (conversation: Conversation, label: string): MoreEntry => ({
+    key: conversation,
+    label,
+    checked: tab === conversation,
+    icon: state.chats[conversation]?.run ? (
+      <span className="chat-tab-running" role="img" aria-label={t('working')}>
+        <SpinnerIcon size={13} />
+      </span>
+    ) : tab === conversation ? (
+      <CheckIcon size={13} />
+    ) : (
+      <span className="chat-scope-mark">{unseen(conversation) && <span className="chat-tab-dot" role="img" aria-label={t('new')} />}</span>
+    ),
+    onSelect: () => client.setChatTab(conversation),
+  });
+  const offBoard = (c: TileChat) => !hasPinnedWidget(board.board.pinned, c.widget) && !folderByKey(board.board.pinned, c.widget);
+  const groups: MoreEntry[][] = [
+    [chat('assistant', t('Whole board')), ...tileChats.map((c) => chat(c.conversation, offBoard(c) ? t('{title} (not on the board)', { title: c.title }) : c.title))],
+    addable.map(({ widget, title }) => ({ key: `open:${widget}`, label: title, title: t('Open a chat for {title}', { title }), icon: <PlusIcon size={13} />, disabled: busy !== null, onSelect: () => void run(() => client.openTileChat(widget, title)) })),
+    tileChat
+      ? [
+          ...(tileChat.telegramLink ? [{ key: 'telegram', label: t('Open its topic in Telegram'), icon: <ExternalIcon size={13} />, href: tileChat.telegramLink, external: true }] : []),
+          { key: 'remove', label: t('Remove this tile chat'), icon: <TrashIcon size={13} />, disabled: busy !== null, onSelect: () => setAsking(true) },
+        ]
+      : [],
+  ].filter((group) => group.length > 0);
+  const shown = tileChat?.title ?? t('Whole board');
+  // An empty board has nothing to choose from.
+  if (tileChats.length === 0 && addable.length === 0) return null;
   return (
-    <div className="chat-tiles">
-      <div className="chat-tiles-row">
-      <div className="chat-tile-chips" role="group" aria-label={t('Assistant chats')}>
-        {chip('assistant', t('Board'))}
-        {tileChats.map((c) => chip(c.conversation, c.title, !hasPinnedWidget(board.board.pinned, c.widget) && !folderByKey(board.board.pinned, c.widget)))}
-        {addable.length > 0 && tileChats.length < TILE_CHATS_MAX && (
-          <select
-            className="chat-tile-add"
-            aria-label={t('Open a chat for one tile')}
-            disabled={busy}
-            value=""
-            onChange={(event) => {
-              const picked = addable.find((a) => a.widget === event.target.value);
-              if (picked) act(() => client.openTileChat(picked.widget, picked.title));
-            }}
-          >
-            <option value="">{t('+ Tile chat…')}</option>
-            {addable.map((a) => (
-              <option key={a.widget} value={a.widget}>
-                {a.title}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      {tileChat && (
-        <div ref={menu}>
-          <MoreMenu
-            label={t('More for the chat of {title}', { title: tileChat.title })}
-            className="chat-tile-more"
-            buttonClassName="icon-button chat-tile-more-button"
-            iconSize={15}
-            entries={[
-              ...(tileChat.telegramLink
-                ? [{ key: 'telegram', label: t('Open its topic in Telegram'), icon: <ExternalIcon size={13} />, href: tileChat.telegramLink, external: true }]
-                : []),
-              { key: 'remove', label: t('Remove this tile chat'), icon: <TrashIcon size={13} />, disabled: busy, onSelect: () => setAsking(true) },
-            ]}
-          />
-        </div>
-      )}
-      </div>
+    <div className="chat-scope-choice">
+      <button
+        ref={button}
+        type="button"
+        className="chat-scope-button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t('Chat about: {title}', { title: shown })}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="chat-scope-name">{shown}</span>
+        {tileChat && offBoard(tileChat) && <span className="chat-scope-gone" title={t('This tile is no longer on your board. Its chat stays; if the tile comes back, it goes on here.')}>{t('not on the board')}</span>}
+        {(['assistant', ...tileChats.map((c) => c.conversation)] as Conversation[]).some(unseen) && <span className="chat-tab-dot" aria-hidden="true" />}
+        <ChevronIcon size={12} />
+      </button>
+      {open && <MenuPopover ref={menu} label={t('Chat about')} className="chat-scope-menu" toggle=".chat-scope-button" groups={groups} onClose={close} onEscape={closeAndReturn} />}
       {tileChat && asking && (
         <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
           <p>
             {tileChat.telegramLink
-              ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
-              : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}{' '}
+              ? t('Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
+              : t('Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it.', { title: tileChat.title })}{' '}
             {folderByKey(board.board.pinned, tileChat.widget)
               ? t('What it noted about you stays, and a new chat of this folder finds it.')
               : t('What it noted about you stays, and a new chat of this tile finds it.')}
           </p>
-          <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
+          <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run(() => client.removeTileChat(tileChat.widget))}>
             {t('Remove')}
           </button>
-          <button ref={keep} type="button" className="button" disabled={busy} onClick={keepIt}>
+          <button
+            ref={keep}
+            type="button"
+            className="button"
+            disabled={busy !== null}
+            onClick={() => {
+              setAsking(false);
+              button.current?.focus();
+            }}
+          >
             {t('Keep')}
           </button>
         </div>
@@ -987,8 +993,6 @@ interface ConversationProps {
   conversation: Conversation;
   /** The tile's title when this is the chat of a tile. */
   tileTitle: string | null;
-  /** That chat is a folder's: its words say so. */
-  ofFolder: boolean;
   chat: ChatView | null;
   /** The builder's conversation, to see which suggestions were passed on already. */
   builder: ChatView | null;
@@ -1014,7 +1018,7 @@ interface ConversationProps {
   draftKey: number;
 }
 
-function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
   const mode = conversationMode(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1043,10 +1047,10 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const agents = state.agents;
   const active: AgentName | null = agents?.active ?? null;
   const activeState = active ? agents?.agents[active] : undefined;
-  const label = active ? AGENT_LABELS[active] : t('your agent');
+  const label = active ? AGENT_SERVICES[active] : t('your AI');
   const long = text.length > TEXT_MAX - 1000;
   const queued = chat ? state.chatQueued[mode] : 0;
-  const named = active ? AGENT_LABELS[active] : null;
+  const named = active ? AGENT_SERVICES[active] : null;
   const online = board.workspace?.online ?? agents?.workspace.online ?? false;
   // A sleeping workspace is woken for a message, which waits for it meanwhile.
   const workspace = board.workspace ?? agents?.workspace;
@@ -1347,8 +1351,8 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
   const tookOver = state.agents?.activeChosenBy === 'takeover' ? state.agents.active : null;
   const takeoverActions = tookOver
     ? [
-        { label: t('Choose {agent}', { agent: AGENT_LABELS[tookOver] }), run: () => void client.setActiveAgent(tookOver).catch(() => {}) },
-        { label: t('Another agent…'), run: onAgents },
+        { label: t('Choose {agent}', { agent: AGENT_SERVICES[tookOver] }), run: () => void client.setActiveAgent(tookOver).catch(() => {}) },
+        { label: t('Another AI…'), run: onAgents },
       ]
     : null;
   // What a run proposes for a project's setting, under the answer of the run that proposed it.
@@ -1424,7 +1428,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
       // The button that was pressed goes with the failure it stood under.
       inputRef.current?.focus();
     } catch (failure) {
-      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, to ? AGENT_LABELS[to] : named));
+      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, to ? AGENT_SERVICES[to] : named));
     } finally {
       setResending(false);
     }
@@ -1437,8 +1441,29 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
     const again = !blocked && status !== 'expired' ? () => void sendAgain(request, null) : null;
     const elsewhere = other ? (others.length > 1 ? onAgents : () => void sendAgain(request, other)) : null;
     if (!again && !elsewhere) return null;
-    return { again, elsewhere, elsewhereName: others.length === 1 && other ? AGENT_LABELS[other] : null, changed: mode === 'builder', busy: resending };
+    return { again, elsewhere, elsewhereName: others.length === 1 && other ? AGENT_SERVICES[other] : null, changed: mode === 'builder', busy: resending };
   };
+
+  // First requests for an empty conversation: into the input, as they are; nothing is sent by itself.
+  const suggests = (requests: readonly string[]) =>
+    (status === 'ready' || status === 'getting-ready') && (
+      <div className="chat-suggests" role="group" aria-label={t('Suggestions: put one into your message')}>
+        {requests.map((words) => (
+          <button
+            key={words}
+            type="button"
+            className="chat-suggest"
+            onClick={() => {
+              setText(words);
+              setError(null);
+              inputRef.current?.focus();
+            }}
+          >
+            {words}
+          </button>
+        ))}
+      </div>
+    );
 
   return (
     <div
@@ -1494,25 +1519,14 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
           ) : chat.messages.length === 0 && !run ? (
             tileTitle !== null ? (
               <div className="chat-empty">
-                <span className="chat-empty-icon" aria-hidden="true">
-                  <SparkIcon size={18} />
-                </span>
                 <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
-                <p>
-                  {ofFolder
-                    ? t('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')
-                    : t('This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')}
-                </p>
               </div>
             ) : mode === 'assistant' ? (
               <div className="chat-empty">
-                <span className="chat-empty-icon" aria-hidden="true">
-                  <SparkIcon size={18} />
-                </span>
                 {noWorkspace ? (
                   <>
                     <p className="chat-empty-title">{t('What the assistant does')}</p>
-                    <p>{t('It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
+                    <p>{t('It answers questions about your tiles and your day, and changes what is in them.')}</p>
                   </>
                 ) : state.noBuilder ? (
                   <>
@@ -1522,52 +1536,25 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
                 ) : (
                   <>
                     <p className="chat-empty-title">{t('Ask about your day')}</p>
-                    <p>
-                      {t('Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.')}
-                    </p>
+                    {suggests([t('What is on my list today?'), t('Put the weather into Today until tonight')])}
                   </>
                 )}
               </div>
             ) : (
               <div className="chat-empty">
-                <span className="chat-empty-icon" aria-hidden="true">
-                  <WrenchIcon size={18} />
-                </span>
                 {noWorkspace ? (
                   <>
                     <p className="chat-empty-title">{t('What the builder does')}</p>
-                    <p>{t('It builds and changes your tiles and how your board looks. It works in your workspace, with your own AI.')}</p>
+                    <p>{t('It builds and changes your tiles and how your board looks.')}</p>
                   </>
                 ) : (
                   <>
                     <p className="chat-empty-title">{t('Ask the builder for something')}</p>
-                    <p>
-                      {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.")}
-                    </p>
-                    {(status === 'ready' || status === 'getting-ready') && (
-                      // The same first requests as the hub's greeting offers (Message); into the input, and nothing is sent.
-                      <div className="chat-suggests" role="group" aria-label={t('Suggestions: put one into your message')}>
-                        {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((words) => (
-                          <button
-                            key={words}
-                            type="button"
-                            className="chat-suggest"
-                            onClick={() => {
-                              setText(words);
-                              setError(null);
-                              inputRef.current?.focus();
-                            }}
-                          >
-                            {words}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    {suggests([t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')])}
                   </>
                 )}
                 {/* The way to the gallery from the empty builder chat. */}
                 <p className="chat-empty-gallery">
-                  {t('Need ideas?')}{' '}
                   <a href="/gallery" onClick={linkTo('/gallery')}>
                     {t('Open the gallery')}
                   </a>
@@ -1699,7 +1686,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
               {run.activity.length > 0 && (
                 <details className="quiet-details">
                   <summary>{t('Details')}</summary>
-                  <ul className="chat-activity" aria-label={t('What the agent is doing')}>
+                  <ul className="chat-activity" aria-label={t('What your AI is doing')}>
                     {run.activity.map((line, index) => {
                       const current = index === run.activity.length - 1;
                       return (
@@ -1749,7 +1736,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
         {status === 'offline' && (
           <div className="chat-state" role="status">
             <PlugIcon size={13} />
-            <p>{neverConnected(state) ?? t('Your workspace is offline. Messages can be sent once it is running again.')}</p>
+            <p>{neverConnected(state) ?? t('Your AI is offline. You can send messages once it is back.')}</p>
           </div>
         )}
         {status === 'no-agent' && (
@@ -1765,7 +1752,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
           // A check is going, and a run would interrupt it; messages wait meanwhile.
           <div className="chat-state" data-tone="calm" role="status" data-testid="chat-checking">
             <SpinnerIcon size={13} />
-            <p>{t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_LABELS[checkingAgent] })}</p>
+            <p>{t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_SERVICES[checkingAgent] })}</p>
           </div>
         )}
         {status === 'paused' && available.kind === 'paused' && (
@@ -1785,7 +1772,7 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
         {status === 'time-up' && available.kind === 'time-up' && (
           <div className="chat-state" data-tone="calm" role="status" data-testid="chat-time-up">
             <KeyIcon size={14} />
-            <p>{t('The time you chose for {agent} was up {when}, so your workspace signs it out. Sign in again to go on.', { agent: label, when: atText(available.at, now) })}</p>
+            <p>{t('The time you chose for {agent} was up {when}, so it is being signed out. Sign in again to go on.', { agent: label, when: atText(available.at, now) })}</p>
             <button type="button" className="button button-small button-primary" disabled={state.login !== null} onClick={signInAgain}>
               {t('Sign in again')}
             </button>
@@ -1898,12 +1885,12 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
             }
             placeholder={
               status === 'getting-ready' && fresh
-                ? t('Getting {agent} ready…', { agent: AGENT_LABELS[fresh.agent] })
+                ? t('Getting {agent} ready…', { agent: AGENT_SERVICES[fresh.agent] })
                 : status === 'no-workspace'
                   ? t('No AI yet')
                   : blocked
                   ? !online
-                    ? neverConnected(state) ? t('No workspace yet') : t('Workspace offline')
+                    ? neverConnected(state) ? t('No AI yet') : t('AI offline')
                     : t('Connect your AI')
                   : tileTitle !== null
                     ? t('Ask about {title}', { title: tileTitle })
@@ -1971,22 +1958,21 @@ function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, bo
         {!error && !waitingFor && waitingForWake && (
           <p className="chat-waiting" role="status" data-testid="chat-waiting-wake">
             <SpinnerIcon size={12} />
-            {t('Waiting for your workspace… Your message goes as soon as it is awake.')}
+            {t('Waiting for your AI… Your message goes as soon as it is awake.')}
           </p>
         )}
         {/* Only what matters now: a long text's length, and messages that wait for a run. */}
         {(long || queued > 0) && (
           <p className="chat-hint">
-            {[
-              long ? `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)}` : null,
-              queued > 0
-                ? mode === 'assistant'
-                  ? t('{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)', { n: queued })
-                  : t('{n} waiting|{n} waiting', { n: queued })
-                : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            <Facts
+              of={[
+                long && `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)}`,
+                queued > 0 &&
+                  (mode === 'assistant'
+                    ? t('{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)', { n: queued })
+                    : t('{n} waiting|{n} waiting', { n: queued })),
+              ]}
+            />
           </p>
         )}
       </footer>
@@ -2214,7 +2200,7 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
           </p>
         </details>
       )}
-      {waiting && <span className="chat-waiting">{t('Waiting for the agent')}</span>}
+      {waiting && <span className="chat-waiting">{t('Waiting for your AI')}</span>}
     </div>
   );
 }
@@ -2235,7 +2221,7 @@ function withoutFileRefs(text: string, files: ChatMessage['files']): string {
 
 function GivenFiles({ files }: { files: NonNullable<ChatMessage['files']> }) {
   return (
-    <ul className="chat-given-files" aria-label={t('Files from the workspace')}>
+    <ul className="chat-given-files" aria-label={t('Files from your AI')}>
       {files.map((file) => (
         <li key={file.id} className="chat-given-file" data-picture={file.picture && !file.expired ? '' : undefined} data-expired={file.expired ? '' : undefined}>
           {file.expired ? (
@@ -2247,7 +2233,7 @@ function GivenFiles({ files }: { files: NonNullable<ChatMessage['files']> }) {
             // Named but with no address for this view (a stream of no session): only its name.
             <span className="chat-given-expired">
               <FileIcon size={13} />
-              <span>{t('{name} · {size}', { name: file.name, size: sizeText(file.size) })}</span>
+              <Facts of={[file.name, sizeText(file.size)]} />
             </span>
           ) : file.picture ? (
             <>
@@ -2306,7 +2292,7 @@ function CommandSuggestions({ text, onPick }: { text: string; onPick: (command: 
           </button>
         </li>
       ))}
-      {matches.length === 0 && <li className="chat-command-other">{t('Not a board command: it goes to the agent as it is.')}</li>}
+      {matches.length === 0 && <li className="chat-command-other">{t('Not a board command: it goes to your AI as it is.')}</li>}
     </ul>
   );
 }

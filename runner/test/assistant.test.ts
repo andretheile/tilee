@@ -112,7 +112,7 @@ describe('assistant runs', () => {
     expect(assistantPrompts()).toEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nWhat is on my list?`]);
     const start = s.log.events.find((e) => e.event === 'run.start' && e.fields.run === run.id)!;
     expect(start.fields).toMatchObject({ mode: 'assistant', origin: 'chat' });
-    expect(String(start.fields.protection)).toContain('Claude Code deny rules');
+    expect(String(start.fields.protection)).toContain('Claude deny rules');
 
     // The next assistant message resumes the assistant's session; the builder has its own.
     const second = await send(s, 'And tomorrow?');
@@ -416,7 +416,7 @@ describe('routine runs', () => {
 
   it('never resume a session, even when the trigger does not ask for a new one', async () => {
     const s = await setup();
-    const trigger = { type: 'agent-run', agent: 'claude', prompt: 'This is the routine "Evening", running by itself.\n\nSum up the day.', conversation: 'routine:rt_evening', newConversation: false, mode: 'assistant', origin: 'routine', model: null, effort: null };
+    const trigger = { type: 'agent-run', agent: 'claude', prompt: 'This is the routine "Evening", running by itself.\n\nSum up the day.', conversation: 'routine:rt_evening', newConversation: false, mode: 'assistant', origin: 'routine', model: null, effort: null, notes: { own: null, read: 'all' } };
     for (const run of ['run_evening1', 'run_evening2']) {
       // The first run's slot frees once its events are delivered; until then the runner says it is busy.
       await until(async () => (await s.hub.sendTrigger('ann', { ...trigger, run, runToken: `br_${'b'.repeat(43)}` }).outcome).ok, 10_000, `${run} taken`);

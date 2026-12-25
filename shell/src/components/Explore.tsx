@@ -3,15 +3,14 @@
 
 import { useEffect, useState } from 'react';
 import type { ExploreResponse } from '@tilee/hub/shared';
-import { loadPage } from '../client.ts';
 import { hubGet } from '../reach.ts';
-import { useApplyTheme, useThemeTokens } from '../hooks.ts';
+import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { AlertIcon, FlagIcon, LockIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
-import { useVisitorSession } from './PageView.tsx';
 import { initials } from './people.ts';
+import { useVisitorSession } from './Visitor.tsx';
 
 type State = { kind: 'loading' } | { kind: 'ready'; pages: ExploreResponse['pages'] } | { kind: 'off' } | { kind: 'error' };
 
@@ -73,8 +72,8 @@ export function ExploreView() {
       ) : (
         <ul className="explore-list">
           {state.pages.map((page) => (
-            <li key={page.id}>
-              <a className="explore-card" href={`/${page.id}`} onClick={(event) => (event.preventDefault(), loadPage(`/${page.id}`))}>
+            <li key={page.handle}>
+              <a className="explore-card" href={`/${page.handle}`} onClick={(event) => (event.preventDefault(), loadPage(`/${page.handle}`))}>
                 <span className={page.kind === 'page' ? 'avatar avatar-square' : 'avatar'} aria-hidden="true">
                   {initials(page.name)}
                 </span>
@@ -83,7 +82,7 @@ export function ExploreView() {
                     {page.name}
                     {page.kind === 'page' && <FlagIcon size={11} />}
                   </span>
-                  <span className="explore-handle">@{page.id}</span>
+                  <span className="explore-handle">@{page.handle}</span>
                   {page.about && <span className="explore-about">{page.about}</span>}
                 </span>
               </a>

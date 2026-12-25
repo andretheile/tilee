@@ -12,6 +12,7 @@
 //
 // Nothing a path answers says whether an address has an account, before the right code: codes.ts.
 
+import { handleOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -20,6 +21,7 @@ import { handleProblemMessage, normalizeHandle, peopleLeft, personLimitMet, type
 import { maskAddress, parseAddress, type Address } from './addresses.ts';
 import { clearPendingCookie, pendingIdentity, type PendingIdentity } from './identities.ts';
 import { clientKey, sessionCookie, setSessionCookie, type Env } from './auth.ts';
+import { peerAddress } from './caller.ts';
 import { CHALLENGE_TTL_MS, sessionSecret, type Challenge, type CodeHub, type ResendResult, type VerifyResult } from './codes.ts';
 import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveWorkspaceMode, invitedMode, type HubConfig } from './config.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
@@ -28,7 +30,7 @@ import { apiError, bodyMax } from './http.ts';
 import { passwordNotice } from './mail-texts.ts';
 import { OPERATOR_TEXT_SPECS } from './operator-texts.ts';
 import { isTrustedProxy } from './proxies.ts';
-import { insertCreateJob } from './provisioning.ts';
+import { newJobId } from './provisioning.ts';
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
 import {
@@ -92,7 +94,7 @@ export function fromProxyOnly(config: HubConfig): MiddlewareHandler<Env> {
       return apiError(c, 403, 'forbidden_origin', 'a request that changes something must carry the board’s own Origin');
     }
     if (config.trustedProxies.length > 0) {
-      const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? '';
+      const socket = peerAddress(c) ?? '';
       if (!isTrustedProxy(config.trustedProxies, socket)) {
         return apiError(c, 403, 'not_from_workspace', 'this path takes requests through the board’s proxy only, never from a workspace');
       }
@@ -130,10 +132,12 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ...(server.devices ? { devices: true as const } : {}),
       ...(config.pages ? { pages: true as const } : {}),
       // The server's switch, never whether anyone connected a mailbox.
-      ...(server.mailboxes ? { mailboxes: true as const } : {}),
+      ...(config.mailboxes ? { mailboxes: true as const } : {}),
       // The server's switch for apps with access (MCP), never whether anyone let one in.
       ...(config.mcp ? { apps: true as const } : {}),
       ...(server.proposals ? { galleryProposals: true as const } : {}),
+      ...(server.others ? { otherServers: true as const } : {}),
+      ...(server.events ? { events: true as const } : {}),
       // Left out on a server without terms.
       ...(server.texts.terms ? { terms: true as const } : {}),
       // The providers of OIDC_FILE, left out while there is none.
@@ -446,6 +450,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       }
       if (identity) clearPendingCookie(c, config);
       setSessionCookie(c, config, server.accounts.createSession(user.id));
+      server.events?.tell('account.made', { account: user.id, how: invite ? 'invitation' : 'open' });
       return c.json(options.me(user), 201);
     };
 
@@ -472,13 +477,11 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       const hashed = await passwordHash();
       if (hashed instanceof Response) return hashed;
       const result = server.accounts.createOpenAccount(
-        { id: handle, name: name.name, password: hashed, language: chosenLang, timezone },
-        { registration: config.registration, ...limits, address, terms, ...withIt },
+        { handle, name: name.name, password: hashed, language: chosenLang, timezone, address, terms, ...withIt },
+        limits,
       );
       if (!result.ok) {
         switch (result.reason) {
-          case 'registration_closed':
-            return apiError(c, 409, 'registration_closed', 'registration is switched off on this server: no new account can be made now');
           case 'accounts_full':
             return accountsFull(c, personLimitMet(server.accounts.accountCounts(), limits) ?? 'MAX_ACCOUNTS');
           case 'address_taken':
@@ -515,15 +518,13 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
       invite,
-      { id: handle, name: name.name, password: hashed, language: chosenLang, timezone },
-      { total: config.maxWorkspaces, registration: config.registration, onboarding: true, queue: provisioning ? insertCreateJob : undefined, address, workspaceMode: mode, terms, ...withIt },
+      { handle, name: name.name, password: hashed, language: chosenLang, timezone, address, terms, ...withIt },
+      mode === 'hub' ? 'hub' : { places: config.maxWorkspaces, onboarding: true, ...(provisioning ? { job: newJobId() } : {}) },
     );
     if (!result.ok) {
       switch (result.reason) {
         case 'invalid_invite':
           return apiError(c, 404, 'invalid_invite', 'this invite is not valid: it may have been used, withdrawn or have expired');
-        case 'registration_closed':
-          return apiError(c, 409, 'registration_closed', 'invitations are switched off on this server: no new account can be made now');
         case 'no_places_left':
           return apiError(c, 409, 'no_places_left', 'this server has no place left for a new workspace (MAX_WORKSPACES)');
         case 'handle_mismatch':
@@ -573,17 +574,18 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     // Every session of the person ended; so do their open event streams.
     ctx.sessionStreams.recheck(user.id);
     // The workspace token the person made ended with the new password.
-    if (!server.accounts.workspaceTokenInfo(user.id).hasToken) {
+    if (!server.accounts.workspaceToken(user.id)) {
       server.triggers.disconnect(user.id);
       ctx.bus.publish(user.id, { event: 'workspace', data: workspaceStatus(server, user.id) });
     }
     setSessionCookie(c, config, server.accounts.createSession(user.id));
+    server.events?.tell('signin.done', { account: user.id, how: 'code' });
     // The passkeys and the identities ended with the sessions, and the mail says so.
     server.passkeys?.challenges.forgetPerson(user.id);
     server.identities?.confirmations.forgetPerson(user.id);
     const address = server.accounts.address(user.id);
     const notice = passwordNotice('code', { passkeys: set.passkeysRemoved, identities: set.identitiesRemoved });
-    if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? challenge.language, { handle: user.id });
+    if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? challenge.language, { handle: user.handle });
     return c.json(options.me(user));
   });
 
@@ -651,9 +653,9 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     // The nudge to add an address goes.
     noticesChanged(ctx.bus, found.person);
     // The earlier address hears of the change, with the new one hidden.
-    const previous = stored.previous;
+    const previous = stored.value;
     if (previous && previous.lookup !== address.lookup) {
-      server.mail?.queueNotice('address-changed', previous, server.accounts.language(found.person) ?? found.challenge.language, { handle: found.person, masked: maskAddress(address.display) });
+      server.mail?.queueNotice('address-changed', previous, server.accounts.language(found.person) ?? found.challenge.language, { handle: handleOf(server.db, found.person), masked: maskAddress(address.display) });
     }
     return c.json({ address: address.display });
   });

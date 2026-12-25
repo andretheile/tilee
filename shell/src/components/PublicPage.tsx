@@ -5,16 +5,18 @@
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { PublicResponse, QueryAnswer, QueryParam } from '@tilee/hub/shared';
-import { askQuery, type Connection, type DataEntry, type DataSource } from '../client.ts';
+import type { Connection } from '../client.ts';
+import type { DataEntry, DataSource } from '../data-source.ts';
 import { hubGet } from '../reach.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
+import { askQuery } from '../request.ts';
 import { t, tx } from '../i18n/index.ts';
-import { ConnectionIndicator } from './Chrome.tsx';
 import { AlertIcon, BoardMark, LockIcon, ReloadIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
+import { ConnectionIndicator } from './Connection.tsx';
 import { EmbedBody } from './Embed.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
-import { AnsweredError, useVisitorStream, VisitorStatus } from './PageView.tsx';
+import { AnsweredError, useVisitorStream, VisitorStatus } from './Visitor.tsx';
 import { WidgetFrame, type FrameExtent } from './WidgetFrame.tsx';
 import { shownTitle } from '../tile-names.ts';
 
@@ -111,7 +113,7 @@ export function PublicPage({ token }: { token: string }) {
   const reopened = useCallback(() => void load(), [load]);
   useVisitorStream(`/api/public/${encodeURIComponent(token)}/events`, load, setConnection, listen, reopened);
 
-  const title = info ? t('{title} · shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name }) : t('Shared tile');
+  const title = info ? t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name }) : t('Shared tile');
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -145,7 +147,7 @@ export function PublicPage({ token }: { token: string }) {
         </span>
         <div className="public-heading">
           <h1 className="public-title">{shownTitle(info.manifest)}</h1>
-          <p className="public-by">{tx('Shared by {name} · made by a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
+          <p className="public-by">{tx('Shared by {name}, a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
         </div>
         <ConnectionIndicator connection={connection} />
         <HelpMark />

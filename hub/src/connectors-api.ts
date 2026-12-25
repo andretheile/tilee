@@ -38,6 +38,7 @@ import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
+import { mergeRefreshStatus, refreshStatus } from './refresh-status.ts';
 import { problemOf, say, sentences, type Sentence } from './said.ts';
 import { declaredSecrets, reportSchema, SECRET_BODY_MAX, SECRET_LIMIT, wantedOf } from './secrets-api.ts';
 import {
@@ -56,7 +57,6 @@ import {
   type TileRunState,
   type WidgetManifest,
 } from './shared/types.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import { checkTileRunUpload, DIGEST_PATTERN, runManifestOf, textOf, TILE_RUN_BODY_MAX_BYTES } from './tile-runs.ts';
 import { refreshStatuses, refreshStatusSchema, triggerResultSchema } from './workspace-api.ts';
 
@@ -528,15 +528,10 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   const self = (c: Context<Env>) => c.get('connector')!;
 
   app.get('/api/connector/triggers', (c) => {
-    // HEAD would hold a connection nobody reads, and keep the connector "online" for good.
-    if (c.req.method === 'HEAD') return sseHead();
     const { id } = self(c);
     const tokenHash = c.get('tokenHash') ?? '';
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
-      open: ctx.openStreams,
-      subscribe: (send, close) => {
+    return ctx.live.answer(c, {
+      subscribe: ({ send, close }) => {
         const disconnect = server.connectorTriggers.connect(id, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close() });
         // A token replaced, ended by a new password or its connector removed, or its account
         // suspended: the stream ends within TOKEN_CHECK_MS.
@@ -595,7 +590,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/connector/refresh-status', async (c) => {
     const here = new Set((await runsHere(c)).map((s) => s.widget));
-    const all = server.records.refreshStatus(c.get('user'));
+    const all = refreshStatus(await server.accountRecords.of(c.get('user')));
     return c.json({ widgets: Object.fromEntries(Object.entries(all).filter(([name]) => here.has(name))), timezone: server.routines.timezone(c.get('user')), language: server.accounts.language(c.get('user')) ?? 'en' });
   });
 
@@ -609,10 +604,13 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const here = new Set((await runsHere(c)).map((s) => s.widget));
     const statuses = refreshStatuses(body.widgets, (name) => here.has(name));
-    const before = server.records.refreshStatus(user);
-    const updated = server.records.mergeRefreshStatus(user, statuses);
+    const own = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const before = refreshStatus(own);
+    const updated = mergeRefreshStatus(own, statuses);
+    await own.saved();
     if (Object.keys(updated).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: updated } });
-    forgetLinesOfFailedRefreshes(ctx, user, updated);
+    await forgetLinesOfFailedRefreshes(ctx, user, updated);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices.
     if (refreshProblemsChanged(before, updated)) noticesChanged(bus, user);
     // The account's time zone, in which the refresh windows are, and its language (BOARD_LANGUAGE).

@@ -38,8 +38,8 @@ interface SessionStream {
 type SessionCheck = (session: string) => { person: string; account: string } | null;
 
 export class SessionStreams {
-  /** In the order they were opened, so the oldest of a person comes first. */
-  readonly #streams = new Set<SessionStream>();
+  /** Each person's streams, in the order they were opened, so the oldest comes first; nobody without one. */
+  readonly #streams = new Map<string, Set<SessionStream>>();
   readonly #check: SessionCheck;
 
   constructor(check: SessionCheck) {
@@ -49,14 +49,16 @@ export class SessionStreams {
   /** Records a stream; returns how to forget it again (when it closes). */
   add(stream: SessionStream): () => void {
     if (stream.counted) {
-      const mine = [...this.#streams].filter((s) => s.counted && s.person === stream.person);
+      const mine = this.#of(stream.person).filter((s) => s.counted);
       for (const oldest of mine.slice(0, Math.max(0, mine.length - MAX_STREAMS_PER_USER + 1))) {
-        this.#streams.delete(oldest);
+        this.#forget(oldest);
         oldest.close({ retryMs: REPLACED_RETRY_MS });
       }
     }
-    this.#streams.add(stream);
-    return () => this.#streams.delete(stream);
+    const streams = this.#streams.get(stream.person);
+    if (streams) streams.add(stream);
+    else this.#streams.set(stream.person, new Set([stream]));
+    return () => this.#forget(stream);
   }
 
   /** Whether the stream's session still acts for its account. */
@@ -71,19 +73,30 @@ export class SessionStreams {
    */
   recheck(person?: string): number {
     let closed = 0;
-    for (const stream of [...this.#streams]) {
-      if (person !== undefined && stream.person !== person) continue;
-      if (this.holds(stream)) continue;
-      this.#streams.delete(stream);
-      stream.close();
-      closed += 1;
+    for (const one of person === undefined ? [...this.#streams.keys()] : [person]) {
+      for (const stream of this.#of(one)) {
+        if (this.holds(stream)) continue;
+        this.#forget(stream);
+        stream.close();
+        closed += 1;
+      }
     }
     return closed;
   }
 
   /** Open streams of a person (counted or all), for tests and the admin. */
   count(person: string, counted = true): number {
-    return [...this.#streams].filter((s) => s.person === person && (!counted || s.counted)).length;
+    return this.#of(person).filter((s) => !counted || s.counted).length;
+  }
+
+  /** A person's streams now, as a list that stays as it is while streams close. */
+  #of(person: string): SessionStream[] {
+    return [...(this.#streams.get(person) ?? [])];
+  }
+
+  #forget(stream: SessionStream): void {
+    const streams = this.#streams.get(stream.person);
+    if (streams?.delete(stream) && streams.size === 0) this.#streams.delete(stream.person);
   }
 }
 

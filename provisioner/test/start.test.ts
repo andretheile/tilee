@@ -387,7 +387,7 @@ describe('board-provisioner store-token', () => {
     // As a run killed between its write and its rename leaves it; in a short-lived container its pid is 1.
     fs.writeFileSync(path.join(dir, '.provisioner-token.1'), 'half', { mode: 0o400 });
     const token = `bp_${'k'.repeat(43)}`;
-    const store = () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'provisioner', 'src', 'main.ts'), 'store-token'], { encoding: 'utf8', input: `${token}\n`, env: { PATH: process.env.PATH, PROVISION_TOKEN_FILE: file } });
+    const store = () => spawnSync(process.execPath, [path.join(ROOT, 'provisioner', 'src', 'main.ts'), 'store-token'], { encoding: 'utf8', input: `${token}\n`, env: { PATH: process.env.PATH, PROVISION_TOKEN_FILE: file } });
     const r = store();
     expect(r.status, r.stderr).toBe(0);
     expect(fs.readFileSync(file, 'utf8')).toBe(`${token}\n`);

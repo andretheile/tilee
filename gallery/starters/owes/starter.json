@@ -6,10 +6,10 @@
   "tags": ["money", "shared", "split", "expenses", "flatshare", "trip"],
   "en": {
     "title": "Shared costs",
-    "description": "Shared costs for a flat or a trip: who paid what, who owes whom, and the fewest payments to settle up. Shared with edit rights, everyone adds their own expenses."
+    "description": "Shared costs for a flat or a trip, and who owes whom. Who paid what, and the fewest payments to settle up. Shared with edit rights, everyone adds their own expenses."
   },
   "de": {
     "title": "Geteilte Kosten",
-    "description": "Gemeinsame Kosten für WG oder Reise: wer was bezahlt hat, wer wem etwas schuldet und die wenigsten Zahlungen, um quitt zu sein. Geteilt mit Bearbeitungsrecht trägt jede und jeder selbst ein."
+    "description": "Gemeinsame Kosten für WG oder Reise, und wer wem etwas schuldet. Wer was bezahlt hat und die wenigsten Zahlungen, um quitt zu sein. Geteilt mit Bearbeitungsrecht trägt jede und jeder selbst ein."
   }
 }

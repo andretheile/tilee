@@ -8,16 +8,17 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DbResponse, GivenFileInfo, WorkspaceUsage } from '@tilee/hub/shared';
 import { HubError, isWaking, notWokenSentence, wakeFailure, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
-import { sizeText } from './Account.tsx';
-import { DatabaseIcon, FileIcon, ImageIcon, ReloadIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
+import { sizeText } from './AccountMenu.tsx';
+import { littleLeft, WithHint } from './Hint.tsx';
+import { FileIcon, ImageIcon, ReloadIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { AssistantTables, KeptOriginals } from './TablesAndKept.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
 const REASONS: Record<NonNullable<DbResponse['reason']>, () => string> = {
-  no_workspace: () => t('No database yet: your board is kept on this server and has no workspace, which is where a database is made.'),
-  not_protected: () => t('Your workspace does not run with separate users yet, so it has no database for tiles. It needs an update first.'),
-  no_database: () => t('Your workspace has no database yet: its runner needs an update.'),
-  workspace_offline: () => t('Your workspace is offline. Start it to see what is in its database.'),
+  no_workspace: () => t('No database yet: it comes with your own AI.'),
+  not_protected: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
+  no_database: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
+  workspace_offline: () => t('Your AI is offline. You see what is in the database once it is back.'),
   unavailable: () => t('The database did not answer just now. Try again in a moment.'),
 };
 
@@ -53,8 +54,8 @@ function Allowance({ usage, noBuilder }: { usage: WorkspaceUsage; noBuilder: boo
           <WarningIcon size={13} />
           <span>
             {noBuilder
-              ? t('Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again.')
-              : t('Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again; ask the builder what can go.')}
+              ? t('Your space for files and the database is full. Scripts that write files and jobs wait until there is room again.')
+              : t('Your space for files and the database is full. Scripts that write files and jobs wait until there is room again; ask the builder what can go.')}
           </span>
         </p>
       )}
@@ -79,7 +80,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
     try {
       setInfo(await client.loadDatabase());
     } catch (failure) {
-      setError(failure instanceof HubError && failure.code === 'too_many_requests' ? t('Asked often just now. Try again in a minute.') : t("Can't reach the hub. Check your connection and try again."));
+      setError(failure instanceof HubError && failure.code === 'too_many_requests' ? t('Asked often just now. Try again in a minute.') : t("Can't reach the server. Check your connection."));
     } finally {
       setBusy(false);
     }
@@ -93,7 +94,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
   return (
     <div className="settings-body database-settings" data-testid="database">
       {usage && <Allowance usage={usage} noBuilder={state.noBuilder} />}
-      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : <p className="share-hint">{busy ? t('Asking the workspace…') : t('Loading…')}</p>)}
+      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : <p className="share-hint">{busy ? t('Looking at the database…') : t('Loading…')}</p>)}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -103,7 +104,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
         <div className="dialog-notice database-reason" role="status" data-reason={info.reason}>
           <span>
             {info.reason === 'workspace_offline' && noWorkspace
-              ? t("You don't have a workspace yet. The database is part of it.")
+              ? t("No database yet: it comes with your own AI.")
               : info.reason === 'workspace_offline' && failed
                 ? notWokenSentence()
                 : REASONS[info.reason]()}
@@ -119,8 +120,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
         <>
           <div className="database-summary">
             <p>
-              <strong>{info.present === false ? t('No database yet') : info.tables.length === 0 ? t('No tables yet') : t('{n} table|{n} tables', { n: info.tables.length })}</strong>
-              {info.present !== false && info.bytes !== null && <span> {t('· {size} in all', { size: sizeText(info.bytes) })}</span>}
+              <strong>{info.present === false ? t('No database yet') : info.tables.length === 0 ? t('No tables yet') : t('Tables')}</strong>
             </p>
             <button type="button" className="button button-small" disabled={busy} onClick={() => void load()}>
               {busy ? <SpinnerIcon size={12} /> : <ReloadIcon size={12} />} {t('Refresh')}
@@ -128,9 +128,6 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
           </div>
           {info.tables.length === 0 ? (
             <div className="routines-empty database-empty">
-              <span className="chat-empty-icon" aria-hidden="true">
-                <DatabaseIcon size={18} />
-              </span>
               <p>
                 {info.present === false
                   ? t('No database yet. It is made the first time the builder or a script of a tile uses it; until then nothing is stored in it.')
@@ -145,27 +142,18 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
                 <li key={table.name} className="database-table" data-table={table.name}>
                   <div className="database-table-head">
                     <code className="database-table-name">{table.name}</code>
-                    <span className="database-table-size">
-                      {rowsText(table.rows)} · {sizeText(table.bytes)}
-                    </span>
+                    <span className="database-table-size">{rowsText(table.rows)}</span>
+                    <span className="database-table-size">{sizeText(table.bytes)}</span>
                   </div>
-                  <ul className="database-columns" aria-label={t('Columns of {table}', { table: table.name })}>
-                    {table.columns.map((column) => (
-                      <li key={column.name}>
-                        <span className="database-column-name">{column.name}</span>
-                        <span className="database-column-type">{column.type}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <p role="group" className="field-hint database-names" aria-label={t('Columns of {table}', { table: table.name })}>
+                    {table.columns.map((column) => column.name).join(', ')}
+                  </p>
                 </li>
               ))}
             </ul>
           )}
         </>
       )}
-      <p className="field-hint">
-        {t("Tiles read it only through the queries their widget.json declares; scripts, jobs and the builder use it directly. Rows are the database's own estimate.")}
-      </p>
       {/* Loaded on their own, also when the workspace has no database. */}
       <AssistantTables state={state} client={client} />
       <KeptOriginals state={state} client={client} />
@@ -189,13 +177,15 @@ function GivenFiles({ state, client }: { state: ClientState; client: BoardClient
     void client.loadGivenFiles();
   }, [client]);
   const given = state.givenFiles;
+  // Nothing was given yet: nothing to show, and nothing to do here.
+  if (given?.files.length === 0 && !error) return null;
   const remove = async (file: GivenFileInfo) => {
     setDeleting(file.id);
     setError(null);
     try {
       await client.deleteGivenFile(file.id);
     } catch {
-      setError(t("Can't reach the hub. Check your connection and try again."));
+      setError(t("Can't reach the server. Check your connection."));
     } finally {
       setDeleting(null);
     }
@@ -203,18 +193,12 @@ function GivenFiles({ state, client }: { state: ClientState; client: BoardClient
   return (
     <section className="given-files" data-testid="given-files" aria-label={t('Files given to you')}>
       <div className="database-summary">
-        <p>
+        <WithHint about={t('Files given to you')} hint={t('Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days.')}>
           <strong>{t('Files given to you')}</strong>
-          {given && (
-            <span> {t('· {used}; all your workspace keeps on the hub: {kept} of {max}', { used: sizeText(given.used), kept: sizeText(given.kept), max: sizeText(given.limit) })}</span>
-          )}
-        </p>
+        </WithHint>
+        {given && littleLeft(given.kept, given.limit) && <span className="database-table-size">{t('{used} of {max}', { used: sizeText(given.kept), max: sizeText(given.limit) })}</span>}
       </div>
-      {!given ? (
-        <p className="share-hint">{t('Loading…')}</p>
-      ) : given.files.length === 0 ? (
-        <p className="field-hint">{t('Nothing yet. Pictures and files the assistant or the builder gives you appear in the chat and in tiles, and here.')}</p>
-      ) : (
+      {given && (
         <ul className="given-files-list">
           {given.files.map((file) => (
             <li key={file.id} className="given-file" data-file={file.id}>
@@ -224,9 +208,8 @@ function GivenFiles({ state, client }: { state: ClientState; client: BoardClient
               <span className="given-file-name" title={file.name}>
                 {file.name}
               </span>
-              <span className="given-file-where">
-                {placeOf(file)} · {sizeText(file.size)}
-              </span>
+              <span className="given-file-where">{placeOf(file)}</span>
+              <span className="given-file-where">{sizeText(file.size)}</span>
               <button
                 type="button"
                 className="button button-small button-quiet"
@@ -245,7 +228,6 @@ function GivenFiles({ state, client }: { state: ClientState; client: BoardClient
           {error}
         </p>
       )}
-      <p className="field-hint">{t('Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days.')}</p>
     </section>
   );
 }

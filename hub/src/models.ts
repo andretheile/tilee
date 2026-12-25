@@ -2,15 +2,14 @@
 // defaults, and the choices the settings offer. The lists below follow the runner's adapters
 // (runner/src/agents/), which confirmed each CLI's flags against its `--help`; correct them here.
 
-import type { DatabaseSync } from 'node:sqlite';
-import { isModelName, modelNameProblem, modelNameText } from '@tilee/rules/model-names';
+import type { Kind, Records } from './account-records.ts';
+import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   INTERNET_SITES_MAX,
   isAgentName,
   isInternetLevel,
-  RUN_KINDS,
   type AgentName,
   type AgentRunSettings,
   type InternetKind,
@@ -79,13 +78,6 @@ export const MODEL_DEFAULTS: Record<AgentName, AgentRunSettings> = {
   opencode: noSettings(),
 };
 
-function clean(agent: AgentName, value: unknown): RunSetting {
-  const setting = value as Partial<RunSetting> | null;
-  const model = typeof setting?.model === 'string' && isModelName(agent, setting.model) ? setting.model : null;
-  const effort = typeof setting?.effort === 'string' ? setting.effort : null;
-  return { model, effort };
-}
-
 /** The levels used until the user chooses: search for the assistant, none for routines. */
 export const INTERNET_DEFAULTS: Record<InternetKind, InternetLevel> = { assistant: 'search', routine: 'off' };
 
@@ -150,88 +142,50 @@ interface RunInternetSetting {
   sites?: string[];
 }
 
-/** The users' choices, in agent_state.models (and agent_state.internet for the levels of internet). */
-export class ModelSettings {
-  readonly #db: DatabaseSync;
+export const RUN_SETTINGS: Kind<{ agent: AgentName; settings: AgentRunSettings }> = { name: 'agent-settings', id: ({ agent }) => agent };
+export const INTERNET: Kind<InternetSettings> = { name: 'internet', id: () => '' };
 
-  constructor(db: DatabaseSync) {
-    this.#db = db;
+/** What the person chose for every agent, with null where they chose nothing. */
+export function runSettings(own: Records): Record<AgentName, AgentRunSettings> {
+  const all = {} as Record<AgentName, AgentRunSettings>;
+  for (const agent of AGENT_NAMES) {
+    all[agent] = own.get(RUN_SETTINGS, agent)?.settings ?? noSettings();
   }
+  return all;
+}
 
-  /** Every agent, with null where the user chose nothing. */
-  all(user: string): Record<AgentName, AgentRunSettings> {
-    const row = this.#db.prepare('SELECT models FROM agent_state WHERE user_id = ?').get(user) as { models: string | null } | undefined;
-    let stored: Record<string, Record<string, unknown>> = {};
-    try {
-      stored = row?.models ? (JSON.parse(row.models) as Record<string, Record<string, unknown>>) : {};
-    } catch {
-      stored = {};
-    }
-    const out = {} as Record<AgentName, AgentRunSettings>;
-    for (const agent of AGENT_NAMES) {
-      const settings = noSettings();
-      for (const kind of RUN_KINDS) settings[kind] = clean(agent, stored[agent]?.[kind]);
-      out[agent] = settings;
-    }
-    return out;
-  }
+/** Replaces the settings of the kinds given; the caller has checked them. */
+export function setRunSettings(own: Records, agent: AgentName, kinds: Partial<Record<RunKind, RunSetting>>): void {
+  own.put(RUN_SETTINGS, { agent, settings: { ...runSettings(own)[agent], ...kinds } });
+}
 
-  /** Replaces the settings of the kinds given; the caller has checked them. */
-  set(user: string, agent: AgentName, kinds: Partial<Record<RunKind, RunSetting>>): void {
-    const all = this.all(user);
-    all[agent] = { ...all[agent], ...kinds };
-    this.#db
-      .prepare(
-        `INSERT INTO agent_state (user_id, models) VALUES (?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET models = excluded.models`,
-      )
-      .run(user, JSON.stringify(all));
-  }
+/** The person's levels of internet and sites, the defaults where nothing was chosen. */
+export const internetSettings = (own: Records): InternetSettings => own.get(INTERNET, '') ?? { ...INTERNET_DEFAULTS, sites: [] };
 
-  /** The user's levels and sites, the defaults where nothing was chosen. */
-  internet(user: string): InternetSettings {
-    const row = this.#db.prepare('SELECT internet FROM agent_state WHERE user_id = ?').get(user) as { internet: string | null } | undefined;
-    let stored: Partial<Record<keyof InternetSettings, unknown>> = {};
-    try {
-      stored = row?.internet ? (JSON.parse(row.internet) as typeof stored) : {};
-    } catch {
-      stored = {};
-    }
-    const level = (kind: InternetKind): InternetLevel => (isInternetLevel(stored[kind]) ? stored[kind] : INTERNET_DEFAULTS[kind]);
-    const sites = Array.isArray(stored.sites) ? stored.sites.filter((site): site is string => checkSite(site).ok).slice(0, INTERNET_SITES_MAX) : [];
-    return { assistant: level('assistant'), routine: level('routine'), sites };
-  }
+/** Changes the levels and the list given; the caller has checked them. */
+export function setInternet(own: Records, patch: Partial<InternetSettings>): InternetSettings {
+  const next = { ...internetSettings(own), ...patch };
+  own.put(INTERNET, next);
+  return next;
+}
 
-  /** Changes the levels and the list given; the caller has checked them. */
-  setInternet(user: string, patch: Partial<InternetSettings>): InternetSettings {
-    const next = { ...this.internet(user), ...patch };
-    this.#db
-      .prepare(
-        `INSERT INTO agent_state (user_id, internet) VALUES (?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET internet = excluded.internet`,
-      )
-      .run(user, JSON.stringify(next));
-    return next;
-  }
+/**
+ * The one place that decides how much internet a run has: a routine's own
+ * level, which its user allowed with the rest of it, else the user's level for that kind of run;
+ * the sites only with `sites`. A builder run has no level: it always has the internet.
+ */
+export function internetForRun(own: Records, kind: InternetKind, routineLevel: InternetLevel | null = null): RunInternetSetting {
+  const settings = internetSettings(own);
+  const internet = kind === 'routine' && routineLevel !== null ? routineLevel : settings[kind];
+  return internet === 'sites' ? { internet, sites: [...settings.sites] } : { internet };
+}
 
-  /**
-   * The one place that decides how much internet a run has: a routine's own
-   * level, which its user allowed with the rest of it, else the user's level for that kind of run;
-   * the sites only with `sites`. A builder run has no level: it always has the internet.
-   */
-  internetForRun(user: string, kind: InternetKind, routineLevel: InternetLevel | null = null): RunInternetSetting {
-    const settings = this.internet(user);
-    const internet = kind === 'routine' && routineLevel !== null ? routineLevel : settings[kind];
-    return internet === 'sites' ? { internet, sites: [...settings.sites] } : { internet };
-  }
-
-  /** What a run of this kind is started with: the user's choice, else the default. */
-  forRun(user: string, agent: string, kind: RunKind): RunSetting {
-    if (!isAgentName(agent)) return { ...NONE };
-    const chosen = this.all(user)[agent][kind];
-    const fallback = MODEL_DEFAULTS[agent][kind];
-    return { model: chosen.model ?? fallback.model, effort: chosen.effort ?? fallback.effort };
-  }
+/** What a run of this kind is started with: the person's choice, else the default. */
+export function settingForRun(own: Records, agent: string, kind: RunKind): RunSetting {
+  if (!isAgentName(agent)) return { ...NONE };
+  const chosen = runSettings(own)[agent][kind];
+  const fallback = MODEL_DEFAULTS[agent][kind];
+  return { model: chosen.model ?? fallback.model, effort: chosen.effort ?? fallback.effort };
 }
 
 type SettingCheck = { ok: true; setting: RunSetting } | { ok: false; code: 'invalid_model' | 'invalid_effort'; message: string };
@@ -245,7 +199,7 @@ export function checkSetting(agent: AgentName, kind: RunKind, raw: unknown): Set
   const { model = null, effort = null } = raw as { model?: unknown; effort?: unknown };
   if (model !== null) {
     const problem = typeof model === 'string' ? modelNameProblem(agent, model) : 'form';
-    if (problem) return { ok: false, code: 'invalid_model', message: `${kind}.model is not a model name for ${AGENT_LABELS[agent]}: ${modelNameText(agent, problem)}` };
+    if (problem) return { ok: false, code: 'invalid_model', message: `${kind}.model is not a model name for ${AGENT_SERVICES[agent]}: ${modelNameText(agent, problem)}` };
   }
   const efforts = MODEL_CHOICES[agent].efforts;
   if (effort !== null && (typeof effort !== 'string' || !efforts.includes(effort))) {

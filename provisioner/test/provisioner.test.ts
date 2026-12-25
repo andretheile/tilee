@@ -5,10 +5,11 @@
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DAY_MS } from '../src/state.ts';
-import { cleanupTmp, HUB, IMAGE, IMAGE_ID, PROVISIONER_DIR, sleep, until, world, type World } from './helpers.ts';
+import { cleanupTmp, HUB, IMAGE, IMAGE_ID, PROVISIONER_DIR, sleep, tmpDir, until, world, type World } from './helpers.ts';
 import { hash16, newJobId, newWorkspaceToken } from './stand-in-hub.ts';
 
 let worlds: World[] = [];
@@ -70,6 +71,15 @@ describe('a create', () => {
     expect(withToken.map((c) => [c.args[0], c.stdin])).toEqual([['run', `${token}\n`]]);
     expect(w.log.text()).not.toContain(token.slice(3));
     expect(fs.readFileSync(path.join(w.stateDir, 'state.json'), 'utf8')).not.toContain(token.slice(3));
+  });
+
+  it('the hub hears at once what a job changed here: the new workspace, whether it may sleep, and the room that is left', async () => {
+    const w = await make({ env: { PROVISION_SLEEP: 'on' } });
+    const heard = (workspaces: number) => () => w.hub.inventories.some((i: any) => i.capacity.workspaces === workspaces);
+    await until('the inventory of the connection', heard(0));
+    expect((await done(w, w.hub.queue('create', 'ann'))).ok).toBe(true);
+    await until('the inventory after the create', heard(1));
+    expect(w.hub.inventories.at(-1)).toMatchObject({ workspaces: [{ handle: 'ann', sleep: true }] });
   });
 
   it('exists_unmanaged: a container, network or volume of that name without its label is left alone, and no script runs', async () => {
@@ -594,10 +604,11 @@ describe('the deletion of volumes after the grace period', () => {
 // ------------------------------------------------------------------------------- commands
 
 describe('the commands', () => {
-  async function cli(w: World, ...words: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const cli = (w: World, ...words: string[]) => cliWith({ PATH: process.env.PATH, PROVISION_STATE_DIR: w.stateDir }, ...words);
+  function cliWith(env: NodeJS.ProcessEnv, ...words: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
     return new Promise((resolve) => {
-      const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(PROVISIONER_DIR, 'src', 'main.ts'), ...words], {
-        env: { PATH: process.env.PATH, PROVISION_STATE_DIR: w.stateDir },
+      const child = spawn(process.execPath, [path.join(PROVISIONER_DIR, 'src', 'main.ts'), ...words], {
+        env,
       });
       let stdout = '';
       let stderr = '';
@@ -606,6 +617,37 @@ describe('the commands', () => {
       child.on('close', (code) => resolve({ code, stdout, stderr }));
     });
   }
+
+  it('hub-admin asks the hub over its socket, and ends as the command did there', async () => {
+    const dir = tmpDir('bp-ask-');
+    const env = { PATH: process.env.PATH, PROVISION_SOCKET: path.join(dir, 'hub.sock'), PROVISION_TOKEN_FILE: path.join(dir, 'token'), PROVISION_STATE_DIR: dir };
+    fs.writeFileSync(env.PROVISION_TOKEN_FILE, `bp_${'k'.repeat(43)}\n`, { mode: 0o400 });
+    const asked: unknown[] = [];
+    let answer = { status: 200, body: JSON.stringify({ code: 3, out: ['ann asleep'], err: ['a word of warning'] }) };
+    const hub = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        asked.push([req.method, req.url, req.headers.authorization, JSON.parse(body)]);
+        res.writeHead(answer.status).end(answer.body);
+      });
+    });
+    const ask = () => cliWith(env, 'hub-admin', 'busy', 'ann');
+    expect(await ask()).toMatchObject({ code: 1, stdout: '' });
+    await new Promise<void>((resolve) => hub.listen(env.PROVISION_SOCKET, resolve));
+    try {
+      expect(await ask()).toEqual({ code: 3, stdout: 'ann asleep\n', stderr: 'a word of warning\n' });
+      expect(asked).toEqual([['POST', '/api/provisioner/admin', `Bearer bp_${'k'.repeat(43)}`, { args: ['busy', 'ann'] }]]);
+      // A hub that does not know the question, and an answer of another form: said, never taken for a yes.
+      for (answer of [{ status: 404, body: '{}' }, { status: 200, body: '{"code":0}' }]) {
+        const r = await ask();
+        expect(r.code).toBe(1);
+        expect(r.stderr).toContain('the hub gave no answer to this');
+      }
+    } finally {
+      hub.close();
+    }
+  });
 
   it('status, through docker exec\'s way: a request file the running provisioner answers', async () => {
     const w = await make();

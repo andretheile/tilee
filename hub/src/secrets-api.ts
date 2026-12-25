@@ -16,10 +16,12 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import type { Records } from './account-records.ts';
 import { checkEncryptedCode, publicKeySchema, type CodeLimit } from './agents-api.ts';
-import type { Env } from './auth.ts';
-import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
+import { authEnded, type Env } from './auth.ts';
+import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
+import { secretNames } from './secret-reports.ts';
 import {
   isSecretName,
   MAX_SECRETS,
@@ -100,10 +102,10 @@ export function wantedOf(declared: Map<string, string[]>, set: ReadonlySet<strin
  * Whether the user's workspace may be given secrets now, and the 409 when not. Also the rule for a
  * connect script (connect-api.ts), which exists to store secrets.
  */
-export function secretsRefusal(c: Context, server: ServerParts, user: string): Response | null {
-  const state = server.secretReports.state(user);
+export function secretsRefusal(c: Context, server: ServerParts, own: Records): Response | null {
+  const state = server.secretReports.state(own);
   if (state.available) return null;
-  if (state.reason === 'not_reported' && !server.triggers.isOnline(user)) return workspaceOffline(c);
+  if (state.reason === 'not_reported' && !server.triggers.isOnline(own.account)) return workspaceOffline(c);
   return apiError(
     c,
     409,
@@ -138,15 +140,18 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (body instanceof Response) return body;
       const user = c.get('user');
       const stored = body.protected === true;
-      const separateBefore = server.secretReports.state(user).available;
-      if (server.secretReports.report(user, body.secrets, body.publicKey, stored)) {
+      const own = await server.accountRecords.of(user);
+      if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+      const separateBefore = isProtected(server, own);
+      if (server.secretReports.report(own, body.secrets, body.publicKey, stored)) {
         bus.publish(user, { event: 'secrets', data: {} });
       }
       // Whether the workspace runs with separate users is part of GET /api/agents (`separateUsers`):
       // a report that changes it, either way, renews what the page shows there,
       // in an agents panel that is open too. The page follows `agents` for everything of that answer.
-      if (server.secretReports.untold(user, separateBefore)) bus.publish(user, { event: 'agents', data: {} });
+      if (server.secretReports.untold(own, separateBefore)) bus.publish(user, { event: 'agents', data: {} });
       // `stored` false: the workspace does not run with separate users, and nothing was kept.
+      await own.saved();
       return c.json({ ok: true, stored });
     },
   );
@@ -154,7 +159,7 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
   // The builder learns what exists and what its widgets still want; never a value.
   app.get('/api/workspace/secrets', async (c) => {
     const user = c.get('user');
-    const state = server.secretReports.state(user);
+    const state = server.secretReports.state(await server.accountRecords.of(user));
     const names = state.available ? state.secrets.map((s) => s.name) : [];
     const draft = await boards.load(user, 'draft');
     const declared = declaredSecrets(draft);
@@ -174,7 +179,7 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/secrets', async (c) => {
     const user = c.get('user');
-    const state = server.secretReports.state(user);
+    const state = server.secretReports.state(await server.accountRecords.of(user));
     const declared = declaredSecrets(await boards.load(user, 'draft'));
     const workspace = workspaceStatus(server, user);
     const body: SecretsResponse = state.available
@@ -208,9 +213,10 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
       const user = c.get('user');
       // A sleeping workspace is woken, and the value waits for it.
       await server.sleep.awake(user, 'secret');
-      const refusal = secretsRefusal(c, server, user);
+      const own = await server.accountRecords.of(user);
+      const refusal = secretsRefusal(c, server, own);
       if (refusal) return refusal;
-      const names = server.secretReports.names(user) ?? [];
+      const names = secretNames(own) ?? [];
       if (!names.some((s) => s.name === name) && names.length >= MAX_SECRETS) {
         return apiError(c, 409, 'too_many_secrets', `your workspace keeps at most ${MAX_SECRETS} secrets; delete one first`);
       }
@@ -226,7 +232,7 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (typeof name !== 'string') return name;
     const user = c.get('user');
     await server.sleep.awake(user, 'secret');
-    const refusal = secretsRefusal(c, server, user);
+    const refusal = secretsRefusal(c, server, await server.accountRecords.of(user));
     if (refusal) return refusal;
     const trigger = server.triggers.send(user, { type: 'secret-delete', name });
     if (!trigger) return workspaceOffline(c);

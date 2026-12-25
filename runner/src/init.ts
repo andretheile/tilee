@@ -21,17 +21,13 @@ import { FALLBACK_IDENTITY } from './git.ts';
 import type { Logger } from './log.ts';
 import { excludeMemory, updateTooling } from './tooling.ts';
 import { isMounted } from './usage.ts';
-import { handoverFiles, isHandoverPath } from '@tilee/rules/board-rules';
-import { foldersInBoard } from './folders.ts';
+import { handoverFiles } from '@tilee/rules/board-rules';
 import { fetchHandover, readTaken, takeHandover, type Handover } from './handover.ts';
 
 export const INITIAL_MESSAGE = 'Initial board';
 
 /** Entries that do not make a folder "not empty" (memory/ is made by preparing the volumes). */
 const IGNORABLE = new Set(['.board', 'lost+found', 'memory']);
-
-/** Only the exact snapshot paths a board on the hub has: never traverses or writes outside widgets/ (board-rules.ts). */
-export const isSeedSnapshotPath = isHandoverPath;
 
 interface PrepareOptions {
   dir: string;
@@ -49,7 +45,7 @@ interface PrepareOptions {
    */
   fetchHandover?: () => Promise<Handover | null>;
   /** How long a failed fetch of the hand-over waits before the next (tests). */
-  handoverRetryMs?: readonly number[];
+  handoverRetryMinMs?: number;
   /** Ends the waiting for the hub (the runner is stopped). */
   signal?: AbortSignal;
 }
@@ -113,7 +109,7 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
   const entries = (await git.files.list('.')).filter((entry) => !IGNORABLE.has(entry.name));
   const empty = entries.length === 0;
   // Asked before anything is written or committed, and again until the hub answers.
-  const handover = opts.fetchHandover ? await fetchHandover(opts.fetchHandover, log, { retryMs: opts.handoverRetryMs, signal: opts.signal }) : null;
+  const handover = opts.fetchHandover ? await fetchHandover(opts.fetchHandover, log, { retryMinMs: opts.handoverRetryMinMs, signal: opts.signal }) : null;
 
   if (empty) {
     try {
@@ -203,7 +199,5 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
   // git settings changed line endings); either way the commit that holds it is noted.
   if (handover) await takeHandover(git, handover, log, opts.groups ? 0o664 : 0o644);
   const taken = handover ? await readTaken(git) : null;
-  // A board of the shape from before folders, the hub's included, gets folders: a commit of its own.
-  await foldersInBoard(git, log);
   return { created: empty, handover: handover?.id ?? null, taken: handover && taken?.id === handover.id ? { handover, commit: taken.commit } : null };
 }

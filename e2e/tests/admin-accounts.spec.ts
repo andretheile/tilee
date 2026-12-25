@@ -7,11 +7,11 @@
 
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { test } from '../support/browser.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { createAccount, expect, PASSWORD, signIn } from '../support/server.ts';
-import { openSetting, openSettings, settingsEntry, settingsList, settingsWindow } from '../support/menu.ts';
+import { openSetting, openSettings, readHint, settingsEntry, settingsList, settingsWindow } from '../support/menu.ts';
 
 /** A hub whose administrator is "chief", with anna (an address, a page account of her own) and ben, and `more` people besides. */
 async function accountsHub(browser: Browser, more: number, options: Parameters<Browser['newContext']>[0] = {}) {
@@ -53,7 +53,7 @@ function setAddress(hub: ServerHub, handle: string, address: string): void {
   const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(handle, address, address, new Date().toISOString());
+    db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ((SELECT id FROM users WHERE handle = ?), ?, ?, ?)').run(handle, address, address, new Date().toISOString());
   } finally {
     db.close();
   }
@@ -64,10 +64,15 @@ function builderOff(hub: ServerHub, handle: string): boolean {
   const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    return (db.prepare('SELECT builder_off_at FROM users WHERE id = ?').get(handle) as { builder_off_at: string | null }).builder_off_at !== null;
+    return (db.prepare('SELECT builder_off_at FROM users WHERE handle = ?').get(handle) as { builder_off_at: string | null }).builder_off_at !== null;
   } finally {
     db.close();
   }
+}
+
+/** Opens a row of the list onto what is known of the account and what can be done with it. */
+async function unfold(row: Locator): Promise<void> {
+  await row.locator('.account-details > summary').click();
 }
 
 async function openAccounts(page: Page) {
@@ -94,25 +99,32 @@ test('an administrator finds every account with its address, filters them, and d
     const dialog = await openAccounts(page);
     const list = dialog.getByRole('list', { name: 'Accounts' });
     // 12 accounts: chief, anna, ben, 8 more, the page account.
-    await expect(dialog.locator('.settings-value').first()).toHaveText('12 of 1,000');
+    // How many there may be is said once few are left.
+    await expect(dialog.getByText('of 1,000')).toHaveCount(0);
     await expect(list.locator('.account-row')).toHaveCount(12);
     const anna = list.locator('.account-row[data-handle="anna"]');
-    await expect(anna.getByTestId('account-address')).toContainText('anna@example.org · confirmed');
+    // A row opens onto what is known of the account.
+    await expect(anna.getByTestId('account-address')).toBeHidden();
+    await unfold(anna);
+    await expect(anna.getByTestId('account-address')).toHaveText('anna@example.org');
     await expect(anna).toContainText('Invited with the admin command');
     await expect(list.locator('.account-row[data-handle="ben"]').getByTestId('account-address')).toHaveText('No e-mail address');
-    await expect(list.locator('.account-row[data-handle="annaclub"]')).toContainText('Page account · managed by @anna');
+    await expect(list.locator('.account-row[data-handle="annaclub"]')).toContainText('Page account, managed by @anna');
     // Newest first: the page account was made last.
     await expect(list.locator('.account-row').first()).toHaveAttribute('data-handle', 'annaclub');
     // One's own row says so, and has no Delete.
     const own = list.locator('.account-row[data-handle="chief"]');
-    await expect(own.locator('.account-chips .inv-chip')).toHaveText(['You', 'Administrator']);
-    await expect(own.getByRole('button')).toHaveCount(0);
+    await expect(own.locator('summary')).toContainText('You');
+    await expect(own.locator('summary')).toContainText('Administrator');
+    await unfold(own);
+    await expect(own.getByRole('button', { name: /^Delete/ })).toHaveCount(0);
 
     // The switch "Builder": in every person's row, the administrator's own too; a page account has none.
-    await expect(dialog.getByText('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')).toBeVisible();
+    expect(await readHint(own, 'Builder for @chief')).toBe('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.');
     await expect(own.getByRole('switch', { name: 'Builder for @chief' })).toBeChecked();
     await expect(list.locator('.account-row[data-handle="annaclub"]').getByRole('switch')).toHaveCount(0);
     const benSwitch = list.locator('.account-row[data-handle="ben"]').getByRole('switch', { name: 'Builder for @ben' });
+    await unfold(list.locator('.account-row[data-handle="ben"]'));
     await benSwitch.click();
     await expect(benSwitch).not.toBeChecked();
     expect(builderOff(world.hub, 'ben')).toBe(true);
@@ -164,10 +176,11 @@ test('the Accounts entry on a phone: every row and the deletion fit the window',
   try {
     const dialog = await openAccounts(page);
     const anna = dialog.locator('.account-row[data-handle="anna"]');
-    // The switch "Builder" sits in the folded row, and works with a tap.
+    // The switch "Builder" is in the row once it is opened, and works with a tap.
+    await unfold(anna);
     const builder = anna.getByRole('switch', { name: 'Builder for @anna' });
     await expect(builder).toBeVisible();
-    await anna.locator('.account-builder').tap();
+    await anna.locator('.page-switch').tap();
     await expect(builder).not.toBeChecked();
     await anna.getByRole('button', { name: 'Delete the account @anna' }).click();
     await expect(anna.getByTestId('account-delete-pages')).toBeVisible();

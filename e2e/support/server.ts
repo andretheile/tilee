@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import { test as base } from './browser.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from './fake-runner.ts';
@@ -37,60 +37,67 @@ export interface World {
   user(prefix: string, options?: UserOptions): Promise<{ handle: string; runner: FakeRunner; page: Page }>;
 }
 
+/**
+ * People on one hub for the time of a test: what `use` gets, and what is closed after it. A hub with a
+ * certificate of the tests' own (internet.ts) is https, and the browsers take the certificate as it is.
+ */
+export async function serverWorld(browser: Browser, server: ServerHub, use: (world: World) => Promise<void>, testInfo: TestInfo): Promise<void> {
+  const secure = server.url.startsWith('https:');
+  const contexts: BrowserContext[] = [];
+  const runners: FakeRunner[] = [];
+  // A worker runs its tests one after the other, so what the hub prints from here on is this test's.
+  const outputFrom = server.output().length;
+  const world: World = {
+    async page(handle, viewport, timezoneId, touch) {
+      const phone = touch ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {};
+      const context = await browser.newContext({ baseURL: server.url, ignoreHTTPSErrors: secure, ...(viewport ? { viewport } : {}), ...(timezoneId ? { timezoneId } : {}), ...phone });
+      contexts.push(context);
+      await hideFirstSteps(context, server, handle);
+      await signIn(context, server, handle);
+      return context.newPage();
+    },
+    async anonymous() {
+      const context = await browser.newContext({ baseURL: server.url, ignoreHTTPSErrors: secure });
+      contexts.push(context);
+      return context.newPage();
+    },
+    runner(handle, options = {}) {
+      const runner = new FakeRunner(server.url, server.admin('workspace-token', handle), options);
+      // A workspace that runs with separate users is one scripts/add-workspace started with such an
+      // image, and the script marks it so with the admin CLI. One
+      // that plays a runner without separate users keeps no mark.
+      if (options.secretsProtected !== false) server.admin('separate-users', handle, 'on');
+      runners.push(runner);
+      return runner;
+    },
+    async user(prefix, options = {}) {
+      const handle = uniqueHandle(prefix);
+      await createAccount(server, handle, options.name ?? handle);
+      const runner = world.runner(handle, options);
+      await runner.commit('Initial board', options.files ? options.files(handle) : boardFiles(1));
+      return { handle, runner, page: await world.page(handle, options.viewport, options.timezoneId, options.touch) };
+    },
+  };
+  await use(world);
+  if (testInfo.status !== testInfo.expectedStatus) {
+    // For diagnosing a failure: what the hub printed, and what each fake runner received and answered.
+    await testInfo.attach('hub output', { body: server.output().slice(outputFrom) || '(the hub printed nothing)', contentType: 'text/plain' });
+    const runnersSeen = runners.map((runner) => ({
+      received: runner.received.map((trigger) => {
+        const shown: Record<string, unknown> = { ...trigger };
+        for (const key of ['runToken', 'ciphertext', 'ephemeralKey', 'iv']) if (key in shown) shown[key] = '…';
+        return shown;
+      }),
+      answered: runner.answered,
+    }));
+    await testInfo.attach('fake runners', { body: JSON.stringify(runnersSeen, null, 2), contentType: 'application/json' });
+  }
+  for (const runner of runners) await runner.disconnect();
+  for (const context of contexts) await context.close();
+}
+
 export const test = base.extend<{ world: World }, { server: ServerHub }>({
-  world: async ({ browser, server }, use, testInfo) => {
-    const contexts: BrowserContext[] = [];
-    const runners: FakeRunner[] = [];
-    // A worker runs its tests one after the other, so what the hub prints from here on is this test's.
-    const outputFrom = server.output().length;
-    const world: World = {
-      async page(handle, viewport, timezoneId, touch) {
-        const phone = touch ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {};
-        const context = await browser.newContext({ baseURL: server.url, ...(viewport ? { viewport } : {}), ...(timezoneId ? { timezoneId } : {}), ...phone });
-        contexts.push(context);
-        await hideFirstSteps(context, server, handle);
-        await signIn(context, server, handle);
-        return context.newPage();
-      },
-      async anonymous() {
-        const context = await browser.newContext({ baseURL: server.url });
-        contexts.push(context);
-        return context.newPage();
-      },
-      runner(handle, options = {}) {
-        const runner = new FakeRunner(server.url, server.admin('workspace-token', handle), options);
-        // A workspace that runs with separate users is one scripts/add-workspace started with such an
-        // image, and the script marks it so with the admin CLI. One
-        // that plays a runner without separate users keeps no mark.
-        if (options.secretsProtected !== false) server.admin('separate-users', handle, 'on');
-        runners.push(runner);
-        return runner;
-      },
-      async user(prefix, options = {}) {
-        const handle = uniqueHandle(prefix);
-        await createAccount(server, handle, options.name ?? handle);
-        const runner = world.runner(handle, options);
-        await runner.commit('Initial board', options.files ? options.files(handle) : boardFiles(1));
-        return { handle, runner, page: await world.page(handle, options.viewport, options.timezoneId, options.touch) };
-      },
-    };
-    await use(world);
-    if (testInfo.status !== testInfo.expectedStatus) {
-      // For diagnosing a failure: what the hub printed, and what each fake runner received and answered.
-      await testInfo.attach('hub output', { body: server.output().slice(outputFrom) || '(the hub printed nothing)', contentType: 'text/plain' });
-      const runnersSeen = runners.map((runner) => ({
-        received: runner.received.map((trigger) => {
-          const shown: Record<string, unknown> = { ...trigger };
-          for (const key of ['runToken', 'ciphertext', 'ephemeralKey', 'iv']) if (key in shown) shown[key] = '…';
-          return shown;
-        }),
-        answered: runner.answered,
-      }));
-      await testInfo.attach('fake runners', { body: JSON.stringify(runnersSeen, null, 2), contentType: 'application/json' });
-    }
-    for (const runner of runners) await runner.disconnect();
-    for (const context of contexts) await context.close();
-  },
+  world: async ({ browser, server }, use, testInfo) => serverWorld(browser, server, use, testInfo),
   server: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
@@ -161,7 +168,7 @@ export function skipFirstVisit(hub: Pick<ServerHub, 'dataDir' | 'skipFirstVisit'
   const db = new DatabaseSync(file);
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('DELETE FROM onboarding WHERE user_id = ?').run(handle);
+    db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(handle);
   } finally {
     db.close();
   }

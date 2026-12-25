@@ -22,11 +22,12 @@
 //   browser another account had moves to this one. The endpoint and keys never go back to the page.
 
 import { createHmac, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { transaction, type AccountStore } from './accounts.ts';
+import type { AccountStore } from './accounts.ts';
 import type { ServerParts } from './context.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { say } from './said.ts';
 import { DEFAULT_BOARD_TITLE, DEVICES_MAX, manifestTitle, type Conversation, type DeviceEntry, type Language } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { cutChars, keysProblem, pushMessage, type DeviceKeys, type WebPush } from './web-push.ts';
 
 /** Tried again after these, counted from when it was queued; and dropped when not sent within an hour (as Telegram's). */
@@ -124,7 +125,7 @@ export function tilePath(widget: string): string {
 }
 
 export interface DevicesOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   push: WebPush;
   /** The hub's secret: the Topics come from it, so that they name no account. */
@@ -147,15 +148,14 @@ export interface DevicesOptions {
 }
 
 export class Devices {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: DevicesOptions;
   readonly #now: () => number;
   readonly #topicKey: Buffer;
-  #timer: NodeJS.Timeout | null = null;
+  /** The rounds of the outbox, from start() on. */
+  #pumps: Repeated | null = null;
   #next: NodeJS.Timeout | null = null;
   #running: AbortController | null = null;
-  #pumping = false;
-  #again = false;
   #closed = false;
 
   constructor(options: DevicesOptions) {
@@ -272,18 +272,14 @@ export class Devices {
   /** Sends from now until close(); without a timer (tickMs 0) only when something is queued or pump() is called. */
   start(): void {
     if (this.#closed || this.#running) return;
-    this.#running = new AbortController();
+    const running = (this.#running = new AbortController());
     // A send that was going when the hub ended may have arrived: not sent again (as Telegram's).
     const left = this.#db.prepare('SELECT id, user_id FROM device_outbox WHERE sending = 1').all() as { id: number; user_id: string }[];
     for (const row of left) {
       this.#db.prepare('DELETE FROM device_outbox WHERE id = ?').run(row.id);
       this.#options.log(`device.send-unknown @${row.user_id}: the hub ended while sending; not sent again`);
     }
-    const tickMs = this.#options.tickMs ?? TICK_MS;
-    if (tickMs > 0) {
-      this.#timer = setInterval(() => void this.pump(), tickMs);
-      this.#timer.unref();
-    }
+    this.#pumps = repeat({ name: 'device.outbox', everyMs: this.#options.tickMs ?? TICK_MS, work: () => this.#pump(running), log: this.#options.log });
     void this.pump();
   }
 
@@ -291,30 +287,20 @@ export class Devices {
     this.#closed = true;
     this.#running?.abort();
     this.#running = null;
-    if (this.#timer) clearInterval(this.#timer);
+    this.#pumps?.close();
     if (this.#next) clearTimeout(this.#next);
-    this.#timer = null;
     this.#next = null;
   }
 
   /** Sends what is due, one message after another. Resolves when nothing more is due. */
-  async pump(): Promise<void> {
-    const running = this.#running;
-    if (!running || this.#closed) return;
-    if (this.#pumping) {
-      this.#again = true;
-      return;
-    }
-    this.#pumping = true;
+  pump(): Promise<void> {
+    return this.#pumps?.now() ?? Promise.resolve();
+  }
+
+  async #pump(running: AbortController): Promise<void> {
     try {
-      do {
-        this.#again = false;
-        await this.#rows(running);
-      } while (this.#again && this.#running === running && !this.#closed);
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`device.outbox-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+      await this.#rows(running);
     } finally {
-      this.#pumping = false;
       this.#schedule();
     }
   }
@@ -389,7 +375,7 @@ export class Devices {
     const done = () => this.#db.prepare('DELETE FROM device_outbox WHERE id = ?').run(row.id);
     const notSent = (why: 'refused' | 'gave_up') => {
       done();
-      if (row.notify === 1) this.#options.server().chat.channelNotice(row.user_id, 'channel', 'device', say(`channel.device.${why}`), null, queued.conversation);
+      if (row.notify === 1) this.#options.server().chat.channelNotice(row.user_id, 'device', say(`channel.device.${why}`), null, queued.conversation);
     };
     if ('status' in answer) {
       const { status } = answer;
@@ -402,7 +388,7 @@ export class Devices {
         // The subscription ended (the app was removed, the browser renewed it): the device goes.
         this.#db.prepare('DELETE FROM devices WHERE id = ?').run(device.id);
         this.#options.log(`device.gone @${row.user_id}: its push service answered ${status}`);
-        this.#options.server().chat.channelNotice(row.user_id, 'channel', 'device', say('channel.device.gone', { label: device.label || '?' }), null, 'assistant');
+        this.#options.server().chat.channelNotice(row.user_id, 'device', say('channel.device.gone', { label: device.label || '?' }));
         this.#afterGone(row.user_id);
         return;
       }
@@ -433,7 +419,7 @@ export class Devices {
       if (this.#db.prepare('DELETE FROM device_outbox WHERE id = ? AND sending = 0').run(old.id).changes !== 1) continue;
       this.#options.log(`device.dropped @${old.user_id}: not sent within an hour`);
       const queued = JSON.parse(old.body) as Queued;
-      if (old.notify === 1) this.#options.server().chat.channelNotice(old.user_id, 'channel', 'device', say('channel.device.gave_up'), null, queued.conversation);
+      if (old.notify === 1) this.#options.server().chat.channelNotice(old.user_id, 'device', say('channel.device.gave_up'), null, queued.conversation);
     }
   }
 

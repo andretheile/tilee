@@ -32,7 +32,7 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
   return format;
 }
 
-export interface LocalTime {
+interface LocalTime {
   year: number;
   /** 1 to 12. */
   month: number;

@@ -293,8 +293,8 @@ describe('bin/board widgets', () => {
     user().shares = {};
     user().now = [{ widget: '@alex/shopping', reason: 'Groceries', until: '2099-01-01T00:00:00Z', by: 'user', at: new Date().toISOString() }, { widget: '@bea/garden', reason: 'Harvest', until: '2099-01-01T00:00:00Z', by: 'user', at: new Date().toISOString() }];
     user().sharedWithMe = [
-      { ref: '@alex/shopping', owner: { id: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping' }, revision: 'r1', via: ['list:Family'], access: 'edit' },
-      { ref: '@bea/garden', owner: { id: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'], access: 'view' },
+      { ref: '@alex/shopping', owner: { handle: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping' }, revision: 'r1', via: ['list:Family'], access: 'edit' },
+      { ref: '@bea/garden', owner: { handle: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'], access: 'view' },
     ];
     const out = await board(['widgets']);
     expect(out.status, out.stderr).toBe(0);

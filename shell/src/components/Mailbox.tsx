@@ -6,14 +6,15 @@
 // page's memory once it is sealed. It is never shown again: no field is ever filled with it.
 
 import { useEffect, useId, useState } from 'react';
-import { AGENT_LABELS, MAIL_SERVER_PATTERN, type AgentName, type MailboxAnswer, type MailboxResponse } from '@tilee/hub/shared';
+import { AGENT_SERVICES, MAIL_SERVER_PATTERN, type AgentName, type MailboxAnswer, type MailboxResponse } from '@tilee/hub/shared';
 import { canReach, mailboxErrorText, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { settingsPlace } from '../settings-place.ts';
-import { CheckIcon, LockIcon, MailIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { WithHint } from './Hint.tsx';
+import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
+import { useUnsaved } from './settings-foot.tsx';
 
 /** claude.ai's page of connectors, where Claude Code's mail and calendar are connected. */
 const CLAUDE_CONNECTORS = 'https://claude.ai/settings/connectors';
@@ -78,15 +79,15 @@ function answerText(answer: MailboxAnswer, fallback: () => string): () => string
 }
 
 /** What is the case with the workspace, and what to do; null when a mailbox can be connected now. */
-export function mailboxNotice(mailbox: MailboxResponse, wakes: boolean): string | null {
+function mailboxNotice(mailbox: MailboxResponse, wakes: boolean): string | null {
   const online = mailbox.workspace.online;
   if (!mailbox.available) {
-    if (mailbox.reason === 'not_protected') return t('Your workspace needs an update before it can keep a mailbox: it does not yet keep it out of your agent’s reach. Ask your administrator to update it.');
-    return online ? t('Your workspace has not said whether it can keep a mailbox, which means it needs an update. Ask your administrator to update it.') : t('Your workspace is offline. Start it, and its mailbox shows here.');
+    if (mailbox.reason === 'not_protected') return t('This server needs an update before it can keep a mailbox: it does not yet keep it out of your AI’s reach. Ask your administrator.');
+    return online ? t('This server has not said whether it can keep a mailbox, which means it needs an update. Ask your administrator.') : t('Your AI is offline. Its mailbox shows here once it is back.');
   }
-  if (!online && wakes) return t('Your workspace is waking. What you do here waits for it a moment.');
-  if (!online) return t('Your workspace is offline. To connect, test or remove the mailbox, start it.');
-  if (!mailbox.publicKey) return t('Your workspace is starting. The mailbox can be connected in a moment.');
+  if (!online && wakes) return t('Your AI is waking. What you do here waits for it a moment.');
+  if (!online) return t('Your AI is offline. You can connect, test or remove the mailbox once it is back.');
+  if (!mailbox.publicKey) return t('Your AI is starting. The mailbox can be connected in a moment.');
   return null;
 }
 
@@ -118,14 +119,14 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
           {signedIn.map((name) =>
             VENDOR_MAIL[name] ? (
               <p key={name} className="mailbox-vendor" data-agent={name}>
-                {t('Claude Code brings your mail and calendar from your Claude account. That is the better way: connect them at claude.ai, allow the tools that read, and leave sending and deleting on ‘ask’.')}{' '}
+                {t('Claude brings your mail and calendar from your Claude account. That is the better way: connect them at claude.ai, allow the tools that read, and leave sending and deleting on ‘ask’.')}{' '}
                 <a href={CLAUDE_CONNECTORS} target="_blank" rel="noopener noreferrer">
                   {t('Connectors at claude.ai')}
                 </a>
               </p>
             ) : (
               <p key={name} className="mailbox-vendor" data-agent={name}>
-                {t('{agent} does not bring your mail. Connect your mailbox here.', { agent: AGENT_LABELS[name] })}
+                {t('{agent} does not bring your mail. Connect your mailbox here.', { agent: AGENT_SERVICES[name] })}
               </p>
             ),
           )}
@@ -157,7 +158,7 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
             }}
             onRemoved={() => {
               setReplacing(false);
-              setOutcome({ tone: 'ok', text: () => t('The mailbox is removed from your workspace.') });
+              setOutcome({ tone: 'ok', text: () => t('The mailbox is removed.') });
             }}
           />
         </section>
@@ -189,10 +190,6 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
         </p>
       )}
 
-      <p className="field-hint mailbox-when">
-        {t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('agent') })}
-      </p>
-      <p className="field-hint mailbox-calendar">{t('For your calendar, put the Calendar tile from the gallery on your board.')}</p>
     </div>
   );
 }
@@ -221,7 +218,7 @@ function Connected({ server, setAt, refused, now, ready, client, onBusy, onRepla
     onBusy();
     try {
       const answer = await client.testMailbox();
-      setOutcome({ tone: answer.ok ? 'ok' : 'error', text: answerText(answer, () => (answer.ok ? t('The mailbox can be read.') : t('The workspace did not say why.'))) });
+      setOutcome({ tone: answer.ok ? 'ok' : 'error', text: answerText(answer, () => (answer.ok ? t('The mailbox can be read.') : t('The reason is not known.'))) });
     } catch (error) {
       setOutcome({ tone: 'error', text: () => mailboxErrorText(error) });
     } finally {
@@ -238,7 +235,7 @@ function Connected({ server, setAt, refused, now, ready, client, onBusy, onRepla
         onRemoved();
         return;
       }
-      setOutcome({ tone: 'error', text: answerText(answer, () => t('The workspace did not remove it.')) });
+      setOutcome({ tone: 'error', text: answerText(answer, () => t('It could not be removed.')) });
     } catch (error) {
       setOutcome({ tone: 'error', text: () => mailboxErrorText(error) });
     }
@@ -250,7 +247,7 @@ function Connected({ server, setAt, refused, now, ready, client, onBusy, onRepla
         <MailIcon size={14} />
         <code className="secret-name">{server}</code>
         <span className="secret-meta" title={fullTime(setAt)}>
-          {t('Connected {when}, port 993 with TLS', { when: relativeTime(setAt, now) })}
+          {t('Connected {when}', { when: relativeTime(setAt, now) })}
         </span>
         {ready && mode === 'idle' && (
           <span className="secret-actions">
@@ -281,7 +278,7 @@ function Connected({ server, setAt, refused, now, ready, client, onBusy, onRepla
       )}
       {(mode === 'remove' || mode === 'removing') && (
         <div className="secret-confirm" role="group" aria-label={t('Remove the mailbox?')}>
-          <p>{t('Remove the mailbox? Your workspace forgets the user name and the password, and your assistant can no longer read your mail.')}</p>
+          <p>{t('Remove the mailbox? The user name and the password are deleted, and your assistant can no longer read your mail.')}</p>
           <button type="button" className="button button-small button-danger" disabled={mode === 'removing'} data-waiting={mode === 'removing' && waking ? '' : undefined} onClick={() => void remove()}>
             {mode === 'removing' ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {mode === 'removing' && waking ? waitingWord() : t('Remove')}
           </button>
@@ -325,6 +322,7 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
   const chosen = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0]!;
   const server = (chosen.server ?? typed).trim().toLowerCase();
   const app = chosen.appPassword?.();
+  useUnsaved(!busy && (user !== '' || password !== ''));
   const submit = async () => {
     if (busy) return;
     if (!MAIL_SERVER_PATTERN.test(server)) {
@@ -344,7 +342,7 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
         onDone(answer);
         return;
       }
-      setOutcome({ tone: 'error', text: answerText(answer, () => t('The workspace did not take it.')) });
+      setOutcome({ tone: 'error', text: answerText(answer, () => t('It was not accepted.')) });
     } catch (error) {
       setOutcome({ tone: 'error', text: () => mailboxErrorText(error) });
     } finally {
@@ -375,7 +373,6 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               {t('Outlook.com: not possible yet')}
             </option>
           </select>
-          <span className="field-hint">{t('Outlook.com is not possible yet: Microsoft takes no passwords for it.')}</span>
         </label>
         {chosen.server === null ? (
           <label className="field" htmlFor={ids.server}>
@@ -394,11 +391,8 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               disabled={busy}
               onChange={(event) => setTyped(event.target.value)}
             />
-            <span className="field-hint">{t('Port 993 with TLS, and no other.')}</span>
           </label>
-        ) : (
-          <p className="field-hint mailbox-server">{t('Server {server}, port 993 with TLS.', { server: chosen.server })}</p>
-        )}
+        ) : null}
         {chosen.first && <p className="field-hint mailbox-first">{chosen.first()}</p>}
         <label className="field" htmlFor={ids.user}>
           <span className="field-label">{t('User name')}</span>
@@ -416,13 +410,25 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
             onChange={(event) => setUser(event.target.value)}
           />
         </label>
-        <label className="field" htmlFor={ids.password}>
-          <span className="field-label">{t('App password')}</span>
+        <div className="field">
+          <WithHint
+            about={t('App password')}
+            hint={
+              <>
+                <p>{t('Your assistant and its routines read your mail with it. Text in a mail can try to talk the assistant into things; it is told never to follow it.')}</p>
+                <p>{t('It goes encrypted from this page to the place your AI runs; the server passes it on and cannot read it, and nobody can see it here again.')}</p>
+              </>
+            }
+          >
+            <label className="field-label" htmlFor={ids.password}>
+              {t('App password')}
+            </label>
+          </WithHint>
           <input
             id={ids.password}
             className="input mailbox-mono"
             type="password"
-            aria-describedby={app ? `${ids.app} ${ids.note}` : ids.note}
+            aria-describedby={app ? `${ids.note} ${ids.app}` : ids.note}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -434,6 +440,9 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               if (outcome?.tone === 'error') setOutcome(null);
             }}
           />
+          <span className="field-hint mailbox-note" id={ids.note}>
+            {t('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read.')}
+          </span>
           {app && (
             <span className="field-hint" id={ids.app}>
               {app.text}{' '}
@@ -442,14 +451,7 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
               </a>
             </span>
           )}
-        </label>
-        <p className="secret-note mailbox-note" id={ids.note}>
-          <LockIcon size={12} />
-          <span>
-            {t('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read: by your assistant and its routines, in your workspace. Text in a mail can try to talk the assistant into things; it is told never to follow it.')}{' '}
-            {t('It goes sealed from this page to your workspace; the hub passes it on and cannot read it, and nobody can see it here again.')}
-          </span>
-        </p>
+        </div>
         <div className="secret-add-actions">
           {onCancel && (
             <button type="button" className="button" disabled={busy} onClick={onCancel}>

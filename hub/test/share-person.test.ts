@@ -4,9 +4,10 @@
 // tile's title. What the page does with it is in e2e/tests/share-person.spec.ts.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { Audience, BoardResponse, HubEvent, ListsResponse, NoticesResponse, PeopleState, SharedResponse, SharesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 
@@ -17,10 +18,10 @@ const server = () => hub.context.server!;
 
 function addUser(handle: string): void {
   const accounts = server().accounts;
-  const result = accounts.acceptInvite(accounts.createInvite(null), { id: handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`, password: 'not used here' });
+  const result = accounts.acceptInvite(createInvite(accounts, null), { handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`, password: 'not used here' });
   if (!result.ok) throw new Error(`could not create ${handle}`);
-  cookies.set(handle, `board_session=${accounts.createSession(handle)}`);
-  tokens.set(handle, accounts.createWorkspaceToken(handle));
+  cookies.set(handle, `board_session=${accounts.createSession(idFor(handle))}`);
+  tokens.set(handle, accounts.createWorkspaceToken(idFor(handle)));
 }
 
 interface Answer<T> {
@@ -82,7 +83,7 @@ async function list(name: string, ...members: string[]): Promise<string> {
 }
 function listen(handle: string): HubEvent[] {
   const events: HubEvent[] = [];
-  hub.context.bus.subscribe(handle, (event) => events.push(event));
+  hub.context.bus.subscribe(idFor(handle), (event) => events.push(event));
   return events;
 }
 /** What the data path answers about a tile that is not there at all. */
@@ -95,7 +96,7 @@ describe('each right', () => {
   it('"can look": the person sees the tile and its data live, writes nothing, and nobody else sees anything', async () => {
     const res = await give('bob');
     expect(res.status, res.text).toBe(200);
-    expect(res.body.persons).toEqual([{ id: 'bob', name: 'Bob Example', access: 'view' }]);
+    expect(res.body.persons).toEqual([{ handle: 'bob', name: 'Bob Example', access: 'view' }]);
     expect(res.body).toMatchObject({ lists: [], instance: false, public: null });
     expect((await sharedWith('bob')).map((w) => [w.ref, w.via, w.access])).toEqual([['@alice/todo', ['person'], 'view']]);
     expect((await read('bob')).body).toMatchObject({ data: { items: ['milk'] } });
@@ -114,7 +115,7 @@ describe('each right', () => {
   });
 
   it('"can tick and add": the person changes the data, by their name, and never the tile, its page or whom it is shared with', async () => {
-    expect((await give('bob', 'edit')).body.persons).toEqual([{ id: 'bob', name: 'Bob Example', access: 'edit' }]);
+    expect((await give('bob', 'edit')).body.persons).toEqual([{ handle: 'bob', name: 'Bob Example', access: 'edit' }]);
     expect((await write('bob', { items: ['bread'] })).status).toBe(200);
     expect((await api('GET', '/api/data/todo', { as: 'alice' })).body).toMatchObject({ data: { items: ['bread'] }, by: { id: 'bob' } });
     const audience = (await api<SharesResponse>('GET', '/api/shares', { as: 'alice' })).body.widgets;
@@ -129,14 +130,14 @@ describe('each right', () => {
     await give('bob');
     await give('carol', 'edit');
     const events = listen('bob');
-    expect((await give('bob', 'edit')).body.persons?.map((p) => [p.id, p.access])).toEqual([['bob', 'edit'], ['carol', 'edit']]);
+    expect((await give('bob', 'edit')).body.persons?.map((p) => [p.handle, p.access])).toEqual([['bob', 'edit'], ['carol', 'edit']]);
     expect(events.map((e) => e.event)).toContain('shared');
     expect((await write('bob', { items: ['a'] })).status).toBe(200);
     expect((await give('bob', 'view')).status).toBe(200);
     expect((await write('bob', { items: ['b'] })).status).toBe(403);
     // Also on a list that may edit: he may, as its member.
     const family = await list('Family', 'bob');
-    expect((await setAudience({ lists: [{ id: family, access: 'edit' }] })).body.persons?.map((p) => p.id)).toEqual(['bob', 'carol']);
+    expect((await setAudience({ lists: [{ id: family, access: 'edit' }] })).body.persons?.map((p) => p.handle)).toEqual(['bob', 'carol']);
     expect((await sharedWith('bob'))[0]).toMatchObject({ via: ['person', 'list'], access: 'edit' });
     expect((await write('bob', { items: ['c'] })).status).toBe(200);
     // Taking one way away leaves the other.
@@ -158,11 +159,28 @@ describe('each right', () => {
 
   it('several tiles at once get the same people, all or none', async () => {
     const both = (persons: unknown) => api('POST', '/api/shares', { as: 'alice', body: { widgets: ['todo', 'notes'], lists: [], instance: false, persons } });
-    expect((await both([{ id: 'bob', access: 'view' }, { id: 'nobody', access: 'view' }])).body).toMatchObject({ error: { code: 'unknown_user' } });
+    expect((await both([{ handle: 'bob', access: 'view' }, { handle: 'nobody', access: 'view' }])).body).toMatchObject({ error: { code: 'unknown_user' } });
     expect(await sharedWith('bob')).toEqual([]);
-    const res = await both([{ id: 'Bob', access: 'edit' }]);
+    const res = await both([{ handle: 'Bob', access: 'edit' }]);
     expect(res.status, res.text).toBe(200);
     expect((await sharedWith('bob')).map((w) => [w.ref, w.access])).toEqual([['@alice/notes', 'edit'], ['@alice/todo', 'edit']]);
+  });
+
+  it('a full address names the person as their handle does; one on another server is told apart and is no guess', async () => {
+    for (const typed of ['bob@localhost:4400', '@Bob@LOCALHOST:4400', '@bob']) {
+      expect((await give(encodeURIComponent(typed))).body.persons, typed).toEqual([{ handle: 'bob', name: 'Bob Example', access: 'view' }]);
+      await stop('bob');
+    }
+    const list = await api('POST', '/api/lists', { as: 'alice', body: { name: 'Family' } });
+    expect((await api('PUT', `/api/lists/${list.body.id}/members/${encodeURIComponent('carol@localhost:4400')}`, { as: 'alice' })).status).toBe(200);
+    expect((await api('POST', '/api/shares', { as: 'alice', body: { widgets: ['todo'], lists: [], instance: false, persons: [{ handle: 'bob', access: 'view' }, { handle: 'bob@localhost:4400', access: 'edit' }] } })).body.widgets.todo.persons).toEqual([
+      { handle: 'bob', name: 'Bob Example', access: 'edit' },
+    ]);
+    const elsewhere = encodeURIComponent('bob@example.org');
+    for (let i = 0; i < 40; i++) expect((await give(elsewhere)).body).toMatchObject({ error: { code: 'other_server' } });
+    expect((await api('PUT', `/api/lists/${list.body.id}/members/${elsewhere}`, { as: 'alice' })).body).toMatchObject({ error: { code: 'other_server' } });
+    expect((await give('nobody')).body).toMatchObject({ error: { code: 'unknown_user' } });
+    expect((await give(encodeURIComponent('nobody@localhost:4400'))).body).toMatchObject({ error: { code: 'unknown_user', message: 'there is no user "nobody"' } });
   });
 
   it('the agent of the owner is told how many people, never who', async () => {
@@ -200,7 +218,7 @@ describe('a person who was removed', () => {
     await upload('bob', boardWith('@alice/todo'));
     expect((await board('bob')).ended).toBeUndefined();
     await stop('bob');
-    const ended = { '@alice/todo': { owner: { id: 'alice', name: 'Alice Example' }, title: { title: 'To-do', de: { title: 'Aufgaben' } } } };
+    const ended = { '@alice/todo': { owner: { handle: 'alice', name: 'Alice Example' }, title: { title: 'To-do', de: { title: 'Aufgaben' } } } };
     expect((await board('bob')).ended).toEqual(ended);
     // Renamed after it ended: he does not learn the new title.
     await upload('alice', aliceFiles({ 'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'Surprise for Bob' }) }));
@@ -226,11 +244,11 @@ describe('a person who was removed', () => {
     const stopped = await board('bob');
     await give('bob');
     await board('bob');
-    server().accounts.setSuspended('alice', true);
+    server().accounts.setSuspended(idFor('alice'), true);
     const suspended = await board('bob');
     expect(suspended.ended).toEqual(stopped.ended);
     expect(suspended.problems).toEqual(stopped.problems);
-    server().accounts.setSuspended('alice', false);
+    server().accounts.setSuspended(idFor('alice'), false);
     const files = aliceFiles();
     delete files['widgets/todo/index.html'];
     delete files['widgets/todo/widget.json'];
@@ -259,7 +277,7 @@ describe('a person who leaves by themself', () => {
     await setAudience({ lists: [{ id: family, access: 'view' }] }, 'notes');
     await upload('bob', boardWith('@alice/todo'));
     await board('bob');
-    const owner = { id: 'alice', name: 'Alice Example' };
+    const owner = { handle: 'alice', name: 'Alice Example' };
     expect((await api<ListsResponse>('GET', '/api/lists', { as: 'bob' })).body.memberOf).toEqual([
       { id: null, owner, tiles: [{ ref: '@alice/notes', title: 'Notes' }, { ref: '@alice/todo', title: 'To-do' }] },
       { id: family, owner, tiles: [{ ref: '@alice/notes', title: 'Notes' }] },
@@ -305,7 +323,7 @@ describe('a person who only guesses handles', () => {
           ? await give(guess)
           : way === 1
             ? await api('PUT', `/api/lists/${family}/members/${guess}`, { as: 'alice' })
-            : await api('POST', '/api/shares', { as: 'alice', body: { widgets: ['todo'], lists: [], instance: false, persons: [{ id: guess, access: 'view' }] } });
+            : await api('POST', '/api/shares', { as: 'alice', body: { widgets: ['todo'], lists: [], instance: false, persons: [{ handle: guess, access: 'view' }] } });
       expect(res.status, res.text).toBe(404);
     }
     const hit = await give('carol');
@@ -315,7 +333,7 @@ describe('a person who only guesses handles', () => {
     expect(Number(hit.headers.get('retry-after'))).toBeGreaterThan(3000);
     expect(Number(hit.headers.get('retry-after'))).toBeLessThanOrEqual(3600);
     expect((await api('PUT', `/api/lists/${family}/members/carol`, { as: 'alice' })).status).toBe(429);
-    expect((await api('POST', '/api/shares', { as: 'alice', body: { widgets: ['notes'], lists: [], instance: false, persons: [{ id: 'carol', access: 'view' }] } })).status).toBe(429);
+    expect((await api('POST', '/api/shares', { as: 'alice', body: { widgets: ['notes'], lists: [], instance: false, persons: [{ handle: 'carol', access: 'view' }] } })).status).toBe(429);
     expect(await sharedWith('carol')).toEqual([]);
     // Bob is known: his right changes, and he can be put on a list. Another account is not held back.
     expect((await give('bob', 'edit')).status).toBe(200);
@@ -350,7 +368,7 @@ describe('the name of a private list', () => {
     const secret = await list('People I owe money', 'bob');
     await setAudience({ lists: [{ id: secret, access: 'view' }] });
     await give('bob');
-    expect(await notices('bob')).toMatchObject([{ kind: 'share', ref: '@alice/todo', owner: { id: 'alice', name: 'Alice Example' } }]);
+    expect(await notices('bob')).toMatchObject([{ kind: 'share', ref: '@alice/todo', owner: { handle: 'alice', name: 'Alice Example' } }]);
     await setAudience({});
     expect(await notices('bob')).toHaveLength(1);
     await stop('bob');
@@ -372,7 +390,7 @@ describe('a tile that knows its people', () => {
     // Removed: his answer goes, and with the last person the switch.
     const off = await stop('bob');
     expect(off.body.people).not.toBe(true);
-    expect(server().people.answers('alice', 'todo').get('bob')).toBeUndefined();
+    expect(server().people.answers(idFor('alice'), 'todo').get(idFor('bob'))).toBeUndefined();
     expect((await api('GET', '/api/shares/log', { as: 'alice' })).text).toContain('no longer shared with anyone by name');
   });
 });

@@ -87,7 +87,7 @@ type QueryAvailability = { ok: true } | { ok: false; reason: 'not_protected' | '
 interface QueryHubOptions {
   triggers: TriggerHub;
   store: DataStore;
-  available(owner: string): QueryAvailability;
+  available(owner: string): Promise<QueryAvailability>;
   now?: () => number;
   /** How long the hub waits for an answer from when a request came in (tests shorten it): the limit plus ANSWER_GRACE_MS. */
   waitMs?: number;
@@ -366,7 +366,7 @@ export class QueryHub {
   }
 
   /** Whether the owner's workspace has a database the board may ask. */
-  available(owner: string): QueryAvailability {
+  available(owner: string): Promise<QueryAvailability> {
     return this.#options.available(owner);
   }
 
@@ -387,7 +387,7 @@ export class QueryHub {
 
   /** Asks the owner's workspace one of a widget's queries, or answers from memory or the last answer kept. */
   async ask(request: QueryRequest): Promise<QueryOutcome> {
-    const available = this.#options.available(request.owner);
+    const available = await this.#options.available(request.owner);
     if (!available.ok) {
       return {
         ok: false,
@@ -412,7 +412,7 @@ export class QueryHub {
     if (coarse) {
       // The stored answer while it is younger than 15 minutes, whether the workspace is awake or not:
       // its age says nothing of when the owner had their board open.
-      const kept = this.#options.store.lastAnswer(request.owner, request.widget, request.query, key, sql);
+      const kept = await this.#options.store.lastAnswer(request.owner, request.widget, request.query, key, sql);
       const age = kept ? this.#now() - Date.parse(kept.asOf) : Infinity;
       if (kept && age >= 0 && age < VIEWER_ANSWER_MS) return shown({ ok: true, answer: { ...(JSON.parse(kept.json) as Omit<QueryAnswer, 'asOf' | 'stale'>), asOf: kept.asOf }, kept: true });
     }
@@ -431,8 +431,9 @@ export class QueryHub {
     let started = asked;
     const { owner } = request;
     const lane = laneOf(request.asker);
-    const stale = (failure: QueryFailure): QueryOutcome => {
-      const kept = this.#options.store.lastAnswer(owner, request.widget, request.query, key, sql);
+    const last = () => this.#options.store.lastAnswer(owner, request.widget, request.query, key, sql);
+    const stale = async (failure: QueryFailure): Promise<QueryOutcome> => {
+      const kept = await last();
       if (!kept) return failure;
       return { ok: true, answer: { ...(JSON.parse(kept.json) as Omit<QueryAnswer, 'asOf' | 'stale'>), asOf: kept.asOf, stale: true }, kept: true };
     };
@@ -444,7 +445,7 @@ export class QueryHub {
     if (!this.#options.triggers.isOnline(owner)) {
       // The stored answer, with its time, when there is one; a sleeping
       // workspace is woken only for a question it has none for, and the wait counts apart.
-      if (this.#options.store.lastAnswer(owner, request.widget, request.query, key, sql) || !this.#options.wake) return stale(offline());
+      if (!this.#options.wake || (await last())) return stale(offline());
       if (!(await this.#options.wake(owner, request.asker === 'owner'))) return stale(offline());
       started = this.#now();
     }
@@ -466,11 +467,8 @@ export class QueryHub {
         const answer = { columns: settled.columns, rows: settled.rows, more: settled.more };
         const json = JSON.stringify(answer);
         this.#remember(cacheKey, owner, JSON.stringify({ ...answer, asOf }));
-        try {
-          this.#options.store.keepAnswer(owner, request.widget, request.query, key, sql, json, asOf, lane === 'owner' ? 'owner' : 'visitor');
-        } catch {
-          // The widget gets its answer all the same; only the last answer for a restart is missing.
-        }
+        // The widget gets its answer whether it is kept or not: without, only the last answer for a restart is missing.
+        await this.#options.store.keepAnswer(owner, request.widget, request.query, key, sql, json, asOf, lane === 'owner' ? 'owner' : 'visitor').catch(() => {});
         return { ok: true, answer: { ...answer, asOf, stale: false }, kept: false };
       }
       case 'error':
@@ -497,7 +495,7 @@ export class QueryHub {
 
   /** What is in the owner's database: tables, columns, sizes (GET /api/db). */
   async info(owner: string): Promise<{ ok: true; tables: DbTable[]; bytes: number; present: boolean; asOf: string } | QueryFailure> {
-    const available = this.#options.available(owner);
+    const available = await this.#options.available(owner);
     if (!available.ok) return { ok: false, status: 409, code: 'no_database', message: available.reason };
     if (!this.#options.triggers.isOnline(owner)) return offline();
     if (!this.#infoRate.take(owner)) return { ok: false, status: 429, code: 'too_many_requests', message: 'try again in a minute' };

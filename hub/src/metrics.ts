@@ -12,6 +12,7 @@
 // - The numbers are this process's: its two listeners, its worker threads together, its memory.
 
 import http from 'node:http';
+import type { EventsOut } from './events-out.ts';
 import type { LoadCounts, LoopDelay } from './load.ts';
 import { metricsAuthorized } from './metrics-settings.ts';
 import { LANE_WAIT_BUCKETS_MS } from './picture-lane.ts';
@@ -263,12 +264,8 @@ export class HubMetrics {
     if (lane) {
       metric('tilee_picture_lane_waiting', 'gauge', 'Pictures waiting in the lane to be drawn anew.');
       sample('tilee_picture_lane_waiting', lane.waiting);
-      metric('tilee_picture_lane_drawing', 'gauge', 'Pictures being drawn anew now (at most one).');
+      metric('tilee_picture_lane_drawing', 'gauge', 'Pictures being drawn anew now.');
       sample('tilee_picture_lane_drawing', lane.drawing);
-      if (lane.available !== null) {
-        metric('tilee_picture_lane_available', 'gauge', 'Whether the process that draws pictures could be started (1) or not (0).');
-        sample('tilee_picture_lane_available', lane.available ? 1 : 0);
-      }
       metric('tilee_picture_lane_refused_total', 'counter', 'Pictures refused before their body was read: the lane was full, or the account had its places in it.');
       sample('tilee_picture_lane_refused_total', lane.busy.lane, { reason: 'lane_full' });
       sample('tilee_picture_lane_refused_total', lane.busy.account, { reason: 'account' });
@@ -313,17 +310,26 @@ export class HubMetrics {
   }
 }
 
+/** What a monitoring program reads at `/events`, with a token of its own. */
+export interface EventsDoor {
+  events: EventsOut;
+  tokenHash: Buffer;
+}
+
 /**
  * The listener of its own. Without the token (where there is one) every
- * request is 401 without a body, before its path is looked at; then only `GET` and `HEAD /metrics`.
+ * request is 401 without a body, before its path is looked at; then only `GET` and `HEAD /metrics`,
+ * and `GET /events` while there is a door for it.
  */
-export function createMetricsServer(metrics: HubMetrics, serverOptions: http.ServerOptions = {}, tokenHash: Buffer | null = null): http.Server {
+export function createMetricsServer(metrics: HubMetrics, serverOptions: http.ServerOptions = {}, tokenHash: Buffer | null = null, door: EventsDoor | null = null): http.Server {
   return http.createServer(serverOptions, (req, res) => {
-    if (!metricsAuthorized(req.headers.authorization, tokenHash)) {
+    const [pathname = '/', query] = (req.url ?? '/').split('?', 2);
+    const forEvents = door !== null && pathname === '/events';
+    if (!metricsAuthorized(req.headers.authorization, forEvents ? door.tokenHash : tokenHash)) {
       res.writeHead(401, { 'Content-Length': '0', 'WWW-Authenticate': 'Bearer', 'Cache-Control': 'no-store' }).end();
       return;
     }
-    const pathname = (req.url ?? '/').split('?')[0] ?? '/';
+    if (forEvents) return void sendEvents(door.events, req.method, new URLSearchParams(query), res);
     if (pathname !== '/metrics') {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Not Found\n');
       return;
@@ -346,4 +352,18 @@ export function createMetricsServer(metrics: HubMetrics, serverOptions: http.Ser
       res.end(body);
     }
   });
+}
+
+/** `GET /events?after=<the last answer's next>` (docs/events.md). */
+async function sendEvents(events: EventsOut, method: string | undefined, query: URLSearchParams, res: http.ServerResponse): Promise<void> {
+  const send = (status: number, body: unknown, headers: http.OutgoingHttpHeaders = {}) =>
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }).end(JSON.stringify(body));
+  if (method !== 'GET') return void send(405, { error: { code: 'method_not_allowed', message: '/events takes GET' } }, { Allow: 'GET' });
+  const page = events.after(query.get('after'));
+  if (!page) return void send(400, { error: { code: 'invalid_after', message: 'after is the "next" of the answer before' } });
+  try {
+    send(200, await page);
+  } catch {
+    send(503, { error: { code: 'not_now', message: 'the events cannot be read now' } });
+  }
 }

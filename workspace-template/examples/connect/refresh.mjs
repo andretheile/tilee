@@ -22,7 +22,7 @@ const board = (args, input) => execFileSync(process.execPath, [BOARD_CLI, ...arg
 const { EXAMPLE_CLIENT_ID: clientId, EXAMPLE_CLIENT_SECRET: clientSecret, EXAMPLE_REFRESH_TOKEN: refreshToken } = process.env;
 
 try {
-  if (!clientId || !clientSecret) throw new Error('EXAMPLE_CLIENT_ID and EXAMPLE_CLIENT_SECRET are not set: the user enters them in Settings, Secrets');
+  if (!clientId || !clientSecret) throw new Error('EXAMPLE_CLIENT_ID and EXAMPLE_CLIENT_SECRET are not set: the user enters them in Settings, Keys and passwords');
   if (!refreshToken) throw new Error('not connected yet: press Connect on the tile');
 
   const tokenRes = await fetch(`${API_URL}/oauth/token`, {

@@ -19,7 +19,6 @@
 // password again passes once, when it carries that cookie (checkActorPassword).
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -31,8 +30,7 @@ import { OidcClient, type OidcRequestLimits } from './oidc.ts';
 import type { OidcProvider } from './oidc-settings.ts';
 import { hashSecret } from './secrets.ts';
 import { CONFIRM_RETURNS, type ConfirmReturn, type IdentityInfo, type OidcProviderOption } from './shared/types.ts';
-
-export { IDENTITY_ID, type StoredIdentity } from './identity-store.ts';
+import type { Database } from './sqlite-db.ts';
 
 /** A flow lives ten minutes. */
 export const OIDC_FLOW_MS = 10 * 60_000;
@@ -389,7 +387,7 @@ class OidcLimits {
 }
 
 interface IdentitiesOptions {
-  db: DatabaseSync;
+  db: Database;
   providers: readonly OidcProvider[];
   /** PUBLIC_ORIGIN: the redirect address is `<it>/api/signin/oidc/<id>/callback`. */
   publicOrigin: string;

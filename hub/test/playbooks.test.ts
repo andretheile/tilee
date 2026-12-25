@@ -9,7 +9,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { playbookSha } from '@tilee/rules/playbook';
 import type { BoardResponse, ChatResponse, PlaybookInfo, PlaybooksResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 /** A playbook a builder might write for the made-up tile "todo", with a mark to look for. */
@@ -40,7 +40,7 @@ const runs = (runner: EventStream) => runner.events.filter((e) => e.event === 't
 const send = (text: string, conversation = 'assistant') => world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation } });
 const end = (run: string, text: string, extra: Record<string, unknown> = {}) =>
   world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text, error: null, commit: null, ...extra }] } });
-const rows = () => world.hub.context.server!.db.prepare("SELECT widget, sha256, pending, rewritten FROM playbook_consents WHERE user_id = 'alice'").all();
+const rows = () => world.hub.context.server!.db.prepare(`SELECT widget, sha256, pending, rewritten FROM playbook_consents WHERE user_id = '${idFor('alice')}'`).all();
 
 /** Switches the playbook of todo off as the runner carries it out: the draft without it, then the answer. */
 async function switchedOff(runner: EventStream): Promise<void> {
@@ -144,7 +144,7 @@ describe('switching a playbook off and on', () => {
     await waitFor(() => runs(runner).find((r) => r.run === asked.id));
     expect(await world.answer('alice', trigger.id as string, true)).toBe(200);
     // The workspace goes away.
-    world.hub.context.server!.triggers.disconnect('alice');
+    world.hub.context.server!.triggers.disconnect(idFor('alice'));
     expect((await set({ on: true, sha: SHA })).body).toMatchObject({ error: { code: 'workspace_offline' } });
     expect(await todo()).toMatchObject({ state: 'off', pending: false });
   });

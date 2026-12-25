@@ -110,7 +110,7 @@ async function propose(page: Page, entry: string, german = false, name = 'keep-a
   await button.click();
   await expect(stage.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
   await expect(stage).toHaveAttribute('data-state', 'waits');
-  await page.locator('dialog.share-dialog .dialog-foot').getByRole('button', { name: say('Done') }).click();
+  await page.locator('dialog.share-dialog .dialog-head').getByRole('button', { name: say('Close'), exact: true }).click();
 }
 
 /** The administrator's page, signed in. */
@@ -324,7 +324,7 @@ test('a new version after the gallery took the idea: what changed in words, both
   const update = dialog.getByTestId('copy-update');
   await expect(update.locator('.copy-stage[data-stage="copy"]')).toContainText('A new copy, version 2');
   await expect(outdated).toHaveCount(0);
-  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.']);
+  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.']);
   await expect(update.locator('.copy-stage[data-stage="server"]')).toContainText('Version 2 in this server’s gallery');
   await expect(update.locator('.copy-stage[data-stage="everyone"]')).toContainText('Version 2 for everyone too');
   await expect(update.getByTestId('last-card')).toContainText('With last time’s card: “Note”, credited to Andre Example.');

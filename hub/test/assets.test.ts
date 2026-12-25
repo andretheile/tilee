@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BACKGROUND_MAX_BYTES, checkImage } from '../src/assets.ts';
 import { shellCsp } from '../src/static.ts';
 import type { AssetsResponse } from '../src/shared/types.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const IMAGES = path.join(import.meta.dirname, 'fixtures', 'images');
@@ -117,7 +117,7 @@ describe('the background picture through the API', () => {
     expect(body.background).toMatchObject({ bytes: jpeg.length, updatedAt: expect.any(String) });
     const url = new URL(body.background!.url);
     expect(url.origin).toBe('http://localhost:4401');
-    expect(url.pathname).toBe('/a/alice/background');
+    expect(url.pathname).toBe(`/a/${idFor('alice')}/background`);
 
     const served = await world.hub.widgetApp.request(url.href);
     expect(served.status).toBe(200);
@@ -133,7 +133,7 @@ describe('the background picture through the API', () => {
     const tampered = new URL(url);
     tampered.searchParams.set('t', `${url.searchParams.get('t')!.split('.')[0]}.${'A'.repeat(43)}`);
     expect((await world.hub.widgetApp.request(tampered.href)).status).toBe(403);
-    expect((await world.hub.widgetApp.request(url.href.replace('/a/alice/', '/a/bob/'))).status).toBe(403);
+    expect((await world.hub.widgetApp.request(url.href.replace(`/a/${idFor('alice')}/`, `/a/${idFor('bob')}/`))).status).toBe(403);
     expect((await world.hub.widgetApp.request(url.href.replace('/background?', '/index.html?'))).status).toBe(403);
 
     // Replaced: a new address; the old one is gone.
@@ -148,7 +148,7 @@ describe('the background picture through the API', () => {
     expect((await world.api<AssetsResponse>('GET', '/api/assets', { as: 'alice' })).body).toEqual({ background: null });
     expect((await world.hub.widgetApp.request(after.url)).status).toBe(404);
     // Never in the repo: the files are under the data folder.
-    expect(fs.existsSync(path.join(world.dataDir, 'users', 'alice', 'assets'))).toBe(true);
+    expect(fs.existsSync(path.join(world.dataDir, 'users', idFor('alice'), 'assets'))).toBe(true);
   });
 
   it('refuses a renamed SVG, an oversized file and a polyglot, and keeps nothing of them', async () => {
@@ -196,5 +196,5 @@ describe('the background picture through the API', () => {
 /** The session cookie the world made for a user. */
 async function cookieOf(world: World, handle: string): Promise<string> {
   // World keeps cookies private; a fresh session for the same user works the same.
-  return `board_session=${world.hub.context.server!.accounts.createSession(handle)}`;
+  return `board_session=${world.hub.context.server!.accounts.createSession(idFor(handle))}`;
 }

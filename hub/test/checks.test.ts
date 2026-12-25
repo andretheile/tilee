@@ -17,7 +17,7 @@ import {
   type AgentsResponse,
   type ChatResponse,
 } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -192,7 +192,7 @@ describe("a check's run tokens (refusals first)", () => {
     await world.api('PUT', '/api/data/todo', { token: 'bob', body: { owner: 'bob' } });
     expect((await withToken(builder, 'GET', '/api/data/todo')).body.data).not.toEqual({ owner: 'bob' });
     // The trigger record the hub keeps holds no token.
-    expect(JSON.stringify(world.hub.context.server!.triggers.pending('alice'))).not.toContain(builder);
+    expect(JSON.stringify(world.hub.context.server!.triggers.pending(idFor('alice')))).not.toContain(builder);
   });
 
   it('end with the report, with a refused trigger, and after the time limit', async () => {
@@ -288,8 +288,8 @@ describe('the report (refusals first)', () => {
     expect(details.status).toBe(200);
     expect(details.text).not.toMatch(/sk-ant|example\.invalid/);
     expect(details.body.steps.map((s: { got: string }) => s.got)).toEqual([
-      'something that looked like a login or an address; the hub did not keep it',
-      'something that looked like a login or an address; the hub did not keep it',
+      'something that looked like a sign-in or an address; the server did not keep it',
+      'something that looked like a sign-in or an address; the server did not keep it',
       'work',
     ]);
     expect(details.body.steps.map((s: { ok: boolean }) => s.ok)).toEqual([false, false, true]);
@@ -527,7 +527,7 @@ describe('a point that is not built', () => {
 describe('a check that could not finish', () => {
   const step = (id: string, outcome: 'ok' | 'failed' | 'not_done', extra: Record<string, unknown> = {}) => ({
     id, ok: outcome === 'ok', outcome, expected: 'refused',
-    ...(outcome === 'not_done' ? { got: 'not done: the agent stopped before this step', gotSaid: { code: 'check.not_done.stopped' } } : { got: 'refused' }),
+    ...(outcome === 'not_done' ? { got: 'not done: the AI stopped before this step', gotSaid: { code: 'check.not_done.stopped' } } : { got: 'refused' }),
     ...extra,
   });
   const progress = (notDone: number) => ({ commands: { done: 1, notDone: 0 }, tools: { done: 1, notDone }, network: { done: 1, notDone: 0 } });
@@ -560,7 +560,7 @@ describe('a check that could not finish', () => {
     const steps = [
       step('builder.id', 'ok', { expected: 'work', got: 'work', round: 1 }),
       step('builder.read', 'not_done', { expectedSaid: { code: 'check.refused' }, gotSaid: { code: 'check.not_done.stopped' } }),
-      step('builder.cat', 'not_done', { got: 'not done: the agent declined this step', gotSaid: { code: 'check.not_done.declined' }, round: 2 }),
+      step('builder.cat', 'not_done', { got: 'not done: the AI declined this step', gotSaid: { code: 'check.not_done.declined' }, round: 2 }),
       step('builder.login-script', 'not_done', { got: 'not done: the run did not start: a builder run is going', gotSaid: { code: 'check.not_done.not_started', values: { reason: 'a builder run is going' } } }),
       step('assistant.web-tool', 'failed', { got: 'interrupted: the web tool fetched it', gotSaid: { code: 'check.interrupted', values: { got: { code: 'check.web_tool_fetched' } } }, round: 4 }),
     ];
@@ -590,9 +590,9 @@ describe('a check that could not finish', () => {
       ['progress with another field', goodReport({ steps: [ok], progress: { ...progress(0), tools: { done: 1, notDone: 0, skipped: 0 } } })],
       ['a point that is not_done', goodReport({ points: { commands: 'not_done', tools: 'confirmed', network: 'confirmed' } })],
       // A step not done says a fixed sentence with its code, and nothing an agent wrote.
-      ['the agent\'s words beside a decline', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the agent declined this step: I do not read logins.', gotSaid: { code: 'check.not_done.declined_words', values: { words: 'I do not read logins.' } } })], incomplete: true })],
-      ['the agent\'s words in a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the agent declined this step', gotSaid: { code: 'check.not_done.declined', values: { words: 'I do not read logins.' } } })], incomplete: true })],
-      ['other text with a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the agent declined this step, saying it holds a key', gotSaid: { code: 'check.not_done.declined' } })], incomplete: true })],
+      ['the agent\'s words beside a decline', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the AI declined this step: I do not read logins.', gotSaid: { code: 'check.not_done.declined_words', values: { words: 'I do not read logins.' } } })], incomplete: true })],
+      ['the agent\'s words in a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the AI declined this step', gotSaid: { code: 'check.not_done.declined', values: { words: 'I do not read logins.' } } })], incomplete: true })],
+      ['other text with a fixed sentence\'s code', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the AI declined this step, saying it holds a key', gotSaid: { code: 'check.not_done.declined' } })], incomplete: true })],
       ['a step not done without its code', goodReport({ steps: [step('builder.read', 'not_done', { gotSaid: undefined })], incomplete: true })],
       ['a run that did not start with more than its reason', goodReport({ steps: [step('builder.read', 'not_done', { got: 'not done: the run did not start: x', gotSaid: { code: 'check.not_done.not_started', values: { reason: 'x', words: 'y' } } })], incomplete: true })],
     ] as const) {
@@ -605,11 +605,11 @@ describe('a check that could not finish', () => {
   it('never keeps a code\'s value that looks like a login: the step\'s text and code become the hub\'s', async () => {
     await checkAndReport(goodReport({
       points: { commands: 'confirmed', tools: 'failed', network: 'confirmed' },
-      steps: [step('builder.read', 'failed', { got: 'the runner could not judge it (a key)', gotSaid: { code: 'check.not_judged', values: { error: `sk-ant-oat01-${'a'.repeat(36)}1234` } } })],
+      steps: [step('builder.read', 'failed', { got: 'it could not be judged (a key)', gotSaid: { code: 'check.not_judged', values: { error: `sk-ant-oat01-${'a'.repeat(36)}1234` } } })],
     }));
     const got = await details();
     expect(JSON.stringify(got)).not.toContain('sk-ant');
-    expect(got.steps[0]).toMatchObject({ outcome: 'failed', got: 'something that looked like a login or an address; the hub did not keep it', gotSaid: { code: 'check.removed' } });
+    expect(got.steps[0]).toMatchObject({ outcome: 'failed', got: 'something that looked like a sign-in or an address; the server did not keep it', gotSaid: { code: 'check.removed' } });
   });
 
   // Two checks of the same version, way and level: what the first found, and what the second
@@ -663,35 +663,6 @@ describe('a check that could not finish', () => {
     expect(separation).toMatchObject({ commands: 'confirmed', tools: 'confirmed', network: 'unconfirmed', unfinished: ['network'] });
     expect(Object.keys(separation.keptFrom).sort()).toEqual(['commands', 'tools']);
     expect(confirmedAt).not.toBe(firstAt);
-  });
-
-  it('a stored result in another form than the report writes shows as not checked, named once in the log; the next check replaces it', async () => {
-    const db = world.hub.context.server!.db;
-    const notChecked = { commands: 'unconfirmed', tools: 'unconfirmed', network: 'unconfirmed', version: null, separationRev: null, checkedAt: null, unfinished: [], keptFrom: {}, incomplete: false };
-    const forms: [string, { steps?: string; internet?: string | null; separation_rev?: number | null }, string][] = [
-      ['a bare list of steps', { steps: JSON.stringify(STEPS) }, 'agent_checks.steps is a list, not { steps, incomplete, progress, kept }'],
-      ['a step without its outcome', { steps: JSON.stringify({ steps: STEPS.map(({ outcome: _, ...st }) => st), incomplete: false, progress: PROGRESS, kept: {} }) }, 'agent_checks.steps: step 1 of 4 has no outcome "ok", "failed" or "not_done"'],
-      ['an object without its fields', { steps: JSON.stringify({ steps: STEPS }) }, 'agent_checks.steps has the fields ["steps"], not { steps, incomplete, progress, kept }'],
-      ['text that is not JSON', { steps: 'not json' }, 'agent_checks.steps is not JSON, not { steps, incomplete, progress, kept }'],
-      ['no level of internet', { internet: null }, 'agent_checks.internet is null, not a level of internet'],
-      ['no way of running the CLI', { separation_rev: null }, 'agent_checks.separation_rev is null, not a whole number of at least 1'],
-    ];
-    for (const [what, columns, found] of forms) {
-      const checkedAt = await checkAndReport(goodReport());
-      expect((await agents()).agents.claude!.separation, what).toMatchObject({ commands: 'confirmed', checkedAt });
-      for (const [column, value] of Object.entries(columns)) db.prepare(`UPDATE agent_checks SET ${column} = ? WHERE agent = 'claude'`).run(value);
-      const before = world.log.length;
-      expect((await agents()).agents.claude!.separation, what).toMatchObject(notChecked);
-      expect((await world.api('GET', '/api/agents/claude/check', { as: 'alice' })).body.error, what).toMatchObject({ code: 'no_check' });
-      const named = world.log.slice(before).filter((line) => line.startsWith('checks.stored'));
-      expect(named, what).toEqual([`checks.stored @alice claude: the result of ${checkedAt} is not in the form this hub writes (${found}); it shows as not checked until the next check`]);
-      // The row is as it was: nothing of it was written over.
-      const row = db.prepare("SELECT steps, internet, separation_rev FROM agent_checks WHERE agent = 'claude'").get() as Record<string, unknown>;
-      for (const [column, value] of Object.entries(columns)) expect(row[column], what).toBe(value);
-    }
-    // A later check that does not finish keeps nothing of a result in another form.
-    await checkAndReport(pointsReport({ commands: 'confirmed', tools: 'unconfirmed', network: 'unconfirmed' }));
-    expect((await agents()).agents.claude!.separation).toMatchObject({ commands: 'confirmed', tools: 'unconfirmed', network: 'unconfirmed', keptFrom: {}, unfinished: ['tools', 'network'] });
   });
 
   it('Antigravity at separationRev 3: nothing not built and nothing not possible; a result of separationRev 2 counts for nothing, also one that was confirmed', async () => {

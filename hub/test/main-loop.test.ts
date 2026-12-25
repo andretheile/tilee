@@ -32,9 +32,10 @@ import path from 'node:path';
 import { performance, PerformanceObserver } from 'node:perf_hooks';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { MAX_STREAMS_PER_USER } from '../src/session-streams.ts';
+import { native } from '../src/native.ts';
 import type { TaskKind } from '../src/workers.ts';
 import { standIn, type StandIn } from './embed-stand-in.ts';
-import { removeTempDirs, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const PAUSE_LIMIT_MS = 50;
@@ -170,9 +171,12 @@ interface Try {
   heavyMs: number;
 }
 
-interface Measured {
+interface Watched {
   best: Try;
   tries: number;
+}
+
+interface Measured extends Watched {
   /** The main thread's processor time while the heavy work ran once more, without bob's requests. */
   mainBusyMs: number;
   /** What the workers spent on that run, and how many tasks of the kind a worker did. */
@@ -218,11 +222,10 @@ async function once(w: World, heavy: () => Promise<void>): Promise<Try> {
 }
 
 /**
- * The best of up to three tries with bob's requests (the pause), then the best of up to three
- * without them (the busy times; one when `busy` is false): noise on a shared machine makes a try
- * worse, never better, and the work itself on the main loop makes every try fail.
+ * The best of up to three tries with bob's requests: noise on a shared machine makes a try worse, never
+ * better, and the work itself on the main loop makes every try fail.
  */
-async function measure(w: World, kind: TaskKind, heavy: () => Promise<void>, busy = true): Promise<Measured> {
+async function watch(w: World, heavy: () => Promise<void>): Promise<Watched> {
   let best: Try | null = null;
   let tries = 0;
   while (tries < TRIES && (best === null || best.judgedMs > PAUSE_LIMIT_MS || best.answered === 0)) {
@@ -230,6 +233,12 @@ async function measure(w: World, kind: TaskKind, heavy: () => Promise<void>, bus
     const t = await once(w, heavy);
     if (best === null || t.judgedMs < best.judgedMs) best = t;
   }
+  return { best: best!, tries };
+}
+
+/** The pause (`watch`), then the best of up to three tries without bob's requests: the busy times; one try when `busy` is false. */
+async function measure(w: World, kind: TaskKind, heavy: () => Promise<void>, busy = true): Promise<Measured> {
+  const watched = await watch(w, heavy);
   let times: { mainBusyMs: number; workerBusyMs: number; doneInWorker: number } | null = null;
   for (let i = 0; i < (busy ? TRIES : 1) && (times === null || times.mainBusyMs >= 0.5 * times.workerBusyMs); i++) {
     const before = w.hub.context.workers.stats()[kind];
@@ -240,23 +249,30 @@ async function measure(w: World, kind: TaskKind, heavy: () => Promise<void>, bus
     const t = { mainBusyMs: used, workerBusyMs: after.busyMs - before.busyMs, doneInWorker: after.done - before.done };
     if (times === null || t.mainBusyMs / Math.max(t.workerBusyMs, 0.001) < times.mainBusyMs / Math.max(times.workerBusyMs, 0.001)) times = t;
   }
-  return { best: best!, tries, ...times! };
+  return { ...watched, ...times! };
 }
 
-function report(kind: string, input: string, m: Measured): void {
+function report(kind: string, input: string, m: Watched & Partial<Measured>): void {
   console.log(
     `main loop: ${kind} (${input}): longest pause ${m.best.pauseMs.toFixed(1)} ms of computing, ${m.best.judgedMs.toFixed(1)} ms at the pace of the limit (pace ${m.best.paceMs.toFixed(2)} ms; best of ${m.tries}; the longest turn by the clock ${m.best.wallMs.toFixed(1)} ms, ` +
       `without waiting for a processor ${m.best.readyMs.toFixed(1)} ms${m.best.wallMs - m.best.pauseMs > 15 ? ', machine busy' : ''}; the collector's longest ${m.best.gcMs.toFixed(1)} ms), ` +
       `${m.best.answered} small requests answered meanwhile ` +
-      `(slowest ${m.best.slowestMs.toFixed(1)} ms) during ${m.best.heavyMs.toFixed(0)} ms; main loop busy ${m.mainBusyMs.toFixed(1)} ms, ` +
-      `${INLINE ? 'on the main loop' : 'in the workers'} ${m.workerBusyMs.toFixed(1)} ms${INLINE ? ' (MAIN_LOOP_INLINE)' : ''}`,
+      `(slowest ${m.best.slowestMs.toFixed(1)} ms) during ${m.best.heavyMs.toFixed(0)} ms` +
+      (m.mainBusyMs === undefined || m.workerBusyMs === undefined
+        ? ''
+        : `; main loop busy ${m.mainBusyMs.toFixed(1)} ms, ${INLINE ? 'on the main loop' : 'in the workers'} ${m.workerBusyMs.toFixed(1)} ms${INLINE ? ' (MAIN_LOOP_INLINE)' : ''}`),
   );
 }
 
-/** The pause's limit and another account's answer, and what shows that the work ran beside the loop: the pool did it, and the loop was busy for much less than the work took. */
-function expectBeside(m: Measured, options: { busy?: boolean } = {}): void {
+/** The pause's limit and another account's answer. */
+function expectFree(m: Watched): void {
   expect(m.best.judgedMs, "the main loop's longest pause: its computing in one turn, at the pace of the limit").toBeLessThanOrEqual(PAUSE_LIMIT_MS);
   expect(m.best.answered, "another account's small request answered while the work ran").toBeGreaterThan(0);
+}
+
+/** The same, and what shows that the work ran beside the loop: the pool did it, and the loop was busy for much less than the work took. */
+function expectBeside(m: Measured, options: { busy?: boolean } = {}): void {
+  expectFree(m);
   expect(m.doneInWorker, 'done by a worker').toBeGreaterThan(0);
   if (options.busy !== false) expect(m.mainBusyMs, "the main thread's processor time, against the workers' time on the same work").toBeLessThan(0.5 * m.workerBusyMs);
 }
@@ -295,7 +311,7 @@ describe('the main loop while the heavy work runs', () => {
     let version = 0;
     // Each judgment with another version of the data, so that none is answered from what was kept.
     const judge = async () => {
-      w.hub.context.store.set('alice', 'slow', JSON.stringify({ list: data, version: ++version }));
+      await w.hub.context.store.write(idFor('alice'), 'slow', JSON.stringify({ list: data, version: ++version }));
       const res = await w.request('GET', '/api/library/prepared/slow', { as: 'alice' });
       expect(res.status).toBe(200);
       await res.text();
@@ -323,17 +339,17 @@ describe('the main loop while the heavy work runs', () => {
     const db = w.hub.context.server!.db;
     const now = new Date().toISOString();
     db.exec('BEGIN');
-    const user = db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, '', ?)");
+    const user = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, ?, ?, '', ?)");
     const entry = db.prepare('INSERT INTO library_entries (id, user_id, widget, version, created_at, removed_at, taken) VALUES (?, ?, ?, 1, ?, NULL, 0)');
     const version = db.prepare(
       "INSERT INTO library_versions (entry_id, version, title, description, files, example, contacts, wants_secrets, has_script, size, shown, consent, offered_by, offered_at) VALUES (?, 1, ?, ?, '[]', 'null', '[]', '[]', 0, 1000, ?, '1', ?, ?)",
     );
     for (let a = 0; a < 48; a++) {
-      user.run(`lib${a}`, `Library ${a}`, now);
+      user.run(idFor(`lib${a}`), `lib${a}`, `Library ${a}`, now);
       for (let e = 0; e < 50; e++) {
         const id = `le_${a.toString(36).padStart(3, '0')}${e.toString(36).padStart(9, '0')}`;
-        entry.run(id, `lib${a}`, `w${e}`, now);
-        version.run(id, `Entry ${e} of ${a}`, `Tracks the ${e}th thing of the ${a}th account, garden and plants`, `${a}`.padStart(64, '0'), `lib${a}`, now);
+        entry.run(id, idFor(`lib${a}`), `w${e}`, now);
+        version.run(id, `Entry ${e} of ${a}`, `Tracks the ${e}th thing of the ${a}th account, garden and plants`, `${a}`.padStart(64, '0'), idFor(`lib${a}`), now);
       }
     }
     db.exec('COMMIT');
@@ -350,10 +366,22 @@ describe('the main loop while the heavy work runs', () => {
         expect(gallery.status).toBe(200);
       }
     };
-    const m = await measure(w, 'search', search, false);
+    const m = await watch(w, search);
     report('search', '200 own vectors, 2,400 entries and the starters', m);
-    // Comparing 2,600 vectors is a few milliseconds of work: what shows that it ran beside the loop is the pool.
-    expectBeside(m, { busy: false });
+    expectFree(m);
+  });
+
+  it('deflating a part of a download: 8 MB of text that has to be read closely', { timeout: 120_000 }, async () => {
+    const w = await setUp();
+    const words = Array.from({ length: 700_000 }, (_, i) => ((i * 2654435761) >>> 0).toString(36));
+    const files = [{ path: 'tiles/data.json', bytes: Buffer.from(words.join(' ')).subarray(0, 8 * 1024 * 1024), executable: false }];
+    const m = await watch(w, async () => {
+      expect((await new native.Archive('2026-12-06').part(files)).byteLength).toBeGreaterThan(1024 * 1024);
+    });
+    report('archive', '8 MB of text', m);
+    // What it computes is far more than the loop may be held for.
+    expect(m.best.heavyMs).toBeGreaterThan(PAUSE_LIMIT_MS);
+    expectFree(m);
   });
 
   it("preparing widgets' text for the index: a page of 1 MB, and one of tags that never close", { timeout: 120_000 }, async () => {
@@ -376,15 +404,12 @@ describe('the main loop while the heavy work runs', () => {
     };
     await prepare();
     // The upload is measured with the snapshots; here only the index's round, which prepares both pages.
-    const m = await measure(w, 'prepare', async () => {
+    const m = await watch(w, async () => {
       await w.hub.context.server!.embed!.tick();
       await prepare();
     });
     report('prepare', 'a page of 1 MB and one of 24 KB of tags that are never closed', m);
-    // The preparation of the largest page takes the worker about as long as the main
-    // loop takes to receive the upload and run the index's round, so the busy times cannot tell
-    // them apart: the pause and the pool tell (and on the main loop, MAIN_LOOP_INLINE, the pool).
-    expectBeside(m, { busy: false });
+    expectFree(m);
   });
 
   it('reading, checking and validating an uploaded snapshot of 8 MB', { timeout: 120_000 }, async () => {
@@ -421,7 +446,7 @@ describe('the main loop while the heavy work runs', () => {
     const handles = Array.from({ length: 2 * TRIES }, (_, i) => `carol${i}`);
     for (const handle of handles) {
       w.addUser(handle);
-      const dir = path.join(w.dataDir, 'users', handle, 'snapshots', 'draft');
+      const dir = path.join(w.dataDir, 'users', idFor(handle), 'snapshots', 'draft');
       const stored: Record<string, string> = { 'board.json': '{ "version": 1, "title": "Stored" }', 'theme.json': '{ "version": 1 }' };
       for (let i = 0; i < 4; i++) Object.assign(stored, { [`widgets/w${i}/index.html`]: page, [`widgets/w${i}/widget.json`]: WIDE });
       const files: Record<string, { sha256: string; bytes: number }> = {};

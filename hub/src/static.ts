@@ -1,4 +1,6 @@
-// Serves the built shell (production mode) with a single-page fallback.
+// Serves the document of the built shell (production mode), one for every address of the application. The
+// files of the build are the web front's (crates/front/src/files.rs): what comes here with a file's name is
+// no file.
 //
 // The shell is one application, but its policy is made per page load: the
 // frame sources are the widget origin and exactly the embed hosts that the page being opened needs,
@@ -17,43 +19,17 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Context } from 'hono';
+import { idOf } from './account-ids.ts';
 import { sessionUser } from './auth.ts';
-import {
-  compressPayload,
-  etagFor,
-  isCompressibleExt,
-  isPrecompressedSidecar,
-  matchesIfNoneMatch,
-  negotiateEncoding,
-  sidecarSuffix,
-  SUPPORTED_ENCODINGS,
-  type ContentEncoding,
-} from './compress.ts';
+import { etagFor, matchesIfNoneMatch } from './etag.ts';
 import type { HubConfig } from './config.ts';
 import type { HubContext } from './context.ts';
-import { isInside } from './files.ts';
+import type { ShellFiles } from './front.ts';
 import { pageBuildOf, withPageBuild } from './page-build.ts';
 import { pageVisitor } from './pages-api.ts';
 import { publicTarget } from './public-api.ts';
 import { boardFrameHosts, embedInfo, pageFor } from './shares.ts';
 import { EMBED_HOST_PATTERN, isReservedHandle } from './shared/types.ts';
-
-const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.mp4': 'video/mp4',
-  '.ico': 'image/x-icon',
-  '.webmanifest': 'application/manifest+json',
-  '.woff2': 'font/woff2',
-  '.txt': 'text/plain; charset=utf-8',
-};
 
 const ROBOTS_NONE = 'noindex, nofollow';
 const PAGE_ROUTE = /^\/([a-z0-9][a-z0-9_-]{0,39})\/?$/;
@@ -101,7 +77,7 @@ export const MANIFEST_PATH = '/manifest.webmanifest';
  * metas of shell/index.html); the icons lie in shell/public, each also usable as a maskable icon
  * (the mark keeps to the middle of the square).
  */
-export function webManifest(appName: string): string {
+function webManifest(appName: string): string {
   const icons = [192, 512].flatMap((size) =>
     (['any', 'maskable'] as const).map((purpose) => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose })),
   );
@@ -124,7 +100,7 @@ export function serveManifest(config: HubConfig) {
   const etag = etagFor(body);
   return (c: Context): Response => {
     const headers: Record<string, string> = {
-      'Content-Type': TYPES['.webmanifest'] ?? 'application/manifest+json',
+      'Content-Type': 'application/manifest+json',
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       ETag: etag,
@@ -156,25 +132,6 @@ export function shellCsp(config: HubConfig, frames: readonly string[] = []): str
   ].join('; ');
 }
 
-/**
- * The bytes a `Range` header asks for: null for none, for several and for a header that is not one, which
- * all get the whole file (RFC 9110, 14.2); 'none' for one that begins after the file's end.
- */
-export function byteRange(header: string | undefined, size: number): { start: number; end: number } | 'none' | null {
-  const asked = /^bytes=(\d*)-(\d*)$/i.exec(header?.trim() ?? '');
-  if (!asked || (!asked[1] && !asked[2])) return null;
-  const last = size - 1;
-  if (!asked[1]) {
-    // "-500": the last 500.
-    const count = Number(asked[2]);
-    return count === 0 || size === 0 ? 'none' : { start: Math.max(0, size - count), end: last };
-  }
-  const start = Number(asked[1]);
-  const end = asked[2] ? Number(asked[2]) : Infinity;
-  if (end < start) return null;
-  return start > last ? 'none' : { start, end: Math.min(end, last) };
-}
-
 async function readFileIfExists(file: string): Promise<Buffer | null> {
   try {
     const stat = await fs.stat(file);
@@ -193,8 +150,9 @@ async function loadScope(ctx: HubContext, c: Context, pathname: string): Promise
   if (page && !isReservedHandle(page)) {
     // The same visitor and the same check as GET /api/pages/:handle. An unknown handle and a page
     // that is off get the same answer: no frames, not indexed.
-    const who = pageVisitor(server, session?.user ?? '', page, new URL(c.req.url).searchParams.get('as') ?? undefined);
-    const built = who ? await pageFor(ctx, who.visitor, page, who.viewer) : null;
+    const owner = idOf(server.db, page);
+    const who = pageVisitor(server, session?.user ?? '', owner, new URL(c.req.url).searchParams.get('as') ?? undefined);
+    const built = who ? await pageFor(ctx, who.visitor, owner, who.viewer) : null;
     return { frames: built?.page.frameHosts ?? [], indexing: built?.page.indexing ?? false };
   }
   const token = PUBLIC_ROUTE.exec(pathname)?.[1];
@@ -206,20 +164,32 @@ async function loadScope(ctx: HubContext, c: Context, pathname: string): Promise
   return { frames: session ? await boardFrameHosts(ctx, session.user) : [], indexing: false };
 }
 
+/** What every answer for the shell carries, a file of the build as well as the document and a refusal. */
+function shellHeaders(config: HubConfig): Record<string, string> {
+  return {
+    'Content-Security-Policy': shellCsp(config),
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    // No page of a board is for search engines, unless its owner says so.
+    'X-Robots-Tag': ROBOTS_NONE,
+  };
+}
+
+/** What the web front needs to answer the files of the build: nothing in development, where Vite has them. */
+export function shellFiles(config: HubConfig): ShellFiles | null {
+  if (config.dev) return null;
+  // On another address of the hub a file redirects or is refused like the page (shellDecision).
+  const hosts = [new URL(config.publicOrigin).host, ...config.extraHosts];
+  return { folder: config.shellDistDir, hosts, headers: Object.entries(shellHeaders(config)) };
+}
+
 export function serveShell(ctx: HubContext) {
   const config = ctx.config;
   const root = config.shellDistDir;
 
   return async (c: Context): Promise<Response> => {
-    const headers: Record<string, string> = {
-      'Content-Security-Policy': shellCsp(config),
-      // Kept by nobody, but a file of the build (below): a refusal and the page's HTML.
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'same-origin',
-      // No page of a board is for search engines, unless its owner says so.
-      'X-Robots-Tag': ROBOTS_NONE,
-    };
+    // Kept by nobody.
+    const headers: Record<string, string> = { ...shellHeaders(config), 'Cache-Control': 'no-store' };
 
     let pathname: string;
     try {
@@ -227,61 +197,7 @@ export function serveShell(ctx: HubContext) {
     } catch {
       return c.text('Bad request', 400, headers);
     }
-    const file = path.resolve(root, `.${path.posix.normalize(pathname)}`);
-    // A pre-compressed file of the build (.br, .gz, .zst) is never served by its
-    // own address; judged by the file the address leads to, so that a slash after it changes nothing.
-    if (isPrecompressedSidecar(file)) return c.text('Not found', 404, headers);
-    if (isInside(root, file) && file !== root && pathname !== '/index.html') {
-      const content = await readFileIfExists(file);
-      if (content) {
-        const ext = path.extname(file).toLowerCase();
-        // Only /assets/ holds files whose names carry their content's hash (Vite's build): those, and
-        // nothing else, may be kept for a year by anyone.
-        const immutable = pathname.startsWith('/assets/');
-        headers['Content-Type'] = TYPES[ext] ?? 'application/octet-stream';
-        headers['Cache-Control'] = immutable ? 'public, max-age=31536000, immutable' : 'no-cache';
-
-        let body: Uint8Array = new Uint8Array(content);
-        let encoding: ContentEncoding | null = null;
-        if (isCompressibleExt(ext)) {
-          headers['Vary'] = 'Accept-Encoding';
-          const accept = c.req.header('accept-encoding');
-          const preferred = negotiateEncoding(accept, SUPPORTED_ENCODINGS);
-          if (preferred) {
-            const sidecar = await readFileIfExists(`${file}${sidecarSuffix(preferred)}`);
-            if (sidecar && sidecar.byteLength < content.byteLength) {
-              body = new Uint8Array(sidecar);
-              encoding = preferred;
-            } else {
-              // Without its pre-compressed file: compressed here only when small.
-              const compressed = compressPayload(body, accept);
-              body = compressed.body;
-              encoding = compressed.encoding;
-            }
-          }
-        }
-        if (encoding) headers['Content-Encoding'] = encoding;
-
-        const etag = etagFor(content, encoding);
-        headers['ETag'] = etag;
-        if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) {
-          return new Response(null, { status: 304, headers });
-        }
-        // A film is asked for in pieces, and Safari plays none that does not come so.
-        if (ext === '.mp4') {
-          headers['Accept-Ranges'] = 'bytes';
-          const condition = c.req.header('if-range');
-          const range = condition === undefined || condition === etag ? byteRange(c.req.header('range'), content.byteLength) : null;
-          if (range === 'none') return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${content.byteLength}` } });
-          if (range) {
-            headers['Content-Range'] = `bytes ${range.start}-${range.end}/${content.byteLength}`;
-            return c.body(body.slice(range.start, range.end + 1) as Uint8Array<ArrayBuffer>, 206, headers);
-          }
-        }
-        return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
-      }
-    }
-    // Missing files with an extension are real 404s; everything else is a shell route.
+    // The front has every file there is; everything else is a shell route.
     if (path.extname(pathname)) return c.text('Not found', 404, headers);
 
     const index = await readFileIfExists(path.join(root, 'index.html'));
@@ -298,9 +214,8 @@ export function serveShell(ctx: HubContext) {
       delete headers['X-Robots-Tag'];
       html = html.replace(/<meta name="robots" content="[^"]*"\s*\/?>/, '<meta name="robots" content="all" />');
     }
-    headers['Content-Type'] = TYPES['.html'] ?? 'text/html';
-    // Made for this visitor (its policy's frame sources): kept by nobody, and never compressed.
-    headers['Cache-Control'] = 'no-store';
+    headers['Content-Type'] = 'text/html; charset=utf-8';
+    // Made for this visitor (its policy's frame sources), and so never compressed.
     return c.body(html, 200, headers);
   };
 }
