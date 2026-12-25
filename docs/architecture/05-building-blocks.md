@@ -95,7 +95,7 @@ flowchart TB
 | Area | What it is for |
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
@@ -430,7 +430,7 @@ flowchart TB
 - **An account belongs to one of at most four threads.** Everything about it is done there, one after the other, so no two changes of it ever meet. A file that takes long holds up only the accounts of its thread.
 - **The directory has one thread and one file**, because much of it changes for several accounts at once: who there is, who is signed in, who shares what with whom.
 - **A question comes as a function** and not as a message with a name. So an area keeps its SQL to itself, and storage does not grow with every area.
-- **At most 256 files are open.** The one used longest ago is closed first.
+- **At most 1,000 files are open**, and fewer where the machine lets the hub open few. The one used longest ago is closed first. To open one costs more than most questions to it, so that a hub with more accounts at work than files open spends half of its time on that.
 - **Old goes by itself.** Of a conversation the newest 500 messages stay, and what a tile held before for 30 days; each has a budget, and what is over it goes, the oldest first, without making a write fail.
 
 What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).

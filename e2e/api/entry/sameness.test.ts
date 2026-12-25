@@ -116,7 +116,10 @@ describe('the same answers', () => {
 });
 
 describe('the same time', () => {
-  /** The medians in ms of `count` requests for each, which take turns. */
+  /**
+   * How many ms `count` requests for each take, which take turns. Of all their times it is the lower quartile: what an
+   * answer costs is in each of them, and what other tests do meanwhile on the same machine is less in the shorter ones.
+   */
   async function timed(count: number, ...asks: (() => Promise<unknown>)[]): Promise<number[]> {
     const times = asks.map((): number[] => []);
     for (const ask of asks) await ask();
@@ -128,7 +131,7 @@ describe('the same time', () => {
         times[who]!.push(performance.now() - began);
       }
     }
-    return times.map((all) => all.sort((a, b) => a - b)[Math.floor(all.length / 2)]!);
+    return times.map((all) => all.sort((a, b) => a - b)[Math.floor(all.length / 4)]!);
   }
   /** A mail that was sent, a password that was hashed or a relay that was asked in the answer would cost milliseconds. */
   const alike = ([a, b]: number[], within: number) => expect(Math.abs(a! - b!), `${a!.toFixed(2)} ms and ${b!.toFixed(2)} ms`).toBeLessThan(Math.max(within, 0.5 * Math.min(a!, b!)));

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, tileLook, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '@tilee/hub/shared';
 import { ChangedError, type DataEntry, type DataSource, type WriteHow } from '../data-source.ts';
-import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
+import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, usedAt, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
 import { frameAddress } from '../frame-address.ts';
+import { keptSince, useRunsInView } from '../frames-in-view.ts';
 import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { sendFonts } from '../looks/fonts.ts';
@@ -165,15 +166,26 @@ function stateOf(entry: DataEntry, viewer: string | null | undefined): WidgetDat
 /**
  * One sandboxed widget document, as below; and when it took the keyboard without the person's own
  * action, the line that says so in its place and "Show it
- * again", which brings it back with no pass: it gets the keyboard only as every frame does.
+ * again", which brings it back with no pass: it gets the keyboard only as every frame does. On a slow
+ * device and on a wall the document is there only while its tile is in or near view (frames-in-view.ts).
  */
 export function WidgetFrame(props: FrameProps) {
   const [stopped, setStopped] = useState(false);
   const [shown, setShown] = useState(0);
   // The tile is told the page's language when it loads (frameAddress): a switch loads it again.
   const language = useLanguage();
+  const place = useRef<HTMLDivElement>(null);
+  const held = useRef<(() => boolean) | null>(null);
+  const { source, dataKey, view } = props;
+  const runs = useRunsInView(place, {
+    always: view === 'open',
+    held,
+    heard: () => source.heardUnseen?.(dataKey) === true,
+    changes: (changed) => source.subscribeData(dataKey, changed),
+  });
+  if (!runs) return <div ref={place} className="widget-frame" data-out-of-view={dataKey} />;
   if (stopped) return <FrameStopped onShowAgain={() => (setStopped(false), setShown((n) => n + 1))} />;
-  return <WidgetDocument key={`${shown}:${language}`} {...props} onTookKeyboard={() => setStopped(true)} />;
+  return <WidgetDocument key={`${shown}:${language}`} {...props} held={held} onTookKeyboard={() => setStopped(true)} />;
 }
 
 /** In place of a frame that took the keyboard by itself: one line, and the person's way to bring it back. */
@@ -265,8 +277,9 @@ function WidgetDocument({
   onExtent,
   fit = false,
   onFileDrag,
+  held,
   onTookKeyboard,
-}: FrameProps & { onTookKeyboard: () => void }) {
+}: FrameProps & { held: RefObject<(() => boolean) | null>; onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [isForeign] = useState(foreign);
@@ -293,6 +306,8 @@ function WidgetDocument({
   const retries = useRef(0);
   /** The frame's last write, for the next one that was made of it (`after`). */
   const lastWrite = useRef<{ id: number | string; done: Promise<string> } | null>(null);
+  /** How many of its writes have no answer yet. */
+  const writing = useRef(0);
   /** board:init is sent once per frame instance; later board:ready messages are ignored. */
   const answeredReady = useRef(false);
   const loads = useRef(0);
@@ -300,6 +315,14 @@ function WidgetDocument({
   useEffect(() => {
     callbacks.current = { onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open };
   });
+
+  // Out of view it stays while it may hold what the person began, or waits to hear of a change it sent.
+  useLayoutEffect(() => {
+    held.current = () => writing.current > 0 || (ref.current !== null && keptSince(usedAt(ref.current)));
+    return () => {
+      held.current = null;
+    };
+  }, [held]);
 
   // The keyboard only after the person's own action in or towards this frame.
   const tookKeyboard = useRef(onTookKeyboard);
@@ -505,6 +528,11 @@ function WidgetDocument({
             waits: (waiting) => post({ type: 'board:set-data-waits', id, waiting }),
           });
           lastWrite.current = { id, done: written };
+          writing.current += 1;
+          const settled = () => {
+            writing.current -= 1;
+          };
+          written.then(settled, settled);
           written.then(
             (updatedAt) => post({ type: 'board:set-data-result', id: message.id, ok: true, updatedAt }),
             (error: unknown) => {

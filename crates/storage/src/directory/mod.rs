@@ -38,7 +38,7 @@ pub use refusal::{Outcome, Refusal};
 pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
-pub use ways_in::{Address, PasswordSet};
+pub use ways_in::{Address, Identity, PasswordSet};
 pub use workspaces::{Back, Moved, Moving, Places, Removal, WorkspaceRequest};
 
 /// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.

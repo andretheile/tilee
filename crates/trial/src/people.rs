@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::{Everyone, Kit, Refusal};
 use tilee_storage::{Profile, WorkspaceMode};
+use tokio::task::spawn_blocking;
 
 use crate::{Refused, Told, Trial};
 
@@ -40,15 +41,19 @@ pub struct Moves {
 pub async fn person(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(new): Json<NewPerson>) -> Told {
     let kit = Arc::clone(trial.hub(id)?.0.kit());
     let drawn = Arc::clone(&kit);
-    let session = kit.change_all(move |everyone| Ok(make(&drawn, everyone, &new)));
+    // Not on the thread of what is between the accounts, as it takes a while.
+    let password = match new.password.clone() {
+        Some(password) => spawn_blocking(move || kept(&password)).await.expect("hashing does not panic"),
+        None => "nobody knows it".to_owned(),
+    };
+    let session = kit.change_all(move |everyone| Ok(make(&drawn, everyone, &new, &password)));
     Ok(Json(json!({ "session": session.await?? })))
 }
 
-fn make(kit: &Kit, everyone: &Everyone<'_>, NewPerson { handle, name, password, address }: &NewPerson) -> Result<String, Refused> {
+fn make(kit: &Kit, everyone: &Everyone<'_>, NewPerson { handle, name, address, .. }: &NewPerson, password: &str) -> Result<String, Refused> {
     let code = hash(&random_secret());
     let invitation = json!({ "id": hash(&code), "code": code, "handle": null, "note": null, "madeBy": null, "places": 1_000_000, "listed": false });
     may::<Value>(everyone, &json!({ "joining": { "invite": invitation } }))?;
-    let password = password.as_deref().map_or_else(|| "nobody knows it".to_owned(), kept);
     let mut drawn = 0;
     let account = loop {
         let id = kit.tuning.account_number(handle, drawn);
@@ -97,13 +102,14 @@ pub async fn workspace(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Jso
     Ok(Json(json!({})))
 }
 
-/// What is kept of a password, made with the least work: a server judges one by the work that it names.
+/// What is kept of a password, with a salt of its own and with the work that the hub does for one: nobody tells an account
+/// made here from another, neither by what is kept nor by how long it takes to sign in to it.
 fn kept(password: &str) -> String {
     let (salt, mut key) = (random_secret(), [0; 64]);
     let salt = salt.as_bytes();
-    let work = Params::new(1, 8, 1).expect("these are in scrypt's bounds");
+    let work = Params::new(15, 8, 1).expect("these are in scrypt's bounds");
     scrypt(password.as_bytes(), salt, &work, &mut key).expect("the key has a length that scrypt gives");
-    format!("scrypt$2$8$1${}${}", URL_SAFE_NO_PAD.encode(salt), URL_SAFE_NO_PAD.encode(key))
+    format!("scrypt$32768$8$1${}${}", URL_SAFE_NO_PAD.encode(salt), URL_SAFE_NO_PAD.encode(key))
 }
 
 fn begin_session(everyone: &Everyone<'_>, account: &str) -> Result<String, Refused> {
