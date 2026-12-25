@@ -32,7 +32,7 @@ import { LoadingCards } from './Skeleton.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
-import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
+import { offersOwnWorkspace } from '../settings-place.ts';
 
 interface Props {
   board: BoardResponse;

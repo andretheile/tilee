@@ -37,7 +37,7 @@ import { ChooseLook } from './ChooseLook.tsx';
 import { HELP_PATH } from './Foot.tsx';
 import { SuggestTiles } from './SuggestTiles.tsx';
 import { Step } from './Steps.tsx';
-import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
+import { offersOwnWorkspace } from '../settings-place.ts';
 import { isStandardLook } from '../theme-file.ts';
 
 /** What the card shows: one of its two steps, the offer to connect an AI, or that everything is done. */
