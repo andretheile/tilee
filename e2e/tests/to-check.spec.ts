@@ -290,7 +290,7 @@ test('it is not offered with thirty pages, and never again after "No, thanks"; t
 
   await page.goto('/settings/routines');
   const panel = page.locator('dialog.settings-dialog');
-  await panel.getByRole('button', { name: 'Add a routine' }).click();
+  await panel.getByRole('button', { name: 'New routine' }).click();
   await panel.getByLabel('Title').fill('Notes');
   await panel.getByRole('radio', { name: 'Once a month' }).check({ force: true });
   await panel.getByLabel('Day of the month').fill('31');
@@ -307,7 +307,7 @@ test('it is not offered with thirty pages, and never again after "No, thanks"; t
   await expect(made.locator('.routine-schedule')).toContainText('On day 15 of the month at 10:00');
   await shot(page, 'routine-monthly-1440');
   // One routine does it: the mark moves on.
-  await panel.getByRole('button', { name: 'Add a routine' }).click();
+  await panel.getByRole('button', { name: 'New routine' }).click();
   await panel.getByLabel('Title').fill('Others');
   await panel.getByLabel('What the assistant does').fill('Look through the notes.');
   await panel.getByRole('switch', { name: 'Goes through the notes' }).check({ force: true });

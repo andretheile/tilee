@@ -23,7 +23,7 @@ import {
   folderByKey,
   folderName,
   folderOf,
-  AGENT_LABELS,
+  AGENT_SERVICES,
   conversationMode,
   DEFAULT_CONVERSATION,
   isConversation,
@@ -166,7 +166,7 @@ export async function submitMessage(
   // for an agent that was never signed in or that the user signed out.
   const unavailable = ready.agent ? server.access.unavailable(own, ready.agent) : null;
   if (unavailable) return { ok: false, status: 409, code: 'agent_unavailable', message: unavailable.message.text, said: unavailable.message };
-  if (!ready.ok) return { ok: false, status: 409, code: 'not_signed_in', message: `sign in to ${AGENT_LABELS[ready.agent ?? 'claude']} again first` };
+  if (!ready.ok) return { ok: false, status: 409, code: 'not_signed_in', message: `sign in to ${AGENT_SERVICES[ready.agent ?? 'claude']} again first` };
   // One queue per mode: the board's assistant and every tile chat share the assistant's.
   if (server.chat.queuedInMode(user, conversationMode(chat)) >= QUEUE_MAX) {
     return { ok: false, status: 429, code: 'queue_full', message: `${QUEUE_MAX} messages are already waiting; send this one when the agent has caught up` };

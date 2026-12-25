@@ -397,7 +397,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
             <ul className="show-hints field-hint">
               <li>{t('The title and the first words of the page go along. Everything else on it stays yours, and so does what your assistant adds.')}</li>
               <li>{t('What you correct yourself is new for {name} at once. When your assistant changes something, you are asked first.', { name: person.name })}</li>
-              <li>{t('{name} is asked once and can say no. The server keeps these words while you show them, so that they can be read while your workspace sleeps.', { name: person.name })}</li>
+              <li>{t('{name} is asked once and can say no. The server keeps these words while you show them, so that they can be read while your AI sleeps.', { name: person.name })}</li>
               <li>{t('What {name} or an assistant of theirs writes down from it stays there when you stop.', { name: person.name })}</li>
             </ul>
           </>

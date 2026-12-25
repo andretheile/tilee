@@ -50,10 +50,10 @@ describe('the level of a run', () => {
       }
     }
     // Codex's list of sites is documented for search results only, so `sites` gives `search`.
-    expect(giveInternet(ADAPTERS.codex, 'sites')).toEqual({ asked: 'sites', given: 'search', note: 'Codex cannot limit pages to your sites; this run searches only.' });
+    expect(giveInternet(ADAPTERS.codex, 'sites')).toEqual({ asked: 'sites', given: 'search', note: 'ChatGPT cannot limit pages to your sites; this run searches only.' });
     expect(giveInternet(ADAPTERS.codex, 'search')).toEqual({ asked: 'search', given: 'search' });
-    expect(giveInternet(ADAPTERS.antigravity, 'sites')).toEqual({ asked: 'sites', given: 'search', note: 'Antigravity CLI cannot limit pages to your sites; this run searches only.' });
-    expect(giveInternet(ADAPTERS.grok, 'sites')).toEqual({ asked: 'sites', given: 'search', note: 'Grok Build cannot limit pages to your sites; this run searches only.' });
+    expect(giveInternet(ADAPTERS.antigravity, 'sites')).toEqual({ asked: 'sites', given: 'search', note: 'Google AI cannot limit pages to your sites; this run searches only.' });
+    expect(giveInternet(ADAPTERS.grok, 'sites')).toEqual({ asked: 'sites', given: 'search', note: 'Grok cannot limit pages to your sites; this run searches only.' });
     // A CLI that could give only `open` gives no stricter level at all.
     expect(giveInternet({ ...ADAPTERS.grok, internetLevels: ['open'] }, 'search')).toBeNull();
     expect(giveInternet(ADAPTERS.antigravity, 'off')).toEqual({ asked: 'off', given: 'off' });

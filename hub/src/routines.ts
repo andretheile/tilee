@@ -43,7 +43,7 @@ import { chosenAgent, readyAgent } from './agents.ts';
 import type { ChatHub, EndedRun } from './chat.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   CHANNEL_NAMES,
   EVENT_DAILY_SHARE,
   EVENT_GAP_MINUTES,
@@ -103,7 +103,7 @@ const SKIP_MESSAGES: Record<RoutineSkip, () => Sentence> = {
  * not move that by itself.
  */
 function tookOverText(agent: AgentName): Sentence {
-  return say('routine.took_over', { agent: AGENT_LABELS[agent] });
+  return say('routine.took_over', { agent: AGENT_SERVICES[agent] });
 }
 
 /** A routine's last run with the sentence of why it was skipped or failed, and its code. */

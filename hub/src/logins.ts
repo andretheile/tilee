@@ -23,7 +23,7 @@ import type { Records } from './account-records.ts';
 import { reported, say, wire, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
 import { RateLimiter } from './limiter.ts';
-import { AGENT_LABELS, type AgentName, type EncryptedCode, type LoginEvent, type LoginInfo, type LoginStep } from './shared/types.ts';
+import { AGENT_SERVICES, type AgentName, type EncryptedCode, type LoginEvent, type LoginInfo, type LoginStep } from './shared/types.ts';
 import type { TriggerHub, TriggerRecord } from './triggers.ts';
 
 /** A sign-in ends by itself after 10 minutes; the runner reports that. */
@@ -215,7 +215,7 @@ export class LoginHub {
     if (step.step === 'link' && !allowedSignInLink(login.agent, step.url)) {
       // Never shown: the CLI stops, and the page hears why.
       this.#options.triggers.send(user, { type: 'login-cancel', login: id });
-      this.#end(user, id, false, say('login.link_not_allowed', { agent: AGENT_LABELS[login.agent] }), 'link host not allowed');
+      this.#end(user, id, false, say('login.link_not_allowed', { agent: AGENT_SERVICES[login.agent] }), 'link host not allowed');
       return 'host_not_allowed';
     }
     login.step = step;

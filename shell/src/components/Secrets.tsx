@@ -23,15 +23,15 @@ import { shownTitle } from '../tile-names.ts';
 
 /** The one sentence every value field carries; `connector`: a field of the connector of that name. */
 export function valueNote(connector?: string): string {
-  if (connector !== undefined) return t('The value goes encrypted from this page to your connector “{name}”. The hub passes it on and cannot read it, and nobody can see it here again.', { name: connector });
-  return t('The value goes encrypted from this page to your workspace. The hub passes it on and cannot read it, and nobody can see it here again.');
+  if (connector !== undefined) return t('The value goes encrypted from this page to your connector “{name}”. The server passes it on and cannot read it, and nobody can see it here again.', { name: connector });
+  return t('The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.');
 }
 
 /** What is the case with the connector `name` (null: the account has none of that name), and what to do; null when its secrets can be set now. */
 export function connectorSecretsNotice(connector: ConnectorInfo | null, name: string): string | null {
-  if (!connector) return t('This tile runs at your connector “{name}”, which you do not have yet. Make it in {place}; its secrets can be entered once it is connected.', { name, place: settingsPlace('connectors') });
-  if (!connector.online) return t('Your connector “{name}” is not connected. Its secrets can be entered once it is.', { name });
-  if (!connector.publicKey) return t('Your connector “{name}” is starting. Its secrets can be entered in a moment.', { name });
+  if (!connector) return t('This tile runs at your connector “{name}”, which you do not have yet. Create it in {place}; its keys can be entered once it is connected.', { name, place: settingsPlace('connectors') });
+  if (!connector.online) return t('Your connector “{name}” is not connected. Its keys can be entered once it is.', { name });
+  if (!connector.publicKey) return t('Your connector “{name}” is starting. Its keys can be entered in a moment.', { name });
   return null;
 }
 
@@ -51,23 +51,23 @@ function widgetList(names: readonly string[], titleOf: (name: string) => string)
  */
 export function secretsNotice(secrets: SecretsResponse, wakes: boolean, noWorkspace: boolean): string | null {
   const online = secrets.workspace.online;
-  if (noWorkspace && !online) return t("You don't have a workspace yet. Secrets are kept there, for your tiles' scripts.");
+  if (noWorkspace && !online) return t("Keys are for your tiles' scripts, and those need your own AI first.");
   if (!secrets.available) {
     // A workspace on its person's own computer has no administrator.
     const own = secrets.workspace.ownMachine === true;
     if (secrets.reason === 'not_protected') {
       return own
-        ? t('Your workspace runs on your own computer and has not said that it keeps secrets out of your agents’ reach, which it does only in the container of compose.workspace.yaml. Until then nothing can be set here.')
-        : t('Your workspace needs an update before it can keep secrets: it does not yet keep them out of your agent’s reach. Ask your administrator to update it. Until then nothing can be set here.');
+        ? t('Your AI runs on your own computer and has not said that keys are kept out of its reach there. They are only in the container of compose.workspace.yaml. Until then nothing can be set here.')
+        : t('This server needs an update before it can keep keys: it does not keep them out of your AI’s reach yet. Ask your administrator. Until then nothing can be set here.');
     }
-    if (own) return online ? t('Your workspace on your own computer has not said yet whether it can keep secrets. It says so when it connects.') : t('Your workspace is offline. Start it, and its secrets show here.');
+    if (own) return online ? t('Your own computer has not said yet whether it can keep keys. It says so when it connects.') : t('Your AI is offline. Your keys show here once it is back.');
     return online
-      ? t('Your workspace has not said whether it can keep secrets, which means it needs an update. Ask your administrator to update it.')
-      : t('Your workspace is offline. Start it, and its secrets show here.');
+      ? t('This server needs an update before it can keep keys. Ask your administrator.')
+      : t('Your AI is offline. Your keys show here once it is back.');
   }
-  if (!online && wakes) return t('Your workspace is waking. The list shows what it last reported; what you set or delete now waits for it a moment.');
-  if (!online) return t('Your workspace is offline. The list shows what it last reported; to set or delete a secret, start it.');
-  if (!secrets.publicKey) return t('Your workspace is starting. Secrets can be set in a moment.');
+  if (!online && wakes) return t('Your AI is waking. The list may be a moment old; what you set or delete now waits until it is awake.');
+  if (!online) return t('Your AI is offline. The list may be old; you can set or delete a key once it is back.');
+  if (!secrets.publicKey) return t('Your AI is starting. You can set keys in a moment.');
   return null;
 }
 
@@ -126,7 +126,7 @@ export function SecretsSettings({ state, client }: { state: ClientState; client:
       {secrets.available && set.length > 0 && (
         <section className="settings-section" aria-labelledby={`${noteId}-set`}>
           <h3 className="settings-heading" id={`${noteId}-set`}>
-            {t('Set in your workspace')}
+            {t('Your keys')}
             {littleLeft(set.length, MAX_SECRETS) && <span className="settings-value">{t('{used} of {max}', { used: set.length, max: MAX_SECRETS })}</span>}
           </h3>
             <ul className="secret-rows">
@@ -237,7 +237,7 @@ export function ValueForm({
       if (connector) await client.setConnectorSecret(connector.id, name, value);
       else await client.setSecret(name, value);
       setValue('');
-      setOutcome({ tone: 'ok', text: () => (connector ? t('Stored at your connector “{name}”.', { name: connector.name }) : t('Stored in your workspace.')) });
+      setOutcome({ tone: 'ok', text: () => (connector ? t('Stored at your connector “{name}”.', { name: connector.name }) : t('Stored.')) });
       onDone?.();
     } catch (error) {
       setOutcome({ tone: 'error', text: () => (connector ? connectorSecretErrorText(error, connector.name) : secretErrorText(error)) });
@@ -376,7 +376,7 @@ function AddSecret({ client, taken, connector }: { client: BoardClient; taken: R
     return (
       <div>
         <button type="button" className="button" onClick={() => setOpen(true)}>
-          <PlusIcon size={13} /> {connector ? t('Add a secret at your connector') : t('Add a secret')}
+          <PlusIcon size={13} /> {connector ? t('New key at your connector') : t('Add key')}
         </button>
         {outcome && (
           <p className="secret-status" role="status">
@@ -404,7 +404,7 @@ function AddSecret({ client, taken, connector }: { client: BoardClient; taken: R
       setName('');
       setValue('');
       setOpen(false);
-      setOutcome({ tone: 'ok', text: () => (connector ? t('{name} is stored at your connector “{connector}”.', { name, connector: connector.name }) : t('{name} is stored in your workspace.', { name })) });
+      setOutcome({ tone: 'ok', text: () => (connector ? t('{name} is stored at your connector “{connector}”.', { name, connector: connector.name }) : t('{name} is stored.', { name })) });
     } catch (error) {
       setOutcome({ tone: 'error', text: () => (connector ? connectorSecretErrorText(error, connector.name) : secretErrorText(error)) });
     } finally {
@@ -413,8 +413,8 @@ function AddSecret({ client, taken, connector }: { client: BoardClient; taken: R
   };
   return (
     <section className="settings-section">
-      <WithHint about={connector ? t('Add a secret at your connector') : t('Add a secret')} hint={t('A tile’s script gets a secret only when its widget.json names it. Ask your agent to name it there.')}>
-        <h3 className="settings-heading">{connector ? t('Add a secret at your connector') : t('Add a secret')}</h3>
+      <WithHint about={connector ? t('New key at your connector') : t('Add key')} hint={t('A tile’s script gets a key only when the tile names it. Ask the builder to name it there.')}>
+        <h3 className="settings-heading">{connector ? t('New key at your connector') : t('Add key')}</h3>
       </WithHint>
       <form
         className="secret-add"

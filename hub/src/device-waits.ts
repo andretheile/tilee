@@ -25,7 +25,7 @@
 import type { HubContext, ServerParts } from './context.ts';
 import { tilePath } from './devices.ts';
 import { repeat, type Repeated } from './repeat.ts';
-import { AGENT_LABELS, isWaitingNotice, type Language, type Notice, type WaitingNotice } from './shared/types.ts';
+import { AGENT_SERVICES, isWaitingNotice, type Language, type Notice, type WaitingNotice } from './shared/types.ts';
 import { type Database, transaction } from './sqlite-db.ts';
 
 /** How long an entry must still wait after the hub first saw it before the devices are told. */
@@ -57,7 +57,7 @@ export const WAIT_WORDS = {
     signinSoon: 'Your sign-in to {agent} ends soon',
     termsChanged: 'The terms of use of this server have changed',
     termsNew: 'This server has terms of use',
-    address: 'Add an e-mail address',
+    address: 'Add e-mail address',
     ask: '{name} asks: {text}',
     askPrepared: '“{routine}” prepared a question: {text}',
     several: '{n} things wait for you',
@@ -115,7 +115,7 @@ export function waitingNotice(notice: WaitingNotice, language: Language): { titl
       // Neither what it changes nor the file's name leaves the board. It opens with the bell, where the answer is.
       return about(fill(w.proposedData!, { tile: tileName }), '/?notices');
     case 'signin':
-      return about(fill(notice.ended ? w.signinEnded! : w.signinSoon!, { agent: AGENT_LABELS[notice.agent] }), '/settings/agent-sign-in');
+      return about(fill(notice.ended ? w.signinEnded! : w.signinSoon!, { agent: AGENT_SERVICES[notice.agent] }), '/settings/agent-sign-in');
     case 'terms':
       return about(notice.state === 'changed' ? w.termsChanged! : w.termsNew!, '/');
     case 'address':

@@ -386,7 +386,7 @@ describe('what the hub asks for, and when it cannot get it', () => {
     const board = await w.api('GET', '/api/board', { as: 'alice' });
     const problems = libraryProblems(board.body.problems);
     expect(problems.map((p) => p.level)).toEqual(['warning', 'warning']);
-    expect(problems[0]!.message).toContain('the code host could not be reached; the hub tries again later');
+    expect(problems[0]!.message).toContain('the code host could not be reached; the server tries again later');
     const before = look.asked.get('jsdelivr.test');
     await w.api('GET', '/api/board', { as: 'alice' });
     await w.hub.context.libraries.settled();
@@ -432,7 +432,7 @@ describe('every bound', () => {
     await upload(w, 'alice', naming);
     expect(scripts.map(requested)).toEqual([1, 1, 0]);
     const problems = libraryProblems((await w.api('GET', '/api/board', { as: 'alice' })).body.problems);
-    expect(problems.map((p) => p.message)).toEqual([`https://cdn.jsdelivr.net${scripts[2]} is not fetched for now, so the tile is shown without it: this account's tiles already name as much as the hub keeps for one account (64 MB)`]);
+    expect(problems.map((p) => p.message)).toEqual([`https://cdn.jsdelivr.net${scripts[2]} is not fetched for now, so the tile is shown without it: this account's tiles already name as much as the server keeps for one account (64 MB)`]);
     expect(w.log).toContain('library.bound account account=@alice');
   });
 
@@ -442,8 +442,8 @@ describe('every bound', () => {
     await upload(w, 'alice', naming);
     expect(scripts.map(requested)).toEqual([1, 0, 0]);
     expect(libraryProblems((await w.api('GET', '/api/board', { as: 'alice' })).body.problems).map((p) => p.message.split(': ').at(-1))).toEqual([
-      "this account's tiles had as much fetched today as a day allows; the hub goes on tomorrow",
-      "this account's tiles had as much fetched today as a day allows; the hub goes on tomorrow",
+      "this account's tiles had as much fetched today as a day allows; the server goes on tomorrow",
+      "this account's tiles had as much fetched today as a day allows; the server goes on tomorrow",
     ]);
     // Another account has a day of its own.
     await upload(w, 'bob', pageNaming(`https://cdn.jsdelivr.net${scripts[1]}`));
@@ -464,7 +464,7 @@ describe('every bound', () => {
     await upload(w, 'bob', pageNaming(`https://cdn.jsdelivr.net${scripts[1]}`, `https://cdn.jsdelivr.net${scripts[2]}`));
     expect(scripts.map(requested)).toEqual([1, 1, 0]);
     expect(libraryProblems((await w.api('GET', '/api/board', { as: 'bob' })).body.problems).map((p) => p.message.split(': ').at(-1))).toEqual([
-      'the hub fetched as much today as it does in a day; it goes on tomorrow',
+      'the server fetched as much today as it does in a day; it goes on tomorrow',
     ]);
     await restart();
     const kept = await start({ bounds: { hubFiles: 1 } });
@@ -473,7 +473,7 @@ describe('every bound', () => {
     await upload(kept, 'bob', pageNaming(`https://cdn.jsdelivr.net${scripts[1]}`));
     expect(scripts.map(requested)).toEqual([1, 0, 0]);
     expect(libraryProblems((await kept.api('GET', '/api/board', { as: 'bob' })).body.problems).map((p) => p.message.split(': ').at(-1))).toEqual([
-      "the hub keeps as much of tiles' libraries as it may",
+      "the server keeps as much of tiles' libraries as it may",
     ]);
   });
 

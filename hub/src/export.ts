@@ -279,10 +279,10 @@ interface ReadmeFacts {
 }
 
 const WHY_EN: Record<ExportLeftWhy, string> = {
-  secret: 'it holds the value of a secret',
+  secret: 'it holds the value of a key',
   too_large: 'it is larger than 5 MB',
-  too_many: 'the archive takes at most 2,000 files of a workspace',
-  total: 'the archive takes at most 32 MB of a workspace’s files',
+  too_many: 'the archive takes at most 2,000 files',
+  total: 'the archive takes at most 32 MB of files',
   name: 'its name is not one the archive takes',
   link: 'it is a link or another repository, not a file',
   same_name: 'another file or folder has the same name in another case or form',
@@ -290,10 +290,10 @@ const WHY_EN: Record<ExportLeftWhy, string> = {
   device: 'its name is one Windows keeps for a device (such as CON, NUL or COM1)',
 };
 const WHY_DE: Record<ExportLeftWhy, string> = {
-  secret: 'sie enthält den Wert eines Secrets',
+  secret: 'sie enthält den Wert eines Schlüssels',
   too_large: 'sie ist größer als 5 MB',
-  too_many: 'das Archiv nimmt höchstens 2.000 Dateien eines Arbeitsbereichs auf',
-  total: 'das Archiv nimmt höchstens 32 MB an Dateien eines Arbeitsbereichs auf',
+  too_many: 'das Archiv nimmt höchstens 2.000 Dateien auf',
+  total: 'das Archiv nimmt höchstens 32 MB an Dateien auf',
   name: 'ihr Name ist keiner, den das Archiv aufnimmt',
   link: 'sie ist ein Link oder ein anderes Repository, keine Datei',
   same_name: 'eine andere Datei oder ein anderer Ordner hat denselben Namen in anderer Schreibung',
@@ -312,7 +312,7 @@ export function exportReadme(f: ReadmeFacts): string {
     `The tiles of @${f.handle} on ${f.appName} (${f.host}), ${f.day}`,
     '(Deutsch weiter unten.)',
     '',
-    `This folder holds the code of your tiles as your board was on ${f.day}. It is laid out as a workspace’s board is:`,
+    `This folder holds the code of your tiles as your board was on ${f.day}. It is laid out like this:`,
     '',
     '  board.json         where the tiles are on the board',
     '  theme.json         the board’s look',
@@ -321,14 +321,14 @@ export function exportReadme(f: ReadmeFacts): string {
     '',
     'The data of a tile you share with others holds what they wrote into it too.',
     '',
-    'To put a tile into another board, here or on another server, copy its folder into that board’s widgets/ folder and add the tile to its board.json, or ask the builder there to place it. To bring its data along, run this in that workspace:',
+    'To put a tile into another board, here or on another server, copy its folder into that board’s widgets/ folder and add the tile to its board.json, or ask the builder there to place it. To bring its data along, ask the builder there to run this:',
     '',
     '  bin/board data set <name> data/<name>.json',
     '',
-    'Not in it: keys and other secrets, the sign-ins of agents, tokens, the board’s history, the workspace’s database and file space, and tiles other people share with you.',
+    'Not in it: your keys and passwords, the sign-ins of your AI, the board’s history, your database and your files, and tiles other people share with you.',
   );
   if (f.source.from === 'hub-instead') {
-    lines.push('', 'Made from what the server holds, because your workspace could not be reached: each tile’s page (index.html) and its widget.json are in it. Missing are the other files of the tiles’ folders, such as scripts.');
+    lines.push('', 'Made from what the server holds, because your AI was offline: each tile’s page (index.html) and its widget.json are in it. Missing are the other files of the tiles’ folders, such as scripts.');
     if (f.source.scripts.length > 0) lines.push(`Tiles whose widget.json names a script: ${f.source.scripts.join(', ')}.`);
   }
   if (f.left.length > 0 || f.leftMore > 0) {
@@ -341,7 +341,7 @@ export function exportReadme(f: ReadmeFacts): string {
     '',
     `Die Kacheln von @${f.handle} auf ${f.appName} (${f.host}), ${f.day}`,
     '',
-    `Dieser Ordner enthält den Code deiner Kacheln, so wie dein Board am ${f.day} war. Er ist aufgebaut wie das Board eines Arbeitsbereichs:`,
+    `Dieser Ordner enthält den Code deiner Kacheln, so wie dein Board am ${f.day} war. Er ist so aufgebaut:`,
     '',
     '  board.json         wo die Kacheln auf dem Board liegen',
     '  theme.json         das Aussehen des Boards',
@@ -350,14 +350,14 @@ export function exportReadme(f: ReadmeFacts): string {
     '',
     'Die Daten einer Kachel, die du mit anderen teilst, enthalten auch, was diese hineingeschrieben haben.',
     '',
-    'Um eine Kachel in ein anderes Board zu bringen, hier oder auf einem anderen Server, kopiere ihren Ordner in den Ordner widgets/ jenes Boards und trage die Kachel in dessen board.json ein, oder bitte den Builder dort, sie zu platzieren. Ihre Daten bringst du mit, wenn du in jenem Arbeitsbereich dies ausführst:',
+    'Um eine Kachel in ein anderes Board zu bringen, hier oder auf einem anderen Server, kopiere ihren Ordner in den Ordner widgets/ jenes Boards und trage die Kachel in dessen board.json ein, oder bitte den Builder dort, sie zu platzieren. Um ihre Daten mitzubringen, bitte den Builder dort, dies auszuführen:',
     '',
     '  bin/board data set <name> data/<name>.json',
     '',
-    'Nicht darin: Schlüssel und andere Secrets, die Anmeldungen der Agenten, Tokens, der Verlauf des Boards, die Datenbank und der Dateispeicher des Arbeitsbereichs, und Kacheln, die andere mit dir teilen.',
+    'Nicht darin: deine Schlüssel und Passwörter, die Anmeldungen deiner KI, der Verlauf des Boards, deine Datenbank und deine Dateien und Kacheln, die andere mit dir teilen.',
   );
   if (f.source.from === 'hub-instead') {
-    lines.push('', 'Aus dem gemacht, was der Server hat, weil dein Arbeitsbereich nicht erreichbar war: Die Seite jeder Kachel (index.html) und ihre widget.json sind darin. Es fehlen die anderen Dateien der Kachel-Ordner, etwa Skripte.');
+    lines.push('', 'Aus dem gemacht, was der Server hat, weil deine KI offline war: Die Seite jeder Kachel (index.html) und ihre widget.json sind darin. Es fehlen die anderen Dateien der Kachel-Ordner, etwa Skripte.');
     if (f.source.scripts.length > 0) lines.push(`Kacheln, deren widget.json ein Skript nennt: ${f.source.scripts.join(', ')}.`);
   }
   if (f.left.length > 0 || f.leftMore > 0) {

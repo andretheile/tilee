@@ -12,9 +12,9 @@ import { openSetting, readHint } from '../support/menu.ts';
 const agent = (change: Partial<AgentState> = {}): AgentState => ({ installed: true, version: '1.0.0', signedIn: false, method: null, expiresAt: null, detail: '', ...change });
 
 const SIGN_OUT_TEXT =
-  'Signing out removes GitHub Copilot CLI\'s login from your workspace. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
+  'Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
 const POLICY_TEXT =
-  'The organisation that pays for your subscription has switched GitHub Copilot CLI off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Your AI.';
+  'The organisation that pays for your subscription has switched GitHub Copilot off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another AI in Settings, Your AI.';
 
 async function noSideScroll(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -34,7 +34,7 @@ for (const [kind, viewport, touch] of [
       onLogin: copilotSignIn('WDJB-MJHT', confirmed),
       async onRun(run, r) {
         if (/policy/.test(String(run.prompt))) await r.runEvents(run.run, [COPILOT_POLICY_DENIED]);
-        else await r.runEvents(run.run, [{ type: 'text', text: 'Hello' }, { type: 'end', ok: true, text: 'Hello, Ada. GitHub Copilot CLI here.', error: null, commit: null }]);
+        else await r.runEvents(run.run, [{ type: 'text', text: 'Hello' }, { type: 'end', ok: true, text: 'Hello, Ada. GitHub Copilot here.', error: null, commit: null }]);
       },
     });
     await runner.connect();
@@ -61,7 +61,7 @@ for (const [kind, viewport, touch] of [
     await copilot.getByRole('button', { name: 'Connect' }).click();
 
     // The sign-in: how long it stays signed in, then GitHub's device page and the code.
-    const dialog = page.getByRole('dialog', { name: 'Sign in to GitHub Copilot CLI' });
+    const dialog = page.getByRole('dialog', { name: 'Connect GitHub Copilot' });
     await dialog.getByRole('button', { name: 'Start sign-in' }).click();
     expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'copilot', login: expect.stringMatching(/^lg_/) });
     await expect(dialog.getByText("Open GitHub's device page")).toBeVisible();
@@ -70,7 +70,7 @@ for (const [kind, viewport, touch] of [
     await expect(dialog.getByText('Enter this code there, then come back')).toBeVisible();
     await expect(dialog.getByLabel('Code to enter')).toHaveText('WDJB-MJHT');
     await expect(dialog.getByTestId('signin-code-note')).toHaveText(
-      'Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot CLI notices by itself when you are done, and this dialog says so.',
+      'Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot notices by itself when you are done, and this page says so.',
     );
     // Nothing is pasted back: no field for a code.
     await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
@@ -88,7 +88,7 @@ for (const [kind, viewport, touch] of [
 
     // The user entered the code at GitHub and came back: the CLI noticed, the dialog says so.
     confirm();
-    await expect(dialog.getByText('Signed in to GitHub Copilot CLI', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('GitHub Copilot is connected', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(dialog).toBeHidden();
     await expect(copilot).toContainText('Signed in with a subscription');
@@ -100,11 +100,11 @@ for (const [kind, viewport, touch] of [
     // A chat message: GitHub Copilot CLI answers it.
     await page.getByRole('button', { name: 'Chat' }).click();
     const panel = page.getByRole('complementary', { name: 'Chat' });
-    await expect(panel.locator('.chat-agent')).toHaveText('GitHub Copilot CLI');
+    await expect(panel.locator('.chat-agent')).toHaveText('GitHub Copilot');
     const input = page.getByLabel('Message to the assistant');
     await input.fill('Hello');
     await input.press('Enter');
-    await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toHaveText('Hello, Ada. GitHub Copilot CLI here.');
+    await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toHaveText('Hello, Ada. GitHub Copilot here.');
     expect(await runner.waitForTrigger('agent-run')).toMatchObject({ agent: 'copilot', prompt: 'Hello' });
 
     // A run its organisation's policy refuses: said in plain words, no sign-in asked for.
@@ -121,7 +121,7 @@ for (const [kind, viewport, touch] of [
     const settings = page.locator('dialog.settings-dialog');
     await openSetting(settings.page(), 'Models and internet');
     expect(await readHint(settings, 'Internet')).toContain(
-      'GitHub Copilot CLI searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.',
+      'GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.',
     );
     await noSideScroll(page, viewport.width);
     await settings.getByRole('button', { name: 'Close' }).first().click();

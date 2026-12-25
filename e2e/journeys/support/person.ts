@@ -97,8 +97,8 @@ export class Person extends Visitor {
   /** From the welcome page to the board: the workspace is ready, and their AI is signed in there. */
   async connectAgent(): Promise<void> {
     const { page } = this;
-    await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready', { timeout: SLOW });
-    await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
+    await expect(page.getByTestId('workspace-strip')).toHaveText('Your AI’s place is ready', { timeout: SLOW });
+    await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
     await page.getByRole('button', { name: 'Continue with Claude' }).click();
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: SLOW });
@@ -106,7 +106,7 @@ export class Person extends Visitor {
     await expect(code).toBeEnabled({ timeout: SLOW });
     await code.fill(AGENT_CODE);
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Claude Code is connected' })).toBeVisible({ timeout: SLOW });
+    await expect(page.getByRole('heading', { name: 'Claude is connected' })).toBeVisible({ timeout: SLOW });
     await page.getByRole('button', { name: 'Go to my board' }).click();
     await expect(page).toHaveURL(`${this.tilee.url}/`);
   }

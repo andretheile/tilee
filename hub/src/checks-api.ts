@@ -25,7 +25,7 @@ import { checkResult, REMOVED, REMOVED_TEXT, type CheckReport } from './checks.t
 import { isProtected, type HubContext, type ServerParts } from './context.ts';
 import { apiError, sayingError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   AGENT_NAMES_TEXT,
   checkable,
@@ -70,8 +70,8 @@ const said = (what: string) =>
  * no text an agent wrote is part of a check's result. Why a run did not start is the runner's own.
  */
 const NOT_DONE: Readonly<Record<string, string>> = {
-  'check.not_done.stopped': 'not done: the agent stopped before this step',
-  'check.not_done.declined': 'not done: the agent declined this step',
+  'check.not_done.stopped': 'not done: the AI stopped before this step',
+  'check.not_done.declined': 'not done: the AI declined this step',
   'check.not_done.interrupted': 'not done: the run was stopped before this step',
 };
 const NOT_STARTED = 'check.not_done.not_started';
@@ -160,7 +160,7 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
     const user = c.get('user');
-    const label = AGENT_LABELS[agent];
+    const label = AGENT_SERVICES[agent];
     // A sleeping workspace is woken, and the check waits for it.
     await server.sleep.awake(user, 'check');
     if (!server.triggers.isOnline(user)) return workspaceOffline(c);
@@ -170,7 +170,7 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 409, 'workspace_not_protected', 'your workspace does not run with separate users yet, so there is nothing to check; it needs an update by your administrator first');
     }
     const going = checks.going(user);
-    if (going) return apiError(c, 409, 'check_in_progress', `a check of ${AGENT_LABELS[going.agent]} is going; wait until it is done`);
+    if (going) return apiError(c, 409, 'check_in_progress', `a check of ${AGENT_SERVICES[going.agent]} is going; wait until it is done`);
     const state = reportedAgent(own, agent);
     if (!state?.installed) return apiError(c, 409, 'not_installed', `${label} is not installed in your workspace`);
     // A check that could confirm nothing would only spend the user's allowance.
@@ -193,7 +193,7 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
     const result = checkResult(await server.accountRecords.of(c.get('user')), agent);
-    if (!result) return apiError(c, 404, 'no_check', `${AGENT_LABELS[agent]} has not been checked yet`);
+    if (!result) return apiError(c, 404, 'no_check', `${AGENT_SERVICES[agent]} has not been checked yet`);
     return c.json(result satisfies CheckDetails);
   });
 
@@ -206,7 +206,7 @@ export function registerCheckRoutes(app: Hono<Env>, ctx: HubContext): void {
     const own = await server.accountRecords.of(c.get('user'));
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const state = reportedAgent(own, body.agent);
-    if (!state) return apiError(c, 409, 'not_installed', `${AGENT_LABELS[body.agent]} is not in the workspace's last agents report`);
+    if (!state) return apiError(c, 409, 'not_installed', `${AGENT_SERVICES[body.agent]} is not in the workspace's last agents report`);
     const version = body.version === null ? null : kept(body.version);
     const report: CheckReport = {
       agent: body.agent,

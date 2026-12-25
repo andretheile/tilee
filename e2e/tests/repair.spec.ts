@@ -69,7 +69,7 @@ test('a script that failed three times in a row, or two at one run a day: what i
   await version.getByRole('button', { name: 'Have it repaired' }).focus();
   await page.keyboard.press('Enter');
   await expect(panel).toHaveCount(0);
-  await expect(input(page)).toHaveValue(/^The tile version last refreshed on .+; since then its script has failed 3 times in a row\. Repair it and change only this tile\. bin\/board check shows the error\.$/);
+  await expect(input(page)).toHaveValue(/^The tile version last refreshed on .+; since then its script has failed 3 times in a row\. Repair it and change only this tile\.$/);
   await expect(input(page)).not.toHaveValue(/Ignore|TypeError/);
   const chat = (await (await page.request.get('/api/chat?conversation=builder')).json()) as { messages: { role: string }[] };
   expect(chat.messages.filter((m) => m.role === 'user')).toEqual([]);

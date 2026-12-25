@@ -118,7 +118,7 @@ describe('the allowance', () => {
     sizes.database = 500;
     await a.measureAll();
     expect(a.current.over).toBe(true);
-    expect(a.refusal()).toMatch(/over its allowance.*together more than its allowance/);
+    expect(a.refusal()).toMatch(/^Your space is full: .*together more than/);
     expect(a.env().BOARD_OVER_ALLOWANCE).toBe('1');
     sizes.database = 0;
     sizes.unreadable = 1;
@@ -299,7 +299,7 @@ say({ done: true, message: 'imported 10 parts; told ' + process.env.BOARD_USAGE 
     failSettle(new Error('1 processes of job are still there after ending them'));
     expect(await until(() => end('job_b'), 10_000)).toMatchObject({ done: true, ok: false, message: expect.stringContaining('not every process of the job before could be ended') });
     expect(fs.readFileSync(ran, 'utf8')).toBe('job_a\n');
-    expect(await j.start({ id: 'job_c', widget: 'importer', job: 'backfill', digest })).toMatchObject({ ok: false, message: 'The workspace is restarting; start the job again in a moment.' });
+    expect(await j.start({ id: 'job_c', widget: 'importer', job: 'backfill', digest })).toMatchObject({ ok: false, message: 'Your AI is restarting; start the job again in a moment.' });
     expect(fs.readFileSync(ran, 'utf8')).toBe('job_a\n');
   });
 

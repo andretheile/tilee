@@ -109,7 +109,7 @@ describe('board.json validation', () => {
     expect(board).toContain('pinned[2] x + w must be at most 12; the tile is not shown');
     expect(board).toContain('pinned[3].x must be an integer; the tile is not shown');
     expect(board.some((m) => m.startsWith('pinned[4].widget must be a widget name'))).toBe(true);
-    expect(board).toContain('pinned[5].widget: unknown widget "ghost" (no widgets/ghost/ directory)');
+    expect(board).toContain('pinned[5].widget: unknown tile "ghost" (no folder widgets/ghost/)');
   });
 
   it('reads a "now" field in board.json as any unknown field', async () => {

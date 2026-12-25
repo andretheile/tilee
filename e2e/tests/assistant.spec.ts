@@ -289,7 +289,7 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   });
   const dialog = await openRoutines(page);
   await expect(dialog.getByText('No routines yet')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await dialog.getByLabel('Title').fill('Morning');
   await dialog.getByLabel('Time of day', { exact: true }).fill('07:00');
   for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) await dialog.getByLabel(day, { exact: true }).check({ force: true });
@@ -334,7 +334,7 @@ test('a routine made in the panel runs now, and its answer appears in the assist
 test('a routine of several times a day: the panel adds, changes and removes its times, and says them in order', async ({ world }) => {
   const { page } = await ready(world, 'tim', async () => {});
   const dialog = await openRoutines(page);
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await dialog.getByLabel('Title').fill('Today');
   await dialog.getByLabel('Time of day', { exact: true }).fill('07:00');
   // One time cannot be removed: at least one stays.
@@ -369,7 +369,7 @@ test('a quiet routine that answers NOTHING leaves no message', async ({ world })
     await end(r, run.run, 'NOTHING');
   });
   const dialog = await openRoutines(page);
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await dialog.getByLabel('Title').fill('Inbox');
   await dialog.getByText('Every few minutes').click();
   await dialog.getByLabel('Minutes between runs').fill('30');
@@ -419,7 +419,7 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   expect((builder?.x ?? 0) + (builder?.width ?? 0)).toBeLessThanOrEqual(phone.width);
   await panel.getByRole('button', { name: 'Back to the board' }).click();
   const dialog = await openRoutines(page);
-  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByRole('button', { name: 'New routine' }).click();
   await expect(dialog.getByLabel('Sunday')).toBeAttached();
   expect((await dialog.boundingBox())?.width).toBe(phone.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);

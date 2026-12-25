@@ -137,7 +137,7 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     await expect(bar.locator('.conn')).toBeHidden();
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Arrange', 'View published', 'Help', 'First steps', 'Settings', 'Sign out']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Arrange', 'See it as others do', 'Help', 'First steps', 'Settings', 'Sign out']);
     await expect(menu.getByRole('separator')).toHaveCount(2);
     const m = await box(menu);
     expect(m.x).toBeGreaterThanOrEqual(0);
@@ -148,8 +148,8 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
   }
   // The menu's entries do what they say.
   await page.locator('.account-button').click();
-  await page.getByRole('menuitem', { name: 'View published' }).click();
-  await expect(page.getByText('You are looking at the published board')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'See it as others do' }).click();
+  await expect(page.getByText('This is your board as others see it.')).toBeVisible();
   await (await addMenu(page)).getByRole('menuitem', { name: 'Ready-made' }).click();
   await expect(page).toHaveURL(/\/gallery$/);
 });
@@ -173,7 +173,7 @@ test('on a wide screen the bar holds the +, the bell and the account, is one row
     }
     return held;
   });
-  expect(groups).toEqual([['Arrange', 'View published'], ['Help', 'First steps'], ['Settings', 'Sign out']]);
+  expect(groups).toEqual([['Arrange', 'See it as others do'], ['Help', 'First steps'], ['Settings', 'Sign out']]);
   // No entry is the current page on the board itself.
   await expect(menu.locator('[aria-current]')).toHaveCount(0);
   // The keys: the first entry has the focus, arrows move it round, Home and End.
@@ -351,7 +351,7 @@ test('in German the bar stays one line at a wide screen and on a phone, also wit
     await oneRow(page, `German at ${size.width}`);
   }
   await page.locator('.account-button').click();
-  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('Arrange'), G('View published'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
+  await expect(page.getByRole('menu', { name: G('Account') }).getByRole('menuitem')).toHaveText([G('Arrange'), G('See it as others do'), G('Help'), G('First steps'), G('Settings'), G('Sign out')]);
 });
 
 test('"Live" shows only while the page is not live, and what it says then stays in the bar', async ({ world }) => {
@@ -634,7 +634,7 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await page.mouse.move(1, 1);
   await page.locator('.board-title').focus();
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notices say what.' })).toBeVisible();
+  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notifications say what.' })).toBeVisible();
   await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
 });
 

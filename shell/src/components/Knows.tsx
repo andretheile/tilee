@@ -87,7 +87,7 @@ const LEFT: Record<NoteLeft['why'], () => string> = {
   size: () => t('It is too large.'),
   many: () => t('There are too many notes to show it as well.'),
   text: () => t('It holds no text.'),
-  closed: () => t('Your workspace cannot open it.'),
+  closed: () => t('It cannot be opened from here.'),
 };
 
 export function KnowsDialog({ set: first, client, onClose }: { set: SetKey; client: BoardClient; onClose: () => void }) {

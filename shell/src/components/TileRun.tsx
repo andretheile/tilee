@@ -55,7 +55,7 @@ export function tileRunLine(runsAt: TileRunInfo): string | null {
       // The hub's reason: what the widget.json declares, the limit of tiles, or a page account.
       return runsAt.reason ? t('This tile’s script does not run: {reason}', { reason: reasonText(runsAt.reason) }) : null;
     case 'no_files':
-      return t('This tile’s script runs at your connector “{name}”. Your workspace has not sent its files yet; you can allow it once they are here.', { name });
+      return t('This tile’s script runs at your connector “{name}”. Its files have not arrived yet; you can allow it once they are here.', { name });
     case 'approved':
       return runsAt.online ? null : t('Your connector “{name}” is not connected, so this tile’s script does not run. The tile shows what it last had.', { name });
     default:
@@ -274,14 +274,14 @@ function TileRunBody({ client, connectorId, connector, widget, onWithdrawn }: Bo
             <dd>{everyText(run.refresh.every)}</dd>
           </div>
           <div>
-            <dt>{t('Secrets')}</dt>
-            <dd>{secrets.length > 0 ? secrets.join(', ') : t('none#secrets')}</dd>
+            <dt>{t('Keys and passwords')}</dt>
+            <dd>{secrets.length > 0 ? secrets.join(', ') : t('none#keys')}</dd>
           </div>
         </dl>
       )}
 
       {run.digest === null ? (
-        <p className="first-step-reason">{t('Your workspace has not sent the files of this tile yet. You can allow it once they are here.')}</p>
+        <p className="first-step-reason">{t('The files of this tile have not arrived yet. You can allow it once they are here.')}</p>
       ) : (
         <section className="tile-run-files" aria-labelledby={`${ids}-files`}>
           <h5 className="tile-run-heading" id={`${ids}-files`}>

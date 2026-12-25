@@ -337,7 +337,7 @@ test('"Put into folder…" by mouse and by keyboard: a new folder named with uml
   const name = dialog.getByLabel('Name of the new folder');
   await expect(name).toBeFocused();
   // A name of more than 60 characters, or none, makes no folder.
-  const make = dialog.getByRole('button', { name: 'Make the folder' });
+  const make = dialog.getByRole('button', { name: 'Create folder' });
   await expect(make).toBeDisabled();
   await name.fill('x'.repeat(61));
   await expect(make).toBeDisabled();
@@ -576,10 +576,10 @@ test("a tile of a folder whose file is broken: its line on the cover the page ma
   // The broken tile's line: its name and the sign, nothing of a page; the other lines have none.
   const owes = family.locator('.folder-line[data-line="owes"]');
   await expect(owes.locator('.folder-line-title')).toHaveText('owes');
-  await expect(owes.getByRole('img', { name: 'Something is wrong with owes. The notices say what.' })).toBeVisible();
+  await expect(owes.getByRole('img', { name: 'Something is wrong with owes. The notifications say what.' })).toBeVisible();
   await expect(family.locator('.folder-line[data-line="weather"] .folder-line-mark, .folder-line[data-line="linker"] .folder-line-mark')).toHaveCount(0);
   // The folder's bar carries the one mark; the other folder none.
-  await expect(family.getByRole('img', { name: 'Something is wrong with Family. The notices say what.' })).toBeVisible();
+  await expect(family.getByRole('img', { name: 'Something is wrong with Family. The notifications say what.' })).toBeVisible();
   await expect(coverOf(page, 'plan').locator('.tile-mark')).toHaveCount(0);
   // The notice says what.
   const panel = await openNotices(page);
@@ -732,7 +732,7 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   await notice.getByRole('button', { name: 'Put them into a folder' }).click();
   const made = bob.page.getByTestId('shared-folder');
   await expect(made.getByLabel('Name of the folder')).toHaveValue('Family');
-  await made.getByRole('button', { name: 'Make the folder' }).click();
+  await made.getByRole('button', { name: 'Create folder' }).click();
   const pinned = await sentLayout(bob.runner, (p) => Boolean(folderIn(p, 'family')));
   expect(folderIn(pinned, 'family')!.subTiles!.map((t) => t.widget).sort()).toEqual([`@${alice.handle}/echo`, `@${alice.handle}/version`]);
 

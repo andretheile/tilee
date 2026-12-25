@@ -32,7 +32,7 @@ export function Hosts({ hosts, before }: { hosts: string[]; before?: string[] })
 export function Reach() {
   return (
     <p className="field-hint project-reach">
-      {t('Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files in the file space, and the assistant runs its commands for you. It runs as a user of its own and cannot read your secrets, your sign-ins or other projects’ folders.')}
+      {t('Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files, and the assistant runs its commands for you. It runs as a user of its own and cannot read your keys and passwords, your sign-ins or other projects’ folders.')}
     </p>
   );
 }

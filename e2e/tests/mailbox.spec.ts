@@ -37,7 +37,7 @@ test.describe('switched off', () => {
     await runner.reportAgents({ codex: agent(true) });
     await page.goto('/');
     await openSettings(page);
-    await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toBeVisible();
+    await expect(settingsList(page).getByRole('link', { name: 'Keys and passwords' })).toBeVisible();
     await expect(settingsList(page).getByRole('link', { name: 'Mailbox' })).toHaveCount(0);
     expect((await page.request.get('/api/mailbox')).status()).toBe(404);
     await page.goto('/settings/mailbox');
@@ -90,11 +90,11 @@ test.describe('switched on', () => {
     await expect(dialog.getByRole('heading', { level: 2, name: 'Mailbox' })).toBeVisible();
     await expect(page).toHaveURL(/\/settings\/mailbox$/);
     // Under the heading the secrets are under.
-    await expect(dialog.locator('.settings-group', { has: page.getByRole('link', { name: 'Secrets' }) }).getByRole('link', { name: 'Mailbox' })).toBeVisible();
+    await expect(dialog.locator('.settings-group', { has: page.getByRole('link', { name: 'Keys and passwords' }) }).getByRole('link', { name: 'Mailbox' })).toBeVisible();
     const body = dialog.locator('.mailbox-settings');
     const vendor = body.locator('.mailbox-vendor');
     await expect(vendor).toHaveCount(1);
-    await expect(vendor).toHaveText(/^Claude Code brings your mail and calendar from your Claude account\. That is the better way: connect them at claude\.ai, allow the tools that read, and leave sending and deleting on ‘ask’\./);
+    await expect(vendor).toHaveText(/^Claude brings your mail and calendar from your Claude account\. That is the better way: connect them at claude\.ai, allow the tools that read, and leave sending and deleting on ‘ask’\./);
     const link = vendor.getByRole('link', { name: 'Connectors at claude.ai' });
     await expect(link).toHaveAttribute('href', 'https://claude.ai/settings/connectors');
     await expect(link).toHaveAttribute('target', '_blank');
@@ -125,7 +125,7 @@ test.describe('switched on', () => {
     const dialog = await openSetting(page, 'Mailbox');
     const body = dialog.locator('.mailbox-settings');
     // Claude Code's way first, then Codex's line; with Codex signed in, the form is open.
-    await expect(body.locator('.mailbox-vendor')).toHaveText([/^Claude Code brings your mail/, 'Codex does not bring your mail. Connect your mailbox here.']);
+    await expect(body.locator('.mailbox-vendor')).toHaveText([/^Claude brings your mail/, 'ChatGPT does not bring your mail. Connect your mailbox here.']);
     const form = body.locator('form.mailbox-form');
     await expect(form).toBeVisible();
     await expect(form.getByLabel('Provider')).toHaveValue('gmail');
@@ -197,9 +197,9 @@ test.describe('switched on', () => {
     // Remove, after a question.
     await row.getByRole('button', { name: 'Remove' }).click();
     const question = row.getByRole('group', { name: 'Remove the mailbox?' });
-    await expect(question).toContainText('Your workspace forgets the user name and the password');
+    await expect(question).toContainText('The user name and the password are deleted');
     await question.getByRole('button', { name: 'Remove' }).click();
-    await expect(body).toContainText('The mailbox is removed from your workspace.');
+    await expect(body).toContainText('The mailbox is removed.');
     await expect(body.getByTestId('mailbox-connected')).toHaveCount(0);
     expect(runner.mail).toBeNull();
   });
@@ -222,7 +222,7 @@ test.describe('switched on', () => {
     await page.goto('/');
     await expect(page.locator('.acting-banner')).toBeVisible();
     await openSettings(page);
-    await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toBeVisible();
+    await expect(settingsList(page).getByRole('link', { name: 'Keys and passwords' })).toBeVisible();
     await expect(settingsList(page).getByRole('link', { name: 'Mailbox' })).toHaveCount(0);
     const refused = await page.request.get('/api/mailbox');
     expect(refused.status()).toBe(403);
@@ -265,7 +265,7 @@ test.describe('switched on', () => {
     const dialog = await openSetting(page, 'Postfach');
     await expect(dialog.getByRole('heading', { level: 2, name: 'Postfach' })).toBeVisible();
     const body = dialog.locator('.mailbox-settings');
-    await expect(body.locator('.mailbox-vendor')).toHaveText('Codex bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.');
+    await expect(body.locator('.mailbox-vendor')).toHaveText('ChatGPT bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.');
     expect(await readHint(dialog, G('Mailbox'), G)).toContain('Für deinen Kalender setz die Kachel „Kalender“ aus der Galerie auf dein Board.');
     const form = body.locator('form.mailbox-form');
     await form.getByLabel('Anbieter').selectOption('webde');

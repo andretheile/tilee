@@ -170,7 +170,7 @@ describe('trigger results', () => {
     const started = Date.now();
     const outcome = await events.waitFor((e) => e.event === 'trigger', TIMEOUT_MS + 2000);
     expect(Date.now() - started).toBeGreaterThanOrEqual(TIMEOUT_MS - 100);
-    expect(outcome.data).toMatchObject({ id, ok: false, message: expect.stringMatching(/did not answer/) });
+    expect(outcome.data).toMatchObject({ id, ok: false, message: expect.stringMatching(/^There was no answer within /) });
     // A late answer is refused.
     const late = await call(`/api/workspace/triggers/${id}/result`, { method: 'POST', token, body: { ok: true } });
     expect(late.status).toBe(404);

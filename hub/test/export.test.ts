@@ -243,8 +243,8 @@ describe('the archive', () => {
     expect(readme).toContain('bin/board data set <name> data/<name>.json');
     expect(readme).toContain('The data of a tile you share with others holds what they wrote into it too.');
     expect(readme).toContain('Die Daten einer Kachel, die du mit anderen teilst, enthalten auch, was diese hineingeschrieben haben.');
-    expect(readme).toContain('widgets/keys/config.txt: it holds the value of a secret');
-    expect(readme).toContain('widgets/keys/config.txt: sie enthält den Wert eines Secrets');
+    expect(readme).toContain('widgets/keys/config.txt: it holds the value of a key');
+    expect(readme).toContain('widgets/keys/config.txt: sie enthält den Wert eines Schlüssels');
     expect(readme).toContain('widgets/notes/login.json: it is a link or another repository, not a file');
     // Bob's own archive: his tile is his, never Alice's.
     const bobs = await w.request('POST', '/api/me/export', { as: 'bob', body: { from: 'hub' } });
@@ -312,9 +312,9 @@ describe('the archive', () => {
     const entries = await entriesOf(res);
     expect([...entries.keys()].sort()).toEqual([`${top}/README.txt`, ...Object.keys(snapshotOf(repo.files)).map((rel) => `${top}/${rel}`), `${top}/data/notes.json`].sort());
     const readme = entries.get(`${top}/README.txt`)!.text;
-    expect(readme).toContain('because your workspace could not be reached');
+    expect(readme).toContain('because your AI was offline');
     expect(readme).toContain('Tiles whose widget.json names a script: keys, notes.');
-    expect(readme).toContain('weil dein Arbeitsbereich nicht erreichbar war');
+    expect(readme).toContain('weil deine KI offline war');
   });
 
   it('a runner that does not answer in time', async () => {

@@ -149,10 +149,10 @@ const BOT_TEXT: Record<Language, Record<string, string>> = {
   },
   de: {
     paired:
-      'Dieser Chat ist jetzt mit {handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von {handle}, als wäre es auf diesem Board getippt, und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es später mit /unpair oder unter Einstellungen, Benachrichtigungen.',
+      'Dieser Chat ist jetzt mit {handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von {handle}, als wäre es auf diesem Board getippt, und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es später mit /unpair oder unter Einstellungen, Mitteilungen.',
     start: 'Dieser Chat ist mit {handle} auf {app} verbunden. Schreib hier deinem Assistenten. Wenn das nicht dein Konto ist, schick /unpair.',
     occupied:
-      'Dieser Chat ist mit {handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von {handle}, unter Einstellungen, Benachrichtigungen.',
+      'Dieser Chat ist mit {handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von {handle}, unter Einstellungen, Mitteilungen.',
     unpaired: 'Dieser Chat ist nicht mehr mit {handle} auf {app} verbunden: von hier geht nichts mehr an dieses Board, und nichts kommt mehr hierher.',
     tries: 'Das sieht aus wie ein Code, aber dieser Chat hat in den letzten 10 Minuten zu viele Codes geschickt, deshalb wurde er nicht angesehen und nicht weitergegeben. Versuch es später noch einmal.',
     late: 'Nicht weitergegeben: deine Nachricht von {time} UTC ist erst jetzt bei {app} angekommen, zu spät, um sie auszuführen. Schick sie noch einmal, wenn sie noch wichtig ist.',
@@ -168,28 +168,28 @@ const BOT_TEXT: Record<Language, Record<string, string>> = {
 /** Why a message from a chat was not passed on, by the code of the refusal. */
 const REASONS: Record<Language, Record<string, string>> = {
   en: {
-    workspace_offline: 'your workspace is not running. Start it on the board, then send it again.',
-    no_active_agent: 'no agent is chosen for the chat yet. Choose one on the board.',
-    not_signed_in: 'the agent has to be signed in again, on the board.',
-    agent_unavailable: 'the agent is paused, or its time is up; the board says more.',
+    workspace_offline: 'your AI is offline. Send it again once it is back.',
+    no_active_agent: 'no AI is chosen for the chat yet. Choose one on the board.',
+    not_signed_in: 'your AI has to be signed in again, on the board.',
+    agent_unavailable: 'your AI is paused, or its time is up; the board says more.',
     queue_full: 'several messages are waiting already. Send this one when your assistant has caught up.',
     command_with_attachments: 'a command takes no files. Send the file in a message of its own.',
-    no_files: 'files cannot reach your workspace now; the board says why when you attach one there.',
+    no_files: 'files cannot reach your AI now; the board says why when you attach one there.',
     too_large: 'the file is larger than {max} MB.',
-    uploads_full: 'too many files wait for your workspace already.',
+    uploads_full: 'too many files wait for your AI already.',
     file_failed: 'the file could not be fetched from Telegram. Send it again.',
     other: 'it could not be passed on now. Try again later, or write on the board.',
   },
   de: {
-    workspace_offline: 'dein Arbeitsbereich läuft nicht. Starte ihn auf dem Board und schick die Nachricht dann noch einmal.',
-    no_active_agent: 'für den Chat ist noch kein Agent gewählt. Wähle einen auf dem Board.',
-    not_signed_in: 'der Agent muss auf dem Board neu angemeldet werden.',
-    agent_unavailable: 'der Agent ist pausiert, oder seine Zeit ist um; mehr steht auf dem Board.',
+    workspace_offline: 'deine KI ist offline. Schick die Nachricht noch einmal, sobald sie wieder da ist.',
+    no_active_agent: 'für den Chat ist noch keine KI gewählt. Wähle eine auf dem Board.',
+    not_signed_in: 'deine KI muss auf dem Board neu angemeldet werden.',
+    agent_unavailable: 'deine KI ist pausiert, oder ihre Zeit ist um; mehr steht auf dem Board.',
     queue_full: 'es warten schon mehrere Nachrichten. Schick diese, wenn dein Assistent aufgeholt hat.',
     command_with_attachments: 'ein Befehl nimmt keine Dateien. Schick die Datei in einer eigenen Nachricht.',
-    no_files: 'Dateien können deinen Arbeitsbereich gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.',
+    no_files: 'Dateien können deine KI gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.',
     too_large: 'die Datei ist größer als {max} MB.',
-    uploads_full: 'es warten schon zu viele Dateien auf deinen Arbeitsbereich.',
+    uploads_full: 'es warten schon zu viele Dateien auf deine KI.',
     file_failed: 'die Datei konnte nicht von Telegram geholt werden. Schick sie noch einmal.',
     other: 'sie konnte gerade nicht weitergegeben werden. Versuch es später noch einmal oder schreib auf dem Board.',
   },
@@ -199,7 +199,7 @@ const REASONS: Record<Language, Record<string, string>> = {
 function strangerText(app: string): string {
   return (
     `${app}: this bot answers only people who paired it with their account, in Settings, Notifications.\n` +
-    `${app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Benachrichtigungen, mit ihrem Konto verbunden haben.`
+    `${app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Mitteilungen, mit ihrem Konto verbunden haben.`
   );
 }
 

@@ -262,7 +262,7 @@ describe('a gallery served by a stand-in', () => {
     expect(report.out).toMatch(/wrong-hash\/index\.html: This file is not the one the gallery's index names/);
     expect(report.out).toMatch(/breaks-page\/index\.html:\d+: The page opens a connection of its own/);
     expect(report.out).toMatch(/with-address\/index\.html:\d+: An email address is in this line/);
-    expect(report.out).toMatch(/with-key\/index\.html:\d+: Something in this line looks like a key or a token/);
+    expect(report.out).toMatch(/with-key\/index\.html:\d+: Something in this line looks like a key or a password/);
     expect(report.out).toMatch(/with-queries\/widget\.json: A tile with queries cannot be offered/);
     expect(report.out).toMatch(/with-from\/widget\.json: widget\.json says where it was taken from/);
     expect(s.world.log.some((l) => l.startsWith(`gallery.idea-failed ${s.stranger.id} wrong-hash hash`))).toBe(true);

@@ -14,13 +14,13 @@ import { ReloadIcon, SpinnerIcon } from './icons.tsx';
 function connectionText(connection: Connection): { label: string; title: string } {
   switch (connection) {
     case 'connecting':
-      return { label: t('Connecting'), title: t('Connecting to the hub') };
+      return { label: t('Connecting'), title: t('Connecting to the server') };
     case 'live':
       return { label: t('Live'), title: t('Connected: changes appear as they happen') };
     case 'reconnecting':
-      return { label: t('Reconnecting'), title: t('Lost the connection to the hub; trying again') };
+      return { label: t('Reconnecting'), title: t('Lost the connection to the server; trying again') };
     case 'offline':
-      return { label: t('Offline'), title: t('Not connected to the hub; retrying shortly') };
+      return { label: t('Offline'), title: t('Not connected to the server; retrying shortly') };
   }
 }
 

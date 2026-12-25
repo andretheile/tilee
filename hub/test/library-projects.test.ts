@@ -145,19 +145,19 @@ describe('offering a tile that runs a project', () => {
       if (shown.body.problems.some((p) => p.reason === 'project')) expect(shown.body.project).toBeNull();
       return shown.body.problems.map((p) => `${p.reason}: ${p.message}`);
     };
-    expect(await reasons()).toContain('project: widget.json names the project garmin_sync, which your workspace does not have.');
+    expect(await reasons()).toContain('project: widget.json names the project garmin_sync, which you do not have.');
     await repositoryProject('alice', runner);
     expect(await reasons()).toContain('project: The project garmin_sync comes from a repository: only a project of packages from PyPI can go with a tile.');
     // A project of packages whose environment is not whole now.
     expect((await world.api('DELETE', '/api/projects/garmin_sync', { as: 'alice' })).status).toBe(200);
     await project('alice', runner);
     expect((await world.api('PUT', '/api/workspace/projects/state', { token: 'alice', body: { projects: [{ name: 'garmin_sync', state: 'building', commit: null, lock: null, env: null, message: null }] } })).status).toBe(200);
-    expect(await reasons()).toContain('project: The project garmin_sync is not ready in your workspace: it can go with a tile once it is.');
+    expect(await reasons()).toContain('project: Your project garmin_sync is not ready: it can go with a tile once it is.');
     expect((await world.api('PUT', '/api/workspace/projects/state', { token: 'alice', body: { projects: [{ name: 'garmin_sync', state: 'ready', commit: null, lock: sha(LOCK1), env: 'python', message: null }] } })).status).toBe(200);
     expect(await reasons()).toEqual([]);
     // Jobs without a project, a job script nobody names, two job scripts, queries: refused as ever.
     const { project: _p, ...noProject } = MANIFEST;
-    expect(await reasons(files(noProject))).toContain('jobs: A tile with jobs can be offered only when it runs a project of packages of your workspace that is ready.');
+    expect(await reasons(files(noProject))).toContain('jobs: A tile with jobs can be offered only when it runs a project of packages of yours that is ready.');
     const { jobs: _j, ...noJobs } = MANIFEST;
     expect((await reasons(files(noJobs))).some((r) => r.startsWith('not_allowed: widget.json does not name this script'))).toBe(true);
     const two = { ...MANIFEST, jobs: { import: { command: './job.py import', title: 'Import' }, other: { command: './job.sh', title: 'Other' } } };

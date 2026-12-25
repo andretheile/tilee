@@ -129,7 +129,7 @@ test('Settings, Projects: before the reading, then every kind of field set and s
   await page.goto('/settings/projects');
   const settings = part(page);
   await expect(settings.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await expect(settings.getByTestId('project-settings-state')).toHaveText('The workspace reads this project’s settings after it is installed.');
+  await expect(settings.getByTestId('project-settings-state')).toHaveText('This project’s settings show once it is installed.');
   await expect(settings.getByRole('button', { name: 'Save' })).toHaveCount(0);
 
   await reading(runner, LOCK1, DECLARED1);

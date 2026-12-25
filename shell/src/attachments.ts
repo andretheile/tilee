@@ -40,13 +40,13 @@ export function sizeText(bytes: number): string {
 export function unavailableText(reason: UploadsResponse['reason']): string | null {
   switch (reason) {
     case 'not_protected':
-      return t('Files can be attached once your workspace runs with separate users. Your administrator can update it.');
+      return t('You can attach files once this server is updated. Ask your administrator.');
     case 'no_file_space':
-      return t('Your workspace has no file space yet, so files cannot be attached. Its runner needs an update.');
+      return t('You can attach files once this server is updated. Ask your administrator.');
     case 'over_allowance':
-      return t('Your workspace is over its allowance for files and the database. Make room before you attach files.');
+      return t('Your space for files and the database is full. Make room before you attach files.');
     case 'workspace_offline':
-      return t('Your workspace is offline. Files can be attached once it is running again.');
+      return t('Your AI is offline. You can attach files once it is back.');
     default:
       return null;
   }
@@ -59,7 +59,7 @@ export function uploadErrorText(error: unknown): string {
       case 'too_large':
         return t('Larger than {size}, so it cannot be attached.', { size: sizeText(MAX_FILE_BYTES) });
       case 'uploads_full':
-        return t('Too many files wait for your workspace already. Send what is attached first.');
+        return t('Too many files are waiting already. Send what is attached first.');
       case 'not_protected':
       case 'no_file_space':
       case 'over_allowance':
@@ -71,7 +71,7 @@ export function uploadErrorText(error: unknown): string {
         return errorSentence(error);
     }
   }
-  return t("It could not be sent: can't reach the hub. Remove it and attach it again.");
+  return t("It could not be sent: can't reach the server. Remove it and attach it again.");
 }
 
 /**
@@ -98,7 +98,7 @@ export function uploadFile(file: File, onProgress: (share: number) => void): { d
       }
       if (request.status === 201 && body) return resolve(body as UploadResponse);
       const failure = (body as { error?: { code?: string; message?: string } } | null)?.error;
-      reject(new HubError(failure?.message ?? t('The hub answered {status}', { status: String(request.status) }), failure?.code ?? 'error', request.status));
+      reject(new HubError(failure?.message ?? t('The server answered {status}', { status: String(request.status) }), failure?.code ?? 'error', request.status));
     };
     request.onerror = () => reject(new Error('unreachable'));
     request.onabort = () => reject(new DOMException('aborted', 'AbortError'));

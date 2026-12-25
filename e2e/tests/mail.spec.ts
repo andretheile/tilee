@@ -298,7 +298,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await bell.focus();
     await page.keyboard.press('Enter');
     const hint = noticeOf(page.getByTestId('notices-panel'), 'address');
-    await expect(hint.locator('.notice-title')).toHaveText('Add an e-mail address');
+    await expect(hint.locator('.notice-title')).toHaveText('Add e-mail address');
     await expect(hint.locator('.notice-sentence')).toHaveText('So that you can set a new password yourself if you forget yours.');
     await hint.getByRole('button', { name: 'Add one' }).focus();
     await page.keyboard.press('Enter');

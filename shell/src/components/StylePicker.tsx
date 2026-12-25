@@ -93,7 +93,7 @@ export function VariantCards({ theme, onPick }: { theme: ThemeFile; onPick: (var
   const style = lookStyle(theme);
   const chosen = chosenVariant(theme);
   return (
-    <div className="style-cards style-cards-small" role="radiogroup" aria-label={t('Variant')}>
+    <div className="style-cards style-cards-small" role="radiogroup" aria-label={t('Version')}>
       {[undefined, ...variantsOf(style)].map((variant) => (
         <StyleCard
           key={variant ?? ''}

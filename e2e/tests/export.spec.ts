@@ -80,7 +80,7 @@ test('Download my tiles: one zip of the workspace’s files, made while the page
   await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Download and delete' })).toHaveAttribute('aria-current', 'page');
   await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Download', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('heading', { name: 'Download your tiles' })).toBeVisible();
-  expect(await readHint(dialog, 'Download your tiles')).toBe('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no secret, no sign-in, no history, and nothing that others share with you.');
+  expect(await readHint(dialog, 'Download your tiles')).toBe('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.');
   const part = dialog.getByTestId('export-settings');
   const deletion = dialog.getByTestId('delete-account');
   await expect(deletion.getByRole('heading', { name: 'Delete your account' })).toBeAttached();
@@ -102,7 +102,7 @@ test('Download my tiles: one zip of the workspace’s files, made while the page
   const download = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Download my tiles' }).click();
   await expect(dialog.getByRole('button', { name: 'Making the file…' })).toBeDisabled();
-  await expect(dialog.getByText('Your workspace gathers the files. This can take up to a minute.')).toBeVisible();
+  await expect(dialog.getByText('The files are being gathered. This can take up to a minute.')).toBeVisible();
   await shot(page, 'export-making', dialog);
   release();
   const { name, entries } = await opened(download);
@@ -127,14 +127,14 @@ test('Download my tiles: one zip of the workspace’s files, made while the page
   expect(all).not.toContain(KEY);
   expect(all).not.toContain('what the assistant noted');
   const readme = Buffer.from(byPath.get('README.txt')!.bytes).toString('utf8');
-  expect(readme).toContain('widgets/weather/config.txt: it holds the value of a secret');
+  expect(readme).toContain('widgets/weather/config.txt: it holds the value of a key');
   expect(readme).toContain('Die Kacheln von @');
 
   // The workspace goes away: the page says why, and offers what the server holds.
   await runner.disconnect();
   await expect.poll(async () => (await (await page.request.get('/api/board')).json()).workspace?.online).toBe(false);
   await dialog.getByRole('button', { name: 'Download my tiles' }).click();
-  await expect(part.getByRole('alert')).toContainText('Your workspace is not connected, so it cannot gather its files now.');
+  await expect(part.getByRole('alert')).toContainText('Your AI is offline, so not all files can be gathered now.');
   await expect(dialog.getByRole('button', { name: 'Download what the server holds' })).toBeVisible();
   await shot(page, 'export-offline', dialog);
 });
@@ -171,10 +171,10 @@ test('a workspace that cannot give its files: the page says why and gives what t
   await page.emulateMedia({ colorScheme: 'dark' });
   const button = dialog.getByRole('button', { name: G('Download my tiles') });
   await button.click();
-  await expect(dialog.getByTestId('export-settings').getByRole('alert')).toContainText(G('Your workspace could not give its files.'));
+  await expect(dialog.getByTestId('export-settings').getByRole('alert')).toContainText(G('The files could not be read.'));
   const instead = dialog.getByRole('button', { name: G('Download what the server holds') });
   await expect(instead).toBeVisible();
-  await expect(dialog.getByText(G('That has each tile’s page and widget.json, your layout and look, and the data, but not the scripts and other files that only your workspace has.'))).toBeVisible();
+  await expect(dialog.getByText(G('That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.'))).toBeVisible();
   // At a phone's width, nothing runs out of the screen.
   for (const shown of [button, instead]) {
     const box = (await shown.boundingBox())!;
@@ -188,7 +188,7 @@ test('a workspace that cannot give its files: the page says why and gives what t
   await instead.click();
   const { name, entries } = await opened(download);
   expect(name).toMatch(new RegExp(`^${handle}-tiles-\\d{4}-\\d{2}-\\d{2}\\.zip$`));
-  await expect(dialog.getByText(G('Downloaded what the server holds, without the scripts and other files that only your workspace has.'))).toBeVisible();
+  await expect(dialog.getByText(G('Downloaded what the server holds, without the scripts and other files that are only where your AI runs.'))).toBeVisible();
   const top = name.replace(/\.zip$/, '');
   const shown = entries.map((e) => e.path.slice(top.length + 1));
   // What the hub holds: each tile's page and manifest, the board and its look; no script, nothing else.
@@ -197,7 +197,7 @@ test('a workspace that cannot give its files: the page says why and gives what t
   expect(shown).not.toContain('widgets/version/refresh.mjs');
   expect(shown.filter((p) => p.startsWith('widgets/')).every((p) => /\/(index\.html|widget\.json)$/.test(p))).toBe(true);
   const readme = Buffer.from(entries.find((e) => e.path === `${top}/README.txt`)!.bytes).toString('utf8');
-  expect(readme).toContain('Made from what the server holds, because your workspace could not be reached');
+  expect(readme).toContain('Made from what the server holds, because your AI was offline');
   expect(readme).toContain('Aus dem gemacht, was der Server hat');
   expect(contents(entries)).not.toContain(KEY);
 });

@@ -510,7 +510,7 @@ describe('audiences', () => {
     expect((await api<ShareLogEntry[]>('GET', '/api/shares/log', { as: 'alice' })).body[0]).toEqual({
       at: expect.any(String),
       widget: 'todo',
-      change: 'Stopped sharing: the tile is no longer in the published board, or cannot be shown there',
+      change: 'Stopped sharing: the tile is no longer on the board, or cannot be shown there',
       changeSaid: { code: 'share.unpublished' },
     });
     expect((await api('GET', `/api/public/${token}`)).status).toBe(404);

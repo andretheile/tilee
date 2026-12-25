@@ -271,7 +271,7 @@ export function FitProposal({ info, state, client }: { info: FitRuleInfo; state:
 export function repairRule(state: ClientState, client: BoardClient, rule: { id: string; say: string }): (() => void) | null {
   if (state.workspaceMode === 'hub') return null;
   return () => {
-    client.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can. bin/board rule list shows what is missing.', { rule: rule.say, id: rule.id }));
+    client.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can.', { rule: rule.say, id: rule.id }));
     navigate('/');
   };
 }
@@ -300,7 +300,7 @@ export function FitsPanel({ state, client }: { state: ClientState; client: Board
     <div className="settings-body routines-panel">
       {rules && state.workspaceMode === 'hub' && (
         <p className="dialog-notice" role="status">
-          {t("You don't have a workspace yet. The assistant, whom you tell a rule, works there with your AI.")}
+          {t("You have no AI yet. You tell your assistant a rule, and it works with your AI.")}
         </p>
       )}
       {!rules ? (

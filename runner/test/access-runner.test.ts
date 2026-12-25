@@ -100,7 +100,7 @@ describe('the end of an agent\'s time, end to end', () => {
     s.clock.advance(HOUR + MINUTE);
     await ended(s, run);
     expect(run.status).toBe('failed');
-    expect(endOf(s, run)?.error).toEqual({ kind: 'unavailable', message: 'Stopped because the time Claude Code stays signed in has ended; it is being signed out.', messageSaid: { code: 'access.stopped_time', values: { agent: 'Claude Code' } } });
+    expect(endOf(s, run)?.error).toEqual({ kind: 'unavailable', message: 'Stopped because the time Claude stays signed in has ended; it is being signed out.', messageSaid: { code: 'access.stopped_time', values: { agent: 'Claude' } } });
     await until(() => s.log.has('access.signed-out'), 30_000, 'the sign-out');
     expect(isAlive(pid)).toBe(false);
     expect(fs.existsSync(loginFile(s, 'claude'))).toBe(false);
@@ -239,7 +239,7 @@ describe('the end of an agent\'s time, end to end', () => {
     s.user.access.grok!.staySignedIn = 1;
     s.hub.setSignedInUntil(s.user, 'grok', new Date(Date.now() - MINUTE).toISOString());
     await until(() => s.log.has('access.sign-out-failed'), 30_000, 'the failed sign-out');
-    const told = 'Its time to stay signed in has ended, but Grok Build is not installed';
+    const told = 'Its time to stay signed in has ended, but Grok is not installed';
     await s.hub.waitFor(() => s.user.agents?.grok?.detail.startsWith(told), 30_000, 'the report');
     // A missing CLI reports signed out, so the hub says that nothing is counted. The end has passed and
     // its login was not removed: the runner keeps it, and the message stays.
@@ -275,7 +275,7 @@ describe('the first start, without a record', () => {
     expect(log.has('access.time-up')).toBe(false);
     expect(logouts(ws.home)).toEqual([]);
     expect(fs.existsSync(claudeLogin)).toBe(true);
-    expect(accessOf(runner).refusal('claude')).toContain('it has no record of it, and the hub has not answered');
+    expect(accessOf(runner).refusal('claude')).toContain('there is no record of it here, and the server has not answered');
 
     // The hub is back for triggers, but has neither answered about the agents' time nor heard the
     // report (which would make it start the time and say so).
@@ -291,7 +291,7 @@ describe('the first start, without a record', () => {
       return hub.waitFor(() => run.endedAt && run, 30_000, `run ${run.id} to end`);
     };
     const refused = await sendRun('hello');
-    expect(refused).toMatchObject({ status: 'failed', error: { kind: 'unavailable', message: 'The runner does not know yet how long Claude Code may stay signed in: it has no record of it, and the hub has not answered. The run was not started.' } });
+    expect(refused).toMatchObject({ status: 'failed', error: { kind: 'unavailable', message: 'It is not known yet how long Claude may stay signed in: there is no record of it here, and the server has not answered. The run was not started.' } });
     expect(fs.existsSync(claudeLogin)).toBe(true);
 
     // The hub answers: "always" for every agent. Everything works, and the record exists now.
@@ -315,19 +315,19 @@ describe('pause, and runs that are not started', () => {
     expect(res.status).toBe(200);
     expect(res.json.access).toEqual({ staySignedIn: 'always', signedInUntil: null, paused: true, pausedUntil: null });
     await ended(s, run);
-    expect(endOf(s, run)?.error).toEqual({ kind: 'unavailable', message: 'Stopped because Claude Code was paused.', messageSaid: { code: 'access.stopped_paused', values: { agent: 'Claude Code' } } });
+    expect(endOf(s, run)?.error).toEqual({ kind: 'unavailable', message: 'Stopped because Claude was paused.', messageSaid: { code: 'access.stopped_paused', values: { agent: 'Claude' } } });
     expect(fs.existsSync(loginFile(s, 'claude'))).toBe(true);
     expect(logouts(s.ws.home)).toEqual([]);
 
     // The hub refuses a message itself.
     const refused = await call(s.hub, s.cookie, 'POST', '/api/chat/messages', { text: 'hello', conversation: 'builder' });
-    expect(refused).toMatchObject({ status: 409, json: { error: { code: 'agent_unavailable', message: 'Claude Code is paused. Resume it in Settings, Your AI, to use it again.' } } });
+    expect(refused).toMatchObject({ status: 409, json: { error: { code: 'agent_unavailable', message: 'Claude is paused. Resume it in Settings, Your AI, to use it again.' } } });
 
     // The moment in between: the hub has not seen the pause yet, the runner has.
     s.user.access.claude!.paused = false;
     const between = await send(s, 'hello again');
     await ended(s, between);
-    expect(between).toMatchObject({ status: 'failed', error: { kind: 'unavailable', message: 'Claude Code is paused until you resume it, so the run was not started.' } });
+    expect(between).toMatchObject({ status: 'failed', error: { kind: 'unavailable', message: 'Claude is paused until you resume it, so the run was not started.' } });
     expect(s.user.outcomes.find((o) => o.trigger.run === between.id)).toMatchObject({ ok: true });
     expect(s.log.events.some((e) => e.event === 'run.start' && e.fields.run === between.id)).toBe(false);
 
@@ -351,8 +351,8 @@ describe('pause, and runs that are not started', () => {
     await ended(s, run);
     expect(run.error).toEqual({
       kind: 'unavailable',
-      message: `The time Claude Code stays signed in ended at ${end}, so the run was not started. Sign in again in Settings, Your AI.`,
-      messageSaid: { code: 'access.ended', values: { agent: 'Claude Code', at: end } },
+      message: `The time Claude stays signed in ended at ${end}, so the run was not started. Sign in again in Settings, Your AI.`,
+      messageSaid: { code: 'access.ended', values: { agent: 'Claude', at: end } },
     });
   });
 
@@ -369,7 +369,7 @@ describe('pause, and runs that are not started', () => {
     const res = await call(s.hub, s.cookie, 'POST', '/api/agents/claude/logout');
     expect(res.status).toBe(202);
     await ended(s, run);
-    expect(endOf(s, run)?.error).toEqual({ kind: 'unavailable', message: 'Stopped because Claude Code was signed out.', messageSaid: { code: 'access.stopped_signed_out', values: { agent: 'Claude Code' } } });
+    expect(endOf(s, run)?.error).toEqual({ kind: 'unavailable', message: 'Stopped because Claude was signed out.', messageSaid: { code: 'access.stopped_signed_out', values: { agent: 'Claude' } } });
     expect(await s.hub.waitFor(() => s.user.outcomes.find((o) => o.trigger.id === res.json.trigger), 30_000, 'the answer')).toMatchObject({ ok: true, message: '' });
     expect(Object.values(sessionsOf(s)).some((c) => c.agents.claude)).toBe(false);
     // The report after the sign-out can come after the answer (its check of the CLIs runs on its
@@ -464,6 +464,6 @@ describe('the hub\'s side, as the mock hub has it', () => {
     const routine = s.user.routines[0]!;
     routine.nextRun = new Date(Date.now() - 1000).toISOString();
     s.hub.checkRoutines();
-    expect(routine.lastRun).toMatchObject({ ok: false, run: null, message: 'Skipped: Claude Code was paused.' });
+    expect(routine.lastRun).toMatchObject({ ok: false, run: null, message: 'Skipped: Claude was paused.' });
   });
 });

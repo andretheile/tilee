@@ -28,17 +28,17 @@ describe('the name of a secret', () => {
     expect(runnerNameProblem('WEATHER_API_KEY')).toBeNull();
     for (const name of ['', 'A', 'a_key', '1KEY', 'KEY-1', 'K'.repeat(65), 'KEY\n', 7, null, undefined, ['KEY']]) {
       expect(secretNameFault(name), String(name)).toEqual({ why: 'form' });
-      expect(secretNameProblem(name)).toBe('A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.');
+      expect(secretNameProblem(name)).toBe('The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.');
       expect(runnerNameProblem(name)).toBe('a secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as STRAVA_CLIENT_ID');
     }
     for (const prefix of SECRET_RESERVED_PREFIXES) {
       expect(secretNameFault(`${prefix}X`)).toEqual({ why: 'prefix', prefix });
-      expect(secretNameProblem(`${prefix}X`)).toBe(`A secret name may not start with ${prefix}: such a name could change how the workspace's tools run.`);
+      expect(secretNameProblem(`${prefix}X`)).toBe(`The name of a key may not start with ${prefix}: such a name could change how the server's tools run.`);
       expect(runnerNameProblem(`${prefix}X`)).toBe(`a secret name may not start with ${prefix}`);
     }
     for (const name of SECRET_RESERVED_NAMES) {
       expect(secretNameFault(name)).toEqual({ why: 'reserved' });
-      expect(secretNameProblem(name)).toBe(`${name} cannot be the name of a secret: it would change how the workspace's tools run.`);
+      expect(secretNameProblem(name)).toBe(`${name} cannot be the name of a key: it would change how the server's tools run.`);
       expect(runnerNameProblem(name)).toBe(`${name} cannot be a secret's name`);
     }
   });

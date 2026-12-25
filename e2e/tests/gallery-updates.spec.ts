@@ -144,10 +144,10 @@ for (const lang of ['en', 'de'] as const) {
       say(lang, 'It gets a refresh script: {file}', { file: 'refresh.mjs' }),
       say(lang, 'It newly asks for {names}.', { names: 'TALLY_TOKEN' }),
       say(lang, 'Its scripts newly contact {hosts}.', { hosts: 'api.example.org' }),
-      say(lang, 'It keeps its name, its place on the board, its data, its secrets and who it is shared with.'),
+      say(lang, 'It keeps its name, its place on the board, its data, its keys and who it is shared with.'),
     ]);
     await expect(dialog.getByTestId('update-edited')).toHaveCount(0);
-    await expect(dialog.getByTestId('script-sentence')).toContainText(say(lang, 'This tile brings a script by {name}. It runs in your workspace and contacts {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
+    await expect(dialog.getByTestId('script-sentence')).toContainText(say(lang, 'This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
     await expect(dialog.locator('pre.code-file-text')).toHaveText(SCRIPT);
     await shots(page, `dialog-script-${lang}`);
     // Nothing is updated before the yes.

@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
-  AGENT_LABELS,
+  AGENT_SERVICES,
   AGENT_NAMES,
   BACKGROUND_BLUR_MAX,
   BACKGROUND_DIM_MAX,
@@ -220,8 +220,8 @@ export function SleepChoice({ state, client, className }: { state: ClientState; 
     <section className={className ? `settings-section ${className}` : 'settings-section'} aria-label={t('Sleeping')} data-testid="sleep-choice" data-on={on ? '' : undefined}>
       {/* Not disabled while it saves, which would take the focus from a keyboard; a change meanwhile waits for the answer. */}
       <SwitchRow
-        label={t('Let your workspace sleep')}
-        hint={t('Your workspace sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.')}
+        label={t('Let your AI sleep')}
+        hint={t('Your AI sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.')}
         checked={on}
         busy={saving !== null}
         onChange={(next) => {
@@ -293,7 +293,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
     <fieldset className="settings-body" disabled={!online}>
       {!online && (
         <p className="dialog-notice" role="status">
-          <PlugIcon size={13} /> {t('Your workspace is offline, so the look cannot be changed now: the runner writes it into your board. Start it, then try again.')}
+          <PlugIcon size={13} /> {t('Your AI is offline, so the look cannot be changed now. Try again once it is back.')}
         </p>
       )}
       {online && editWaits(state, 'theme') && <WaitingForWorkspace />}
@@ -313,8 +313,8 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
       </section>
 
       <section className="settings-section">
-        <h3 className="settings-heading">{t('Style')}</h3>
-        <LookCards theme={draft} label={t('Style')} onPick={(style) => change(withStyle(latest.current, style))} />
+        <h3 className="settings-heading">{t('Choose a look')}</h3>
+        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => change(withStyle(latest.current, style))} />
       </section>
 
       {offers('background') && (
@@ -408,7 +408,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <div className="fold-body">
           {variantsOf(lookStyle(draft)).length > 0 && (
             <section className="settings-section">
-              <h4 className="settings-heading">{t('Variant')}</h4>
+              <h4 className="settings-heading">{t('Version')}</h4>
               <VariantCards theme={draft} onPick={(variant) => change(withVariant(latest.current, variant))} />
             </section>
           )}
@@ -465,7 +465,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
                     aria-hidden="true"
                     style={{ '--plate-bg': preset[scheme].bg, '--plate-surface': preset[scheme].surface, '--plate-border': preset[scheme].border } as React.CSSProperties}
                   />
-                  <span>{t("Style's own")}</span>
+                  <span>{t("From the look")}</span>
                 </button>
                 {THEME_PALETTES.map((palette) => {
                   const sample = COLOR_PLATES[palette][scheme];
@@ -502,12 +502,12 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
                   role="radio"
                   aria-checked={draft.accent === undefined}
                   className="accent-swatch accent-own"
-                  title={t("The style's own: {color}", { color: ownAccent })}
-                  aria-label={t("The style's own accent")}
+                  title={t("The look's own: {color}", { color: ownAccent })}
+                  aria-label={t("The look's own accent")}
                   style={{ '--swatch': ownAccent } as React.CSSProperties}
                   onClick={() => set({ accent: undefined })}
                 >
-                  <span>{t('Style')}</span>
+                  <span>{t('Choose a look')}</span>
                 </button>
                 {ACCENTS.map((accent) => (
                   <button
@@ -541,7 +541,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
               <div className="segmented segmented-wrap" role="radiogroup" aria-label={t('Font')}>
                   <label>
                     <input type="radio" name="font" checked={draft.font === undefined} onChange={() => set({ font: undefined })} />
-                    <span>{t("Style's own")}</span>
+                    <span>{t("From the look")}</span>
                   </label>
                   {FONTS.map((font) => (
                     <label key={font.value}>
@@ -572,7 +572,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
                     onChange={(event) => set({ radius: Number(event.target.value) })}
                   />
                   <button type="button" className="button button-small" disabled={draft.radius === undefined} onClick={() => set({ radius: undefined })}>
-                    {t("Style's own")}
+                    {t("From the look")}
                   </button>
                 </div>
               </div>
@@ -882,7 +882,7 @@ export function AgentSettings({ state, client, focus = null }: { state: ClientSt
           <select className="input" value={agent} onChange={(event) => setPicked(event.target.value as AgentName)}>
             {(installed.length > 0 ? installed : AGENT_NAMES).map((name) => (
               <option key={name} value={name}>
-                {agents?.active === name ? t('{agent} (answers the chat)', { agent: AGENT_LABELS[name] }) : AGENT_LABELS[name]}
+                {agents?.active === name ? t('{agent} (answers the chat)', { agent: AGENT_SERVICES[name] }) : AGENT_SERVICES[name]}
               </option>
             ))}
           </select>
@@ -893,7 +893,7 @@ export function AgentSettings({ state, client, focus = null }: { state: ClientSt
           <option key={model} value={model} />
         ))}
       </datalist>
-      <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_LABELS[agent] })}>
+      <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
         {/* Without the builder (switched off by an administrator), no row for it. */}
         {RUN_KINDS.filter((kind) => !(state.noBuilder && kind === 'builder')).map((kind) => (
           <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} models={models} listId={listId} client={client} onTyping={onTyping} />
@@ -910,7 +910,7 @@ const INTERNET_KIND_NAMES: Record<InternetKind, () => string> = { assistant: () 
 
 /** What the levels mean for one agent in particular, when the agent answering the chat is it. */
 const INTERNET_AGENT_NOTES: Partial<Record<AgentName, () => string>> = {
-  copilot: () => t('GitHub Copilot CLI searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.'),
+  copilot: () => t('GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.'),
 };
 
 
@@ -934,7 +934,7 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
   const active = state.agents?.active ?? null;
   const info = active ? state.agents?.agents[active] : undefined;
   const given = info ? info.internetLevels : undefined;
-  const cannot = (level: InternetLevel) => (active && given ? cannotText(AGENT_LABELS[active], level, given) : null);
+  const cannot = (level: InternetLevel) => (active && given ? cannotText(AGENT_SERVICES[active], level, given) : null);
   // A level the agent gives less of is a note; one at which its runs do not start, a warning.
   const fit = (level: InternetLevel) => (given ? internetFit(level, given)?.kind : undefined);
   // A routine of its own at `sites` uses the list too.
@@ -1125,7 +1125,7 @@ function ModelRow({
   // What was last asked for: a change to one field must not send the other as it was before the
   // previous change came back.
   const wanted = useRef<{ model: string | null; effort: string | null }>({ model: setting.model, effort: setting.effort });
-  const label = AGENT_LABELS[agent];
+  const label = AGENT_SERVICES[agent];
   useEffect(() => {
     setModel(setting.model ?? '');
     setEffort(setting.effort ?? '');
@@ -1159,7 +1159,7 @@ function ModelRow({
       setError(
         problem === 'slash'
           ? agent === 'codex'
-            ? t('Codex takes a "/" only for its local models: ollama/<model> or lmstudio/<model>.')
+            ? t('ChatGPT takes a "/" only for its local models: ollama/<model> or lmstudio/<model>.')
             : t('{agent} takes a model name without "/".', { agent: label })
           : problem === 'provider'
             ? t('OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4.')

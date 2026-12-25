@@ -33,17 +33,17 @@ export function useJobs(client: BoardClient): JobsResponse | null {
 /** Why a start or a stop did not go, in the page's words. */
 export function jobErrorText(error: unknown): string {
   // The start waited for a wake that failed.
-  if (notWoken(error)) return t('Your workspace could not be woken, so the job did not start. Try again in a moment.');
+  if (notWoken(error)) return t('Your AI could not be woken, so the job did not start. Try again in a moment.');
   if (error instanceof HubError) {
     switch (error.code) {
       case 'job_running':
-        return t('Another job is running in your workspace. One runs at a time.');
+        return t('Another job is running. One runs at a time.');
       case 'workspace_offline':
         return offlineSentence(error);
       case 'not_protected':
-        return t('Jobs need a workspace that runs with separate users. It needs an update first.');
+        return t('Jobs need an update of this server first. Ask your administrator.');
       case 'over_allowance':
-        return t('Your workspace is over its allowance for files and the database. Make room first.');
+        return t('Your space for files and the database is full. Make room first.');
       case 'unknown_job':
         return t('This job is not in the tile any more.');
       case 'job_changed':
@@ -56,7 +56,7 @@ export function jobErrorText(error: unknown): string {
         return errorSentence(error);
     }
   }
-  return t("Can't reach the hub. Check your connection and try again.");
+  return t("Can't reach the server. Check your connection.");
 }
 
 /** "6 h", "30 min": how long a job may run. */
@@ -78,8 +78,8 @@ export function JobDefinitionView({ definition }: { definition: JobDefinition })
         </dd>
       </div>
       <div>
-        <dt>{t('Secrets')}</dt>
-        <dd>{definition.secrets.length > 0 ? definition.secrets.join(', ') : t('none#secrets')}</dd>
+        <dt>{t('Keys and passwords')}</dt>
+        <dd>{definition.secrets.length > 0 ? definition.secrets.join(', ') : t('none#keys')}</dd>
       </div>
       <div>
         <dt>{t('May run')}</dt>
@@ -197,9 +197,9 @@ function titleWith(title: string, ask: JobAsk | undefined, run: JobRun): string 
 
 /** Why no job can start now, or null. `online`: the workspace takes a start now, also by waking for it (canReach). */
 export function jobsBlocked(jobs: JobsResponse, online: boolean): string | null {
-  if (!jobs.available) return t('Jobs need a workspace that runs with separate users; it needs an update first.');
-  if (!online) return t('Your workspace is offline.');
-  if (jobs.over) return t('Your workspace is over its allowance for files and the database.');
+  if (!jobs.available) return t('Jobs need an update of this server first. Ask your administrator.');
+  if (!online) return t('Your AI is offline.');
+  if (jobs.over) return t('Your space for files and the database is full.');
   return null;
 }
 
@@ -305,11 +305,11 @@ function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose, on
           ))}
       </ul>
       {(why || other) && !waiting && (
-        <p className="jobs-popover-note">{why ?? t('Another job is running in your workspace; one runs at a time.')}</p>
+        <p className="jobs-popover-note">{why ?? t('Another job is running; one runs at a time.')}</p>
       )}
       {waiting && (
         <p className="jobs-popover-note" role="status" data-testid="job-waiting-wake">
-          {t('Started: it runs as soon as your workspace is awake.')}
+          {t('Started: it runs as soon as your AI is awake.')}
         </p>
       )}
       {error && (
@@ -317,7 +317,7 @@ function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose, on
           {error}
         </p>
       )}
-      <p className="jobs-popover-foot">{t('A job runs in your workspace while refresh scripts go on. What it wrote stays when it stops.')}</p>
+      <p className="jobs-popover-foot">{t('Refresh scripts go on while a job runs. What it wrote stays when it stops.')}</p>
     </div>
   );
 }

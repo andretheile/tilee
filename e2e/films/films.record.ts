@@ -263,7 +263,7 @@ test('start', async ({ world, server, browser }) => {
     film.say('Want tiles made just for you? Connect the AI you already use.');
     await film.press(card.getByRole('radiogroup').getByText('Claude', { exact: true }), { hold: 500 });
     await film.press(card.getByRole('button', { name: 'Continue with Claude' }), { hold: 0 });
-    const signedIn = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+    const signedIn = page.getByRole('dialog', { name: 'Connect Claude' });
     const code = signedIn.getByLabel(/^Code from/);
     await code.waitFor();
     film.say('You sign in on its own site and bring a code back.');

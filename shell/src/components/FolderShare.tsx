@@ -39,7 +39,7 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, state: ClientStat
     const title = shownTitle(manifest) ?? widget;
     if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('It is for you alone.') });
     else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
-    else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('Your agent has not committed it yet.') });
+    else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('The builder is still working on it.') });
     else out.own.push({ widget, title });
   }
   return out;
@@ -382,7 +382,7 @@ export function SharedFolderDialog({
             </button>
             <button type="submit" className="button button-primary" disabled={checked === null || busy}>
               {busy && <SpinnerIcon size={13} />}
-              {t('Make the folder')}
+              {t('Create folder')}
             </button>
           </footer>
         </form>

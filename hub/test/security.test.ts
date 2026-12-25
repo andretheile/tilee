@@ -717,7 +717,7 @@ describe('the sign-in link', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('link_host_not_allowed');
     const done = await page.waitFor((e) => e.event === 'login' && (e.data as { login?: string }).login === login && (e.data as { step?: string }).step === 'done');
-    expect(done.data).toMatchObject({ ok: false, message: expect.stringMatching(/^Antigravity showed a sign-in link that is not its vendor's sign-in page/) });
+    expect(done.data).toMatchObject({ ok: false, message: expect.stringMatching(/^Google AI showed a sign-in link that is not its vendor's sign-in page/) });
     await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type?: string; login?: string }).type === 'login-cancel' && (e.data as { login?: string }).login === login);
     expect(page.events.some((e) => e.event === 'login' && (e.data as { url?: string }).url === other)).toBe(false);
     // Its own link is shown.
@@ -766,7 +766,7 @@ describe('the sign-in link', () => {
       ['a user name', 'https://someone@github.com/login/device'],
       ['plain http', 'http://github.com/login/device'],
       ['upper case path', 'https://github.com/LOGIN/device'],
-      ['Codex\'s host', 'https://auth.openai.com/codex/device'],
+      ['ChatGPT\'s host', 'https://auth.openai.com/codex/device'],
     ];
     for (const [why, url] of refused) expect(allowedSignInLink('copilot', url), why).toBe(false);
     expect(allowedSignInLink('copilot', good)).toBe(true);
@@ -788,7 +788,7 @@ describe('the sign-in link', () => {
     expect(wrong.status).toBe(403);
     expect(wrong.body.error.code).toBe('link_host_not_allowed');
     const ended = await page.waitFor((e) => e.event === 'login' && (e.data as { login?: string }).login === first && (e.data as { step?: string }).step === 'done');
-    expect(ended.data).toMatchObject({ ok: false, message: expect.stringMatching(/^GitHub Copilot CLI showed a sign-in link that is not its vendor's sign-in page/) });
+    expect(ended.data).toMatchObject({ ok: false, message: expect.stringMatching(/^GitHub Copilot showed a sign-in link that is not its vendor's sign-in page/) });
     const second = await start();
     expect((await world.api('POST', `/api/workspace/logins/${second}/steps`, { token: 'alice', body: { step: 'link', url: good, userCode: 'ABCD-1234' } })).status).toBe(200);
     const shown = await page.waitFor((e) => e.event === 'login' && (e.data as { login?: string }).login === second && (e.data as { step?: string }).step === 'link');

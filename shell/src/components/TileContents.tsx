@@ -132,7 +132,7 @@ export function TileContents({ name, title, client }: { name: string; title: str
           <>
             <p>{t('What was in this tile before. Putting something back is a change of its own, which you can undo here too.')}</p>
             <p>
-              {t('Kept for {days} days, at most {n} changes. What is in your workspace’s database is not part of this.', {
+              {t('Kept for {days} days, at most {n} changes. What is in your database is not part of this.', {
                 days: formatNumber(EARLIER_CONTENTS_DAYS),
                 n: EARLIER_CONTENTS_PER_TILE,
               })}

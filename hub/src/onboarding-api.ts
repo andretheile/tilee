@@ -7,10 +7,10 @@ import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, bodyMax } from './http.ts';
 import { isOnboardingAgent } from './onboarding.ts';
-import { AGENT_LABELS, ONBOARDING_AGENTS, type OnboardingResponse } from './shared/types.ts';
+import { AGENT_SERVICES, ONBOARDING_AGENTS, type OnboardingResponse } from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
 
-const CHOICE = ONBOARDING_AGENTS.map((agent) => `"${agent}" (${AGENT_LABELS[agent]})`).join(', ');
+const CHOICE = ONBOARDING_AGENTS.map((agent) => `"${agent}" (${AGENT_SERVICES[agent]})`).join(', ');
 
 export function registerOnboardingRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;

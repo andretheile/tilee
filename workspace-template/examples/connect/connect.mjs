@@ -34,7 +34,7 @@ const input = readline.createInterface({ input: process.stdin })[Symbol.asyncIte
 
 const clientId = process.env.EXAMPLE_CLIENT_ID;
 const clientSecret = process.env.EXAMPLE_CLIENT_SECRET;
-if (!clientId || !clientSecret) fail('Enter EXAMPLE_CLIENT_ID and EXAMPLE_CLIENT_SECRET in Settings, Secrets first, then press Connect again.');
+if (!clientId || !clientSecret) fail('Enter EXAMPLE_CLIENT_ID and EXAMPLE_CLIENT_SECRET in Settings, Keys and passwords first, then press Connect again.');
 
 // 1. The user signs in on the service's own site and agrees.
 const state = randomUUID();

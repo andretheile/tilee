@@ -53,7 +53,7 @@ export async function errorFrom(res: Response): Promise<HubError> {
   } catch {
     // Not JSON.
   }
-  return new HubError(t('The hub answered {status}', { status: String(res.status) }), 'error', res.status, true);
+  return new HubError(t('The server answered {status}', { status: String(res.status) }), 'error', res.status, true);
 }
 
 /**
@@ -92,7 +92,7 @@ export async function askQuery(url: string, params: QueryParam[]): Promise<Query
   try {
     res = await hubFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ params }) });
   } catch {
-    throw new HubError(t("Can't reach the hub."), 'unreachable', 0, true);
+    throw new HubError(t("Can't reach the server."), 'unreachable', 0, true);
   }
   if (!res.ok) throw await errorFrom(res);
   return (await res.json()) as QueryAnswer;

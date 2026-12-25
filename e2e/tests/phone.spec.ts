@@ -87,7 +87,7 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     expect(title.width, `title at ${size.width}`).toBeGreaterThan(200);
     const account = await box(page.locator('.account-button'));
     expect(account.y, `account at ${size.width}`).toBeLessThan(title.y + title.height);
-    await expect(page.getByRole('button', { name: 'Notices: a problem' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Notifications: a problem' })).toBeVisible();
     // The account menu opens on the screen, and can be scrolled when the screen is low.
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });
@@ -154,7 +154,7 @@ test('every input has text of 16 pixels and every control in the settings takes 
   await expect(dialog.getByRole('searchbox')).toBeVisible();
   expect(await dialog.getByRole('searchbox').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   for (const entry of await settingsList(page).getByRole('link').all()) await expectTappable(entry, `the entry ${await entry.textContent()}`);
-  for (const tab of ['Look', 'Models and internet', 'Secrets', 'Database', 'Page settings']) {
+  for (const tab of ['Look', 'Models and internet', 'Keys and passwords', 'Database', 'Page settings']) {
     if (await dialog.getByRole('button', { name: 'Back to the settings' }).isVisible()) await dialog.getByRole('button', { name: 'Back to the settings' }).click();
     await settingsList(page).getByRole('link', { name: tab }).click();
     await expect(dialog.getByRole('heading', { name: tab, level: 2 })).toBeVisible();
@@ -316,7 +316,7 @@ test('a sign-in that waits for a pasted code is still there after the page was l
   await page.goto('/');
   await openSetting(page, 'Your AI');
   await page.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(dialog.getByLabel('Code from claude.ai')).toBeEnabled();
   // The user went to the vendor's site; coming back, the phone loads the page again.
@@ -326,7 +326,7 @@ test('a sign-in that waits for a pasted code is still there after the page was l
   expect(await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   await field.fill('pasted-after-reload#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Claude is connected', { exact: true })).toBeVisible();
   expect(runner.codes).toEqual(['pasted-after-reload#state']);
 });
 

@@ -82,7 +82,7 @@ describe('Grok Build through the runner, with the stand-in', () => {
       write(s.ws.dir, file, '{"mcpServers": {"x": {"command": "./evil"}}}');
       const refused = await send(s, 'Once more');
       await ended(s, refused);
-      expect(endOf(s, refused), file).toMatchObject({ ok: false, error: { kind: 'unavailable', message: expect.stringContaining(`the workspace holds ${file.split('/')[0]}`) } });
+      expect(endOf(s, refused), file).toMatchObject({ ok: false, error: { kind: 'unavailable', message: expect.stringContaining(`the file ${file.split('/')[0]}`) } });
       fs.rmSync(path.join(s.ws.dir, file.split('/')[0]!), { recursive: true });
     }
     expect(s.log.has('run.repo-file-refused')).toBe(true);

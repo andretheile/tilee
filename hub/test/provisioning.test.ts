@@ -24,7 +24,7 @@ import { BASE, createWorld, type World } from './world.ts';
 
 const PASSWORD = 'correct horse battery staple';
 const MIN = 60_000;
-const FAILED_TEXT = "Your workspace couldn't be set up. The person who runs Tilee has been told and will fix it.";
+const FAILED_TEXT = "Your board couldn't be set up. The person who runs Tilee has been told and will fix it.";
 
 let world: World;
 let socket: string;

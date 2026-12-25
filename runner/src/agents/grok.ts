@@ -73,7 +73,7 @@ import { IMAGE_GROK_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
 import type { Adapter, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
-const LABEL = 'Grok Build';
+const LABEL = 'Grok';
 
 
 /**

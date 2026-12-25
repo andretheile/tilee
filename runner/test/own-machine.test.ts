@@ -146,7 +146,7 @@ describe('compose.workspace.yaml is what a server gives each workspace, point by
     expect(execs.length).toBeGreaterThan(1);
     for (const e of execs) expect(e, e).toMatch(/--workdir \/home\/(opencode|<the CLI's user>) /);
     const agents = fs.readFileSync(path.join(ROOT, 'shell', 'src', 'components', 'Agents.tsx'), 'utf8');
-    expect(agents).toContain("exec --user <the agent\\'s user> --workdir /home/<the agent\\'s user> workspace <its command>");
+    expect(agents).toContain("exec --user <the AI\\'s user> --workdir /home/<the AI\\'s user> workspace <its command>");
   });
 
   it('the token file is in no build context and no commit', () => {

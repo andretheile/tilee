@@ -21,7 +21,7 @@ function gate(): { wait: Promise<void>; open: () => void } {
 /** The First steps card shows on the board, as for a new person; the tests' browsers have it put away (server.ts). */
 const withFirstSteps = (page: Page, handle: string) => page.evaluate((key) => window.localStorage.setItem(key, 'shown'), firstStepsKey(handle));
 
-const GREETING = "Codex is connected and builds your board here. Tell it what you'd like to see, in your own words.";
+const GREETING = "ChatGPT is connected and builds your board here. Tell it what you'd like to see, in your own words.";
 const SUGGESTIONS = ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'];
 
 test('an invitation leads to /welcome; a sign-in started before the workspace was there ends well, and the board begins with the First steps; the chat greets with suggestions', async ({ browser, server, world }) => {
@@ -39,33 +39,33 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     // /welcome, not the board: the workspace is being set up, and the AI is to be chosen.
     await expect(page).toHaveURL(`${server.url}/welcome`);
     const strip = page.getByTestId('workspace-strip');
-    await expect(strip).toContainText('Setting up your workspace');
+    await expect(strip).toContainText('Setting up a place for your AI');
     await expect(strip).toContainText('The private place on the server where your AI builds your board. This usually takes less than a minute.');
     await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
     await expect(page.getByText(/works with an AI subscription you already have\. Pick yours: you'll sign in on its own website, and .+ never sees your password\./)).toBeVisible();
     const choices = page.getByRole('radiogroup', { name: 'Which AI do you use?' });
     await expect(choices.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT', 'GitHub Copilot', 'Google AI', 'Grok']);
     await expect(choices.getByText('included in SuperGrok and X Premium Plus')).toBeVisible();
-    await expect(choices.getByRole('radio', { name: /Grok Build/ })).toBeEnabled();
+    await expect(choices.getByRole('radio', { name: /Grok/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
 
-    await choices.getByText('Codex').click();
+    await choices.getByText('ChatGPT', { exact: true }).click();
     await page.getByRole('button', { name: 'Continue with ChatGPT' }).click();
-    await expect(page.getByRole('heading', { name: 'Sign in to Codex' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Connect ChatGPT' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Stay signed in' })).toBeVisible();
-    await expect(page.getByText('Your login is stored in your workspace.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Your sign-in is kept where your AI runs.', { exact: false })).toBeVisible();
 
     // The workspace's runner is not there yet: the sign-in waits for it, and starts by itself.
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByRole('button', { name: 'Starting…' })).toBeDisabled();
-    await expect(page.getByText('Your workspace is almost ready. The sign-in starts by itself in a moment.')).toBeVisible();
+    await expect(page.getByText('It is almost ready. The sign-in starts by itself in a moment.')).toBeVisible();
     const done = gate();
     const runner = world.runner(handle, {
       async onLogin(login, r) {
         await r.loginStep(login.id, { step: 'link', url: 'https://auth.openai.com/codex/device', userCode: 'WXYZ-1234' });
         await done.wait;
         // The sign-in ends well; the runner's own report that Codex is signed in comes later.
-        await r.loginStep(login.id, { step: 'done', ok: true, message: 'Signed in to Codex.' });
+        await r.loginStep(login.id, { step: 'done', ok: true, message: 'Signed in to ChatGPT.' });
       },
     });
     await runner.connect();
@@ -73,7 +73,7 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     await expect(page.getByTestId('signin-host')).toHaveText('auth.openai.com');
     expect(runner.received.filter((t) => t.type === 'login-start')).toHaveLength(1);
     done.open();
-    await expect(page.getByRole('heading', { name: 'Codex is connected' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ChatGPT is connected' })).toBeVisible();
 
     await expect(page.getByText('Your board is ready. Next, you choose your first tiles.')).toBeVisible();
 
@@ -93,7 +93,7 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     // Until the runner reports Codex as signed in, the input takes nothing.
     const input = chat.getByRole('textbox', { name: 'Message to the builder' });
     await expect(input).toBeDisabled();
-    await expect(input).toHaveAttribute('placeholder', 'Getting Codex ready…');
+    await expect(input).toHaveAttribute('placeholder', 'Getting ChatGPT ready…');
     await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
     await expect(input).toBeEnabled();
     await expect(input).toHaveAttribute('placeholder', 'Ask the builder');
@@ -117,7 +117,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await createAccount(server, handle, 'Sid Example', { firstVisit: true });
   const runner = world.runner(handle, {
     async onLogin(login, r) {
-      await r.loginStep(login.id, { step: 'done', ok: false, message: 'Your organisation does not allow Claude Code.' });
+      await r.loginStep(login.id, { step: 'done', ok: false, message: 'Your organisation does not allow Claude.' });
     },
   });
   await runner.connect();
@@ -125,12 +125,12 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await page.goto('/');
   await expect(page).toHaveURL(/\/welcome$/);
   await withFirstSteps(page, handle);
-  await expect(page.getByTestId('workspace-strip')).toHaveText('Your workspace is ready');
-  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
+  await expect(page.getByTestId('workspace-strip')).toHaveText('Your AI’s place is ready');
+  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
   await page.getByRole('button', { name: 'Continue with Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByText("The sign-in didn't finish")).toBeVisible();
-  await expect(page.getByText('Your organisation does not allow Claude Code.')).toBeVisible();
+  await expect(page.getByText('Your organisation does not allow Claude.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 
   // Another: back to the choice, and again the same.
@@ -168,7 +168,7 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   await page.getByRole('button', { name: "I don't have any of these" }).click();
   await expect(page.getByRole('heading', { name: "You'll need one of these to chat" })).toBeVisible();
   await expect(
-    page.getByText(/doesn't come with an AI of its own\. It works with your own subscription to one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Antigravity with your Google account, or SuperGrok or X Premium Plus\./),
+    page.getByText(/doesn't come with an AI of its own\. It works with your own subscription to one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Google AI with your Google account, or SuperGrok or X Premium Plus\./),
   ).toBeVisible();
   await expect(page.getByText('Without one you can still use your board and see what other people share with you. You can connect an AI later, in Settings, Your AI.')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
@@ -179,16 +179,16 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   // The board, not a chat that nobody could answer. The workspace has never connected: the First steps
   // card says so, and put away, the board does.
   const steps = page.getByTestId('first-steps');
-  await expect(steps).toContainText('Your workspace is being set up, which takes about a minute. You can choose already.');
+  await expect(steps).toContainText('Your board is being set up, which takes about a minute. You can choose already.');
   await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
   await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
   // Nothing is wrong meanwhile, and the chat does not say that anything is offline.
   await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
-  await expect(page.locator('.chat-state')).toHaveText('Your workspace is still being set up. Try again in a moment.');
+  await expect(page.locator('.chat-state')).toHaveText('Your AI is still being set up. Try again in a moment.');
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await steps.getByRole('button', { name: 'Hide' }).click();
-  await expect(page.getByTestId('workspace-wait')).toHaveText('Your workspace is still being set up. Your board appears here in a moment.');
+  await expect(page.getByTestId('workspace-wait')).toHaveText('Your board is still being set up. It appears here in a moment.');
 });
 
 test('closing the tab half way and coming back: the choice is kept, and a sign-in that runs shows again', async ({ server, world }) => {
@@ -203,9 +203,9 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   await runner.connect();
   const page = await world.page(handle);
   await page.goto('/');
-  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
+  await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
   await page.getByRole('button', { name: 'Continue with Claude' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in to Claude Code' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connect Claude' })).toBeVisible();
 
   // The tab goes; another one comes back to the choice.
   const context = page.context();
@@ -213,7 +213,7 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   const again = await context.newPage();
   await again.goto('/');
   await expect(again).toHaveURL(/\/welcome$/);
-  await expect(again.getByRole('radio', { name: /Claude Code/ })).toBeChecked();
+  await expect(again.getByRole('radio', { name: /Claude/ })).toBeChecked();
   await again.getByRole('button', { name: 'Continue with Claude' }).click();
   await again.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(again.getByLabel('Code from claude.ai')).toBeEnabled();
@@ -223,14 +223,14 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   const third = await context.newPage();
   await third.goto('/');
   await expect(third).toHaveURL(/\/welcome$/);
-  await expect(third.getByRole('heading', { name: 'Sign in to Claude Code' })).toBeVisible();
+  await expect(third.getByRole('heading', { name: 'Connect Claude' })).toBeVisible();
   // A page loaded while the workspace waits for the code knows only that last step: the field.
   await third.getByLabel(/^Code from/).fill('made-up-code#state');
   await third.getByRole('button', { name: 'Continue' }).click();
-  await expect(third.getByRole('heading', { name: 'Claude Code is connected' })).toBeVisible();
+  await expect(third.getByRole('heading', { name: 'Claude is connected' })).toBeVisible();
   expect(runner.codes).toEqual(['made-up-code#state']);
   await third.getByRole('button', { name: 'Go to my board' }).click();
-  await expect(third.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText('Claude Code is connected and builds your board here.');
+  await expect(third.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText('Claude is connected and builds your board here.');
 });
 
 test('after the sign-in the First steps come first, on a phone and on a wide screen, and lead to the chat; put away, a wide screen opens it by itself', async ({ browser, server, world }) => {
@@ -238,7 +238,7 @@ test('after the sign-in the First steps come first, on a phone and on a wide scr
   await createAccount(server, handle, 'Pia Example', { firstVisit: true });
   const runner = world.runner(handle, {
     async onLogin(login, r) {
-      await r.loginStep(login.id, { step: 'done', ok: true, message: 'Signed in to Codex.' });
+      await r.loginStep(login.id, { step: 'done', ok: true, message: 'Signed in to ChatGPT.' });
     },
   });
   await runner.connect();
@@ -250,10 +250,10 @@ test('after the sign-in the First steps come first, on a phone and on a wide scr
     await signIn(phone, server, handle);
     const page = await phone.newPage();
     await page.goto('/');
-    await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Codex').click();
+    await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('ChatGPT', { exact: true }).click();
     await page.getByRole('button', { name: 'Continue with ChatGPT' }).click();
     await page.getByRole('button', { name: 'Start sign-in' }).click();
-    await expect(page.getByRole('heading', { name: 'Codex is connected' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ChatGPT is connected' })).toBeVisible();
     await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
     await page.getByRole('button', { name: 'Go to my board' }).click();
 
@@ -346,10 +346,10 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     for (let i = 0; i < 12 && !(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.name === 'welcome-agent')); i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Space');
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('radio', { name: /Codex/ })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /ChatGPT/ })).toBeChecked();
     for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.textContent === 'Continue with ChatGPT')); i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Sign in to Codex' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Connect ChatGPT' })).toBeFocused();
     await fitsWidth(page);
     for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement?.textContent === 'Back')); i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');

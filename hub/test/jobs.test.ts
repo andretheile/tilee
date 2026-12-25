@@ -235,7 +235,7 @@ describe('what the runner reports', () => {
     const again = (await start('sync')).body.id as string;
     runner.close();
     await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
-    expect((await world.api('POST', `/api/jobs/${again}/stop`, { as: 'alice' })).body.run).toMatchObject({ state: 'stopped', message: 'Stopped while the workspace was not connected.' });
+    expect((await world.api('POST', `/api/jobs/${again}/stop`, { as: 'alice' })).body.run).toMatchObject({ state: 'stopped', message: 'Stopped while your AI was offline.' });
   });
 
   it('its owner puts an ended run\'s result away, once, and every page hears of it; nobody else does, and a running one stays', async () => {

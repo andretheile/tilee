@@ -36,10 +36,10 @@ const MANIFEST = {
   version: 1,
   title: 'Example Sync',
   size: { w: 6, h: 5 },
-  connect: { command: './connect.py', title: 'Sign in to Example' },
+  connect: { command: './connect.py', title: 'Connect Example' },
   jobs: { import: { command: './job.py import', title: 'Import your history', limit: '2h' } },
   setup: [
-    { id: 'signin', title: 'Sign in to Example', does: 'connect' },
+    { id: 'signin', title: 'Connect Example', does: 'connect' },
     { id: 'import', title: 'Import your history', does: 'job:import' },
   ],
 };
@@ -90,7 +90,7 @@ test('two steps: data that is not as described is nothing done; the first done t
 
   // The first step's button is the tile's Connect: its dialog, and the start in the workspace.
   await steps(card(page)).nth(0).getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Sign in to Example' });
+  const dialog = page.getByRole('dialog', { name: 'Connect Example' });
   await expect(dialog).toBeVisible();
   expect(await runner.waitForTrigger('connect-start')).toMatchObject({ widget: 'sync' });
   await expect(dialog.getByText('The connection did not finish')).toBeVisible();
@@ -179,7 +179,7 @@ test('a tile that names a project: being set up, failed with the runner\'s sente
 
   await page.reload();
   const line = card(page).locator('.tile-setup-project');
-  await expect(line).toHaveText(/The packages for this tile are being installed in your workspace\./);
+  await expect(line).toHaveText(/The packages for this tile are being installed\./);
   await expect(steps(card(page)).nth(0)).toHaveAttribute('data-state', 'blocked');
   await expect(steps(card(page)).nth(0)).toContainText('Possible once the program for this tile is ready.');
   await expect(steps(card(page)).nth(0).getByRole('button')).toHaveCount(0);
@@ -193,7 +193,7 @@ test('a tile that names a project: being set up, failed with the runner\'s sente
   await settings.getByRole('button', { name: 'Close' }).first().click();
 
   expect((await report('ready', null)).status).toBe(200);
-  await expect(line).toHaveText(/The packages for this tile are ready in your workspace\./);
+  await expect(line).toHaveText(/The packages for this tile are ready\./);
   await expect(steps(card(page)).nth(0).getByRole('button', { name: 'Connect' })).toBeVisible();
   expect(started(runner)).toEqual([]);
 });
