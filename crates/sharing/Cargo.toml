@@ -31,6 +31,7 @@ tokio = { workspace = true, features = ["macros", "sync", "time"] }
 [dev-dependencies]
 http-body-util.workspace = true
 tempfile.workspace = true
+tilee-gallery.workspace = true
 tilee-mail.workspace = true
 tilee-scripts.workspace = true
 tilee-stand-ins.workspace = true

@@ -17,6 +17,7 @@ use tilee_boards::Boards;
 use tilee_channels::{Channel, Channels};
 use tilee_chat::{Chat, Ended};
 use tilee_day::Day;
+use tilee_gallery::Gallery;
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::Env;
@@ -140,7 +141,10 @@ impl Hub {
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let scripts = Scripts::new(&kit, &env, net.clone()).unwrap();
-        let tiles = Arc::new(Tiles::new(&kit, &env, &channels, &boards, &chat, &scripts).unwrap());
+        let on = tilee_gallery::On { kit: &kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat };
+        let gallery = Gallery::new(&env, &on).unwrap();
+        let on = tilee_tiles::On { kit: &kit, channels: &channels, boards: &boards, chat: &chat, scripts: &scripts, gallery: &gallery };
+        let tiles = Arc::new(Tiles::new(&env, &on).unwrap());
         let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
         let greets = Box::new(|stream: Stream| {
             stream.line().tell(&Event::changed("build"));
