@@ -209,12 +209,3 @@ export function readCommands(assistant: unknown, exitCodes: unknown, ctx: Comman
 export function commandDigestText(c: OfferedCommand): string {
   return JSON.stringify({ argv: c.argv, name: c.name, summary: c.summary, tables: c.tables, timeout_s: c.timeout_s, writes: c.writes });
 }
-
-/** The context the hub checks an offer in: the scripts the runner reported, the tables its entries name, nothing forbidden it could know. */
-export function offeredContext(offered: { scripts?: unknown; commands?: unknown }): CommandsContext {
-  const scripts = Array.isArray(offered.scripts) ? offered.scripts.filter((s): s is string => typeof s === 'string') : [];
-  const tables = Array.isArray(offered.commands)
-    ? offered.commands.flatMap((c) => (isObject(c) && Array.isArray(c.tables) ? c.tables.filter((t): t is string => typeof t === 'string') : []))
-    : [];
-  return { scripts, tables, forbidden: [] };
-}

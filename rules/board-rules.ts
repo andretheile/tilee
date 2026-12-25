@@ -565,11 +565,6 @@ export function takeFilesProblem(files: ReadonlyArray<{ path: string; content: s
   return entryShapeProblem(files, project);
 }
 
-/** Whether a take's files hold a script (refresh.*, connect.* or job.*), which only a workspace can run. */
-export function takeHasScript(files: ReadonlyArray<{ path: string }>): boolean {
-  return files.some((f) => f.path !== 'index.html' && f.path !== 'widget.json');
-}
-
 // ---------------------------------------------------------------- the board between the hub and a workspace
 
 /** The commit a workspace that has a repository makes of the board the hub hands it. */

@@ -14,22 +14,21 @@ import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-
 import type { NOTE_LIMITS, NotePageShown, NotesOutline, PageKind, ShownFact, ShownHead } from '@tilee/rules/note-types';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
-export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
+export type { ChangedThings, DataChanges } from '@tilee/rules/data-changes';
 export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
 // What the hub and the runner say to each other about agents and files, for the page too.
 import { AGENT_NAMES, INTERNET_LEVELS, type AgentName, type AssistantDbPrivilege, type InternetLevel, type SeparationPoint, type StaySignedIn } from '@tilee/rules/agent-words';
-export { AGENT_NAMES, ASSISTANT_DB_PRIVILEGES, INTERNET_LEVELS, isAgentName, SEPARATION_POINTS, STAY_SIGNED_IN } from '@tilee/rules/agent-words';
-export type { AgentName, AssistantDbPrivilege, InternetLevel, SeparationPoint, StaySignedIn };
-import { PUBLISH_VERSION_PATTERN } from '@tilee/rules/passed-files';
-export { GIVEN_FILE_MAX_BYTES, KEPT_NAME_PATTERN, KEPT_REF_PATTERN, PICTURE_KEY_PATTERN, PUBLISH_VERSION_PATTERN, UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE } from '@tilee/rules/passed-files';
+export { AGENT_NAMES, INTERNET_LEVELS, SEPARATION_POINTS, STAY_SIGNED_IN } from '@tilee/rules/agent-words';
+export type { AgentName, InternetLevel, SeparationPoint, StaySignedIn };
+export { UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE } from '@tilee/rules/passed-files';
 import { secretNameFault } from '@tilee/rules/secret-names';
 
 import type { TileKind } from '@tilee/rules/tile-kinds';
-export { hasOwnPage, refreshes, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+export { hasOwnPage, refreshes, tileReach } from '@tilee/rules/tile-kinds';
 export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '@tilee/rules/tile-script';
 
-export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
+export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
 export { EMPTY_OUTLINE, farIn } from '@tilee/rules/note-types';
 export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
 
@@ -40,11 +39,7 @@ import {
   GRID_COLUMNS,
   GROUP_TITLE_MAX,
   isFolder,
-  OFFERS_MAX,
   overlaps,
-  PHONE_MAX,
-  TAKE_FILE_MAX_BYTES,
-  TAKE_TOTAL_MAX_BYTES,
   WIDGET_NAME_PATTERN,
   OWNER_PATTERN,
   WIDGET_REF_PATTERN,
@@ -52,7 +47,7 @@ import {
   type PinnedFolder,
   type PinnedTile,
 } from '@tilee/rules/board-rules';
-export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, PHONE_MAX, OWNER_PATTERN, WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN };
+export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, OWNER_PATTERN, WIDGET_NAME_PATTERN };
 export type { PinnedEntry, PinnedFolder, PinnedTile };
 
 /**
@@ -128,27 +123,7 @@ export function isReservedHandle(handle: string): boolean {
   return handle.length < 3 || RESERVED_HANDLES.includes(handle);
 }
 
-/** An allowed embed host: `host` or `host:port`, lowercase, as a policy's host-source names it. */
-export const EMBED_HOST_PATTERN = /^(?=[^:]{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::\d{1,5})?$/;
-export const EMBED_HOSTS_MAX = 20;
-
-/** The host of an embed's https address as an allowed host names it: with the port only when it is not 443. Null for anything else. */
-export function embedHost(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
-  const host = parsed.host.toLowerCase();
-  return EMBED_HOST_PATTERN.test(host) ? host : null;
-}
-
 export const GRID_ROW_HEIGHT = 88;
-export const NOW_MAX_ENTRIES = 4;
-export const NOW_REASON_MAX = 80;
-
 type ProblemLevel = 'error' | 'warning';
 
 export interface Problem {
@@ -166,8 +141,6 @@ export interface Problem {
  * request with the workspace token while no builder run is going).
  */
 export type NowBy = 'user' | 'assistant' | 'builder' | 'routine' | 'script';
-export const NOW_BY: readonly NowBy[] = ['user', 'assistant', 'builder', 'routine', 'script'];
-
 /**
  * An entry of the Now zone in the shape of `board.now` in `GET /api/board`. The
  * entries are data, and the hub adds `by`; in board.json the field is
@@ -265,10 +238,6 @@ export interface NowDoneResponse {
   /** What `POST /api/now-lines/undo` takes, for some minutes; null when somebody else had just done it. */
   undo: string | null;
 }
-
-/** Rules a person watches at a time, and proposals that wait for their yes. */
-export const FIT_RULES_MAX = 20;
-export const FIT_PROPOSALS_MAX = 5;
 
 /** A tile a rule reads, as it was called when the rule was last checked; `owner` is the name of who shares it. */
 export interface FitTile {
@@ -611,22 +580,6 @@ export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
 }
 
 /**
- * How many tiles a `pinned` list holds, every folder's tiles included, valid or not: what is counted
- * before any tile is looked at. The caller has refused a list of more than BOARD_MAX_WIDGETS entries
- * already, so this takes at most that many steps, whatever the lists of tiles hold.
- */
-export function countTiles(pinned: readonly unknown[]): number {
-  let count = pinned.length;
-  for (const entry of pinned) {
-    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    // A folder is no tile of its own: its tiles count in its place.
-    const subs = (entry as { subTiles?: unknown }).subTiles;
-    if (Array.isArray(subs)) count += subs.length - ('folder' in entry ? 1 : 0);
-  }
-  return count;
-}
-
-/**
  * The page's order when it has none of its own: the board's entries from the top, row by row, a
  * folder's tiles in a row where the folder stands, its cover tile first (folderTiles). The page has
  * no folders: there a tile of a folder is a tile of its own, at its own size, put where its folder is
@@ -771,7 +724,6 @@ export type ThemeVariant = (typeof THEME_VARIANTS)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
 export type ThemePalette = (typeof THEME_PALETTES)[number];
-export const THEME_FONTS: readonly ThemeFont[] = ['atelier', 'system', 'serif', 'mono', 'rounded'];
 export const THEME_FONT_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
 export type ThemeFontSize = (typeof THEME_FONT_SIZES)[number];
 /** Background gradients, drawn with CSS only. */
@@ -939,13 +891,6 @@ export interface WidgetReach {
   label: string;
 }
 
-export { CONNECTOR_NAME_PATTERN, REACH_NAME_PATTERN } from '@tilee/rules/board-rules';
-/** At most this many places in one tile's `reaches`. */
-export const MAX_REACHES = 8;
-/** At most this many characters of a place's label. */
-export const REACH_LABEL_MAX = 80;
-
-export { PROJECT_SLOTS } from '@tilee/rules/project-request';
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
 
@@ -958,12 +903,6 @@ export function projectNameProblem(name: unknown): string | null {
   return null;
 }
 
-/**
- * What the runner follows (GET /api/workspace/projects): what the person agreed to. A project is a
- * repository at a commit, or packages from PyPI named by a lock; `source` says which.
- */
-export type ProjectRecordForRunner = RepositoryRecordForRunner | PackagesRecordForRunner;
-
 interface RepositoryRecordForRunner {
   source: 'repository';
   name: string;
@@ -971,20 +910,6 @@ interface RepositoryRecordForRunner {
   commit: string;
   hosts: string[];
   fetchSecret: { name: string; host: string } | null;
-  purpose: string;
-}
-
-/** Everything that sets the same project up in a workspace: the lock, its main package, the hosts, the purpose. */
-interface PackagesRecordForRunner {
-  source: 'packages';
-  name: string;
-  /** The main package, as the lock names it: whose commands are the project's. */
-  package: string;
-  /** The lock's text: `name==version --hash=sha256:…` on every line. */
-  lock: string;
-  /** The sha256 of the lock's text (hex): what the runner and its helper check it against. */
-  lockSha256: string;
-  hosts: string[];
   purpose: string;
 }
 
@@ -1278,15 +1203,6 @@ export interface SecretsResponse {
   workspace: WorkspaceStatus;
 }
 
-/** `GET /api/workspace/secrets`: names only, so that the builder knows what exists. */
-export interface WorkspaceSecretsResponse {
-  available: boolean;
-  secrets: { name: string }[];
-  wanted: WantedSecret[];
-  /** The names each connector holds and still wants, for the tiles that run there. */
-  connectors: { name: string; secrets: { name: string }[]; wanted: WantedSecret[] }[];
-}
-
 // --- the mailbox (server mode, MAILBOXES) ----------------------------------------------------
 
 /** A server's name as a mailbox takes it (the page checks it before it sends). */
@@ -1493,8 +1409,6 @@ export type HubMode = 'local' | 'server';
 
 /** The two snapshots the hub keeps per user in server mode. */
 export type BoardView = 'draft' | 'published';
-export const BOARD_VIEWS: readonly BoardView[] = ['draft', 'published'];
-
 /** A script that failed at its last run and those before it: how many in a row, and when the first of them started. */
 export interface RefreshFailing {
   times: number;
@@ -1802,9 +1716,6 @@ export interface ArrangedShown {
 
 /** The most orders the arranging routine may send for one person in a day. */
 export const ARRANGE_WRITES_PER_DAY = 6;
-/** The most characters of a tile's description the summary of the board carries. */
-export const ARRANGE_DESCRIPTION_MAX = 160;
-
 /** A tile's or folder's state in the summary of the board that the arranging run reads, as far as the hub knows it. */
 export interface ArrangeTileState {
   /** Data is stored for it (a folder: for one of its own tiles at least); left out for a shared tile, whose data is another person's. */
@@ -1885,15 +1796,6 @@ export function isLanguage(value: unknown): value is Language {
 
 /** The page's locale in a tile frame's address (`locale=`): one of the page's languages, perhaps with its region. */
 export const FRAME_LOCALE_PATTERN = /^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/;
-
-/**
- * The language a tile is served in, from its frame's `locale=`: the page's language; English for
- * anything that is not one. Only the language: what the hub renders, versions and keeps compressed
- * is one of two per document, whatever region the address names (the SDK reads the locale itself).
- */
-export function frameLanguage(raw: string): Language {
-  return FRAME_LOCALE_PATTERN.test(raw) ? (raw.slice(0, 2) as Language) : 'en';
-}
 
 /** `GET /api/me`, and the answer to signing in, accepting an invite or setting a new password. */
 export interface MeResponse {
@@ -2087,9 +1989,6 @@ export interface NewAccountsResponse {
   builder: boolean;
 }
 
-/** The administrators' list names at most this many persons who have not accepted the terms. */
-export const TERMS_LIST_SHOWN = 50;
-
 /**
  * How an account came to the server, as far as the hub knows: by an invitation (`by`: the
  * administrator who made it in the page, null for one made with the admin command; `recorded` false
@@ -2201,10 +2100,6 @@ export const AGENT_PLANS: Record<AgentName, { vendor: string; needs: string; pla
   opencode: { vendor: 'OpenCode', needs: 'an API key of a model provider, such as OpenRouter', plan: 'OpenCode' },
 };
 
-/** At most this many suggestions on a notice, of at most this many characters. */
-export const SUGGESTIONS_MAX = 3;
-export const SUGGESTION_TEXT_MAX = 60;
-
 // The greeting of the first visit with its three suggestions, and what a person reads about a workspace
 // that could not be made, are crates/rules/src/said/hub.rs's (`welcome.*`, `workspace.failed`).
 
@@ -2225,17 +2120,6 @@ export interface StorageResponse {
 /** The kinds a query's parameter may be declared as. */
 export const QUERY_PARAM_KINDS = ['text', 'number', 'date', 'boolean'] as const;
 export type QueryParamKind = (typeof QUERY_PARAM_KINDS)[number];
-/** A query's name in the manifest: lower case letters, digits and `_`, starting with a letter. */
-export const QUERY_NAME_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
-/** At most this many queries per widget, parameters per query, and characters of SQL. */
-export const QUERIES_MAX = 20;
-export const QUERY_PARAMS_MAX = 10;
-export const QUERY_SQL_MAX = 8000;
-/** A text parameter has at most this many characters. */
-export const QUERY_TEXT_MAX = 1000;
-/** What the runner may use for one widget's query: 5 seconds, 5,000 rows, 1 MB. */
-export const QUERY_LIMITS = { ms: 5000, rows: 5000, bytes: 1024 * 1024 } as const;
-
 /** One query of a widget's manifest: one statement that reads, and the kinds of its `$1`, `$2`, ... */
 export interface WidgetQuery {
   sql: string;
@@ -2264,14 +2148,6 @@ export interface QueryAnswer {
   asOf: string;
   stale?: boolean;
 }
-
-/** The codes of a runner's error answer to a query (the block between hub and runner). */
-export const QUERY_ERROR_CODES = ['timeout', 'too_large', 'sql_error', 'unavailable'] as const;
-export type QueryErrorCode = (typeof QUERY_ERROR_CODES)[number];
-
-export { JOB_LIMIT_MAX_MS, JOB_NAME_PATTERN, JOBS_MAX } from '@tilee/rules/board-rules';
-/** The limit of a job that asks for none. */
-export const JOB_LIMIT_DEFAULT = '1h';
 
 /** One job of a widget's manifest. `limit` is a number followed by m or h. */
 export interface WidgetJob {
@@ -2546,9 +2422,6 @@ export interface NotesFromOthersResponse {
   /** From whom the person wants to be shown nothing. */
   never: AccountUser[];
 }
-
-/** `GET /api/workspace/shown-notes`: the pages others show the person, for the assistant of their board. */
-export type ShownNotesOfRun = Pick<NotesFromOthersResponse, 'from'>;
 
 /** What a person says to being shown notes: look at them, not these, nothing from this person any more, or that they may ask again. */
 export type ShownAnswer = 'look' | 'stop' | 'never' | 'again';
@@ -3050,11 +2923,6 @@ export interface RunContents {
   stands?: 'back' | 'gone';
 }
 
-/** A proposed change waits this long for the person's answer, and what became of it is told as long. */
-export const PROPOSED_DAYS = 14;
-/** What a proposal says it came from has at most this many characters. */
-export const PROPOSED_FROM_MAX = 80;
-
 /**
  * How a proposed change stands: `open`; `changed` while it still waits, but the tile changed since it was
  * made, so that it can only be made again; `taken` over; `back`: taken over and undone; `no`; `again`:
@@ -3089,9 +2957,6 @@ export interface ProposedContents {
   /** The tile's own reader made it from a file that the workspace keeps, so it can read it again without the assistant. */
   reader?: true;
 }
-
-/** The card names at most this many things a reader did not know, then says how many more there are. */
-export const UNSURE_SHOWN = 3;
 
 /**
  * A file that a tile's own reader reads for the page (`POST /api/widgets/:name/intake`), as it stands:
@@ -3229,8 +3094,6 @@ function checkedSaid(value: unknown, depth: number, used: { values: number; text
 
 /** What a list, or everyone on the server, may do with a shared widget. */
 export type ShareAccess = 'view' | 'edit';
-export const SHARE_ACCESS: readonly ShareAccess[] = ['view', 'edit'];
-
 export interface OwnedList {
   /** Opaque. */
   id: string;
@@ -3306,21 +3169,6 @@ export interface ShareLogEntry {
   change: string;
   /** The code of `change`; left out for an entry without one. */
   changeSaid?: Said;
-}
-
-/**
- * `GET /api/workspace/shares`, for the agent: who sees which widget, and (`edit`) the lists, and
- * `instance`, whose people may change its data, so that the agent treats that data as their text. People
- * it is shared with one by one stand among the lists as how many they are ("2 people by name"): the
- * agent is not told who, and a workspace's older `bin/board`, which prints what `lists` holds, never
- * says that nobody but the user sees such a tile.
- */
-export interface WorkspaceSharesResponse {
-  /**
-   * `push` is there, and true, only for a widget with a push address: another
-   * system writes its data. A widget with a push address and no audience is listed too.
-   */
-  widgets: Record<string, { lists: string[]; instance: boolean; public: boolean; page: boolean; edit: string[]; push?: true }>;
 }
 
 export interface SharedWidget {
@@ -3410,19 +3258,6 @@ export interface SharedResponse {
 
 /** A person's answer to whether the tile may show their name, kept by the hub for that person and that tile. */
 export type PeopleAnswer = 'yes' | 'no';
-export const PEOPLE_ANSWERS: readonly PeopleAnswer[] = ['yes', 'no'];
-
-/** At most this many people, the owner included, for a tile to know them. */
-export const TILE_PEOPLE_MAX = 30;
-/** At most this many keys with marks, per tile. */
-export const MARK_KEYS_MAX = 500;
-/** A mark's value is at most this many bytes of JSON (UTF-8). */
-export const MARK_MAX_BYTES = 1024;
-/** A person sets (or clears) a mark at most this often a minute. */
-export const MARKS_PER_MINUTE = 60;
-/** A key is 1 to this many characters, chosen by the tile; no control characters. */
-export const MARK_KEY_MAX_LENGTH = 120;
-
 /**
  * Who wrote a tile's page when it was not the owner's own builder, by the hub's own
  * record: the person who offered the gallery entry it was taken from, or the source that publishes it;
@@ -3483,16 +3318,13 @@ export interface PeopleAnswersResponse {
 export const MARK_FRAME_GAP_MS = 1000;
 export const MARK_FRAME_BURST = 3;
 export const MARK_FRAME_WINDOW_MS = 5000;
-/** The most keys one clear may name (the owner's "clear what is done", one's own marks in Settings). */
-export const MARK_CLEAR_KEYS_MAX = 500;
-
 // --- Asking the people who have a tile ------------------------------------------------------
 
 /** What the window shows of a question is read as the hub reads it (rules/ask.ts, rules/item-change.ts). */
 export { askText, changedItemName, changedValues, isPlainNo, isPlainYes } from '@tilee/rules/ask';
 export { itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 /** Whether a file is one the tile's own reader knows, by its name, as the runner decides it. */
-export { intakeTakes, type Intake, type IntakeFailure, type Unsure };
+export { intakeTakes, type IntakeFailure, type Unsure };
 
 /** A question's text and an answer's, in characters. */
 export const ASK_TEXT_MAX = 160;
@@ -3512,12 +3344,6 @@ export const ASKS_PER_DAY_TO_ONE = 10;
 /** A question without a time ends after this many days; a time lies at most this many ahead. */
 export const ASK_DAYS = 14;
 export const ASK_DAYS_MAX = 90;
-/** An ended question is kept this many days, then deleted with its answers. */
-export const ASK_KEPT_DAYS = 30;
-/** A run prepares at most this many questions; so many wait for their person at once, each at most ASK_DAYS. */
-export const ASK_PREPARED_PER_RUN = 3;
-export const ASK_PREPARED_MAX = 10;
-
 /**
  * How a question ended: `settled` as the asker wished; `short`, everyone who can has answered and the
  * yes were too few; its `time` was up; or the asker or the tile's owner `closed` it.
@@ -3659,21 +3485,6 @@ export interface AskRequest {
 /** `POST /api/asks/prepared/:id/send`: the ids of those the person saw it would go to. */
 export interface PreparedSendRequest {
   people: string[];
-}
-
-/** `POST /api/workspace/runs/:run/asks`: a question for the run's person to send or not (bin/board ask). */
-export interface PrepareAskRequest {
-  /** The tile by its name, or `@owner/name`. */
-  widget: string;
-  text: string;
-  /** Without them, yes and no in the person's language. */
-  answers?: string[];
-  /** Whom, each by the id or the name of GET …/people; or `everyone`. */
-  to: string[] | 'everyone';
-  need?: number;
-  /** A time with its zone, or a day (its end) or a day and a time on the person's clock. */
-  until?: string | null;
-  change?: unknown;
 }
 
 /** What a person wants no more questions from: a tile, or somebody. */
@@ -3828,9 +3639,6 @@ export interface LoginInfo {
   link: Extract<LoginStep, { step: 'link' }> | null;
 }
 
-/** The longest pause with an end, in hours (this hub's limit). */
-export const PAUSE_MAX_HOURS = 24 * 30;
-
 /**
  * How long an agent is available. `signedInUntil` is when the runner signs
  * it out, null for always; after the runner did so because the time was up, it stays as the time
@@ -3854,11 +3662,6 @@ export interface RunnerAccess {
   signedInUntil: string | null;
 }
 
-/** `GET /api/workspace/agent-access`: what the runner keeps and acts on, for every agent. */
-export interface WorkspaceAgentAccess {
-  agents: Record<AgentName, RunnerAccess & { paused: boolean; pausedUntil: string | null }>;
-}
-
 /**
  * A point as a check reports it: `not_possible` means the CLI has no way to do it at all. `open`
  * is for the point `network` only: the user chose `open` for the assistant,
@@ -3866,8 +3669,6 @@ export interface WorkspaceAgentAccess {
  * not every step of the point was done, and none of them failed.
  */
 export type SeparationResult = 'confirmed' | 'failed' | 'unconfirmed' | 'not_possible' | 'open';
-export const SEPARATION_RESULTS: readonly SeparationResult[] = ['confirmed', 'failed', 'unconfirmed', 'not_possible', 'open'];
-
 /**
  * A point as the page shows it: `unconfirmed` without a result for the CLI's current version, and
  * `not_built` for a point the runner does not protect yet, which no
@@ -3878,71 +3679,6 @@ export type SeparationState = SeparationResult | 'unconfirmed' | 'not_built';
 /** Whether a check can confirm a point in this state: not one that is not built, not possible, or open by the user's choice. */
 export function checkable(state: SeparationState): boolean {
   return state === 'unconfirmed' || state === 'confirmed' || state === 'failed';
-}
-
-/**
- * A list of points per agent and `separationRev`. A number counts with
- * the entry of the highest number listed that is not above it, so an entry holds from its number on;
- * every agent has an entry for 1, which a workspace that reports no number counts as.
- */
-type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonly SeparationPoint[]>>>>;
-
-/**
- * The hub's copy of what each CLI cannot do at all: the points the runner's
- * adapters (runner/src/agents/*.ts, `separation`) call `not_possible`, by the way the runner runs the
- * CLI. The page shows them without a check; e2e/api/chat checks that the two agree.
- */
-export const SEPARATION_NOT_POSSIBLE: SeparationList = {
-  claude: { 1: [] },
-  // Codex's file tools work in its environment, as a command user, since separationRev 2.
-  codex: { 1: [], 2: [] },
-  // Nothing it cannot do at all: its commands are handed to work or quiet, it has no file tools in
-  // the runner's runs, and its web search only where the run may search.
-  grok: { 1: [] },
-  // Its web search has no switch at 1; from 2 it can run without web tools; from 3 its check names
-  // a stand-in for the login and asks again for what is open.
-  antigravity: { 1: ['network'], 2: [], 3: [] },
-  // Nothing it cannot do at all. Each of its commands is a bash of its own, handed
-  // to work or quiet like the others', and its tools and network are kept as well: a check confirms them.
-  copilot: { 1: [] },
-  // Nothing it cannot do at all. Its commands are handed to work or quiet, it
-  // has no file tools in the runner's runs, and its web tools only where the run may reach the web.
-  opencode: { 1: [], 2: [] },
-};
-
-/**
- * The hub's copy of what the runner has not built for a CLI yet: the
- * points its adapters call `not_built`, by the way the runner runs the CLI. Such a point is
- * `not_built` in `GET /api/agents`, whatever a stored result says; e2e/api/chat checks
- * that the list agrees with the adapters.
- */
-export const SEPARATION_NOT_BUILT: SeparationList = {
-  claude: { 1: [] },
-  codex: { 1: [], 2: [] },
-  grok: { 1: [] },
-  // Its commands are handed over and its tools kept from its login since separationRev 2.
-  antigravity: { 1: ['commands', 'tools'], 2: [], 3: [] },
-  copilot: { 1: [] },
-  // The first way (separationRev 1: every tool allowed, its file tools kept by path rules
-  // that match no absolute path) was never confirmed; the second (2, an allow list of tools per kind
-  // of run) was, against the real 1.19.6.
-  opencode: { 1: ['commands', 'tools', 'network'], 2: [] },
-};
-
-/** The points of `list` for `agent` run the way numbered `rev` (see SeparationList). */
-export function separationPoints(list: SeparationList, agent: AgentName, rev: number): readonly SeparationPoint[] {
-  const entries = list[agent];
-  let best = 0;
-  for (const key of Object.keys(entries)) {
-    const n = Number(key);
-    if (n <= rev && n > best) best = n;
-  }
-  return entries[best || 1] ?? [];
-}
-
-/** The highest `separationRev` the hub's lists name for `agent`: the way of running it the hub knows to be the newest. */
-export function newestSeparationRev(agent: AgentName): number {
-  return Math.max(...[SEPARATION_NOT_POSSIBLE, SEPARATION_NOT_BUILT].flatMap((list) => Object.keys(list[agent]).map(Number)));
 }
 
 /**
@@ -4070,11 +3806,6 @@ export function isInternetLevel(value: unknown): value is InternetLevel {
   return typeof value === 'string' && (INTERNET_LEVELS as readonly string[]).includes(value);
 }
 
-/** Whether `a` lets a run do less than `b`. */
-export function stricterLevel(a: InternetLevel, b: InternetLevel): boolean {
-  return INTERNET_LEVELS.indexOf(a) < INTERNET_LEVELS.indexOf(b);
-}
-
 /**
  * What a run that was steered could do at each level: the
  * one sentence the settings show for a level.
@@ -4166,21 +3897,9 @@ export const DEFAULT_CONVERSATION: ChatMode = 'assistant';
 const TILE_CONVERSATION_PATTERN = /^assistant:([a-z0-9][a-z0-9-]{0,39})$/;
 /** At most this many tile chats per account. */
 export const TILE_CHATS_MAX = 32;
-/** The longest title of a tile chat, in characters. */
-export const TILE_CHAT_TITLE_MAX = 60;
-
-export function isConversation(value: unknown): value is Conversation {
-  return typeof value === 'string' && ((CONVERSATIONS as readonly string[]).includes(value) || TILE_CONVERSATION_PATTERN.test(value));
-}
-
 /** The widget of a tile chat's conversation; null for the board's assistant and the builder. */
 export function tileOfConversation(conversation: string): string | null {
   return TILE_CONVERSATION_PATTERN.exec(conversation)?.[1] ?? null;
-}
-
-/** The conversation of a tile's chat. */
-export function tileConversation(widget: string): TileConversation {
-  return `assistant:${widget}`;
 }
 
 /** The mode of a conversation: a tile chat is the assistant's. */
@@ -4473,8 +4192,6 @@ export const ROUTINE_TIMES_MAX = 12;
 
 /** Why a routine did not run when it was due; `unavailable`: its agent is paused or its time is up. */
 export type RoutineSkip = 'offline' | 'busy' | 'limit' | 'no_agent' | 'unavailable' | 'took_over';
-export const ROUTINE_SKIPS: readonly RoutineSkip[] = ['offline', 'busy', 'limit', 'no_agent', 'unavailable', 'took_over'];
-
 export interface RoutineLastRun {
   at: string;
   /** null while the run is going. */
@@ -4568,8 +4285,6 @@ export const ROUTINE_WAIT_MINUTES = 30;
 
 /** What asked for a routine's run: its schedule, the user (run now), or its widget's refresh script or job. */
 export type RoutineAsker = 'schedule' | 'user' | 'refresh' | 'job';
-export const ROUTINE_ASKERS: readonly RoutineAsker[] = ['schedule', 'user', 'refresh', 'job'];
-
 /** One of a routine's last runs. */
 export interface RoutineRunEntry {
   at: string;
@@ -4584,30 +4299,8 @@ export interface RoutineRunEntry {
 /** The runs a day that a routine's widget may ask for, by default and at most. */
 export const EVENT_RUNS_DEFAULT = 6;
 export const EVENT_RUNS_MAX = 24;
-/** Runs that widgets asked for take at most this many of the account's daily limit of routine runs (48): half. */
-export const EVENT_DAILY_SHARE = 24;
 /** At least this long between two runs that a widget asked for (from the end of the last one). */
 export const EVENT_GAP_MINUTES = 10;
-/** A key that started a run of the routine in this many days starts nothing. */
-export const EVENT_KEY_DAYS = 30;
-/** A key has at most this many characters. */
-export const EVENT_KEY_MAX = 80;
-/** A note is one line of at most this many characters. */
-export const EVENT_NOTE_MAX = 200;
-/** How many of its last runs a routine shows. */
-export const RECENT_RUNS_KEPT = 5;
-
-/** Which limit refused a run that a widget asked for. */
-export type RoutineEventLimit = 'daily_limit' | 'daily_event_limit' | 'max_event_runs' | 'event_gap';
-
-/**
- * `POST /api/workspace/routines/run`: a run started (202), or a key this
- * routine saw already (200). Neither names the routine (a script learns no title).
- */
-export type RoutineEventResponse =
-  | { started: true; run: string; eventRunsToday: number; maxEventRuns: number }
-  | { started: false; done: true; at: string; run: string };
-
 /**
  * Letters a terminal or a reader would act on, and those nobody sees: control and format characters
  * (the tags of U+E0000 among them), line and paragraph separators, and private-use, unassigned and
@@ -4620,7 +4313,6 @@ export type RoutineEventResponse =
 // pattern: letters that show nothing, two of which make a binary alphabet.
 const UNSHOWN_SOURCE = '[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Co}\\p{Cn}\\p{Cs}\\p{Variation_Selector}\\p{Default_Ignorable_Code_Point}\\u2800]';
 const NOTE_UNSHOWN = new RegExp(UNSHOWN_SOURCE, 'gu');
-const KEY_UNSHOWN = new RegExp(UNSHOWN_SOURCE, 'u');
 /** Quotation marks of every kind, and those of them that are single ones. */
 const QUOTATION_MARKS = /\p{Quotation_Mark}/gu;
 const SINGLE_QUOTES = new Set(["'", '\u2018', '\u2019', '\u201a', '\u201b', '\u2039', '\u203a', '\uff07']);
@@ -4638,25 +4330,6 @@ export function cleanEventNote(note: string): string | null {
     .replace(/\s+/gu, ' ')
     .trim();
   return clean === '' ? null : clean;
-}
-
-/**
- * A name shown to a person: the letters
- * cleanEventNote takes out of a note are taken out of it too, here without a trace (line breaks become a
- * space), and quotation marks are plain; one line, runs of spaces one.
- */
-export function cleanShownName(name: string): string {
-  return name
-    .replace(/[\r\n\t\v\f\u0085\u2028\u2029]+/gu, ' ')
-    .replace(NOTE_UNSHOWN, '')
-    .replace(QUOTATION_MARKS, (mark) => (SINGLE_QUOTES.has(mark) ? "'" : '"'))
-    .replace(/\s+/gu, ' ')
-    .trim();
-}
-
-/** Whether a key has a letter of NOTE_UNSHOWN: a key is refused then, never changed, so that two keys never become one. */
-export function eventKeyUnshown(key: string): boolean {
-  return KEY_UNSHOWN.test(key);
 }
 
 /** The part of a routine that the user allows: what it does, when, how loudly, for which widget. */
@@ -4850,20 +4523,8 @@ export interface EmbedHostsResponse {
 export const NOTICE_GROUPS = ['waiting', 'problems', 'new', 'admin'] as const;
 export type NoticeGroup = (typeof NOTICE_GROUPS)[number];
 
-/** New entries are listed this long after their time. */
-export const NOTICE_NEW_DAYS = 30;
-/** The reminder that an agent's sign-in ends starts this long before it ends. */
-export const NOTICE_SIGNIN_DAYS = 3;
 /** `POST /api/notices/seen` and `/clear` take at most this many keys, and a key has at most NOTICE_KEY_MAX characters. */
 export const NOTICE_SEEN_MAX = 200;
-export const NOTICE_KEY_MAX = 200;
-/**
- * The page's own problems (`page:` keys) that an account put away are kept by the hub, this many at
- * most: the oldest go first beyond it. A `page:` key names the problem's occurrence, so that a new one
- * shows again.
- */
-export const NOTICE_PAGE_KEEP = 100;
-
 /** A tile as an entry names it: its name, and its title while the hub has the board (null otherwise). */
 export interface NoticeTile {
   widget: string;
@@ -4938,13 +4599,6 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
-/** The kinds of the group Waiting (each is listed only there) that a person's devices are told of: all but `shown-notes` and `tile-offer`, which can wait until they look. */
-export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
-type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
-/** An entry of the group Waiting. */
-export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
-export const isWaitingNotice = (notice: Notice): notice is WaitingNotice => notice.group === 'waiting' && (NOTICE_WAITING_KINDS as readonly string[]).includes(notice.kind);
-
 /**
  * One entry of the notices panel. `key` is stable per thing and version (a newer version of the same
  * thing is another key; a problem's key names its occurrence, so that one that happens again is another
@@ -4969,11 +4623,6 @@ export interface NoticesResponse {
   /** How many entries of the group Waiting there are: the number on the bell and on the icon, and in every notification. */
   waiting: number;
 }
-
-/** Events on `GET /api/public/:token/events`. */
-export type PublicEvent =
-  | { event: 'widget'; data: { revision: string } }
-  | { event: 'data'; data: { data: unknown; updatedAt: string; by: null } };
 
 /**
  * Server-sent events on `GET /api/events`. `view` is set in server mode only. `history`,
@@ -5202,43 +4851,8 @@ export type ShellToWidgetMessage =
  * made with an older one is refused (409 `consent_outdated`) and the dialog shows the new text.
  */
 export const LIBRARY_CONSENT_VERSION = '1';
-export const LIBRARY_CONSENT_TEXT =
-  "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.";
-
-/** An entry a person offered: `le_` and 12 url-safe characters. */
-export const ENTRY_ID_PATTERN = /^le_[A-Za-z0-9_-]{12}$/;
-/** A starter of the gallery listed as an entry: `st_<name>`. */
-export const STARTER_ID_PATTERN = /^st_[a-z0-9][a-z0-9-]{0,39}$/;
-/**
- * An idea of a gallery the hub follows: `gi_<gallery>_<name>`, the gallery
- * by its id (`product` for the product's own, else `g` and ten hexadecimal digits of its address).
- */
-export const GALLERY_IDEA_ID_PATTERN = /^gi_(product|g[0-9a-f]{10})_([a-z0-9][a-z0-9-]{0,39})$/;
 /** The product's own gallery, by its id and in GALLERIES. */
 export const PRODUCT_GALLERY = 'product';
-/** The id of a gallery: `product`, or `g` and ten hexadecimal digits of its address. */
-export const GALLERY_ID_PATTERN = /^(?:product|g[0-9a-f]{10})$/;
-
-/** The id of an idea of a gallery, as the library lists it. */
-export function galleryIdeaId(gallery: string, name: string): string {
-  return `gi_${gallery}_${name}`;
-}
-
-/**
- * A project of packages of a gallery the hub follows, as an administrator names it to hide it:
- * `gj_<gallery>_<name>`, the name a project's.
- */
-export const GALLERY_PROJECT_ID_PATTERN = /^gj_(product|g[0-9a-f]{10})_([a-z][a-z0-9_]{0,31})$/;
-
-export function galleryProjectId(gallery: string, name: string): string {
-  return `gj_${gallery}_${name}`;
-}
-
-export function isLibraryId(id: unknown): id is string {
-  return typeof id === 'string' && (ENTRY_ID_PATTERN.test(id) || STARTER_ID_PATTERN.test(id) || GALLERY_IDEA_ID_PATTERN.test(id));
-}
-
-export { ENTRY_FILE_PATTERN } from '@tilee/rules/board-rules';
 /**
  * A tile's instructions for the assistant, its playbook (`playbooks/<widget>.md` of a workspace), as a
  * file of a prepared copy, an entry and an idea. It travels with them on the way to the product's
@@ -5247,25 +4861,6 @@ export { ENTRY_FILE_PATTERN } from '@tilee/rules/board-rules';
 export const PLAYBOOK_FILE = 'playbook.md';
 /** The scripts of an entry of this server: refresh.*, connect.* and job.*. */
 export const ENTRY_SCRIPT_PATTERN = /^(?:refresh|connect|job)\.[a-z0-9]{1,8}$/;
-
-/** The library's limits. */
-export const LIBRARY_LIMITS = {
-  /** Entries an account may have, and offers it may make in an hour. */
-  entriesPerAccount: 50,
-  offersPerHour: 10,
-  /** One file of a copy, and all of its files. */
-  fileBytes: TAKE_FILE_MAX_BYTES,
-  copyBytes: TAKE_TOTAL_MAX_BYTES,
-  /** Prepared copies the hub keeps of one account: one per folder of `offers/`. */
-  preparedPerAccount: OFFERS_MAX,
-  /** The entries of one answer of the gallery's search. */
-  searchEntries: 24,
-  /** The offer cards under one answer, and the length of each one's sentence. */
-  offerCards: 3,
-  offerSentence: 300,
-  /** Takes an account may send in an hour; one waits at a time. */
-  takesPerHour: 60,
-} as const;
 
 /** The owner of an entry, as everyone sees it: the display name of the account that offered it. */
 interface LibraryBy {
@@ -5357,24 +4952,6 @@ export interface TakenTile {
   version: number | null;
   /** Its source has a newer version (a starter: its page or scripts changed) that it can be updated to. */
   newer: boolean;
-}
-
-/**
- * The project part of an entry as the hub keeps it: copied from the record of the person who
- * offered it when they offered it, never from the entry's files or from what a runner uploads.
- */
-export interface EntryProjectPart {
-  name: string;
-  /** The main package, as the lock names it. */
-  package: string;
-  /** The lock's text: `name==version --hash=sha256:…` on every line. */
-  lock: string;
-  lockSha256: string;
-  hosts: string[];
-  /** What the project is for, as the person who offered it agreed to it. */
-  purpose: string;
-  /** The project's version in its gallery, for a gallery's project; never kept with a library entry, which has none. */
-  galleryVersion?: number;
 }
 
 /** The project part as a page shows it: what the hub read from the lock, never its hashes. */
@@ -5594,16 +5171,6 @@ export interface TakeResponse {
   project?: 'installing' | 'there';
 }
 
-/**
- * 409 of `POST /api/library/:id/take` with `error.code` `changed`: the entry as
- * `GET /api/library/:id` answers it now, to show again; null when it went meanwhile.
- * Other refusals of a take: 409 `take_pending` while one waits, 429 `too_many_takes`.
- */
-export interface TakeChangedResponse {
-  error: { code: 'changed'; message: string };
-  entry: LibraryEntryFull | null;
-}
-
 /** What an update changes of a script, by its name. */
 export interface TileUpdateScript {
   path: string;
@@ -5699,9 +5266,6 @@ export interface TileUpdateRequest {
 export const GALLERY_REPOSITORY_URL = 'https://github.com/andretheile/tilee-gallery';
 /** The address of the product's own source repository, linked from the sign-in pages. */
 export const SOURCE_REPOSITORY_URL = 'https://github.com/andretheile/tilee';
-/** The licence of the product's own gallery. */
-export const GALLERY_LICENCE = 'Apache-2.0';
-
 /** `POST /api/library/:id/contribution`: what the person typed. */
 export interface ContributionRequest {
   /** The version of the consent text the person saw. */
@@ -5758,13 +5322,6 @@ export const GALLERY_PROPOSAL_CONSENT_TEXT =
  */
 export const GALLERY_PROJECT_CONSENT_TEXT =
   'With it I give the project {name} to everyone under the same licence: its lock, which names the package {package} at version {version} and every package from PyPI it installs (in all: {n}), each with its hashes, the hosts it may reach: {hosts}, and, when its folder goes with the tile, its purpose as I wrote it here.';
-
-/** The consent's text for a tile: its own text, and for a tile with a project the sentence that names it (in English). */
-export function galleryConsentFor(text: string, project: Pick<EntryProjectView, 'name' | 'package' | 'version' | 'packages' | 'hosts'> | null): string {
-  if (!project) return text;
-  const values: Record<string, string> = { name: project.name, package: project.package, version: project.version, n: String(project.packages.length), hosts: project.hosts.join(', ') };
-  return `${text} ${GALLERY_PROJECT_CONSENT_TEXT.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '')}`;
-}
 
 /**
  * The project of packages a tile shared with everyone names, as the hub compared it with what the
@@ -5987,11 +5544,6 @@ export const PREVIEW_UPDATED_AT = '1970-01-01T00:00:00.000Z';
 
 // --- Publishing into an account from outside ---------------------------------------------------
 
-/** A source's token: `bs_` and 43 url-safe characters. The hub keeps only its hash. */
-export const SOURCE_TOKEN_PATTERN = /^bs_[A-Za-z0-9_-]{43}$/;
-/** A source's id: `ps_` and 12 url-safe characters. */
-export const SOURCE_ID_PATTERN = /^ps_[A-Za-z0-9_-]{12}$/;
-
 export const PUBLISH_LIMITS = {
   /** Sources an account may have at once. */
   sourcesPerAccount: 20,
@@ -6053,19 +5605,6 @@ export interface MadeSourceResponse {
   token: string;
 }
 
-/**
- * `from` of a published widget or site: `{ "source", "version" }`, the source's name
- * (a widget name) and its word, and nothing else; null for anything else.
- */
-export function publishedFromOf(raw: unknown): PublishedFrom | null {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const value = raw as Record<string, unknown>;
-  if (Object.keys(value).some((key) => key !== 'source' && key !== 'version')) return null;
-  if (typeof value.source !== 'string' || !WIDGET_NAME_PATTERN.test(value.source)) return null;
-  if (typeof value.version !== 'string' || !PUBLISH_VERSION_PATTERN.test(value.version)) return null;
-  return { source: value.source, version: value.version };
-}
-
 // --- Channels -------------------------------------------------------------------------------------
 
 /**
@@ -6075,9 +5614,6 @@ export function publishedFromOf(raw: unknown): PublishedFrom | null {
 export const CHANNEL_NAMES = ['telegram', 'mail', 'device'] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
 
-/** At most this many devices an account allows notifications on. */
-export const DEVICES_MAX = 10;
-
 /** A device an account allowed notifications on, as the page sees it: never its address or its keys. */
 export interface DeviceEntry {
   id: string;
@@ -6086,9 +5622,6 @@ export interface DeviceEntry {
   /** When it was allowed. */
   since: string;
 }
-
-/** Messages a day out per account and channel, and characters per message. */
-export const CHANNEL_LIMITS = { perDay: 40, textMax: 4000, pairingMinutes: 10, tellsPerRun: 5, tellTextMax: 8000 } as const;
 
 /** `GET /api/channels`, a session's: what the account has switched on, per channel the server has. */
 export interface ChannelsResponse {
@@ -6151,29 +5684,7 @@ export interface TelegramPairingResponse {
   link: string | null;
 }
 
-/** `POST /api/workspace/runs/:run/tell`: what became of the text, per channel the person switched on for it. */
-export interface TellResponse {
-  /**
-   * Per channel: whether the text was queued, or why not; and of the files it carried,
-   * those that were not queued with it and why (the day's 40 count each file). Whether a
-   * queued file reached the chat the board says later, of each that did not.
-   */
-  told: { channel: ChannelName; sent: boolean; reason?: 'daily_limit' | 'not_available' | 'no_address'; filesNotSent?: { ref: string; reason: 'daily_limit' }[] }[];
-}
-
 // --- Files and pictures from a workspace to its person ----------------------------------------
-
-/** A chat's file is there for 30 days; what an account keeps counts toward UPLOADS_LIMIT_MB. */
-export const GIVEN_FILE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** At most 20 pictures per widget. */
-export const WIDGET_PICTURES_MAX = 20;
-/** At most 4 files attached to a single `bin/board tell --file`. */
-export const TELL_FILES_MAX = 4;
-
-/** The 24-hex id of a given file (`file:<id>`). */
-export const GIVEN_FILE_ID_PATTERN = /^[0-9a-f]{24}$/;
-/** Pattern matching `file:<id>` references in assistant/builder answers. */
-export const GIVEN_FILE_REF_PATTERN = /\bfile:([0-9a-f]{24})\b/g;
 
 /** One file or picture referenced in a chat answer, resolved for the signed-in owner. */
 export interface GivenFileRef {
@@ -6189,28 +5700,6 @@ export interface GivenFileRef {
   url: string | null;
   /** True once the 30-day retention window elapsed and the hub deleted the bytes. */
   expired?: boolean;
-}
-
-/** `POST /api/workspace/files`: what the hub returns when a file or widget picture is given. */
-export interface GiveFileResponse {
-  id: string;
-  /** `file:<id>` for chat files; null for widget pictures (reached via `board.picture(key)`). */
-  ref: string | null;
-  name: string;
-  size: number;
-  picture: boolean;
-  type: string;
-  widget?: string;
-  key?: string;
-  /** A picture's size and frames, as the decoding gave them. */
-  width?: number;
-  height?: number;
-  frames?: number;
-  /**
-   * A chat file that starts as a picture but is kept as a download only: the sentence that says
-   * which bound for a picture it went beyond, or that it could not be read as a picture.
-   */
-  notPicture?: string;
 }
 
 /** One entry in `GET /api/files` (session) and `GET /api/workspace/files` (a run's `bin/board file list`). */

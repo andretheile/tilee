@@ -18,13 +18,6 @@ export function codePoints(text: string): number {
 
 /** The control characters of ASCII: U+0000 to U+001F and U+007F. */
 export const ASCII_CONTROL = /[\u0000-\u001f\u007f]/;
-const ASCII_CONTROL_RUNS = /[\u0000-\u001f\u007f]+/g;
-
-/** `text` as one line: each run of ASCII_CONTROL one space, trimmed, cut to `max` code points. */
-export function oneLine(text: string, max: number): string {
-  return [...text.replace(ASCII_CONTROL_RUNS, ' ').trim()].slice(0, max).join('');
-}
-
 /**
  * The control characters (C0, DEL, C1), the line and paragraph separators (U+2028, U+2029) and the
  * marks that change the direction of text (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to

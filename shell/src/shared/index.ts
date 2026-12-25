@@ -8,4 +8,4 @@ export * from '@tilee/rules/model-names';
 export * from './setup.ts';
 export * from './refresh-trouble.ts';
 export * from '@tilee/rules/job-ask';
-export { checkValue, settingRequired, type DeclaredSetting, type SettingChoice, type SettingWords } from '@tilee/rules/project-settings';
+export { checkValue, settingRequired, type DeclaredSetting, type SettingWords } from '@tilee/rules/project-settings';
