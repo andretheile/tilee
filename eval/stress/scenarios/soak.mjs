@@ -9,7 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { folderBytes } from '../../load/hub-process.mjs';
+import { folderBytes } from '../../load/folder.mjs';
 import { spread } from '../../load/stats.mjs';
 import { fitLine, verdict } from '../verdicts.mjs';
 import { ChatLoop } from '../drivers.mjs';

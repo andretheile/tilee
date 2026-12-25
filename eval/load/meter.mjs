@@ -6,7 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { folderBytes } from './hub-process.mjs';
+import { folderBytes } from './folder.mjs';
 import { spread, timesBetween } from './stats.mjs';
 
 const SAMPLE_MS = 10;
