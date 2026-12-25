@@ -12,7 +12,7 @@ import { unsignedLanguage } from './i18n/which.ts';
 
 const path = window.location.pathname;
 /** The board's own addresses. One that is missing here only loads a moment later: App.tsx decides. */
-const BOARD = /^\/(?:$|(?:folder|forgot|gallery|invite|lists|oauth|reset|settings|shared|signup|welcome|widget)(?:\/|$))/;
+const BOARD = /^\/(?:$|(?:folder|forgot|gallery|invite|lists|login|oauth|reset|settings|shared|signup|welcome|widget)(?:\/|$))/;
 const HELP = /^\/(?:help|hilfe)(?:\/|$)/;
 
 const language = unsignedLanguage();

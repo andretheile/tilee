@@ -63,6 +63,12 @@ describe('bin/board check and a script of a code host', () => {
 /** Its warnings that name manual/phone.md, for a board of these pages. */
 const phoneLines = (pages: Record<string, string>): Promise<string[]> => Repository.of(Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, { html }]))).checked('manual/phone.md');
 
+/** The pages of the template's examples and of every starter. */
+function ours(): Record<string, string> {
+  const examples = ['todo', 'weather', 'package-tile'].map((name) => [`example-${name}`, ofTemplate(`examples/${name}/index.html`)]);
+  return Object.fromEntries([...examples, ...Object.entries(starters()).map(([name, starter]) => [`starter-${name}`, starter.pages.en])]);
+}
+
 const page = (body: string) => `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 const CHART = `<svg id="c"></svg><script>
   const svg = document.getElementById('c');
@@ -104,10 +110,39 @@ describe('bin/board check on a phone', () => {
   });
 
   it('has nothing to say about the template\'s examples or any starter', async () => {
-    const pages: Record<string, string> = {};
-    for (const name of ['todo', 'weather', 'package-tile']) pages[`example-${name}`] = ofTemplate(`examples/${name}/index.html`);
-    for (const [name, starter] of Object.entries(starters())) pages[`starter-${name}`] = starter.pages.en;
+    const pages = ours();
     expect(Object.keys(pages).length).toBeGreaterThan(15);
     expect(await phoneLines(pages)).toEqual([]);
+  });
+});
+
+describe('bin/board check and the empty state', () => {
+  const emptyLines = async (pages: Record<string, string>) =>
+    (await Repository.of(Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, { html }]))).checked('manual/cover.md')).filter((line) => line.includes('t-empty'));
+  const EMPTY = '<div class="t-empty"><strong>No week yet</strong>Open it to add the first appointment.</div>';
+  const TOGGLES = "<script>board.onData((data) => { document.body.classList.toggle('is-empty', data !== null && data.events.length === 0); });</script>";
+
+  it('warns about a t-empty that nothing hides, with its line', async () => {
+    const lines = await emptyLines({
+      week: page(`<div id="grid"><br></div>\n<!-- t-empty -->\n${EMPTY}${TOGGLES}`),
+      wrapped: page(`<main><section class="t-cover">${EMPTY}</section></main>`),
+    });
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^warning +widgets\/week\/index\.html:3 +nothing hides this t-empty/);
+    expect(lines[1]).toMatch(/^warning +widgets\/wrapped\/index\.html:1 +nothing hides this t-empty/);
+  });
+
+  it('is quiet about one that the page has a way to hide', async () => {
+    expect(
+      await emptyLines({
+        rule: page(`<style>body:not(.is-empty) > .t-empty { display: none; }</style>${EMPTY}${TOGGLES}`),
+        hidden: page(EMPTY.replace('class', 'id="empty" hidden class')),
+        classed: page(EMPTY.replace('t-empty', 'empty t-empty')),
+        around: page(`<section id="nothing">${EMPTY}</section>`),
+        script: page(`${EMPTY}<script>const empty = document.querySelector('.t-empty');</script>`),
+        made: page(`<ul id="list"></ul><script>list.innerHTML = '${EMPTY}';</script>`),
+        ...ours(),
+      }),
+    ).toEqual([]);
   });
 });

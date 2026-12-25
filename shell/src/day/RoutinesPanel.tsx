@@ -44,35 +44,41 @@ export function RoutinesPanel({ onTitle }: { onTitle: (title: string | null) => 
   }, [title, onTitle]);
   useEffect(() => () => onTitle(null), [onTitle]);
 
-  if (editing) return <Editing routine={editing === 'new' ? null : editing} all={data?.routines ?? []} onDone={() => setEditing(null)} />;
   const limited = data !== null && data.runsToday >= data.dailyLimit;
+  // One frame for the list and the form: the window's own scrolling begins anew at the form only if the frame stays.
   return (
     <div className="settings-body routines-panel">
-      {data && <Notices data={data} now={now} />}
-      {!data ? (
-        error ? (
-          <p className="share-hint">{errorSentence(error)}</p>
-        ) : (
-          <LoadingRows />
-        )
-      ) : data.routines.length === 0 ? (
-        <div className="routines-empty">
-          <p className="chat-empty-title">{t('No routines yet')}</p>
-          <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.')}</p>
-        </div>
+      {editing ? (
+        <Editing key={editing === 'new' ? 'new' : editing.id} routine={editing === 'new' ? null : editing} all={data?.routines ?? []} onDone={() => setEditing(null)} />
       ) : (
-        <ul className="routine-list" aria-label={t('Your routines')}>
-          {data.routines.map((routine) => (
-            <RoutineRow key={routine.id} routine={routine} now={now} limited={limited} busy={busy} onBusy={setBusy} onEdit={() => setEditing(routine)} />
-          ))}
-        </ul>
+        <>
+          {data && <Notices data={data} now={now} />}
+          {!data ? (
+            error ? (
+              <p className="share-hint">{errorSentence(error)}</p>
+            ) : (
+              <LoadingRows />
+            )
+          ) : data.routines.length === 0 ? (
+            <div className="routines-empty">
+              <p className="chat-empty-title">{t('No routines yet')}</p>
+              <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.')}</p>
+            </div>
+          ) : (
+            <ul className="routine-list" aria-label={t('Your routines')}>
+              {data.routines.map((routine) => (
+                <RoutineRow key={routine.id} routine={routine} now={now} limited={limited} busy={busy} onBusy={setBusy} onEdit={() => setEditing(routine)} />
+              ))}
+            </ul>
+          )}
+          <div className="entry-actions">
+            <button type="button" className="button" disabled={!data || data.routines.length >= ROUTINES_MAX} onClick={() => setEditing('new')}>
+              <PlusIcon size={13} />
+              {t('New routine')}
+            </button>
+          </div>
+        </>
       )}
-      <div className="entry-actions">
-        <button type="button" className="button" disabled={!data || data.routines.length >= ROUTINES_MAX} onClick={() => setEditing('new')}>
-          <PlusIcon size={13} />
-          {t('New routine')}
-        </button>
-      </div>
     </div>
   );
 }
@@ -83,21 +89,19 @@ function Editing({ routine, all, onDone }: { routine: Routine | null; all: reado
   const active = around.agents?.active ?? null;
   const levels = active ? around.agents?.agents[active]?.internetLevels : undefined;
   return (
-    <div className="settings-body routines-panel">
-      <RoutineForm
-        routine={routine}
-        widgets={around.tiles}
-        taken={new Map(all.flatMap((one) => (one.widget ? [[one.widget, one.id] as const] : [])))}
-        routineLevel={around.level}
-        // What the agent that runs routines really gives here.
-        levelNote={(level) => (active && levels ? cannotText(AGENT_SERVICES[active], level, levels) : null)}
-        onCancel={onDone}
-        onSave={async (input) => {
-          await (routine ? updateRoutine(routine.id, input) : createRoutine(input));
-          onDone();
-        }}
-      />
-    </div>
+    <RoutineForm
+      routine={routine}
+      widgets={around.tiles}
+      taken={new Map(all.flatMap((one) => (one.widget ? [[one.widget, one.id] as const] : [])))}
+      routineLevel={around.level}
+      // What the agent that runs routines really gives here.
+      levelNote={(level) => (active && levels ? cannotText(AGENT_SERVICES[active], level, levels) : null)}
+      onCancel={onDone}
+      onSave={async (input) => {
+        await (routine ? updateRoutine(routine.id, input) : createRoutine(input));
+        onDone();
+      }}
+    />
   );
 }
 

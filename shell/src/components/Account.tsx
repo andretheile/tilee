@@ -3,16 +3,17 @@
 // and codes are in Mail.tsx, and what a signed-in person does with the account is in AccountMenu.tsx.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LinkInfo } from '../shared/index.ts';
+import type { LinkInfo, SigninOptions } from '../shared/index.ts';
 import { errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
 import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
+import { LOGIN_PATH } from '../login-path.ts';
 import { toldText } from '../i18n/said.ts';
 import { SpinnerIcon } from './icons.tsx';
 import { useServerOptions } from './Foot.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
-import { boardsLeft, InviteWithAddress, noBoardLeft, useSigninOptions } from './Mail.tsx';
+import { boardsLeft, InviteWithAddress, noBoardLeft, useSigninAnswer } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
@@ -96,12 +97,13 @@ function useSubmit(action: () => Promise<void | false>, message: (error: unknown
 // --- sign in -------------------------------------------------------------------------------
 
 /**
- * `tiles` is what a visitor can try under the form (StartersToTry.tsx), shown only where anyone may
+ * `front` is what a stranger sees here first (FrontPage.tsx), in place of the form, where anyone may
  * register; the page that shows this one gives it where no task waits for the sign-in.
  */
-export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: React.ReactNode }) {
+export function SignInPage({ client, front }: { client: BoardClient; front?: (options: SigninOptions) => React.ReactNode }) {
+  const answer = useSigninAnswer(client);
   // An address or a handle once some account has an address.
-  const options = useSigninOptions(client);
+  const options = answer === 'failed' ? null : answer;
   const addresses = options?.addresses ?? false;
   const [handle, setHandle] = useState('');
   const [password, setPassword] = useState('');
@@ -119,11 +121,14 @@ export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: Rea
   const [failure] = useSigninFailure();
   // Changes of a tile that still waited for the hub when the session ended.
   const [unsaved] = useState(() => client.getState().editNotice);
-  const more = options?.registration === 'open' ? tiles : undefined;
-  // For someone who came to look the browser's title says what this is, as a search engine shows it too.
-  const what = t('Small apps for you and the people around you, built by your own AI.').replace(/\.$/, '');
+  // Whoever is to be told something about their account came to sign in.
+  if (front && !deleted && !unsaved && !failure) {
+    // Nothing for the moment until it is known: a form that goes away again would be in the way.
+    if (answer === null) return null;
+    if (options?.registration === 'open' && options.codes) return front(options);
+  }
   return (
-    <AuthLayout title={t('Sign in')} about={more ? what : undefined} lead={t('to your board')} sample more={more}>
+    <AuthLayout title={t('Sign in')} lead={t('to your board')} picture>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
@@ -249,7 +254,7 @@ function useLinkInfo(load: () => Promise<LinkInfo>, code: string): LinkState {
 function LinkUnusable({ title, text }: { title: string; text: string }) {
   return (
     <AuthLayout title={title} lead={text}>
-      <a className="button button-block" href="/" onClick={(e) => (e.preventDefault(), navigate('/', { replace: true }))}>
+      <a className="button button-block" href={LOGIN_PATH} onClick={(e) => (e.preventDefault(), navigate(LOGIN_PATH, { replace: true }))}>
         {t('Go to sign in')}
       </a>
     </AuthLayout>
@@ -328,7 +333,7 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
   // Without mail: the name, the handle and a password (or the sign-in it is made with) on one screen.
   return (
     <AuthLayout
-      sample
+      picture
       title={t("You're invited")}
       lead={identity ? t('Choose your name and your handle. Your board is yours alone until you share something.') : t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}
     >
