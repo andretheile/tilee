@@ -60,6 +60,9 @@ impl Areas {
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
+        if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
+            chat.keeps_from(tools);
+        }
         let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })?;
         let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
