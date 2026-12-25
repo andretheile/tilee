@@ -1,9 +1,10 @@
 //! The program that checks galleries, as whoever writes for one runs it.
 
 use std::fs::{self, Permissions};
+use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -17,7 +18,16 @@ struct Said {
 }
 
 fn tilee_gallery(words: &[&str]) -> Said {
-    let Output { status, stdout, stderr } = Command::new(env!("CARGO_BIN_EXE_tilee-gallery")).args(words).output().unwrap();
+    told(words, "")
+}
+
+/// What it says with this on its standard input.
+fn told(words: &[&str], input: &str) -> Said {
+    let mut program = Command::new(env!("CARGO_BIN_EXE_tilee-gallery"));
+    let mut runs = program.args(words).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    // One that is not asked for a document ends without reading it.
+    _ = runs.stdin.take().unwrap().write_all(input.as_bytes());
+    let Output { status, stdout, stderr } = runs.wait_with_output().unwrap();
     Said { code: status.code().unwrap(), out: String::from_utf8(stdout).unwrap(), err: String::from_utf8(stderr).unwrap().lines().map(str::to_owned).collect() }
 }
 
@@ -295,8 +305,52 @@ fn a_copy_stays_as_it_was_when_something_speaks_against_a_new_one() {
 }
 
 #[test]
+fn the_starters_are_as_a_hub_gives_and_shows_them_with_the_examples_of_a_moment() {
+    let of = |words: &[&str]| -> Value { serde_json::from_str(&tilee_gallery(&[&["starters"], words].concat()).out).unwrap() };
+    let starters = of(&["--at", "2026-12-31T23:30:00.000Z", "--zone", "Europe/Berlin"]);
+    let paths = |name: &str| -> Vec<_> { starters[name]["files"].as_array().unwrap().iter().map(|file| file["path"].as_str().unwrap().to_owned()).collect() };
+    assert_eq!((paths("todo"), paths("weather")), (vec!["index.html".into(), "widget.json".into()], vec!["index.html".into(), "widget.json".into(), "refresh.mjs".into()]));
+    let page = |language: &str| starters["shopping"]["pages"][language].as_str().unwrap();
+    assert!(page("de").contains("Einkaufsliste") && !page("en").contains("Einkaufsliste") && !page("en").contains("{{t."));
+    let last_day = |starters: &Value| starters["habits"]["examples"]["en"].to_string().contains("2027-01-01");
+    assert!(last_day(&starters), "the year has begun in Berlin: {}", starters["habits"]["examples"]["en"]);
+    assert!(!last_day(&of(&["--at", "2026-12-31T23:30:00.000Z"])));
+    assert_eq!(of(&[]).as_object().unwrap().len(), starters.as_object().unwrap().len());
+}
+
+#[test]
+fn a_document_is_as_the_tiles_origin_of_a_hub_answers_it() {
+    let mut tile = json!({
+        "boardOrigin": "https://board.example", "tilesOrigin": "https://tiles.example", "name": "runs", "page": PAGE, "language": "de",
+        "theme": { "mode": "dark" }, "look": "", "pictures": { "cover": "https://tiles.example/f/x" }
+    });
+    let said = told(&["document"], &tile.to_string());
+    let answer: Value = serde_json::from_str(&said.out).unwrap();
+    assert!(answer["headers"]["content-security-policy"].as_str().unwrap().contains("frame-ancestors https://board.example;"));
+    let document = answer["document"].as_str().unwrap();
+    assert!(document.starts_with("<!doctype html><html><head><script data-board-sdk>") && document.ends_with(PAGE.split_once("<head>").unwrap().1));
+    assert!(document.contains(r#""theme":{"mode":"dark"},"pictures":{"cover":"https://tiles.example/f/x"},"lang":"de""#));
+    tile["colour"] = "red".into();
+    let refused = told(&["document"], &tile.to_string());
+    assert!(refused.code == 2 && refused.err[0].contains("unknown field `colour`"), "{:?}", refused.err);
+}
+
+#[test]
 fn a_command_that_is_not_understood_says_how_it_is_given() {
-    for words in [&[][..], &["publish"], &["check", "folder"], &["check", "--dir"], &["check", "--published"], &["check", "--out", "x"], &["index"], &["pull", "a", "b"]] {
+    for words in [
+        &[][..],
+        &["publish"],
+        &["starters", "todo"],
+        &["starters", "--at", "noon"],
+        &["starters", "--zone", "Mars/Olympus"],
+        &["document"],
+        &["check", "folder"],
+        &["check", "--dir"],
+        &["check", "--published"],
+        &["check", "--out", "x"],
+        &["index"],
+        &["pull", "a", "b"],
+    ] {
         let said = tilee_gallery(words);
         assert_eq!((said.code, said.out.as_str()), (2, ""), "{words:?}");
         assert!(said.err.last().unwrap().starts_with("usage: tilee-gallery check "));

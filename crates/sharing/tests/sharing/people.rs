@@ -2,10 +2,7 @@
 
 use axum::body::to_bytes;
 use http_body_util::BodyExt as _;
-use serde_json::{Map, Value, json};
-use tilee_boards::origins::Origin;
-use tilee_boards::{Edit, Take};
-use tilee_kit::{By, Caller};
+use serde_json::{Value, json};
 
 use crate::hub::{Hub, page, poll};
 
@@ -86,20 +83,14 @@ async fn the_switch_waits_until_the_hub_knows_whose_page_it_is() {
     let switched = async || hub.refuses("anna", "PUT", "/api/shares/poll", switch(true)).await;
     assert_eq!(hub.comes("workspace", "bw_anna", "/api/workspace/triggers", 1).await, 200);
 
-    let origin = Origin::Entry { entry: "le_abcdefghijkl".into(), by: Some("Ben".into()), account: Some("ben".into()) };
-    let take = Take { id: "take".into(), origin, version: 1, title: "Poll".into(), name: "poll".try_into().unwrap(), files: Vec::new(), place: true, besides: Map::new() };
-    let anna = Caller::new("anna", By::Session { person: "anna".into(), session: "anna".into() }, |_| Ok(true));
-    let on_its_way = hub.boards.change(&anna, Edit::Take(take)).await.unwrap();
-    hub.settles().await;
-    let told = hub.told();
-    let trigger: Value = serde_json::from_str(told.iter().find_map(|line| line.strip_prefix("workspace: trigger ")).unwrap()).unwrap();
-    publishes("le_abcdefghijkl").await;
+    let taken = hub.does("anna", "POST", "/api/library/st_poll/take", json!({ "version": 1 })).await;
+    publishes("st_poll").await;
     assert_eq!(switched().await, "409 people_wait");
-    let result = format!("/api/workspace/triggers/{}/result", trigger["id"].as_str().unwrap());
+    let result = format!("/api/workspace/triggers/{}/result", taken["trigger"].as_str().unwrap());
     hub.does("bw_anna", "POST", &result, json!({ "ok": true, "widget": "poll" })).await;
-    assert_eq!(on_its_way.tile().await.as_deref(), Some("poll"));
     assert_eq!(switched().await, "200 done");
-    assert_eq!(author(&hub).await, json!({ "kind": "gallery", "name": "Ben" }));
+    // It is known now to be a page of the product, which has no author.
+    assert_eq!(author(&hub).await, NOTHING);
 
     // Nobody takes what this one says it is a copy of, so nothing more will be known of it.
     publishes("le_another00000").await;

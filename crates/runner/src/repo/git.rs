@@ -100,12 +100,15 @@ fn options(command: &str) -> &'static [&'static str] {
     }
 }
 
+#[derive(Clone)]
 pub struct Git {
     users: Users,
     files: Files,
     folder: PathBuf,
     program: &'static str,
     home: String,
+    /// In the place of the repository's own index.
+    index: Option<PathBuf>,
 }
 
 /// Where a call works: a repository and its folder.
@@ -125,7 +128,13 @@ impl Git {
     pub fn new(users: Users, files: Files, folder: PathBuf, home: &Path) -> Self {
         // The service of `work` starts the image's git by its full path and no other.
         let (program, home) = if users.are_apart() { ("/usr/bin/git", PathBuf::from("/home/work")) } else { ("git", home.to_owned()) };
-        Self { users, files, folder, program, home: home.to_string_lossy().into_owned() }
+        Self { users, files, folder, program, home: home.to_string_lossy().into_owned(), index: None }
+    }
+
+    /// The same with an index of its own, and where that is in the repository. Only whoever changes the repository uses it.
+    pub fn beside(&self) -> (Self, String) {
+        let index = ".git/index.board-run";
+        (Self { index: Some(self.folder.join(index)), ..self.clone() }, index.to_owned())
     }
 
     /// What git says to this; an error when it did not work.
@@ -162,6 +171,10 @@ impl Git {
             ("GIT_WORK_TREE".into(), shown(&place.folder)),
             ("GIT_CONFIG_COUNT".into(), settings.len().to_string()),
         ]);
+        // One inside has its own.
+        if let Some(index) = self.index.as_deref().filter(|_| place.folder == self.folder) {
+            env.insert("GIT_INDEX_FILE".into(), shown(index));
+        }
         for (number, (name, value)) in settings.iter().enumerate() {
             env.insert(format!("GIT_CONFIG_KEY_{number}"), name.clone());
             env.insert(format!("GIT_CONFIG_VALUE_{number}"), (*value).to_owned());

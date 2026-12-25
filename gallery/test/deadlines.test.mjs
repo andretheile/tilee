@@ -4,8 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { renderStarter } from '../render.mjs';
-import { closeBrowser, openBoard, TODAY } from './harness.mjs';
+import { closeBrowser, openBoard, starterPage, TODAY } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -27,7 +26,7 @@ const RANK = { '': 0, soon: 1, urgent: 2 };
 
 describe('the marks of deadlines', () => {
   it('are the same in Contracts, Warranties and Papers for the same day, and never less for a nearer one', async (t) => {
-    const frames = Object.fromEntries(Object.entries(TILES).map(([id, data]) => [id, { html: renderStarter(id === 'returns' ? 'warranties' : id, 'en'), widget: id, data, width: 420, height: 900 }]));
+    const frames = Object.fromEntries(Object.entries(TILES).map(([id, data]) => [id, { html: starterPage(id === 'returns' ? 'warranties' : id, 'en'), widget: id, data, width: 420, height: 900 }]));
     const board = await openBoard(frames);
     if (!board) return t.skip('no Chromium');
     try {

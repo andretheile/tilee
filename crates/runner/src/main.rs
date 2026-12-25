@@ -21,6 +21,7 @@ mod person;
 mod repo;
 #[cfg(target_os = "linux")]
 mod reports;
+mod runs;
 #[cfg(target_os = "linux")]
 mod said;
 #[cfg(target_os = "linux")]
@@ -39,6 +40,7 @@ mod socket;
 mod start;
 #[cfg(target_os = "linux")]
 mod triggers;
+mod uploads;
 #[cfg(target_os = "linux")]
 mod users;
 #[cfg(target_os = "linux")]

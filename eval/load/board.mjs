@@ -5,10 +5,11 @@
 // The board's files are what a runner uploads as a snapshot; its history has one commit.
 
 import { createHash } from 'node:crypto';
-import { listStarters, starterExample, takeStarter } from '../../gallery/render.mjs';
+import { starters } from '../../gallery/starters.mjs';
 
 /** Starters with a refresh script are left out: the stand-in runner runs no script. */
-const STARTERS = listStarters().filter((name) => name !== 'weather');
+const { weather: _refreshed, ...STARTERS } = starters({ at: new Date('2026-12-14T12:00:00Z'), zone: 'UTC' });
+const NAMES = Object.keys(STARTERS);
 
 /** The tile whose query the pages ask; its rows come from the stand-in runner. */
 export const QUERY_TILE = 'readings';
@@ -48,7 +49,7 @@ const sha = (text) => createHash('sha1').update(text).digest('hex');
  */
 export function boardOf(index, tiles, { query = false } = {}) {
   const names = [];
-  for (let i = 0; i < Math.min(tiles, STARTERS.length); i++) names.push(STARTERS[(index + i * 3) % STARTERS.length]);
+  for (let i = 0; i < Math.min(tiles, NAMES.length); i++) names.push(NAMES[(index + i * 3) % NAMES.length]);
   const unique = [...new Set(names)];
   const files = {};
   const data = {};
@@ -56,9 +57,8 @@ export function boardOf(index, tiles, { query = false } = {}) {
   // Four tiles of 3 columns to a row of the board's 12.
   const place = (widget, h) => pinned.push({ widget, x: (pinned.length % 4) * 3, y: Math.floor(pinned.length / 4) * 4, w: 3, h });
   for (const name of unique) {
-    const take = takeStarter(name);
-    for (const file of take.files) if (file.path === 'index.html' || file.path === 'widget.json') files[`widgets/${name}/${file.path}`] = file.content;
-    data[name] = starterExample(name, 'en', { today: '2026-12-14' });
+    for (const file of STARTERS[name].files) if (file.path === 'index.html' || file.path === 'widget.json') files[`widgets/${name}/${file.path}`] = file.content;
+    data[name] = STARTERS[name].examples.en;
     place(name, 4);
   }
   if (query) {

@@ -10,25 +10,33 @@ use tokio::time::timeout;
 use crate::agents::Agents;
 use crate::board::Board;
 use crate::reports::Reports;
+use crate::runs::Runs;
 use crate::scripts::Scripts;
 use crate::triggers::{Answer, Kinds, Working};
 
 /// After its yes it is stopped within so long, or not at all.
 const STOPPED_WITHIN: Duration = Duration::from_secs(2 * 60);
 
+/// What of the workspace may be in the middle of something.
+#[derive(Clone)]
+pub struct Parts {
+    pub board: Board,
+    pub scripts: Scripts,
+    pub agents: Agents,
+    pub runs: Runs,
+    pub reports: Reports,
+}
+
 #[derive(Clone)]
 struct Sleep {
-    board: Board,
-    scripts: Scripts,
-    agents: Agents,
-    reports: Reports,
+    parts: Parts,
     working: Working,
     log: Log,
 }
 
 /// What the hub asks before it has the workspace stopped.
-pub fn answer(kinds: &mut Kinds, board: Board, scripts: Scripts, agents: Agents, reports: Reports, log: Log) {
-    let sleep = Sleep { board, scripts, agents, reports, working: kinds.working(), log };
+pub fn answer(kinds: &mut Kinds, parts: Parts, log: Log) {
+    let sleep = Sleep { parts, working: kinds.working(), log };
     kinds.add("sleep", move |_: IgnoredAny| sleep.clone().get_ready());
 }
 
@@ -37,10 +45,10 @@ impl Sleep {
         if let Some(why) = self.is_busy() {
             return Answer::failed(why.to_owned());
         }
-        let paused = self.scripts.pause();
+        let paused = self.parts.scripts.pause();
         // What the person arranged a moment ago is in a commit then.
-        drop(self.board.turn().await);
-        if let Err(why) = self.reports.settled(None).await {
+        drop(self.parts.board.turn().await);
+        if let Err(why) = self.parts.reports.settled(None).await {
             return Answer::failed(format!("what it has could not be uploaded: {why}"));
         }
         // Something may have begun meanwhile.
@@ -61,7 +69,8 @@ impl Sleep {
     }
 
     fn is_busy(&self) -> Option<&'static str> {
+        let Parts { scripts, agents, runs, .. } = &self.parts;
         // This is one of what the hub asks for itself.
-        (self.working.going() > 1).then_some("it is carrying out what the hub asked").or_else(|| self.scripts.is_busy()).or_else(|| self.agents.is_busy())
+        (self.working.going() > 1).then_some("it is carrying out what the hub asked").or_else(|| runs.is_busy()).or_else(|| scripts.is_busy()).or_else(|| agents.is_busy())
     }
 }

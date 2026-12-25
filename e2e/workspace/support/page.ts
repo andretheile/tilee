@@ -32,8 +32,13 @@ export class Page {
   }
 
   /** Waits until the page is told this of an event of the server's stream. */
-  async hears<T = any>(event: string, that: (data: T) => boolean): Promise<T> {
-    return (await this.#events.waitFor((told) => told.event === event && that(told.data as T), 15_000)).data as T;
+  async hears<T = any>(event: string, that: (data: T) => boolean, within = 15_000): Promise<T> {
+    return (await this.#events.waitFor((told) => told.event === event && that(told.data as T), within)).data as T;
+  }
+
+  /** Everything that it was told of an event so far. */
+  heard<T = any>(event: string): T[] {
+    return this.#events.events.filter((told) => told.event === event).map((told) => told.data as T);
   }
 
   /** Asks for something that the workspace does, and waits until it has. */

@@ -3,8 +3,6 @@
 //! What a tile says of itself can be written by anybody who builds one. So the hub keeps a record of its own of each take and
 //! of each publish by a source, and believes a tile only as far as the two agree.
 
-use std::sync::{Arc, Mutex, PoisonError, Weak};
-
 use rusqlite::{OptionalExtension as _, params};
 use serde::Serialize;
 use tilee_kit::{Answer, Everyone};
@@ -64,32 +62,6 @@ pub enum Author {
     },
     /// The page says that it is somebody's, and the hub knows nothing of it.
     Unknown,
-}
-
-/// Copies that workspaces were asked for and did not answer about yet. Only with the answer it is noted where a copy is from,
-/// and the board that has it may come before.
-#[derive(Default)]
-pub(crate) struct Asked(Mutex<Vec<Weak<Copied>>>);
-
-/// It is asked for until this is dropped.
-pub(crate) struct Copied {
-    account: Arc<str>,
-    entry: String,
-}
-
-impl Asked {
-    pub fn begin(&self, account: &Arc<str>, origin: &Origin) -> Arc<Copied> {
-        let copied = Arc::new(Copied { account: Arc::clone(account), entry: origin.reference().to_owned() });
-        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        asked.retain(|copied| copied.strong_count() > 0);
-        asked.push(Arc::downgrade(&copied));
-        copied
-    }
-
-    pub fn has(&self, account: &str, entry: &str) -> bool {
-        let asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        asked.iter().filter_map(Weak::upgrade).any(|copied| *copied.account == *account && copied.entry == entry)
-    }
 }
 
 /// Records where the page of a tile comes from from now on. This has to be there before a board with that page is.

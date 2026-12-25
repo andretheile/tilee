@@ -106,6 +106,11 @@ impl Board {
     /// After a commit in this turn: the hub gets the board as it is now, before anybody is told that it is so.
     async fn show(&self, turn: Turn<'_>) {
         drop(turn);
+        self.has_changed().await;
+    }
+
+    /// The same after a commit that somebody else made.
+    pub async fn has_changed(&self) {
         self.committed();
         // It goes up after the draft.
         self.reports.sent(Kind::Published).await;

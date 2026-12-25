@@ -83,6 +83,16 @@ impl<'a> Marks<'a> {
         Ok(Marked { changed, ..Marked::default() })
     }
 
+    /// The operator's command that takes that back.
+    pub fn lifted_by(&self, subject: &Subject) -> Answer<String> {
+        Ok(match subject {
+            Subject::Account(account) => format!("unsuspend {}", self.all.handle(account)?.unwrap_or_default()),
+            Subject::Gallery(gallery) => format!("galleries show {gallery}"),
+            Subject::Shown(id) => format!("library restore {id}"),
+            Subject::Script(path) => format!("mirror unblock {path}"),
+        })
+    }
+
     /// Takes that back. What comes back is all that was down until now: nothing, or the thing itself, and with a script
     /// those that were down for having its bytes.
     pub fn lift(&self, subject: &Subject) -> Answer<Vec<Subject>> {

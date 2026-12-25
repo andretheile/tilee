@@ -64,7 +64,9 @@ impl Turn<'_> {
     /// [`CHANGED`](super::CHANGED) where it would replace what somebody changed there and did not commit. `what` is the word
     /// for it in git's own record.
     pub async fn commit(&self, edits: &[Edit], what: &str, message: &str) -> Result<Option<String>> {
-        self.git.commit_and_make(edits, what, message).await
+        let made = self.git.commit_and_make(edits, what, message).await?;
+        self.adopt(edits.iter().map(Edit::path)).await;
+        Ok(made)
     }
 
     /// Commits one file as it is in the folder, or that it is gone. `None` when the latest commit has it so.
@@ -80,16 +82,22 @@ impl Turn<'_> {
 
     /// Writes a file in the folder, to be committed later.
     pub async fn write(&self, path: &str, text: &str) -> Result<()> {
-        self.files.write(&[Write::shared(path, text)]).await
+        self.files.write(&[Write::shared(path, text)]).await?;
+        self.adopt([path]).await;
+        Ok(())
     }
 
     /// Removes whatever is at a path in the folder.
     pub async fn remove(&self, path: &str) -> Result<()> {
-        self.files.remove(path).await
+        self.files.remove(path).await?;
+        self.adopt([path]).await;
+        Ok(())
     }
 
     /// Takes the board that the hub held, and returns the commit that has it.
     pub async fn take_over(&self, held: &Held) -> Result<Option<String>> {
-        held.take(&self.files, &self.git, &self.log).await
+        let taken = held.take(&self.files, &self.git, &self.log).await?;
+        self.adopt(held.board().keys().map(ToString::to_string).collect::<Vec<_>>().iter().map(String::as_str)).await;
+        Ok(taken)
     }
 }

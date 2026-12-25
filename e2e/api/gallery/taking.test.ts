@@ -3,7 +3,7 @@
 // only after the page showed it.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { renderTolerant } from '../../../gallery/render.mjs';
+import { starters } from '../../../gallery/starters.mjs';
 import { takenHash } from '../../../rules/taken.ts';
 import { codeOf } from '../support/asks-world.ts';
 import { publish } from '../support/board.ts';
@@ -65,8 +65,8 @@ describe('a take', () => {
     expect(taken[1]!.files).toEqual(taken[0]!.files);
     expect(manifestOf(taken[0]!)).toMatchObject({ title: 'Shopping list', en: { title: 'Shopping list' }, de: { title: 'Einkaufsliste' } });
     expect(manifestOf(taken[0]!).from).toEqual({ entry: 'st_shopping', version: 1, by: 'Tilee', hash: takenHash(taken[0]!.files) });
-    const page = taken[0]!.files.find(({ path }) => path === 'index.html')!.content;
-    expect(renderTolerant(page, 'de')).toMatchObject({ problems: [], html: expect.stringContaining('Einkaufsliste') });
+    const page = (files: { path: string; content: string }[]) => files.find(({ path }) => path === 'index.html')!.content;
+    expect(page(taken[0]!.files)).toBe(page(starters().shopping!.files));
   });
 
   it('never writes the instructions for an assistant that came with the entry', async () => {

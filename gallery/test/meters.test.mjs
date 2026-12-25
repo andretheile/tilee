@@ -5,8 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, openBoard, starterExample, starterPage, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -16,7 +15,7 @@ describe('the meters starter calculates', () => {
   const call = (fn, ...args) => board.frame('w').evaluate(([f, a]) => globalThis[f](...a), [fn, args]);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('meters', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('meters', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -98,8 +97,8 @@ describe('the meters starter calculates', () => {
 
 describe('the meters starter on a board', () => {
   it('shows the projection against the plan and how it was made (German example)', async (t) => {
-    const data = starterExample('meters', 'de', { today: TODAY, now: NOW });
-    const board = await openBoard({ w: { html: renderStarter('meters', 'de'), data, width: 488, height: 400 } }, { locale: 'de-DE' });
+    const data = starterExample('meters', 'de');
+    const board = await openBoard({ w: { html: starterPage('meters', 'de'), data, width: 488, height: 400 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     const view = () => board.frame('w').evaluate(() => ({
       amount: document.getElementById('amount').textContent,
@@ -122,11 +121,11 @@ describe('the meters starter on a board', () => {
   });
 
   it('opened, the chart is 160 to 320 px high whatever the frame (40 % of its height between); the cover\'s fills what is left', async (t) => {
-    const data = starterExample('meters', 'en', { today: TODAY, now: NOW });
+    const data = starterExample('meters', 'en');
     const board = await openBoard({
-      tall: { html: renderStarter('meters', 'en'), data, width: 390, height: 1400 },
-      phone: { html: renderStarter('meters', 'en'), data, width: 390, height: 600 },
-      cover: { html: renderStarter('meters', 'en'), data, view: 'cover', width: 390, height: 600 },
+      tall: { html: starterPage('meters', 'en'), data, width: 390, height: 1400 },
+      phone: { html: starterPage('meters', 'en'), data, width: 390, height: 600 },
+      cover: { html: starterPage('meters', 'en'), data, view: 'cover', width: 390, height: 600 },
     });
     if (!board) return t.skip('no Chromium');
     const chart = (name) => board.frame(name).evaluate(() => Math.round(document.getElementById('chart').getBoundingClientRect().height));
@@ -141,8 +140,8 @@ describe('the meters starter on a board', () => {
   });
 
   it('switches meters with the arrow keys and adds a reading with the keyboard alone', async (t) => {
-    const data = starterExample('meters', 'en', { today: TODAY, now: NOW });
-    const board = await openBoard({ w: { html: renderStarter('meters', 'en'), data, width: 488, height: 400 } });
+    const data = starterExample('meters', 'en');
+    const board = await openBoard({ w: { html: starterPage('meters', 'en'), data, width: 488, height: 400 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const focused = () => board.frame('w').evaluate(() => document.activeElement.id || document.activeElement.textContent);
@@ -199,7 +198,7 @@ describe('the meters starter on a board', () => {
   });
 
   it('adds a first meter from the empty tile and keeps what an agent stored beside it', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('meters', 'de'), data: { note: 'kept' }, width: 488, height: 400 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('meters', 'de'), data: { note: 'kept' }, width: 488, height: 400 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     const frame = board.locator('w');
     try {

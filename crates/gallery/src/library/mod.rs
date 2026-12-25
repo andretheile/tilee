@@ -77,7 +77,7 @@ pub struct Library {
     pub proposals: Option<Arc<Proposals>>,
     judge: Judge,
     searches: Rate<Arc<str>>,
-    takes: Takes,
+    pub takes: Takes,
     /// None where nobody can make an account by themself.
     visitors: Option<Visitors>,
 }
@@ -171,6 +171,11 @@ impl Library {
             visitors: (env.get("REGISTRATION") == Some("open")).then(Visitors::default),
         });
         boards.adds(SaysNewer(Arc::downgrade(&library)));
+        let on = Arc::downgrade(&library);
+        workspaces.keeps_awake(move |only, _| {
+            let needs = on.upgrade().map(|library| library.takes.needs(only.as_ref())).unwrap_or_default();
+            async { Ok(needs) }
+        });
         let on = Arc::downgrade(&library);
         channels.lists(move |asker| {
             let library = on.upgrade();
