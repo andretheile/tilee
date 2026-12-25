@@ -13,11 +13,13 @@ import { AUTHORIZE_ROUTE, AuthorizePage, keepAuthorization, resumeAuthorization,
 import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
-import { StartersToTry } from './components/StartersToTry.tsx';
+import { FrontPage } from './components/FrontPage.tsx';
 import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
 import { GALLERY_ROUTE } from './gallery.ts';
 import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { t } from './i18n/index.ts';
+import { LOGIN_ROUTE } from './login-path.ts';
+import { wall } from './wall.ts';
 import { holdReload } from './page-build.ts';
 import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from './signin-options.ts';
 
@@ -84,6 +86,10 @@ export function BoardApp({ path }: { path: string }) {
     const resumed = resumeAuthorization();
     if (resumed) navigate(resumed, { replace: true });
   }, [signedIn, apps, path]);
+  // Signed in, the sign-in page's address is the board's.
+  useEffect(() => {
+    if (signedIn && LOGIN_ROUTE.test(path)) navigate('/', { replace: true });
+  }, [signedIn, path]);
   // The code of the board itself: at once with a session, and without one as soon as somebody uses a form
   // of these pages, who will soon have one. `<Part>` below asks again for one that did not come.
   useEffect(() => {
@@ -121,11 +127,11 @@ export function BoardApp({ path }: { path: string }) {
   // The gallery for a visitor, only where anyone may register; elsewhere the sign-in page.
   if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage client={client} tokens={tokens} />);
   if (state.auth === 'signed-out') {
-    // Three tiles to try under the form, for someone who came to look: only at `/`. Any other address (a
+    // The front page for someone who came to look: only at `/`. Any other address (the sign-in's own, a
     // tile, a list, an app that asks for access) and an app's request that waits in this browser are a
-    // task of the person's, which nothing should stand beside.
-    const looking = path === '/' && waitingAuthorization() === null;
-    return withStandard(<SignInPage client={client} tiles={looking ? <StartersToTry client={client} tokens={tokens} /> : undefined} />);
+    // task of the person's, which nothing should stand before; and a screen on a wall is somebody's.
+    const looking = path === '/' && !wall && waitingAuthorization() === null;
+    return withStandard(<SignInPage client={client} front={looking ? (options) => <FrontPage client={client} tokens={tokens} options={options} /> : undefined} />);
   }
   // Signed in, the consent page needs nothing of the board but that it is a server's: it shows
   // before the first visit is known, and on the board's own background; its address shows nothing

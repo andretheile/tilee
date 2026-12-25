@@ -155,3 +155,27 @@ export async function registered(mail: MailHub, handle: string, address: string,
   await runner.commit('Initial board', boardFiles(1));
   return runner;
 }
+
+/** An account opened by open sign-up, in a browser of its own that is closed again: it takes a place. */
+export async function opened(browser: Browser, mail: MailHub, handle: string): Promise<void> {
+  const context = await newBrowserContext(browser, mail.server);
+  try {
+    const address = `${handle}@example.org`;
+    const send = async (path: string, data: unknown) => {
+      const res = await context.request.post(`${mail.server.url}${path}`, { data, headers: { origin: mail.server.url } });
+      return { status: res.status(), body: await res.json().catch(() => null) };
+    };
+    if ((await send('/api/codes', { purpose: 'signup', address, language: 'en' })).status !== 202) throw new Error(`no code for ${address}`);
+    const code = codeOf(await nthMail(mail.relay, address, 1));
+    if ((await send('/api/codes/current/verify', { code })).status !== 200) throw new Error('the code was refused');
+    for (let attempt = 0; ; attempt++) {
+      const made = await send('/api/signup', { handle, name: handle, password: PASSWORD, language: 'en' });
+      if (made.status === 201) break;
+      // At most two passwords are hashed at once: wait for a turn.
+      if (made.status !== 429 || attempt > 20) throw new Error(`could not open ${handle}: ${made.status} ${JSON.stringify(made.body)}`);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  } finally {
+    await context.close();
+  }
+}

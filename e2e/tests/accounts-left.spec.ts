@@ -1,5 +1,5 @@
 // How many accounts are left, in the browser, on a hub open to anyone with
-// MAX_ACCOUNTS 3: the sign-in page under "Create a board", and the first screen of the sign-up, with
+// MAX_ACCOUNTS 3: the front page and the sign-in page under "Create a board", and the first screen of the sign-up, with
 // many, one and none left, in English and in German, at a phone's width. With none left
 // neither "Create a board" nor a field for an address, also on /signup opened directly, and a sign-up
 // refused for lack of room says the same sentence. A page that is open shows the new number at its
@@ -7,9 +7,8 @@
 // with 20 or more left, the pages say no number; servers of invited people are mail.spec.ts's and
 // server.spec.ts's.
 
-import type { Browser } from '@playwright/test';
-import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
-import { expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
+import { newBrowserContext, opened, startMailHub } from '../support/mail.ts';
+import { expect, test, uniqueHandle } from '../support/server.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
 
@@ -17,31 +16,7 @@ const LEFT = '{n} board is left on this server.|{n} boards are left on this serv
 const NONE = 'No board is left on this server right now.';
 const START = 'Start with your e-mail address to create your board on {app}.';
 
-/** An account opened by open sign-up, in a browser of its own that is closed again: it takes a place. */
-async function opened(browser: Browser, mail: MailHub, handle: string): Promise<void> {
-  const context = await newBrowserContext(browser, mail.server);
-  try {
-    const address = `${handle}@example.org`;
-    const send = async (path: string, data: unknown) => {
-      const res = await context.request.post(`${mail.server.url}${path}`, { data, headers: { origin: mail.server.url } });
-      return { status: res.status(), body: await res.json().catch(() => null) };
-    };
-    expect((await send('/api/codes', { purpose: 'signup', address, language: 'en' })).status).toBe(202);
-    const code = codeOf(await nthMail(mail.relay, address, 1));
-    expect((await send('/api/codes/current/verify', { code })).status).toBe(200);
-    for (let attempt = 0; ; attempt++) {
-      const made = await send('/api/signup', { handle, name: handle, password: PASSWORD, language: 'en' });
-      if (made.status === 201) break;
-      // At most two passwords are hashed at once: wait for a turn.
-      if (made.status !== 429 || attempt > 20) throw new Error(`could not open ${handle}: ${made.status} ${JSON.stringify(made.body)}`);
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-  } finally {
-    await context.close();
-  }
-}
-
-test('the sign-in page and the sign-up say how many boards are left, with many, one and none, in English and in German', async ({ browser }) => {
+test('the front page, the sign-in page and the sign-up say how many boards are left, with many, one and none, in English and in German', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo', MAX_ACCOUNTS: '3' } });
   const english = await newBrowserContext(browser, mail.server);
   const german = await newBrowserContext(browser, mail.server, { locale: 'de-DE' });
@@ -49,7 +24,7 @@ test('the sign-in page and the sign-up say how many boards are left, with many, 
     // Many: under "Create a board", and on the sign-up's first screen beside its field.
     const en = await english.newPage();
     await en.goto('/');
-    await expect(en.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(en.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
     await expect(en.getByRole('link', { name: 'Create a board' })).toBeVisible();
     await expect(en.getByTestId('accounts-left')).toHaveText('3 boards are left on this server.');
     await fitsWidth(en);
@@ -64,7 +39,7 @@ test('the sign-in page and the sign-up say how many boards are left, with many, 
     await expect(en.getByLabel('Your e-mail address')).toBeVisible();
     await fitsWidth(en);
 
-    // One: the open sign-in page sees it when it is gone back to, without a reload.
+    // One: the sign-in page sees it when it is gone back to, without a reload.
     await opened(browser, mail, uniqueHandle('al'));
     await opened(browser, mail, uniqueHandle('al'));
     await en.getByRole('link', { name: 'Back to sign in' }).click();
