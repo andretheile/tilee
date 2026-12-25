@@ -24,6 +24,8 @@ pub struct Settings {
     pub repository: PathBuf,
     /// What a new workspace's repository starts from.
     pub template: PathBuf,
+    /// The room that its files and its database may take together, as the administrator wrote it.
+    pub allowance: Option<String>,
     /// The runner's own home, which nobody else can enter.
     pub home: PathBuf,
     /// What the programs that it starts get of its environment.
@@ -76,6 +78,7 @@ impl Settings {
         Ok(Self {
             hub: hub.trim_end_matches('/').to_owned(),
             passed_on: env.passed_on(&token),
+            allowance: env.get("BOARD_ALLOWANCE").map(str::to_owned),
             token,
             repository: folder("WORKSPACE_DIR", tilee_workspace::repo::REPO),
             template: folder("BOARD_TEMPLATE_DIR", TEMPLATE),
