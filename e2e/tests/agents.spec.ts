@@ -189,7 +189,7 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
   const answer = await (await page.request.get('/api/agents')).text();
   expect(answer).not.toContain(relayed[0]!.ciphertext!);
   expect(server.output()).not.toContain(relayed[1]!.ciphertext!);
-  expect(server.output()).toMatch(/sign-in lg_[A-Za-z0-9_-]+: started by @pat\d+ for claude/);
+  expect(server.output()).toMatch(/sign-in id=lg_\S+ account=@pat\d+ agent=claude how=started/);
 });
 
 // Seen in the container test on the test machine: Chromium failed the page's first stream with
@@ -239,7 +239,7 @@ test('a sign-in that ended while the page had no stream shows its end once it ha
   const dialog = await startSignIn(page, 'Claude Code');
   await dialog.getByLabel('Code from claude.ai').fill('made-up-code#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect.poll(() => server.output().slice(before)).toMatch(/sign-in lg_[A-Za-z0-9_-]+: ended, signed in/);
+  await expect.poll(() => server.output().slice(before)).toMatch(/sign-in id=lg_\S+ how="signed in"/);
   await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toHaveCount(0);
   await streams.mend();
   await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 15_000 });

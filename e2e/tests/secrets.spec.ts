@@ -335,7 +335,7 @@ test.describe('connecting a service', () => {
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await dialog.getByLabel('The address you landed on').fill('http://localhost/exchange_token?code=TEST-ONLY');
     await dialog.getByRole('button', { name: 'Continue' }).click();
-    await expect.poll(() => server.output().slice(before)).toMatch(/connect cn_[A-Za-z0-9_-]+: ended, connected/);
+    await expect.poll(() => server.output().slice(before)).toMatch(/connection id=cn_\S+ how="?connected/);
     await expect(dialog.getByText('“Strava” is connected')).toHaveCount(0);
     await streams.mend();
     await expect(dialog.getByText('“Strava” is connected')).toBeVisible({ timeout: 15_000 });

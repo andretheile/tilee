@@ -425,7 +425,7 @@ test.describe('mail being down', () => {
         });
         expect(res.status).toBe(202);
       }
-      await expect.poll(() => down.server.output().includes('mail.down until'), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => down.server.output().includes('mail.down until='), { timeout: 10_000 }).toBe(true);
       const context = await newBrowserContext(browser, down.server);
       try {
         const page = await context.newPage();
