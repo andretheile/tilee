@@ -64,8 +64,8 @@ jobs:
       - run: pnpm runner:typecheck
       - run: pnpm shell:test
 
-  # The server from outside (e2e/api/README.md): the same tests for the hub in TypeScript and, area by
-  # area as it gets there, for the one in Rust.
+  # The server from outside (e2e/api/README.md): the same tests for the hub in TypeScript and
+  # for the one in Rust.
   outside:
     name: From outside
     runs-on: ubuntu-24.04

@@ -156,10 +156,9 @@ describe('what a card says', () => {
     const run = await proposals.agents.chat('alice');
     const same = await proposals.tryPropose(run, { b: 2, a: 1 }, { base });
     expect([same.status, same.body.error.code]).toEqual([409, 'nothing_changes']);
-    // Contents that are nested so deep that nobody compares them, sent as they are: a server may refuse them at once.
+    // Contents that are nested so deep that nobody compares them, sent as they are.
     const deep = (inner: number) => `${'['.repeat(2_000)}${inner}${']'.repeat(2_000)}`;
     const put = await world.api('PUT', '/api/data/notes', { as: 'alice', body: deep(1) });
-    if (put.status === 400) return void expect(put.body.error.code).toBe('invalid_json');
     expect(put.status, put.text.slice(0, 200)).toBe(200);
     const body = `{"widget":"notes","base":${JSON.stringify(put.body.updatedAt)},"from":"plan.jpg","data":${deep(2)}}`;
     const made = await world.api('POST', `/api/workspace/runs/${run.run}/propose`, { token: run.token, body });

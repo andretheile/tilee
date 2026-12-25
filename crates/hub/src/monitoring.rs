@@ -71,7 +71,8 @@ impl Token {
 }
 
 impl Monitoring {
-    pub fn read(env: &Env) -> Result<Self, Wrong> {
+    /// `taken` are the ports of the hub's own.
+    pub fn read(env: &Env, taken: [u16; 2]) -> Result<Self, Wrong> {
         let tokens = Tokens { numbers: NUMBERS_TOKEN.read(env)?, events: EVENTS_TOKEN.read(env)? };
         let host = match env.get("METRICS_HOST") {
             None => IpAddr::V4(Ipv4Addr::LOCALHOST),
@@ -86,6 +87,14 @@ impl Monitoring {
                 _ => Ok(Self { at: None, tokens }),
             };
         }
+        let port = env.port("METRICS_PORT", 0)?;
+        if port == 0 {
+            return Err(Wrong("METRICS_PORT must be a port number from 1 to 65535, got \"0\"".into()));
+        }
+        if taken.contains(&port) {
+            let [page, tiles] = taken;
+            return Err(Wrong(format!("METRICS_PORT ({port}) must differ from PORT ({page}) and WIDGET_PORT ({tiles})")));
+        }
         if tokens.numbers.is_none() && !host.is_loopback() {
             return Err(Wrong(format!(
                 "METRICS_HOST {host} is not a loopback address: the listener for Prometheus is reachable there only with a token, so set METRICS_TOKEN_FILE \
@@ -94,10 +103,6 @@ impl Monitoring {
         }
         if tokens.events.is_some() && tokens.events == tokens.numbers {
             return Err(Wrong("EVENTS_TOKEN_FILE holds the token of METRICS_TOKEN_FILE: the events need one of their own (docs/events.md)".into()));
-        }
-        let port = env.port("METRICS_PORT", 0)?;
-        if port == 0 {
-            return Err(Wrong("METRICS_PORT must be a number from 1 to 65535, got \"0\"".into()));
         }
         Ok(Self { at: Some(SocketAddr::new(host, port)), tokens })
     }
@@ -385,7 +390,7 @@ mod tests {
     use super::*;
 
     fn read(more: &[(&str, &str)]) -> Result<Monitoring, String> {
-        Monitoring::read(&more.iter().copied().collect()).map_err(|Wrong(why)| why)
+        Monitoring::read(&more.iter().copied().collect(), [4400, 4401]).map_err(|Wrong(why)| why)
     }
 
     fn token(folder: &tempfile::TempDir, name: &str, text: &str) -> String {
@@ -400,7 +405,9 @@ mod tests {
         assert_eq!(at(&[]), None);
         assert_eq!(at(&[("METRICS_PORT", "9464")]), Some("127.0.0.1:9464".into()));
         assert_eq!(at(&[("METRICS_PORT", "9464"), ("METRICS_HOST", "::1")]), Some("[::1]:9464".into()));
-        for (setting, wrong) in [("METRICS_PORT", "abc"), ("METRICS_PORT", "70000"), ("METRICS_PORT", "0"), ("METRICS_HOST", "localhost"), ("METRICS_HOST", "127.0.0.1 bad")] {
+        for (setting, wrong) in
+            [("METRICS_PORT", "abc"), ("METRICS_PORT", "70000"), ("METRICS_PORT", "0"), ("METRICS_PORT", "4401"), ("METRICS_HOST", "localhost"), ("METRICS_HOST", "127.0.0.1 bad")]
+        {
             assert!(read(&[("METRICS_PORT", "9464"), (setting, wrong)]).err().unwrap().starts_with(setting));
         }
     }

@@ -23,6 +23,7 @@ mod passkeys;
 mod passwords;
 mod sign_up;
 mod start;
+mod suspensions;
 mod texts;
 
 use std::sync::Arc;
@@ -91,6 +92,7 @@ pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
     start::begin(&entry, joining.registration);
     notices::begin(&entry, channels);
     deletion::begin(&entry, workspaces, chat);
+    suspensions::begin(&entry);
     kit.confirms_with(move |asks, password, place| Arc::clone(&passwords).confirm(asks, password, place));
     Ok(routes)
 }

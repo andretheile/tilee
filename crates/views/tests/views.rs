@@ -25,7 +25,7 @@ fn board(page: &str) -> Vec<File> {
 }
 
 fn put(views: &Views, account: &str, view: View, page: &str) {
-    let new = views.write(account, view, &head(), &board(page)).unwrap();
+    let new = views.write(account, view, &head(), &board(page), None).unwrap();
     new.put_in_place().unwrap().remove().unwrap();
 }
 
@@ -84,7 +84,7 @@ fn a_view_reads_back_as_it_was_written() {
 fn a_new_view_is_seen_when_it_is_put_in_place_and_not_before() {
     let (data, views) = hub();
     put(&views, "ann", View::Draft, "one");
-    let new = views.write("ann", View::Draft, &head(), &board("two")).unwrap();
+    let new = views.write("ann", View::Draft, &head(), &board("two"), None).unwrap();
     assert_eq!(page_of(&views, "ann", View::Draft).as_deref(), Some("one"));
     let replaced = new.put_in_place().unwrap();
     assert_eq!(page_of(&views, "ann", View::Draft).as_deref(), Some("two"));
@@ -92,7 +92,7 @@ fn a_new_view_is_seen_when_it_is_put_in_place_and_not_before() {
     assert_eq!(names(&home(&data, "ann")), ["draft"]);
 
     // One that is not wanted after all leaves nothing.
-    drop(views.write("ann", View::Draft, &head(), &board("three")).unwrap());
+    drop(views.write("ann", View::Draft, &head(), &board("three"), None).unwrap());
     assert_eq!(page_of(&views, "ann", View::Draft).as_deref(), Some("two"));
     assert_eq!(names(&home(&data, "ann")), ["draft"]);
 }
@@ -103,7 +103,7 @@ fn a_write_that_fails_half_way_leaves_all_as_it_was() {
     put(&views, "ann", View::Draft, "one");
     let mut files = board("two");
     files.push(File { path: format!("{PAGE}/below-a-file"), text: String::new() });
-    assert!(views.write("ann", View::Draft, &head(), &files).is_err());
+    assert!(views.write("ann", View::Draft, &head(), &files, None).is_err());
     assert_eq!(names(&home(&data, "ann")), ["draft"]);
     assert_eq!(page_of(&views, "ann", View::Draft).as_deref(), Some("one"));
 }
@@ -122,10 +122,18 @@ fn a_file_the_account_has_already_is_not_written_again() {
     put(&views, "ann", View::Published, "one");
     assert_eq!(inode(&page("published")), first);
 
+    // The two of one step.
+    let draft = views.write("ann", View::Draft, &head(), &board("three"), None).unwrap();
+    let published = views.write("ann", View::Published, &head(), &board("three"), Some(&draft)).unwrap();
+    for new in [draft, published] {
+        new.put_in_place().unwrap().remove().unwrap();
+    }
+    assert_eq!(inode(&page("published")), inode(&page("draft")));
+
     // A copy that is damaged is not taken for the file it was.
-    fs::write(page("draft"), "0ne").unwrap();
-    put(&views, "ann", View::Draft, "one");
-    assert_eq!(page_of(&views, "ann", View::Draft).as_deref(), Some("one"));
+    fs::write(page("draft"), "thr3e").unwrap();
+    put(&views, "ann", View::Draft, "three");
+    assert_eq!(page_of(&views, "ann", View::Draft).as_deref(), Some("three"));
 }
 
 #[test]
@@ -268,7 +276,7 @@ fn nothing_is_written_through_a_link() {
     assert!(views.tidy("ann", true).unwrap_err().to_string().contains("not a directory"));
     assert!(views.sweep(0).unwrap_err().to_string().contains("not a directory"));
     symlink(outside.path(), data.path().join("users/ben")).unwrap();
-    assert!(views.write("ben", View::Draft, &head(), &board("one")).is_err());
+    assert!(views.write("ben", View::Draft, &head(), &board("one"), None).is_err());
     assert_eq!(names(outside.path()), [""; 0]);
 }
 
@@ -276,11 +284,11 @@ fn nothing_is_written_through_a_link() {
 fn an_account_or_a_path_is_never_a_way_out() {
     let (data, views) = hub();
     for account in ["", ".", "..", "../ann", "ann/ben", "/etc"] {
-        assert!(views.write(account, View::Draft, &head(), &[]).is_err(), "{account:?}");
+        assert!(views.write(account, View::Draft, &head(), &[], None).is_err(), "{account:?}");
         assert!(views.read(account, View::Draft).is_err(), "{account:?}");
     }
     for path in ["", "../board.json", "/board.json", "widgets/../../x"] {
-        assert!(views.write("ann", View::Draft, &head(), &[File { path: path.into(), text: String::new() }]).is_err(), "{path:?}");
+        assert!(views.write("ann", View::Draft, &head(), &[File { path: path.into(), text: String::new() }], None).is_err(), "{path:?}");
     }
     assert_eq!(views.copy("../../users/ann"), None);
     assert_eq!(views.copy("é"), None);
