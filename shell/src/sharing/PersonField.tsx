@@ -162,18 +162,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
       )}
       {far && <p className="share-hint">{t('That is somebody on another server. They can only look, and you see everything once more before it is shared.')}</p>}
       <div className="share-person-do">
-        {!only && (
-          <div className="segmented" role="radiogroup" aria-label={t('What they may do')}>
-            <label>
-              <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={far || access === 'view'} disabled={disabled} onChange={() => setAccess('view')} />
-              <span>{t('Can look')}</span>
-            </label>
-            <label>
-              <input type="radio" name={`${id}-access`} checked={!far && access === 'edit'} disabled={disabled || far} onChange={() => setAccess('edit')} />
-              <span>{t('Can tick and add')}</span>
-            </label>
-          </div>
-        )}
+        {!only && <AccessChoice id={id} access={far ? 'view' : access} onlyLook={far} disabled={disabled} onChange={setAccess} />}
         {/* Not switched off while it works: the focus stays, and a second press does nothing (onSubmit). */}
         <button type="submit" className="button button-primary" disabled={disabled || text.trim() === ''} aria-busy={busy || undefined}>
           {busy && <SpinnerIcon size={13} />}
@@ -181,6 +170,22 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
         </button>
       </div>
     </form>
+  );
+}
+
+/** `onlyLook`: more is not possible for whoever is named. The first choice is found by `id`. */
+function AccessChoice({ id, access, onlyLook, disabled, onChange }: { id: string; access: ShareAccess; onlyLook: boolean; disabled: boolean; onChange: (access: ShareAccess) => void }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={t('What they may do')}>
+      <label>
+        <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={access === 'view'} disabled={disabled} onChange={() => onChange('view')} />
+        <span>{t('Can look')}</span>
+      </label>
+      <label>
+        <input type="radio" name={`${id}-access`} checked={access === 'edit'} disabled={disabled || onlyLook} onChange={() => onChange('edit')} />
+        <span>{t('Can tick and add')}</span>
+      </label>
+    </div>
   );
 }
 

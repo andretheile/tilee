@@ -95,24 +95,7 @@ export function ShareDialog({ name, title, tokens, copies, onClose, onPageSettin
       }}
     >
       <div className="dialog-body">
-        <header className="dialog-head">
-          <div>
-            <WithHint
-              about={t('Share “{title}”', { title })}
-              hint={
-                <p>
-                  {site
-                    ? t('A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as the builder last finished it.')
-                    : t('They see this tile live, and nothing else of your board. If you let them edit, they can change what is in it, not how it works.')}
-                </p>
-              }
-            >
-              <h2 id="share-title">{t('Share “{title}”', { title })}</h2>
-            </WithHint>
-          </div>
-          <CloseButton onClick={close} />
-        </header>
-
+        <Heading title={title} site={site !== undefined} onClose={close} />
         {steps.finished === false && (
           <p className="dialog-notice" role="status">
             {t('The builder is still working on this tile. You can share it when it is finished.')}
@@ -160,6 +143,28 @@ export function ShareDialog({ name, title, tokens, copies, onClose, onPageSettin
         )}
       </div>
     </dialog>
+  );
+}
+
+function Heading({ title, site, onClose }: { title: string; site: boolean; onClose: () => void }) {
+  return (
+    <header className="dialog-head">
+      <div>
+        <WithHint
+          about={t('Share “{title}”', { title })}
+          hint={
+            <p>
+              {site
+                ? t('A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as the builder last finished it.')
+                : t('They see this tile live, and nothing else of your board. If you let them edit, they can change what is in it, not how it works.')}
+            </p>
+          }
+        >
+          <h2 id="share-title">{t('Share “{title}”', { title })}</h2>
+        </WithHint>
+      </div>
+      <CloseButton onClick={onClose} />
+    </header>
   );
 }
 

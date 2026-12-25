@@ -2688,7 +2688,7 @@ export class BoardClient implements DataSource {
     return { from: res.headers.get('x-export-from') === 'hub' ? 'hub' : 'workspace', left: Number(res.headers.get('x-export-left')) || 0 };
   }
 
-  // --- sharing (server mode) -------------------------------------------------------------
+  // --- one request, and the workspace it may wait for ------------------------------------
 
   /**
    * Runs a request; a 401 signs the client out, and the error is thrown again for the caller. A
