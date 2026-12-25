@@ -82,7 +82,7 @@ These are not part of this repository. Each comes under its own licence:
 
 - **The JavaScript packages** listed in `pnpm-lock.yaml`. Each one carries its licence in its own
   folder under `node_modules`, and a built image carries them that way too.
-- **The Rust crates** listed in `Cargo.lock`, compiled into the programs and the hub's addon under
+- **The Rust crates** listed in `Cargo.lock`, compiled into the programs under
   `crates/`. Each one names its licence in its own `Cargo.toml`: MIT, Apache 2.0, ISC, Zlib,
   BSD-2-Clause, BSD-3-Clause, Unicode-3.0, CDLA-Permissive-2.0 or IJG. `cargo tree --edges normal --format '{p} {l}'` lists
   them. Compiled in with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc.,

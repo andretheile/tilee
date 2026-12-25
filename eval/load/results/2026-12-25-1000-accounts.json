@@ -1,10 +1,9 @@
 {
   "format": 2,
-  "label": "new",
+  "label": "1000-accounts",
   "date": "2026-12-25",
   "startedAt": "2026-12-25T02:11:51.901Z",
   "endedAt": "2026-12-25T02:28:01.411Z",
-  "server": "new",
   "commit": {
     "sha": "80db4866bea1f4de562d334c3d33eaf14e44092d",
     "hubChanged": false

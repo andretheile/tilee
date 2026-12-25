@@ -134,6 +134,19 @@ fn a_file_of_another_form_is_refused_and_stays_as_it_is() {
 }
 
 #[test]
+fn a_file_that_several_processes_make_at_the_same_time_is_whole_for_each() {
+    let hub = Hub::new();
+    let others = [(); 3].map(|()| Hub::of(hub.folder.clone(), |_| {}));
+    for account in 0..100 {
+        let account = format!("account{account}");
+        let writes = others.each_ref().map(|other| other.store.change(&account, |own| own.write_contents(&by("todo", "anna"), "[1]")));
+        for write in writes {
+            write.wait().unwrap();
+        }
+    }
+}
+
+#[test]
 fn a_file_of_the_first_form_gets_what_it_lacks_and_keeps_what_it_has() {
     let hub = Hub::new();
     hub.write("anna", "todo", "[1]");

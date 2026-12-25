@@ -174,7 +174,7 @@ impl TryFrom<Value> for Commands {
     fn try_from(mut offered: Value) -> Result<Self, String> {
         let mut tables = Vec::new();
         for command in offered.get_mut("commands").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
-            // Version 0.5 kept a hash with each, which nobody read.
+            // What is stored may have a hash with each, which nobody reads.
             command.remove("digest");
             tables.extend(command.get("tables").map(strings).unwrap_or_default());
         }

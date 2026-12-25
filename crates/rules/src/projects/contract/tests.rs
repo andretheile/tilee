@@ -253,7 +253,7 @@ fn a_command_is_one_of_the_packages_own() {
         })
     );
     assert_eq!(read.get("plan-show").unwrap().timeout, 30);
-    // Version 0.5 kept a hash with each.
+    // What is stored may have a hash with each.
     let mut kept = sent.clone();
     kept["commands"][0]["digest"] = json!("a".repeat(64));
     assert_eq!(serde_json::from_value::<Commands>(kept).unwrap(), read);

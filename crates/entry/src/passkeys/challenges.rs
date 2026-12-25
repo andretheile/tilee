@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn one_from_before_an_update_holds() {
-        // Made by version 0.5 with the same secret, to end at 1798099500.
+        // Made with the same secret, to end at 1798099500.
         let cookie = "hs256.1798099500.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.qnjsfMjIPYojYpbaFoMi4JeWrfsyvV0OwR0_e8Ctg_0";
         let challenge = Challenge { text: "A".repeat(43), ends: Time(1_798_099_500_000) };
         assert_eq!(challenges().read(cookie, NOW), Some(challenge.clone()));

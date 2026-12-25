@@ -52,8 +52,7 @@ impl Arriving {
     /// What was on its way when the hub stopped is no more.
     pub fn new(kit: &Kit, room: u64, largest: u64) -> std::io::Result<Self> {
         let folder = kit.settings.data_dir.join(FOLDER);
-        tilee_disk::remove(&folder)?;
-        std::fs::create_dir(&folder)?;
+        tilee_disk::start_anew(&folder)?;
         Ok(Self { folder, room: room.max(largest), share: (room / 4).max(largest), whole: kit.tuning.wait("given-body", WHOLE), held: Arc::default() })
     }
 
