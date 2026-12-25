@@ -4056,11 +4056,56 @@ export interface ChatMessage {
    * text as the person's message.
    */
   next?: string[];
+  /** On an agent's answer: its run proposes changes of the person's settings, which wait for them (GET /api/chat/settings says which, and how they stand). */
+  settings?: true;
+  /** On an agent's answer: the names of keys its run asks for, at most three. The page draws a field for each that a tile of the person's names (SettingsCards.tsx). */
+  keys?: string[];
+  /** On an agent's answer: the pages of the settings its run hands over, at most three, each by the last part of its address. */
+  pages?: string[];
   /**
    * Files and pictures the assistant or builder gave to the person (`file:<id>`
    * references resolved by GET /api/chat into viewer-sealed widget-origin addresses).
    */
   files?: GivenFileRef[];
+}
+
+/** The settings an agent can propose a change of; anything else is decided on the page of the settings alone. */
+export type AskedSetting =
+  | 'language'
+  | 'timezone'
+  | `model.${RunKind}`
+  | `thinking.${RunKind}`
+  | 'sleep'
+  | 'telegram.assistant'
+  | 'telegram.asks'
+  | 'mail.on'
+  | 'mail.assistant'
+  | 'device.assistant'
+  | 'device.waits'
+  | 'device.asks';
+
+/** One of them, and what it is to be: a language, a time zone, a model's name or a thinking level (`default` for the AI's own), or `on` and `off`. */
+export interface AskedChange {
+  name: AskedSetting;
+  value: string;
+  /** What it is now; null when it cannot be changed any longer. */
+  now: string | null;
+  /** The AI a model or a thinking level is for. */
+  agent?: AgentName;
+}
+
+/** What one run proposes, and what became of it: null while it waits; `replaced` by a newer one about the same setting. */
+export interface AskedSettings {
+  run: string;
+  conversation: Conversation;
+  at: string;
+  changes: AskedChange[];
+  became: 'set' | 'no' | 'replaced' | null;
+}
+
+/** `GET /api/chat/settings`: the newest first. */
+export interface AskedSettingsResponse {
+  proposals: AskedSettings[];
 }
 
 /** A file a message carried. */
@@ -4261,6 +4306,8 @@ export interface Routine {
    * while it is allowed.
    */
   lastAllowed: RoutineAllowed | null;
+  /** What a run proposes that a routine the user allowed does instead. It goes on as it is until the user says yes; left out when nothing is proposed. */
+  change?: { run: string | null; at: string; does: RoutineAllowed };
   /** Its own level of internet, part of what the user allows; null for the user's level for routines. */
   internet: InternetLevel | null;
   /**
@@ -4560,6 +4607,10 @@ export type NoticeFacts =
   /** `by`: the conversation of the run that proposed or changed it; null where that run is no longer known. */
   | { kind: 'routine-proposed'; routine: RoutineRef; tile: NoticeTile | null; by: 'builder' | 'assistant' | null }
   | { kind: 'routine-wants'; routine: RoutineRef; tile: NoticeTile | null; writes: string[]; onEvent: boolean; tell: ChannelName[] }
+  /** A run proposes that a routine the person allowed does something else. */
+  | { kind: 'routine-change'; routine: RoutineRef; tile: NoticeTile | null; by: 'builder' | 'assistant' | null }
+  /** A run proposes changes of the person's settings; they are answered under its answer in the chat. */
+  | { kind: 'settings-proposal'; run: string; conversation: Conversation; by: 'builder' | 'assistant'; settings: AskedSetting[] }
   | { kind: 'job-request'; request: string; tile: NoticeTile; job: string }
   /** `title`: how a person reads the project, its main package's name for packages, else its name. */
   | { kind: 'project-request'; request: string; name: string; title: string; change: 'add' | 'update' }
@@ -4720,6 +4771,8 @@ export type HubEvent =
   | { event: 'given-files'; data: Record<string, never> }
   /** A change of a tile's contents was proposed or answered: GET /api/proposed again. */
   | { event: 'proposed'; data: Record<string, never> }
+  /** A change of the person's settings was proposed or answered: GET /api/chat/settings again. */
+  | { event: 'asked-settings'; data: Record<string, never> }
   /** The account's notices may have changed: the page asks GET /api/notices again. */
   | { event: 'notices'; data: Record<string, never> }
   /**

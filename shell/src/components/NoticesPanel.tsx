@@ -34,6 +34,7 @@ import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
 import { NoNotesDialog, NotesOfDialog } from './OthersNotes.tsx';
 import { LoadingRows } from './Skeleton.tsx';
+import { askedLabel } from './SettingsCards.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
@@ -248,6 +249,24 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         title: t('{routine} asks for more', { routine: notice.routine.title }),
         sentence: t('It was changed and waits for your yes again.'),
         action: lookAtRoutine(notice.routine.id),
+      };
+    case 'routine-change':
+      return {
+        title: t('A change of {tile} waits for your yes', { tile: notice.routine.title }),
+        sentence: t('The routine goes on as it is until then.'),
+        action: lookAtRoutine(notice.routine.id),
+      };
+    case 'settings-proposal':
+      return {
+        title: t('A change of your settings waits for your yes'),
+        sentence: joinAnd(notice.settings.map(askedLabel)),
+        action: {
+          label: t('Look at it'),
+          run: () => {
+            navigate('/');
+            void client.showAnswerOf(notice.conversation, notice.run);
+          },
+        },
       };
     case 'job-request': {
       const request = state.jobs?.requests.find((r) => r.id === notice.request);

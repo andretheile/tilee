@@ -6,7 +6,8 @@
 //
 // A routine that an agent made or changed is a proposal: the panel shows it
 // as one, with its whole prompt and schedule, says it is waiting for the user, and offers Allow and
-// Discard. The chat shows the same card under the answer of the run that proposed it.
+// Discard. The chat shows the same card under the answer of the run that proposed it. A run can also
+// propose a change of a routine that the user allowed, which goes on as it is until they say yes.
 //
 // A routine may have a level of internet of its own, which the panel shows and
 // the form sets; a proposal with a level other than `off` says in plain words what it wants.
@@ -35,6 +36,7 @@ import {
   type InternetFit,
   type InternetLevel,
   type Routine,
+  type RoutineAllowed,
   type RoutineAsker,
   type RoutineInput,
   type RoutineLastRun,
@@ -48,6 +50,7 @@ import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence,
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { cannotText, inlineLevelName, levelName, levelText, ROUTINE_WANTS } from '../internet.ts';
+import { ChangeCard } from './ChangeCard.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, LockIcon, PencilIcon, PlayIcon, PlusIcon, RefreshIcon, SendIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { givenOf } from './OtherServers.tsx';
 import { LoadingRows } from './Skeleton.tsx';
@@ -227,26 +230,46 @@ function RecentRuns({ routine, now }: { routine: Routine; now: number }) {
   );
 }
 
-/**
- * What an agent changed since the user allowed the routine: each
- * field that differs, as it was and as it is now. Empty for a routine the user never allowed.
- */
-function routineChanges(routine: Routine, titleOf: (name: string) => string = (name) => name): { field: string; label: string; before: string; after: string }[] {
-  const was = routine.lastAllowed;
-  if (!was) return [];
+/** What differs between two of what a routine does: each field that does, as it was and as it is then. */
+function differences(was: RoutineAllowed, is: RoutineAllowed, titleOf: (name: string) => string): { field: string; label: string; before: string; after: string }[] {
   const speaks = (quiet: boolean) => (quiet ? t('only when there is something to say') : t('every time'));
   const keeps = (widget: string | null) => (widget ? titleOf(widget) : t('no tile'));
   const reaches = (level: InternetLevel | null) => (level ? levelName(level) : t('your level for routines'));
   const out: { field: string; label: string; before: string; after: string }[] = [];
-  if (was.title !== routine.title) out.push({ field: 'title', label: t('Name#routine'), before: was.title, after: routine.title });
-  if (JSON.stringify(was.schedule) !== JSON.stringify(routine.schedule)) {
-    out.push({ field: 'schedule', label: t('When'), before: was.schedule ? scheduleText(was.schedule) : t('unknown'), after: scheduleText(routine.schedule) });
+  if (was.title !== is.title) out.push({ field: 'title', label: t('Name#routine'), before: was.title, after: is.title });
+  if (JSON.stringify(was.schedule) !== JSON.stringify(is.schedule)) {
+    out.push({ field: 'schedule', label: t('When'), before: was.schedule ? scheduleText(was.schedule) : t('unknown'), after: scheduleText(is.schedule) });
   }
-  if (was.quiet !== routine.quiet) out.push({ field: 'quiet', label: t('Answers'), before: speaks(was.quiet), after: speaks(routine.quiet) });
-  if (was.widget !== routine.widget) out.push({ field: 'widget', label: t('Keeps current'), before: keeps(was.widget), after: keeps(routine.widget) });
-  if (was.internet !== routine.internet) out.push({ field: 'internet', label: t('Internet'), before: reaches(was.internet), after: reaches(routine.internet) });
-  if (was.prompt !== routine.prompt) out.push({ field: 'prompt', label: t('What the assistant does'), before: was.prompt, after: routine.prompt });
+  if (was.quiet !== is.quiet) out.push({ field: 'quiet', label: t('Answers'), before: speaks(was.quiet), after: speaks(is.quiet) });
+  if (was.widget !== is.widget) out.push({ field: 'widget', label: t('Keeps current'), before: keeps(was.widget), after: keeps(is.widget) });
+  if (was.internet !== is.internet) out.push({ field: 'internet', label: t('Internet'), before: reaches(was.internet), after: reaches(is.internet) });
+  if (was.prompt !== is.prompt) out.push({ field: 'prompt', label: t('What the assistant does'), before: was.prompt, after: is.prompt });
   return out;
+}
+
+/** What an agent changed since the user allowed the routine. Empty for a routine the user never allowed. */
+function routineChanges(routine: Routine, titleOf: (name: string) => string = (name) => name): ReturnType<typeof differences> {
+  return routine.lastAllowed ? differences(routine.lastAllowed, routine, titleOf) : [];
+}
+
+/**
+ * What a run proposes that a routine the user allowed does instead, in the chat under its answer and in
+ * the routines panel. The routine goes on as it is; "Change" sets exactly what the card shows.
+ */
+export function RoutineChangeCard({ routine, client }: { routine: Routine; client: BoardClient }) {
+  const does = routine.change?.does;
+  if (!does) return null;
+  return (
+    <ChangeCard
+      name={t('Proposed change of the routine “{title}”', { title: routine.title })}
+      head={tx('The routine {title} would change:', { title: <strong>{routine.title}</strong> })}
+      rows={differences(routine, does, (name) => name).map(({ field, label, before, after }) => ({ key: field, label, before, after, long: field === 'prompt' }))}
+      onChange={() => client.takeRoutineChange(routine.id, does)}
+      onRefuse={() => client.refuseRoutineChange(routine.id)}
+      sentence={errorText}
+      data={{ 'data-testid': 'routine-change', 'data-routine': routine.id }}
+    />
+  );
 }
 
 /**
@@ -611,6 +634,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                           </p>
                         )}
                         {waiting && <RoutineProposal routine={routine} client={client} titleOf={titleOf} place="panel" />}
+                        {!waiting && routine.change && <RoutineChangeCard routine={routine} client={client} />}
                         {routine.widget && !routine.orphaned && !waiting && (
                           <p className="routine-widget">{tx('Keeps {widget} current', { widget: <strong>{titleOf(routine.widget)}</strong> })}</p>
                         )}

@@ -23,6 +23,8 @@ import {
   type AskPeopleResponse,
   type AskRequest,
   type AsksResponse,
+  type AskedSettings,
+  type AskedSettingsResponse,
   type AskStop,
   type AskStopsResponse,
   type AuthorizationAnswer,
@@ -149,6 +151,7 @@ import {
   type PutDataResponse,
   type RefreshStatus,
   type Routine,
+  type RoutineAllowed,
   type RoutineInput,
   type RoutinesResponse,
   type RunKind,
@@ -200,6 +203,7 @@ import {
   hasPinnedWidget,
   type PinnedTile,
 } from './shared/index.ts';
+import { ofAgent, stepsOf } from './asked-settings.ts';
 import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
@@ -377,6 +381,8 @@ export interface ClientState {
   peopleAnswers: PeopleAnswersResponse['answers'] | null;
   /** Server mode: the changes of tiles the assistant proposed, as each stands. */
   proposed: ProposedResponse | null;
+  /** Server mode: the changes of the person's settings that runs proposed, once an answer shows one. */
+  askedSettings: AskedSettingsResponse | null;
   /** A file that a tile's own reader reads for this page, and what came of it, in a window (FileReading.tsx). */
   fileReading: FileReading | null;
   /** What the user's frames marked in their name lately. */
@@ -1010,6 +1016,8 @@ const LOADS = {
   otherServers: { path: '/api/other-servers', resync: 'loaded' },
   // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
   proposed: { path: '/api/proposed', event: 'proposed', on: 'always', resync: 'server' },
+  // Changes of the person's settings proposed or answered, here or in another tab.
+  askedSettings: { path: '/api/chat/settings', event: 'asked-settings', on: 'loaded', resync: 'loaded' },
   // Questions about tiles: one asked, answered, settled or gone, here or by anyone they concern.
   asks: { path: '/api/asks', event: 'asks', on: 'always', resync: 'server' },
   // A tile chat opened or removed, here or in another tab.
@@ -1065,6 +1073,7 @@ function firstState(): ClientState {
     askStops: null,
     peopleAnswers: null,
     proposed: null,
+    askedSettings: null,
     fileReading: null,
     markNotice: null,
     otherServers: null,
@@ -2367,6 +2376,50 @@ export class BoardClient implements DataSource {
     } finally {
       this.#loadNoticesSoon();
     }
+  }
+
+  // --- changes of the person's settings that a run proposed ---------------------------------
+
+  #askedLoads: Promise<void> | null = null;
+
+  /** How they stand now. Several asks at once are one. */
+  loadAskedSettings(): Promise<void> {
+    this.#askedLoads ??= this.#load('askedSettings').finally(() => (this.#askedLoads = null));
+    return this.#askedLoads;
+  }
+
+  /**
+   * The person's yes, which only a press of theirs calls (SettingsCards.tsx): the page sets exactly what
+   * it showed, as the settings themselves would, and then tells the hub that it is done.
+   */
+  async setAskedSettings({ run, changes }: AskedSettings): Promise<void> {
+    try {
+      const models = changes.some(ofAgent) ? (await this.#call<ModelsResponse>('GET', '/api/agents/models')).settings : null;
+      for (const step of stepsOf(changes, models)) {
+        if (step.set === 'timezone') await this.setTimezone(step.to);
+        else if (step.set === 'model') await this.setModel(step.agent, step.kind, step.to);
+        else if (step.set === 'sleep') await this.setSleep(step.to);
+        else if (step.set === 'channel') await this.setChannel(step.channel, step.to);
+        else await this.chooseLanguage(step.to);
+      }
+      await this.#call('POST', `/api/chat/settings/${encodeURIComponent(run)}`, { set: true });
+    } finally {
+      await this.#askedAnswered();
+    }
+  }
+
+  /** The person's no. */
+  async refuseAskedSettings(run: string): Promise<void> {
+    try {
+      await this.#call('POST', `/api/chat/settings/${encodeURIComponent(run)}`, { set: false });
+    } finally {
+      await this.#askedAnswered();
+    }
+  }
+
+  async #askedAnswered(): Promise<void> {
+    await this.#load('askedSettings');
+    this.#loadNoticesSoon();
   }
 
   // --- a file that a tile's own reader reads ------------------------------------------------
@@ -4091,6 +4144,18 @@ export class BoardClient implements DataSource {
     return routine;
   }
 
+  /** The person's yes to what a run proposed a routine to do instead: exactly what the page showed. */
+  async takeRoutineChange(id: string, { title, prompt, schedule, quiet }: RoutineAllowed): Promise<void> {
+    await this.updateRoutine(id, { title, prompt, schedule, quiet });
+  }
+
+  /** The person's no: the routine goes on as it is. */
+  async refuseRoutineChange(id: string): Promise<void> {
+    const routine = await this.#call<Routine>('DELETE', `/api/routines/${encodeURIComponent(id)}/change`);
+    const routines = this.#state.routines;
+    if (routines) this.#set({ routines: { ...routines, routines: routines.routines.map((r) => (r.id === id ? routine : r)) } });
+  }
+
   /**
    * Today's order of the board goes (`DELETE /api/arranged`): the board shows the person's own order
    * at once, and follows the hub's `board` event.
@@ -4296,6 +4361,14 @@ export class BoardClient implements DataSource {
   showAnswer(conversation: Conversation, message: string): void {
     this.#set({ chatShow: { conversation, message } });
     this.showConversation(conversation);
+  }
+
+  /** Opens the chat on what a run answered, once the page knows that conversation. */
+  async showAnswerOf(conversation: Conversation, run: string): Promise<void> {
+    this.showConversation(conversation);
+    if (!this.#state.chats[conversation]) await this.loadChat(conversation);
+    const message = this.#state.chats[conversation]?.messages.findLast((m) => m.run === run && m.role === 'agent');
+    if (message) this.#set({ chatShow: { conversation, message: message.id } });
   }
 
   /** The chat brought the message into view. */

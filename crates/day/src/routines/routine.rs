@@ -214,8 +214,13 @@ impl Routine {
         routine.orphaned &= wanted.widget.is_none() && wanted.enabled != Some(true);
         routine.takes(wanted);
         // Whatever it was to do instead was said of what it did until now.
-        if routine.does != self.does {
-            routine.change = None;
+        if routine.does != self.does
+            && let Some(change) = routine.change.take()
+            && routine.approved
+            && change.does == routine.does
+        {
+            // Its person said yes to it: the answer of that run shows so.
+            routine.proposed_run = change.run;
         }
         if routine.approved {
             routine.allowed = Some(routine.does.clone());
