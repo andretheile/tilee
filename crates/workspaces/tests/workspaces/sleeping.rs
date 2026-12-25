@@ -354,6 +354,28 @@ async fn what_is_due_wakes_it_in_time() {
 }
 
 #[tokio::test]
+async fn what_came_due_after_it_did_not_wake_waits_until_it_is_tried_again() {
+    let mut place = Place::asleep().await;
+    place.needs("anna", When::Due(place.in_minutes(10), Why::Routine), "a routine is due");
+    place.hub.passes(9 * MINUTE).await;
+    place.is_not_started("anna", "start_failed").await;
+    // Its time came, and its run waits.
+    place.hub.passes(MINUTE).await;
+    place.needs_no_more();
+    place.needs("anna", When::Waits(Why::Routine), "a routine's run waits");
+    assert!(!place.hub.workspaces.is_awake_for("anna", Why::Routine).await);
+    place.hub.passes(4 * MINUTE - 1).await;
+    assert_eq!((place.main.is_idle().await, place.is("anna").await), (true, "asleep, start".to_owned()));
+    place.hub.passes(1).await;
+    place.is_not_started("anna", "start_failed").await;
+    // Its person does not wait for that.
+    let needed = place.wakes("anna", Why::Chat);
+    place.is_started("anna").await;
+    assert!(needed.await.unwrap());
+    assert_eq!(place.woke_for("anna").await, ["routine", "routine", "chat"]);
+}
+
+#[tokio::test]
 async fn a_tile_is_refreshed_while_it_sleeps_though_not_often() {
     let mut place = Place::asleep().await;
     place.needs("anna", When::Refresh(place.in_minutes(10)), "a tile is refreshed");
