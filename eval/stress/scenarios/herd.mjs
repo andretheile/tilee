@@ -79,7 +79,7 @@ async function morning(world, driver, indices, name, { waitMs }) {
   await until(() => runners.every((r) => runsOf(r).some((x) => x.ended)), Math.max(0, duePerf + waitMs - performance.now()), 1000);
   // A second run of one routine would come within its next tick.
   await sleep(25_000);
-  const stage = meter.finish({ asleep, budget: Number.isFinite(driver.budget) ? driver.budget : null });
+  const stage = await meter.finish({ asleep, budget: Number.isFinite(driver.budget) ? driver.budget : null });
   const starts = [];
   const ends = [];
   let once = 0;

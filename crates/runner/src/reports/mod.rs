@@ -42,6 +42,8 @@ pub enum Kind {
     Sites,
     Offers,
     History,
+    /// How the agents are.
+    Agents,
     Secrets,
 }
 
@@ -55,6 +57,7 @@ impl Kind {
             Self::Sites => "sites",
             Self::Offers => "offers",
             Self::History => "history",
+            Self::Agents => "agents",
             Self::Secrets => "secrets",
         }
     }
@@ -100,26 +103,24 @@ pub trait Report: Send {
     fn send<'a>(&'a mut self, hub: &'a Hub, anew: bool) -> BoxFuture<'a, Result<bool, NotSent>>;
 }
 
-/// One that is a single piece at a path of its own.
+/// One that is a single piece at a path of its own. While there is nothing to say yet, nothing is sent.
 pub struct Whole<F> {
     path: &'static str,
     is_now: F,
     sent: Option<Value>,
 }
 
-impl<F: Fn() -> Value + Send> Whole<F> {
+impl<F: Fn() -> Option<Value> + Send> Whole<F> {
     pub fn new(path: &'static str, is_now: F) -> Self {
         Self { path, is_now, sent: None }
     }
 }
 
-impl<F: Fn() -> Value + Send> Report for Whole<F> {
+impl<F: Fn() -> Option<Value> + Send> Report for Whole<F> {
     fn send<'a>(&'a mut self, hub: &'a Hub, anew: bool) -> BoxFuture<'a, Result<bool, NotSent>> {
         let now = (self.is_now)();
         async move {
-            if !anew && self.sent.as_ref() == Some(&now) {
-                return Ok(false);
-            }
+            let Some(now) = now.filter(|now| anew || self.sent.as_ref() != Some(now)) else { return Ok(false) };
             hub.put(self.path, &now).await?;
             self.sent = Some(now);
             Ok(true)
@@ -320,7 +321,7 @@ mod tests {
         let is_now = Arc::new(Mutex::new(json!(1)));
         let mut reporter = Reporter::new(reports.clone(), hub);
         let shown = Arc::clone(&is_now);
-        reporter.add(Kind::Secrets, Whole::new("/x", move || shown.lock().unwrap().clone()));
+        reporter.add(Kind::Secrets, Whole::new("/x", move || Some(shown.lock().unwrap().clone())));
         (web, reports, is_now, tokio::spawn(reporter.send()).abort_handle())
     }
 
@@ -373,7 +374,7 @@ mod tests {
         let (_web, hub) = crate::hub::tests::hub(async |_| Reply::ok("{}")).await;
         let reports = Reports::new(Log::new(Box::new(drop)));
         let mut reporter = Reporter::new(reports.clone(), hub);
-        reporter.add(Kind::Draft, Whole::new("/draft", || json!(1)));
+        reporter.add(Kind::Draft, Whole::new("/draft", || Some(json!(1))));
         reporter.add(Kind::Secrets, Never);
         reports.changed(Kind::Secrets);
         reports.changed(Kind::Draft);
