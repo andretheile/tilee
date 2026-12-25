@@ -124,8 +124,9 @@ fn a_service_refuses_who_and_what_it_does_not_know() {
     assert_eq!(refusal("quiet", "script", &sh("id")), "uid 1007 may not ask the script service");
     assert_eq!(refusal("root", "script", &sh("id")), "uid 0 may not ask the script service");
 
-    // The runner has as `work` only git and its own helpers started, and as `quiet` nothing.
-    assert_eq!(refusal("runner", "quiet", &sh("id")), "uid 1001 may start only nothing as quiet, not /bin/sh");
+    // The runner has as `work` only git and its own helpers started, and as `quiet` the board's command.
+    assert_eq!(refusal("runner", "quiet", &sh("id")), "uid 1001 may start only /workspace/bin/board as quiet, not /bin/sh");
+    assert!(refusal("runner", "quiet", &program(&["/workspace/bin/../bin/board"])).ends_with("not /workspace/bin/../bin/board"));
     assert!(refusal("runner", "work", &sh("id")).starts_with("uid 1001 may start only /usr/bin/git, "));
     assert!(refusal("runner", "work", &program(&["git", "--version"])).ends_with("not git"));
     assert!(container.ask("runner", "work", &program(&["/usr/bin/git", "--version"])).end().out.starts_with("git version"));
