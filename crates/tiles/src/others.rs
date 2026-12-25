@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tilee_boards::{Board, TileId};
 use tilee_kit::Answer;
 
-use crate::Tiles;
+use crate::{OfAccounts, Tiles};
 
 /// A tile as others see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,11 +36,11 @@ impl Tiles {
     pub async fn to_others(&self, tiles: &[(TileId, Arc<Board>)]) -> Answer<Vec<ToOthers>> {
         let revision = |(tile, board): &(TileId, Arc<Board>)| (tile.clone(), board.tiles.get(&tile.name).map_or(String::new(), |about| about.revision.clone()));
         let revisions: Vec<_> = tiles.iter().map(revision).collect();
-        let Some(sent) = &self.sent else { return Ok(revisions.into_iter().map(|(_, revision)| ToOthers { revision, site: None }).collect()) };
+        let Some(OfAccounts { sites, given, .. }) = &self.of_accounts else { return Ok(revisions.into_iter().map(|(_, revision)| ToOthers { revision, site: None }).collect()) };
         let mut all = Vec::with_capacity(tiles.len());
-        for ((tile, board), revision) in tiles.iter().zip(sent.given.revisions(revisions).await?) {
+        for ((tile, board), revision) in tiles.iter().zip(given.revisions(revisions).await?) {
             let site = board.tiles.get(&tile.name).and_then(|about| about.manifest.site.as_ref());
-            all.push(if let Some(site) = site { sent.sites.to_others(&tile.owner, board, site, &revision).await? } else { ToOthers { revision, site: None } });
+            all.push(if let Some(site) = site { sites.to_others(&tile.owner, board, site, &revision).await? } else { ToOthers { revision, site: None } });
         }
         Ok(all)
     }

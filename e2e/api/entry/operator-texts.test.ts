@@ -109,7 +109,7 @@ describe('the addresses that belong to the server', () => {
     await world.addUser('before', 'Imprint From Before');
     // As an earlier version made it: no way to an account allows such a handle.
     await world.restart(() => void world.db.exec("UPDATE users SET handle = 'imprint' WHERE handle = 'before'"));
-    expect(world.logged('imprint.handle')).toEqual([expect.stringContaining('"imprint"')]);
+    expect(world.logged('imprint.handle')).toEqual([expect.stringMatching(/"?imprint"?.*\/imprint/)]);
     await world.session('imprint');
     expect((await world.api('GET', '/api/me', { as: 'imprint' })).body.user).toEqual({ handle: 'imprint', name: 'Imprint From Before' });
     const { status, body } = await world.api('PUT', '/api/me/page', { as: 'imprint', body: { enabled: true } });

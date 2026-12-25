@@ -60,7 +60,7 @@ export default {
       await sleep(o.seconds * 1000);
       await chats.stop();
       clearInterval(sampler);
-      const stage = meter.finish({ factor });
+      const stage = await meter.finish({ factor });
       stages.push(stage);
 
       const lags = [];

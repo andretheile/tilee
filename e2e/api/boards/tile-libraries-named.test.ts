@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { at, CHART, MODULE, PART, THREE } from '../support/code-hosts.ts';
-import { importing, numbered, pageWith, TileLibraries } from '../support/tile-libraries.ts';
+import { importing, numbered, pageWith, TileLibraries, tileWith } from '../support/tile-libraries.ts';
 
 let tiles: TileLibraries;
 afterEach(() => tiles?.close());
@@ -102,7 +102,7 @@ describe('an address in a page', () => {
     tiles.have(many.flat());
     await tiles.stores('alice', pageWith(...many[0]!));
     expect(tiles.requests).toHaveLength(64);
-    await tiles.stores('alice', pageWith(...many[0]!), 'draft', { 'widgets/two/index.html': pageWith(...many[1]!), 'widgets/three/index.html': pageWith(...many[2]!) });
+    await tiles.stores('alice', pageWith(...many[0]!), 'draft', { ...tileWith('two', ...many[1]!), ...tileWith('three', ...many[2]!) });
     expect(tiles.requests).toHaveLength(128);
   });
 });

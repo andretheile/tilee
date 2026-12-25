@@ -1,0 +1,183 @@
+//! The first visit of an account that has a workspace of the server's: its person sees how far that is, and chooses the AI
+//! that is to work there, or goes on without one. Once they have signed in to one, it is over, and they are greeted. An
+//! account that was made in another way has none.
+
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::response::Json;
+use axum::routing::get;
+use rusqlite::{OptionalExtension as _, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tilee_chat::{Chat, SignedIn, Wrote};
+use tilee_kit::live::{Event, Topic};
+use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who};
+use tilee_rules::agents::Agent;
+use tilee_workspaces::{Setup, SetupChanged, Workspaces};
+
+use crate::entry::{Entry, not_signed_in};
+use crate::invitations::tell_operators;
+
+const BODY: usize = 1024;
+
+/// The agents that somebody can sign in to from the page, which is what the first visit leads to.
+const OFFERED: [Agent; 5] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok];
+
+/// Where an account is with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Stage {
+    /// Its person has not signed in to an agent yet, nor said that they go on without.
+    Agent,
+    Done,
+}
+
+/// The first visit as the page shows it.
+#[derive(Serialize)]
+struct Visit {
+    state: Stage,
+    agent: Option<Agent>,
+    skipped: bool,
+    /// Its person has said nothing in the chat yet.
+    first: bool,
+    workspace: Setup,
+}
+
+struct FirstVisits {
+    kit: Arc<Kit>,
+    workspaces: Workspaces,
+    chat: Chat,
+}
+
+/// What somebody chose.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Choice {
+    Agent { agent: Value },
+    Without { skip: bool },
+}
+
+/// `/api/onboarding`
+pub(crate) fn routes(entry: &Entry, workspaces: &Workspaces, chat: &Chat) -> Routes {
+    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), chat: chat.clone() });
+    let (changes, signs_in, writes) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
+    all.kit.on(move |changed: &SetupChanged| changes.tell_again(&changed.account));
+    all.kit.on(move |news: &SignedIn| signs_in.kit.work.begin(Arc::clone(&signs_in).is_signed_in(news.clone())));
+    all.kit.on(move |news: &Wrote| writes.has_written(&news.account));
+    Routes::new().at("/api/onboarding", Who::PERSON, get(FirstVisits::show).put(FirstVisits::choose).with_state(all))
+}
+
+/// Where this account is with its first visit.
+pub(crate) fn stage(everyone: &Everyone<'_>, account: &str) -> Answer<Stage> {
+    let is_ahead = everyone.db().prepare_cached("SELECT 1 FROM onboarding WHERE user_id = ? AND state = 'agent'")?.exists([account])?;
+    Ok(if is_ahead { Stage::Agent } else { Stage::Done })
+}
+
+impl FirstVisits {
+    async fn show(State(this): State<Arc<Self>>, caller: Caller) -> Answer<Json<Visit>> {
+        Arc::clone(&this.kit).look_at_all(move |everyone| this.of(everyone, &caller.account)).await.map(Json)
+    }
+
+    async fn choose(State(this): State<Arc<Self>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+        let sent: Value = sent.json(BODY).await?;
+        let wrong = || Refusal::invalid("invalid_body", "the body is { \"agent\": \"<name>\" } or { \"skip\": true }");
+        let agent = match serde_json::from_value(sent).map_err(|_| wrong())? {
+            Choice::Agent { agent } => Some(offered(&agent)?),
+            Choice::Without { skip: true } => None,
+            Choice::Without { .. } => return Err(wrong()),
+        };
+        let choose = Arc::clone(&this.kit).change_all(move |everyone| {
+            caller.still(everyone)?;
+            let (account, state) = (&*caller.account, if agent.is_some() { "agent" } else { "done" });
+            let mut choose = everyone.db().prepare_cached("UPDATE onboarding SET agent = ?2, state = ?3, skipped = ?2 IS NULL WHERE user_id = ?1 AND state = 'agent'")?;
+            if choose.execute(params![account, agent.map(Agent::as_str), state])? == 0 {
+                return Err(Refusal::conflict("onboarding_done", "the first visit is over already"));
+            }
+            Ok(json!({ "onboarding": this.tells(everyone, &caller.account)? }))
+        });
+        choose.await.map(Json)
+    }
+
+    fn of(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Visit> {
+        let profile = everyone.account(account)?.ok_or_else(not_signed_in)?;
+        let workspace = self.workspaces.setup(everyone, &profile)?;
+        let mut kept = everyone.db().prepare_cached("SELECT agent, skipped, first_message_at IS NULL FROM onboarding WHERE user_id = ?")?;
+        let kept = kept.query_one([account], |row| Ok((row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?))).optional()?;
+        let (agent, skipped, first) = kept.unwrap_or_default();
+        Ok(Visit { state: stage(everyone, account)?, agent: agent.and_then(|agent| agent.parse().ok()), skipped, first, workspace })
+    }
+
+    /// Tells the account's pages how it is once the change is made.
+    fn tells(&self, everyone: &Everyone<'_>, account: &Arc<str>) -> Answer<Visit> {
+        let visit = self.of(everyone, account)?;
+        let (live, pages, event) = (self.kit.live.clone(), Topic::Account(Arc::clone(account)), Event::new("onboarding", &visit));
+        everyone.after(move || live.tell(&pages, &event));
+        Ok(visit)
+    }
+
+    /// An agent works for the account now. If its person just signed in to it themselves, that is the end of their first
+    /// visit, and it greets them, unless it is not to build for them.
+    async fn is_signed_in(self: Arc<Self>, SignedIn { account, agent, on_page }: SignedIn) {
+        let (this, person) = (Arc::clone(&self), Arc::clone(&account));
+        let ends = self.kit.change_all(move |everyone| {
+            let (db, now) = (everyone.db(), everyone.now().to_string());
+            // The administrators see whether an account ever had an agent. One without a first visit has one that is over.
+            let mut first = db.prepare_cached(
+                "INSERT INTO onboarding (user_id, state, first_message_at, connected_at, created_at) SELECT id, 'done', ?2, ?2, created_at FROM users WHERE id = ?1
+                 ON CONFLICT (user_id) DO UPDATE SET connected_at = excluded.connected_at WHERE connected_at IS NULL",
+            )?;
+            if first.execute([&*person, &*now])? > 0 {
+                let live = this.kit.live.clone();
+                everyone.after(move || tell_operators(&live));
+            }
+            let mut end = db.prepare_cached("UPDATE onboarding SET state = 'done', agent = ?2, greeted = 1 WHERE user_id = ?1 AND state = 'agent'")?;
+            if !on_page || end.execute([&*person, agent.as_str()])? == 0 {
+                return Ok(false);
+            }
+            this.tells(everyone, &person)?;
+            Ok(everyone.choices(&person)?.is_some_and(|choices| choices.builder))
+        });
+        let greets = async {
+            if ends.await? {
+                let chat = self.chat.clone();
+                self.kit.change(&account, move |own| chat.welcomes(own, agent)).await?;
+            }
+            Ok::<_, Refusal>(())
+        };
+        if let Err(error) = greets.await {
+            self.kit.log.warn("first-visit.failed", &[("account", &format_args!("@{account}")), ("error", &error)]);
+        }
+    }
+
+    /// Their first message: from now on not everything is new to them.
+    fn has_written(self: &Arc<Self>, account: &Arc<str>) {
+        let (this, account) = (Arc::clone(self), Arc::clone(account));
+        drop(self.kit.change_all(move |everyone| {
+            let mut first = everyone.db().prepare_cached("UPDATE onboarding SET first_message_at = ? WHERE user_id = ? AND first_message_at IS NULL")?;
+            if first.execute([&*everyone.now().to_string(), &*account])? > 0 {
+                this.tells(everyone, &account)?;
+            }
+            Ok(())
+        }));
+    }
+
+    /// Tells the account's pages how it is now: its workspace is on its way, or there.
+    fn tell_again(self: &Arc<Self>, account: &Arc<str>) {
+        let (this, account) = (Arc::clone(self), Arc::clone(account));
+        drop(self.kit.look_at_all(move |everyone| {
+            // It may be gone meanwhile.
+            if everyone.account(&account)?.is_some() {
+                let visit = this.of(everyone, &account)?;
+                this.kit.live.tell(&Topic::Account(account), &Event::new("onboarding", &visit));
+            }
+            Ok(())
+        }));
+    }
+}
+
+fn offered(named: &Value) -> Answer<Agent> {
+    let agent = named.as_str().and_then(|name| name.parse().ok()).filter(|agent| OFFERED.contains(agent));
+    let names = || OFFERED.map(|agent| format!("\"{agent}\" ({})", agent.label())).join(", ");
+    agent.ok_or_else(|| Refusal::invalid("invalid_agent", format!("the AI to choose is one of {}", names())))
+}

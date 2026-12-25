@@ -50,8 +50,12 @@ const agentRuns = () => runner.events.filter((e) => e.event === 'trigger' && (e.
 async function triggerOf(run: string): Promise<Record<string, any>> {
   return (await runner.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === run)).data as Record<string, any>;
 }
-const end = (run: string) =>
-  world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'NOTHING', error: null, commit: null }] } });
+/** The run ends, and the server has written down when. So a test may move the clock on right after it. */
+async function end(run: string) {
+  const answer = await world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'NOTHING', error: null, commit: null }] } });
+  await world.settled();
+  return answer;
+}
 
 /** A run of a conversation, answered as the runner: its run token, valid while it runs. */
 async function chatRun(conversation: 'builder' | 'assistant'): Promise<{ run: string; token: string }> {
@@ -398,6 +402,7 @@ describe('what a script asks for does not push out what the person scheduled', (
     // A tick while it is still in the way changes nothing; the run's end gives it its turn at once.
     clock = await world.pass(3 * MINUTE);
     await world.round('routines');
+    await world.settled();
     expect(agentRuns().filter((r) => r.routine?.id === morning.id)).toEqual([]);
     await world.answer('alice', (await triggerOf(asked.body.run!)).id, true);
     await end(asked.body.run!);

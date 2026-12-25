@@ -1,5 +1,5 @@
 //! What the store promises about its files, its threads and the passes over every account. What its
-//! questions answer is tested through the hub (`hub/test/`), which asks them.
+//! questions answer is tested through the hub (`e2e/api/`), which asks them.
 
 mod support;
 
@@ -176,6 +176,23 @@ fn a_pass_deletes_what_was_kept_for_long_enough_and_tells_who_shows_something() 
     assert_eq!(hub.sweep(Time(NOW.0 + 8 * DAY)).unwrap().gone, 2);
     assert_eq!(hub.sweep(Time(NOW.0 + 31 * DAY)).unwrap().gone, 2);
     assert_eq!(hub.contents("anna", "todo"), Some("[2]".into()));
+}
+
+#[test]
+fn what_a_change_deletes_is_in_no_file_once_the_change_is_kept() {
+    let hub = Hub::new();
+    hub.write("anna", "todo", r#"["marmalade"]"#);
+    hub.write_as("anna", "todo", "bob", "[2]");
+    let forget = |refuses: bool| {
+        let forgotten = hub.store.change("anna", move |own| {
+            let deleted = own.drop_earlier("todo")?;
+            if refuses { Err(Error::Account("nobody".into())) } else { Ok(deleted) }
+        });
+        forgotten.wait().ok()
+    };
+    assert_eq!((forget(true), hub.has_bytes("anna", "marmalade")), (None, true));
+    assert_eq!((forget(false), hub.has_bytes("anna", "marmalade")), (Some(1), false));
+    assert_eq!(hub.contents("anna", "todo").as_deref(), Some("[2]"));
 }
 
 #[test]

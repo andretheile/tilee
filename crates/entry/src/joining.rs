@@ -13,7 +13,7 @@ use tilee_kit::clients::Client;
 use tilee_kit::limits::Wait;
 use tilee_kit::secrets::Key;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Everyone, Refusal};
+use tilee_kit::{Answer, Everyone, Refusal, moment};
 use tilee_rules::addresses::Handle;
 use tilee_rules::email::EmailAddress;
 use tilee_storage::Refusal as Refused;
@@ -59,8 +59,11 @@ pub(crate) struct Joining {
     entry: Arc<Entry>,
     workspaces: Workspaces,
     pub registration: Registration,
-    accounts: i64,
+    /// How many accounts the server takes, persons and page accounts.
+    pub accounts: i64,
     persons: Option<i64>,
+    /// Everybody may know how many more people it takes.
+    says_what_is_left: bool,
     a_day: i64,
     /// Whoever asks for an account without an invitation is counted by an HMAC of who they are.
     counted: Key,
@@ -83,7 +86,18 @@ impl Joining {
         let a_day = env.count("MAX_SIGNUPS_PER_DAY", 0, 1000, 100)?.cast_signed();
         let counted = entry.kit.secret.key("mail address references v1");
         let (accounts, persons) = (accounts.cast_signed(), persons.map(u64::cast_signed));
-        Ok(Arc::new(Self { entry: Arc::clone(entry), workspaces: workspaces.clone(), registration, accounts, persons, a_day, counted }))
+        let says_what_is_left = env.switch("ACCOUNTS_LEFT_SHOWN", true)? && registration == Registration::Open;
+        Ok(Arc::new(Self { entry: Arc::clone(entry), workspaces: workspaces.clone(), registration, accounts, persons, says_what_is_left, a_day, counted }))
+    }
+
+    /// How many more people can have an account, where anybody can and the server says so.
+    pub fn left(&self, everyone: &Everyone<'_>) -> Answer<Option<i64>> {
+        if !self.says_what_is_left {
+            return Ok(None);
+        }
+        let has = everyone.count()?;
+        let persons = self.persons.map_or(i64::MAX, |persons| persons - has.persons);
+        Ok(Some(persons.min(self.accounts - has.accounts).max(0)))
     }
 
     /// Refuses somebody who cannot have an account now, whatever they say of themselves. `code` is the hash of the
@@ -220,6 +234,25 @@ impl Problem {
         }
     }
 
+    /// The same for whoever runs the server, who can do something about a workspace that nothing but a machine's report
+    /// names.
+    pub fn for_operator(everyone: &Everyone<'_>, handle: &str, refused: &Refused) -> Answer<Refusal> {
+        let is_listed_only = everyone.handle_problem(handle, None, true)?.is_none();
+        Ok(match everyone.listed_workspace(handle)?.filter(|_| is_listed_only) {
+            Some(listed) => Refusal::conflict(
+                "handle_taken",
+                format!(
+                    "the handle \"{handle}\" is taken: the provisioner of the machine \"{machine}\" lists a workspace of that name (its last report {at}). If that \
+                     workspace is this person's (the hub's data was restored from a backup older than it), give --take-listed; if the machine is gone for good, forget its \
+                     report with forget-inventory {machine}",
+                    machine = listed.machine,
+                    at = moment(listed.reported_at.as_deref())
+                ),
+            ),
+            None => Self::new(handle, refused).into(),
+        })
+    }
+
     pub fn new(handle: &str, refused: &Refused) -> Self {
         let (what, message) = match refused {
             Refused::Invalid => ("invalid", format!("\"{handle}\" is not a valid handle: use 1 to 40 lowercase letters, digits, \"_\" and \"-\", starting with a letter or digit")),
@@ -251,7 +284,8 @@ fn invalid_invite() -> Refusal {
     Refusal::missing("invalid_invite", "this invite is not valid: it may have been used, withdrawn or have expired")
 }
 
-fn full(of: &str) -> Refusal {
+/// The server has as many accounts as it takes.
+pub(crate) fn full(of: &str) -> Refusal {
     Refusal::conflict("accounts_full", format!("this server has reached its maximum number of {of}"))
 }
 

@@ -12,7 +12,7 @@ use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Deleted, Kit, Time, secrets};
 use tilee_stand_ins::TelegramStandIn;
-use tilee_storage::Visitor;
+use tilee_storage::{Json, Visitor};
 use tilee_tiles::ShownAnew;
 
 use crate::hub::{Got, Hub, TILES, tile};
@@ -387,6 +387,34 @@ async fn a_file_of_the_chat_is_there_for_thirty_days() {
     assert!(hub.kit.work.round("given-files").await);
     over().await;
     assert_eq!(on_disk(&hub, "anna"), [cover]);
+}
+
+#[tokio::test]
+async fn the_chat_shows_what_an_answer_names() {
+    let hub = hub().await;
+    let id = async |headers: &[(&str, &str)], bytes: &[u8]| gives(&hub, headers, bytes).await.1["id"].as_str().unwrap().to_owned();
+    let (table, plot) = (id(&[("x-file-name", "a.csv")], b"1,2").await, id(&[("x-file-name", "plot.png")], PNG).await);
+    let cover = gives_to_tile(&hub, "todo", "cover", PNG).await.1["id"].as_str().unwrap().to_owned();
+    let text = format!("Here: ![plot](file:{plot}), file:{table}, file:{plot}, file:{cover} and file:{}", "0".repeat(24));
+    let said = |id: &str, role: &str| json!({ "id": id, "conversation": "assistant", "role": role, "text": text, "at": Time(0), "run": null });
+    let messages = [said("msg_1", "user"), said("msg_2", "agent")].map(|message| Json::of(&message).unwrap());
+    hub.kit.change("anna", move |own| Ok(own.keep_run(None, &messages)?)).await.unwrap();
+
+    let reads = async || {
+        let (status, state) = hub.asks("anna", "GET", "/api/chat?conversation=assistant", "").await;
+        assert_eq!((status, &state["messages"][0].get("files")), (200, &None), "a person's own words show nothing");
+        state["messages"][1]["files"].as_array().unwrap().clone()
+    };
+    let all = reads().await;
+    let shown: Vec<_> = all.iter().map(|file| json!([file["id"], file["name"], file["size"], file["picture"], file["type"], file.get("expired")])).collect();
+    assert_eq!(shown, [json!([plot, "plot.png", 6, true, "image/png", null]), json!([table, "a.csv", 3, false, "application/octet-stream", null])]);
+    let address = |file: &Value| file["url"].as_str().unwrap().to_owned();
+    assert_eq!((hub.gets(&address(&all[0]), &[]).await.body, hub.gets(&address(&all[1]), &[]).await.body), (b"drawn\n".to_vec(), b"1,2".to_vec()));
+
+    // It is still said that there was one when it is gone, and where it was holds no longer than its session.
+    hub.clock.move_by(30 * DAY);
+    let over = &reads().await[1];
+    assert_eq!((&over["name"], &over["size"], &over["expired"], &over["url"]), (&json!("a.csv"), &json!(0), &json!(true), &Value::Null));
 }
 
 #[tokio::test]

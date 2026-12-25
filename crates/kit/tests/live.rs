@@ -85,6 +85,20 @@ async fn a_visitor_is_told_some_of_it_in_other_words() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_event_can_tell_each_what_is_for_them_alone() {
+    let live = Live::new();
+    let of = |session: &str| Caller::new("anna", By::Session { person: "anna".into(), session: session.into() }, |_| Ok(true));
+    let mut phone = Reader::of(live.open().of(&of("phone")).hearing(account("anna"))).await;
+    let mut laptop = Reader::of(live.open().of(&of("laptop")).hearing(account("anna"))).await;
+    let mut nobody = Reader::of(live.open().hearing(account("anna"))).await;
+    let session = |caller: Option<&Caller>| caller.map(|caller| if let By::Session { session, .. } = &caller.by { session.to_string() } else { String::new() });
+    live.tell(&account("anna"), &Event::for_each("file", move |caller| json!({ "for": session(caller) })));
+    assert_eq!(phone.next().await.unwrap(), "event: file\ndata: {\"for\":\"phone\"}\n\n");
+    assert_eq!(laptop.next().await.unwrap(), "event: file\ndata: {\"for\":\"laptop\"}\n\n");
+    assert_eq!(nobody.next().await.unwrap(), "event: file\ndata: {\"for\":null}\n\n");
+}
+
+#[tokio::test(start_paused = true)]
 async fn one_too_many_ends_the_oldest_which_waits_before_it_comes_back() {
     let live = Live::new();
     let open = || live.open().at_most(2, "anna").hearing(account("anna"));
