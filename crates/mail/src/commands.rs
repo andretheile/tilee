@@ -1,9 +1,10 @@
 //! What an operator does about mail on the server itself.
 
 use tilee_kit::{Commands, Failed, Order, moment};
-use tilee_net::{Mail, Net};
+use tilee_net::{Mail as Sent, Net};
 use tilee_rules::email::EmailAddress;
-use tilee_rules::mails::{Letter, Report};
+use tilee_rules::mails::{Letter, Mail, Report};
+use tilee_storage::State;
 use tokio::task::spawn_blocking;
 
 use crate::settings::Settings;
@@ -35,7 +36,7 @@ async fn test(order: Order, net: Net) -> Result<(), Failed> {
     };
     let Letter { subject, text } = Report::Test.letter(&order.kit.settings.name);
     order.say(format!("Sending a test mail through {relay}…"));
-    let mail = Mail { to: &to, subject: &subject, text: &text, date: order.kit.clock.now().into() };
+    let mail = Sent { to: &to, subject: &subject, text: &text, date: order.kit.clock.now().into() };
     match relay.send(&mail, async {}).await {
         Ok(answer) => {
             order.out(format!("Sent. The relay answered: {}", answer.words.join(" | ")));
@@ -48,6 +49,29 @@ async fn test(order: Order, net: Net) -> Result<(), Failed> {
             Err(Failed::With(1))
         }
     }
+}
+
+/// Writes to a person about what an operator's command just did, at once and not again. Whoever gave the command hears
+/// what became of it, as they have to tell the person themselves when no mail does.
+pub async fn tell_now(order: &Order, net: &Net, person: &str, mail: &Mail<'_>) -> Result<(), Failed> {
+    let of = person.to_owned();
+    let look = order.kit.look_at_all(move |everyone| Ok((everyone.handle(&of)?, everyone.state(&of)?, everyone.address(&of)?, everyone.language(&of)?)));
+    let (handle, state, address, language) = look.await?;
+    let handle = handle.unwrap_or_default();
+    order.say(match (settings(order, net), address.and_then(|address| EmailAddress::read(&address.display))) {
+        (Err(Failed::Because(why)), _) => format!("No mail was sent ({why}): tell the person yourself."),
+        (Err(_) | Ok(None), _) => "Mail is not set up on this hub: tell the person yourself.".to_owned(),
+        _ if state == State::Suspended => format!("\"{handle}\" is suspended, and a suspended account gets no mail."),
+        (_, None) => format!("\"{handle}\" has no e-mail address: tell the person yourself."),
+        (Ok(Some(Settings { relay, .. })), Some(to)) => {
+            let Letter { subject, text } = mail.letter(&order.kit.settings.name, language);
+            match relay.send(&Sent { to: &to, subject: &subject, text: &text, date: order.kit.clock.now().into() }, async {}).await {
+                Ok(_) => format!("Told {} by mail.", to.masked()),
+                Err(failure) => format!("The mail to {} was not sent (the {} step failed): tell the person yourself.", to.masked(), failure.step),
+            }
+        }
+    });
+    Ok(())
 }
 
 async fn show_status(order: Order, net: Net) -> Result<(), Failed> {

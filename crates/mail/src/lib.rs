@@ -24,7 +24,7 @@ use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::{Letter, Mail, Report};
 use tilee_storage::{Result, State};
 
-pub use commands::commands;
+pub use commands::{commands, tell_now};
 use hour::{Hour, Share};
 use sending::{Asked, Sending};
 use settings::Settings;
@@ -141,6 +141,11 @@ impl Post {
     /// have the same one.
     pub fn forget(&self, everyone: &Everyone<'_>, address: &EmailAddress) -> Result<()> {
         sending::forget(everyone, &address.to_string(), &Report::KINDS)
+    }
+
+    /// Whether a mail for this address waits, of whatever kind.
+    pub fn has_for(&self, everyone: &Everyone<'_>, address: &EmailAddress) -> Result<bool> {
+        sending::has_for(everyone, &address.to_string())
     }
 
     /// What the log calls an address.

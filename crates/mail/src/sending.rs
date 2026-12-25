@@ -103,6 +103,11 @@ pub fn forget(everyone: &Everyone<'_>, address: &str, except: &[&str]) -> Result
     Ok(())
 }
 
+/// Whether something waits for an address, in whatever case it was written.
+pub fn has_for(everyone: &Everyone<'_>, address: &str) -> Result<bool> {
+    Ok(everyone.db().prepare_cached("SELECT 1 FROM mail_waiting WHERE lower(recipient) = lower(?)")?.exists([address])?)
+}
+
 /// What a round finds.
 #[derive(Default)]
 struct Found {

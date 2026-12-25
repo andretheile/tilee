@@ -491,14 +491,13 @@ async fn a_passkey_that_does_not_fit_any_more_is_listed_with_why() {
     let world = World::new().await;
     let device = world.browser_of("anna").device().await;
     let again = world.again(&[]).await;
-    let log = |world: &World| world.log().into_iter().filter(|line| line.starts_with("passkeys.")).collect::<Vec<_>>();
-    assert_eq!((again.mails().await, log(&again)), (vec![], vec![]));
+    assert_eq!((again.mails().await, again.said_at_start("passkeys.")), (vec![], vec![]));
 
     for is_first in [true, false] {
         let moved = world.again(&[("PUBLIC_ORIGIN", "https://board.example")]).await;
-        let still = "passkeys.other-address address=tilee.example passkeys=1 accounts=1 signing-in-under=board.example".to_owned();
-        let changed = is_first.then(|| "passkeys.address-changed from=tilee.example to=board.example".to_owned());
-        assert_eq!(log(&moved), changed.into_iter().chain([still]).collect::<Vec<_>>());
+        let still = "passkeys.other-address address=tilee.example passkeys=1 accounts=1 signing-in-under=board.example";
+        let changed = is_first.then_some("passkeys.address-changed from=tilee.example to=board.example");
+        assert_eq!(moved.said_at_start("passkeys."), changed.into_iter().chain([still]).collect::<Vec<_>>());
         let mail = "operator@example.org: Tilee: passkeys made for tilee.example no longer work";
         assert_eq!(moved.mails().await, if is_first { vec![mail] } else { vec![] });
     }
@@ -524,7 +523,7 @@ async fn a_passkey_that_does_not_fit_any_more_is_listed_with_why() {
 #[tokio::test]
 async fn a_server_without_passkeys_says_so() {
     let world = World::with(&[("PASSKEYS", "off"), ("PASSKEY_ALGORITHMS", "ES256")]).await;
-    assert_eq!(world.log(), ["passkeys.off ignored=PASSKEY_ALGORITHMS"]);
+    assert_eq!(world.said_at_start("passkeys."), ["passkeys.off ignored=PASSKEY_ALGORITHMS"]);
     for (method, path) in [("GET", "/api/passkeys"), ("POST", "/api/passkeys/registration"), ("DELETE", "/api/passkeys/pk_1"), ("POST", "/api/signin/passkey")] {
         let refused = world.browser_of("anna").asks(method, path, json!(null)).await;
         assert_eq!((refused.status, refused.code()), (404, "passkeys_off"));

@@ -81,7 +81,7 @@ impl Areas {
             tiles.routes(),
             day.routes(),
             sharing.routes(),
-            tilee_entry::routes(kit, env, net, &post, &workspaces, &boards)?,
+            tilee_entry::routes(env, tilee_entry::On { kit, net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day })?,
         ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(tiles.is_name_of_a_site()), board: &board };
@@ -94,7 +94,7 @@ impl Areas {
 pub(crate) fn commands(net: &Net) -> Commands {
     monitoring::commands()
         .and(archive::commands())
-        .and(tilee_entry::commands())
+        .and(tilee_entry::commands(net))
         .and(tilee_workspaces::commands())
         .and(tilee_boards::commands())
         .and(tilee_chat::commands())
