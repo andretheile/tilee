@@ -151,6 +151,30 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/rust-checks
 
+  # A workspace's container on an older kernel. What a process may keep of its user ids, and what Landlock can
+  # close, depend on the kernel, and GitHub's other machines have a much newer one than many a server. Linux 6.8
+  # is Ubuntu 24.04's own.
+  older-linux:
+    name: A workspace on Linux 6.8
+    needs: [tree]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      # GitHub decides which kernel its machines have. With another one this job would say nothing.
+      - run: uname -r | grep '^6\.8\.'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/workspace-machine
+      - run: cargo test -p tilee-workspace --locked -- --include-ignored
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+
   # Each suite on a runner of its own: some hold bounds of time that a busy machine misses. The hub's asks
   # a whole server over HTTP (e2e/api/README.md); what is inside of it is tested with "Rust" above.
   hub:
@@ -390,7 +414,7 @@ jobs:
   # every runner is busy, each job that waits for another one queues once more.
   passed:
     name: All checks
-    needs: [tree, types-and-build, rust, hub, runner, workspace, provisioner-and-gallery, browser-shard, journeys-shard]
+    needs: [tree, types-and-build, rust, older-linux, hub, runner, workspace, provisioner-and-gallery, browser-shard, journeys-shard]
     if: ${{ always() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -401,7 +425,7 @@ jobs:
     steps:
       - name: Every check passed
         run: |
-          [[ "$RESULTS" =~ ^success(\ success){8}$ ]] || { echo "::error::Not every check passed: $RESULTS"; exit 1; }
+          [[ "$RESULTS" =~ ^success(\ success){9}$ ]] || { echo "::error::Not every check passed: $RESULTS"; exit 1; }
           echo "$TREE" > "$RUNNER_TEMP/tree"
       - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.tree.outputs.id != ''
         continue-on-error: true
@@ -421,12 +445,12 @@ jobs:
   # deployer looks for; this job's end is what GitHub shows as deployed or failed.
   deploy-dev:
     name: Deploy to dev
-    needs: [tree, types-and-build, rust, hub, runner, workspace, provisioner-and-gallery, browser-shard]
+    needs: [tree, types-and-build, rust, older-linux, hub, runner, workspace, provisioner-and-gallery, browser-shard]
     # Without a word about the jobs it needs, a skipped one would skip this one too.
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.DEV_HEALTH_URL != ''
       && ((needs.tree.result == 'success' && needs.tree.outputs.passed == 'true') || (
-      needs.types-and-build.result == 'success' && needs.rust.result == 'success' && needs.hub.result == 'success'
+      needs.types-and-build.result == 'success' && needs.rust.result == 'success' && needs.older-linux.result == 'success' && needs.hub.result == 'success'
       && needs.runner.result == 'success' && needs.workspace.result == 'success' && needs.provisioner-and-gallery.result == 'success'
       && needs.browser-shard.result == 'success'))
     runs-on: ubuntu-24.04
@@ -460,7 +484,7 @@ jobs:
 
   deploy-prod:
     name: Deploy to prod
-    needs: [types-and-build, rust, hub, runner, workspace, provisioner-and-gallery, browser-shard]
+    needs: [types-and-build, rust, older-linux, hub, runner, workspace, provisioner-and-gallery, browser-shard]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PROD_HEALTH_URL != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 240

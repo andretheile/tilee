@@ -17,7 +17,7 @@ use crate::exec::{DIR, Rules, Serve};
 use crate::folder::Folder;
 use crate::ids::{Account, group};
 use crate::refusal::{About as _, Refusal, Result};
-use crate::step::{self, Started, Step};
+use crate::step::{self, Step};
 use crate::volumes::REPO;
 use crate::wire::borrowed;
 
@@ -99,7 +99,7 @@ pub fn start(role: Role) -> Result<()> {
         started.push((user, if starts_again { step::start(&Keep(serve), user, &files) } else { step::start(&serve, user, &files) }.about(user)?));
     }
     for (user, service) in started {
-        if !is_ready(&service) {
+        if !is_ready(&service.socket) {
             return Err(Refusal::new("EIO", format!("the exec service of {user} did not start.")));
         }
         say("service", &[("user", &user), ("pid", &service.child.id())]);
@@ -107,8 +107,8 @@ pub fn start(role: Role) -> Result<()> {
     Ok(())
 }
 
-fn is_ready(service: &Started) -> bool {
-    matches!(rustix::io::retry_on_intr(|| rustix::io::read(&service.socket, &mut [0])), Ok(1))
+fn is_ready(service: &UnixStream) -> bool {
+    matches!(rustix::io::retry_on_intr(|| rustix::io::read(service, &mut [0])), Ok(1))
 }
 
 /// A listening socket in a user's folder. The folder is root's and of the group of those who may ask that user;
@@ -141,25 +141,31 @@ impl Step for Keep {
     const NAME: &'static str = "keep";
 
     fn run(self, files: Vec<OwnedFd>, starter: UnixStream) -> ExitCode {
-        let user = self.0.user.clone();
-        if let Err(refusal) = Account::of(&user).and_then(|account| account.enter(self.0.keeper)) {
-            eprintln!("board-start: the {user} service failed: {refusal}");
-            return ExitCode::FAILURE;
-        }
+        let Self(service) = self;
+        let user = &service.user;
+        let (account, ids) = match Account::of(user).and_then(|account| account.enter(service.keeper).map(|ids| (account, ids))) {
+            Ok(entered) => entered,
+            Err(refusal) => {
+                eprintln!("board-start: the {user} service failed: {refusal}");
+                return ExitCode::FAILURE;
+            }
+        };
         let mut starter = Some(starter);
         loop {
-            match step::start(&self.0, &user, &borrowed(&files)) {
-                Ok(mut service) => {
+            match step::split(c"tilee-serve", &borrowed(&files), |files, starter| {
+                service.serve(account.clone(), ids, files, starter).about(format_args!("the {user} service failed"))
+            }) {
+                Ok(served) => {
                     if let Some(starter) = starter.take()
-                        && is_ready(&service)
+                        && is_ready(&served.socket)
                     {
                         let _ = rustix::io::write(&starter, b"1");
                     }
-                    let status = service.child.wait().map_or_else(|error| error.to_string(), |status| status.to_string());
-                    say("service-restarted", &[("user", &user), ("status", &status)]);
+                    let status = served.wait().map_or_else(|error| error.to_string(), |status| status.to_string());
+                    say("service-restarted", &[("user", user), ("status", &status)]);
                 }
                 // The container may have as many processes as it can for a moment.
-                Err(error) => say("service-fork-failed", &[("user", &user), ("error", &error)]),
+                Err(error) => say("service-fork-failed", &[("user", user), ("error", &error)]),
             }
             std::thread::sleep(Duration::from_secs(1));
         }

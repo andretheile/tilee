@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use nix::unistd::{Gid, Group, Uid, User, geteuid, getresgid, getresuid, setgroups, setresgid, setresuid};
 use rustix::process::{DumpableBehavior, dumpable_behavior, set_dumpable_behavior};
 use rustix::thread::set_thread_res_uid;
-use serde::{Deserialize, Serialize};
 
 use crate::refusal::{About as _, Refusal, Result};
 
@@ -34,7 +33,14 @@ impl Account {
         setresgid(gid, gid, gid)?;
         let now = getresgid()?;
         let ids = Ids { user: self.uid, keeper };
-        ids.take()?;
+        become_exactly(Uid::from_raw(keeper.unwrap_or(self.uid)), Uid::from_raw(self.uid))?;
+        if keeper.is_some() {
+            // Whatever the machine's settings say of a process whose ids changed.
+            set_dumpable_behavior(DumpableBehavior::NotDumpable)?;
+            if dumpable_behavior()? != DumpableBehavior::NotDumpable {
+                return Err(Refusal::new("EPERM", "this process can be traced"));
+            }
+        }
         if (now.real, now.effective, now.saved) != (gid, gid, gid) || status("CapEff")? != 0 || status("CapPrm")? != 0 {
             return Err(Refusal::new("EPERM", format!("a right of root's is left to {}", self.name)));
         }
@@ -61,27 +67,15 @@ pub(crate) fn status(name: &str) -> Result<u64> {
 ///
 /// With a keeper it acts as the user, whose id is only its effective one; its real and saved ones are the
 /// keeper's, which no file and no other process has. So no process of that user can signal, stop or trace it.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+/// It would lose them if it started a program, so what it needs another process for it splits off
+/// ([`crate::step::split`]).
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Ids {
     pub user: u32,
     pub keeper: Option<u32>,
 }
 
 impl Ids {
-    /// Takes these ids. A program that is started has its effective id as its saved one, so a process with a
-    /// keeper has to take its own again; until then a signal of the user's reaches it.
-    pub fn take(self) -> Result<()> {
-        become_exactly(Uid::from_raw(self.keeper.unwrap_or(self.user)), Uid::from_raw(self.user))?;
-        if self.keeper.is_some() {
-            // Whatever the machine's settings say of a process whose ids changed.
-            set_dumpable_behavior(DumpableBehavior::NotDumpable)?;
-            if dumpable_behavior()? != DumpableBehavior::NotDumpable {
-                return Err(Refusal::new("EPERM", "this process can be traced"));
-            }
-        }
-        Ok(())
-    }
-
     /// Does something with this thread as the user alone, so that a signal to everybody reaches the user's processes and
     /// not its keeper's.
     pub fn as_the_user_alone<T>(self, what: impl FnOnce() -> T) -> Result<T> {
