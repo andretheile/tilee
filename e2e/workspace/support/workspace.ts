@@ -13,6 +13,9 @@ export const RUNNER: 'old' | 'new' = process.env.TILEE_RUNNER === 'new' ? 'new' 
 /** Whether agents, scripts and the runner are users of their own. Without that a workspace keeps no secrets. */
 export const APART = RUNNER === 'new';
 
+/** Who has a home that a test looks into: the runner, and the program of each agent. */
+export type WorkspaceUser = 'runner' | 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode';
+
 /** One start of a workspace. What it keeps stays for the next. */
 export interface Running {
   /** Every line that the runner logged. */
@@ -21,6 +24,8 @@ export interface Running {
   sh(script: string): Promise<string>;
   /** The same as root, who sees everything of it. */
   asRoot(script: string): Promise<string>;
+  /** The same in the home of one of its users, as that one. Without users of their own, all of them have one home. */
+  as(user: WorkspaceUser, script: string): Promise<string>;
   /** Tells it to stop, as an update does; its exit code. */
   stop(): Promise<number | null>;
   /** Once it has ended, by itself or not. */
@@ -73,6 +78,10 @@ export class Workspace {
 
   asRoot(script: string): Promise<string> {
     return this.#now.asRoot(script);
+  }
+
+  as(user: WorkspaceUser, script: string): Promise<string> {
+    return this.#now.as(user, script);
   }
 
   async stop(): Promise<number | null> {

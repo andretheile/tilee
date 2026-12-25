@@ -24,12 +24,12 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Notify, oneshot, watch};
 use tokio::time::timeout;
 
+use crate::guided::Guided;
 use crate::hub::{Hub, Patience};
 use crate::person::Said;
 use crate::reports::{Kind, NotSent, Report, Reports};
 use crate::secrets::News;
 use crate::triggers::{Answer, Kinds};
-use connect::Connecting;
 pub use runs::Starter;
 pub use schedule::NoWindow;
 use schedule::{Schedules, Status};
@@ -52,7 +52,7 @@ struct Inner {
     reading: tokio::sync::Mutex<()>,
     /// Whose turn it is to run one. They come in the order in which they ask.
     turn: tokio::sync::Mutex<()>,
-    connecting: Mutex<Option<Connecting>>,
+    connecting: Guided,
     hub: Hub,
     reports: Reports,
     clock: Clock,
@@ -77,7 +77,7 @@ impl Scripts {
             stage: watch::Sender::new(Stage::Begins),
             reading: tokio::sync::Mutex::default(),
             turn: tokio::sync::Mutex::default(),
-            connecting: Mutex::default(),
+            connecting: Guided::new(&connect::CONNECTING, hub.clone(), log.clone()),
             hub,
             reports,
             clock: Clock::new(),
@@ -227,7 +227,7 @@ impl Scripts {
         if *self.0.stage.borrow() == Stage::Begins {
             return Some("the refresh scripts have not started yet");
         }
-        self.is_connecting().then_some("a connection is in progress").or_else(|| self.schedules().is_busy(self.0.clock.now()))
+        self.0.connecting.is_going().then_some("a connection is in progress").or_else(|| self.schedules().is_busy(self.0.clock.now()))
     }
 
     /// None starts by itself until this is dropped.
@@ -245,7 +245,7 @@ impl Scripts {
     /// Ends the one that runs, and waits until it is over. None starts any more.
     pub async fn stop(&self) {
         self.0.stage.send_replace(Stage::Ends);
-        self.end_connecting().await;
+        self.0.connecting.stop().await;
         let _last = self.0.turn.lock().await;
     }
 
