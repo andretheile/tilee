@@ -14,8 +14,8 @@ import { Watch } from './watch.mjs';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url));
 
-/** The hub as it is shipped; the benchmark's own tests, which judge no numbers, name the one that all tests start (`pnpm eval:test`). */
-const PROGRAM = path.resolve(REPO, process.env.EVAL_HUB || 'target/release/tilee-hub');
+/** The hub as it is shipped. */
+const PROGRAM = path.join(REPO, 'target', 'release', 'tilee-hub');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

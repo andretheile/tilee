@@ -32,7 +32,12 @@ FROM ${RUST_IMAGE} AS programs
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
-RUN cargo build --release --locked --package tilee-hub --package tilee-pictures
+# A compiler takes up to 1 GB, and other people's workspaces may run beside this: so no more of them at once
+# than there are GB free, or processors.
+RUN free="$(awk '/^MemAvailable:/ {print int($2 / 1000000)}' /proc/meminfo)"; jobs="$(nproc)"; \
+    if [ "$free" -lt "$jobs" ]; then jobs="$free"; fi; \
+    if [ "$jobs" -lt 1 ]; then jobs=1; fi; \
+    cargo build --release --locked --jobs "$jobs" --package tilee-hub --package tilee-pictures
 
 # ---------------------------------------------------------------- the page
 FROM ${NODE_IMAGE} AS page

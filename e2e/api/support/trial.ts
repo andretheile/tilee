@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
 /** A program as `pnpm native` builds it for the tests. */
-export const built = (program: string) => path.join(ROOT, 'target', 'trial', program);
+export const built = (program: string) => path.join(ROOT, 'target', 'release', program);
 
 /** Work that a hub does again and again by itself. In a trial each is done when it is asked for (`round`), or by itself as often as `every` says. */
 export type Round =

@@ -214,7 +214,7 @@ jobs:
       - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm scripts:test
       # As `pnpm gallery:check`, with the program that is built already.
-      - run: target/trial/tilee-gallery check
+      - run: target/release/tilee-gallery check
       - run: pnpm gallery:test
       # The benchmark's own tests (eval/README.md): its checks, its table, and small runs with hubs of their own.
       - run: pnpm eval:test

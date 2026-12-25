@@ -3897,6 +3897,7 @@ export const DEFAULT_CONVERSATION: ChatMode = 'assistant';
 const TILE_CONVERSATION_PATTERN = /^assistant:([a-z0-9][a-z0-9-]{0,39})$/;
 /** At most this many tile chats per account. */
 export const TILE_CHATS_MAX = 32;
+
 export function isConversation(value: unknown): value is Conversation {
   return typeof value === 'string' && ((CONVERSATIONS as readonly string[]).includes(value) || TILE_CONVERSATION_PATTERN.test(value));
 }
