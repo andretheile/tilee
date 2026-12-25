@@ -6,6 +6,7 @@
 
 mod activity;
 mod antigravity;
+mod checked;
 mod claude;
 mod cli;
 mod codex;
@@ -53,8 +54,12 @@ use crate::said::say;
 use crate::triggers::{Answer, Kinds};
 use crate::users::{Command, Output, User, Users};
 
-pub use heard::Event;
-pub use run::{Outcome, Stop, Task, Use};
+pub use activity::{Does, command, names_file};
+#[cfg(test)]
+pub use checked::Variables;
+pub use checked::{Checked, FileTools, Subject};
+pub use heard::{Call as ToolCall, Event, PATCH, Trace};
+pub use run::{Outcome, Stop, Task, Trial, Use};
 
 const RECORD: &str = ".board/agent-access.json";
 const SESSIONS: &str = ".board-runner/sessions.json";

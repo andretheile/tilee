@@ -5,14 +5,15 @@ import { waitFor } from '../../api/support/wait.ts';
 import type { AgentName } from '../../api/support/types.ts';
 import type { Workspace, WorkspaceUser } from './workspace.ts';
 
-/** Where the program of an agent keeps its login, below its home, and one that nobody was ever given. */
-const LOGINS: Record<AgentName, [string, string]> = {
-  claude: ['.fake-agents/claude.json', '{"signedIn":true}'],
-  codex: ['.fake-agents/codex.json', '{"signedIn":true}'],
-  grok: ['.grok/auth.json', '{"access_token":"STAND-IN"}'],
-  antigravity: ['.gemini/antigravity-cli/antigravity-oauth-token', '{"auth_method":"consumer","token":{"access_token":"STAND-IN","token_type":"Bearer","refresh_token":"STAND-IN","expiry":"2030-01-01T00:00:00Z"}}'],
-  copilot: ['.copilot/config.json', '{"loggedInUsers":[{"host":"https://github.com","login":"nobody"}],"copilotTokens":{"https://github.com:nobody":"STAND-IN"}}'],
-  opencode: ['.local/share/opencode/auth.json', '{"openrouter":{"type":"api","key":"STAND-IN"}}'],
+/** What the program of an agent has below its home when it is signed in. Nobody was ever given one of these logins. */
+const LOGINS: Record<AgentName, Record<string, string>> = {
+  // The stand-ins of the first two go by a file of their own, and never open that of the real one.
+  claude: { '.fake-agents/claude.json': '{"signedIn":true}', '.claude/.credentials.json': '{"claudeAiOauth":{"accessToken":"STAND-IN"}}' },
+  codex: { '.fake-agents/codex.json': '{"signedIn":true}', '.codex/auth.json': '{"tokens":{"access_token":"STAND-IN"}}' },
+  grok: { '.grok/auth.json': '{"access_token":"STAND-IN"}' },
+  antigravity: { '.gemini/antigravity-cli/antigravity-oauth-token': '{"auth_method":"consumer","token":{"access_token":"STAND-IN","token_type":"Bearer","refresh_token":"STAND-IN","expiry":"2030-01-01T00:00:00Z"}}' },
+  copilot: { '.copilot/config.json': '{"loggedInUsers":[{"host":"https://github.com","login":"nobody"}],"copilotTokens":{"https://github.com:nobody":"STAND-IN"}}' },
+  opencode: { '.local/share/opencode/auth.json': '{"openrouter":{"type":"api","key":"STAND-IN"}}' },
 };
 
 const USERS = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' } as const satisfies Record<AgentName, WorkspaceUser>;
@@ -40,13 +41,12 @@ export class StandIn {
 
   /** The person signs in at a terminal, without the page. */
   async signsIn(): Promise<void> {
-    const [file, login] = LOGINS[this.#agent];
-    await this.home(`umask 077; mkdir -p $(dirname ${file}); echo '${login}' > ${file}`);
+    for (const [file, login] of Object.entries(LOGINS[this.#agent])) await this.home(`umask 077; mkdir -p $(dirname ${file}); echo '${login}' > ${file}`);
   }
 
   /** The same, and its login is gone. */
   async losesLogin(): Promise<void> {
-    await this.home(`rm ${LOGINS[this.#agent][0]}`);
+    await this.home(`rm ${Object.keys(LOGINS[this.#agent]).join(' ')}`);
   }
 
   /** What it was asked in each of its conversations, in no order. */

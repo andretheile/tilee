@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rusqlite::{Params, Row, params};
-use tilee_kit::{Answer, Everyone, Kit, Suspended, Time};
+use tilee_kit::{Answer, Everyone, Kit, Time};
 use tilee_rules::hash::Sha256;
 use tilee_scripts::Block;
 
@@ -60,11 +60,7 @@ impl<'a> Marks<'a> {
     pub fn take_down(&self, subject: &Subject, known: Option<&Sha256>) -> Answer<Marked> {
         let now = self.all.now().to_string();
         let changed = match subject {
-            Subject::Account(account) => {
-                let (kit, news) = (Arc::clone(self.kit), Suspended { account: account.as_str().into() });
-                self.all.after(move || kit.tell(&news));
-                self.all.suspend(account, true)?
-            }
+            Subject::Account(account) => self.all.suspend(account, true)?,
             Subject::Shown(Id::Offer(id)) => self.change("UPDATE library_entries SET removed_at = ?2 WHERE id = ?1", [id, &now])?,
             Subject::Shown(Id::Starter(name)) => {
                 let sql = "INSERT INTO library_starters (name, hidden_at) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET hidden_at = excluded.hidden_at";

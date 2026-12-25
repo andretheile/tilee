@@ -393,10 +393,11 @@ impl Deletions {
         }
         // Something that was still on its way may have brought a folder back.
         self.removes_folders(&mark.user).await;
+        // Before it is said that the account is deleted: a log that is said to be empty after that has nothing of it.
+        self.wiping.log(mark.mail_to.as_deref().and_then(EmailAddress::read));
         // Nobody knows the number any more.
         kit.log.info("account.deleted", &[("account", &format_args!("@{}", mark.handle))]);
         kit.happened("account.deleted", [("account", mark.user.as_str().into())]);
-        self.wiping.log(mark.mail_to.as_deref().and_then(EmailAddress::read));
         Ok(())
     }
 }

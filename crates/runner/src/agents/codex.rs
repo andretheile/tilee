@@ -5,6 +5,7 @@ use tilee_rules::agents::{Agent, ErrorKind};
 use tilee_rules::internet::Level;
 
 use super::activity;
+use super::checked::{Checked, FileTools, Variables};
 use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, SignIn, Work, says};
 use super::failures::kind_in;
 use super::heard::{Heard, Reader, Wrong, text};
@@ -43,6 +44,17 @@ pub const CODEX: Cli = Cli {
         ends_well: false,
         names_have_levels: false,
     },
+    check: Checked {
+        login: ".codex/auth.json",
+        has_stand_in: false,
+        files: FileTools::Patches,
+        opens_pages: false,
+        vendor_opens_pages: true,
+        tools: &[],
+        workflow: None,
+        variables: Variables::NONE,
+        refuses: |_| false,
+    },
 };
 
 /// The rest of how it works is in the image's configuration of it.
@@ -71,6 +83,8 @@ fn asks(ask: &Ask<'_>) -> Asked {
         Level::Open => "live",
     };
     args.option("-c", Some(&format!("web_search=\"{search}\"")));
+    // It reads the repository's manual by itself.
+    args.option("-c", ask.is_check.then_some("project_doc_max_bytes=0"));
     args.0.extend(ask.session.map(str::to_owned));
     args.add("-");
     Asked { args: args.0, input: ask.prompt.to_owned(), env: Vec::new() }
@@ -91,7 +105,10 @@ impl Reader for Lines {
             "item.completed" => match text(&line["item"]["type"]) {
                 "agent_message" => heard.whole(text(&line["item"]["id"]), 0, text(&line["item"]["text"])),
                 "error" => self.is_in_trouble(&line["item"]["message"], heard),
-                _ => does(&line["item"], heard),
+                _ => {
+                    does(&line["item"], heard);
+                    heard.has_used(text(&line["item"]["id"]), if has_worked(&line["item"]) { Ok(()) } else { Err("") });
+                }
             },
             "error" => self.is_in_trouble(&line["message"], heard),
             "turn.completed" => heard.has_answered(""),
@@ -125,6 +142,14 @@ fn does(item: &Value, heard: &mut Heard) {
         "web_search" => heard.uses(call, "web_search", item),
         "collab_tool_call" => heard.uses(call, "agent", &Value::Null),
         _ => {}
+    }
+}
+
+fn has_worked(item: &Value) -> bool {
+    match text(&item["type"]) {
+        "command_execution" => item["status"] == "completed" && item["exit_code"] == 0,
+        "file_change" => item["status"] == "completed",
+        _ => item["status"] != "failed",
     }
 }
 

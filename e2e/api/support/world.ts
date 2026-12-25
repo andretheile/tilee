@@ -347,6 +347,10 @@ function plainLine(line: string): string {
 }
 
 const open: World[] = [];
+/** Those that were made last, of which a test that failed shows what their servers said. */
+const latest: World[] = [];
+
+export const latestLogs = (): string[] => latest.map(({ log }) => log.slice(-100).join('\n'));
 
 export async function createWorld({ env = {}, dataDir, at, ...settings }: WorldOptions = {}): Promise<World> {
   const trial = await theTrial();
@@ -366,6 +370,8 @@ export async function createWorld({ env = {}, dataDir, at, ...settings }: WorldO
   const given = Object.fromEntries(Object.entries(all).filter((one): one is [string, string] => one[1] !== undefined));
   const world = new World(await trial.hub(given, settings), given, settings);
   open.push(world);
+  latest.unshift(world);
+  latest.length = Math.min(latest.length, 2);
   await world.caughtUp();
   return world;
 }

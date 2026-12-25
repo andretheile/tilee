@@ -61,6 +61,8 @@ export type Round =
   | 'files'
   /** Accounts marked as deleted, by this process or another. */
   | 'deletions'
+  /** Accounts suspended by another process. */
+  | 'suspensions'
   /** Mail that waits. */
   | 'mail';
 

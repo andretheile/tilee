@@ -12,6 +12,7 @@ use tilee_rules::internet::{Level, Site};
 use tilee_rules::said::Sentence;
 use tilee_workspace::login::State;
 
+use super::checked::Checked;
 use super::heard::Reader;
 use super::{antigravity::ANTIGRAVITY, claude::CLAUDE, codex::CODEX, copilot::COPILOT, grok::GROK, opencode::OPENCODE};
 use crate::said::say;
@@ -41,6 +42,7 @@ pub struct Cli {
     pub sign_in: Option<SignIn>,
     pub sign_out: Option<Call>,
     pub work: Work,
+    pub check: Checked,
 }
 
 /// How it works on something by itself, with nobody at a terminal.
@@ -98,6 +100,8 @@ pub struct Ask<'a> {
     /// Where apps get at this board. A person may have added it to their account at the vendor's, and an agent that came in
     /// there would have the rights of an app instead of its run's.
     pub own_mcp: Option<&'a Url>,
+    /// It is a run of a check: nothing that the repository holds is to have a word in it.
+    pub is_check: bool,
 }
 
 impl Ask<'_> {
@@ -252,6 +256,18 @@ pub mod tests {
 
     /// The builder's run at its simplest.
     pub fn ask() -> Ask<'static> {
-        Ask { prompt: "Hello", folder: Path::new("/repo"), session: None, model: None, effort: None, internet: None, kept: &[], hidden: None, manual: None, own_mcp: None }
+        Ask {
+            prompt: "Hello",
+            folder: Path::new("/repo"),
+            session: None,
+            model: None,
+            effort: None,
+            internet: None,
+            kept: &[],
+            hidden: None,
+            manual: None,
+            own_mcp: None,
+            is_check: false,
+        }
     }
 }

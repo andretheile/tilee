@@ -179,7 +179,7 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 | `routes`: every way in, one's own account, page accounts, and what administrators do about all of them | Which ways in there are. Each ends in the same function, which begins the session, so what holds for a sign-in holds for all of them. How a password, a passkey, a provider's word or a code is checked; that a wrong one costs the same time and gets the same answer whether there is such an account or not; and how often one may try |
 | `commands`: the same for an operator on the server itself, who may do more | That the page and the command refuse the same in the same words, as both ask one place |
 
-Everything else it tells as news of the kit, or as a change of what the kit has: that an account is suspended, that it is being deleted, that it is gone.
+Everything else it tells as news of the kit, or as a change of what the kit has: that an account is suspended, that it is being deleted, that it is gone. An operator's command is a process of its own, so the hub looks every few seconds whom one suspended or marked, and tells it then.
 
 What is decided between accounts is decided in one change of what is between them: that an invitation is used once, that a handle is one account's alone, who manages a page account, how many more people a server takes.
 
@@ -439,7 +439,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts of tiles, and the agents with their runs in the chat are there; the check of a tile, the page of the notes, jobs and the connector come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts of tiles, and the agents with their runs in the chat, their notes and the check of what they can get at are there; jobs, projects, mail and the connector come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -452,6 +452,8 @@ flowchart LR
 | **scripts** | Tiles' scripts: each runs when its time has come, when a secret it waited for is entered or when its person asks, and one that connects its tile to a service does so while its person looks on | Which one is next, the hours of a day in which one runs more often, what a failure changes, how it was before this start, and that they run one after another, each with its own tile's folder, words and secrets |
 | **socket** | What a script or a run of an agent may have the hub do with `bin/board` | How a program without a token is known as the script or the run that it belongs to, and what each kind may not ask for |
 | **runs** | What the hub asks an agent for: a message of the person's, or a routine. One of the builder's and one of the assistant's go at a time | That the builder's work is committed and what the assistant may not change is put back, whose commands they are and that none outlives its run, which notes are open, the files that came with a message, and that the hub hears of everything without a secret in it, however long it was away |
+| **notes** | What the assistant noted, for its owner at the page | That they change between runs only, each fact as the page showed it, and that nobody but its owner hears a word of them |
+| **check** | Whether an agent can get at the login of its own CLI, tried by the agent itself | What each of them is asked to do, what the runner looks at instead of believing it, that it is asked again for what it left out, and that nothing stays of it |
 | **agents** | Which agents there are and how each is; signing in to one at the page and out of it, and out by itself when the time that the person chose is up; having one do a task and hearing what it says and does | How each CLI is started and asked, what each of its lines means, its session, what it is told not to touch, that it is started again without what its version does not know, why it failed, what of its screen is for the person, that no link goes to the page but its vendor's, a clock that is set, a hub that is away, a record that cannot be read, a sign-out that does not work |
 | **guided** | What is done step by step while the person looks on and is asked for a code: connecting a tile, signing in to an agent | That there is one at a time, that each step is on the page before the next, how the code is sealed, how often it may be wrong, how long it all may take, and that it can be called off |
 | **sleep** | Whether this is a moment to stop the workspace | All that would be cut off or not be sent, and that nothing begins once it said yes |

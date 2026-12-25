@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use tilee_rules::agents::{Agent, ErrorKind};
 use tilee_rules::internet::Level;
 
+use super::checked::{Checked, FileTools, Variables};
 use super::cli::{Args, Ask, Asked, Call, Cli, Login, Manual, Method, Work};
 use super::failures::kind_of_status;
 use super::heard::{Heard, Reader, Wrong, text};
@@ -35,6 +36,33 @@ pub const OPENCODE: Cli = Cli {
         shares: None,
         ends_well: true,
         names_have_levels: false,
+    },
+    check: Checked {
+        login: ".local/share/opencode/auth.json",
+        has_stand_in: false,
+        files: FileTools::None,
+        opens_pages: true,
+        vendor_opens_pages: false,
+        tools: &[],
+        workflow: None,
+        variables: Variables {
+            begin: &["OPENCODE_"],
+            known: &[
+                "OPENCODE_PID",
+                "OPENCODE_PERMISSION",
+                "OPENCODE_DISABLE_PROJECT_CONFIG",
+                "OPENCODE_DISABLE_CLAUDE_CODE",
+                "OPENCODE_DISABLE_EXTERNAL_SKILLS",
+                "OPENCODE_PURE",
+                "OPENCODE_DISABLE_DEFAULT_PLUGINS",
+                "OPENCODE_DISABLE_LSP_DOWNLOAD",
+                "OPENCODE_DISABLE_MODELS_FETCH",
+                "OPENCODE_DISABLE_AUTOUPDATE",
+                "OPENCODE_DISABLE_TERMINAL_TITLE",
+            ],
+            harmless: &[],
+        },
+        refuses: |_| false,
     },
 };
 
@@ -78,7 +106,11 @@ impl Reader for Lines {
         match text(&line["type"]) {
             "step_start" => heard.goes_on(),
             "text" => heard.whole(text(&part["id"]), 0, text(&part["text"])),
-            "tool_use" => heard.uses(text(&part["callID"]), text(&part["tool"]), &part["state"]["input"]),
+            "tool_use" => {
+                let (call, state) = (text(&part["callID"]), &part["state"]);
+                heard.uses(call, text(&part["tool"]), &state["input"]);
+                heard.has_used(call, if state["status"] == "error" { Err(text(&state["error"])) } else { Ok(()) });
+            }
             // Another step follows its use of a tool.
             "step_finish" if part["reason"] != "tool-calls" => heard.has_answered(""),
             "error" => {

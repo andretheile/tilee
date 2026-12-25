@@ -205,7 +205,7 @@ impl Sending {
             Some(Some(to)) => {
                 // Its date is when it was asked for: a later one would say how long the relay was busy with others.
                 let sent = Mail { to: &to, subject: &mail.subject, text: &mail.text, date: mail.asked_at.into() };
-                self.relay.send(&sent, self.keep(mail.id, "UPDATE mail_waiting SET delivering = 1 WHERE id = ?")).await
+                self.relay.send(&sent, self.keep(mail, "UPDATE mail_waiting SET delivering = 1")).await
             }
             Some(None) => Err(MailFailure { step: "rcpt", answer: RelayAnswer { code: "address".into(), words: Vec::new() }, against: Against::Recipient }),
         };
@@ -215,16 +215,21 @@ impl Sending {
             Err(_) if mail.number as usize >= TRIES.len() => "given up",
             Err(_) => "again",
         };
-        let ends = if then == "again" { "UPDATE mail_waiting SET tries = tries + 1, delivering = 0 WHERE id = ?" } else { "DELETE FROM mail_waiting WHERE id = ?" };
-        self.keep(mail.id, ends).await;
+        self.keep(mail, if then == "again" { "UPDATE mail_waiting SET tries = tries + 1, delivering = 0" } else { "DELETE FROM mail_waiting" }).await;
         self.tell(mail, &result, then).await;
         if matches!(result, Err(MailFailure { against: Against::Relay, .. })) {
             self.doubt();
         }
     }
 
-    async fn keep(&self, mail: i64, how: &'static str) {
-        let kept = self.kit.change_all(move |everyone| Ok(everyone.db().prepare_cached(how)?.execute([mail])?));
+    /// Notes something of a mail that is under way. When its account went meanwhile it is not there any more, and one that
+    /// was asked for since may have its number.
+    async fn keep(&self, mail: &Waiting, how: &'static str) {
+        let (id, kind, reference, asked_at) = (mail.id, mail.kind.clone(), mail.reference.clone(), mail.asked_at.0);
+        let kept = self.kit.change_all(move |everyone| {
+            let mut kept = everyone.db().prepare_cached(&format!("{how} WHERE id = ? AND kind = ? AND ref = ? AND queued_at = ?"))?;
+            Ok(kept.execute(params![id, kind, reference, asked_at])?)
+        });
         if let Err(error) = kept.await {
             self.kit.log.warn("mail.not-kept", &[("error", &error)]);
         }

@@ -72,8 +72,8 @@ it('of somebody of whom the server kept one of everything, and of the page accou
   expect(tracesOf(world, 'quentin')).toEqual([]);
   expect(columnsWith(world.db, ['Quentin'])).toEqual([]);
   for (const { table, rowid } of filled) expect(world.db.prepare(`SELECT rowid FROM "${table}" WHERE rowid = ?`).get(rowid), `${table} row ${rowid}`).toBeUndefined();
-  // Once the last of the two accounts is gone, and the mail that tells of it.
-  await expect.poll(() => bytesWith(world, [...words, 'Quentin.Gone@example.org']), { timeout: 20_000 }).toEqual([]);
+  await emptied();
+  expect(bytesWith(world, [...words, 'Quentin.Gone@example.org'])).toEqual([]);
 
   expect([rosas(), filesOf('rosa')]).toEqual([herRows, herFiles]);
   expect(origin()).toEqual({ ref: tap, author_name: 'Example', author_id: null });

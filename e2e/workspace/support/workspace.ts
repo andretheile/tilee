@@ -60,7 +60,8 @@ export class Workspace {
 
   /** The same without waiting for the server. */
   async begin(token?: string): Promise<void> {
-    this.#running = await this.#start({ hub: this.#world.origin, token: token ?? (await this.#world.tokenFor(this.#handle)) });
+    // Where it finds the server is another address than people have.
+    this.#running = await this.#start({ hub: `http://localhost:${this.#world.env.PORT}`, token: token ?? (await this.#world.tokenFor(this.#handle)) });
   }
 
   get log(): string[] {

@@ -20,8 +20,7 @@ use tilee_workspace::refusal::Result;
 use tilee_workspace::repo::Read;
 
 pub use commits::{CHANGED, Edit};
-use files::Files;
-pub use files::Write;
+pub use files::{Files, Left, Write};
 use git::{Git, IDENTITY};
 pub use hand_over::Held;
 pub use past::{Commit, Past, Version};
@@ -64,6 +63,11 @@ impl Repository {
 
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// Its files, for whoever puts something there that is in no commit ([`Self::exclude`]).
+    pub fn files(&self) -> Files {
+        self.files.clone()
     }
 
     /// Whether anything is at a path in the folder. What cannot be looked at counts as there.
@@ -132,21 +136,26 @@ impl Repository {
         Ok(())
     }
 
-    async fn exclude_notes(&self) -> Result<()> {
+    /// Has git look away from what fits a pattern, which nobody else in the workspace is told of. False where it is not to
+    /// be told: there is something that git did not make.
+    pub async fn exclude(&self, pattern: &str, why: &str) -> Result<bool> {
         let excluded = match self.files.read_all([EXCLUDED]).await?.pop() {
             Some(Ok(Read::File { data, .. })) => String::from_utf8_lossy(&data.0).into_owned(),
             Some(Ok(Read::Missing)) => String::new(),
-            // It is not the file that git made: nothing is written there.
             _ => {
                 self.log.warn("git.exclude-skipped", &[("file", &EXCLUDED), ("reason", &"not a regular file")]);
-                return Ok(());
+                return Ok(false);
             }
         };
-        if excluded.lines().any(|line| line.trim() == NOTES) {
-            return Ok(());
+        if !excluded.lines().any(|line| line.trim() == pattern) {
+            let noted = with_line(&excluded, why);
+            self.files.write(&[Write::shared(EXCLUDED, with_line(&noted, pattern))]).await?;
         }
-        let noted = with_line(&excluded, "# The assistant's notes: never committed, never uploaded.");
-        self.files.write(&[Write::shared(EXCLUDED, with_line(&noted, NOTES))]).await
+        Ok(true)
+    }
+
+    async fn exclude_notes(&self) -> Result<()> {
+        self.exclude(NOTES, "# The assistant's notes: never committed, never uploaded.").await.map(drop)
     }
 
     /// Commits what was brought of the tooling, and nothing else, so that the history says what happened and no commit of

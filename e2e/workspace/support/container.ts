@@ -40,10 +40,19 @@ async function makeImage(): Promise<ChildProcess> {
   const rest = `cd /mnt/image/opt; echo "$4" > board/runner/exec/board_exec.py; install -m 0755 "$1" board/bin/tilee-runner; cp -R "$2" board/workspace-template; cp -R "$5" fake-cli
     install -D -m 0755 "$3" ../usr/local/bin/node; install -m 0755 "$5/codex-image" ../usr/local/bin/codex
     for agent in antigravity codex copilot; do cp -R "$6/$agent" board/; done
+    install -d -m 0755 ../etc/claude-code; install -m 0644 "$6/claude-code/managed-mcp.json" ../etc/claude-code/; echo "$7" > ../etc/claude-code/managed-settings.json
     chown -R root:root .; chmod -R go=u-w board/workspace-template board/antigravity board/codex board/copilot fake-cli`;
-  const given = [built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS, path.join(ROOT, 'docker')];
+  const given = [built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS, path.join(ROOT, 'docker'), claudesRules()];
   await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', ...given]);
   return made;
+}
+
+/** What nobody but the image says of Claude Code. Its rule for pages still starts today's helper with Python; the new one is a program. */
+function claudesRules(): string {
+  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'docker/claude-code/managed-settings.json'), 'utf8'));
+  const [hook] = rules.hooks.PreToolUse[0].hooks;
+  [hook.command, hook.args] = [hook.args.at(-1), []];
+  return JSON.stringify(rules);
 }
 
 export async function runInContainer(): Promise<(setting: Setting) => Promise<Running>> {
