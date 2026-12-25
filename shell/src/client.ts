@@ -3,7 +3,7 @@
 // triggers the owner started (restore, refresh), and sharing: the owner's lists and audiences, and
 // what other users share with them. Data of someone else's widget is cached under its reference
 // (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
-// conversations of the chat, the Now zone's dismissal, routines and the time zone.
+// conversations of the chat and the time zone.
 
 import {
   CONVERSATIONS,
@@ -36,8 +36,6 @@ import {
   type ChatCommandResponse,
   type AudienceUpdate,
   type BoardResponse,
-  type NowDoneResponse,
-  type NowLine,
   type NowLineInput,
   type BoardView,
   type AddressStarted,
@@ -67,8 +65,6 @@ import {
   type ConnectInfo,
   type ConnectStep,
   type ConnectsResponse,
-  type FitRuleInfo,
-  type FitRulesResponse,
   type ChatMode,
   type Conversation,
   type TileChat,
@@ -151,10 +147,6 @@ import {
   type QueryParam,
   type PutDataResponse,
   type RefreshStatus,
-  type Routine,
-  type RoutineAllowed,
-  type RoutineInput,
-  type RoutinesResponse,
   type RunKind,
   type RunSetting,
   type SecretsResponse,
@@ -213,7 +205,6 @@ import { errorText, secretNameText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
 import { tilesNewOnBoard } from './new-tiles.ts';
-import { sameSaid, withFinished, type TodayDone } from './today.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
@@ -221,7 +212,8 @@ import { readReports, reportsKey, writeReports, type KeptReports } from './chat-
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
-import { closeStream, hear, openStream, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
+import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
+import { ask, closeStream, hear, kept, openStream, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
@@ -233,6 +225,7 @@ import type { NotesNews } from './notes-reader.ts';
 
 // What an error of the client's calls is and says: whoever calls the client gets it here too.
 export { errorSentence, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError };
+export { canReach, isWaking, wakeFailure };
 export type { DataEntry, DataSource, MarkAnswer, MarkChange, PeopleChange, WriteHow };
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
@@ -336,14 +329,6 @@ interface ChatEnded {
   ok: boolean;
 }
 
-/** A line of Today the person just hid, for as long as it can be undone: a placed entry, a tile's own line, or the assistant's note. */
-export type TodayHidden =
-  | { kind: 'placed'; widget: string }
-  | { kind: 'line'; widget: string; text: string }
-  /** Put off: it is back at `until`, the person's next midnight. */
-  | { kind: 'later'; widget: string; text: string; until: string }
-  | { kind: 'note'; at: string };
-
 /** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or its offer to connect an AI. */
 export type FirstStepsPart = 'card' | 'tiles' | 'ai';
 
@@ -418,12 +403,6 @@ export interface ClientState {
   chatRuns: Readonly<Partial<Record<Conversation, string>>>;
   /** The last run of the person's that ended while the chat was closed, until the chat opens: what the Chat button says. */
   chatEnded: ChatEnded | null;
-  /** The line of Today hidden last, while "Undo" stands: the hub does not know of it yet. */
-  todayHidden: TodayHidden | null;
-  /** The lines of Today finished there a moment ago. */
-  todayDone: readonly TodayDone[];
-  /** Why the last press on a line of Today changed nothing, for some seconds. */
-  todayError: unknown;
   /** Why the chat of a tile or a folder asked for from its menu (chatAbout) could not be opened. */
   chatAboutError: string | null;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
@@ -432,12 +411,6 @@ export interface ClientState {
   playbooks: PlaybookInfo[] | null;
   /** Runs waiting in each mode's one queue (the assistant's: the board's chat and the tile chats together). */
   chatQueued: Record<ChatMode, number>;
-  /** Server mode: loaded when the routines panel is first opened, then kept current. */
-  routines: RoutinesResponse | null;
-  routinesError: string | null;
-  /** Server mode: what must fit, the person's rules and the proposals that wait; loaded with the chat or its entry in the settings, then kept current. */
-  fits: FitRulesResponse | null;
-  fitsError: string | null;
   /** Server mode: the account's time zone; null until it is known or set. */
   timezone: string | null;
   /** Server mode: the user's background picture. */
@@ -708,17 +681,6 @@ export function boardWithEdits(state: ClientState): BoardResponse | null {
 }
 
 /**
- * The workspace sleeps, falls asleep or is waking, and no wake has failed. The
- * hub holds what is sent for it meanwhile and carries it out once the runner has connected, so the
- * page says "Waking your workspace…" and what waits says so beside itself. Never on a server without
- * sleeping (no `sleep`).
- */
-export function isWaking(workspace: WorkspaceStatus | null | undefined): boolean {
-  if (!workspace?.sleep || workspace.online) return false;
-  return workspace.sleep.state !== 'awake' && workspace.sleep.failed === null;
-}
-
-/**
  * An edit from the page of this kind (the look, the layout, the page's arrangement) is on its way and
  * waits for the workspace's wake: the hub holds it until the runner has connected.
  */
@@ -743,22 +705,6 @@ function whyNotThere(state: ClientState): 'making' | 'failed' | 'waiting' | null
 
 /** Why there is no workspace to reach yet, in a sentence; null once it has connected before. */
 export const neverConnected = (state: ClientState): string | null => notThereSentence(whyNotThere(state));
-
-/** The last wake failed, and why ("Try again"); null otherwise. */
-export function wakeFailure(workspace: WorkspaceStatus | null | undefined): 'start' | 'full' | null {
-  if (!workspace?.sleep || workspace.online || workspace.sleep.state === 'awake') return null;
-  return workspace.sleep.failed;
-}
-
-/**
- * Whether what needs the runner can be sent now: its runner is connected, or the workspace sleeps and
- * the hub wakes it for what is sent, also after a wake that failed, which a request tries again.
- * Without sleeping this is `online`.
- */
-export function canReach(workspace: WorkspaceStatus | null | undefined): boolean {
-  if (!workspace) return false;
-  return workspace.online || Boolean(workspace.sleep && workspace.sleep.state !== 'awake');
-}
 
 /** The board with these refreshes in place of what it has of them. */
 function withRefreshes(board: BoardResponse, statuses: Record<string, RefreshStatus>): BoardResponse {
@@ -817,16 +763,12 @@ function dataPath(key: string): string {
 }
 
 const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
-/** How long a line hidden from Today, or finished there, can be brought back. */
-const TODAY_UNDO_MS = 8000;
 /** How long the board waits for a tile it is to scroll to. */
 const SHOW_TILE_MS = 10_000;
 /** A tile's lines for Now go to the hub at most this often. */
 const NOW_LINES_GAP_MS = 2000;
 /** A tile's lines as text to compare, without whether the person dismissed one. */
 const linesJson = (lines: readonly NowLineInput[]) => JSON.stringify(lines.map(({ text, from, until, due, done }) => ({ text, from, until, due, done })));
-/** After a tile's data changed, the board is asked once more which of its lines are done. */
-const LINES_FOLLOW_MS = 200;
 /** Marks within this long of each other are told in one notice. */
 const MARK_NOTICE_GATHER_MS = 10_000;
 const ERROR_REPORTS_PER_WINDOW = 5;
@@ -1029,7 +971,7 @@ type Reload = 'always' | 'server' | 'loaded';
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string; error?: 'sharedError' | 'routinesError' | 'fitsError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
+type Load = ({ path: string; error?: 'sharedError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -1060,9 +1002,6 @@ const LOADS = {
   widgetContents: { load: 'loadWidgetContents', resync: 'loaded' },
   // The model settings, changed in the settings or with a chat command.
   models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
-  routines: { path: '/api/routines', error: 'routinesError', event: 'routines', on: 'loaded', resync: 'loaded' },
-  // What must fit: a rule proposed, watched, switched or deleted, or a check that found something else.
-  fits: { path: '/api/rules', error: 'fitsError', event: 'rules', on: 'loaded', resync: 'loaded' },
   storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
@@ -1119,17 +1058,10 @@ function firstState(): ClientState {
     chatReports: {},
     chatRuns: {},
     chatEnded: null,
-    todayHidden: null,
-    todayDone: [],
-    todayError: null,
     chatAboutError: null,
     tileChats: null,
     playbooks: null,
     chatQueued: { assistant: 0, builder: 0 },
-    routines: null,
-    routinesError: null,
-    fits: null,
-    fitsError: null,
     timezone: null,
     assets: null,
     themePreview: null,
@@ -1345,8 +1277,6 @@ export class BoardClient implements DataSource {
 
   stop(): void {
     this.#running = false;
-    this.settleToday(true);
-    this.#forgetDone();
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
     window.clearTimeout(this.#noticesSoon);
@@ -1368,7 +1298,6 @@ export class BoardClient implements DataSource {
   readonly #onVisibility = (): void => {
     if (document.visibilityState !== 'visible') {
       this.#hiddenSince ??= Date.now();
-      this.settleToday(true);
       return;
     }
     const away = this.#hiddenSince === null ? 0 : Date.now() - this.#hiddenSince;
@@ -1446,7 +1375,6 @@ export class BoardClient implements DataSource {
     });
     hear<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => {
       this.#apply(name, { data, updatedAt, by: by ?? null });
-      this.#linesFollow(name);
       this.#proposedMoved(name);
       if (this.#state.widgetContents?.name === name) void this.loadWidgetContents();
     });
@@ -1500,7 +1428,6 @@ export class BoardClient implements DataSource {
     });
     hear<{ ref: string; data: unknown; updatedAt: string; by?: DataBy }>('shared-data', ({ ref, data, updatedAt, by }) => {
       this.#apply(ref, { data, updatedAt, by: by ?? null });
-      this.#linesFollow(ref);
       this.#proposedMoved(ref);
     });
 
@@ -1634,8 +1561,6 @@ export class BoardClient implements DataSource {
     // A tile's change that still waits is never sent for whoever signs in next; the person is told.
     const lost = this.#state.waitingTiles.length > 0;
     this.#writes.dropAll();
-    window.clearTimeout(this.#todayTimer);
-    this.#forgetDone();
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
     window.clearTimeout(this.#noticesSoon);
@@ -1654,6 +1579,11 @@ export class BoardClient implements DataSource {
   }
 
   // --- board -----------------------------------------------------------------------------
+
+  /** Shows the board so from here on, until the hub's next answer. */
+  showBoard(board: BoardResponse): void {
+    this.#set({ board });
+  }
 
   async refreshBoard(): Promise<void> {
     const request = ++this.#boardRequest;
@@ -1854,7 +1784,8 @@ export class BoardClient implements DataSource {
   async setTimezone(timezone: string): Promise<void> {
     const me = await this.#call<MeResponse>('PUT', '/api/me', { timezone });
     this.#set({ me: me.user, timezone: me.timezone });
-    if (this.#state.routines) void this.loadRoutines();
+    const routines = kept('GET /api/routines');
+    if (routines.get().value) void routines.load();
   }
 
   async #signedIn(user: AccountUser): Promise<void> {
@@ -2363,7 +2294,7 @@ export class BoardClient implements DataSource {
    * is gone. The chat then shows it.
    */
   async askProposedAgain({ id, tile, conversation, routine }: ProposedContents): Promise<void> {
-    if (routine) await this.runRoutine(routine);
+    if (routine) await ask('POST /api/routines/{id}/run', { id: routine });
     const at = routine || conversationMode(conversation) !== 'assistant' || (conversation !== 'assistant' && !this.#state.tileChats?.some((c) => c.conversation === conversation)) ? 'assistant' : conversation;
     if (!routine) {
       const text = t('The tile {name} changed before I took your change over. Read it from the same source again, and propose it for the tile as it is now.', { name: tile });
@@ -3896,163 +3827,6 @@ export class BoardClient implements DataSource {
     await this.#call('POST', '/api/chat/new', { conversation });
   }
 
-  // --- the Now zone ----------------------------------------------------------------------
-
-  #todayTimer: number | undefined;
-
-  /**
-   * Hides a line of Today. The board leaves it out at once and offers "Undo" for TODAY_UNDO_MS; only
-   * then is the hub told, as neither a placed entry nor the assistant's note could be put back there
-   * as it was. One hidden before it is told now, and so is this one when the page goes out of sight.
-   */
-  hideInToday(hidden: TodayHidden): void {
-    this.settleToday();
-    this.#set({ todayHidden: hidden, todayError: null });
-    this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
-  }
-
-  /** The line hidden last stands in Today again. */
-  undoToday(): void {
-    window.clearTimeout(this.#todayTimer);
-    this.#set({ todayHidden: null });
-  }
-
-  /** "Undo" waits while the person is on it (`true`), and goes a while after they left it. */
-  holdToday(held: boolean): void {
-    this.#todayHeld = held;
-    for (const { line } of this.#state.todayDone) this.#leaveLater(line);
-    if (!this.#state.todayHidden) return;
-    window.clearTimeout(this.#todayTimer);
-    if (!held) this.#todayTimer = window.setTimeout(() => this.settleToday(), TODAY_UNDO_MS);
-  }
-
-  // Finishing a line. The hub makes the change at once, so that everyone who sees the tile sees it;
-  // "Undo" asks it to take the change back.
-
-  /** The person is on "Undo", or at the keyboard in Today. */
-  #todayHeld = false;
-  /** When each finished line leaves Today. */
-  readonly #doneTimers = new Map<string, number>();
-  #todayErrorTimer: number | undefined;
-
-  #setDone(line: NowLine, change: Partial<Pick<TodayDone, 'state' | 'undo'>> | null): void {
-    const others = (one: TodayDone) => !sameSaid(one.line, line);
-    const { todayDone } = this.#state;
-    this.#set({ todayDone: change ? todayDone.map((one) => (others(one) ? one : { ...one, ...change })) : todayDone.filter(others) });
-  }
-
-  /** The finished line leaves in a while; not while the person is on "Undo", nor before the hub answered. */
-  #leaveLater(line: NowLine): void {
-    const key = `${line.widget} ${line.text}`;
-    window.clearTimeout(this.#doneTimers.get(key));
-    this.#doneTimers.delete(key);
-    const one = this.#state.todayDone.find((each) => sameSaid(each.line, line));
-    if (!one || one.state === 'sending' || one.state === 'undoing' || (this.#todayHeld && one.state === 'done')) return;
-    this.#doneTimers.set(
-      key,
-      window.setTimeout(() => {
-        this.#doneTimers.delete(key);
-        this.#setDone(line, null);
-      }, TODAY_UNDO_MS),
-    );
-  }
-
-  #forgetDone(): void {
-    for (const timer of this.#doneTimers.values()) window.clearTimeout(timer);
-    this.#doneTimers.clear();
-    window.clearTimeout(this.#todayErrorTimer);
-    window.clearTimeout(this.#linesSoon);
-  }
-
-  #todayFailed(error: unknown): void {
-    window.clearTimeout(this.#todayErrorTimer);
-    this.#set({ todayError: error });
-    this.#todayErrorTimer = window.setTimeout(() => this.#set({ todayError: null }), TODAY_UNDO_MS);
-  }
-
-  /** The person finishes a line of Today: the hub changes the tile as the tile's line says. */
-  async finishInToday(line: NowLine): Promise<void> {
-    const { board, todayDone } = this.#state;
-    if (todayDone.some((one) => sameSaid(one.line, line) && one.state !== 'back')) return;
-    const at = withFinished(board?.nowLines ?? [], todayDone).findIndex((one) => sameSaid(one, line));
-    this.#set({ todayError: null, todayDone: [...todayDone.filter((one) => !sameSaid(one.line, line)), { line, at: Math.max(0, at), state: 'sending', undo: null }] });
-    try {
-      const { undo } = await this.#call<NowDoneResponse>('POST', '/api/now-lines/done', { widget: line.widget, text: line.text });
-      this.#setDone(line, { state: 'done', undo });
-      this.#leaveLater(line);
-    } catch (error) {
-      this.#setDone(line, null);
-      this.#todayFailed(error);
-      void this.refreshBoard();
-    }
-  }
-
-  /** Takes back what finishing the line changed in its tile, and nothing else. */
-  async unfinishInToday(line: NowLine): Promise<void> {
-    const one = this.#state.todayDone.find((each) => sameSaid(each.line, line));
-    if (one?.state !== 'done' || one.undo === null) return;
-    this.#setDone(line, { state: 'undoing' });
-    this.#leaveLater(line);
-    try {
-      await this.#call('POST', '/api/now-lines/undo', { undo: one.undo });
-      // The tile says the line again by itself, a moment later where its page runs: until then it stands here.
-      this.#setDone(line, { state: 'back', undo: null });
-      this.#leaveLater(line);
-    } catch (error) {
-      this.#setDone(line, null);
-      this.#todayFailed(error);
-    }
-    void this.refreshBoard();
-  }
-
-  #linesSoon: number | undefined;
-
-  /** The tile's data changed: which of its lines are done is the hub's to say. */
-  #linesFollow(key: string): void {
-    if (!this.#state.board?.nowLines.some((line) => line.widget === key && line.done)) return;
-    window.clearTimeout(this.#linesSoon);
-    this.#linesSoon = window.setTimeout(() => void this.refreshBoard(), LINES_FOLLOW_MS);
-  }
-
-  /** The hub learns of the line hidden last; `leaving`: in a request that outlives the page. */
-  settleToday(leaving = false): void {
-    window.clearTimeout(this.#todayTimer);
-    const { todayHidden: hidden, board } = this.#state;
-    if (!hidden) return;
-    // The assistant wrote another note meanwhile: that one stays.
-    if (hidden.kind === 'note' && board?.nowNote && board.nowNote.at !== hidden.at) {
-      this.#set({ todayHidden: null });
-      return;
-    }
-    // The board leaves the line out by itself from here on, until the hub's answer does.
-    if (board) {
-      const gone =
-        hidden.kind === 'note'
-          ? { nowNote: null }
-          : hidden.kind === 'placed'
-            ? { board: { ...board.board, now: board.board.now.filter((e) => e.widget !== hidden.widget) } }
-            : {
-                nowLines: board.nowLines.map((line) =>
-                  sameSaid(line, hidden) ? { ...line, ...(hidden.kind === 'later' ? { later: hidden.until } : { dismissed: true as const }) } : line,
-                ),
-              };
-      this.#set({ todayHidden: null, board: { ...board, ...gone } });
-    } else this.#set({ todayHidden: null });
-    const [method, url, body] =
-      hidden.kind === 'note'
-        ? (['DELETE', '/api/now-note'] as const)
-        : hidden.kind === 'placed'
-          ? (['DELETE', `/api/now/${encodeURIComponent(hidden.widget)}`] as const)
-          : (['POST', hidden.kind === 'later' ? '/api/now-lines/later' : '/api/now-lines/dismiss', { widget: hidden.widget, text: hidden.text }] as const);
-    if (leaving) {
-      void fetch(url, { method, keepalive: true, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) }).catch(() => {});
-      return;
-    }
-    void this.#call(method, url, body)
-      .catch(() => {})
-      .finally(() => void this.refreshBoard());
-  }
-
   // --- the tiles' own lines in Now ---------------------------------------------------------
 
   /** Per tile: the lines last sent (as JSON), when, and what waits to be sent after them. */
@@ -4156,41 +3930,7 @@ export class BoardClient implements DataSource {
     }
   }
 
-  // --- routines (server mode) ------------------------------------------------------------
-
-  loadRoutines(): Promise<void> {
-    return this.#load('routines');
-  }
-
-  async createRoutine(input: RoutineInput): Promise<Routine> {
-    const routine = await this.#call<Routine>('POST', '/api/routines', input);
-    await this.loadRoutines();
-    return routine;
-  }
-
-  async updateRoutine(id: string, patch: Partial<RoutineInput>): Promise<Routine> {
-    const routine = await this.#call<Routine>('PATCH', `/api/routines/${encodeURIComponent(id)}`, patch);
-    // Marking one that arranges the board, or goes through the notes, takes the mark from the others: the whole list again.
-    if (patch.arranges !== undefined || patch.tidies !== undefined) {
-      await this.loadRoutines();
-      return routine;
-    }
-    const routines = this.#state.routines;
-    if (routines) this.#set({ routines: { ...routines, routines: routines.routines.map((r) => (r.id === id ? routine : r)) } });
-    return routine;
-  }
-
-  /** The person's yes to what a run proposed a routine to do instead: exactly what the page showed. */
-  async takeRoutineChange(id: string, { title, prompt, schedule, quiet }: RoutineAllowed): Promise<void> {
-    await this.updateRoutine(id, { title, prompt, schedule, quiet });
-  }
-
-  /** The person's no: the routine goes on as it is. */
-  async refuseRoutineChange(id: string): Promise<void> {
-    const routine = await this.#call<Routine>('DELETE', `/api/routines/${encodeURIComponent(id)}/change`);
-    const routines = this.#state.routines;
-    if (routines) this.#set({ routines: { ...routines, routines: routines.routines.map((r) => (r.id === id ? routine : r)) } });
-  }
+  // --- the board's order today ------------------------------------------------------------
 
   /**
    * Today's order of the board goes (`DELETE /api/arranged`): the board shows the person's own order
@@ -4207,46 +3947,6 @@ export class BoardClient implements DataSource {
     } finally {
       void this.refreshBoard();
     }
-  }
-
-  async deleteRoutine(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/routines/${encodeURIComponent(id)}`);
-    const routines = this.#state.routines;
-    if (routines) this.#set({ routines: { ...routines, routines: routines.routines.filter((r) => r.id !== id) } });
-  }
-
-  /** Runs a routine now; its answer comes in the assistant conversation. */
-  async runRoutine(id: string): Promise<void> {
-    await this.#call('POST', `/api/routines/${encodeURIComponent(id)}/run`);
-    await this.loadRoutines();
-  }
-
-  // --- what must fit (server mode) -------------------------------------------------------
-
-  loadFits(): Promise<void> {
-    return this.#load('fits');
-  }
-
-  /** The person's "Watch this" at a proposed rule: from now on the hub watches it, in place of the one it was proposed for. */
-  watchRule(id: string): Promise<void> {
-    return this.#changeRule(id, { watch: true });
-  }
-
-  /** Switches a watched rule on or off. */
-  switchRule(id: string, on: boolean): Promise<void> {
-    return this.#changeRule(id, { on });
-  }
-
-  async #changeRule(id: string, patch: { watch: true } | { on: boolean }): Promise<void> {
-    await this.#call<FitRuleInfo>('PATCH', `/api/rules/${encodeURIComponent(id)}`, patch);
-    await this.loadFits();
-  }
-
-  /** Deletes a rule, or turns a proposed one down. */
-  async deleteRule(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/rules/${encodeURIComponent(id)}`);
-    const { fits } = this.#state;
-    if (fits) this.#set({ fits: { ...fits, rules: fits.rules.filter((rule) => rule.id !== id) } });
   }
 
   // --- the page --------------------------------------------------------------------------

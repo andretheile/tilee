@@ -7,7 +7,7 @@
 // in one column, in the phone's own order (phoneOrder): there arranging moves them up and down in it
 // (Board.tsx, PhoneMoves), and the grid's places stay as they are.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { describePlace, firstFree, fit, place, type Rect } from '../layout.ts';
@@ -17,20 +17,8 @@ import { WithHint } from './Hint.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 import { shownTitle } from '../tile-names.ts';
 
-const NARROW = '(max-width: 720px)';
 /** A finished change waits this long for the next before it is sent. */
 const SEND_AFTER_MS = 450;
-
-function subscribeNarrow(callback: () => void): () => void {
-  const media = window.matchMedia(NARROW);
-  media.addEventListener('change', callback);
-  return () => media.removeEventListener('change', callback);
-}
-
-/** Whether the screen is narrow: the grid stands in one column there, in the phone's order. */
-export function useNarrow(): boolean {
-  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches);
-}
 
 /**
  * The layout while arranging: changes show at once and are sent a moment after the last one, so

@@ -41,70 +41,10 @@
 // - when nothing here is ever named there, though both name somebody, `alone` says so: the one probably
 //   holds ids and the other names.
 
-import type { PlainValue } from './item-change.ts';
-
 /** A list with more entries is not checked. */
 export const FIT_LIST_MAX = 2000;
 /** The weekdays `every` names, in the order it keeps them. */
 export const FIT_WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
-export type FitWeekday = (typeof FIT_WEEK)[number];
-
-/** Entries of one list of a tile. */
-export interface FitEntries {
-  /** A tile of the person's, or one shared with them (`@owner/name`). */
-  tile: string;
-  list: string;
-  day?: string;
-  until?: string;
-  before?: string;
-  /** One field and the value it has; false is also a field that is missing, null one that is empty. */
-  where?: Record<string, PlainValue>;
-}
-
-export interface FitEach extends FitEntries {
-  /** With `day`: how many days ahead count, today being 0. */
-  within?: number;
-  /** With `day`: each of these weekdays must have an entry, and only entries on them are asked. */
-  every?: FitWeekday[];
-  /** With `every`: the days on which one of these entries is are left out. */
-  except?: FitEntries;
-}
-
-interface FitOther extends FitEntries {
-  /** One field there, and the field here, that hold the same. */
-  same?: Record<string, string>;
-}
-
-type FitMust = { filled: string[] } | { atLeast: number; in: string } | { nothingIn: FitOther } | { somethingIn: FitOther } | { date: string; notAfter: string };
-
-export interface FitRule {
-  say: string;
-  each: FitEach;
-  must: FitMust;
-  gap: string;
-  gaps?: string;
-}
-
-/** An entry that does not fit, or with `every` a day that has none. */
-export interface FitGap {
-  /** The same for the same entry as long as its day stays. With `every` it begins with the day, and is the same whether the day has no entry or one that does not fit. */
-  key: string;
-  /** What the entry is called; '' when it has no name. */
-  name: string;
-  /** Its day (YYYY-MM-DD), today for one that began earlier and goes on; null for a rule without days. */
-  day: string | null;
-  /** The rule's `gap` for it. */
-  text: string;
-  /** There is no entry on this day. */
-  missing?: true;
-}
-
-/** What `every` came to: the days it asked for, how many of them have no entry, and how many `except` left out besides. */
-export interface FitDays {
-  asked: number;
-  missing: number;
-  left: number;
-}
 
 /**
  * Why a rule cannot be checked: `list`, the contents have no such list; `field`, no entry has the field;

@@ -1,11 +1,10 @@
 import { MarkNotice } from './People.tsx';
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import {
   boardOrderForPage,
   compactLayout,
   dayOrder,
   dayPlaces,
-  dueRank,
   entryKey,
   folderByKey,
   folderName,
@@ -25,39 +24,32 @@ import {
   STYLE_LOOKS,
   type BoardResponse,
   type GridLength,
-  type NowBy,
-  type NowEntry,
   type PinnedEntry,
   type PinnedFolder,
   type PinnedTile,
   type ArrangedShown,
   type Said,
   type SharesResponse,
-  type ThemeStyle,
   type ThemeTokens,
 } from '../shared/index.ts';
-import { cameByKey, focusByPage } from '../focus.ts';
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutOwnersTiles, withoutTile } from '../folders.ts';
 import { besideDay, movedOnPhone, openPlaces, wholeRows, type Rect } from '../layout.ts';
-import { lookFonts } from '../looks/fonts.ts';
 import { lastEmpty, useQuiet } from '../collapse.ts';
 import { useNewTiles } from '../show-new-tiles.ts';
-import { canReach, editWaits, errorSentence, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
-import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
-import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
-import { boardTitle, nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
-import { lineShows, sameSaid, tilesDueToday, withFinished } from '../today.ts';
-import { openEntries, openRows, saidNow } from '../list.ts';
+import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
+import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
+import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
+import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { boardTitle, nameWithout, shownTitle } from '../tile-names.ts';
+import { openEntries, openRows, saidNow, tilesDueToday, type LineAway } from '../list.ts';
 import { useLook } from '../look.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
-import { formatDate, t, tx } from '../i18n/index.ts';
+import { t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { BarOrnament, Ornament } from './Ornament.tsx';
-import { CalendarLeaf } from './CalendarLeaf.tsx';
-import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
+import { ArrangeBar, useArrangeGrid, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { chatAboutRun, useChatDock } from './Chat.tsx';
 import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
-import { TodayLineItem, type TodayLine } from './TodayLine.tsx';
 import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
@@ -70,11 +62,11 @@ import { useSharing } from './ShareDialog.tsx';
 import { graphShown } from './NotebookGraph.tsx';
 import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
-import { TileMenu, type TileMenuEntry } from './PushAddress.tsx';
+import { TileMenu } from './PushAddress.tsx';
 import { TakenOffNotice, type TakenOff } from './TakenOff.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
-import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, MoveDownIcon, MoveUpIcon, PencilIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
+import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, MoveDownIcon, MoveUpIcon, PencilIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { wall } from '../wall.ts';
 
@@ -83,6 +75,10 @@ interface BoardProps {
   tokens: ThemeTokens;
   client: BoardClient;
   state: ClientState;
+  /** Draws Today, over the tiles or as the grid's first. */
+  today: (at: TodayAt) => ReactNode;
+  /** The lines the person put away or finished in Today a moment ago. */
+  linesAway: readonly LineAway[];
 }
 
 const DEFAULT_SIZE = { w: 4, h: 3 };
@@ -174,7 +170,7 @@ function takeArrange(): ArrangeTarget | null {
 }
 
 
-export function Board({ board: whole, tokens, client, state }: BoardProps) {
+export function Board({ board: whole, tokens, client, state, today, linesAway }: BoardProps) {
   // A wall is read by whoever passes: what the assistant knows is not on it.
   const board = useMemo(() => (wall ? withoutOwnersTiles(whole) : whole), [whole]);
   // Pages exist only when the instance has them (PAGES): otherwise nothing here offers them.
@@ -534,14 +530,12 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
   const headline = look.today;
   // Today: on the board itself, never while arranging nor in the published view.
   const todayShows = !openedFolder && !arranging && !published && !wall;
-  const todayPart = (grid: DayInGrid | null) => (
-    <TodayPart entries={now} board={board} state={state} client={client} tokens={tokens} arranged={headline ? arrangedLine : null} grid={grid} open={list?.widgets ?? null} />
-  );
+  const todayPart = (grid: DayInGrid | null) => today({ board, tokens, titleOf, arranged: headline ? arrangedLine : null, grid, open: list?.widgets ?? null });
   // In a look that has it so, it is the first tile of the grid.
   const dayInGrid = todayShows && layout.length > 0 ? (look.dayColumns ?? (look.list ? LIST_DAY_COLUMNS : null)) : null;
   // In a list, what the tiles say in Today, and which of them stand open: the board's, or the open folder's.
   const listOrder = openedFolder ? phoneOrder(openedFolder.subTiles) : todayOrder ? dayOrder(layout, todayOrder.order) : phoneOrder(layout);
-  const list = useOpenInList({ on: listed && !arranging, order: listOrder, place: openedFolder?.folder ?? '', board, state });
+  const list = useOpenInList({ on: listed && !arranging, order: listOrder, place: openedFolder?.folder ?? '', board, linesAway });
   /** A press beside the opened tile, on the line of another one: that tile in its place. */
   const openLineAt = (x: number, y: number): boolean => {
     const at = [...document.querySelectorAll<HTMLElement>('.grid[data-list] .tile[data-line][data-widget]')].find((tile) => {
@@ -554,7 +548,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
     if (widget !== sheet) openInstead(widget, openedFolder?.folder ?? null);
     return true;
   };
-  const dueTiles = useDueTiles(board, state, dueTokens(tokens) !== null && server && !published && !arranging);
+  const dueTiles = useDueTiles(board, linesAway, dueTokens(tokens) !== null && server && !published && !arranging);
   /** Taking a tile off the board; it is not deleted, and "Undo" or the "+" brings it back. */
   const takeOffEntries = (widget: string): TileMenuEntry[] =>
     canArrange && !arrangingPage && hasPinnedWidget(layout, widget)
@@ -639,7 +633,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
                   {title}
                 </h1>
               </div>
-              <Today />
+              <TodaysDate />
             </>
           )
         }
@@ -914,9 +908,7 @@ export function Board({ board: whole, tokens, client, state }: BoardProps) {
   );
 }
 
-const dayText = (day: Date) => formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' });
-
-function Today() {
+function TodaysDate() {
   return <p className="board-date">{dayText(useToday())}</p>;
 }
 
@@ -940,54 +932,20 @@ interface ZoneProps<T> {
   onHub?: boolean;
 }
 
-/** Who put an entry into Today, when it was not the user. */
-function byLabel(by: Exclude<NowBy, 'user'>): string {
-  switch (by) {
-    case 'assistant':
-      return t('by the assistant');
-    case 'builder':
-      return t('by the builder');
-    case 'routine':
-      return t('by a routine');
-    case 'script':
-      return t('by a script');
-  }
-}
-
-/** Today's columns of lines on a desk by the window's width; a phone (useNarrow) has one. */
-const TODAY_FOUR = '(min-width: 1100px)';
-const TODAY_THREE = '(min-width: 840px)';
-/** How many lines Today shows at rest on a phone, one under the other. */
-const TODAY_PHONE_LINES = 3;
-/** A note of up to this many characters is short enough for a headline in a look that has it as one. */
-const HEADLINE_MAX = 80;
-/** Within this long after midnight an open page asks for Today anew. */
-const TODAY_ANEW_MS = 60_000;
-
-function subscribeMedia(onChange: () => void): () => void {
-  const lists = [TODAY_FOUR, TODAY_THREE].map((query) => window.matchMedia(query));
-  for (const list of lists) list.addEventListener('change', onChange);
-  return () => {
-    for (const list of lists) list.removeEventListener('change', onChange);
-  };
-}
-
-/**
- * How many lines Today shows at rest: one row of columns on a desk, three on a phone; two rows of two
- * where it is a tile of some of the grid's `columns` (null: as wide as the board) or stands beside a
- * calendar's leaf; one under the other in a tile of four columns or fewer.
- */
-function useTodayRoom(columns: number | null, calendar: boolean): { columns: number; lines: number } {
-  const narrow = useNarrow();
-  const wide = useSyncExternalStore(subscribeMedia, () => (window.matchMedia(TODAY_FOUR).matches ? 4 : window.matchMedia(TODAY_THREE).matches ? 3 : 2));
-  if (narrow) return { columns: 1, lines: TODAY_PHONE_LINES };
-  const part = columns ?? GRID_COLUMNS;
-  if (part < GRID_COLUMNS || calendar) return { columns: part > 4 ? 2 : 1, lines: 4 };
-  return { columns: wide, lines: wide };
-}
-
 /** Over the lines of a list the day has one column of lines, as in a narrow tile. */
 const LIST_DAY_COLUMNS = 4;
+
+/** Where Today stands on the board, and what it is told of it there. */
+interface TodayAt {
+  board: BoardResponse;
+  tokens: ThemeTokens;
+  titleOf: (name: string) => string;
+  /** The line about whose order the tiles stand in, in a look whose headline is Today's. */
+  arranged: ReactNode;
+  grid: DayInGrid | null;
+  /** The tiles that stand open beside a list. */
+  open: ReadonlySet<string> | null;
+}
 
 /** Today as a tile of the grid (looks.ts, `dayColumns`): where it stands, and whom it tells how many rows it needs. */
 interface DayInGrid {
@@ -999,55 +957,16 @@ interface DayInGrid {
 /** The fewest rows the day has as a tile, also with nothing to say. */
 const DAY_ROWS_LEAST = 2;
 
-/**
- * Tells `onRows` how many rows of the grid the words in `part` need: when the board is drawn first and
- * the look's font is there, when the grid gets another width, when the person shows all lines or fewer,
- * and when the page goes out of sight or comes back. Not when the words change by themselves: no tile
- * moves while someone looks at the board, and what no longer fits scrolls until then.
- */
-function useRowsNeeded(part: RefObject<HTMLElement | null>, style: ThemeStyle, all: boolean, onRows: ((rows: number) => void) | undefined): void {
-  useLayoutEffect(() => {
-    const el = part.current;
-    const grid = el?.parentElement;
-    if (!el || !grid || !onRows) return;
-    let width = 0;
-    const measure = () => {
-      const { gridAutoRows, rowGap } = getComputedStyle(grid);
-      const row = parseFloat(gridAutoRows) || GRID_ROW_HEIGHT;
-      const gap = parseFloat(rowGap) || 0;
-      width = grid.clientWidth;
-      const { height, alignSelf } = el.style;
-      Object.assign(el.style, { height: 'auto', alignSelf: 'start' });
-      const needed = el.offsetHeight;
-      Object.assign(el.style, { height, alignSelf });
-      onRows(Math.max(DAY_ROWS_LEAST, Math.ceil((needed + gap) / (row + gap))));
-    };
-    measure();
-    let there = true;
-    void lookFonts(style).then(() => there && measure());
-    const watch = new ResizeObserver(() => grid.clientWidth !== width && measure());
-    watch.observe(grid);
-    document.addEventListener('visibilitychange', measure);
-    return () => {
-      there = false;
-      watch.disconnect();
-      document.removeEventListener('visibilitychange', measure);
-    };
-  }, [part, style, all, onRows]);
-}
-
 /** How many tiles a look may colour for what is due today (looks.ts, `mosaic`). */
 const DUE_TILES_MOST = 2;
 
 /** The person's own tiles on the board that say something due today; none while `on` is false. */
-function useDueTiles(board: BoardResponse, state: ClientState, on: boolean): ReadonlySet<string> {
+function useDueTiles(board: BoardResponse, away: readonly LineAway[], on: boolean): ReadonlySet<string> {
   const lines = on ? board.nowLines : NO_LINES;
   const now = useNowUntil(lines.flatMap((line) => [line.until, line.from, line.later].map((at) => (at ? Date.parse(at) : NaN))).filter(Number.isFinite));
   const today = useToday().toLocaleDateString('en-CA');
-  const hidden = state.todayHidden;
-  const shown = lines.filter((line) => !((hidden?.kind === 'line' || hidden?.kind === 'later') && sameSaid(hidden, line)));
   const own = new Set(board.board.pinned.flatMap((entry) => (isFolder(entry) || parseWidgetRef(entry.widget) ? [] : [entry.widget])));
-  return tilesDueToday(shown, state.todayDone, own, now, today, DUE_TILES_MOST);
+  return tilesDueToday(lines, away, own, now, today, DUE_TILES_MOST);
 }
 const NO_LINES: BoardResponse['nowLines'] = [];
 
@@ -1063,7 +982,7 @@ interface ListShown {
  * midnight, and when the page goes out of sight or comes back; never while someone looks at it. Null
  * while `on` is false. `place`: the folder whose page is open, or empty.
  */
-function useOpenInList({ on, order, place, board, state }: { on: boolean; order: readonly PinnedEntry[]; place: string; board: BoardResponse; state: ClientState }): ListShown | null {
+function useOpenInList({ on, order, place, board, linesAway }: { on: boolean; order: readonly PinnedEntry[]; place: string; board: BoardResponse; linesAway: readonly LineAway[] }): ListShown | null {
   const today = useToday().toLocaleDateString('en-CA');
   const now = useNowUntil(on ? board.nowLines.flatMap((line) => [line.until, line.from, line.later].map((at) => (at ? Date.parse(at) : NaN))).filter(Number.isFinite) : []);
   const [seen, setSeen] = useState(0);
@@ -1073,7 +992,7 @@ function useOpenInList({ on, order, place, board, state }: { on: boolean; order:
     document.addEventListener('visibilitychange', again);
     return () => document.removeEventListener('visibilitychange', again);
   }, [on]);
-  const words = useMemo(() => saidNow(on ? board.nowLines : NO_LINES, state.todayDone, on ? board.board.now : [], now, today), [on, board, state.todayDone, now, today]);
+  const words = useMemo(() => saidNow(on ? board.nowLines : NO_LINES, linesAway, on ? board.board.now : [], now, today), [on, board, linesAway, now, today]);
   const at = on ? `${place}:${today}:${seen}` : null;
   const choose = () => ({ at, open: at === null ? [] : openEntries(order, words, (entry) => !isFolder(entry) && (entry.collapsed ?? lastEmpty(board.user ?? '', entry.widget))) });
   const [chosen, setChosen] = useState(choose);
@@ -1082,236 +1001,6 @@ function useOpenInList({ on, order, place, board, state }: { on: boolean; order:
   if (at === null) return null;
   const widgets = new Set(order.filter((entry) => open.includes(entryKey(entry))).flatMap((entry) => (isFolder(entry) ? entry.subTiles.map((tile) => tile.widget) : [entry.widget])));
   return { open, widgets, words };
-}
-
-/**
- * The assistant's note at the top of Today: one line of its own that belongs to no tile, across the
- * row, named as the assistant's; plain text, nothing to open. Hidden, it is gone (the hub's DELETE).
- */
-function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void }) {
-  return (
-    <li className="today-line today-note" data-now-note="" data-long={text.length > HEADLINE_MAX ? '' : undefined}>
-      <div className="today-line-open">
-        <span className="today-line-name">
-          <span className="today-line-title">{t('From the assistant')}</span>
-        </span>
-        <span className="today-line-text">{text}</span>
-      </div>
-      <span className="today-line-away">
-        <button type="button" className="today-line-dismiss" aria-label={t("Hide the assistant's note")} title={t('Hide')} onClick={onDismiss}>
-          <CloseIcon size={12} />
-        </button>
-      </span>
-    </li>
-  );
-}
-
-/**
- * Today: the board's first row, a part that looks like a tile and is no tile (not in `pinned`, no
- * menu, nothing to move). It holds the entries placed in Now first, then the lines the tiles on the
- * board say (`board.setNow`; someone else's tile named with its owner) whose window is open, the
- * soonest to end first; what a line says is overdue, and then what it says is due today (`due`), comes
- * before both. At rest one row of them, at most one per tile; "Show all ({n})" shows every
- * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar, and on a board without a
- * tile it is not there. A line is
- * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
- * where it is, over its folder for a tile in one; what else can be done with a line stands on it
- * (TodayLineItem): the tick of a line its tile says how to finish, "Tomorrow" and "Hide". A line
- * whose matter is done already, whoever did it, is not shown. Above them all, the assistant's note when
- * it wrote one (TodayNote), outside the count of one row. A line hidden or finished can be brought
- * back for some seconds ("Undo", client.hideInToday, client.finishInToday).
- *
- * `headline` (the look's `today`, looks.ts): it has no tile's card; the note is the board's headline,
- * and `arranged`, the line about whose order the tiles stand in, shares its foot with "Show all". Its
- * title is in sight only as `titled`; else the date is the headline where there is no note, or a
- * calendar's leaf says it over the lines (`calendar`).
- *
- * `grid` (the look's `dayColumns`): it is the grid's first tile and says how many rows its words need.
- */
-function TodayPart({
-  entries,
-  board,
-  state,
-  client,
-  tokens,
-  arranged,
-  grid,
-  open: openTiles,
-}: {
-  entries: readonly NowEntry[];
-  board: BoardResponse;
-  state: ClientState;
-  client: BoardClient;
-  tokens: ThemeTokens;
-  arranged: ReactNode;
-  grid: DayInGrid | null;
-  /** The tiles that stand open beside a list: at rest only what is due and no open tile shows. */
-  open: ReadonlySet<string> | null;
-}) {
-  const { today: headline, calendar = false } = useLook(tokens);
-  const [all, setAll] = useState(false);
-  const room = useTodayRoom(grid?.columns ?? null, calendar);
-  const heading = useId();
-  // The line hidden last is out already, though the hub does not know it while "Undo" stands.
-  const hidden = state.todayHidden;
-  const { todayDone } = state;
-  const said = withFinished(board.nowLines, todayDone)
-    .map((line) => ({ line, finished: todayDone.find((one) => one.line === line) ?? null }))
-    .filter(
-      ({ line, finished }) =>
-        Object.hasOwn(board.widgets, line.widget) &&
-        !((hidden?.kind === 'line' || hidden?.kind === 'later') && sameSaid(hidden, line)) &&
-        (finished !== null || (!line.dismissed && line.tick !== 'made')),
-    );
-  const deadlines = [
-    board.nowNote ? Date.parse(board.nowNote.until) : NaN,
-    ...entries.map((e) => (e.until ? Date.parse(e.until) : NaN)),
-    ...said.flatMap(({ line }) => [line.until, line.from, line.later, line.tomorrow].map((at) => (at ? Date.parse(at) : NaN))),
-  ].filter(Number.isFinite);
-  const now = useNowUntil(deadlines);
-  // A midnight passed: until when "Tomorrow" would put a line off is the hub's to say anew, once, and not of every open page at the same moment.
-  const passed = said.reduce((last, { line }) => (line.tomorrow && line.tomorrow > last && Date.parse(line.tomorrow) <= now ? line.tomorrow : last), '');
-  useEffect(() => {
-    if (!passed) return;
-    const timer = window.setTimeout(() => void client.refreshBoard(), Math.random() * TODAY_ANEW_MS);
-    return () => window.clearTimeout(timer);
-  }, [passed, client]);
-  // What is overdue and what is due today, by the day of the person looking.
-  const day = useToday();
-  const today = day.toLocaleDateString('en-CA');
-  const placed: TodayLine[] = entries
-    .filter((e) => (!e.until || !(Date.parse(e.until) <= now)) && !(hidden?.kind === 'placed' && hidden.widget === e.widget))
-    .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, said: null, finished: null, undo: false, tomorrow: null, rank: 2 }));
-  const open = said
-    .filter(({ line, finished }) => finished !== null || lineShows(line, now))
-    .map((one) => ({ ...one, rank: dueRank(one.line.due, today) }))
-    // The longest overdue first; else the soonest to end.
-    .sort((a, b) => a.rank - b.rank || (a.rank === 0 ? a.line.due!.localeCompare(b.line.due!) : 0) || Date.parse(a.line.until) - Date.parse(b.line.until))
-    .map(
-      ({ line, finished, rank }): TodayLine => ({
-        key: `said:${line.widget}:${line.text}`,
-        widget: line.widget,
-        text: line.text,
-        by: null,
-        said: line,
-        finished: finished?.state ?? null,
-        undo: finished?.state === 'done' && finished.undo !== null,
-        tomorrow: line.tomorrow && Date.parse(line.tomorrow) > now ? line.tomorrow : null,
-        rank,
-      }),
-    );
-  const note = board.nowNote && Date.parse(board.nowNote.until) > now && !(hidden?.kind === 'note' && hidden.at === board.nowNote.at) ? board.nowNote : null;
-  // Overdue, then due today, then the placed entries and the tiles' other lines.
-  const inOrder = (lines: readonly TodayLine[]) => [...lines.filter((line) => line.rank < 2), ...placed, ...lines.filter((line) => line.rank === 2)];
-  const every = inOrder(open);
-  // At rest, one line per tile of what the tiles say, as many as one row holds.
-  const first = open.filter((line, i) => open.findIndex((other) => other.widget === line.widget) === i);
-  // Beside a list only what is due and no open tile shows already.
-  const atRest = openTiles ? first.filter((line) => line.rank < 2 && !openTiles.has(line.widget)).slice(0, room.lines) : inOrder(first).slice(0, room.lines);
-  const more = every.length > atRest.length;
-  const shown = all && more ? every : atRest;
-
-  const nameOf = (widget: string) => {
-    const info = board.widgets[widget];
-    // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
-    const owner = info?.shared?.owner;
-    if (info && owner) return tileNameOutside(board, widget, t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: owner.name }));
-    return tileNameOutside(board, widget, shownTitle(info?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === widget)?.manifest) ?? nameWithout(board, widget));
-  };
-
-  // Brought back, the line has the focus again: the press that hid it was on it.
-  const part = useRef<HTMLElement>(null);
-  useRowsNeeded(part, tokens.style, all, grid?.onRows);
-  const [back, setBack] = useState<TodayHidden | null>(null);
-  const undo = () => {
-    setBack(hidden);
-    client.undoToday();
-  };
-  useEffect(() => {
-    if (!back || hidden) return;
-    setBack(null);
-    const line =
-      back.kind === 'note' ? '[data-now-note]' : `[${back.kind === 'placed' ? 'data-now-line' : 'data-now-said'}="${CSS.escape(back.widget)}"]`;
-    const control = part.current?.querySelector<HTMLElement>(`${line} button`) ?? part.current?.querySelector<HTMLElement>('.today-more');
-    if (control) focusByPage(control, { preventScroll: true });
-  }, [back, hidden]);
-
-  const nothing = every.length === 0 && !note;
-  // A board without a tile has no day to show yet: Today comes with the first one. What was just hidden can still be brought back.
-  if (nothing && board.board.pinned.length === 0 && !hidden && state.todayError === null) return null;
-  const showAll = more && (
-    <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
-      {all ? t('Show less') : t('Show all ({n})', { n: every.length })}
-    </button>
-  );
-  return (
-    <section
-      ref={part}
-      className={headline ? 'today today-open' : 'tile today'}
-      aria-labelledby={heading}
-      data-empty={nothing ? '' : undefined}
-      // Lines are left out: "Show all" shows them, and with them what puts a line away where there is no pointer.
-      data-rest={more && !all ? '' : undefined}
-      data-in-grid={grid ? '' : undefined}
-      data-columns={room.columns}
-      style={grid?.style}
-      // At the keyboard "Undo" is some steps of Tab away: it waits while the focus is in Today.
-      onFocus={() => cameByKey() && client.holdToday(true)}
-      onBlur={() => client.holdToday(false)}
-    >
-      {headline ? (
-        <>
-          <h2 id={heading} className={headline === 'titled' ? 'today-name' : 'sr-only'}>
-            {t('Today')}
-          </h2>
-          {calendar && <CalendarLeaf day={day} />}
-          {!note && headline === 'headline' && !calendar && <p className="today-headline">{dayText(day)}</p>}
-          {nothing && <p className="today-quiet">{t('Nothing for today')}</p>}
-        </>
-      ) : (
-        <div className="tile-bar today-bar">
-          <h2 id={heading} className="tile-title today-title">
-            {t('Today')}
-          </h2>
-          {nothing && <span className="today-quiet">{t('Nothing for today')}</span>}
-        </div>
-      )}
-      {(shown.length > 0 || note) && (
-        <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
-          {note && <TodayNote text={note.text} onDismiss={() => client.hideInToday({ kind: 'note', at: note.at })} />}
-          {shown.map((line) => (
-            <TodayLineItem key={line.key} line={line} name={nameOf(line.widget)} client={client} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
-          ))}
-        </ul>
-      )}
-      {/* Always there, so that a screen reader hears what comes into it. */}
-      <p className="today-undo" role="status" data-shown={hidden || state.todayError ? '' : undefined}>
-        {!hidden && state.todayError !== null && <span>{errorSentence(state.todayError)}</span>}
-        {hidden && (
-          <>
-            <span>{hidden.kind === 'later' ? t('Back tomorrow. Nothing changes in the tile.') : t('Hidden from Today.')}</span>
-            <button
-              type="button"
-              className="link-button"
-              onClick={undo}
-              onPointerEnter={() => client.holdToday(true)}
-              onPointerLeave={() => client.holdToday(false)}
-            >
-              {t('Undo')}
-            </button>
-          </>
-        )}
-      </p>
-      {headline
-        ? (showAll || arranged) && (
-            <div className="today-foot">
-              {showAll}
-              {arranged}
-            </div>
-          )
-        : showAll}
-    </section>
-  );
 }
 
 interface PinnedProps extends ZoneProps<PinnedEntry> {
@@ -1368,6 +1057,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   // The day's rectangle at the top left, where the look has it in the grid.
   const beside = useSyncExternalStore(subscribeBeside, () => window.matchMedia(DAY_BESIDE).matches);
   const [dayRows, setDayRows] = useState(DAY_ROWS_LEAST);
+  const onDayRows = useCallback((rows: number) => setDayRows(Math.max(DAY_ROWS_LEAST, rows)), []);
   const dayRect: Rect | null = day && !narrow ? { x: 0, y: 0, w: beside ? day.columns : GRID_COLUMNS, h: dayRows } : null;
   // On the wide grid in today's order the entries are laid out anew in it, a collapsed tile one row high.
   const anew = dayKeys !== null && !arranging && !narrow;
@@ -1424,7 +1114,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
         {day?.part({
           columns: dayRect?.w ?? (list ? day.columns : GRID_COLUMNS),
           style: dayRect ? { gridColumn: `1 / span ${dayRect.w}`, gridRow: `1 / span ${dayRect.h}` } : list && beside ? { gridColumn: 1, gridRow: `1 / span ${dayRows}` } : {},
-          onRows: setDayRows,
+          onRows: onDayRows,
         })}
         {standing.map(({ key, entry, order }) => {
           const listed = inList?.get(entry);

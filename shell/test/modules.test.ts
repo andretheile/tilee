@@ -13,7 +13,7 @@ import { SHELL_SRC } from './i18n-scan.ts';
  */
 const PARTS = {
   rules: 'chunks fold handle-from-name line-diff rules/* shared/*',
-  words: 'agent-names health-words i18n/* internet settings-place',
+  words: 'agent-names availability health-words i18n/* internet settings-place',
   server: 'error-sentence page-build reach request',
   parts: `
     action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
@@ -41,20 +41,19 @@ const PARTS = {
   board: `
     collapse folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
     components/Chrome components/FolderDialogs components/History components/Proposed components/TakenOff components/Tile
-    components/TileSheet components/ToCheck components/Wall components/WidgetHistory
+    components/TileSheet components/Wall components/WidgetHistory
   `,
   day: `
-    device-push today components/ArrangeMorning components/Channels components/Fits components/NoticesPanel components/Playbooks components/Routines
-    components/TodayLine
+    device-push components/Channels components/NoticesPanel components/Playbooks
   `,
   chat: `
-    asked-settings asking attachments availability chat-reports voice/* components/Agents components/AiOffer components/Chat
+    asked-settings asking attachments chat-reports voice/* components/Agents components/AiOffer components/Chat
     components/ChatCopies components/ChatTopics components/OfferCards components/Separation components/SettingsCards components/SuggestTiles
     components/Voice
   `,
   notes: `
     memory-map memory-notes notebook notes-reader others-notes components/Knows components/Memory components/MemoryCard components/NoteParts
-    components/NotebookGraph components/OthersNotes components/ShowNotes
+    components/NotebookGraph components/OthersNotes components/ShowNotes components/ToCheck
   `,
   sharing: `
     ask-words asks components/AskOthers components/AskPrepared components/Explore components/FolderShare components/OtherServers components/PageView
@@ -83,19 +82,19 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'ga
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > chat': 3, 'board > client': 10, 'board > day': 4, 'board > gallery': 2, 'board > notes': 6, 'board > page': 1,
-  'board > settings': 1, 'board > sharing': 7, 'board > workbench': 7,
-  'chat > board': 3, 'chat > client': 12, 'chat > day': 3, 'chat > gallery': 6, 'chat > notes': 1, 'chat > settings': 2, 'chat > sharing': 1,
+  'board > chat': 3, 'board > client': 9, 'board > day': 1, 'board > gallery': 2, 'board > notes': 5, 'board > page': 1, 'board > settings': 1,
+  'board > sharing': 7, 'board > workbench': 7,
+  'chat > board': 3, 'chat > client': 12, 'chat > day': 1, 'chat > gallery': 6, 'chat > notes': 1, 'chat > settings': 2, 'chat > sharing': 1,
   'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > day': 2, 'client > entry': 2, 'client > notes': 1, 'client > tile': 4,
-  'day > board': 3, 'day > chat': 3, 'day > client': 7, 'day > gallery': 2, 'day > notes': 1, 'day > sharing': 5, 'day > workbench': 3,
-  'entry > board': 1, 'entry > chat': 4, 'entry > client': 16, 'entry > gallery': 2, 'entry > workbench': 1,
+  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 2, 'client > notes': 1, 'client > tile': 4,
+  'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > gallery': 2, 'day > notes': 1, 'day > sharing': 4, 'day > workbench': 2,
+  'entry > board': 1, 'entry > chat': 3, 'entry > client': 16, 'entry > gallery': 2, 'entry > workbench': 1,
   'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > notes': 2, 'gallery > sharing': 1, 'gallery > workbench': 4,
   'look > client': 2, 'look > tile': 1,
-  'notes > board': 4, 'notes > client': 9, 'notes > day': 1, 'notes > gallery': 1, 'notes > sharing': 1,
+  'notes > board': 2, 'notes > client': 10, 'notes > day': 1, 'notes > gallery': 1, 'notes > sharing': 1,
   'page > client': 3,
   'parts > client': 5, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > day': 5, 'settings > gallery': 1, 'settings > sharing': 1,
+  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > day': 2, 'settings > gallery': 1, 'settings > sharing': 1,
   'settings > workbench': 9,
   'sharing > board': 7, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > notes': 1, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7, 'tile > workbench': 1,

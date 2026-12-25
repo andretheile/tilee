@@ -3,7 +3,7 @@
 // that no frame reloads when that changes (Board.tsx, PinnedGrid).
 
 import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from './shared/index.ts';
-import { lineShows, sameSaid, type TodayDone } from './today.ts';
+import { lineShows, sameLine, type LineName } from './rules/now-lines.ts';
 
 /** At most this many tiles stand open. */
 const OPEN_MOST = 4;
@@ -20,14 +20,19 @@ export const openRows = (height: number): number => Math.ceil((height * TALLER) 
 
 const widgetsOf = (entry: PinnedEntry): string[] => (isFolder(entry) ? entry.subTiles.map((tile) => tile.widget) : [entry.widget]);
 
+/** A line the person hid or finished in Today a moment ago, which the board still holds. */
+export interface LineAway {
+  line: LineName;
+}
+
 /** What Today says now, by the tile that says it: how pressing it is (dueRank), and the most pressing words. */
-export function saidNow(lines: readonly NowLine[], finished: readonly TodayDone[], placed: readonly NowEntry[], now: number, today: string): Map<string, { rank: number; text: string }> {
+export function saidNow(lines: readonly NowLine[], away: readonly LineAway[], placed: readonly NowEntry[], now: number, today: string): Map<string, { rank: number; text: string }> {
   const said = new Map<string, { rank: number; text: string }>();
   const say = (widget: string, rank: number, text: string) => {
     const known = said.get(widget);
     if (!known || rank < known.rank) said.set(widget, { rank, text });
   };
-  for (const line of lines) if (lineShows(line, now) && !finished.some((one) => sameSaid(one.line, line))) say(line.widget, dueRank(line.due, today), line.text);
+  for (const line of lines) if (lineShows(line, now) && !away.some((one) => sameLine(one.line, line))) say(line.widget, dueRank(line.due, today), line.text);
   for (const entry of placed) if (!entry.until || Date.parse(entry.until) > now) say(entry.widget, 2, entry.reason ?? '');
   return said;
 }
@@ -43,4 +48,12 @@ export function openEntries(order: readonly PinnedEntry[], said: ReadonlyMap<str
   const open = ranked.filter((entry) => entry.rank < 2).slice(0, OPEN_MOST);
   const more = ranked.filter((entry) => entry.rank >= 2 && !entry.shut).slice(0, Math.max(0, OPEN_LEAST - open.length));
   return [...open, ...more].map((entry) => entry.key);
+}
+
+/** The first `most` tiles of `among` that say something due on the day `today` (YYYY-MM-DD) and that nobody just put away, the soonest to end first. */
+export function tilesDueToday(lines: readonly NowLine[], away: readonly LineAway[], among: ReadonlySet<string>, now: number, today: string, most: number): ReadonlySet<string> {
+  const due = lines
+    .filter((line) => among.has(line.widget) && dueRank(line.due, today) === 1 && lineShows(line, now) && !away.some((one) => sameLine(one.line, line)))
+    .sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+  return new Set([...new Set(due.map((line) => line.widget))].slice(0, most));
 }

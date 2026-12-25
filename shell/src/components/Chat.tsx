@@ -9,10 +9,9 @@
 // written with what the agent is doing, stop, new conversation, and a clear state when there is no
 // workspace yet, the workspace is offline, no agent is connected, or the agent's login has expired.
 //
-// Under the answer of a run that proposed a routine, or changed one, the chat
-// shows the routine in full with Allow and Discard, as the routines panel does.
+// Under the answer of a run stand the cards of what it proposed; those of other areas come from there (underAnswer).
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import {
   AGENT_SERVICES,
   AGENT_NAMES,
@@ -32,11 +31,9 @@ import {
   type ChatMessage,
   type ChatMode,
   type Conversation,
-  type FitRuleInfo,
   type JobRequest,
   type PreparedAsk,
   type ProjectSettingProposal,
-  type Routine,
   type ThemeTokens,
   type TileChat,
 } from '../shared/index.ts';
@@ -52,13 +49,12 @@ import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
 import { useLook } from '../look.ts';
+import { offers } from '../parts/offers.ts';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { useVoice } from '../voice/use-voice.ts';
 import { PreparedAskCard } from './AskPrepared.tsx';
-import { FitProposal } from './Fits.tsx';
-import { RoutineChangeCard, RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
 import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
@@ -99,6 +95,13 @@ import {
 import { shownTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 import { LoadingRows } from './Skeleton.tsx';
+
+/** What other areas show under the answer of a run (its last message), about what that run did: the page puts it here (page/). */
+export const underAnswer = offers<{
+  /** Asks for what the cards show, as the chat opens. */
+  load: () => void;
+  Card: ComponentType<{ run: string; titleOf: (tile: string) => string }>;
+}>();
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -714,13 +717,12 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
   const signedIn = Object.values(state.agents?.agents ?? {}).filter((agent) => agent.signedIn).length;
 
-  // When the panel opens: the conversations, the agents as they are now, and the routines and the
-  // rules, for the cards under the runs that proposed one (kept current from then on).
+  // When the panel opens: the conversations, the agents as they are now, and what the
+  // cards under a run's answer show (kept current from then on).
   useEffect(() => {
     void client.loadChats();
     void client.loadAgents();
-    void client.loadRoutines();
-    void client.loadFits();
+    for (const offer of underAnswer.all()) offer.load();
   }, [client]);
 
   // Escape closes the chat when nothing lies over the page, and whenever the keyboard is in the chat,
@@ -1360,22 +1362,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const passedOn = new Set(
     (builder?.messages ?? []).filter((m) => m.role === 'user' && m.text.startsWith(`${SUGGESTION_PREFIX}\n\n`)).map((m) => m.text.slice(SUGGESTION_PREFIX.length + 2)),
   );
-  // The routines each run proposed or changed, shown once, under that run's last message.
-  const proposals = new Map<string, Routine[]>();
-  for (const routine of state.routines?.routines ?? []) {
-    if (routine.proposedRun) proposals.set(routine.proposedRun, [...(proposals.get(routine.proposedRun) ?? []), routine]);
-  }
-  // The routines a run proposed another time or text for, which go on as they are until the person says yes.
-  const routineChanges = new Map<string, Routine[]>();
-  for (const routine of state.routines?.routines ?? []) {
-    if (routine.change?.run) routineChanges.set(routine.change.run, [...(routineChanges.get(routine.change.run) ?? []), routine]);
-  }
-  // The rules a run proposed, in the same way.
-  const fitProposals = new Map<string, FitRuleInfo[]>();
-  for (const rule of state.fits?.rules ?? []) {
-    if (rule.proposedRun) fitProposals.set(rule.proposedRun, [...(fitProposals.get(rule.proposedRun) ?? []), rule]);
-  }
-  // And the questions to other people it prepared.
+  // The questions to other people each run prepared, shown once, under that run's last message.
   const preparedAsks = new Map<string, PreparedAsk[]>();
   for (const one of state.asks?.prepared ?? []) preparedAsks.set(one.run, [one, ...(preparedAsks.get(one.run) ?? [])]);
   // The last notice of a run the agent could not do carries what to do, as long as that still applies.
@@ -1616,9 +1603,6 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
           ) : (
             chat.messages.map((message) => {
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
-              const proposed = last && message.run ? proposals.get(message.run) : undefined;
-              const changing = last && message.run ? routineChanges.get(message.run) : undefined;
-              const fits = last && message.run ? fitProposals.get(message.run) : undefined;
               const looks = message.role === 'agent' ? board.looks?.filter(({ name }) => lastLook.get(name) === message.id) : undefined;
               const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
@@ -1645,20 +1629,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     <ContentsChanged run={message.run} contents={message.contents} client={client} state={state} online={reachable} />
                   )}
                   {message.role === 'agent' && message.run && message.proposed && message.proposed.length > 0 && <ProposedChanges run={message.run} proposed={message.proposed} client={client} state={state} />}
-                  {proposed && (
-                    <div className="chat-proposals" data-run={message.run}>
-                      {proposed.map((routine) => (
-                        <RoutineProposal key={routine.id} routine={routine} client={client} titleOf={titleOf} place="chat" />
-                      ))}
-                    </div>
-                  )}
-                  {changing && (
-                    <div className="chat-proposals" data-run={message.run}>
-                      {changing.map((routine) => (
-                        <RoutineChangeCard key={routine.id} routine={routine} client={client} />
-                      ))}
-                    </div>
-                  )}
+                  {last && underAnswer.all().map(({ Card }, i) => <Card key={i} run={message.run!} titleOf={titleOf} />)}
                   {message.role === 'agent' && message.run && message.settings && (
                     <div className="chat-proposals" data-run={message.run}>
                       <AskedSettingsCard run={message.run} client={client} state={state} />
@@ -1672,13 +1643,6 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     </div>
                   )}
                   {message.role === 'agent' && message.pages && message.pages.length > 0 && <AskedPages pages={message.pages} state={state} />}
-                  {fits && (
-                    <div className="chat-proposals" data-run={message.run}>
-                      {fits.map((info) => (
-                        <FitProposal key={info.id} info={info} state={state} client={client} />
-                      ))}
-                    </div>
-                  )}
                   {questions && (
                     <div className="chat-proposals" data-run={message.run}>
                       {questions.map((prepared) => (

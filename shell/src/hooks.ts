@@ -316,6 +316,9 @@ export function relativeTime(iso: string, now: number): string {
   return formatRelative(Math.round(seconds / 60), 'minute');
 }
 
+/** A day in words: "Friday, 25 December". */
+export const dayText = (day: Date): string => formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' });
+
 /** A full local date and time, for tooltips next to a relative time. */
 export function fullTime(iso: string): string {
   const time = Date.parse(iso);
@@ -406,4 +409,17 @@ export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: ()
       window.removeEventListener('pointerdown', onPointer);
     };
   }, [ref, onClose, keepOpen, onEscape]);
+}
+
+const NARROW = '(max-width: 720px)';
+
+function subscribeNarrow(callback: () => void): () => void {
+  const media = window.matchMedia(NARROW);
+  media.addEventListener('change', callback);
+  return () => media.removeEventListener('change', callback);
+}
+
+/** Whether the screen is narrow: the grid stands in one column there, in the phone's order. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches);
 }
