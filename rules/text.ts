@@ -6,7 +6,7 @@
 // class changes here for all its users at once: one that ought to differ gets a name of its own.
 // Elsewhere, a class stays where it is used, with why it differs: a job's question
 // (rules/job-ask.ts), the mail helper's text (runner/src/mail.ts), a repository's text
-// (HIDDEN_RANGES in rules/project-request.ts) and the board's own (hub/src/shared/types.ts,
+// (HIDDEN_RANGES in rules/project-request.ts) and the board's own (shell/src/shared/types.ts,
 // workspace-template/bin/board).
 
 /** Its length as a person counts it: in code points, never UTF-16 units. */
@@ -18,13 +18,6 @@ export function codePoints(text: string): number {
 
 /** The control characters of ASCII: U+0000 to U+001F and U+007F. */
 export const ASCII_CONTROL = /[\u0000-\u001f\u007f]/;
-const ASCII_CONTROL_RUNS = /[\u0000-\u001f\u007f]+/g;
-
-/** `text` as one line: each run of ASCII_CONTROL one space, trimmed, cut to `max` code points. */
-export function oneLine(text: string, max: number): string {
-  return [...text.replace(ASCII_CONTROL_RUNS, ' ').trim()].slice(0, max).join('');
-}
-
 /**
  * The control characters (C0, DEL, C1), the line and paragraph separators (U+2028, U+2029) and the
  * marks that change the direction of text (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to

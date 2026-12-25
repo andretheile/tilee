@@ -6,7 +6,7 @@
 // have one, the way to its push address: a developer's thing, kept out of the tile's menu.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { WidgetHistoryCommit } from '@tilee/hub/shared';
+import type { WidgetHistoryCommit } from '../shared/index.ts';
 import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';

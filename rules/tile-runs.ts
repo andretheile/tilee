@@ -1,6 +1,6 @@
 // A tile's files for a connector: a tile whose widget.json names `runsAt` runs at that connector of
 // the account. The workspace's runner sends its files (runner/src/tile-runs.ts), the hub checks them
-// and keeps the digest the person says yes to (hub/src/tile-runs.ts), and the connector runs the
+// and keeps the digest the person says yes to (crates/workbench/src/connectors), and the connector runs the
 // files of that digest only.
 //
 // Their digest: SHA-256 over the files sorted by path, each as `<path> NUL <x or -> NUL <bytes> NUL`

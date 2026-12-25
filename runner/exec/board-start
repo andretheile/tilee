@@ -127,7 +127,7 @@ CONNECTOR_TOKEN_FILE = '/home/runner/.board/connector-token'
 RULES_FILE = '/home/runner/.board/home-rules.json'
 HOME_USERS = ('home1', 'home2', 'home3', 'home4')
 CONNECTOR_SERVICES = ('work', *HOME_USERS)
-# The ranges of a home network (and the hub's own check, hub/src/connectors.ts homeAddressProblem).
+# The ranges of a home network (and the hub's own check, crates/workbench/src/connectors homeAddressProblem).
 HOME_NETS = tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', 'fc00::/7', 'fe80::/10'))
 MAX_REACHES = 8
 RULES_MAX_BYTES = 64 * 1024

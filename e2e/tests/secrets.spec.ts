@@ -46,7 +46,9 @@ async function openSecrets(page: Page) {
 
 /** Every file under `dir`. */
 function allFiles(dir: string): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? allFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  const all = fs.readdirSync(dir, { withFileTypes: true, recursive: true });
+  // Beside them is the socket at which a running server is asked.
+  return all.filter((entry) => entry.isFile()).map(({ parentPath, name }) => path.join(parentPath, name));
 }
 
 /** Records what the page sends and receives: request bodies, answers, and every event of its stream. */
@@ -354,7 +356,7 @@ test.describe('connecting a service', () => {
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await dialog.getByLabel('The address you landed on').fill('http://localhost/exchange_token?code=TEST-ONLY');
     await dialog.getByRole('button', { name: 'Continue' }).click();
-    await expect.poll(() => server.output().slice(before)).toMatch(/connect cn_[A-Za-z0-9_-]+: ended, connected/);
+    await expect.poll(() => server.output().slice(before)).toMatch(/connection id=cn_\S+ how="?connected/);
     await expect(dialog.getByText('“Strava” is connected')).toHaveCount(0);
     await streams.mend();
     await expect(dialog.getByText('“Strava” is connected')).toBeVisible({ timeout: 15_000 });

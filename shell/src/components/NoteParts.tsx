@@ -3,7 +3,7 @@
 // picture (Memory.tsx). Whose notes these are, what a note says of itself, and what was done to one last.
 
 import { useEffect } from 'react';
-import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '@tilee/hub/shared';
+import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';

@@ -1,11 +1,7 @@
-use serde::Serialize;
+use tilee_clock::Time;
 
-use crate::time::Time;
-
-/// Why something that was asked for is not done, and nothing was changed. In JSON it is the code that the hub's API
-/// has for it: `{"reason":"no_places_left"}`.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "reason", rename_all = "snake_case", rename_all_fields = "camelCase")]
+/// Why something that was asked for is not done, and nothing was changed.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
     // The handle that an account is to have.
     /// It is none.
@@ -56,5 +52,5 @@ pub enum Refusal {
     ProviderTaken,
 }
 
-/// What came of something that may be refused. In JSON `{"Ok":…}` or `{"Err":{"reason":…}}`.
+/// What came of something that may be refused.
 pub type Outcome<T> = std::result::Result<T, Refusal>;

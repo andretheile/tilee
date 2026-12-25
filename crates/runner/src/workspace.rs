@@ -1,0 +1,266 @@
+//! A workspace's runner: its parts, put together, for as long as the workspace runs.
+
+use std::error::Error;
+use std::io;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tilee_log::Log;
+use tilee_rules::abilities::{Abilities, Ability};
+use tilee_workspace::memory::Memory;
+use tilee_workspace::start::FileSpace;
+use tokio::sync::mpsc::unbounded_channel;
+use tokio::task::JoinSet;
+
+use crate::agents::Agents;
+use crate::allowance::Allowance;
+use crate::board::{self, Awaited, Board};
+use crate::callers::Callers;
+use crate::check::{self, Checks};
+use crate::database::{Database, Tables};
+use crate::hub::{Came, Hub};
+use crate::kept::Kept;
+use crate::notes::NotesPage;
+use crate::person::Person;
+use crate::projects::{self, Projects};
+use crate::repo::{Held, Repository};
+use crate::reports::{Kind, Reporter, Reports};
+use crate::runs::{self, Runs};
+use crate::scripts::{Jobs, Scripts, Starter};
+use crate::secrets::Secrets;
+use crate::settings::Settings;
+use crate::sleep;
+use crate::socket::{self, Socket};
+use crate::triggers::{Kinds, Triggers};
+use crate::uploads::Uploads;
+use crate::users::{Slot, User, Users};
+
+const TRIGGERS: &str = "/api/workspace/triggers";
+const SECRETS: &str = ".board/secrets.json";
+const SOCKET: &str = ".board/board.sock";
+/// What the runner writes down of its own work.
+const WORK: &str = ".board-runner";
+/// The start of the container made one here for each user that runs scripts of tiles.
+const WRITABLE: &str = "/run/board";
+
+/// What of it is still to be done when it is told to stop may take so long: the container is killed soon after.
+const ENDING: Duration = Duration::from_secs(5);
+
+/// What the start of the container prepared.
+pub struct Place {
+    /// Where `bin/board` finds the runner. Without one, as on a developer's machine, the runner makes its own.
+    pub front: Option<UnixListener>,
+    pub files: FileSpace,
+}
+
+/// Prepares the workspace, and then does what the hub asks for until `stop`. It ends by itself only when it cannot go on.
+pub async fn run(
+    settings: &Settings,
+    hub: Hub,
+    users: Users,
+    database: Database,
+    Place { front, files }: Place,
+    log: &Log,
+    stop: impl Future<Output = ()>,
+) -> Result<(), Box<dyn Error>> {
+    let mut stop = pin!(stop);
+    let repository = Arc::new(Repository::new(users.clone(), settings.repository.clone(), &settings.home, log.clone()));
+    let prepared = async {
+        let held = Held::on(&hub, log).await;
+        let taken = repository.prepare(&settings.template, &settings.hub, held.as_ref()).await;
+        taken.map(|taken| (held, taken))
+    };
+    let (held, taken) = tokio::select! {
+        prepared = prepared => prepared?,
+        () = &mut stop => return Ok(()),
+    };
+
+    let reports = Reports::new(log.clone());
+    let allowance = Allowance::new(settings.allowance.as_deref(), files, database.clone(), reports.clone(), log.clone());
+    let tables = Tables::new(database.clone(), allowance.clone(), reports.clone(), log.clone());
+    let (tell, news) = unbounded_channel();
+    let secrets = Secrets::open(settings.home.join(SECRETS), users.are_apart(), tell, reports.clone(), log.clone())?;
+    let (front, path) = listen(front, settings)?;
+    let mut env = settings.passed_on.clone();
+    env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
+    let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), Arc::clone(&repository), hub.clone(), reports.clone(), log.clone())?;
+    let (callers, person) = (Callers::default(), Person::default());
+    if settings.projects.are_any() {
+        log.warn("projects.test-settings", &[("note", &"settings for tests with a stand-in git host")]);
+    }
+    let work = settings.home.join(WORK);
+    let parts = projects::Parts {
+        repository: Arc::clone(&repository),
+        users: users.clone(),
+        secrets: secrets.clone(),
+        database: database.clone(),
+        allowance: allowance.clone(),
+        person: person.clone(),
+        reports: reports.clone(),
+        hub: hub.clone(),
+        env: env.clone(),
+        stand_ins: settings.projects.clone(),
+        log: log.clone(),
+    };
+    let projects = Projects::open(parts, &work)?;
+    let starter = Arc::new(Starter {
+        repository: Arc::clone(&repository),
+        writable: writable(&users, settings)?,
+        users: users.clone(),
+        callers: callers.clone(),
+        secrets: secrets.clone(),
+        database: database.clone(),
+        allowance: allowance.clone(),
+        projects: projects.clone(),
+        person: person.clone(),
+        env,
+    });
+    let jobs = Jobs::open(Arc::clone(&starter), work.join("jobs.json"), hub.clone(), log.clone())?;
+    let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
+    let parts = board::Parts {
+        repository: Arc::clone(&repository),
+        secrets: secrets.clone(),
+        scripts: scripts.clone(),
+        projects: projects.clone(),
+        reports: reports.clone(),
+        hub: hub.clone(),
+        log: log.clone(),
+    };
+    let board = Board::new(parts, Awaited::new(held, taken));
+    let kept = Kept::new(files, users.clone(), allowance.clone(), hub.clone(), log.clone());
+    let socket = Socket::new(socket::Parts {
+        callers: callers.clone(),
+        scripts: scripts.clone(),
+        board: board.clone(),
+        database: database.clone(),
+        allowance: allowance.clone(),
+        projects: projects.clone(),
+        kept: kept.clone(),
+        hub: hub.clone(),
+        log: log.clone(),
+    });
+    let uploads = Uploads { space: files, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
+    let memory = Memory::of(settings.repository.clone());
+    let parts = runs::Parts {
+        agents: agents.clone(),
+        repository: Arc::clone(&repository),
+        board: board.clone(),
+        uploads,
+        callers,
+        secrets: secrets.clone(),
+        projects: projects.clone(),
+        person: person.clone(),
+    };
+    let runs = Runs::open(parts, memory.clone(), &settings.home, log.clone())?;
+    runs.close_notes().await;
+    let checks = Checks::new(check::Parts { agents: agents.clone(), runs: runs.clone(), repository, users, hub: hub.clone(), log: log.clone() });
+    let notes = NotesPage::new(memory, runs.clone(), person, hub.clone(), log.clone());
+
+    let mut reporter = Reporter::new(reports.clone(), hub.clone());
+    board.report(&mut reporter);
+    reporter.add(Kind::Agents, agents.report());
+    reporter.add(Kind::Secrets, secrets.report());
+    reporter.add(Kind::Projects, projects.report());
+    reporter.add(Kind::Scripts, scripts.report());
+    reporter.add(Kind::Usage, allowance.report());
+    reporter.add(Kind::AssistantTables, tables.report());
+
+    let mut kinds = Kinds::default();
+    secrets.answer(&mut kinds);
+    reporter.answer(&mut kinds);
+    board.answer(&mut kinds);
+    scripts.answer(&mut kinds);
+    jobs.answer(&mut kinds);
+    projects.answer(&mut kinds);
+    agents.answer(&mut kinds);
+    runs.answer(&mut kinds);
+    notes.answer(&mut kinds);
+    checks.answer(&mut kinds);
+    database.answer(&mut kinds);
+    tables.answer(&mut kinds);
+    kept.answer(&mut kinds);
+    let parts = sleep::Parts {
+        board: board.clone(),
+        scripts: scripts.clone(),
+        jobs: jobs.clone(),
+        agents: agents.clone(),
+        checks: checks.clone(),
+        runs: runs.clone(),
+        projects: projects.clone(),
+        reports: reports.clone(),
+    };
+    sleep::answer(&mut kinds, parts, log.clone());
+
+    // Nothing goes up before the hub has the workspace on its line.
+    let watch = board.clone().watch().await;
+    let all = reporter.kinds();
+    let mut triggers = Triggers::new(kinds, hub.clone(), log.clone());
+    let mut line = hub.line(TRIGGERS, &Abilities::from_iter([Ability::Scripts]), log.clone());
+    log.info("runner.start", &[("dir", &settings.repository.display()), ("hub", &settings.hub)]);
+    // What it sends of a board is much to put together, and nothing else is to wait for it.
+    let mut beside = JoinSet::new();
+    beside.spawn(reporter.send());
+    beside.spawn(watch);
+    beside.spawn(board.clone().keep_edits());
+    beside.spawn(scripts.clone().keep(news));
+    beside.spawn(agents.clone().keep());
+    beside.spawn(database.keep());
+    beside.spawn(allowance.keep());
+    beside.spawn(tables.keep());
+    beside.spawn(projects.clone().keep());
+    beside.spawn(kept.keep_order());
+    beside.spawn(jobs.clone().keep());
+    log.info("socket.listening", &[("path", &path.display())]);
+    beside.spawn(socket.serve(front));
+    loop {
+        tokio::select! {
+            came = line.next() => match came {
+                Came::Connected => {
+                    reports.anew(all.iter().copied());
+                    agents.connected();
+                    projects.connected();
+                }
+                Came::Asked(trigger) => triggers.take(trigger),
+            },
+            Some(Err(failed)) = beside.join_next() => return Err(failed.into()),
+            () = &mut stop => break,
+        }
+    }
+    // Whatever changes the repository now is through then, and nothing changes it any more. The same goes for the script
+    // that runs, for a job, and for a sign-in or a sign-out. What a run leaves is still put in order.
+    let _last = tokio::time::timeout(ENDING, async {
+        runs.stop().await;
+        tokio::join!(board.turn(), scripts.stop(), jobs.stop(), agents.stop(), checks.stop())
+    })
+    .await;
+    Ok(())
+}
+
+/// The socket of `bin/board`, and where it is.
+fn listen(front: Option<UnixListener>, settings: &Settings) -> io::Result<(tokio::net::UnixListener, PathBuf)> {
+    let own = || {
+        let path = settings.home.join(SOCKET);
+        std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
+        let _ = std::fs::remove_file(&path);
+        UnixListener::bind(&path)
+    };
+    let front = front.map_or_else(own, Ok)?;
+    let path = front.local_addr()?.as_pathname().map(Path::to_owned).ok_or_else(|| io::Error::other("the socket of bin/board has no path"))?;
+    front.set_nonblocking(true)?;
+    Ok((tokio::net::UnixListener::from_std(front)?, path))
+}
+
+/// The folder with one for each user whose scripts can write there to a file that the runner makes for them.
+fn writable(users: &Users, settings: &Settings) -> io::Result<PathBuf> {
+    if users.are_apart() {
+        return Ok(WRITABLE.into());
+    }
+    let folder = settings.home.join(".board");
+    for user in [User::Script, User::Job].into_iter().chain(Slot::all().map(User::Project)) {
+        std::fs::create_dir_all(folder.join(format!("{}-out", user.name())))?;
+    }
+    Ok(folder)
+}

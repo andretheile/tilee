@@ -6,7 +6,7 @@
 // everything about it under headings with addresses of their own (/help/agent#mail). These pages are the
 // full documentation, laid out as a website of its own: a bar with the search (HelpSearch.tsx), and
 // beside the text the list of all parts and the page's headings, folded over it on a narrower screen.
-// They are part of the page and not a site of an account (hub/src/sites.ts), so that every server has the
+// They are part of the page and not a site of an account (crates/tiles/src/sites), so that every server has the
 // ones of its own version, in the reader's language and with what it offers. The texts are each
 // language's own (i18n/help/), Markdown rendered as elements (Markdown.tsx), which has no links; the
 // few a page needs stand after its texts. The page's labels in them come from the page's own catalog. The texts are the largest part
@@ -16,7 +16,7 @@
 // offers to try again, and the rest of the page is as it was.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SOURCE_REPOSITORY_URL, type SigninOptions } from '@tilee/hub/shared';
+import { SOURCE_REPOSITORY_URL, type SigninOptions } from '../shared/index.ts';
 import { chunk, type Chunk } from '../chunks.ts';
 import { HELP_GROUPS, HELP_PARTS, helpFacts, sections, type HelpFacts, type HelpPartId, type HelpSection, type HelpText, type HelpWriter } from '../help.ts';
 import { linkTo, useChunk, useMedia } from '../hooks.ts';
@@ -250,6 +250,9 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
 /** The list of all that can leave a server for a monitoring program, as the source has it. */
 const EVENTS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/events.md`;
 
+/** How Tilee is built and why, in the source: for whoever works on it, where this help is for whoever uses it. */
+const ARCHITECTURE_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/architecture/README.md`;
+
 /** The page of one part: everything about it, the parts that say more, and the ones before and after it. */
 function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; facts: HelpFacts; base: string; part: HelpPartId; sections: readonly HelpSection[] }) {
   const { see = [], clips = {} } = text.parts[part];
@@ -280,7 +283,16 @@ function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; f
           <Markdown key="lead" text={body} />
         ),
       )}
-      {part === 'more-help' && <OperatorTexts imprint={facts.imprint === true} privacy={facts.privacy === true} />}
+      {part === 'more-help' && (
+        <>
+          <OperatorTexts imprint={facts.imprint === true} privacy={facts.privacy === true} />
+          <p className="help-see">
+            <a className="auth-link" href={ARCHITECTURE_URL} target="_blank" rel="noopener noreferrer" data-testid="help-architecture">
+              {t('How Tilee is built, for developers')}
+            </a>
+          </p>
+        </>
+      )}
       {see.length > 0 && (
         <p className="help-see">
           {tx('See also: {parts}', {

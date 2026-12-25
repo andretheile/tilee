@@ -15,9 +15,8 @@ use std::sync::mpsc;
 
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, params};
-use serde_json::Value;
 use tempfile::TempDir;
-use tilee_storage::{Directory, Everyone, Result, RetiredKey, Settings, Time};
+use tilee_storage::{Clock, Directory, Error, Everyone, Result, RetiredKey, Settings, Time};
 
 const NOW: Time = Time(1_798_099_200_000);
 const MINUTE: i64 = 60_000;
@@ -37,6 +36,7 @@ fn settings() -> Settings {
 pub struct Server {
     pub dir: TempDir,
     pub directory: Directory,
+    pub clock: Clock,
     pub db: Connection,
 }
 
@@ -44,9 +44,11 @@ impl Server {
     /// With the persons Anna (1) and Berta (2), and Anna's page account, the choir (3).
     pub fn with_people() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let directory = Directory::open(dir.path(), settings()).unwrap();
+        let clock = Clock::new();
+        clock.set(Some(NOW));
+        let directory = Directory::open(dir.path(), settings(), clock.clone()).unwrap();
         let db = Connection::open(dir.path().join("hub.sqlite")).unwrap();
-        let server = Self { dir, directory, db };
+        let server = Self { dir, directory, clock, db };
         for (id, handle, name, kind) in [("1", "anna", "Anna", "person"), ("2", "berta", "Berta", "person"), ("3", "choir", "The choir", "page")] {
             server.does(
                 "INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES (?, ?, ?, '', '2026-12-01T00:00:00.000Z', ?, 'hub')",
@@ -86,15 +88,41 @@ impl Server {
         self.db.execute(sql, params![account, token, own]).unwrap();
     }
 
-    pub fn with<T: Send + 'static>(&self, now: Time, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> Result<T> {
-        let (done, answer) = mpsc::channel();
-        self.directory.with(now, work, move |answer| done.send(answer).unwrap());
-        answer.recv().unwrap()
+    /// Finds or changes something, in one step.
+    pub fn now<T: Send + 'static>(&self, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> T {
+        self.directory.change(work).wait().unwrap()
     }
 
-    pub fn ask(&self, now: Time, question: &Value) -> Value {
-        let (done, answer) = mpsc::channel();
-        self.directory.ask(now, question.to_string(), move |answer| done.send(answer).unwrap());
-        serde_json::from_str(&answer.recv().unwrap().unwrap()).unwrap()
+    /// The same at another moment.
+    pub fn at<T: Send + 'static>(&self, now: Time, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> T {
+        self.clock.set(Some(now));
+        let done = self.now(work);
+        self.clock.set(Some(NOW));
+        done
     }
+
+    /// Deletes what is over by then.
+    pub fn forgets_ended(&self, now: Time) {
+        self.at(now, |everyone| everyone.forget_ended());
+    }
+}
+
+#[test]
+fn a_change_is_all_or_nothing_and_what_was_left_for_after_it_comes_before_the_next_one() {
+    let server = Server::with_people();
+    let (told, heard) = mpsc::channel();
+    let renames = |name: &'static str, fails: bool| {
+        let told = told.clone();
+        let renamed = server.directory.change(move |everyone| {
+            everyone.after(move || told.send(name).unwrap());
+            everyone.db().execute("UPDATE users SET name = ? WHERE id = '1'", [name])?;
+            // A part that does several things is one of the change that goes on.
+            everyone.change(|| if fails { Err(Error::Panicked) } else { Ok(()) })
+        });
+        renamed.wait().is_ok()
+    };
+    assert_eq!((renames("Annika", false), renames("Anton", true)), (true, false));
+    assert_eq!(server.finds::<String>("SELECT name FROM users WHERE id = '1'"), "Annika");
+    assert!(renames("Ann", false));
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["Annika", "Ann"]);
 }

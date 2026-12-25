@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
-use serde::Serialize;
 
 use crate::error::{Error, Result};
 
@@ -26,11 +25,13 @@ const STATEMENTS: usize = 128;
 const REWRITTEN_BYTES: u64 = 8 * 1024 * 1024;
 
 /// What a write frees is overwritten, so that nothing deleted stays in a file. The write-ahead log is
-/// written back every 100 pages and then cut, so that a file and its log take little more than its rows.
+/// written back every 100 pages and then cut, so that a file and its log take little more than its rows. An open file keeps
+/// at most 512 KB of its pages in memory, as there are many, and the system keeps those it reads as well.
 const SETTINGS: &str = "
 PRAGMA secure_delete = ON;
 PRAGMA wal_autocheckpoint = 100;
 PRAGMA journal_size_limit = 65536;
+PRAGMA cache_size = -512;
 ";
 
 const TILES: &str = "
@@ -180,8 +181,8 @@ CREATE TABLE sessions (
 
 const RECORDS: &str = "
 -- The account's other things, each the hub's record of it, in the order they were made. `due`: when it is to
--- be looked at next, NULL where nothing waits for a time. `records_version`: the number the last change of them
--- was given, by which the hub knows whether it has read them as they are.
+-- be looked at next, NULL where nothing waits for a time. Nothing reads
+-- `records_version`, which files of this form have.
 CREATE TABLE records (
   seq    INTEGER PRIMARY KEY AUTOINCREMENT,
   kind   TEXT NOT NULL,
@@ -204,8 +205,7 @@ pub struct Unnamed {
 }
 
 /// What became of a file that was to be written anew.
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub enum Scrubbed {
     Done,
     /// Another process holds it.
@@ -223,6 +223,10 @@ pub struct File {
     /// when another process writes.
     used: Cell<Option<(i64, i64)>>,
     pub unnamed: RefCell<HashMap<String, Unnamed>>,
+    /// The version of the file when that was asked last ([`Self::was_changed_by_others`]).
+    seen: Cell<Option<i64>>,
+    /// The log is to be emptied once the change that goes on is kept.
+    empties: Cell<bool>,
 }
 
 impl File {
@@ -255,27 +259,42 @@ impl File {
 
     fn of(db: Connection, path: Option<PathBuf>) -> Self {
         db.set_prepared_statement_cache_capacity(STATEMENTS);
-        Self { db, path, used: Cell::new(None), unnamed: RefCell::default() }
+        Self { db, path, used: Cell::new(None), unnamed: RefCell::default(), seen: Cell::new(None), empties: Cell::new(false) }
     }
 
     pub fn db(&self) -> &Connection {
         &self.db
     }
 
-    pub fn is_nowhere(&self) -> bool {
-        self.path.is_none()
+    /// Does `work` in one transaction: all of it, or none when it fails. Within a transaction that is going on it
+    /// is a part of that.
+    pub fn change<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.whole(work)
     }
 
-    /// Does `work` in one transaction: all of it, or none when it fails.
-    pub fn change<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
-        let transaction = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        let done = work().and_then(|done| Ok(transaction.commit().map(|()| done)?));
+    /// The same, for work that may fail for other reasons than the store's.
+    pub fn whole<T, E: From<Error>>(&self, work: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+        if !self.db.is_autocommit() {
+            return work();
+        }
+        let transaction = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate).map_err(Error::from)?;
+        let done = work().and_then(|done| Ok(transaction.commit().map(|()| done).map_err(Error::from)?));
         if done.is_err() {
             // What was noted beside the file may be of the change that did not happen.
             self.used.set(None);
             self.unnamed.borrow_mut().clear();
         }
+        if self.empties.take() && done.is_ok() {
+            // The change is kept, whatever becomes of its log.
+            _ = self.empty_log();
+        }
         done
+    }
+
+    /// Whether another process wrote into it since this was asked last. So it is the first time.
+    pub(crate) fn was_changed_by_others(&self) -> Result<bool> {
+        let version = self.version()?;
+        Ok(self.seen.replace(Some(version)) != Some(version))
     }
 
     /// What the tiles' rows take together: added up once, then kept.
@@ -292,12 +311,12 @@ impl File {
     }
 
     /// The tiles' rows take this much more now, or less.
-    pub fn use_more(&self, bytes: i64) {
+    pub(crate) fn use_more(&self, bytes: i64) {
         self.used.set(self.used.get().map(|(version, used)| (version, used + bytes)));
     }
 
     /// The rows are to be added up again.
-    pub fn recount(&self) {
+    pub(crate) fn recount(&self) {
         self.used.set(None);
     }
 
@@ -306,32 +325,42 @@ impl File {
     }
 
     /// Writes the log back and empties it, as it holds what was deleted. Not while another process reads
-    /// the file: the log is then written back later, as after any write.
+    /// the file: the log is then written back later, as after any write. Within a change it is done right after that,
+    /// and is not done yet when this returns.
     pub fn empty_log(&self) -> Result<bool> {
-        self.without_waiting(|db| Ok(db.query_one("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, i64>(0))? == 0))
+        if !self.db.is_autocommit() {
+            self.empties.set(true);
+            return Ok(false);
+        }
+        empty_log(&self.db)
     }
 
     /// Writes the file anew without what it freed, and empties its log.
     pub fn scrub(&self) -> Result<Scrubbed> {
         let bytes = self.path.as_ref().map(std::fs::metadata).transpose()?.map_or(0, |file| file.len());
         let large = bytes > REWRITTEN_BYTES;
-        let done = large || self.without_waiting(|db| db.execute_batch("VACUUM").map(|()| true))?;
+        let done = large || without_waiting(&self.db, |db| db.execute_batch("VACUUM").map(|()| true))?;
         Ok(match done && self.empty_log()? {
             false => Scrubbed::Busy,
             true if large => Scrubbed::Large(bytes),
             true => Scrubbed::Done,
         })
     }
+}
 
-    /// Does `work`, which answers whether it was done, at once or not at all.
-    fn without_waiting(&self, work: impl FnOnce(&Connection) -> rusqlite::Result<bool>) -> Result<bool> {
-        self.db.busy_timeout(Duration::ZERO)?;
-        let done = work(&self.db);
-        self.db.busy_timeout(BUSY)?;
-        match done {
-            Err(error) if matches!(error.sqlite_error_code(), Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) => Ok(false),
-            done => Ok(done?),
-        }
+/// Writes a file's log back and empties it, at once or not at all.
+pub fn empty_log(db: &Connection) -> Result<bool> {
+    without_waiting(db, |db| Ok(db.query_one("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, i64>(0))? == 0))
+}
+
+/// Does `work`, which answers whether it was done, at once or not at all.
+fn without_waiting(db: &Connection, work: impl FnOnce(&Connection) -> rusqlite::Result<bool>) -> Result<bool> {
+    db.busy_timeout(Duration::ZERO)?;
+    let done = work(db);
+    db.busy_timeout(BUSY)?;
+    match done {
+        Err(error) if matches!(error.sqlite_error_code(), Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) => Ok(false),
+        done => Ok(done?),
     }
 }
 

@@ -10,7 +10,7 @@
 
 import dgram from 'node:dgram';
 import { chromium, type Page } from '@playwright/test';
-import { SITE_FRAME_SANDBOX } from '../../hub/src/shared/types.ts';
+import { SITE_FRAME_SANDBOX } from '../../shell/src/shared/types.ts';
 import { watchNetworkChanges } from '../support/browser.ts';
 import { tileMenuEntry } from '../support/menu.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';

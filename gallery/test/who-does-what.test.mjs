@@ -8,8 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { renderStarter, starterWidgetJson } from '../render.mjs';
-import { closeBrowser, openBoard, until } from './harness.mjs';
+import { closeBrowser, openBoard, starterManifest, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -28,13 +27,13 @@ const marks = (board) => board.shell(() => window.fakeShell.marks('starter'));
 
 describe('the "Shared to-dos" starter', () => {
   it('says in its widget.json that it is made to know its people, and only that', () => {
-    const manifest = starterWidgetJson('who-does-what');
+    const manifest = starterManifest('who-does-what');
     assert.equal(manifest.people, true);
     assert.deepEqual(Object.keys(manifest).sort(), ['dataVersion', 'de', 'description', 'en', 'from', 'people', 'size', 'title', 'version']);
   });
 
   it('with its people: each ticks their own with the text they saw, the others see whose it is, an unnamed person cannot tick', async (t) => {
-    const html = renderStarter('who-does-what', 'en');
+    const html = starterPage('who-does-what', 'en');
     const list = [ANN, BOB];
     const board = await openBoard({
       ann: { html, data: DATA, user: { id: 'ann', name: 'Ann' }, people: { list, me: ANN.id, owner: true }, width: 420, height: 420 },
@@ -64,7 +63,7 @@ describe('the "Shared to-dos" starter', () => {
   });
 
   it('the owner clears what is done and the marks of to-dos that are gone, named or not; someone else\'s delete leaves them for that', async (t) => {
-    const html = renderStarter('who-does-what', 'en');
+    const html = starterPage('who-does-what', 'en');
     const list = [BOB];
     const board = await openBoard({
       // Ann, the owner, said no: she is not named, and still clears.
@@ -95,7 +94,7 @@ describe('the "Shared to-dos" starter', () => {
   });
 
   it('an item without an id cannot be ticked until a change gives it one, never by its place; a new to-do is for one of its people (German page)', async (t) => {
-    const html = renderStarter('who-does-what', 'de');
+    const html = starterPage('who-does-what', 'de');
     const data = { items: [{ text: 'Fenster putzen', for: null }] };
     const board = await openBoard({ ann: { html, data, user: { id: 'ann', name: 'Ann' }, people: { list: [ANN, BOB], me: ANN.id, owner: true }, width: 420, height: 360 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
@@ -118,7 +117,7 @@ describe('the "Shared to-dos" starter', () => {
   });
 
   it('without its people (a page, a preview) it is a plain to-do list and names nobody', async (t) => {
-    const html = renderStarter('who-does-what', 'en');
+    const html = starterPage('who-does-what', 'en');
     const board = await openBoard({ ann: { html, data: DATA, user: { id: 'ann', name: 'Ann' }, width: 420, height: 360 } });
     if (!board) return t.skip('no Chromium');
     try {
@@ -140,7 +139,7 @@ describe('"Who can do this?" at a to-do for anyone', () => {
   const asks = (board) => board.log().then((log) => log.asks);
 
   it('one press hands the question to the board, whose first yes is entered as whom it is for; asked, the to-do says so', async (t) => {
-    const html = renderStarter('who-does-what', 'en');
+    const html = starterPage('who-does-what', 'en');
     const board = await openBoard({ ann: { html, data: DATA, user: { id: 'ann', name: 'Ann' }, people: { list, me: ANN.id, owner: true }, asks: { asks: [], can: true }, width: 420, height: 420 } });
     if (!board) return t.skip('no Chromium');
     try {
@@ -164,7 +163,7 @@ describe('"Who can do this?" at a to-do for anyone', () => {
   });
 
   it('without its people it asks and enters nothing; who may only look, a page and the cover offer nothing', async (t) => {
-    const html = renderStarter('who-does-what', 'de');
+    const html = starterPage('who-does-what', 'de');
     const long = { items: [{ id: 'w1', text: 'x'.repeat(200), for: null, done: false }, { id: 'w2', text: 'Fenster putzen', for: null, done: true }] };
     const board = await openBoard({
       ann: { html, data: long, user: { id: 'ann', name: 'Ann' }, asks: { asks: [], can: true }, width: 420, height: 420 },
@@ -193,7 +192,7 @@ describe('the who-does-what starter fresh and emptied', () => {
       ['en', 'en-GB', { cover: 'No to-dos yet Open it to add the first one, for someone or for anyone.', opened: 'No to-dos yet Add a to-do below.', emptied: 'Nothing to do', add: 'New to-do', del: 'Delete Milk' }],
       ['de', 'de-DE', { cover: 'Noch keine Aufgaben Öffne sie, um die erste einzutragen, für jemanden oder für alle.', opened: 'Noch keine Aufgaben Trag unten eine Aufgabe ein.', emptied: 'Nichts zu tun', add: 'Neue Aufgabe', del: 'Milk löschen' }],
     ]) {
-      const html = renderStarter('who-does-what', lang);
+      const html = starterPage('who-does-what', lang);
       const board = await openBoard({
         fresh: { html, widget: 'fresh', view: 'cover', width: 300, height: 300 },
         opened: { html, widget: 'fresh', width: 400, height: 400 },

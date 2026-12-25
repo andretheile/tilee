@@ -13,7 +13,7 @@
 //   health is said there, nor anything that somebody else wrote; opened, the tile says all of it.
 // It knows nothing of the page, so the hub's tests can ask it.
 
-import { farIn, tileIn, type AccountUser, type NoteFactShown, type NotePageShown, type NotesFromOthersResponse, type NotesOutline, type PageKind } from '@tilee/hub/shared';
+import { farIn, tileIn, type AccountUser, type NoteFactShown, type NotePageShown, type NotesFromOthersResponse, type NotesOutline, type PageKind } from './shared/index.ts';
 import { aboutHealth } from './health-words.ts';
 
 /** Whose notes: the key of a tile or a folder, or null for the board's assistant. */

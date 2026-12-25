@@ -3,8 +3,8 @@
 // log as db.functions-closed, so that whoever looks after a workspace sees which functions a widget's
 // query may now be refused; what it says of the projects' schemas (db.project-owner); the projects'
 // schemas by name, whoever owns them; the runner's request "slot"; and the slot's settings put on again
-// when its users' sessions are ended. The real PostgreSQL is in hub/test/sql-shape-pg.test.ts and
-// runner/test/slot-roles-pg.test.ts.
+// when its users' sessions are ended. The real PostgreSQL is in crates/workspace/tests/machine
+// and runner/test/slot-roles-pg.test.ts.
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';

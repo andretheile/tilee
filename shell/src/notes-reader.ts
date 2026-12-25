@@ -10,7 +10,7 @@
 // The hook the tile uses is in memory-notes.ts; this knows nothing of the page, so that the hub's tests
 // can ask it.
 
-import { EMPTY_OUTLINE, type NotePageResponse, type NotePageShown, type NotesOutline } from '@tilee/hub/shared';
+import { EMPTY_OUTLINE, type NotePageResponse, type NotePageShown, type NotesOutline } from './shared/index.ts';
 import { atRest, byWeight, knownPages, lineOf, pageKey, type Pages, type SetKey } from './memory-map.ts';
 
 /** What may have changed the assistants' notes. */

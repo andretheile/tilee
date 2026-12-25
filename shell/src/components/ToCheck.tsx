@@ -13,7 +13,7 @@
 //   changes none of them itself.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ROUTINE_DAY_MAX, type CheckedNote, type NoteChecks, type NoteQuestion, type NotesOutline, type RoutineInput } from '@tilee/hub/shared';
+import { ROUTINE_DAY_MAX, type CheckedNote, type NoteChecks, type NoteQuestion, type NotesOutline, type RoutineInput } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';

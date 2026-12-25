@@ -16,7 +16,7 @@
 // size changes the address in place, so that Back closes the tile from either size and a reload or a
 // link keeps the size.
 
-import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from '@tilee/hub/shared';
+import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from './shared/index.ts';
 import { navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
 
 export const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;

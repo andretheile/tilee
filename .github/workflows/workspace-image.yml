@@ -22,7 +22,6 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - tsconfig.base.json
-      - hub/package.json
       - shell/package.json
       - .dockerignore
       - .github/workflows/workspace-image.yml
@@ -38,7 +37,6 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - tsconfig.base.json
-      - hub/package.json
       - shell/package.json
       - .dockerignore
       - .github/workflows/workspace-image.yml

@@ -4,7 +4,7 @@
 // asks for it once somebody is signed in or about to be, so that the sign-in page does without it.
 
 import { useEffect } from 'react';
-import { folderByKey, folderName, lookOf, type ThemeTokens } from '@tilee/hub/shared';
+import { folderByKey, folderName, lookOf, type ThemeTokens } from './shared/index.ts';
 import { client } from './board-client.ts';
 import type { ClientState } from './client.ts';
 import { SignInDialog } from './components/Agents.tsx';

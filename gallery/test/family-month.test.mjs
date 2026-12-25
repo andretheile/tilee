@@ -9,13 +9,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { renderStarter, starterExample } from '../render.mjs';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
+import { closeBrowser, openBoard, starterExample, starterPage, TODAY, until } from './harness.mjs';
 
 const FILES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'family-month-files');
-const EN = renderStarter('family-month', 'en');
-const example = (lang = 'en') => starterExample('family-month', lang, { today: TODAY, now: NOW });
+const EN = starterPage('family-month', 'en');
+const example = (lang = 'en') => starterExample('family-month', lang);
 
 after(closeBrowser);
 
@@ -700,7 +699,7 @@ describe('the family month starter: on the page', () => {
   });
 
   it('asks without entering anything where it does not know its people, in German', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('family-month', 'de'), data: example('de'), asks: { asks: [], can: true }, width: 360, height: 588 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('family-month', 'de'), data: example('de'), asks: { asks: [], can: true }, width: 360, height: 588 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const page = board.locator('w');
@@ -742,7 +741,7 @@ describe('the family month starter: on the page', () => {
     const data = example('de');
     data.rosters[0].codes = data.rosters[0].codes.slice(0, 8);
     data.days = data.days.filter((d) => d.date !== '2026-11-30');
-    const board = await openBoard({ w: { html: renderStarter('family-month', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('family-month', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(() => texts(board), { message: 'lines for Today' });

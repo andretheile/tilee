@@ -4,7 +4,7 @@
 // leaves the step without either finds the board as it was.
 
 import { useEffect, useState } from 'react';
-import type { ThemeFile, ThemeStyle } from '@tilee/hub/shared';
+import type { ThemeFile, ThemeStyle } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

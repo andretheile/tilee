@@ -2,14 +2,16 @@
 //! it runs out, or by themselves where the server is open.
 
 use rusqlite::{OptionalExtension, Row, ToSql, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use tilee_clock::Time;
+use tilee_rules::email::EmailAddress;
 
 use super::Everyone;
 use super::accounts::Count;
 use super::people::{Named, Profile, WorkspaceMode};
 use super::refusal::{Outcome, Refusal};
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 const DAY: i64 = 24 * 60 * 60_000;
 /// How long an invitation can be used.
@@ -18,93 +20,39 @@ const INVITATION: i64 = 7 * DAY;
 const ENDED_DAYS: i64 = 90;
 const ENDED_SHOWN: i64 = 50;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    /// Makes an invitation, while the server has a place.
-    Invite(NewInvitation),
-    Invitation {
-        id: String,
-    },
-    /// The open invitations, the oldest first, and then those that ended, the newest first.
-    Invitations,
-    Withdraw {
-        id: String,
-    },
-    /// The invitation of a code's hash, while it is open.
-    Open {
-        code: String,
-    },
-    /// When the next open invitation runs out.
-    NextEnd,
-    /// Whether an invitation ran out since then.
-    AnyRanOut {
-        since: Time,
-    },
-
-    /// Makes the account of an invitation, and uses that up. `workspace` is null for a board on the hub.
-    Accept {
-        code: String,
-        person: Box<NewPerson>,
-        workspace: Option<NewWorkspace>,
-    },
-    /// Makes an account without an invitation, with its board on the hub, while the server takes so many.
-    Register {
-        person: Box<NewPerson>,
-        accounts: i64,
-        persons: Option<i64>,
-    },
-
-    /// Whether one more sign-up without an invitation has to wait, and how long. The client and the address are
-    /// hashes.
-    HeldBack {
-        client: String,
-        address: String,
-        limits: Limits,
-    },
-    /// Counts such a sign-up.
-    SignUp {
-        client: String,
-        address: String,
-    },
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug)]
 pub struct NewInvitation {
-    id: String,
+    pub id: String,
     /// The hash of its code.
-    code: String,
+    pub code: String,
     /// The only handle that it can be used for.
-    handle: Option<String>,
-    note: Option<String>,
+    pub handle: Option<String>,
+    pub note: Option<String>,
     /// The administrator, or null for whoever runs the server.
-    made_by: Option<String>,
+    pub made_by: Option<String>,
     /// How many workspaces the server has room for.
-    places: i64,
+    pub places: i64,
     /// The administrator says that the workspace of this name on a machine is the new account's own (handles.rs).
-    listed: bool,
+    pub listed: bool,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug)]
 pub struct NewPerson {
-    id: String,
-    handle: String,
-    name: String,
+    pub id: String,
+    pub handle: String,
+    pub name: String,
     /// Its hash; empty for somebody who signs in through a provider alone.
-    password: String,
-    language: Option<String>,
-    timezone: Option<String>,
+    pub password: String,
+    pub language: Option<String>,
+    pub timezone: Option<String>,
     /// The hash of the terms of use they accepted.
-    terms: Option<String>,
+    pub terms: Option<String>,
     /// The address that they proved is theirs.
-    address: Option<NewAddress>,
-    identity: Option<NewIdentity>,
+    pub address: Option<NewAddress>,
+    pub identity: Option<NewIdentity>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub struct NewAddress {
     /// As it is compared.
     pub lookup: String,
@@ -112,9 +60,14 @@ pub struct NewAddress {
     pub display: String,
 }
 
+impl From<&EmailAddress> for NewAddress {
+    fn from(address: &EmailAddress) -> Self {
+        Self { lookup: address.lookup(), display: address.to_string() }
+    }
+}
+
 /// Who somebody is at a provider that signs them in.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub struct NewIdentity {
     pub id: String,
     pub provider: String,
@@ -123,37 +76,34 @@ pub struct NewIdentity {
 }
 
 /// A workspace that the server makes for a new account.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub struct NewWorkspace {
     /// How many the server has room for, or null where nobody counts them.
-    places: Option<i64>,
+    pub places: Option<i64>,
     /// Whether the person is led through the first steps.
-    onboarding: bool,
-    /// The id of the job that makes it, where a provisioner does.
-    job: Option<String>,
+    pub onboarding: bool,
+    /// The id of the job that makes it, where a provisioner does and whoever asks does not see to that.
+    pub job: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// How many may sign up without an invitation.
+#[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// Of everybody.
-    per_day: i64,
+    pub per_day: i64,
     /// Of one client in a day.
-    per_client: i64,
+    pub per_client: i64,
     /// Between two for the same address.
-    again_after_ms: i64,
+    pub again_after_ms: i64,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct HeldBack {
-    limit: Limit,
-    retry_after_ms: i64,
+    pub limit: Limit,
+    pub retry_after_ms: i64,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Limit {
     Day,
     Client,
@@ -164,18 +114,18 @@ pub enum Limit {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Invitation {
-    id: String,
-    note: Option<String>,
-    created_at: String,
-    expires_at: String,
-    state: InvitationState,
-    ended_at: Option<String>,
+    pub id: String,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub expires_at: String,
+    pub state: InvitationState,
+    pub ended_at: Option<String>,
     /// The handle of the administrator, while they have an account.
-    made_by: Option<String>,
+    pub made_by: Option<String>,
     /// The only handle that it can be used for.
-    handle: Option<String>,
+    pub handle: Option<String>,
     /// The account that it made, while there is one.
-    account: Option<Named>,
+    pub account: Option<Named>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -187,10 +137,12 @@ pub enum InvitationState {
     Expired,
 }
 
-#[derive(Debug, Serialize)]
+/// An invitation that somebody can use.
+#[derive(Debug)]
 pub struct OpenInvitation {
-    id: String,
-    handle: Option<String>,
+    pub id: String,
+    /// The only handle that it can be used for.
+    pub handle: Option<String>,
 }
 
 const OPEN: &str = "i.used_at IS NULL AND i.withdrawn_at IS NULL AND i.expires_at > ?";
@@ -200,25 +152,8 @@ SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.withdrawn_at, m.ha
 FROM invites i LEFT JOIN users m ON m.id = i.made_by LEFT JOIN users u ON u.id = i.used_by AND i.used_at IS NOT NULL";
 
 impl Everyone<'_> {
-    pub(super) fn answer_joining(&self, question: Question) -> Result<String> {
-        use Question::*;
-        let json = match question {
-            Invite(invitation) => serde_json::to_string(&self.invite(&invitation)?),
-            Invitation { id } => serde_json::to_string(&self.invitation(&id)?),
-            Invitations => serde_json::to_string(&self.invitations()?),
-            Withdraw { id } => serde_json::to_string(&self.withdraw(&id)?),
-            Open { code } => serde_json::to_string(&self.open_invitation(&code)?),
-            NextEnd => serde_json::to_string(&self.next_end()?),
-            AnyRanOut { since } => serde_json::to_string(&self.any_ran_out(since)?),
-            Accept { code, person, workspace } => serde_json::to_string(&self.accept(&code, &person, workspace.as_ref())?),
-            Register { person, accounts, persons } => serde_json::to_string(&self.register(&person, accounts, persons)?),
-            HeldBack { client, address, limits } => serde_json::to_string(&self.held_back(&client, &address, limits)?),
-            SignUp { client, address } => serde_json::to_string(&self.sign_up(&client, &address)?),
-        };
-        Ok(json?)
-    }
-
-    fn invite(&self, invitation: &NewInvitation) -> Result<Outcome<Option<Invitation>>> {
+    /// Makes an invitation, while the server has a place.
+    pub fn invite(&self, invitation: &NewInvitation) -> Result<Outcome<Invitation>> {
         let NewInvitation { id, code, handle, note, made_by, places, listed } = invitation;
         self.change(|| {
             if let Some(handle) = handle
@@ -232,7 +167,7 @@ impl Everyone<'_> {
             let ends = Text(Time(self.now.0 + INVITATION));
             let mut invite = self.db.prepare_cached("INSERT INTO invites (id, hash, handle, note, made_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")?;
             invite.execute(params![id, code, handle, note, made_by, Text(self.now), ends])?;
-            Ok(Ok(self.invitation(id)?))
+            Ok(self.invitation(id)?.ok_or(Refusal::NotFound))
         })
     }
 
@@ -253,7 +188,8 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached(&format!("{INVITATIONS} WHERE i.id = ?"))?.query_one([id], |row| self.read_invitation(row)).optional()?)
     }
 
-    fn invitations(&self) -> Result<Vec<Invitation>> {
+    /// The open invitations, the oldest first, and then those that ended, the newest first.
+    pub fn invitations(&self) -> Result<Vec<Invitation>> {
         self.forget_invitations()?;
         let now = Text(self.now);
         let mut open = self.db.prepare(&format!("{INVITATIONS} WHERE {OPEN} ORDER BY i.created_at, i.id"))?;
@@ -264,27 +200,25 @@ impl Everyone<'_> {
     }
 
     /// Its link does nothing from then on, and its place is free.
-    fn withdraw(&self, id: &str) -> Result<Outcome<Option<Invitation>>> {
+    pub fn withdraw(&self, id: &str) -> Result<Outcome<Invitation>> {
         self.change(|| match self.invitation(id)? {
             None => Ok(Err(Refusal::NotFound)),
             Some(Invitation { state: InvitationState::Open, .. }) => {
                 self.db.execute("UPDATE invites SET withdrawn_at = ? WHERE id = ?", params![Text(self.now), id])?;
-                Ok(Ok(self.invitation(id)?))
+                Ok(self.invitation(id)?.ok_or(Refusal::NotFound))
             }
             Some(_) => Ok(Err(Refusal::Ended)),
         })
     }
 
-    fn open_invitation(&self, code: &str) -> Result<Option<OpenInvitation>> {
+    /// The invitation of a code's hash, while it is open.
+    pub fn open_invitation(&self, code: &str) -> Result<Option<OpenInvitation>> {
         let mut open = self.db.prepare_cached(&format!("SELECT i.id, i.handle FROM invites i WHERE i.hash = ? AND {OPEN}"))?;
         Ok(open.query_one(params![code, Text(self.now)], |row| Ok(OpenInvitation { id: row.get(0)?, handle: row.get(1)? })).optional()?)
     }
 
-    fn next_end(&self) -> Result<Option<String>> {
-        Ok(self.db.query_one(&format!("SELECT MIN(i.expires_at) FROM invites i WHERE {OPEN}"), [Text(self.now)], |row| row.get(0))?)
-    }
-
-    fn any_ran_out(&self, since: Time) -> Result<bool> {
+    /// Whether an invitation ran out since then.
+    pub fn any_ran_out(&self, since: Time) -> Result<bool> {
         let mut ran_out = self.db.prepare("SELECT 1 FROM invites WHERE used_at IS NULL AND withdrawn_at IS NULL AND expires_at > ? AND expires_at <= ?")?;
         Ok(ran_out.exists([Text(since), Text(self.now)])?)
     }
@@ -294,7 +228,8 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn accept(&self, code: &str, person: &NewPerson, workspace: Option<&NewWorkspace>) -> Result<Outcome<Profile>> {
+    /// Makes the account of an invitation, and uses that up. Without a workspace its board is on the hub.
+    pub fn accept(&self, code: &str, person: &NewPerson, workspace: Option<&NewWorkspace>) -> Result<Outcome<Profile>> {
         self.change(|| {
             let Some(invitation) = self.open_invitation(code)? else { return Ok(Err(Refusal::InvalidInvite)) };
             if invitation.handle.is_some_and(|handle| handle != person.handle) {
@@ -326,7 +261,8 @@ impl Everyone<'_> {
         })
     }
 
-    fn register(&self, person: &NewPerson, accounts: i64, persons: Option<i64>) -> Result<Outcome<Profile>> {
+    /// Makes an account without an invitation, with its board on the hub, while the server takes so many.
+    pub fn register(&self, person: &NewPerson, accounts: i64, persons: Option<i64>) -> Result<Outcome<Profile>> {
         self.change(|| {
             if let Some(problem) = self.handle_problem(&person.handle, None, false)? {
                 return Ok(Err(problem));
@@ -346,15 +282,16 @@ impl Everyone<'_> {
         if self.has_number(id)? {
             return Ok(Err(Refusal::IdTaken));
         }
-        if let Some(address) = address
-            && self.person_at(&address.lookup)?.is_some()
-        {
-            return Ok(Err(Refusal::AddressTaken));
-        }
+        // Whoever has both is told first how they sign in.
         if let Some(identity) = identity
             && self.identity(&identity.issuer, &identity.subject)?.is_some()
         {
             return Ok(Err(Refusal::IdentityTaken));
+        }
+        if let Some(address) = address
+            && self.person_at(&address.lookup)?.is_some()
+        {
+            return Ok(Err(Refusal::AddressTaken));
         }
         let now = Text(self.now);
         let builder_off = (!self.builder_for_new()?).then_some(now);
@@ -377,7 +314,8 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("SELECT 1 FROM users WHERE id = ?1 UNION ALL SELECT 1 FROM account_deletions WHERE user_id = ?1")?.exists([id])?)
     }
 
-    fn held_back(&self, client: &str, address: &str, limits: Limits) -> Result<Option<HeldBack>> {
+    /// Whether one more sign-up without an invitation has to wait, and how long. The client and the address are hashes.
+    pub fn held_back(&self, client: &str, address: &str, limits: Limits) -> Result<Option<HeldBack>> {
         self.db.execute("DELETE FROM open_signups WHERE at <= ?", [Text(self.now.days_before(1))])?;
         // How long until so much time has passed since the sign-up that a query finds.
         let wait = |sql: &str, values: &[&dyn ToSql], ms: i64| -> Result<Option<i64>> {
@@ -395,7 +333,8 @@ impl Everyone<'_> {
         Ok(of_all.map(|retry_after_ms| HeldBack { limit: Limit::Day, retry_after_ms }))
     }
 
-    fn sign_up(&self, client: &str, address: &str) -> Result<()> {
+    /// Counts such a sign-up.
+    pub fn sign_up(&self, client: &str, address: &str) -> Result<()> {
         self.db.execute("INSERT INTO open_signups (at, client, address) VALUES (?, ?, ?)", params![Text(self.now), client, address])?;
         Ok(())
     }

@@ -26,7 +26,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use tilee_disk::{NewFolder, Place, account_folder, below, dir_is_real, make_real_dirs, regular_file, sha256, write_new};
+use serde::{Deserialize, Serialize};
+use tilee_disk::{NewFolder, Place, account_folder, below, dir_is_real, folder_size, make_real_dirs, regular_file, sha256, write_new};
 
 use record::RECORD;
 pub use record::{Head, Recorded, size_on_disk};
@@ -39,9 +40,14 @@ const UNSHARED: &str = ".unshared";
 /// How a file gets a second name.
 type Link = fn(&Path, &Path) -> io::Result<()>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which state of a board.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum View {
+    /// As it is in the workspace now.
+    #[default]
     Draft,
+    /// As it was committed last. It is what others see.
     Published,
 }
 
@@ -52,7 +58,16 @@ impl View {
         Self::BOTH.into_iter().find(|view| view.name() == name)
     }
 
-    fn name(self) -> &'static str {
+    #[must_use]
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Draft => Self::Published,
+            Self::Published => Self::Draft,
+        }
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Draft => "draft",
             Self::Published => "published",
@@ -115,12 +130,16 @@ impl Views {
     }
 
     /// Writes a view beside the one in use. Nobody sees it before [`NewView::put_in_place`]; dropped
-    /// without that, it is gone. A file that the account has already, in either view, is not written again.
-    pub fn write(&self, account: &str, view: View, head: &Head, files: &[File]) -> Result<NewView> {
+    /// without that, it is gone. A file that the account has already, in either view, is not written again, nor is one of
+    /// `beside`: the account's other view, when both are to be put in place in one step.
+    pub fn write(&self, account: &str, view: View, head: &Head, files: &[File], beside: Option<&NewView>) -> Result<NewView> {
         let home = self.home(account)?;
         make_real_dirs(&self.data, &home)?;
         let folder = Place::new(&home, view.name()).begin()?;
         let mut copies = self.own_files(&home);
+        if let Some(NewView { folder, files, .. }) = beside {
+            copies.extend(files.iter().map(|(path, file)| (file.sha256.clone(), folder.path().join(path))));
+        }
         let mut recorded = Vec::with_capacity(files.len());
         let mut wrote = false;
         for File { path, text } in files {
@@ -143,15 +162,19 @@ impl Views {
         // The record is on the disk before the swap: it is what finds a file that a power cut damaged.
         let text = record::text(head, recorded.iter().map(|(path, file)| (path.as_str(), file)))?;
         write_new(&folder.path().join(RECORD), text.as_bytes(), true)?;
-        Ok(NewView { folder, files: recorded })
+        Ok(NewView { folder, files: recorded, _home: Home(home) })
     }
 
     /// A view, each of its files checked. None when there is none.
     pub fn read(&self, account: &str, view: View) -> Result<Option<Stored>> {
-        let home = self.home(account)?;
-        let place = Place::new(home, view.name());
-        place.bring_back();
-        let folder = place.folder();
+        Place::new(self.home(account)?, view.name()).bring_back();
+        self.peek(account, view)
+    }
+
+    /// The same for another process beside the one that writes: it touches nothing, and in the moment in which a view is
+    /// put in the place of another one it finds none.
+    pub fn peek(&self, account: &str, view: View) -> Result<Option<Stored>> {
+        let folder = self.home(account)?.join(view.name());
         if !dir_is_real(&folder) {
             return Ok(None);
         }
@@ -171,6 +194,11 @@ impl Views {
     pub fn record_size(&self, account: &str, view: View) -> Result<u64> {
         let folder = self.home(account)?.join(view.name());
         Ok(regular_file(&folder, RECORD).map_or(0, |(_, meta)| meta.len()))
+    }
+
+    /// What a view takes on the disk, with its record; 0 when there is none.
+    pub fn size(&self, account: &str, view: View) -> Result<u64> {
+        Ok(folder_size(&self.home(account)?.join(view.name()))?)
     }
 
     /// Every account with a folder.
@@ -223,6 +251,23 @@ impl Views {
 pub struct NewView {
     folder: NewFolder,
     files: Vec<(String, Recorded)>,
+    /// It goes after the folder.
+    _home: Home,
+}
+
+/// The folder that has an account's views. With the last of them it goes, and that of the account when nothing else is in
+/// it: an upload that was on its way while its account was deleted leaves nothing behind.
+struct Home(PathBuf);
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        // A folder with something in it stays.
+        if fs::remove_dir(&self.0).is_ok()
+            && let Some(account) = self.0.parent()
+        {
+            let _ = fs::remove_dir(account);
+        }
+    }
 }
 
 impl NewView {

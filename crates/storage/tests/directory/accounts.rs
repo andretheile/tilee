@@ -1,105 +1,123 @@
-use serde_json::{Value, json};
+use tilee_storage::{Choices, Count, Kind, Outcome, Profile, Refusal, State, Terms, WorkspaceMode};
 
+use super::sign_in::acting;
 use super::{NOW, Server, later};
 
 impl Server {
-    fn accounts(&self, question: &Value) -> Value {
-        self.ask(NOW, &json!({ "accounts": question }))
+    fn account(&self, id: &'static str) -> Option<Profile> {
+        self.now(|everyone| everyone.account(id))
     }
 
-    pub fn state(&self, account: &str) -> Value {
-        self.accounts(&json!({ "state": { "id": account } }))
+    fn called(&self, handle: &'static str) -> Option<Profile> {
+        self.now(|everyone| everyone.called(handle))
     }
 
-    pub fn choices(&self, account: &str) -> Value {
-        self.accounts(&json!({ "choices": { "account": account } }))
+    fn handle(&self, id: &'static str) -> Option<String> {
+        self.now(|everyone| everyone.handle(id))
+    }
+
+    pub fn state(&self, account: &'static str) -> State {
+        self.now(|everyone| everyone.state(account))
+    }
+
+    pub fn choices(&self, account: &'static str) -> Option<Choices> {
+        self.now(|everyone| everyone.choices(account))
+    }
+
+    fn builds(&self, person: &'static str) -> bool {
+        self.choices(person).unwrap().builder
+    }
+
+    /// Whether that changed something.
+    fn suspends(&self, account: &'static str, suspended: bool) -> bool {
+        self.now(move |everyone| everyone.suspend(account, suspended))
     }
 }
 
 #[test]
 fn an_account_is_known_by_its_id_and_by_its_handle() {
     let server = Server::with_people();
-    let choir = json!({ "id": "3", "handle": "choir", "name": "The choir", "createdAt": "2026-12-01T00:00:00.000Z", "kind": "page", "workspaceMode": "hub" });
-    assert_eq!(server.accounts(&json!({ "account": { "id": "3" } })), choir);
-    assert_eq!(server.accounts(&json!({ "called": { "handle": "choir" } })), choir);
-    assert_eq!(server.accounts(&json!({ "account": { "id": "choir" } })), Value::Null);
-    server.accounts(&json!({ "rename": { "account": "3", "name": "The big choir" } }));
-    assert_eq!(server.accounts(&json!({ "account": { "id": "3" } }))["name"], "The big choir");
+    let choir = Profile {
+        id: "3".into(),
+        handle: "choir".into(),
+        name: "The choir".into(),
+        created_at: "2026-12-01T00:00:00.000Z".into(),
+        kind: Kind::Page,
+        workspace_mode: WorkspaceMode::Hub,
+    };
+    assert_eq!((server.account("3").as_ref(), server.called("choir").as_ref(), server.account("choir")), (Some(&choir), Some(&choir), None));
+    server.now(|everyone| everyone.rename("3", "The big choir"));
+    assert_eq!(server.account("3").unwrap().name, "The big choir");
 }
 
 #[test]
 fn an_account_is_there_and_served_until_its_deletion_is_done() {
     let server = Server::with_people();
-    assert_eq!((server.state("1"), server.state("4")), (json!("served"), json!("unknown")));
+    assert_eq!((server.state("1"), server.state("4")), (State::Served, State::Unknown));
     server.suspend("1");
     // Nobody who is served manages the choir any more.
-    assert_eq!((server.state("1"), server.state("3")), (json!("suspended"), json!("suspended")));
+    assert_eq!((server.state("1"), server.state("3")), (State::Suspended, State::Suspended));
     server.delete("2", "marked");
-    assert_eq!(server.state("2"), "deleting");
+    assert_eq!(server.state("2"), State::Deleting);
     server.does("DELETE FROM users WHERE id = ?", &["2"]);
-    assert_eq!(server.state("2"), "deleted");
+    assert_eq!(server.state("2"), State::Deleted);
     // Who deletes the rest of it still knows whose it was.
-    assert_eq!(server.accounts(&json!({ "handle": { "id": "2" } })), "berta");
-    assert_eq!(server.accounts(&json!({ "called": { "handle": "berta" } })), Value::Null);
+    assert_eq!((server.handle("2").as_deref(), server.called("berta")), (Some("berta"), None));
     server.does("DELETE FROM account_deletions WHERE user_id = ?", &["2"]);
-    assert_eq!((server.state("2"), server.accounts(&json!({ "handle": { "id": "2" } }))), (json!("unknown"), Value::Null));
+    assert_eq!((server.state("2"), server.handle("2")), (State::Unknown, None));
 }
 
 #[test]
 fn an_account_that_is_being_deleted_does_not_count() {
     let server = Server::with_people();
-    assert_eq!(server.accounts(&json!("count")), json!({ "accounts": 3, "persons": 2 }));
+    let count = || server.now(|everyone| everyone.count());
+    assert_eq!(count(), Count { accounts: 3, persons: 2 });
     server.suspend("1");
     server.delete("2", "marked");
-    assert_eq!(server.accounts(&json!("count")), json!({ "accounts": 2, "persons": 1 }));
+    assert_eq!(count(), Count { accounts: 2, persons: 1 });
 }
 
 #[test]
 fn an_account_has_what_it_chose() {
     let server = Server::with_people();
-    assert_eq!(server.choices("1"), json!({ "language": null, "timezone": null, "terms": null, "hasPassword": false, "builder": true }));
-    let language = |language: &str, first: bool| server.accounts(&json!({ "setLanguage": { "account": "1", "language": language, "first": first } }));
+    let nothing = Choices { language: None, timezone: None, terms: None, has_password: false, builder: true };
+    assert_eq!(server.choices("1").as_ref(), Some(&nothing));
+    let language = |language: &'static str, first| server.now(move |everyone| everyone.set_language("1", language, first));
     language("de", true);
     language("fr", true);
-    assert_eq!(server.choices("1")["language"], "de");
+    assert_eq!(server.choices("1").unwrap().language.as_deref(), Some("de"));
     language("fr", false);
-    let timezone = |timezone: &str| server.accounts(&json!({ "setTimezone": { "account": "1", "timezone": timezone } }));
-    assert_eq!((timezone("Europe/Berlin"), timezone("Europe/Berlin")), (json!(true), json!(false)));
-    let accept = |person: &str| server.accounts(&json!({ "acceptTerms": { "person": person, "terms": "the hash of the terms" } }));
-    assert_eq!((accept("1"), accept("3"), accept("4")), (json!(true), json!(false), json!(false)));
-    assert_eq!(
-        server.choices("1"),
-        json!({ "language": "fr", "timezone": "Europe/Berlin", "terms": { "hash": "the hash of the terms", "at": NOW.to_string() }, "hasPassword": false, "builder": true }),
-    );
-    assert_eq!(server.choices("4"), Value::Null);
+    let timezone = || server.now(|everyone| everyone.set_timezone("1", "Europe/Berlin"));
+    assert_eq!((timezone(), timezone()), (true, false));
+    let accept = |person: &'static str| server.now(|everyone| everyone.accept_terms(person, "the hash of the terms"));
+    assert_eq!((accept("1"), accept("3"), accept("4")), (true, false, false));
+    let terms = Terms { hash: "the hash of the terms".into(), at: NOW.to_string() };
+    let chose = Choices { language: Some("fr".into()), timezone: Some("Europe/Berlin".into()), terms: Some(terms), ..nothing };
+    assert_eq!((server.choices("1"), server.choices("4")), (Some(chose), None));
 }
 
 #[test]
 fn an_administrator_takes_the_builder_from_a_person_and_gives_it_back() {
     let server = Server::with_people();
-    let set = |person: &str, on: bool| server.accounts(&json!({ "setBuilder": { "person": person, "on": on } }));
-    assert_eq!((set("1", true), set("1", false), set("1", false)), (json!({ "Ok": false }), json!({ "Ok": true }), json!({ "Ok": false })));
-    assert_eq!((server.choices("1")["builder"].clone(), server.choices("2")["builder"].clone()), (json!(false), json!(true)));
-    assert_eq!((set("1", true), server.choices("1")["builder"].clone()), (json!({ "Ok": true }), json!(true)));
-    assert_eq!((set("3", false), set("4", false)), (json!({ "Err": { "reason": "not_a_person" } }), json!({ "Err": { "reason": "not_found" } })));
+    let set = |person: &'static str, on| -> Outcome<bool> { server.now(move |everyone| everyone.set_builder(person, on)) };
+    assert_eq!((set("1", true), set("1", false), set("1", false)), (Ok(false), Ok(true), Ok(false)));
+    assert_eq!((server.builds("1"), server.builds("2")), (false, true));
+    assert_eq!((set("1", true), server.builds("1")), (Ok(true), true));
+    assert_eq!((set("3", false), set("4", false)), (Err(Refusal::NotAPerson), Err(Refusal::NotFound)));
 
-    assert_eq!(server.accounts(&json!("builderForNew")), true);
-    server.accounts(&json!({ "setBuilderForNew": { "on": false } }));
-    assert_eq!(server.accounts(&json!("builderForNew")), false);
+    let for_new = || server.now(|everyone| everyone.builder_for_new());
+    assert!(for_new());
+    server.now(|everyone| everyone.set_builder_for_new(false));
+    assert!(!for_new());
     server.joins("5", "carla");
-    assert_eq!((server.choices("5")["builder"].clone(), server.choices("1")["builder"].clone()), (json!(false), json!(true)));
+    assert_eq!((server.builds("5"), server.builds("1")), (false, true));
 }
 
 #[test]
 fn a_suspended_account_is_signed_out_and_nobody_acts_for_it() {
     let server = Server::with_people();
-    let sign_in = |question: Value| server.ask(NOW, &json!({ "signIn": question }));
-    sign_in(json!({ "start": { "person": "1", "session": "a" } }));
-    sign_in(json!({ "actAs": { "session": "a", "account": "3" } }));
-    sign_in(json!({ "start": { "person": "2", "session": "b" } }));
-    let suspend = |account: &str, suspended: bool| server.accounts(&json!({ "suspend": { "account": account, "suspended": suspended } }));
-    assert_eq!((suspend("3", true), suspend("3", true), suspend("2", true)), (json!(true), json!(false), json!(true)));
-    assert_eq!((suspend("3", false), suspend("2", false), suspend("2", false)), (json!(true), json!(true), json!(false)));
-    let acts = |session: &str| server.ask(later(1), &json!({ "signIn": { "acts": { "session": session } } }));
-    assert_eq!((acts("a"), acts("b")), (json!({ "person": "1", "account": "1" }), Value::Null));
+    assert!(server.start("1", "a") && server.act_as("a", Some("3")) && server.start("2", "b"));
+    assert_eq!((server.suspends("3", true), server.suspends("3", true), server.suspends("2", true)), (true, false, true));
+    assert_eq!((server.suspends("3", false), server.suspends("2", false), server.suspends("2", false)), (true, true, false));
+    assert_eq!((server.acts(later(1), "a"), server.acts(later(1), "b")), (acting("1", "1"), None));
 }

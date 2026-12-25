@@ -3,7 +3,7 @@
 // to its client, so that a visitor's page loads without them.
 
 import { useEffect, useState } from 'react';
-import type { MeResponse } from '@tilee/hub/shared';
+import type { MeResponse } from '../shared/index.ts';
 import type { Connection } from '../client.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';

@@ -1,4 +1,4 @@
-// The board's service worker: notifications on this device only (hub/src/devices.ts). The page
+// The board's service worker: notifications on this device only (crates/channels/src/devices.rs). The page
 // registers it when the person allows notifications here, never before. It has no fetch handler, so
 // it changes no page and keeps nothing. Every message is the declarative form (web_push: 8030), which
 // some browsers show by themselves; for the others it shows the same notification here, always one

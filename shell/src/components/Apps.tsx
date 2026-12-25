@@ -7,7 +7,7 @@
 // Only for a person's own account, on a server that lets apps in (settings-entries.ts).
 
 import { useEffect, useId, useState } from 'react';
-import { APP_SCOPES, type AppGrant, type AppScope } from '@tilee/hub/shared';
+import { APP_SCOPES, type AppGrant, type AppScope } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';

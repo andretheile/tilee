@@ -1,10 +1,10 @@
 // A tile shared between two whole Tilee servers, by two people who each see only their own: offered
 // after a second look, taken, followed live, given back or taken back, with a server that is away for a
 // while. What a server that misbehaves gets is in other-servers-rogue.spec.ts, and every rule between
-// servers in crates/servers and hub/test/other-servers*.test.ts.
+// servers in crates/servers and e2e/api/sharing/other-servers*.test.ts.
 
 import type { Locator, Page } from '@playwright/test';
-import { renderStarter } from '../../gallery/render.mjs';
+import { starters } from '../../gallery/starters.mjs';
 import { G } from '../support/german.ts';
 import { expect, test } from '../support/internet.ts';
 import { openNotices, tileMenuEntry } from '../support/menu.ts';
@@ -18,7 +18,7 @@ const COMES = { timeout: 15_000 };
 const withTodo = (): Record<string, string> => ({
   ...boardFiles(1),
   'board.json': JSON.stringify({ version: 1, title: 'Anna', pinned: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 4 }] }),
-  'widgets/todo/index.html': renderStarter('todo', 'en'),
+  'widgets/todo/index.html': starters().todo!.pages.en,
   'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'To-do', de: { title: 'Aufgaben' }, size: { w: 4, h: 4 } }),
 });
 

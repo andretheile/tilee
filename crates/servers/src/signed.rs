@@ -94,7 +94,7 @@ pub fn sign_answer(key: &ServerKey, from: &ServerName, to: To<'_>, created: u64,
 
 /// Whether `key` signed this answer, to this request. When it was signed is not looked at: the request
 /// it answers was made a moment ago.
-pub fn answer_holds(key: &PublicKey, to: To<'_>, status: u16, headers: &Headers, body: &[u8]) -> bool {
+pub(crate) fn answer_holds(key: &PublicKey, to: To<'_>, status: u16, headers: &Headers, body: &[u8]) -> bool {
     let Ok((params, signature)) = open(headers, body) else { return false };
     let id = params.strip_prefix(answer_parts(to)).and_then(|rest| rest.strip_prefix(";created=")).and_then(|rest| rest.split_once(r#";keyid=""#));
     let named = id.is_some_and(|(created, rest)| seconds(created).is_ok() && key_id(rest).is_ok_and(|(_, id)| id == key.id()));

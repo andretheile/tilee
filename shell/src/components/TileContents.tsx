@@ -1,5 +1,5 @@
 // "Contents" in a tile's history: what was in it before its last changes, newest first, each with when,
-// who and what changed, and "Put this back". The hub keeps it (hub/src/store.ts), so it is there
+// who and what changed, and "Put this back". The hub keeps it (crates/boards/src/earlier.rs), so it is there
 // without a workspace and while one sleeps. The page never gets the contents themselves, only what
 // changed; and nobody but the tile's owner gets even that.
 //
@@ -8,7 +8,7 @@
 // another form than the tile reads now.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '@tilee/hub/shared';
+import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { changeLine, writerWords } from '../contents-words.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';

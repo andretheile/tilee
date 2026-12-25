@@ -1,38 +1,31 @@
-use std::sync::mpsc;
-
-use serde_json::{Value, json};
-use tilee_storage::{Acts, Directory, Error, Kind, Profile, Time, TokenOf, WorkspaceMode};
+use tilee_storage::{Acts, Clock, Directory, Error, Kind, Profile, Time, TokenOf, WorkspaceMode};
 
 use super::{DAY, HOUR, NOW, Server, later, settings};
 
 impl Server {
-    fn asks(&self, now: Time, question: &Value) -> Value {
-        self.ask(now, &json!({ "signIn": question }))
+    pub fn start(&self, person: &'static str, session: &'static str) -> bool {
+        self.now(move |everyone| everyone.start_session(person, session))
     }
 
-    fn start(&self, person: &str, session: &str) -> bool {
-        self.asks(NOW, &json!({ "start": { "person": person, "session": session } })) == json!(true)
-    }
-
-    fn act_as(&self, session: &str, account: Option<&str>) -> bool {
-        self.asks(NOW, &json!({ "actAs": { "session": session, "account": account } })) == json!(true)
+    pub fn act_as(&self, session: &'static str, account: Option<&'static str>) -> bool {
+        self.now(move |everyone| everyone.act_as(session, account))
     }
 
     /// The person and the account that a session acts for.
-    fn acts(&self, now: Time, session: &'static str) -> Option<(String, String)> {
-        self.with(now, move |everyone| everyone.acts(session)).unwrap().map(|Acts { person, account }| (person, account))
+    pub fn acts(&self, now: Time, session: &'static str) -> Option<(String, String)> {
+        self.at(now, move |everyone| everyone.acts(session)).map(|Acts { person, account }| (person, account))
     }
 
     fn token(&self, token: &'static str, answering: bool) -> Option<(String, bool)> {
-        self.with(NOW, move |everyone| everyone.token(token, answering)).unwrap().map(|TokenOf { account, first_use }| (account, first_use))
+        self.now(move |everyone| everyone.token(token, answering)).map(|TokenOf { account, first_use }| (account, first_use))
     }
 
     fn holds(&self, account: &'static str, token: &'static str, answering: bool) -> bool {
-        self.with(NOW, move |everyone| everyone.holds(account, token, answering)).unwrap()
+        self.now(move |everyone| everyone.holds(account, token, answering))
     }
 }
 
-fn acting(person: &str, account: &str) -> Option<(String, String)> {
+pub fn acting(person: &str, account: &str) -> Option<(String, String)> {
     Some((person.into(), account.into()))
 }
 
@@ -48,14 +41,12 @@ fn a_session_signs_its_person_in_until_it_ends() {
         kind: Kind::Person,
         workspace_mode: WorkspaceMode::Hub,
     };
-    let found = server.with(NOW, |everyone| everyone.signed_in("s")).unwrap().unwrap();
+    let found = server.now(|everyone| everyone.signed_in("s")).unwrap();
     assert_eq!((found.person, found.acting_as, found.renewed), (anna, None, false));
-    let said = json!({ "id": "1", "handle": "anna", "name": "Anna", "createdAt": "2026-12-01T00:00:00.000Z", "kind": "person", "workspaceMode": "hub" });
-    assert_eq!(server.asks(NOW, &json!({ "signedIn": { "session": "s" } })), json!({ "person": said, "actingAs": null, "renewed": false }));
-    assert_eq!(server.asks(NOW, &json!({ "acts": { "session": "s" } })), json!({ "person": "1", "account": "1" }));
+    assert_eq!(server.acts(NOW, "s"), acting("1", "1"));
 
     assert_eq!(server.acts(NOW, "another"), None);
-    assert_eq!(server.asks(NOW, &json!({ "end": { "session": "s" } })), json!(true));
+    assert!(server.now(|everyone| everyone.end_session("s")));
     assert_eq!(server.acts(NOW, "s"), None);
 }
 
@@ -68,7 +59,7 @@ fn only_a_person_who_is_served_signs_in() {
     server.suspend("1");
     server.delete("2", "marked");
     assert_eq!((server.acts(NOW, "a"), server.acts(NOW, "b")), (None, None));
-    assert_eq!(server.asks(NOW, &json!({ "signedIn": { "session": "a" } })), json!(null));
+    assert_eq!(server.now(|everyone| everyone.signed_in("a")), None);
     assert!(!server.start("1", "c") && !server.start("2", "d"));
 }
 
@@ -76,7 +67,7 @@ fn only_a_person_who_is_served_signs_in() {
 fn a_session_lasts_thirty_days_from_its_last_use() {
     let server = Server::with_people();
     server.start("1", "s");
-    let used = |now| server.with(now, |everyone| everyone.signed_in("s")).unwrap().map(|found| found.renewed);
+    let used = |now| server.at(now, |everyone| everyone.signed_in("s")).map(|found| found.renewed);
     assert_eq!(used(later(HOUR - 1)), Some(false));
     assert_eq!(used(later(HOUR)), Some(true));
     assert_eq!(used(later(HOUR + 1)), Some(false));
@@ -87,7 +78,7 @@ fn a_session_lasts_thirty_days_from_its_last_use() {
 
     assert_eq!(used(later(HOUR + 30 * DAY - 1)), Some(true));
     server.start("2", "old");
-    server.ask(later(30 * DAY), &json!("forgetEnded"));
+    server.forgets_ended(later(30 * DAY));
     assert_eq!((server.acts(NOW, "old"), server.acts(NOW, "s")), (None, acting("1", "1")));
 }
 
@@ -98,7 +89,8 @@ fn a_session_acts_for_a_page_account_while_its_person_manages_it() {
     server.start("2", "b");
     assert!(server.act_as("a", Some("3")));
     assert_eq!(server.acts(NOW, "a"), acting("1", "3"));
-    assert_eq!(server.asks(NOW, &json!({ "signedIn": { "session": "a" } }))["actingAs"]["handle"], "choir");
+    let signed_in = || server.now(|everyone| everyone.signed_in("a")).unwrap();
+    assert_eq!(signed_in().acting_as.unwrap().handle, "choir");
     // Neither for one that somebody else manages, nor for another person.
     assert!(!server.act_as("b", Some("3")) && !server.act_as("a", Some("2")) && !server.act_as("none", Some("3")));
     assert_eq!((server.acts(NOW, "a"), server.acts(NOW, "b")), (acting("1", "3"), acting("2", "2")));
@@ -109,7 +101,7 @@ fn a_session_acts_for_a_page_account_while_its_person_manages_it() {
     server.manages("2", "3");
     server.does("DELETE FROM page_managers WHERE manager_id = ?", &["1"]);
     assert_eq!(server.acts(NOW, "a"), acting("1", "1"));
-    server.with(NOW, |everyone| everyone.signed_in("a")).unwrap();
+    signed_in();
     // Managing it again does not bring the session back to it.
     server.manages("1", "3");
     assert_eq!(server.acts(NOW, "a"), acting("1", "1"));
@@ -169,13 +161,10 @@ fn the_workspace_of_an_account_that_begins_to_be_deleted_may_only_answer() {
 #[test]
 fn processes_share_the_file_and_a_closed_directory_says_so() {
     let server = Server::with_people();
-    let other = Directory::open(server.dir.path(), settings()).unwrap();
+    let other = Directory::open(server.dir.path(), settings(), Clock::new()).unwrap();
     server.start("1", "s");
-    let (done, answer) = mpsc::channel();
-    let to = done.clone();
-    other.with(NOW, |everyone| everyone.acts("s"), move |acts| to.send(acts).unwrap());
+    let acts = || other.change(|everyone| everyone.acts("s")).wait();
+    assert!(acts().unwrap().is_some());
     other.close();
-    other.with(NOW, |everyone| everyone.acts("s"), move |acts| done.send(acts).unwrap());
-    assert!(answer.recv().unwrap().unwrap().is_some());
-    assert!(matches!(answer.recv().unwrap(), Err(Error::Closed)));
+    assert!(matches!(acts(), Err(Error::Closed)));
 }

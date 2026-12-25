@@ -5,9 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
+import { closeBrowser, NOW, openBoard, starterExample, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -17,7 +16,7 @@ describe('the birthdays starter', () => {
   const next = (date, day, extra = {}) => run('nextBirthday', { name: 'x', date, ...extra }, day);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('birthdays', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('birthdays', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -59,7 +58,7 @@ describe('the birthdays starter', () => {
 
 describe('the birthdays starter on a board', () => {
   it('celebrates today\'s birthday large and lists the week and later (English example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('birthdays', 'en'), data: starterExample('birthdays', 'en', { today: TODAY, now: NOW }), width: 300, height: 700 } });
+    const board = await openBoard({ w: { html: starterPage('birthdays', 'en'), data: starterExample('birthdays', 'en'), width: 300, height: 700 } });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
@@ -81,8 +80,8 @@ describe('the birthdays starter on a board', () => {
   });
 
   it('is today\'s birthday and the one after on its cover, with nothing to press, and follows the opened tile', async (t) => {
-    const html = renderStarter('birthdays', 'en');
-    const data = starterExample('birthdays', 'en', { today: TODAY, now: NOW });
+    const html = starterPage('birthdays', 'en');
+    const data = starterExample('birthdays', 'en');
     const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, open: { html, data, view: 'open', width: 758, height: 786 } });
     if (!board) return t.skip('no Chromium');
     const cover = board.locator('cover');
@@ -118,7 +117,7 @@ describe('the birthdays starter on a board', () => {
       ['en', 'en-GB', ['Maya turns 30 today', 'Sam turns 34 tomorrow', 'Sam turns 34 today']],
       ['de', 'de-DE', ['Mia wird heute 30', 'Jonas wird morgen 34', 'Jonas wird heute 34']],
     ]) {
-      const board = await openBoard({ w: { html: renderStarter('birthdays', lang), data: starterExample('birthdays', lang, { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } }, { locale });
+      const board = await openBoard({ w: { html: starterPage('birthdays', lang), data: starterExample('birthdays', lang), view: 'cover', width: 270, height: 254 } }, { locale });
       if (!board) return t.skip('no Chromium');
       try {
         const lines = await lastSaid(board);
@@ -139,7 +138,7 @@ describe('the birthdays starter on a board', () => {
 
   it('says nothing in Now without birthdays, and a name too long or with control characters as one short line', async (t) => {
     const long = 'Bartholomew-Maximilian Featherstonehaugh-Wolfeschlegelsteinhausen';
-    const board = await openBoard({ w: { html: renderStarter('birthdays', 'en'), data: { people: [{ id: 'a', name: `${long}\u0007`, date: '1990-11-28' }] }, view: 'cover' } });
+    const board = await openBoard({ w: { html: starterPage('birthdays', 'en'), data: { people: [{ id: 'a', name: `${long}\u0007`, date: '1990-11-28' }] }, view: 'cover' } });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -155,7 +154,7 @@ describe('the birthdays starter on a board', () => {
   });
 
   it('says it in German, two days ahead as "übermorgen"', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('birthdays', 'de'), data: starterExample('birthdays', 'de', { today: TODAY, now: NOW }), width: 300, height: 500 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('birthdays', 'de'), data: starterExample('birthdays', 'de'), width: 300, height: 500 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => [document.getElementById('hero-more').textContent, document.querySelector('#week li .rel').textContent, document.querySelector('#week li .age').textContent]);
@@ -166,7 +165,7 @@ describe('the birthdays starter on a board', () => {
   });
 
   it('adds, changes and deletes a birthday with the keyboard alone, each a board.update', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('birthdays', 'en'), data: null, width: 290, height: 360 } });
+    const board = await openBoard({ w: { html: starterPage('birthdays', 'en'), data: null, width: 290, height: 360 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const type = (text) => board.page.keyboard.type(text);
@@ -221,7 +220,7 @@ describe('the birthdays starter on a board', () => {
 
   it('opens a person of the list, keeps what an agent stored beside them, and shows nothing to change to a viewer', async (t) => {
     const data = { owner: 'kept', people: [{ id: 'a', name: 'Oma Inge', date: '1941-12-03', phone: '0351 000000' }, { id: 'b', name: 'Papa', date: '1963-12-16' }] };
-    const html = renderStarter('birthdays', 'de');
+    const html = starterPage('birthdays', 'de');
     const board = await openBoard({ w: { html, data, width: 290, height: 360 }, v: { html, data, width: 290, height: 360, readOnly: true, user: { id: 'u_v', name: 'V' } } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {

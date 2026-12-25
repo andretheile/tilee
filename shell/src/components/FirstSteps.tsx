@@ -27,7 +27,7 @@
 // name (APP_NAME) in place of "Tilee", and "tile" for what the code calls a widget.
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type ThemeTokens, type WorkspaceSetup } from '@tilee/hub/shared';
+import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type ThemeTokens, type WorkspaceSetup } from '../shared/index.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
 import { firstLookMark, firstStepsMark, firstTilesSkipped, keepFirstLookMark, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';

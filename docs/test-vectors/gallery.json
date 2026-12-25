@@ -1,0 +1,16 @@
+{
+  "about": "What the gallery's page and the hub hold alike. `offer` and `proposal`: what a person agrees to when they offer a tile to the people of their server, and when they propose it to a gallery, with the version that is kept with it; `project`: the sentence that comes after it for a tile with a project of packages. The hub keeps the English, which the page shows in English (shell/src/gallery.ts). `filler`: words that say nothing of a tile, and `searches`: the words that count in a search. The page counts so when it filters ideas, the hub when it searches by words.",
+  "offer": {"version":"1","text":"I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them."},
+  "proposal": {"version":"6","text":"I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. This server's administrator looks at it before it leaves this server. Then it is proposed publicly at the gallery, where a maintainer decides, and my handle on this server is named publicly with it as the one who proposed it. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery."},
+  "project": {"project":{"name":"example_sync","package":"example-sync","version":"1.2.0","packages":[{"name":"example-sync","version":"1.2.0"},{"name":"requests","version":"2.32.3"}],"hosts":["api.example.org","*.cdn.example.org"]},"text":"With it I give the project example_sync to everyone under the same licence: its lock, which names the package example-sync at version 1.2.0 and every package from PyPI it installs (in all: 2), each with its hashes, the hosts it may reach: api.example.org, *.cdn.example.org, and, when its folder goes with the tile, its purpose as I wrote it here."},
+  "filler": ["a","an","and","the","for","of","to","in","on","my","me","i","you","please","can","could","would","build","make","create","want","need","show","widget","tile","board","some","something","new","ein","eine","einen","einem","einer","der","die","das","den","dem","des","und","für","fur","mit","mein","meine","meinen","mir","mich","ich","du","bitte","bau","baue","bauen","mach","mache","machen","zeig","zeige","brauche","möchte","will","hätte","gern","etwas","was","neues","neu","kannst"],
+  "searches": [
+    ["Build me a weather widget, please",["weather"]],
+    ["Ein Countdown bis Weihnachten",["countdown","bis","weihnachten"]],
+    ["to-do list for my week",["do","list","week"]],
+    ["Zähler 2026 · Strom",["zähler","2026","strom"]],
+    ["a",[]],
+    ["STROM strom",["strom"]],
+    ["",[]]
+  ]
+}

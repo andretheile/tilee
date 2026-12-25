@@ -15,9 +15,3 @@ export type Ability = (typeof ABILITIES)[number];
 
 /** The header as a runner sends it. */
 export const abilitiesHeader = (abilities: Iterable<Ability>): string => [...abilities].join(', ');
-
-/** The abilities a header names. Any other word is one of a newer runner's, which this hub never asks about. */
-export function abilitiesOf(header: string | undefined): ReadonlySet<Ability> {
-  const said = new Set((header ?? '').split(',').map((word) => word.trim()));
-  return new Set(ABILITIES.filter((ability) => said.has(ability)));
-}

@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { hubBuilt } from './load/hub-process.mjs';
+import { missing } from './load/hub-process.mjs';
 import { STAGES, runLoad } from './load/run.mjs';
 import { loadDocument, readLoadResult, renderLoadTable } from './load/table.mjs';
 
@@ -28,8 +28,8 @@ function usage(message) {
                          [--ramp-ceiling <factor>] [--out <folder>]
   node eval/load.mjs table [<result file>...] [--out <file>]
 
-Stages, in this order: ${STAGES.join(', ')}. It starts a hub of its own (hub/dist, built with
-"pnpm build") on 127.0.0.1 and removes it afterwards; it never loads another hub.`);
+Stages, in this order: ${STAGES.join(', ')}. It starts a hub of its own on 127.0.0.1 and
+removes it afterwards; it never loads another hub.`);
   process.exit(2);
 }
 
@@ -55,7 +55,8 @@ function resultFile(dir, date, label) {
 }
 
 async function run(values) {
-  if (!hubBuilt()) usage('the built hub is missing: run "pnpm build" first');
+  const first = missing();
+  if (first) usage(first);
   const accounts = Math.round(count(values, 'accounts', 1000, 10, 100_000));
   const options = {
     accounts,

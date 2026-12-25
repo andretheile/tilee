@@ -1,5 +1,5 @@
 // What a site of an account is: a folder `sites/<name>/` of static files with `site.json` beside
-// them. The hub checks an upload by these rules (hub/src/site-rules.ts) and serves by them, the
+// them. The hub checks an upload by these rules (crates/rules/src/site.rs) and serves by them, the
 // runner checks a folder by the same ones before it uploads (runner/src/sites.ts), and
 // `bin/board check` repeats them for the builder.
 //

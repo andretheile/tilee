@@ -4,7 +4,7 @@
 // somebody else's pages stand in a field of their own, linked only by the person's own lines. Whoever has
 // no workspace sees what is shown to them on "Shared with me", and anybody can want none of it.
 //
-// What the hub decides is tested in hub/test/entry-shares.test.ts. With SHOTS_DIR set, the tests also
+// What the hub decides is tested in e2e/api/sharing/notes-*.test.ts. With SHOTS_DIR set, the tests also
 // leave pictures there.
 
 import path from 'node:path';

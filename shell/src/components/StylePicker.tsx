@@ -5,7 +5,7 @@
 // (ChooseLook.tsx) shows the same looks.
 
 import { useEffect, type ReactNode } from 'react';
-import { lookTones, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '@tilee/hub/shared';
+import { lookTones, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '../shared/index.ts';
 import { prefersDark } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { drawnTheme } from '../lite.ts';

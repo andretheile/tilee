@@ -1,7 +1,7 @@
 // Taking one's tiles along, in the runner: the board's files at the newest commit, for the person's
 // download of their tiles. The hub asks with the trigger `{ "type": "export", "id" }` and waits for the
 // answer on PUT /api/workspace/export/:id, whose body is one line of JSON that names the files, then
-// their bytes (hub/src/export.ts reads it, and checks all of it again).
+// their bytes (crates/workbench reads it, and checks all of it again).
 //
 // What goes is what the archive holds and nothing else: `board.json`, `theme.json`, and every regular
 // file of a tile's folder `widgets/<name>/` at HEAD whose name exportPathProblem takes (no name that

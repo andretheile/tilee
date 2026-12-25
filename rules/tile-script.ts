@@ -99,12 +99,5 @@ export interface ShownScript {
   base: string;
 }
 
-/** A shown script as it comes from elsewhere (the runner's answer), checked; null when it is none. */
-export function shownScriptOf(raw: unknown): ShownScript | null {
-  if (!isObj(raw) || typeof raw.base !== 'string' || !/^[0-9a-f]{64}$/.test(raw.base)) return null;
-  const read = readTileScript(raw.script);
-  return 'script' in read ? { script: read.script, base: raw.base } : null;
-}
-
 /** The size of a new script's tile. */
 export const SCRIPT_SIZE = { w: 4, h: 3 } as const;

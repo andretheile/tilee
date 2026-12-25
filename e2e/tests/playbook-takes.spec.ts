@@ -3,24 +3,17 @@
 // from, what they reach and an unticked box, and the tick sends the yes to exactly that text, which
 // the take writes as playbooks/<name>.md; the tile's menu then shows where they came from. An update
 // that changes them shows a line diff and asks again; left unticked, the tile is updated and they are
-// off. The real hub, the fake runner of e2e/support, and the idea put into the hub's record of its
-// build's copy of the product's gallery as loadBuild would.
+// off. The real hub, the fake runner of e2e/support, and a gallery of the test's own (support/gallery.ts).
 //
 // With SHOTS_DIR set, the test also leaves pictures there.
 
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { GalleryStore } from '../../hub/src/galleries.ts';
-import { checkGalleryFolder, indexEntryOf } from '../../hub/src/gallery-idea.ts';
-import { Database } from '../../hub/src/sqlite-db.ts';
 import type { AgentState } from '../support/fake-runner.ts';
-import { openCard } from '../support/gallery.ts';
-import type { ServerHub } from '../support/hub.ts';
+import { openCard, test } from '../support/gallery.ts';
 import { tileMenuEntry } from '../support/menu.ts';
-import { boardFiles, expect, pinned, test } from '../support/server.ts';
+import { boardFiles, expect, pinned } from '../support/server.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -60,36 +53,14 @@ function tile(version: number, playbook: string): Record<string, string> {
 }
 const IDEA = 'gi_product_trip-notes';
 
-/** The idea in the hub's record of its build's copy of the product's gallery, judged as loadBuild judges it. */
-function putIntoGallery(server: ServerHub, files: Record<string, string>): void {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-playbook-takes-'));
-  try {
-    fs.mkdirSync(path.join(dir, 'tiles', 'trip-notes'), { recursive: true });
-    for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'tiles', 'trip-notes', file), text);
-    const checked = checkGalleryFolder(dir, { product: true });
-    expect(checked.faults).toEqual([]);
-    const made = indexEntryOf('trip-notes', Object.entries(files).map(([p, text]) => ({ path: p, bytes: new TextEncoder().encode(text) })));
-    if (!('entry' in made)) throw new Error('the made-up idea has no index entry');
-    const db = new Database(path.join(server.dataDir, 'hub.sqlite'));
-    try {
-      db.exec('PRAGMA busy_timeout = 5000');
-      new GalleryStore(db, [{ id: 'product', url: null, host: null }]).keep('product', 'build', made.entry, checked.ideas[0]!.verdict!);
-    } finally {
-      db.close();
-    }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' });
 }
 
-test('the take shows the instructions and takes them only with the tick; the menu says where they came from; an update shows the diff and, unticked, leaves them off', async ({ world, server }) => {
-  putIntoGallery(server, tile(1, TEXT));
+test('the take shows the instructions and takes them only with the tick; the menu says where they came from; an update shows the diff and, unticked, leaves them off', async ({ world, gallery }) => {
+  await gallery.publish({ 'tiles/trip-notes': tile(1, TEXT) });
   const { runner, page } = await world.user('pbtake', {
     files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1, mode: 'light', style: 'calm' }) }),
     viewport: { width: 390, height: 844 },
@@ -140,7 +111,7 @@ test('the take shows the instructions and takes them only with the tick; the men
   await page.keyboard.press('Escape');
 
   // Version 2 changes them: the update shows the diff and the whole new text, and asks again.
-  putIntoGallery(server, tile(2, NEWER));
+  await gallery.publish({ 'tiles/trip-notes': tile(2, NEWER) });
   await page.reload();
   const update = await tileMenuEntry(page.locator(pinned('trip-notes')), 'Update to version 2…');
   await update.click();

@@ -137,6 +137,12 @@ impl Servers {
         Ok(all)
     }
 
+    /// Whether the other server was asked for this tile and did not answer yet.
+    pub(crate) fn is_reading(&self, from: &ServerName, tile: &Random) -> bool {
+        let is_it = |what: &What| matches!(what, What::Message { share, said: Said::Read, .. } if share == tile);
+        self.flying.values().any(|flying| flying.to == *from && is_it(&flying.what))
+    }
+
     fn send(&mut self, owed: &Owed, now: Millis) -> Result<Next> {
         let trouble = self.takes_part(&owed.to)?.err();
         let Some(peer) = self.peer(&owed.to)?.filter(|peer| !peer.card_is_old(now) || trouble == Some(Trouble::Blocked)) else {

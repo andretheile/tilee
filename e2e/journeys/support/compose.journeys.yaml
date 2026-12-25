@@ -3,7 +3,7 @@
 services:
   hub:
     environment:
-      NODE_EXTRA_CA_CERTS: /srv/authority/root.crt
+      EXTRA_CA_FILE: /srv/authority/root.crt
     volumes:
       - /srv/authority/root.crt:/srv/authority/root.crt:ro
   caddy:

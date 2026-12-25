@@ -13,7 +13,6 @@ pub mod kinds;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, UNIX_EPOCH};
 
 use aws_lc_rs::{hmac, rand};
 use base64::Engine as _;
@@ -21,6 +20,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use tilee_clock::Time;
 
 pub use kinds::{KINDS, Kind, NotOnTheList};
 
@@ -31,7 +31,7 @@ const HOUR: Millis = 60 * 60_000;
 /// How long an event is kept for whoever reads.
 pub const KEPT_FOR: Millis = 7 * 24 * HOUR;
 /// How many are kept at most.
-pub const MOST_KEPT: u32 = 500_000;
+pub(crate) const MOST_KEPT: u32 = 500_000;
 /// How many one answer has at most.
 pub const MOST_READ: usize = 1000;
 /// How many wait in memory at most while they cannot be written down.
@@ -222,12 +222,7 @@ impl Events {
         let mut events = file.db.prepare_cached("SELECT id, at, kind, fields FROM events WHERE id > ?1 ORDER BY id LIMIT ?2")?;
         let events = events.query_map((last, MOST_READ as u32), |row| {
             let fields: String = row.get(3)?;
-            Ok(Event {
-                id: row.get::<_, i64>(0)?.to_string(),
-                at: tilee_log::iso(UNIX_EPOCH + Duration::from_millis(row.get::<_, Millis>(1)?.max(0).cast_unsigned())),
-                kind: row.get(2)?,
-                fields: serde_json::from_str(&fields).unwrap_or_default(),
-            })
+            Ok(Event { id: row.get::<_, i64>(0)?.to_string(), at: Time(row.get(1)?).to_string(), kind: row.get(2)?, fields: serde_json::from_str(&fields).unwrap_or_default() })
         })?;
         let events = events.collect::<rusqlite::Result<Vec<_>>>()?;
         let gone: i64 = file.db.query_row("SELECT gone FROM about", [], |row| row.get(0))?;

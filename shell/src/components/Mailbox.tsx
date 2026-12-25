@@ -6,7 +6,7 @@
 // page's memory once it is sealed. It is never shown again: no field is ever filled with it.
 
 import { useEffect, useId, useState } from 'react';
-import { AGENT_SERVICES, MAIL_SERVER_PATTERN, type AgentName, type MailboxAnswer, type MailboxResponse } from '@tilee/hub/shared';
+import { AGENT_SERVICES, MAIL_SERVER_PATTERN, type AgentName, type MailboxAnswer, type MailboxResponse } from '../shared/index.ts';
 import { canReach, mailboxErrorText, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

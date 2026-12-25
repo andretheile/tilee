@@ -6,7 +6,7 @@
 // it is sent. The list loads again with the `library` event.
 
 import { useCallback, useEffect, useState } from 'react';
-import type { AdminProposal, AdminProposalFull, ProposalFailure, ProposalsResponse } from '@tilee/hub/shared';
+import type { AdminProposal, AdminProposalFull, ProposalFailure, ProposalsResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { proposalStateText } from '../gallery.ts';
 import { fullTime, relativeTime, useNow, useThemeTokens } from '../hooks.ts';

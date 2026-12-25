@@ -18,7 +18,7 @@
 // time: while one waits, every button that takes waits.
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '@tilee/hub/shared';
+import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '../shared/index.ts';
 import { errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { needsScriptStep, needsTakeStep, othersPageSentence, outsidePageSentence, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';

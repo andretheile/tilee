@@ -1,4 +1,4 @@
-// Server mode: a tile's set-up card. A tile whose widget.json names `setup` (hub/src/shared/setup.ts)
+// Server mode: a tile's set-up card. A tile whose widget.json names `setup` (shell/src/shared/setup.ts)
 // shows, in the place of its own page, the steps that set it up, while one is not done: on the
 // owner's own board, where its connect script, its jobs and its secrets can be started or entered
 // today, and nowhere else (Tile.tsx decides).
@@ -22,7 +22,7 @@
 // code calls a widget.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { settingsStepDone, setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { settingsStepDone, setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';

@@ -8,7 +8,7 @@
 
 :root {
   /* What shows before the script applies a theme, and while a board loads: the standard look's
-   * tokens (DEFAULT_THEME in the system's light or dark), pinned to them by hub/test/theme.test.ts. */
+   * tokens (DEFAULT_THEME in the system's light or dark), pinned to them by shell/test/theme.test.ts. */
   --board-bg: #f4f5f7;
   --board-surface: #ffffff;
   --board-fg: #000000;

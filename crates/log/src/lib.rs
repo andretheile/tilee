@@ -1,26 +1,55 @@
-//! One line per event on standard output, as the provisioner and the runner write them
-//! (`provisioner/src/log.ts`): `<ISO time> <level> <event> key=value ...`. What anybody on the internet can
-//! cause goes through [`Log::seldom`], which writes one line a minute for each event and counts the others.
+//! One line per event on standard output, as the runner writes them too: `<ISO time> <level> <event> key=value ...`.
+//! What anybody on the internet can cause goes through [`Log::seldom`], which writes one line a minute for each event
+//! and counts the others, and what one other program can cause through a log that is [limited](Log::limited).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
+
+use tilee_clock::Time;
 
 /// At most this many characters of one value.
 const VALUE_LIMIT: usize = 600;
-const SELDOM: Duration = Duration::from_secs(60);
+const MINUTE: Duration = Duration::from_secs(60);
 
 type Fields<'a> = &'a [(&'a str, &'a dyn std::fmt::Display)];
-type Sink = Box<dyn Fn(String) + Send + Sync>;
+
+/// Where a line goes that is ready.
+pub type Write = Arc<dyn Fn(String) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Log(Arc<Inner>);
 
 struct Inner {
-    write: Sink,
+    write: Write,
     /// For each event written seldom: when it was written last, and how many were left out since.
     left_out: Mutex<HashMap<&'static str, (Instant, u64)>>,
+}
+
+/// What a limited log has written in this minute.
+struct Minute {
+    from: Instant,
+    written: u32,
+    left_out: u64,
+}
+
+impl Minute {
+    fn from(from: Instant) -> Self {
+        Self { from, written: 0, left_out: 0 }
+    }
+
+    /// Whether one more line is written; and, when a minute has gone by, how many were not in the one before.
+    fn one_more(&mut self, now: Instant, most: u32) -> (u64, bool) {
+        let mut before = 0;
+        if now.duration_since(self.from) >= MINUTE {
+            before = std::mem::replace(self, Self::from(now)).left_out;
+        }
+        let written = self.written < most;
+        self.written += u32::from(written);
+        self.left_out += u64::from(!written);
+        (before, written)
+    }
 }
 
 impl Log {
@@ -28,16 +57,44 @@ impl Log {
         Self::new(Box::new(|line| println!("{line}")))
     }
 
-    pub fn new(write: Sink) -> Self {
-        Self(Arc::new(Inner { write, left_out: Mutex::default() }))
+    pub fn new(write: Box<dyn Fn(String) + Send + Sync>) -> Self {
+        Self(Arc::new(Inner { write: write.into(), left_out: Mutex::default() }))
+    }
+
+    /// The same log, in which `with` sees to each line before it is written.
+    #[must_use]
+    pub fn through(&self, with: impl Fn(String, &Write) + Send + Sync + 'static) -> Self {
+        let write = Arc::clone(&self.0.write);
+        Self::new(Box::new(move |line| with(line, &write)))
     }
 
     pub fn info(&self, event: &str, fields: Fields<'_>) {
-        (self.0.write)(line(SystemTime::now(), "info", event, fields));
+        (self.0.write)(line(SystemTime::now().into(), "info", event, fields));
     }
 
     pub fn warn(&self, event: &str, fields: Fields<'_>) {
-        (self.0.write)(line(SystemTime::now(), "warn", event, fields));
+        (self.0.write)(line(SystemTime::now().into(), "warn", event, fields));
+    }
+
+    pub fn error(&self, event: &str, fields: Fields<'_>) {
+        (self.0.write)(line(SystemTime::now().into(), "error", event, fields));
+    }
+
+    /// This log for what a program that is not ours can cause as often as it likes: at most `most` lines a minute, and
+    /// with the first line after it how many more there were, as `log.limited`.
+    #[must_use]
+    pub fn limited(&self, most: u32) -> Self {
+        let minute = Mutex::new(Minute::from(Instant::now()));
+        self.through(move |text, write| {
+            let (more, written) = minute.lock().unwrap_or_else(PoisonError::into_inner).one_more(Instant::now(), most);
+            if more > 0 {
+                let why = format!("lines that another program caused, beyond {most} a minute, were left out");
+                write(line(SystemTime::now().into(), "warn", "log.limited", &[("dropped", &more), ("message", &why)]));
+            }
+            if written {
+                write(text);
+            }
+        })
     }
 
     /// A warning that comes at most once a minute; `more` then says how many of it were not written.
@@ -45,7 +102,7 @@ impl Log {
         let more = {
             let mut left_out = self.0.left_out.lock().unwrap_or_else(PoisonError::into_inner);
             match left_out.get_mut(event) {
-                Some((at, count)) if at.elapsed() < SELDOM => {
+                Some((at, count)) if at.elapsed() < MINUTE => {
                     *count += 1;
                     return;
                 }
@@ -65,8 +122,8 @@ impl Log {
     }
 }
 
-fn line(at: SystemTime, level: &str, event: &str, fields: Fields<'_>) -> String {
-    let mut line = format!("{} {level:<5} {event}", iso(at));
+fn line(at: Time, level: &str, event: &str, fields: Fields<'_>) -> String {
+    let mut line = format!("{at} {level:<5} {event}");
     for (key, value) in fields {
         let mut text: String = value.to_string();
         if let Some((end, _)) = text.char_indices().nth(VALUE_LIMIT) {
@@ -80,43 +137,13 @@ fn line(at: SystemTime, level: &str, event: &str, fields: Fields<'_>) -> String 
     line
 }
 
-/// A time as `2026-12-23T20:15:00.123Z`.
-pub fn iso(at: SystemTime) -> String {
-    let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let (days, seconds) = (since.as_secs() / 86_400, since.as_secs() % 86_400);
-    let (year, month, day) = civil(days);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z", seconds / 3600, seconds / 60 % 60, seconds % 60, since.subsec_millis())
-}
-
-/// The day of the calendar that is `days` after 1970-01-01. It counts years from the first of March, so
-/// that a leap day is a year's last (Howard Hinnant, "chrono-Compatible Low-Level Date Algorithms").
-fn civil(days: u64) -> (u64, u64, u64) {
-    let days = days + 719_468;
-    let (era, of_era) = (days / 146_097, days % 146_097);
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let from_march = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * from_march + 2) / 5 + 1;
-    let month = if from_march < 10 { from_march + 3 } else { from_march - 9 };
-    (era * 400 + year_of_era + u64::from(month <= 2), month, day)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn times_are_written_as_the_other_programs_write_them() {
-        let at = |seconds: u64| iso(UNIX_EPOCH + Duration::from_millis(seconds * 1000 + 7));
-        assert_eq!(at(0), "1970-01-01T00:00:00.007Z");
-        assert_eq!(at(951_782_399), "2000-02-28T23:59:59.007Z");
-        assert_eq!(at(951_868_799), "2000-02-29T23:59:59.007Z");
-        assert_eq!(at(1_798_055_438), "2026-12-23T19:50:38.007Z");
-    }
-
-    #[test]
     fn a_value_stays_on_its_line() {
-        let written = line(UNIX_EPOCH, "warn", "hub.away", &[("machine", &"east"), ("reason", &"a\nb \"c\""), ("empty", &"")]);
+        let written = line(Time(0), "warn", "hub.away", &[("machine", &"east"), ("reason", &"a\nb \"c\""), ("empty", &"")]);
         assert_eq!(written, r#"1970-01-01T00:00:00.000Z warn  hub.away machine=east reason="a\nb \"c\"" empty="""#);
     }
 
@@ -131,5 +158,23 @@ mod tests {
         log.seldom("other", &[]);
         assert_eq!(lines.lock().unwrap().len(), 2);
         assert_eq!(log.0.left_out.lock().unwrap()["handshake.refused"].1, 4);
+    }
+
+    #[test]
+    fn a_limited_log_writes_so_many_lines_a_minute() {
+        let start = Instant::now();
+        let mut minute = Minute::from(start);
+        let written: Vec<_> = (0..5).map(|second| minute.one_more(start + Duration::from_secs(second), 3)).collect();
+        assert_eq!(written, [(0, true), (0, true), (0, true), (0, false), (0, false)]);
+        assert_eq!(minute.one_more(start + MINUTE, 3), (2, true));
+        assert_eq!(minute.one_more(start + MINUTE * 2, 3), (0, true));
+
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let sink = lines.clone();
+        let log = Log::new(Box::new(move |line| sink.lock().unwrap().push(line)));
+        let limited = log.limited(2);
+        (0..9).for_each(|_| limited.info("job.received", &[]));
+        log.error("other", &[]);
+        assert_eq!(lines.lock().unwrap().len(), 3);
     }
 }

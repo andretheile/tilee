@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { listStarters, renderStarter } from '../../gallery/render.mjs';
+import { starters } from '../../gallery/starters.mjs';
 import { cleanupTmp, runBoard, TEMPLATE_DIR, tmpDir, write, writeWorkspace } from './helpers.ts';
 
 afterAll(cleanupTmp);
@@ -71,7 +71,7 @@ describe('bin/board check on a phone', () => {
   it('has nothing to say about the template\'s examples or any starter', async () => {
     const pages: Record<string, string> = {};
     for (const name of ['todo', 'weather', 'package-tile']) pages[`example-${name}`] = fs.readFileSync(path.join(TEMPLATE_DIR, 'examples', name, 'index.html'), 'utf8');
-    for (const name of listStarters()) pages[`starter-${name}`] = renderStarter(name, 'en');
+    for (const [name, starter] of Object.entries(starters())) pages[`starter-${name}`] = starter.pages.en;
     expect(Object.keys(pages).length).toBeGreaterThan(15);
     expect(await phoneLines(pages)).toEqual([]);
   });

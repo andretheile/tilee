@@ -1,72 +1,94 @@
-use serde_json::{Value, json};
-use tilee_storage::Time;
+use tilee_storage::joining::{HeldBack, InvitationState, Limit, Limits, NewAddress, NewIdentity, NewInvitation, NewPerson, NewWorkspace};
+use tilee_storage::{Kind, Named, Outcome, Places, Profile, Refusal, State, Time, WorkspaceMode};
 
 use super::{DAY, HOUR, NOW, Server, later};
 
 /// A person who signs in with a password alone.
-fn person(id: &str, handle: &str) -> Value {
-    json!({ "id": id, "handle": handle, "name": handle.to_uppercase(), "password": "a hash", "language": null, "timezone": null, "terms": null, "address": null, "identity": null })
+pub fn person(id: &str, handle: &str) -> NewPerson {
+    NewPerson {
+        id: id.into(),
+        handle: handle.into(),
+        name: handle.to_uppercase(),
+        password: "a hash".into(),
+        language: None,
+        timezone: None,
+        terms: None,
+        address: None,
+        identity: None,
+    }
 }
 
-fn with(mut person: Value, more: Value) -> Value {
-    let Value::Object(more) = more else { panic!("no object") };
-    person.as_object_mut().unwrap().extend(more);
-    person
+/// An address as somebody typed it, with capitals.
+pub fn address(address: &str) -> NewAddress {
+    NewAddress { lookup: address.into(), display: address.to_uppercase() }
+}
+
+pub fn identity(id: &str, provider: &str, subject: &str) -> NewIdentity {
+    NewIdentity { id: id.into(), provider: provider.into(), issuer: "issuer".into(), subject: subject.into() }
 }
 
 impl Server {
-    fn joining(&self, now: Time, question: &Value) -> Value {
-        self.ask(now, &json!({ "joining": question }))
+    /// One of Anna's, whose code has the hash "code of <id>", on a server with nine places.
+    pub fn invitation(id: &str, handle: Option<&str>) -> NewInvitation {
+        NewInvitation { id: id.into(), code: format!("code of {id}"), handle: handle.map(Into::into), note: None, made_by: Some("1".into()), places: 9, listed: false }
     }
 
-    /// Makes the invitation `i`, whose code has the hash "code of i", on a server with nine places.
-    pub fn invites(&self, id: &str, handle: Option<&str>) -> Value {
-        let invitation = json!({ "id": id, "code": format!("code of {id}"), "handle": handle, "note": null, "madeBy": "1", "places": 9, "listed": false });
-        self.joining(NOW, &json!({ "invite": invitation }))
+    pub fn invites(&self, id: &str, handle: Option<&str>) {
+        let invitation = Self::invitation(id, handle);
+        self.now(move |everyone| everyone.invite(&invitation)).unwrap();
     }
 
-    fn accept(&self, id: &str, person: &Value, workspace: &Value) -> Value {
-        self.joining(NOW, &json!({ "accept": { "code": format!("code of {id}"), "person": person, "workspace": workspace } }))
+    fn accept(&self, id: &str, person: NewPerson, workspace: Option<NewWorkspace>) -> Outcome<Profile> {
+        let code = format!("code of {id}");
+        self.now(move |everyone| everyone.accept(&code, &person, workspace.as_ref()))
+    }
+
+    fn register(&self, person: NewPerson, accounts: i64, persons: Option<i64>) -> Outcome<Profile> {
+        self.now(move |everyone| everyone.register(&person, accounts, persons))
     }
 
     /// Somebody comes by themselves.
     pub fn joins(&self, id: &str, handle: &str) {
-        let made = self.joining(NOW, &json!({ "register": { "person": person(id, handle), "accounts": 99, "persons": null } }));
-        assert_eq!(made["Ok"]["handle"], handle, "{made}");
+        self.register(person(id, handle), 99, None).unwrap();
     }
-}
 
-fn refused(reason: &str) -> Value {
-    json!({ "Err": { "reason": reason } })
+    fn opens(&self, now: Time, id: &str) -> bool {
+        let code = format!("code of {id}");
+        self.at(now, move |everyone| everyone.open_invitation(&code)).is_some()
+    }
 }
 
 #[test]
 fn an_invitation_makes_one_account() {
     let server = Server::with_people();
-    assert_eq!(
-        server.invites("i", None),
-        json!({ "Ok": { "id": "i", "note": null, "createdAt": "2026-12-24T08:00:00.000Z", "expiresAt": "2026-12-31T08:00:00.000Z", "state": "open", "endedAt": null, "madeBy": "anna", "handle": null, "account": null } }),
-    );
-    assert_eq!(server.joining(NOW, &json!({ "open": { "code": "code of i" } })), json!({ "id": "i", "handle": null }));
-    let carla = with(
-        person("5", "carla"),
-        json!({
-            "language": "de", "timezone": "Europe/Berlin", "terms": "the hash of the terms",
-            "address": { "lookup": "carla@example.org", "display": "Carla@example.org" },
-            "identity": { "id": "n", "provider": "example", "issuer": "https://issuer.example", "subject": "s" },
-        }),
-    );
-    let made = server.accept("i", &carla, &Value::Null);
-    assert_eq!(made, json!({ "Ok": { "id": "5", "handle": "carla", "name": "CARLA", "createdAt": NOW.to_string(), "kind": "person", "workspaceMode": "hub" } }));
-    let chose = json!({ "language": "de", "timezone": "Europe/Berlin", "terms": { "hash": "the hash of the terms", "at": NOW.to_string() }, "hasPassword": true, "builder": true });
-    assert_eq!(server.choices("5"), chose);
-    let ways_in = |question: Value| server.ask(NOW, &json!({ "waysIn": question }));
-    assert_eq!(ways_in(json!({ "address": { "account": "5" } })), json!({ "lookup": "carla@example.org", "display": "Carla@example.org", "verifiedAt": NOW.to_string() }));
-    assert_eq!(ways_in(json!({ "identity": { "issuer": "https://issuer.example", "subject": "s" } }))["userId"], "5");
+    server.invites("i", None);
+    let invitation = || server.now(|everyone| everyone.invitations()).remove(0);
+    let made = invitation();
+    assert_eq!((&*made.id, made.state, made.made_by.as_deref()), ("i", InvitationState::Open, Some("anna")));
+    assert_eq!((made.created_at, made.expires_at), ("2026-12-24T08:00:00.000Z".into(), "2026-12-31T08:00:00.000Z".into()));
+    assert_eq!((made.note, made.handle, made.ended_at, made.account), (None, None, None, None));
+    assert!(server.opens(NOW, "i"));
 
-    let invitation = server.joining(NOW, &json!({ "invitation": { "id": "i" } }));
-    assert_eq!((&invitation["state"], &invitation["account"]), (&json!("used"), &json!({ "handle": "carla", "name": "CARLA" })));
-    assert_eq!(server.accept("i", &person("6", "dora"), &Value::Null), refused("invalid_invite"));
+    let carla = NewPerson {
+        language: Some("de".into()),
+        timezone: Some("Europe/Berlin".into()),
+        terms: Some("the hash of the terms".into()),
+        address: Some(address("carla@example.org")),
+        identity: Some(identity("n", "example", "carla")),
+        ..person("5", "carla")
+    };
+    let made = server.accept("i", carla, None).unwrap();
+    assert_eq!(made, Profile { id: "5".into(), handle: "carla".into(), name: "CARLA".into(), created_at: NOW.to_string(), kind: Kind::Person, workspace_mode: WorkspaceMode::Hub });
+    let chose = server.choices("5").unwrap();
+    assert_eq!((chose.language.as_deref(), chose.timezone.as_deref(), chose.terms.unwrap().hash), (Some("de"), Some("Europe/Berlin"), "the hash of the terms".into()));
+    assert!(chose.has_password && chose.builder);
+    let address = server.now(|everyone| everyone.address("5")).unwrap();
+    assert_eq!((address.lookup, address.display), ("carla@example.org".into(), "CARLA@EXAMPLE.ORG".into()));
+    assert_eq!(server.now(|everyone| everyone.identity("issuer", "carla")).unwrap().user_id, "5");
+
+    let used = invitation();
+    assert_eq!((used.state, used.account), (InvitationState::Used, Some(Named { handle: "carla".into(), name: "CARLA".into() })));
+    assert_eq!(server.accept("i", person("6", "dora"), None), Err(Refusal::InvalidInvite));
 }
 
 #[test]
@@ -74,97 +96,90 @@ fn nothing_is_left_of_an_account_that_is_refused() {
     let server = Server::with_people();
     server.invites("i", None);
     server.invites("j", Some("carla"));
-    server.joining(
-        NOW,
-        &json!({ "register": { "accounts": 99, "persons": null, "person": with(person("5", "emma"), json!({
-        "address": { "lookup": "emma@example.org", "display": "emma@example.org" },
-        "identity": { "id": "n", "provider": "example", "issuer": "issuer", "subject": "emma" },
-    })) } }),
-    );
+    let emma = NewPerson { address: Some(address("emma@example.org")), identity: Some(identity("n", "example", "emma")), ..person("5", "emma") };
+    server.register(emma, 99, None).unwrap();
     server.delete("2", "marked");
     server.does("DELETE FROM users WHERE id = ?", &["2"]);
-    for (invitation, who, reason) in [
-        ("none", person("6", "dora"), "invalid_invite"),
-        ("j", person("6", "dora"), "handle_mismatch"),
-        ("i", person("6", "carla"), "taken"),
-        ("i", person("6", "anna"), "taken"),
-        ("i", person("6", "admin"), "reserved"),
-        ("i", person("6", "Dora"), "invalid"),
+    for (invitation, who, why) in [
+        ("none", person("6", "dora"), Refusal::InvalidInvite),
+        ("j", person("6", "dora"), Refusal::HandleMismatch),
+        ("i", person("6", "carla"), Refusal::Taken),
+        ("i", person("6", "anna"), Refusal::Taken),
+        ("i", person("6", "admin"), Refusal::Reserved),
+        ("i", person("6", "Dora"), Refusal::Invalid),
         // Somebody else has the id, or had it and is not deleted to the end.
-        ("i", person("1", "dora"), "id_taken"),
-        ("i", person("2", "dora"), "id_taken"),
-        ("i", with(person("6", "dora"), json!({ "address": { "lookup": "emma@example.org", "display": "Emma@example.org" } })), "address_taken"),
-        ("i", with(person("6", "dora"), json!({ "identity": { "id": "m", "provider": "example", "issuer": "issuer", "subject": "emma" } })), "identity_taken"),
+        ("i", person("1", "dora"), Refusal::IdTaken),
+        ("i", person("2", "dora"), Refusal::IdTaken),
+        ("i", NewPerson { address: Some(address("emma@example.org")), ..person("6", "dora") }, Refusal::AddressTaken),
+        ("i", NewPerson { identity: Some(identity("m", "example", "emma")), ..person("6", "dora") }, Refusal::IdentityTaken),
     ] {
-        assert_eq!(server.accept(invitation, &who, &Value::Null), refused(reason), "{invitation} {who}");
+        let of = format!("{invitation} {who:?}");
+        assert_eq!(server.accept(invitation, who, None), Err(why), "{of}");
     }
-    assert_eq!(server.state("6"), "unknown");
+    assert_eq!(server.state("6"), State::Unknown);
     // The invitations can still be used.
-    assert_eq!(server.accept("j", &person("6", "carla"), &Value::Null)["Ok"]["id"], "6");
-    assert_eq!(server.accept("i", &person("7", "dora"), &Value::Null)["Ok"]["id"], "7");
+    server.accept("j", person("6", "carla"), None).unwrap();
+    server.accept("i", person("7", "dora"), None).unwrap();
 }
 
 #[test]
 fn an_invitation_holds_a_place_and_its_workspace_uses_it() {
     let server = Server::with_people();
-    let places = |total: i64| server.ask(NOW, &json!({ "workspaces": { "places": { "total": total } } }));
+    let places = || server.now(|everyone| everyone.places(2));
     let invite = |id: &str| {
-        server.joining(NOW, &json!({ "invite": { "id": id, "code": format!("code of {id}"), "handle": null, "note": "a note", "madeBy": null, "places": 2, "listed": false } }))
+        let invitation = NewInvitation { note: Some("a note".into()), made_by: None, places: 2, ..Server::invitation(id, None) };
+        server.now(move |everyone| everyone.invite(&invitation)).map(|made| (made.note, made.made_by))
     };
-    assert_eq!((invite("i")["Ok"]["note"].clone(), invite("j")["Ok"]["madeBy"].clone()), (json!("a note"), Value::Null));
-    assert_eq!((places(2), invite("k")), (json!({ "total": 2, "used": 0, "held": 2, "left": 0 }), refused("no_places_left")));
+    assert_eq!((invite("i"), invite("j")), (Ok((Some("a note".into()), None)), Ok((Some("a note".into()), None))));
+    assert_eq!((places(), invite("k")), (Places { total: 2, used: 0, held: 2, left: 0 }, Err(Refusal::NoPlacesLeft)));
 
-    let workspace = json!({ "places": 2, "onboarding": true, "job": "a job" });
-    assert_eq!(server.accept("i", &person("5", "carla"), &workspace)["Ok"]["workspaceMode"], "provisioned");
-    assert_eq!(places(2), json!({ "total": 2, "used": 1, "held": 1, "left": 0 }));
+    let workspace = |places, job: Option<&str>| Some(NewWorkspace { places: Some(places), onboarding: true, job: job.map(Into::into) });
+    assert_eq!(server.accept("i", person("5", "carla"), workspace(2, Some("a job"))).unwrap().workspace_mode, WorkspaceMode::Provisioned);
+    assert_eq!(places(), Places { total: 2, used: 1, held: 1, left: 0 });
     let job = "SELECT id || ' ' || handle || ' ' || type || ' ' || state FROM workspace_jobs";
     assert_eq!((server.finds::<String>(job), server.finds::<String>("SELECT user_id FROM onboarding")), ("a job carla create queued".into(), "5".into()));
 
     // The server got smaller meanwhile. A board on the hub needs no place.
-    assert_eq!(server.accept("j", &person("6", "dora"), &json!({ "places": 1, "onboarding": true, "job": null })), refused("no_places_left"));
-    assert_eq!(server.accept("j", &person("6", "dora"), &Value::Null)["Ok"]["workspaceMode"], "hub");
-    assert_eq!(places(2), json!({ "total": 2, "used": 1, "held": 0, "left": 1 }));
+    assert_eq!(server.accept("j", person("6", "dora"), workspace(1, None)), Err(Refusal::NoPlacesLeft));
+    assert_eq!(server.accept("j", person("6", "dora"), None).unwrap().workspace_mode, WorkspaceMode::Hub);
+    assert_eq!(places(), Places { total: 2, used: 1, held: 0, left: 1 });
 }
 
 #[test]
 fn an_invitation_ends_after_a_week_or_when_it_is_withdrawn() {
+    use InvitationState::{Expired, Open, Withdrawn};
     let server = Server::with_people();
     server.invites("i", None);
     server.invites("j", None);
-    let withdraw = |id: &str| server.joining(later(HOUR), &json!({ "withdraw": { "id": id } }));
-    assert_eq!((withdraw("j")["Ok"]["state"].clone(), withdraw("j"), withdraw("k")), (json!("withdrawn"), refused("ended"), refused("not_found")));
-    let opens = |now: Time, id: &str| !server.joining(now, &json!({ "open": { "code": format!("code of {id}") } })).is_null();
+    let withdraw = |id: &'static str| server.at(later(HOUR), move |everyone| everyone.withdraw(id)).map(|withdrawn| withdrawn.state);
+    assert_eq!((withdraw("j"), withdraw("j"), withdraw("k")), (Ok(Withdrawn), Err(Refusal::Ended), Err(Refusal::NotFound)));
     let end = later(7 * DAY);
-    assert_eq!((opens(later(HOUR), "j"), opens(Time(end.0 - 1), "i"), opens(end, "i")), (false, true, false));
+    assert_eq!((server.opens(later(HOUR), "j"), server.opens(Time(end.0 - 1), "i"), server.opens(end, "i")), (false, true, false));
 
-    assert_eq!((server.joining(NOW, &json!("nextEnd")), server.joining(end, &json!("nextEnd"))), (json!(end.to_string()), Value::Null));
-    let ran_out = |now: Time, since: Time| server.joining(now, &json!({ "anyRanOut": { "since": since } }));
-    assert_eq!((ran_out(Time(end.0 - 1), NOW), ran_out(end, NOW), ran_out(later(8 * DAY), end)), (json!(false), json!(true), json!(false)));
+    let ran_out = |now, since| server.at(now, move |everyone| everyone.any_ran_out(since));
+    assert_eq!((ran_out(Time(end.0 - 1), NOW), ran_out(end, NOW), ran_out(later(8 * DAY), end)), (false, true, false));
 
-    let states = |now: Time| -> Vec<(Value, Value)> {
-        let all = server.joining(now, &json!("invitations"));
-        all.as_array().unwrap().iter().map(|invitation| (invitation["id"].clone(), invitation["state"].clone())).collect()
+    let states = |now| -> Vec<(String, InvitationState)> {
+        let all = server.at(now, |everyone| everyone.invitations());
+        all.into_iter().map(|invitation| (invitation.id, invitation.state)).collect()
     };
-    assert_eq!(states(later(HOUR)), [(json!("i"), json!("open")), (json!("j"), json!("withdrawn"))]);
-    assert_eq!(states(end), [(json!("i"), json!("expired")), (json!("j"), json!("withdrawn"))]);
+    assert_eq!(states(later(HOUR)), [("i".into(), Open), ("j".into(), Withdrawn)]);
+    assert_eq!(states(end), [("i".into(), Expired), ("j".into(), Withdrawn)]);
     // What ended is kept for 90 days.
-    assert_eq!(states(later(90 * DAY + HOUR)), [(json!("i"), json!("expired"))]);
+    assert_eq!(states(later(90 * DAY + HOUR)), [("i".into(), Expired)]);
     assert_eq!(states(Time(end.0 + 90 * DAY)), []);
 }
 
 #[test]
 fn a_server_takes_so_many_accounts_and_so_many_persons() {
     let server = Server::with_people();
-    let register = |id: &str, handle: &str, accounts: i64, persons: Option<i64>| {
-        let made = server.joining(NOW, &json!({ "register": { "person": person(id, handle), "accounts": accounts, "persons": persons } }));
-        made["Err"]["reason"].as_str().map(str::to_owned)
-    };
-    assert_eq!(register("5", "carla", 3, None).as_deref(), Some("accounts_full"));
-    assert_eq!(register("5", "carla", 9, Some(2)).as_deref(), Some("accounts_full"));
-    assert_eq!(register("5", "anna", 9, None).as_deref(), Some("taken"));
+    let register = |id, handle, accounts, persons| server.register(person(id, handle), accounts, persons).err();
+    assert_eq!(register("5", "carla", 3, None), Some(Refusal::AccountsFull));
+    assert_eq!(register("5", "carla", 9, Some(2)), Some(Refusal::AccountsFull));
+    assert_eq!(register("5", "anna", 9, None), Some(Refusal::Taken));
     assert_eq!(register("5", "carla", 4, Some(3)), None);
     // Whoever is being deleted has left.
-    assert_eq!(register("6", "dora", 4, Some(3)).as_deref(), Some("accounts_full"));
+    assert_eq!(register("6", "dora", 4, Some(3)), Some(Refusal::AccountsFull));
     server.delete("2", "marked");
     assert_eq!(register("6", "dora", 4, Some(3)), None);
 }
@@ -172,21 +187,21 @@ fn a_server_takes_so_many_accounts_and_so_many_persons() {
 #[test]
 fn sign_ups_without_an_invitation_wait_for_each_other() {
     let server = Server::with_people();
-    let sign_up = |ms: i64, client: &str, address: &str| server.joining(later(ms), &json!({ "signUp": { "client": client, "address": address } }));
-    let held_back = |ms: i64, client: &str, address: &str| {
-        let limits = json!({ "perDay": 4, "perClient": 2, "againAfterMs": 10 * HOUR });
-        let held = server.joining(later(ms), &json!({ "heldBack": { "client": client, "address": address, "limits": limits } }));
-        held["limit"].as_str().map(|limit| (limit.to_owned(), held["retryAfterMs"].as_i64().unwrap()))
+    let sign_up = |ms, client: &'static str, address: &'static str| server.at(later(ms), move |everyone| everyone.sign_up(client, address));
+    let held_back = |ms, client: &'static str, address: &'static str| {
+        let limits = Limits { per_day: 4, per_client: 2, again_after_ms: 10 * HOUR };
+        let held = server.at(later(ms), move |everyone| everyone.held_back(client, address, limits));
+        held.map(|HeldBack { limit, retry_after_ms }| (limit, retry_after_ms))
     };
     assert_eq!(held_back(0, "a", "x"), None);
     sign_up(0, "a", "x");
-    assert_eq!(held_back(HOUR, "b", "x"), Some(("address".into(), 9 * HOUR)));
+    assert_eq!(held_back(HOUR, "b", "x"), Some((Limit::Address, 9 * HOUR)));
     assert_eq!((held_back(HOUR, "a", "y"), held_back(10 * HOUR, "a", "x")), (None, None));
     sign_up(HOUR, "a", "y");
-    assert_eq!(held_back(2 * HOUR, "a", "z"), Some(("client".into(), 22 * HOUR)));
+    assert_eq!(held_back(2 * HOUR, "a", "z"), Some((Limit::Client, 22 * HOUR)));
     sign_up(2 * HOUR, "b", "z");
     sign_up(3 * HOUR, "c", "u");
-    assert_eq!(held_back(4 * HOUR, "d", "v"), Some(("day".into(), 20 * HOUR)));
+    assert_eq!(held_back(4 * HOUR, "d", "v"), Some((Limit::Day, 20 * HOUR)));
     assert_eq!((held_back(DAY, "d", "v"), held_back(DAY, "a", "z")), (None, None));
     // Nobody can say from the file who signed up more than a day ago.
     assert_eq!(server.finds::<i64>("SELECT COUNT(*) FROM open_signups"), 3);
