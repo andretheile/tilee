@@ -7,6 +7,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tilee_kit::{Clock, Deleting, Log, Suspended, Tuning};
 use tilee_net::{Lookup, Parts, Reach};
+use tilee_rules::hash::Sha256;
 use tilee_stand_ins::{Certificate, Reply, Web};
 use tokio::sync::Semaphore;
 
@@ -103,6 +104,15 @@ impl Hub {
 
     async fn sql(&self, sql: &'static str, value: &'static str) {
         self.kit.change_all(move |all| Ok(all.db().execute(sql, [value])?)).await.unwrap();
+    }
+
+    async fn blocks(&self, path: &'static str, known: Option<Sha256>) -> Answer<Block> {
+        let kit = Arc::clone(&self.kit);
+        self.kit.change_all(move |all| block(&kit, all, path, known.as_ref())).await
+    }
+
+    async fn unblocks(&self, path: &'static str) -> Vec<String> {
+        self.kit.change_all(move |all| unblock(all, path)).await.unwrap()
     }
 
     /// Stores a page of an account as its only one, waits for what is fetched for it, and says what it is then missing.
@@ -445,12 +455,12 @@ async fn what_somebody_is_shown_never_costs_their_own_tiles() {
     assert!(!hub.shows("ben", &page(&[THREE])).await);
     assert_eq!(hub.asked(), [CHART, D3_ARRAY, THREE]);
 
-    let report = hub.scripts.report(10).await.unwrap();
+    let report = report(&hub.kit, 10).await.unwrap();
     let [holder] = &report.holders[..] else { panic!("ben alone holds something") };
     assert_eq!((&*holder.account, holder.own.kept.scripts, holder.shown.kept.scripts, holder.own.is_more, holder.shown.is_more), ("ben", 1, 3, false, false));
     let [fetcher] = &report.fetchers[..] else { panic!("for ben alone something was fetched") };
     assert_eq!((&*fetcher.account, fetcher.own.scripts, fetcher.shown.scripts), ("ben", 1, 2));
-    assert_eq!((report.hub.kept.scripts, report.hub.today.scripts, report.bounds.own.kept.scripts), (3, 3, 2));
+    assert_eq!((report.hub.kept.scripts, report.hub.today.scripts), (3, 3));
 }
 
 #[tokio::test]
@@ -483,9 +493,9 @@ async fn what_an_administrator_takes_down_goes_with_its_bytes_and_comes_back_und
     }
     hub.stores("anna", &page(&[CHART, same, D3])).await;
     assert_eq!((hub.has(&[CHART, same]).await, hub.files()), (2, 3));
-    let blocked = hub.scripts.block(CHART, None).await.unwrap();
-    let sha256 = tilee_rules::hash::sha256("window.Chart = {};");
-    assert_eq!(blocked, Blocked { was: Before::Kept, sha256: Some(sha256.clone()), also: vec![same.to_owned()] });
+    let blocked = hub.blocks(CHART, None).await.unwrap();
+    let sha256 = Sha256::of("window.Chart = {};");
+    assert_eq!(blocked, Block { was_kept: true, sha256: Some(sha256.clone()), also: vec![same.to_owned()] });
     assert_eq!((hub.has(&[CHART, same]).await, hub.files()), (0, 2));
     let told = |path| format!("! https://cdn.jsdelivr.net{path} was taken down by this server's operator, so the tile is shown without it");
     assert_eq!(hub.problems("anna", &page(&[CHART, D3])).await, [told(CHART)]);
@@ -493,24 +503,25 @@ async fn what_an_administrator_takes_down_goes_with_its_bytes_and_comes_back_und
     // Another form of the path has the same bytes.
     assert_eq!(hub.stores("ben", &page(&[later])).await, [told(later)]);
     assert_eq!((hub.has(&[later]).await, hub.files()), (0, 2));
-    assert_eq!(hub.scripts.report(1).await.unwrap().blocked, [later, same, CHART]);
+    let down = report(&hub.kit, 1).await.unwrap().blocked;
+    assert!(down.iter().map(|one| one.path.as_str()).eq([later, same, CHART]) && down.iter().all(|one| one.sha256.as_ref() == Some(&sha256)), "{down:?}");
     hub.hours_pass(48);
     hub.round().await;
     assert_eq!(hub.asked().len(), 5);
 
-    assert_eq!(hub.scripts.unblock(THREE).await.unwrap(), [] as [&str; 0]);
-    let mut back = hub.scripts.unblock(CHART).await.unwrap();
+    assert_eq!(hub.unblocks(THREE).await, [] as [&str; 0]);
+    let mut back = hub.unblocks(CHART).await;
     back.sort();
     assert_eq!(back, [later, same, CHART]);
     assert_eq!(hub.stores("anna", &page(&[CHART])).await, [] as [&str; 0]);
     assert_eq!(hub.has(&[CHART]).await, 1);
 
     // One that the hub never had, or lost with an old copy of its database.
-    assert_eq!(hub.scripts.block(THREE, Some("no hash".into())).await.unwrap(), Blocked { was: Before::Absent, sha256: None, also: vec![] });
-    let known = hub.scripts.block(same, Some(sha256.clone())).await.unwrap();
-    assert_eq!(known, Blocked { was: Before::Absent, sha256: Some(sha256), also: vec![CHART.to_owned()] });
+    assert_eq!(hub.blocks(THREE, None).await.unwrap(), Block { was_kept: false, sha256: None, also: vec![] });
+    let known = hub.blocks(same, Some(sha256.clone())).await.unwrap();
+    assert_eq!(known, Block { was_kept: false, sha256: Some(sha256), also: vec![CHART.to_owned()] });
     assert_eq!(hub.files(), 2);
-    assert_eq!(hub.scripts.block("/npm/chart.js", None).await.unwrap_err().code(), "not_a_script");
+    assert_eq!(hub.blocks("/npm/chart.js", None).await.unwrap_err().code(), "not_a_script");
     assert_eq!(hub.stores("ben", &page(&[THREE])).await.len(), 1);
 }
 

@@ -146,6 +146,19 @@ pub fn is_control_or_bidi(c: char) -> bool {
     c.is_control() || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+/// A text that others wrote, for a terminal: what [`is_control_or_bidi`] is written out, as `\n`, `\r`, `\t` or `\u202e`.
+pub fn visible(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' | '\r' | '\t' => out.extend(c.escape_default()),
+            c if is_control_or_bidi(c) => _ = write!(out, "\\u{:04x}", u32::from(c)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// What a name in a tile's folder may not hold and the archive shows as `?`: [`is_control_or_bidi`] and also
 /// what shows nothing, since a file's name must be read as it is.
 pub fn is_hidden_in_name(c: char) -> bool {
@@ -295,6 +308,11 @@ mod tests {
         assert_eq!(ranges(is_control_or_bidi), with(&[(0x61c, 0x61c), (0x200e, 0x200f), (0x2028, 0x202e), (0x2066, 0x2069)]));
         assert_eq!(ranges(is_hidden_in_name), with(&[(0xad, 0xad), (0x61c, 0x61c), (0x180e, 0x180e), (0x200b, 0x200f), (0x2028, 0x202e), (0x2060, 0x2069), (0xfeff, 0xfeff)]));
         assert_eq!(ranges(is_control_or_invisible), with(&[(0x200b, 0x200f), (0x2028, 0x202e), (0x2066, 0x2069)]));
+    }
+
+    #[test]
+    fn what_would_confuse_a_terminal_is_written_out() {
+        assert_eq!(visible("Runs\r\n\t\u{1b}[2J \u{202e}für \u{85}„dich“"), "Runs\\r\\n\\t\\u001b[2J \\u202efür \\u0085„dich“");
     }
 
     #[test]

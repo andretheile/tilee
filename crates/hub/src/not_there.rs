@@ -8,7 +8,6 @@ use std::sync::Arc;
 use tilee_boards::{Boards, View};
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
-use tilee_meaning::{Text, Thing};
 use tilee_sharing::{Later, Line, Look, Picture, Writer};
 use tilee_tiles::{Backdrop, Tiles};
 
@@ -73,17 +72,4 @@ async fn complete(boards: &Boards, tiles: &Tiles, mut looks: Vec<Look>) -> Answe
         }
     }
     Ok(looks)
-}
-
-/// `gallery`, as the search by meaning knows it.
-pub(crate) struct NoLibrary;
-
-impl tilee_meaning::Library for NoLibrary {
-    fn all(&self) -> Later<Vec<Thing>> {
-        Box::pin(ready(Ok(Vec::new())))
-    }
-
-    fn read<'a>(&'a self, _: &'a Thing) -> Later<Option<Text>> {
-        Box::pin(ready(Ok(None)))
-    }
 }

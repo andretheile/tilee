@@ -9,11 +9,11 @@ use tilee_boards::{Boards, View};
 use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_day::Day;
+use tilee_gallery::Gallery;
 use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
-use tilee_meaning::Meaning;
 use tilee_net::Net;
 use tilee_rules::Language;
 use tilee_rules::board::Board as Layout;
@@ -24,7 +24,7 @@ use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 use crate::for_apps::ForApps;
-use crate::not_there::{ForSharing, NoLibrary};
+use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::scripts::{SaysMissing, read_boards};
 use crate::{archive, monitoring};
@@ -58,13 +58,12 @@ impl Areas {
         read_boards(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
-        // Whoever searches comes with the gallery.
-        Meaning::new(env, tilee_meaning::On { kit, net, boards: &boards }, NoLibrary)?;
         let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
             chat.keeps_from(tools);
         }
+        let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })?;
         let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
@@ -76,6 +75,7 @@ impl Areas {
             boards.routes(),
             workbench.routes(),
             chat.routes(),
+            gallery.routes(),
             tiles.routes(),
             day.routes(),
             sharing.routes(),
@@ -96,6 +96,7 @@ pub(crate) fn commands(net: &Net) -> Commands {
         .and(tilee_workspaces::commands())
         .and(tilee_boards::commands())
         .and(tilee_chat::commands())
+        .and(tilee_gallery::commands())
         .and(tilee_tiles::commands())
         .and(tilee_mail::commands(net))
 }

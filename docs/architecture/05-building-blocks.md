@@ -99,7 +99,7 @@ flowchart TB
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words. **There** |
@@ -121,6 +121,24 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `find`: the script at a path | That one which is being fetched is waited for. Nothing is ever fetched because of a request, as anybody can make one |
 | `block`, `unblock`, `report`: for an administrator | That the same bytes are blocked under every path, also one that is fetched later |
 | `Unread`: news that nobody ever said what a board names | The round every hour, in which what nobody names any more goes |
+
+### Gallery
+
+**Begun.** `crates/gallery` has what tiles are made from. One gallery comes with the product, in the folder `gallery/`; an operator may name others by their addresses.
+
+| Offers | Hides |
+|---|---|
+| `routes`: the library for the page, for a builder's run and for a workspace that brings a copy of a tile | What is in the list and what is not at this moment, that the list is made once for everybody and made anew when something changed, that a copy is offered only as its owner was shown it, and how often an account may have one looked through |
+| Nothing for a newer version of something taken: a tile on a board says it itself, and so does the list of notices | What a version changes, and whom a change concerns |
+| Nothing for a take or an update: a person asks for both through the routes | That nothing comes on a board that its person did not see as it is now: the version, a stranger's script, the project, what their assistant is to follow. That an idea is judged once more just before, and that an account takes one thing at a time. That the workspace has the project of packages before the tile that runs it, and that a project does not stay without its tile |
+| Nothing for the chat: the gallery fills in what that asks of it | Which ideas are gone, so that no assistant follows their instructions any more, and which tiles others get too |
+| `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
+| `visited`: the page of a starter or an idea at the address that visitors without an account get | That only a server where anybody may make an account shows them anything, and that nothing of the people here is among it |
+| Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
+| `takes_proposals`: whether a tile can be proposed to the product's gallery, which it can on a server with the gallery's app at GitHub. People do that and administrators send it through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
+| `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
+| `forget`: an account is deleted, in the change that deletes it | What still named it |
+| `commands`: `library`, `mirror` and `galleries` for an operator | That what strangers wrote does nothing to a terminal |
 
 ### Tiles
 
@@ -182,6 +200,7 @@ What it does by itself: it keeps a vector for every published tile and everythin
 |---|---|
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `Trigger::known_as`, `gives_up`: the page is told of something before the workspace is asked, or though it never is | That the page hears how it went under the same id in any case |
 | `is_there`, `can`, `status`; `takes_what_waits`: whether what waits for a workspace is done some time | What is remembered of a workspace, and since when |
 | `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |
 | `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |
@@ -286,6 +305,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `Build`: the files of the page, and its document | Which of them a browser may keep and for how long, the compressed ones beside them, films in pieces |
 | `Compressed`: a tile's document on its way | That a version is compressed once, however many get it, and what of it is kept |
 | `send`, `ForAnybody`: a file from the disk | That one who loads slowly holds up nobody |
+| `unless_held`: something in memory that browsers keep | How a browser says what it holds |
 
 ### Net
 
@@ -296,6 +316,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
+| `Repository`: one at GitHub on which an app of the operator is installed: what is on its main branch, one pull request with whole folders, and how that stands | The app's key and its tokens, and that a change that broke off is gone on with and is never made twice |
 | `Relay`: a mail through the operator's relay; `Bot`: the server's Telegram bot; `Pushes`: a notification on a person's device | How each of the three is spoken to, and what their refusals mean |
 
 ### Mail
