@@ -7,6 +7,7 @@ use serde::de::IgnoredAny;
 use tilee_log::Log;
 use tokio::time::timeout;
 
+use crate::agents::Agents;
 use crate::board::Board;
 use crate::reports::Reports;
 use crate::scripts::Scripts;
@@ -19,14 +20,15 @@ const STOPPED_WITHIN: Duration = Duration::from_secs(2 * 60);
 struct Sleep {
     board: Board,
     scripts: Scripts,
+    agents: Agents,
     reports: Reports,
     working: Working,
     log: Log,
 }
 
 /// What the hub asks before it has the workspace stopped.
-pub fn answer(kinds: &mut Kinds, board: Board, scripts: Scripts, reports: Reports, log: Log) {
-    let sleep = Sleep { board, scripts, reports, working: kinds.working(), log };
+pub fn answer(kinds: &mut Kinds, board: Board, scripts: Scripts, agents: Agents, reports: Reports, log: Log) {
+    let sleep = Sleep { board, scripts, agents, reports, working: kinds.working(), log };
     kinds.add("sleep", move |_: IgnoredAny| sleep.clone().get_ready());
 }
 
@@ -60,6 +62,6 @@ impl Sleep {
 
     fn is_busy(&self) -> Option<&'static str> {
         // This is one of what the hub asks for itself.
-        (self.working.going() > 1).then_some("it is carrying out what the hub asked").or_else(|| self.scripts.is_busy())
+        (self.working.going() > 1).then_some("it is carrying out what the hub asked").or_else(|| self.scripts.is_busy()).or_else(|| self.agents.is_busy())
     }
 }

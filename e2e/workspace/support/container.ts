@@ -10,13 +10,17 @@ import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
 import { built } from '../../api/support/trial.ts';
 import { waitFor } from '../../api/support/wait.ts';
-import { endOf, linesOf, run } from './program.ts';
+import { STAND_INS } from './alone.ts';
+import { endOf, Failed, linesOf, run } from './program.ts';
 import type { Running, Setting } from './workspace.ts';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const MACHINE = path.join(ROOT, 'crates/workspace/tests/machine');
 /** The rights of root that the start needs, and those of the volumes' preparation (scripts/add-workspace). */
 const [START, PREPARE] = [',+setuid,+setgid,+net_admin', ',+chown,+dac_override,+fowner,+fsetid'];
+
+/** The image's search path, on which each agent's program is the one that stands for it. */
+const PATH = '/opt/board/shim:/opt/fake-cli:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 
 let image: Promise<ChildProcess> | null = null;
 
@@ -32,8 +36,8 @@ async function makeImage(): Promise<ChildProcess> {
   ended.catch(() => {});
   // bin/board still starts today's helper by its name. With the runner in TypeScript that goes, and bin/board starts the new one.
   const pipe = "import os, sys; os.execv('/opt/board/runner/exec/board-pipe', ['board-pipe', sys.argv[2]])";
-  const rest = `echo "$4" > /mnt/image/opt/board/runner/exec/board_exec.py; install -m 0755 "$1" /mnt/image/opt/board/bin/tilee-runner; cp -R "$2" /mnt/image/opt/board/workspace-template; install -D -m 0755 "$3" /mnt/image/usr/local/bin/node; chown -R root:root /mnt/image/opt/board; chmod -R go=u-w /mnt/image/opt/board/workspace-template`;
-  await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe]);
+  const rest = `echo "$4" > /mnt/image/opt/board/runner/exec/board_exec.py; install -m 0755 "$1" /mnt/image/opt/board/bin/tilee-runner; cp -R "$2" /mnt/image/opt/board/workspace-template; install -D -m 0755 "$3" /mnt/image/usr/local/bin/node; cp -R "$5" /mnt/image/opt/fake-cli; chown -R root:root /mnt/image/opt; chmod -R go=u-w /mnt/image/opt/board/workspace-template /mnt/image/opt/fake-cli`;
+  await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS]);
   return made;
 }
 
@@ -50,7 +54,7 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
       printf %s ${token} | setpriv --no-new-privs --bounding-set=-all${PREPARE} --inh-caps=-all /opt/board/runner/exec/board-prep forward --token-stdin
       for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done`;
     const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, '/opt/board/bin/tilee-runner'], {
-      env: { PATH: process.env.PATH, BOOT_ENV: `BOARD_HUB_URL=${hub}`, BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
+      env: { PATH: process.env.PATH, BOOT_ENV: `BOARD_HUB_URL=${hub} PATH=${PATH}`, BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const [log, ended] = [linesOf(container), endOf(container)];
@@ -65,19 +69,32 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
     void ended.then(() => door.close());
 
     const within = [`--target=${init}`, '--mount', '--net', '--pid', '--root', '--wdns=/workspace'];
-    const asWork = ['setpriv', '--reuid=work', '--regid=work', '--init-groups', '--no-new-privs', '--bounding-set=-all', '--inh-caps=-all'];
-    const env = ['env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=/home/work', 'LANG=C.UTF-8'];
+    const like = (user: string, groups: string) => ['setpriv', `--reuid=${user}`, `--regid=${user}`, groups, '--no-new-privs', '--bounding-set=-all', '--inh-caps=-all'];
+    const env = (user = 'work') => ['env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', `HOME=/home/${user}`, 'LANG=C.UTF-8'];
     return {
       log,
       ended,
-      sh: (script) => run('nsenter', [...within, ...asWork, ...env, 'sh', '-euc', script]),
-      asRoot: (script) => run('nsenter', [...within, ...env, 'sh', '-euc', script]),
+      sh: (script) => run('nsenter', [...within, ...like('work', '--init-groups'), ...env(), 'sh', '-euc', script]),
+      asRoot: (script) => run('nsenter', [...within, ...env(), 'sh', '-euc', script]),
+      // Most of them may run no shell, so the one of this script is let in to it.
+      as: (user, script) => unlessEnded(() => run('nsenter', [...within, ...like(user, '--groups=posix-sh'), ...env(user), 'sh', '-euc', `cd; ${script}`])),
       stop() {
         process.kill(init, 'SIGTERM');
         return ended;
       },
     };
   };
+}
+
+/** When the last program of an agent is over, whatever else its user runs is ended too, a script of a test among it. That one runs again then. */
+async function unlessEnded(script: () => Promise<string>): Promise<string> {
+  for (let left = 5; ; left -= 1) {
+    try {
+      return await script();
+    } catch (error) {
+      if (left === 0 || !(error instanceof Failed && error.wasEnded)) throw error;
+    }
+  }
 }
 
 /** Has the container reach a port of this machine at the same port of its own: from there by a socket in a folder, which both networks see. */

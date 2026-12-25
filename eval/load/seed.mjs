@@ -53,7 +53,7 @@ export async function seedAccounts({ dir, dataDir, count, tiles, runners }) {
   const trial = await theTrial();
   const env = hubEnv({ dir, dataDir, ports: await freePorts(), accounts: count });
   const admin = async (...words) => {
-    const { code, out, err } = await trial.admin(env, words);
+    const { code, out, err } = await trial.admin(env, {}, words);
     if (code !== 0) throw new Error(`admin ${words[0]} ended with ${code}: ${err.join(' ')}`);
     return out.join('\n');
   };

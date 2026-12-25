@@ -198,24 +198,25 @@ export class HubProcess {
 
 /**
  * The size in bytes of a folder and everything in it. A file with several names (the hub's store of
- * shared files links its blobs into the boards' folders) counts once.
+ * shared files links its blobs into the boards' folders) counts once. It asks for one file after the
+ * other without holding up this process, whose stand-ins may be waiting for an answer just then.
  */
-export function folderBytes(dir) {
+export async function folderBytes(dir) {
   let total = 0;
   const counted = new Set();
-  const walk = (at) => {
+  const walk = async (at) => {
     let entries;
     try {
-      entries = fs.readdirSync(at, { withFileTypes: true });
+      entries = await fs.promises.readdir(at, { withFileTypes: true });
     } catch {
       return;
     }
     for (const entry of entries) {
       const full = path.join(at, entry.name);
-      if (entry.isDirectory()) walk(full);
+      if (entry.isDirectory()) await walk(full);
       else if (entry.isFile()) {
         try {
-          const stat = fs.statSync(full);
+          const stat = await fs.promises.stat(full);
           const id = `${stat.dev}:${stat.ino}`;
           if (counted.has(id)) continue;
           counted.add(id);
@@ -226,6 +227,6 @@ export function folderBytes(dir) {
       }
     }
   };
-  walk(dir);
+  await walk(dir);
   return total;
 }

@@ -14,7 +14,7 @@ use crate::folder::{Folder, Kind};
 use crate::refusal::{Refusal, Result};
 
 /// The login of one CLI.
-pub struct Login {
+pub(crate) struct Login {
     /// The folders below the home, and the file.
     pub(crate) folders: &'static [&'static str],
     pub(crate) file: &'static str,
@@ -25,6 +25,7 @@ pub struct Login {
 /// Whether a file's bytes are a login; else a fixed word that says why not.
 pub(crate) type Decided = std::result::Result<(), State>;
 
+/// What `board-<user>-login status` answers.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum State {
@@ -50,7 +51,7 @@ pub(crate) fn unknown(why: &str) -> State {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SignedOut {
+pub(crate) struct SignedOut {
     /// False: there was nothing to remove.
     pub removed: bool,
 }
@@ -82,7 +83,7 @@ impl Login {
         Ok(Way::There(folder))
     }
 
-    pub fn status(&self, home: &Path) -> Result<State> {
+    pub(crate) fn status(&self, home: &Path) -> Result<State> {
         let folder = match self.way(home)? {
             Way::There(folder) => folder,
             Way::Missing => return Ok(signed_out("no-file")),
@@ -114,7 +115,7 @@ impl Login {
         })
     }
 
-    pub fn sign_out(&self, home: &Path) -> Result<SignedOut> {
+    pub(crate) fn sign_out(&self, home: &Path) -> Result<SignedOut> {
         let folder = match self.way(home)? {
             Way::There(folder) => folder,
             Way::Missing => return Ok(SignedOut { removed: false }),

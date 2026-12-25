@@ -127,7 +127,7 @@ export async function restartScenario(world, o, { signal, restarts, bounds }) {
     going = await stillGoing();
   }
   const runEndS = round1((performance.now() - lastStart) / 1000);
-  const stage = meter.finish({ restarts: restartsDone.length });
+  const stage = await meter.finish({ restarts: restartsDone.length });
   gaps.close();
   for (const r of restartsDone) {
     r.gapMs = gaps.gapAfter(r.downFrom);

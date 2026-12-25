@@ -51,9 +51,9 @@ describe('the way to the server', () => {
     const workspace = await newWorkspace(world, 'alice');
     await workspace.start();
     await world.restart();
-    // The workspace hears it a moment after the server.
-    await waitFor(() => workspace.logged('triggers.connected').length === 2, 20_000);
-    expect(await world.online('alice')).toBe(true);
+    // The server knows of it before the runner's own word has come here.
+    await waitFor(async () => workspace.logged('triggers.connected').length > 1 && world.online('alice'), 20_000);
+    expect(workspace.logged('triggers.connected')).toHaveLength(2);
   });
 
   test('ends with the token, and begins with the new one', async () => {

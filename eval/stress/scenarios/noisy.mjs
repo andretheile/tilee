@@ -145,7 +145,7 @@ export default {
       await sleep(o.seconds * 1000);
       await stopFlood();
       await world.stopActivity(activity);
-      const stage = meter.finish({ flood: flood.summary() });
+      const stage = await meter.finish({ flood: flood.summary() });
       stages.push(stage);
       return stage;
     };
