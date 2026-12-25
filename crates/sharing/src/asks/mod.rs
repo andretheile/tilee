@@ -45,12 +45,11 @@ use serde::{Deserialize, Serialize};
 use tilee_kit::{Caller, Refusal};
 
 use crate::Actor;
+use prepared::Prepared;
+use shown::Ask;
 
-pub use prepared::Prepared;
 pub(crate) use routes::routes;
 pub(crate) use settling::{Asking, begin, follow};
-pub use shown::{Ask, Came, Outcome, Waits};
-pub use telegram::{Button, Message, Pressed};
 
 /// `need` of a question that is settled once everybody has answered.
 const EVERYBODY: u32 = 0;

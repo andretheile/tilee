@@ -10,7 +10,10 @@ use crate::hub::{Hub, daily, with};
 async fn a_routine_runs_when_it_is_due_and_says_how_it_went() {
     let (hub, mut workspace) = Hub::with_workspace().await;
     hub.has("anna", with(daily("Water", "13:00"), json!({ "widget": "todo" }))).await;
-    assert_eq!(hub.routine("Water").await["nextRun"], "2026-12-24T13:00:00.000Z");
+    let routine = hub.routine("Water").await;
+    assert_eq!(routine["nextRun"], "2026-12-24T13:00:00.000Z");
+    let title = async |id: &str| hub.day.routine_title("anna", id).await.unwrap();
+    assert_eq!((title(routine["id"].as_str().unwrap()).await.as_deref(), title("another").await), (Some("Water"), None));
     hub.passes_with_a_look(59).await;
     assert_eq!(hub.routine("Water").await["lastRun"], Value::Null);
 

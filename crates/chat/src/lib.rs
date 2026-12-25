@@ -51,6 +51,7 @@ mod turns;
 
 use std::any::Any;
 use std::iter;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -123,7 +124,7 @@ struct Asks {
 type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
 type AsksOffered = dyn Fn(&Everyone<'_>, &str, &str) -> Answer<bool> + Send + Sync;
 type AsksIdeas = dyn Fn(&Everyone<'_>, &str) -> Answer<Idea> + Send + Sync;
-type AsksSettled = dyn Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync;
+type AsksSettled = dyn Fn(Arc<str>, SettledSince) -> Pin<Box<dyn Future<Output = Answer<Vec<Settled>>> + Send>> + Send + Sync;
 
 /// How a routine stands.
 #[derive(Clone, Debug, Default)]
@@ -265,8 +266,8 @@ impl Chat {
     }
 
     /// Says once how the chat learns what came of the questions that an account asked other people, the newest first.
-    pub fn asks_settled(&self, how: impl Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync + 'static) {
-        _ = self.asks.settled.set(Box::new(how));
+    pub fn asks_settled<F: Future<Output = Answer<Vec<Settled>>> + Send + 'static>(&self, how: impl Fn(Arc<str>, SettledSince) -> F + Send + Sync + 'static) {
+        _ = self.asks.settled.set(Box::new(move |account, which| Box::pin(how(account, which))));
     }
 
     /// Says once where apps from outside find this server's tools. A person may have added those to the very account that an
