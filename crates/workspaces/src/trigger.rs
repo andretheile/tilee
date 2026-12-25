@@ -26,8 +26,10 @@ use crate::Why;
 ///
 /// let refresh = Trigger::new("refresh").with("widget", "mail").for_pages(json!({ "widget": "mail" }));
 /// ```
+#[derive(Clone)]
 pub struct Trigger {
     pub(crate) kind: &'static str,
+    pub(crate) known_as: Option<String>,
     carries: Map<String, Value>,
     pub(crate) pages: Option<Map<String, Value>>,
     pub(crate) only_asks: bool,
@@ -38,7 +40,7 @@ pub struct Trigger {
 impl Trigger {
     #[must_use]
     pub fn new(kind: &'static str) -> Self {
-        Self { kind, carries: Map::new(), pages: None, only_asks: false, within: None, wakes: None }
+        Self { kind, known_as: None, carries: Map::new(), pages: None, only_asks: false, within: None, wakes: None }
     }
 
     /// What the runner is asked to do.
@@ -59,6 +61,12 @@ impl Trigger {
     #[must_use]
     pub fn for_pages(self, names: Value) -> Self {
         Self { pages: Some(if let Value::Object(names) = names { names } else { Map::new() }), ..self }
+    }
+
+    /// It goes out under this id, as whoever waits for the outcome was told it before. Otherwise it gets one as it goes out.
+    #[must_use]
+    pub fn known_as(self, id: &str) -> Self {
+        Self { known_as: Some(id.to_owned()), ..self }
     }
 
     /// It is a question alone and changes nothing where it is answered. So when the runner connects anew before it answered,
@@ -167,7 +175,7 @@ impl Outcome {
         Self { timed_out: true, ..Self::without(say!("trigger.timeout", n = seconds)) }
     }
 
-    fn without(message: Sentence) -> Self {
+    pub(crate) fn without(message: Sentence) -> Self {
         Self { ok: false, message, timed_out: false, more: Map::new() }
     }
 

@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::hash::{Sha256, sha256};
 use crate::json::{self, whole};
-use crate::manifest::Kind;
+use crate::manifest::{Kind, TakenFrom};
 use crate::secrets::is_variable;
 use crate::text::{first_units, is_space, trim, units};
 
@@ -24,6 +24,8 @@ const FILES_MAX: usize = 5;
 pub const FILE_MAX_BYTES: usize = 256 * 1024;
 /// All files of a take together.
 pub const MAX_BYTES: usize = 512 * 1024;
+/// The name of whoever a tile is from.
+const BY_MAX: usize = 120;
 
 pub const PAGE: &str = "index.html";
 pub const MANIFEST: &str = "widget.json";
@@ -150,6 +152,19 @@ impl Tile {
             all.extend_from_slice(text.as_bytes());
         }
         Sha256::of(all)
+    }
+
+    /// The same with a record of where it is from, which says besides what these files are ([`Self::hash`]): what a take
+    /// writes. `None` without a manifest that is one.
+    pub fn recorded(mut self, mut from: TakenFrom) -> Option<Self> {
+        from.by = first_units(&from.by, BY_MAX).to_owned();
+        from.hash = Some(self.hash().into());
+        let file = self.files.iter_mut().find(|file| file.path == MANIFEST)?;
+        let mut manifest = object(&file.content).ok()?;
+        manifest.shift_remove("from");
+        manifest.insert("from".to_owned(), serde_json::to_value(from).ok()?);
+        file.content = written(manifest);
+        Some(self)
     }
 
     /// What an update compares: of the tile as it is, and of the version it would get.
@@ -279,7 +294,11 @@ fn script_of(part: &Value, kind: Script) -> Option<String> {
 fn without_from(text: &str) -> Option<String> {
     let mut manifest = object(text).ok()?;
     manifest.shift_remove("from");
-    Some(format!("{}\n", json::stringify_indented(&Value::Object(manifest))))
+    Some(written(manifest))
+}
+
+fn written(manifest: Map<String, Value>) -> String {
+    format!("{}\n", json::stringify_indented(&Value::Object(manifest)))
 }
 
 /// At most this many hosts are told.
@@ -476,6 +495,10 @@ mod tests {
         let mut changed = tile.clone();
         changed[0].content.push(' ');
         assert_ne!(hash(&changed), hash(&tile));
+        let taken = Tile::of_folder(recorded).recorded(TakenFrom::new("st_todo", 3, "ü".repeat(130))).unwrap();
+        assert_eq!(*taken.hash(), hash(&tile));
+        let from = json::parse(taken.text(MANIFEST).unwrap()).unwrap()["from"].clone();
+        assert_eq!(from, json!({ "entry": "st_todo", "version": 3, "by": "ü".repeat(120), "hash": hash(&tile) }));
         // As the hub of today reckons it.
         assert_eq!(hash(&[file(PAGE, "<p>ü</p>\n"), file(MANIFEST, r#"{"b":1.0,"2":"x","from":{},"1":[]}"#)]), "cb3daa01969adb1e67a4271bfb7bec5d7a718731b4d0d8553fabdf3b8fa499a2");
     }

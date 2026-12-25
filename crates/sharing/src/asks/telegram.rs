@@ -10,7 +10,7 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::Serialize;
+use tilee_channels::{Answered, Button, Question};
 use tilee_rules::Language::{self, De, En};
 use tilee_rules::clock::Zone;
 use tilee_rules::telegram::{links_in, unlinked, unlinked_name};
@@ -18,31 +18,6 @@ use tilee_rules::text::code_points;
 
 use super::words::{enters, moment, settled_when, who_sees};
 use super::{Ask, Prepared};
-
-/// A message with its buttons.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Message {
-    pub text: String,
-    /// Rows of them. A message without any has none any more.
-    pub buttons: Vec<Vec<Button>>,
-}
-
-/// As Telegram takes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Button {
-    pub text: String,
-    #[serde(rename = "callback_data")]
-    pub data: String,
-}
-
-/// What a press leads to.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pressed {
-    /// The short word on the screen, if there is one.
-    pub said: String,
-    /// What the message says from now on; `None` when it stays as it is.
-    pub message: Option<Message>,
-}
 
 /// What a button asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,20 +43,18 @@ impl Press {
     }
 }
 
-fn button(text: String, id: &str, value: usize) -> Button {
-    Button { text, data: format!("ask:{id}:{value}") }
+fn button(label: String, id: &str, value: usize) -> Button {
+    Button { label, data: format!("ask:{id}:{value}") }
 }
 
-impl Message {
-    /// `None` when Telegram would make a link of something in spite of all. It is not sent there then.
-    fn without_links(self) -> Option<Self> {
-        let has_link = links_in(&self.text) || self.buttons.iter().flatten().any(|button| links_in(&button.text));
-        (!has_link).then_some(self)
-    }
+/// `None` when Telegram would make a link of something in spite of all. It is not sent there then.
+fn without_links(message: Question) -> Option<Question> {
+    let has_link = links_in(&message.text) || message.buttons.iter().flatten().any(|button| links_in(&button.label));
+    (!has_link).then_some(message)
+}
 
-    fn plain(text: impl Into<String>) -> Self {
-        Self { text: text.into(), buttons: Vec::new() }
-    }
+fn plain(text: impl Into<String>) -> Question {
+    Question { text: text.into(), buttons: Vec::new() }
 }
 
 /// How somebody comes to be asked.
@@ -95,7 +68,7 @@ pub(super) enum How {
 }
 
 /// The question for somebody who was asked: with their answer once they gave one, and without buttons once it is settled.
-pub(super) fn question(ask: &Ask, how: How, language: Language) -> Option<Message> {
+pub(super) fn question(ask: &Ask, how: How, language: Language) -> Option<Question> {
     let (asker, owner, title, text) = (unlinked_name(&ask.asker), unlinked_name(&ask.owner), unlinked_name(&ask.title), &ask.text);
     let asks = match (language, how) {
         (En, How::First) => format!("{asker} asks: {text}"),
@@ -123,17 +96,17 @@ pub(super) fn question(ask: &Ask, how: How, language: Language) -> Option<Messag
     let lines = [asks, format!("{tile} {}", who_sees(ask, &asker, &owner, language))].into_iter().chain(standing).collect::<Vec<_>>();
     let answers = ask.answers.iter().enumerate().map(|(i, answer)| button(if given == Some(i) { format!("✓ {answer}") } else { answer.clone() }, &ask.id, i));
     let buttons = if is_over { Vec::new() } else { rows(answers.collect()) };
-    Message { text: lines.join("\n\n"), buttons }.without_links()
+    without_links(Question { text: lines.join("\n\n"), buttons })
 }
 
 /// Short answers beside each other and longer ones below each other, so that none is cut on a phone.
 fn rows(buttons: Vec<Button>) -> Vec<Vec<Button>> {
-    if buttons.len() <= 3 && buttons.iter().all(|button| code_points(&button.text) <= 10) { vec![buttons] } else { buttons.into_iter().map(|button| vec![button]).collect() }
+    if buttons.len() <= 3 && buttons.iter().all(|button| code_points(&button.label) <= 10) { vec![buttons] } else { buttons.into_iter().map(|button| vec![button]).collect() }
 }
 
 /// A question that was prepared, for the person who may send it: all of it, everybody to whom it goes, and the button that
 /// sends it. `None` when nobody can be asked now.
-pub(super) fn prepared(prepared: &Prepared, zone: &Zone, language: Language) -> Option<Message> {
+pub(super) fn prepared(prepared: &Prepared, zone: &Zone, language: Language) -> Option<Question> {
     let people: Vec<_> = prepared.people.iter().filter(|person| person.not.is_none()).map(|person| unlinked_name(&person.name)).collect();
     if people.is_empty() {
         return None;
@@ -161,7 +134,7 @@ pub(super) fn prepared(prepared: &Prepared, zone: &Zone, language: Language) -> 
         En => (format!("Ask {n} {}", if n == 1 { "person" } else { "people" }), "No"),
         De => (format!("{n} {} fragen", if n == 1 { "Person" } else { "Leute" }), "Nein"),
     };
-    Message { text, buttons: vec![vec![button(send, &prepared.id, 1), button(drop.to_owned(), &prepared.id, 0)]] }.without_links()
+    without_links(Question { text, buttons: vec![vec![button(send, &prepared.id, 1), button(drop.to_owned(), &prepared.id, 0)]] })
 }
 
 fn of_tile(title: &str, language: Language) -> String {
@@ -172,31 +145,31 @@ fn of_tile(title: &str, language: Language) -> String {
 }
 
 /// What the message says once a prepared question was sent to these people.
-pub(super) fn sent(text: &str, names: &[String], language: Language) -> Message {
+pub(super) fn sent(text: &str, names: &[String], language: Language) -> Question {
     let names = names.iter().map(|name| unlinked_name(name)).collect::<Vec<_>>().join(", ");
-    Message::plain(match language {
+    plain(match language {
         En => format!("Asked {names}: “{text}”"),
         De => format!("Gefragt: {names}. „{text}“"),
     })
 }
 
 /// And once it was dropped.
-pub(super) fn dropped(text: &str, language: Language) -> Message {
-    Message::plain(match language {
+pub(super) fn dropped(text: &str, language: Language) -> Question {
+    plain(match language {
         En => format!("Not asked: “{text}”"),
         De => format!("Nicht gefragt: „{text}“"),
     })
 }
 
 /// What stands where a question is settled that somebody was asked and did not answer.
-pub(super) fn over(language: Language) -> Pressed {
-    Pressed { said: settled(language).to_owned(), message: Some(Message::plain(settled(language))) }
+pub(super) fn over(language: Language) -> Answered {
+    Answered { said: settled(language).to_owned(), now: Some(plain(settled(language))) }
 }
 
 /// A question that is no longer this person's to answer or to send: nothing of it stays.
-pub(super) fn gone(language: Language) -> Pressed {
+pub(super) fn gone(language: Language) -> Answered {
     let gone = if language == En { "This question is no longer there." } else { "Diese Frage gibt es nicht mehr." };
-    Pressed { said: gone.to_owned(), message: Some(Message::plain(gone)) }
+    Answered { said: gone.to_owned(), now: Some(plain(gone)) }
 }
 
 pub(super) fn settled(language: Language) -> &'static str {
@@ -270,7 +243,7 @@ mod tests {
     fn a_prepared_question_names_those_only_who_can_be_asked() {
         let ready = prepared(&written("a.example", &[("Ben", None), ("Carl", Some(WhyNot::Today))]), &Zone::utc(), En).unwrap();
         assert!(ready.text.contains("\nTo: Ben.\n") && ready.text.contains("The first yes is entered: www example, done = yes.") && ready.text.contains("Tile “a example”."));
-        assert_eq!(ready.buttons[0][0].text, "Ask 1 person");
+        assert_eq!(ready.buttons[0][0].label, "Ask 1 person");
         assert_eq!(prepared(&written("a", &[("Ben", Some(WhyNot::No))]), &Zone::utc(), En), None);
     }
 

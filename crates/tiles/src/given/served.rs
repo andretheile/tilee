@@ -119,8 +119,8 @@ impl Given {
             Sealed::OfTile { id, shown } => {
                 let page = self.sight.page(&shown).await?.ok_or(Refused::Nothing)?;
                 // One that was replaced under its key has another id.
-                let file = self.kept.find(&page.owner, &id).await?.filter(|file| file.tile.as_ref().is_some_and(|(tile, _)| *tile == *page.name));
-                Ok((page.owner, file.ok_or(Refused::Nothing)?))
+                let file = self.kept.find(&page.account, &id).await?.filter(|file| file.tile.as_ref().is_some_and(|(tile, _)| *tile == *page.name));
+                Ok((page.account, file.ok_or(Refused::Nothing)?))
             }
         }
     }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use tilee_boards::{Address, Board, Boards, View};
+use tilee_boards::{Address, Board, Boards, FarPage, View};
 use tilee_kit::{Answer, Kit};
 use tilee_rules::names::TileName;
 use tilee_rules::theme::Theme;
@@ -19,11 +19,29 @@ pub(crate) struct Sight {
 
 /// A tile with a page, as somebody may see it at this moment.
 pub(crate) struct Page {
-    pub owner: Arc<str>,
+    /// The account with which its document is kept: the owner, or whoever looks at a tile of another server.
+    pub account: Arc<str>,
     pub name: TileName,
-    pub board: Arc<Board>,
+    pub from: Source,
     /// The look of where it is shown.
     pub theme: Theme,
+}
+
+/// Where the page of a tile is from.
+pub(crate) enum Source {
+    Board(Arc<Board>),
+    /// Another server, whose owner's scripts are nobody's here.
+    Elsewhere(FarPage),
+}
+
+impl Page {
+    /// Its text, with what tells this text from every other one.
+    pub fn text(&self) -> Option<(&str, String)> {
+        match &self.from {
+            Source::Board(board) => board.page(&self.name).map(|(html, revision)| (html, format!("{}\n{revision}", self.account))),
+            Source::Elsewhere(FarPage { html, version }) => Some((html, format!("elsewhere\n{version}"))),
+        }
+    }
 }
 
 impl Sight {
@@ -33,7 +51,7 @@ impl Sight {
 
     /// What an address leads to now: nothing once the one it was made for may not see it any more.
     pub async fn page(&self, address: &Address) -> Answer<Option<Page>> {
-        Ok(self.tile(address).await?.filter(|page| page.board.page(&page.name).is_some()))
+        Ok(self.tile(address).await?.filter(|page| page.text().is_some()))
     }
 
     async fn tile(&self, address: &Address) -> Answer<Option<Page>> {
@@ -43,13 +61,15 @@ impl Sight {
                     return Ok(None);
                 }
                 let board = self.boards.board(&tile.owner, *view).await?;
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme: board.theme.clone(), board }))
+                Ok(Some(Page { account: Arc::clone(&tile.owner), name: tile.name.clone(), theme: board.theme.clone(), from: Source::Board(board) }))
             }
             Address::Shared { tile, viewer } => {
                 let Some(seen) = self.boards.seen(Visitor::User { id: viewer.to_string() }, tile).await? else { return Ok(None) };
-                // So that it goes with the board it is on. A tile can tell its owner what it is given, so it is no more than that.
-                let theme = self.boards.board(viewer, View::Draft).await?.theme.for_another_account();
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme, board: Arc::clone(seen.board()) }))
+                Ok(Some(Page { account: Arc::clone(&tile.owner), name: tile.name.clone(), theme: self.theme_of(viewer).await?, from: Source::Board(Arc::clone(seen.board())) }))
+            }
+            Address::Elsewhere { tile, viewer } => {
+                let Some(page) = self.boards.far_page(viewer, tile).await? else { return Ok(None) };
+                Ok(Some(Page { account: Arc::clone(viewer), name: tile.name.clone(), theme: self.theme_of(viewer).await?, from: Source::Elsewhere(page) }))
             }
             Address::OnPage { tile, visitor } => {
                 let owner = Arc::clone(&tile.owner);
@@ -59,7 +79,7 @@ impl Sight {
                 let board = Arc::clone(seen.board());
                 let has_picture = !board.theme.shows_picture() || page.background && self.background.of(&tile.owner).await?.is_some();
                 let theme = if has_picture { board.theme.clone() } else { board.theme.without_background() };
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme, board }))
+                Ok(Some(Page { account: Arc::clone(&tile.owner), name: tile.name.clone(), theme, from: Source::Board(board) }))
             }
             Address::Linked { link } => {
                 let link = link.clone();
@@ -72,9 +92,15 @@ impl Sight {
                 if !board.tiles.contains_key(&name) {
                     return Ok(None);
                 }
-                Ok(Some(Page { owner, name, theme: board.theme.without_background(), board }))
+                Ok(Some(Page { account: owner, name, theme: board.theme.without_background(), from: Source::Board(board) }))
             }
         }
+    }
+
+    /// The look of the board on which somebody has another one's tile, so that it goes with it. A tile can tell its owner what
+    /// it is given, so it is no more than that.
+    async fn theme_of(&self, viewer: &Arc<str>) -> Answer<Theme> {
+        Ok(self.boards.board(viewer, View::Draft).await?.theme.for_another_account())
     }
 
     /// A suspended or a deleted account has nothing here, whatever is still kept of it.

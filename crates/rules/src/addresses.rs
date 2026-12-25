@@ -14,6 +14,7 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
 use crate::checked::{Not, checked_text};
@@ -54,14 +55,14 @@ checked_text! {
 }
 
 /// A person: their handle, and the server they are on unless it is this one. Written as `anna@tilee.example`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Person {
     pub handle: Handle,
     pub server: Option<Server>,
 }
 
 /// A tile that somebody shares: whose it is, and what they call it. Written as `@anna@tilee.example/budget`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Tile {
     pub owner: Person,
     pub name: TileName,
