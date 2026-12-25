@@ -11,6 +11,7 @@ mod door;
 mod mail;
 mod projects;
 mod readers;
+mod see;
 
 use std::convert::Infallible;
 use std::io;
@@ -43,6 +44,7 @@ use crate::kept::{Kept, NotKept, Span};
 use crate::mail::Mail;
 use crate::projects::Projects;
 use crate::scripts::Readers;
+use crate::see::Sees;
 use crate::users::Users;
 use at_home::AtHome;
 pub use door::Door;
@@ -75,6 +77,7 @@ pub struct Parts {
     pub kept: Kept,
     pub mail: Mail,
     pub readers: Readers,
+    pub sees: Sees,
     pub users: Users,
 }
 
@@ -143,6 +146,7 @@ impl Answers for Socket {
             "/runner/files/keep" => self.keep(&caller, request).await,
             "/runner/files/kept" => self.show_kept(request).await,
             "/runner/intake" => self.read_file(&caller, request).await,
+            "/runner/see" => self.see(&caller, request).await,
             "/runner/mail" => self.mail(&caller, peer.user, request).await,
             "/runner/connections" => self.connections(&caller, peer.user, request.method()),
             "/runner/usage" => {
@@ -420,9 +424,19 @@ mod tests {
             log: log.clone(),
         };
         let mail = Mail::open(of_mail, workspace.path("../mail.json")).unwrap();
-        let readers = Readers::new(ReaderParts { repository, users: users.clone(), uploads, person: Person::default(), hub: hub.clone(), log: log.clone() });
+        let person = Person::default();
+        let sees = Sees::new(crate::see::Parts {
+            repository: Arc::clone(&repository),
+            secrets: secrets.clone(),
+            users: users.clone(),
+            person: person.clone(),
+            reports: Reports::new(log.clone()),
+            hub: hub.clone(),
+            log: log.clone(),
+        });
+        let readers = Readers::new(ReaderParts { repository, users: users.clone(), uploads, person, hub: hub.clone(), log: log.clone() });
         let door = Door::new(callers.clone(), scripts.refreshes().clone(), hub.clone(), &log);
-        Socket::new(Parts { door, board, database, allowance, projects, kept, mail, readers, users })
+        Socket::new(Parts { door, board, database, allowance, projects, kept, mail, readers, sees, users })
     }
 
     async fn run(stand: &Stand, script: &str) {
@@ -497,6 +511,11 @@ mod tests {
         ] {
             assert_eq!(ask(RunKind::Assistant, &["-d", asked, "/runner/intake"]).await, refused);
         }
+        // So is a tile drawn, and for whoever makes it alone.
+        let look = r#"{ "widget": "clock" }"#;
+        assert_eq!(ask(RunKind::Assistant, &["-d", look, "/runner/see"]).await, "403 token_not_allowed");
+        assert_eq!(ask(RunKind::Builder, &["-d", look, "/runner/see"]).await, "422 no_fence");
+        assert_eq!(ask(RunKind::Builder, &["-d", r#"{ "widget": "../x" }"#, "/runner/see"]).await, "400 invalid_widget_name");
         stand.workspace.write("offers/clock/widget.json", "{}");
         assert_eq!(ask(RunKind::Builder, &["-X", "POST", "/runner/offers/clock/check"]).await, "200 ok");
         let asked = stand.web.asked();

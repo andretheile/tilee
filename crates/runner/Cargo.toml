@@ -21,8 +21,10 @@ thiserror.workspace = true
 tilee-check.workspace = true
 tilee-clock.workspace = true
 tilee-disk.workspace = true
+tilee-document.workspace = true
 tilee-log.workspace = true
 tilee-net.workspace = true
+tilee-pictures.workspace = true
 tilee-rules.workspace = true
 tilee-workspace.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }

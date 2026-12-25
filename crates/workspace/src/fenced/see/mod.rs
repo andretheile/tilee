@@ -96,12 +96,27 @@ pub struct View {
     /// The whole tile, and not what of it is on the board.
     pub is_open: bool,
     pub by_finger: bool,
+    pub shows: Shows,
+    /// What the board says to the tile in this frame alone, after what it says in all of them.
+    pub says: Vec<Value>,
+}
+
+/// What of a frame there is to see on the board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shows {
+    Whole,
+    /// Only the band in which the tile draws, and the frame's height is the most, as on a phone's board.
+    Band,
+    /// One line of a list, beside the tile's name and on the page's own colour. What the tile draws is in its middle.
+    Line,
 }
 
 /// What a page asks for, which the runner answers with a [`Loaded`], or with null when nothing is there.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Load {
-    /// Its whole address.
+    /// Its whole address. A query of the tile's is at the board's origin, `/query/<name>?params=<list as JSON>`, and what is
+    /// there is what the board tells the tile of it, but for the number of its question.
     pub load: String,
 }
 
@@ -227,6 +242,8 @@ fn chromium(showing: &Showing) -> Result<Fenced<'static>> {
         "--hide-scrollbars",
         "--force-color-profile=srgb",
         "--font-render-hinting=none",
+        // A computer has a mouse, though this one has none: 2 is a device that hovers, and 4 one that points exactly.
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
     ];
     let argv = std::iter::once(browser.to_string_lossy().into_owned()).chain(args.map(str::to_owned)).chain([accept]).collect();
     let env = [("HOME", RUN), ("TMPDIR", RUN), ("USER", USER), ("LOGNAME", USER), ("PATH", "/usr/bin:/bin"), ("LANG", "C.UTF-8"), ("TZ", &showing.time_zone)];
@@ -282,10 +299,14 @@ fn draw(showing: &Showing, browser: &mut Browser<'_>) -> Result<(String, Vec<Scr
     browser.all(pages.iter().map(|page| go(page, "/")).chain([go(sheet, "/sheet")]))?;
     let _: Vec<bool> = browser.work_out(shown().map(|(page, view)| {
         let address = format!("{}#view={}", showing.tile, if view.is_open { "open" } else { "cover" });
-        (page, when_there(&format!("show({}, {}, {}).then(() => true)", json!(address), json!(showing.colours.card), json!(showing.says))))
+        let behind = if view.shows == Shows::Line { &showing.colours.page } else { &showing.colours.card };
+        let says: Vec<&Value> = showing.says.iter().chain(&view.says).collect();
+        (page, when_there(&format!("show({}, {}, {}).then(() => true)", json!(address), json!(behind), json!(says))))
     }))?;
+    let _: Vec<bool> = browser.work_out(pages.iter().map(|page| (page, "answered()".to_owned())))?;
     let _: Vec<bool> = browser.work_out_inside(pages, AT_REST)?;
     let pictures = pictures(browser, pages)?;
+    let bands: Vec<Value> = browser.work_out(pages.iter().map(|page| (page, "lastBand()".to_owned())))?;
 
     let mut errors: Vec<ScriptError> = Vec::new();
     for error in browser.work_out::<Vec<ScriptError>>(pages.iter().map(|page| (page, "errors".to_owned())))?.into_iter().flatten() {
@@ -293,8 +314,13 @@ fn draw(showing: &Showing, browser: &mut Browser<'_>) -> Result<(String, Vec<Scr
             errors.push(error);
         }
     }
-    let views: Vec<_> =
-        showing.views.iter().zip(pictures).map(|(view, picture)| json!({ "caption": view.caption, "width": view.width, "height": view.height, "picture": picture })).collect();
+    let views = showing.views.iter().zip(bands).zip(pictures).map(|((view, band), picture)| {
+        let mut shown = json!(view);
+        shown["band"] = band;
+        shown["picture"] = json!(picture);
+        shown
+    });
+    let views: Vec<Value> = views.collect();
     let joined = when_there(&format!("join({}, {}, {})", json!(showing.title), json!(showing.colours), json!(views)));
     let clip: Value = browser.work_out([(sheet, joined)])?.remove(0);
     let sheet = browser.one((Some(sheet), "Page.captureScreenshot", json!({ "format": "png", "clip": clip, "captureBeyondViewport": true })), "/data")?;

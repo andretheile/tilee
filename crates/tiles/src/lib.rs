@@ -83,7 +83,7 @@ impl Tiles {
 
     /// What a person and their workspace ask for at the page's address.
     pub fn routes(&self) -> Routes {
-        let routes = self.background.routes();
+        let routes = self.background.routes().and(mirror::for_workspaces(&self.scripts));
         if let Some(OfAccounts { sites, given, .. }) = &self.of_accounts { routes.and(sites.routes()).and(given.routes()) } else { routes }
     }
 

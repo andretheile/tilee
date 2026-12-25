@@ -204,6 +204,19 @@ async fn whoever_sees_a_tile_sees_its_pictures_and_nobody_else() {
 }
 
 #[tokio::test]
+async fn a_workspace_gets_the_pictures_of_its_own_tiles() {
+    let hub = hub().await;
+    let of_tile = gives_to_tile(&hub, "todo", "cover.png", PNG).await.1;
+    let of_chat = gives(&hub, &[("x-file-name", "cat.png")], PNG).await.1;
+    let path = |given: &Value| format!("{FILES}/{}", given["id"].as_str().unwrap());
+    let got = hub.answers("bw_anna", "GET", &path(&of_tile), "").await;
+    assert_eq!((got.status, got.text().as_str(), got.header("content-type")), (200, "drawn\n", "image/png"));
+    for (who, path, status) in [("bw_anna", path(&of_chat), 404), ("bw_ben", path(&of_tile), 404), ("anna", path(&of_tile), 403), ("bw_anna", format!("{FILES}/x"), 404)] {
+        assert_eq!(hub.asks(who, "GET", &path, "").await.0, status, "{who} {path}");
+    }
+}
+
+#[tokio::test]
 async fn another_picture_is_another_revision_and_everybody_hears_of_it() {
     let hub = hub().await;
     let heard = Arc::new(Mutex::new(Vec::new()));
