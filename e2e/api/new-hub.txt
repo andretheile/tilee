@@ -128,14 +128,17 @@ entry/ways-in.test.ts
 entry/workspace-tokens.test.ts
 gallery/builder.test.ts
 gallery/covers.test.ts
+gallery/followed.test.ts
 gallery/for-everyone.test.ts
 gallery/instructions.test.ts
 gallery/previews.test.ts
 gallery/proposals-projects.test.ts
+gallery/proposals.test.ts
 gallery/starters.test.ts
 gallery/taking.test.ts
 gallery/told.test.ts
 gallery/updates.test.ts
+gallery/visitors.test.ts
 gallery/who-may.test.ts
 operator/agents.test.ts
 operator/archive-contents.test.ts
@@ -146,6 +149,7 @@ operator/happened.test.ts
 operator/in-use.test.ts
 operator/monitoring.test.ts
 operator/starts.test.ts
+operator/takedowns.test.ts
 search/words.test.ts
 sharing/asks-prepared.test.ts
 sharing/asks-reminder.test.ts
