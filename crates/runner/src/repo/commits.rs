@@ -31,7 +31,7 @@ pub enum Edit {
 }
 
 impl Edit {
-    fn path(&self) -> &str {
+    pub fn path(&self) -> &str {
         match self {
             Self::Write(Write { path, .. }) | Self::Remove(path) | Self::Folder { path, .. } => path,
         }

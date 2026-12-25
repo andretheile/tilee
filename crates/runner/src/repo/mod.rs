@@ -6,6 +6,7 @@ mod git;
 mod hand_over;
 mod past;
 mod place;
+mod runs;
 mod tooling;
 mod turn;
 
@@ -42,6 +43,8 @@ pub struct Repository {
     folder: PathBuf,
     /// Whoever holds it is the one who changes the repository.
     alone: tokio::sync::Mutex<()>,
+    /// The agents' runs in it.
+    runs: runs::Runs,
     /// What is known of the commits so far.
     past: tokio::sync::Mutex<Option<Arc<Past>>>,
     log: Log,
@@ -51,7 +54,7 @@ impl Repository {
     pub fn new(users: crate::users::Users, folder: PathBuf, home: &Path, log: Log) -> Self {
         let files = Files::new(users.clone(), folder.clone());
         let git = Git::new(users, files.clone(), folder.clone(), home);
-        Self { git, files, folder, alone: tokio::sync::Mutex::default(), past: tokio::sync::Mutex::default(), log }
+        Self { git, files, folder, alone: tokio::sync::Mutex::default(), runs: runs::Runs::default(), past: tokio::sync::Mutex::default(), log }
     }
 
     /// Where a tile is.
@@ -61,6 +64,11 @@ impl Repository {
 
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// Whether anything is at a path in the folder. What cannot be looked at counts as there.
+    pub async fn is_there(&self, path: &str) -> bool {
+        !matches!(self.files.look(path).await, Ok(None))
     }
 
     /// Makes the folder a workspace, or brings one that it is up to date: with the tools and manuals of this image, and

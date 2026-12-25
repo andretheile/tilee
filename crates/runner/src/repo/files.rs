@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tilee_workspace::find::Found;
 use tilee_workspace::refusal::{About as _, Refusal, Result};
-use tilee_workspace::repo::{self, Data, FoundAll, List, Look, Named, Op, Read, Request, Results};
+use tilee_workspace::repo::{self, Data, FoundAll, List, Look, Named, Op, Read, Request, Results, Strayed};
 
 use crate::users::{Command, User, Users};
 
@@ -92,6 +92,16 @@ impl Files {
         let ops = writes.iter().map(|Write { path, data, mode }| Op::Write { path: path.clone(), data: Data(data.clone()), mode: Some(*mode), dir_mode: None });
         let written = self.each::<Value>(ops.collect()).await?;
         writes.iter().zip(written).try_for_each(|(write, written)| written.map(drop).about(format_args!("{} could not be written", write.path)))
+    }
+
+    /// Makes a link, where nothing is.
+    pub async fn link(&self, path: &str, target: &str) -> Result<()> {
+        self.one::<Value>(Op::Symlink { path: path.to_owned(), target: target.to_owned() }).await.map(drop)
+    }
+
+    /// Moves files into a folder of this name in `into`, each by its whole path, or into `folder`, which an earlier call made.
+    pub async fn stray(&self, paths: Vec<String>, into: &str, name: &str, folder: Option<String>) -> Result<Strayed> {
+        self.one(Op::Stray { paths, into: into.to_owned(), name: name.to_owned(), folder }).await
     }
 
     /// What is at a path; `None` for nothing.
