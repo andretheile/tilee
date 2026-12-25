@@ -1,5 +1,5 @@
 // `hub-stop`: the stop a deployment makes, in the middle of the active stage: SIGTERM (the hub closes
-// its streams and servers and ends within 3 seconds, hub/src/main.ts), then the start on the same
+// its streams and servers and ends within 3 seconds, TO_STOP in crates/hub/src/main.rs), then the start on the same
 // data folder and ports, three times at different moments, while chats run and the pages write data.
 // Besides the verdicts of `hub-kill`, each stop gives its gap (`gapMs`): from the first failed
 // request of a page to the first answered one, what a deployment costs the people on the page.

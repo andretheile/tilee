@@ -3,7 +3,7 @@
 // and codes are in Mail.tsx, and what a signed-in person does with the account is in AccountMenu.tsx.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LinkInfo } from '@tilee/hub/shared';
+import type { LinkInfo } from '../shared/index.ts';
 import { errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
 import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
@@ -119,8 +119,11 @@ export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: Rea
   const [failure] = useSigninFailure();
   // Changes of a tile that still waited for the hub when the session ended.
   const [unsaved] = useState(() => client.getState().editNotice);
+  const more = options?.registration === 'open' ? tiles : undefined;
+  // For someone who came to look the browser's title says what this is, as a search engine shows it too.
+  const what = t('Small apps for you and the people around you, built by your own AI.').replace(/\.$/, '');
   return (
-    <AuthLayout title={t('Sign in')} lead={t('to your board')} sample more={options?.registration === 'open' ? tiles : undefined}>
+    <AuthLayout title={t('Sign in')} about={more ? what : undefined} lead={t('to your board')} sample more={more}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}

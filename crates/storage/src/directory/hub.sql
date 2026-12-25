@@ -91,7 +91,7 @@ CREATE TABLE workspace_state (
   last_seen_at TEXT
 ) STRICT;
 
--- Sharing. See sharing.ts. A list's or everyone's access to a widget is 'view' or 'edit'; shared_at is
+-- Sharing (crates/sharing). A list's or everyone's access to a widget is 'view' or 'edit'; shared_at is
 -- when that share began, for the notices.
 CREATE TABLE lists (
   id         TEXT PRIMARY KEY,
@@ -155,7 +155,7 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 CREATE INDEX share_log_by_handle ON share_log (CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END)
   WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END IS NOT NULL;
 
--- A tile shared with one person (sharing.ts). person_shares: whom the owner shares a widget with by
+-- A tile shared with one person. person_shares: whom the owner shares a widget with by
 -- handle, without a list, and what that person may do; it goes with either account. shared_titles: for each
 -- tile of another account on a person's board, the title it had when the board last showed it (JSON: the
 -- manifest's title, and that of en and de), so that the board can still name a tile whose share ended. It is
@@ -180,9 +180,9 @@ CREATE TABLE shared_titles (
 ) STRICT;
 CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
--- Single notes that a person shows to others (entry-shares.ts). entry_shares: that person_id may see the entry
+-- Single notes that a person shows to others. entry_shares: that person_id may see the entry
 -- entry of owner_id's notes, a page's head (p-…) or a fact (f-…), in the words whose hash is sha, and since
--- when. The words are no part of it: a copy of them stands in the owner's data.sqlite (store.ts), and a
+-- when. The words are no part of it: a copy of them stands in the owner's data.sqlite, and a
 -- right without its copy shows nothing. entry_share_people: what a person answered to being shown notes by
 -- this owner: 'asked' (not yet), 'yes', or 'never' (nothing from this person). Both go with either account.
 CREATE TABLE entry_shares (
@@ -307,7 +307,7 @@ CREATE TABLE ask_prepared_people (
 CREATE INDEX ask_prepared_people_by_person ON ask_prepared_people (person_id);
 CREATE INDEX ask_people_to_remind ON ask_people (remind_at) WHERE remind_at IS NOT NULL;
 
--- When a person last looked at a tile that others may change (tile-news.ts), their own or one shared with
+-- When a person last looked at a tile that others may change, their own or one shared with
 -- them, so that the tile can say what others changed since; quiet: they do not want it to. Shown to nobody,
 -- the tile's owner included. It goes with the share, the tile and either account.
 CREATE TABLE tile_looks (
@@ -320,7 +320,7 @@ CREATE TABLE tile_looks (
 ) STRICT;
 CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
 
--- Topics of tile chats in Telegram (tile-chats.ts) that wait to be marked as removed (renamed to name), or,
+-- Topics of tile chats in Telegram that wait to be marked as removed (renamed to name), or,
 -- without a name, deleted because they were made for a tile chat that was gone by then and hold nothing.
 CREATE TABLE telegram_topic_ends (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -434,7 +434,7 @@ CREATE TABLE onboarding (
   connected_at     TEXT
 ) STRICT;
 
--- The notices panel (notices.ts): per account the entries it saw in the open panel and those it
+-- The notices panel: per account the entries it saw in the open panel and those it
 -- dismissed, by the entry's key. The rows of entries that are listed no more go 30 days after they were
 -- written.
 CREATE TABLE notice_seen (
@@ -479,7 +479,7 @@ CREATE TABLE provisioners (
   reported_at TEXT
 ) STRICT;
 
--- The vectors of every account's published widgets, going with the account and the widget (embed.ts).
+-- The vectors of every account's published widgets, going with the account and the widget.
 CREATE TABLE widget_vectors (
   user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   widget      TEXT NOT NULL,
@@ -736,7 +736,7 @@ CREATE TABLE telegram_outbox (
   ask       TEXT
 ) STRICT;
 
--- Notifications on a person's own devices, the channel 'device' (devices.ts, web-push.ts). devices: one
+-- Notifications on a person's own devices, the channel 'device'. devices: one
 -- row per browser on a device that the person allowed notifications on: the push service's address for it
 -- (endpoint, unique) and its keys (p256dh, auth), which never go back to the page; a label of its browser
 -- and system, when it was allowed, and when a message last reached its push service. device_outbox: a
@@ -744,7 +744,7 @@ CREATE TABLE telegram_outbox (
 -- it goes), with the account's Topic for its kind, its tries, when it is due, and sending while a push
 -- service may have it; notify 1 when the board is told that it could not go. device_waits: per account the
 -- keys of the bell's Waiting entries the hub saw, since when (began_at, ms) and whether its devices were
--- told (device-waits.ts); a key that no longer waits goes at the next look.
+-- told; a key that no longer waits goes at the next look.
 CREATE TABLE devices (
   id         TEXT PRIMARY KEY,
   user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -852,7 +852,7 @@ CREATE TABLE widget_origins (
 ) STRICT;
 CREATE INDEX widget_origins_by_author ON widget_origins (author_id);
 
--- Sign-in through an identity provider (oidc.ts): one row per identity an account added, tied to it by the
+-- Sign-in through an identity provider: one row per identity an account added, tied to it by the
 -- provider's issuer and its subject for the person and by nothing else; provider is the id in OIDC_FILE it
 -- came through, which names it in the settings and says whether it is available. An account has at most one
 -- per provider. A new password deletes them.
@@ -868,7 +868,7 @@ CREATE TABLE account_identities (
   UNIQUE (user_id, provider)
 ) STRICT;
 
--- Apps with access (oauth-store.ts, mcp-api.ts): the hub as the authorization server of its own MCP
+-- Apps with access (crates/apps): the hub as the authorization server of its own MCP
 -- endpoint. oauth_clients: an app as it identified itself, by a metadata document at its https address
 -- (metadata, kept an hour, fetched_at) or by registering (registered; a public one's id follows from its
 -- metadata, metadata_hash, so that the same registration makes nothing new; one with a secret keeps the
@@ -929,7 +929,7 @@ CREATE TABLE oauth_tokens (
 ) STRICT;
 CREATE INDEX oauth_tokens_by_grant ON oauth_tokens (grant_id);
 
--- Connectors (connectors.ts). A connector is a box of the person's own that runs the refresh scripts of
+-- Connectors. A connector is a box of the person's own that runs the refresh scripts of
 -- the tiles whose widget.json names it; its token is kept as a hash (null once a new password ended it).
 -- tile_runs: what the workspace last sent of such a tile's files, by digest. tile_run_approvals: the
 -- person's latest yes per tile, to which files and with which address for each place the tile declares (a

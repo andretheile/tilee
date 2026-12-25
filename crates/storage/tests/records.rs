@@ -1,96 +1,152 @@
-//! What the store promises about an account's records. What the hub keeps in them is tested there (`hub/test/`).
+//! What the store promises about an account's records. What the hub keeps in them is asked from outside (`e2e/api`).
 
 mod support;
 
-use serde_json::{Value, json};
-use support::{Hub, NOW, wait};
-use tilee_storage::{DueRecord, Error, Time};
+use serde::{Deserialize, Serialize};
+use support::{Hub, at};
+use tilee_storage::{DueRecord, Error, Record, Time};
 
-fn at(second: i64) -> Time {
-    Time(NOW.0 + second * 1000)
+const SECOND: i64 = 1000;
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct Wish {
+    id: String,
+    text: String,
+    at: Option<Time>,
 }
 
-/// One change: `due` in seconds from now, and no record for one that goes.
-fn put(kind: &str, id: &str, due: Option<i64>, record: Value) -> Value {
-    json!({ "kind": kind, "id": id, "due": due.map(at), "record": record })
+impl Record for Wish {
+    const KIND: &'static str = "wish";
+
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn due(&self) -> Option<Time> {
+        self.at
+    }
 }
 
-fn gone(kind: &str, id: &str) -> Value {
-    json!({ "kind": kind, "id": id })
+/// Another kind, of which an account has one.
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+struct Upload(Time);
+
+impl Record for Upload {
+    const KIND: &'static str = "upload";
+
+    fn id(&self) -> &str {
+        ""
+    }
+
+    fn due(&self) -> Option<Time> {
+        Some(self.0)
+    }
 }
 
-fn change(from: i64, to: i64, changes: &[Value]) -> Value {
-    json!({ "records": { "change": { "from": from, "to": to, "changes": changes } } })
+fn wish(id: &str, text: &str) -> Wish {
+    Wish { id: id.into(), text: text.into(), at: None }
 }
 
-fn read(version: i64) -> Value {
-    json!({ "records": { "read": { "version": version } } })
+/// One that is to be looked at so many seconds after now.
+fn later(id: &str, second: i64) -> Wish {
+    Wish { at: Some(at(second * SECOND)), ..wish(id, "") }
 }
 
 fn due(account: &str, id: &str, second: i64) -> DueRecord {
-    DueRecord { account: account.into(), id: id.into(), at: at(second) }
+    DueRecord { account: account.into(), id: id.into(), at: at(second * SECOND) }
+}
+
+impl Hub {
+    fn put<const N: usize>(&self, account: &str, wishes: [Wish; N]) {
+        self.changes(account, move |own| wishes.iter().try_for_each(|wish| own.put(wish)));
+    }
+
+    fn delete(&self, account: &str, id: &'static str) -> bool {
+        self.changes(account, move |own| own.delete::<Wish>(id))
+    }
+
+    fn all(&self, account: &str) -> Vec<Wish> {
+        self.looks(account, |account| account.all())
+    }
+
+    fn due_by(&self, second: i64) -> Vec<DueRecord> {
+        self.store.due_by::<Wish>(at(second * SECOND)).wait().unwrap()
+    }
 }
 
 #[test]
-fn records_come_in_the_order_they_were_made() {
+fn they_are_there_in_the_order_they_were_made_each_once() {
     let hub = Hub::new();
-    hub.ask("anna", change(0, 1, &[put("routine", "b", None, json!({ "title": "Second letter" })), put("wish", "", None, json!("short")), put("routine", "a", None, json!(1))]));
-    hub.ask("anna", change(1, 2, &[put("routine", "b", None, json!(2)), gone("wish", ""), gone("wish", "never there"), put("wish", "", None, json!("long"))]));
-    assert_eq!(hub.ask("anna", read(-1)), json!({ "version": 2, "records": [["routine", "b", 2], ["routine", "a", 1], ["wish", "", "long"]] }));
-    assert_eq!(hub.ask("anna", read(2)), json!(null));
-    assert_eq!(hub.ask("berta", read(-1)), json!({ "version": 0, "records": [] }));
-}
-
-#[test]
-fn a_change_made_from_an_older_version_does_nothing() {
-    let hub = Hub::new();
-    hub.ask("anna", change(0, 1, &[put("routine", "a", Some(5), json!(1))]));
-    let late = hub.try_ask(hub.asked("anna", change(0, 1, &[put("routine", "a", None, json!(2)), put("routine", "b", None, json!(2))]), None));
-    assert!(matches!(late, Err(Error::Outdated)));
-    assert_eq!(hub.ask("anna", read(0)), json!({ "version": 1, "records": [["routine", "a", 1]] }));
-    assert_eq!(hub.due("routine", at(5)), [due("anna", "a", 5)]);
+    hub.put("anna", [wish("b", "a bicycle"), wish("a", "an apple"), wish("b", "a boat")]);
+    hub.changes("anna", |own| own.put(&Upload(at(0))));
+    assert_eq!(hub.all("anna"), [wish("b", "a boat"), wish("a", "an apple")]);
+    assert_eq!(hub.all("berta"), []);
+    let one = |id: &'static str| hub.looks("anna", move |account| account.get::<Wish>(id));
+    assert_eq!((one("a"), one("")), (Some(wish("a", "an apple")), None));
+    assert_eq!((hub.delete("anna", "b"), hub.delete("anna", "b")), (true, false));
+    hub.put("anna", [wish("b", "a bell")]);
+    assert_eq!(hub.all("anna"), [wish("a", "an apple"), wish("b", "a bell")]);
 }
 
 #[test]
 fn what_is_due_is_found_among_all_accounts() {
     let hub = Hub::new();
-    hub.ask("anna", change(0, 1, &[put("routine", "later", Some(60), json!(1)), put("routine", "never", None, json!(1)), put("upload", "u", Some(1), json!(1))]));
-    hub.ask("berta", change(0, 1, &[put("routine", "now", Some(-5), json!(1)), put("routine", "soon", Some(10), json!(1))]));
-    assert_eq!(hub.due("routine", at(10)), [due("berta", "now", -5), due("berta", "soon", 10)]);
-    hub.ask("berta", change(1, 2, &[put("routine", "now", Some(70), json!(1)), gone("routine", "soon")]));
-    assert_eq!(hub.due("routine", at(100)), [due("anna", "later", 60), due("berta", "now", 70)]);
-    hub.ask("berta", json!("forget"));
-    assert_eq!(hub.due("routine", at(100)), [due("anna", "later", 60)]);
-    assert_eq!(hub.due("upload", at(0)), []);
+    hub.put("anna", [later("later", 60), wish("never", "")]);
+    hub.changes("anna", |own| own.put(&Upload(at(SECOND))));
+    hub.put("berta", [later("now", -5), later("soon", 10)]);
+    assert_eq!(hub.due_by(10), [due("berta", "now", -5), due("berta", "soon", 10)]);
+    hub.put("berta", [later("now", 70)]);
+    hub.delete("berta", "soon");
+    assert_eq!(hub.due_by(100), [due("anna", "later", 60), due("berta", "now", 70)]);
+    hub.put("berta", [wish("now", "")]);
+    assert_eq!(hub.due_by(100), [due("anna", "later", 60)]);
+}
+
+#[test]
+fn one_is_due_when_the_clock_says_so() {
+    let hub = Hub::new();
+    let uploads = || hub.store.due_now::<Upload>().wait().unwrap();
+    hub.changes("anna", |own| own.put(&Upload(at(5 * SECOND))));
+    assert_eq!(uploads(), []);
+    hub.clock.move_by(5 * SECOND);
+    assert_eq!(uploads(), [due("anna", "", 5)]);
 }
 
 #[test]
 fn a_store_that_starts_finds_what_is_due_in_every_file() {
     let hub = Hub::new();
-    hub.ask("anna", change(0, 1, &[put("routine", "a", Some(1), json!(1))]));
+    hub.put("anna", [later("a", 1)]);
     hub.close();
-    let hub = Hub::of(hub.folder, json!({}));
-    assert_eq!(hub.due("routine", at(1)), [due("anna", "a", 1)]);
+    let hub = Hub::of(hub.folder, |_| {});
+    assert_eq!(hub.due_by(1), [due("anna", "a", 1)]);
 
-    // Another process adds one: known once the account's records are read, or the files are swept.
-    let other = Hub::of(hub.folder.clone(), json!({}));
-    other.ask("anna", change(1, 2, &[put("routine", "b", Some(2), json!(1))]));
-    other.ask("berta", change(0, 1, &[put("routine", "c", Some(3), json!(1))]));
-    assert_eq!(hub.due("routine", at(9)), [due("anna", "a", 1)]);
-    assert_eq!(hub.ask("anna", read(1))["version"], json!(2));
-    assert_eq!(hub.due("routine", at(9)), [due("anna", "a", 1), due("anna", "b", 2)]);
-    hub.sweep(NOW).unwrap();
-    assert_eq!(hub.due("routine", at(9)), [due("anna", "a", 1), due("anna", "b", 2), due("berta", "c", 3)]);
+    // Another process adds some: known once the account is asked for anything, or the files are swept.
+    let other = Hub::of(hub.folder.clone(), |_| {});
+    other.put("anna", [later("b", 2)]);
+    other.put("berta", [later("c", 3)]);
+    assert_eq!(hub.due_by(9), [due("anna", "a", 1)]);
+    assert_eq!(hub.used("anna"), 0);
+    assert_eq!(hub.due_by(9), [due("anna", "a", 1), due("anna", "b", 2)]);
+    hub.sweep(0).unwrap();
+    assert_eq!(hub.due_by(9), [due("anna", "a", 1), due("anna", "b", 2), due("berta", "c", 3)]);
 }
 
 #[test]
-fn an_account_that_is_deleted_keeps_no_record() {
+fn an_account_that_is_deleted_keeps_none() {
     let hub = Hub::new();
-    let mut asked = hub.asked("anna", change(7, 8, &[put("routine", "a", Some(1), json!(1))]), None);
-    asked.stands = false;
-    assert_eq!(hub.try_ask(asked).unwrap().0, json!(null));
+    hub.put("anna", [later("a", 1)]);
+    hub.store.delete("anna").wait().unwrap();
+    assert_eq!((hub.all("anna"), hub.due_by(9)), (vec![], vec![]));
+    hub.put("anna", [later("a", 1)]);
     assert!(!hub.file("anna").exists());
-    assert_eq!(hub.due("routine", at(9)), []);
-    hub.close();
-    assert!(matches!(wait(|done| hub.store.due("routine".into(), at(9), NOW, done)), Err(Error::Closed)));
+    assert_eq!((hub.all("anna"), hub.due_by(9)), (vec![], vec![]));
+}
+
+#[test]
+fn one_that_is_of_another_form_is_named_by_its_kind() {
+    let hub = Hub::new();
+    hub.changes("anna", |own| own.put(&wish("a", "")));
+    rusqlite::Connection::open(hub.file("anna")).unwrap().execute("UPDATE records SET record = '{\"id\":\"a secret\"}'", ()).unwrap();
+    let error = hub.store.look("anna", |account| account.all::<Wish>()).wait().unwrap_err();
+    assert!(matches!(error, Error::Record { kind: "wish", .. }) && !error.to_string().contains("a secret"), "{error}");
 }

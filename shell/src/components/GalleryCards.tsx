@@ -3,7 +3,7 @@
 // actions are each gallery's own, and nothing here leads to them.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { GalleryCardEntry, ThemeTokens } from '@tilee/hub/shared';
+import type { GalleryCardEntry, ThemeTokens } from '../shared/index.ts';
 import { chooseLive, gallerySource, playbookSentence, type GalleryFilter } from '../gallery.ts';
 import { replaceSearch, searchWith, useSearch } from '../hooks.ts';
 import { language, t } from '../i18n/index.ts';

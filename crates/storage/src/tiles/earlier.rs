@@ -13,15 +13,14 @@
 //! was. Such a person's writes in a row are told apart in memory alone ([`Unnamed`]).
 
 use rusqlite::{OptionalExtension, Row, params};
-use serde::Serialize;
+use tilee_clock::Time;
+use tilee_rules::data_changes::{Detail, changes};
 
-use super::changes::{Detail, changes};
 use super::contents::{Kind, NewContents, Present, Writer, row_bytes};
+use crate::account::{Account, Own};
 use crate::error::Result;
 use crate::file::Unnamed;
 use crate::json::Json;
-use crate::question::Account;
-use crate::time::Time;
 
 /// A person's writes at most this far apart are one change, which lasts at most this long.
 const PAUSE: i64 = 2 * 60_000;
@@ -34,26 +33,26 @@ const NOTHING: &str = "null";
 const ROW_BYTES: i64 = 200;
 
 /// Earlier contents, without the contents.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Earlier {
-    id: i64,
-    stored_at: Time,
-    writer: Writer,
-    data_version: Option<i64>,
-    change: Change,
+    pub id: i64,
+    pub stored_at: Time,
+    pub writer: Writer,
+    /// The form the contents have; `None` for contents from before the hub kept it.
+    pub data_version: Option<i64>,
+    pub change: Change,
 }
 
 /// The change that replaced them.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Change {
-    at: Time,
-    until: Time,
-    writer: Writer,
-    put_back: Option<Time>,
+#[derive(Debug)]
+pub struct Change {
+    pub at: Time,
+    pub until: Time,
+    pub writer: Writer,
+    /// It put earlier contents back: when those had been stored.
+    pub put_back: Option<Time>,
     /// `None` when it cannot be told.
-    changes: Option<Json>,
+    pub changes: Option<Json>,
 }
 
 impl Earlier {
@@ -80,60 +79,72 @@ impl Earlier {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+/// Who wrote what a tile holds, and what it held before, the newest first.
+#[derive(Debug)]
 pub struct History {
-    updated_at: Option<Time>,
+    pub updated_at: Option<Time>,
     /// `None` when it is not known who wrote what is there.
-    present: Option<PresentWriter>,
-    earlier: Vec<Earlier>,
+    pub present: Option<PresentWriter>,
+    pub earlier: Vec<Earlier>,
 }
 
-#[derive(Serialize)]
-struct PresentWriter {
-    writer: Writer,
-    run: Option<String>,
+#[derive(Debug)]
+pub struct PresentWriter {
+    pub writer: Writer,
+    pub run: Option<String>,
     /// The earlier contents that were replaced by what is there.
-    replaced: Option<i64>,
+    pub replaced: Option<i64>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Debug, Default)]
 pub struct ChangesSince {
-    changes: Vec<ChangeSince>,
+    pub changes: Vec<ChangeSince>,
     /// A change that counts is no longer kept, or may not be, so that these are not all.
-    gone: bool,
+    pub gone: bool,
 }
 
-#[derive(Serialize)]
-struct ChangeSince {
-    by: Option<String>,
-    changes: Option<Json>,
+#[derive(Debug)]
+pub struct ChangeSince {
+    pub by: Option<String>,
+    pub changes: Option<Json>,
 }
 
 /// What a run changed in a tile so far; `changes` is `None` when that cannot be told in one, as when
 /// somebody else's change stands between two of its.
-#[derive(Serialize)]
+#[derive(Clone, Debug)]
 pub struct RunChanges {
-    changes: Option<Json>,
+    pub changes: Option<Json>,
 }
 
-#[derive(Serialize)]
+/// How a run's change of a tile stands.
+#[derive(Debug)]
 pub struct RunChange {
     /// What was there before was put back, and nothing changed since.
-    back: bool,
+    pub back: bool,
     /// The earlier contents that undoing it puts back and the version they replace; `None` when somebody
     /// changed the tile since, as that would go with it.
-    undo: Option<Undo>,
+    pub undo: Option<Undo>,
 }
 
-#[derive(Serialize)]
-struct Undo {
-    id: i64,
-    base: Time,
+#[derive(Debug)]
+pub struct Undo {
+    pub id: i64,
+    pub base: Time,
 }
 
 /// A run's kept changes of a tile (?1, ?2), of all or only those recorded as a person's (?3), the first first.
 const OF_RUN: &str = "tile = ?1 AND changed_run = ?2 AND (?3 IS NULL OR changed_by = ?3) AND changed_until > ?4 AND changes IS NOT 'null' ORDER BY id";
+
+impl Own<'_> {
+    /// Deletes a tile's earlier contents, their bytes included, and answers how many there were.
+    pub fn drop_earlier(&self, tile: &str) -> Result<usize> {
+        let gone = self.db().prepare_cached("DELETE FROM earlier WHERE tile = ?")?.execute([tile])?;
+        if gone > 0 {
+            self.file.empty_log()?;
+        }
+        Ok(gone)
+    }
+}
 
 impl Account<'_> {
     fn oldest_kept(&self) -> Time {
@@ -261,7 +272,7 @@ impl Account<'_> {
         Ok(())
     }
 
-    pub fn drop_old_earlier(&self) -> Result<usize> {
+    pub(crate) fn drop_old_earlier(&self) -> Result<usize> {
         Ok(self.db().prepare_cached("DELETE FROM earlier WHERE changed_until <= ?")?.execute([self.oldest_kept()])?)
     }
 
@@ -295,15 +306,6 @@ impl Account<'_> {
         let sql = format!("SELECT {}, json FROM earlier WHERE id = ? AND tile = ? AND changed_until > ? AND changes IS NOT 'null'", Earlier::COLUMNS);
         let mut row = self.db().prepare_cached(&sql)?;
         Ok(row.query_one(params![id, tile, self.oldest_kept()], |row| Ok((Earlier::of(row)?, row.get("json")?))).optional()?)
-    }
-
-    /// Deletes a tile's earlier contents, their bytes included, and answers how many there were.
-    pub fn drop_earlier(&self, tile: &str) -> Result<usize> {
-        let gone = self.db().prepare_cached("DELETE FROM earlier WHERE tile = ?")?.execute([tile])?;
-        if gone > 0 {
-            self.file.empty_log()?;
-        }
-        Ok(gone)
     }
 
     /// What was changed in a tile since a moment by others than `reader`, the first first. Of a change that
@@ -362,7 +364,7 @@ impl Account<'_> {
         }
     }
 
-    pub fn changes_of_run(&self, tile: &str, run: &str, by: Option<&str>) -> Result<Option<RunChanges>> {
+    pub(crate) fn changes_of_run(&self, tile: &str, run: &str, by: Option<&str>) -> Result<Option<RunChanges>> {
         let mut rows = self.db().prepare_cached(&format!("SELECT changes FROM earlier WHERE {OF_RUN}"))?;
         let mut kept: Vec<Option<Json>> = rows.query_map(params![tile, run, by, self.oldest_kept()], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
         let only = kept.len() == 1;

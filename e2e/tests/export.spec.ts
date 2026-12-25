@@ -4,14 +4,14 @@
 // (the fake runner gives the workspace's files, a script with its mode, a secret's file left out),
 // a workspace that is not connected, and one that cannot give its files, where the page offers
 // what the server holds; in both languages, light and dark, at a phone's width. What the archive may
-// hold, the bounds and the refusals are hub/test/export.test.ts's.
+// hold, the bounds and the refusals are e2e/api/workbench's.
 //
 // With SHOTS_DIR set, the tests also leave screenshots there.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { readZip } from '../../hub/test/read-zip.ts';
+import { readZip } from '../api/support/read-zip.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { readHint } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, test } from '../support/server.ts';

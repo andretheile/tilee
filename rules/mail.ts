@@ -1,5 +1,5 @@
 // The mailbox a person connects for their assistant: what the hub takes of it and the workspace's
-// runner opens (hub/src/mailboxes-api.ts, runner/src/mail.ts).
+// runner opens (crates/workbench, runner/src/mail.ts).
 
 /**
  * A server's name as a mailbox takes it: a host name with a letter in its last part, in lower case

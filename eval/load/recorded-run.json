@@ -1,0 +1,43 @@
+{
+  "events": [
+    {
+      "type": "text",
+      "text": "Let me look "
+    },
+    {
+      "type": "text",
+      "text": "at the widget."
+    },
+    {
+      "type": "activity",
+      "label": "Editing widgets/weather/index.html",
+      "labelSaid": {
+        "code": "activity.editing",
+        "values": {
+          "file": "widgets/weather/index.html"
+        }
+      }
+    },
+    {
+      "type": "activity",
+      "label": "Running bin/board check",
+      "labelSaid": {
+        "code": "activity.running",
+        "values": {
+          "command": "bin/board check"
+        }
+      }
+    },
+    {
+      "type": "text",
+      "text": "\n\nThe weather widget now shows the wind."
+    }
+  ],
+  "end": {
+    "type": "end",
+    "ok": true,
+    "text": "The weather widget now shows the wind.",
+    "error": null,
+    "commit": null
+  }
+}

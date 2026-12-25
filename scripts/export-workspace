@@ -124,7 +124,7 @@ case "$(json_value "$stage/target.json" workspaceMode)" in
   byo) die "\"$handle\" has no workspace on this server to export: it runs on the person's own machine, whose volumes are not here, and an archive of it is not built; nothing was changed" ;;
 esac
 # While the hub's board waits to be handed over to the workspace, it is in neither place whole.
-[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$handle\" waits to be handed over from the hub to its workspace: an archive now would leave that board out. Export once the workspace has taken it, or end the wait with: docker exec $HUB_CONTAINER node hub/dist/admin.js end-handover $handle (the hub's board is then kept for the person); nothing was changed"
+[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$handle\" waits to be handed over from the hub to its workspace: an archive now would leave that board out. Export once the workspace has taken it, or end the wait with: docker exec $HUB_CONTAINER tilee-hub admin end-handover $handle (the hub's board is then kept for the person); nothing was changed"
 volume_exists "$REPO_VOLUME" || die "\"$handle\" has no workspace on this server (no volume $REPO_VOLUME); nothing was changed"
 hub_max="$(json_value "$stage/target.json" hubJsonMaxBytes)"
 
@@ -216,7 +216,7 @@ fi
 hub_flags=()
 if [[ "$encrypt" == 1 ]]; then hub_flags+=(--with-tokens); fi
 if [[ "$with_logins" == 1 ]]; then hub_flags+=(--with-logins); fi
-docker exec "$HUB_CONTAINER" node --max-old-space-size=2048 hub/dist/admin.js export-account "$handle" ${hub_flags[@]+"${hub_flags[@]}"} \
+docker exec "$HUB_CONTAINER" tilee-hub admin export-account "$handle" ${hub_flags[@]+"${hub_flags[@]}"} \
   >"$stage/hub.json" 2>"$stage/hub.err" || die "the hub's rows of \"$handle\" could not be exported: $(grep -v '^{"summary"' "$stage/hub.err" | head -c 400 | terminal_safe)"
 grep '^{"summary"' "$stage/hub.err" | tail -n 1 >"$stage/summary.json"
 echo "  hub.json ($(human_bytes "$(wc -c <"$stage/hub.json")"))"
@@ -316,7 +316,7 @@ print(json.dumps({'handle': handle, 'accountCreatedAt': summary['accountCreatedA
 PY
 python3 -I "$here/archive-tool.py" pack-manifest --parts-dir "$stage" --manifest "$stage/manifest.in" --output "$stage/manifest.json" \
   || die "the manifest could not be written"
-docker exec -i "$HUB_CONTAINER" node hub/dist/admin.js archive-mac <"$stage/manifest.json" >"$stage/manifest.mac" 2>"$stage/err" \
+docker exec -i "$HUB_CONTAINER" tilee-hub admin archive-mac <"$stage/manifest.json" >"$stage/manifest.mac" 2>"$stage/err" \
   || die "the hub could not sign the archive: $(head -c 300 "$stage/err" | terminal_safe)"
 
 partial="$out_dir/.$(basename "$out_abs").partial-$$"

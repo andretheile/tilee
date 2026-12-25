@@ -5,8 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, openBoard, starterExample, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -16,7 +15,7 @@ const BOB = { id: 'u_bob', name: 'Bob' };
 describe('the shopping starter: aisles and quantities', () => {
   let board;
   before(async () => {
-    board = await openBoard({ en: { html: renderStarter('shopping', 'en'), data: null }, de: { html: renderStarter('shopping', 'de'), data: null } }, { locale: 'de-DE' });
+    board = await openBoard({ en: { html: starterPage('shopping', 'en'), data: null }, de: { html: starterPage('shopping', 'de'), data: null } }, { locale: 'de-DE' });
   });
   after(async () => {
     await board?.close();
@@ -58,7 +57,7 @@ describe('the shopping starter: aisles and quantities', () => {
 
 describe('the shopping starter on a board', () => {
   it('shows the German example aisle by aisle, the basket last and the chips of before', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('shopping', 'de'), data: starterExample('shopping', 'de', { today: TODAY, now: NOW }), width: 300, height: 1400 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('shopping', 'de'), data: starterExample('shopping', 'de'), width: 300, height: 1400 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
@@ -89,7 +88,7 @@ describe('the shopping starter on a board', () => {
   });
 
   it('adds, ticks, clears the basket and adds back with the keyboard alone, each a board.update', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('shopping', 'en'), data: null, width: 300, height: 500 } });
+    const board = await openBoard({ w: { html: starterPage('shopping', 'en'), data: null, width: 300, height: 500 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const stored = async () => (await board.stored()) ?? {};
@@ -137,7 +136,7 @@ describe('the shopping starter on a board', () => {
   });
 
   it('keeps both people\'s ticks and items when they change the list at the same moment', async (t) => {
-    const html = renderStarter('shopping', 'de');
+    const html = starterPage('shopping', 'de');
     const data = { items: [{ id: 'a', text: 'Milch', done: false }, { id: 'b', text: 'Brot', done: false }], recent: [] };
     const board = await openBoard({ ann: { html, data, user: ANN, width: 300, height: 500 }, bob: { html, data, user: BOB, width: 300, height: 500 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
@@ -173,8 +172,8 @@ describe('the shopping starter on a board', () => {
   });
 
   it('shows the count, as many to get as fit and how many more on its cover, ticks there, and follows the opened tile', async (t) => {
-    const html = renderStarter('shopping', 'en');
-    const data = starterExample('shopping', 'en', { today: TODAY, now: NOW });
+    const html = starterPage('shopping', 'en');
+    const data = starterExample('shopping', 'en');
     const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, open: { html, data, view: 'open', width: 758, height: 786 } });
     if (!board) return t.skip('no Chromium');
     const cover = board.locator('cover');
@@ -213,7 +212,7 @@ describe('the shopping starter on a board', () => {
   });
 
   it('goes back when a save fails, and is read-only for a viewer', async (t) => {
-    const html = renderStarter('shopping', 'en');
+    const html = starterPage('shopping', 'en');
     const data = { items: [{ id: 'a', text: 'Milk', done: false }], recent: ['Bread'] };
     const board = await openBoard({ ann: { html, data, user: ANN, width: 300, height: 500 }, eve: { html, data, user: { id: 'u_eve', name: 'Eve' }, readOnly: true, width: 300, height: 500 } });
     if (!board) return t.skip('no Chromium');
@@ -238,7 +237,7 @@ describe('the shopping starter fresh and emptied', () => {
       ['en', 'en-GB', { cover: 'Nothing on the list yet Open it and type what you need; it sorts itself by aisle.', opened: 'Nothing on the list yet Type what you need; it sorts itself by aisle.', emptied: 'The list is empty Type what you need; it sorts itself by aisle.', add: 'New item', del: 'Delete Milk' }],
       ['de', 'de-DE', { cover: 'Noch nichts auf der Liste Öffne sie und schreib auf, was fehlt; sie sortiert sich nach Regalen.', opened: 'Noch nichts auf der Liste Schreib auf, was fehlt; sie sortiert sich nach Regalen.', emptied: 'Die Liste ist leer Schreib auf, was fehlt; sie sortiert sich nach Regalen.', add: 'Neuer Eintrag', del: 'Milk löschen' }],
     ]) {
-      const html = renderStarter('shopping', lang);
+      const html = starterPage('shopping', lang);
       const board = await openBoard({
         fresh: { html, widget: 'fresh', view: 'cover', width: 300, height: 300 },
         opened: { html, widget: 'fresh', width: 400, height: 400 },

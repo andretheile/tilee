@@ -12,7 +12,7 @@ import { ChatLoop } from '../drivers.mjs';
 const FACTORS = [1, 2, 4, 8];
 /**
  * A run is given 60 seconds past its own length to end: the hub gives a trigger that long for its
- * answer (TRIGGER_TIMEOUT_MS in hub/src/triggers.ts); a run that takes longer than that waits on the hub.
+ * answer (OUTCOME in crates/workspaces/src/lines.rs); a run that takes longer than that waits on the hub.
  */
 const RUN_GRACE_MS = 60_000;
 /** How often the runs at once are counted. */
@@ -35,7 +35,7 @@ export default {
   summary: 'every runner has a run going at once without a pause, then 2, 4 and 8 times as many; every answer arrives whole and once',
   minutes: (o) => (FACTORS.filter((f, i) => i === 0 || o.runners * FACTORS[i - 1] < o.accounts).length * (o.seconds + 30)) / 60 + 1,
   key: (entry) =>
-    entry.numbers.steps.map((s) => `${s.runners} runners: ${s.atOnce} at once, lag ${s.lag.median}/${s.lag.p99} ms, loop 99th ${s.loopP99} ms`).join('; '),
+    entry.numbers.steps.map((s) => `${s.runners} runners: ${s.atOnce} at once, lag ${s.lag.median}/${s.lag.p99} ms, wait 99th ${s.waitP99} ms`).join('; '),
   async run(world, o) {
     await world.start();
     const steps = [];
@@ -60,7 +60,7 @@ export default {
       await sleep(o.seconds * 1000);
       await chats.stop();
       clearInterval(sampler);
-      const stage = meter.finish({ factor });
+      const stage = await meter.finish({ factor });
       stages.push(stage);
 
       const lags = [];
@@ -92,14 +92,14 @@ export default {
         accepted: chats.accepted.size,
         atOnce: atOnce.length ? Math.max(...atOnce) : 0,
         lag: spread(lags),
-        loopP99: stage.loop?.p99 ?? null,
+        waitP99: stage.wait?.p99 ?? null,
         rssMaxMB: stage.memory ? Math.round(stage.memory.rssMax / 1e6) : null,
         unended: stepUnended,
         broken: stepBroken,
         duplicated: stepDuplicated,
       };
       steps.push(step);
-      world.log(`  ×${factor}: ${step.accepted} runs, ${step.atOnce} at once, lag median ${step.lag.median} ms, 99th ${step.lag.p99} ms; loop 99th ${step.loopP99} ms; ${stepUnended} unended, ${stepBroken} broken, ${stepDuplicated} twice`);
+      world.log(`  ×${factor}: ${step.accepted} runs, ${step.atOnce} at once, lag median ${step.lag.median} ms, 99th ${step.lag.p99} ms; wait 99th ${step.waitP99} ms; ${stepUnended} unended, ${stepBroken} broken, ${stepDuplicated} twice`);
     }
     const accepted = steps.reduce((sum, s) => sum + s.accepted, 0);
     const verdicts = [

@@ -1,5 +1,5 @@
 // Server mode: "Connectors" in the settings. A connector is a small program on a computer of the
-// person's at home that runs the scripts of the tiles they allow there (hub/src/connectors-api.ts).
+// person's at home that runs the scripts of the tiles they allow there (crates/workbench/src/connectors).
 // Here the person makes one (a name and their password), sees its token once, sees whether it is
 // connected and which tiles run there with where each stands (each leading to its yes), makes a new
 // token, and removes it with their password.
@@ -8,7 +8,7 @@
 // account whose board lives on the hub is told that it has no connector, and why.
 
 import { useEffect, useId, useState } from 'react';
-import type { ConnectorInfo, ConnectorTile, ConnectorTokenResponse, TileRunState } from '@tilee/hub/shared';
+import type { ConnectorInfo, ConnectorTile, ConnectorTokenResponse, TileRunState } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

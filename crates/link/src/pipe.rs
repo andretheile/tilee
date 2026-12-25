@@ -14,7 +14,7 @@ const BUFFER: usize = 16 * 1024;
 const SILENT: Duration = Duration::from_secs(30);
 
 /// Sets a connection between the two machines up to notice when the other one is gone.
-pub fn notice_loss(socket: &TcpStream) -> io::Result<()> {
+pub(crate) fn notice_loss(socket: &TcpStream) -> io::Result<()> {
     socket.set_nodelay(true)?;
     let socket = SockRef::from(socket);
     socket.set_tcp_keepalive(&TcpKeepalive::new().with_time(SILENT / 2).with_interval(SILENT / 6).with_retries(3))?;

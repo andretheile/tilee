@@ -10,7 +10,7 @@ import { Recorder } from '../../load/stats.mjs';
 import { addressOf } from '../../load/seed.mjs';
 import { HubError } from '../../lib/hub.mjs';
 import { againstBaseline, failuresBy, total, verdict } from '../verdicts.mjs';
-import { BASELINE_FACTOR, BASELINE_FLOOR_MS, LOOP_P99_MS } from './bounds.mjs';
+import { BASELINE_FACTOR, BASELINE_FLOOR_MS, WAIT_P99_MS } from './bounds.mjs';
 import { sleep } from '../world.mjs';
 
 /** A hundred times a page's usual rate, as the scenario is defined. */
@@ -25,27 +25,27 @@ const CHATS_PER_PAGE_MINUTE = 0.1;
  * messages that may wait): a flood beyond it is to be refused.
  */
 const PAGE_LIMITS = {
-  // SEARCHES_PER_MINUTE, hub/src/embed-api.ts
+  // A_MINUTE, crates/gallery/src/library/search.rs
   'page.search': { perMinute: 30 },
-  // OWNER_PER_MINUTE, hub/src/queries.ts (answers kept for 10 s are not counted)
+  // Limits, crates/workbench/src/queries/mod.rs (answers kept for 10 s are not counted)
   'page.query': { perMinute: 300 },
-  // QUEUE_MAX, hub/src/chat.ts: five messages wait per mode, one run goes
+  // WAITING, crates/chat/src/coming.rs: five messages wait per mode, one run goes
   'page.chat-send': { waiting: 5 },
 };
-/** The page session's kinds the hub does not limit (hub/src/api.ts, sharing-api.ts: a person's own reads and writes are not). */
+/** The page session's kinds the hub does not limit (a person's own reads and writes are not). */
 const PAGE_UNLIMITED = ['page.data-get', 'page.data-put', 'page.shared-list', 'page.shared-data', 'page.tile-doc'];
 
 /** The workspace token's kinds the flood sends, with the hub's limit a minute per account. */
 const WORKSPACE_LIMITS = {
-  // WORKSPACE_DATA_WRITES_PER_MINUTE, hub/src/api.ts
+  // WRITES_A_MINUTE, crates/boards/src/lib.rs
   'workspace.data-put': { perMinute: 120 },
-  // SNAPSHOTS_PER_MINUTE, hub/src/workspace-api.ts
+  // UPLOADS_A_MINUTE, crates/boards/src/lib.rs
   'workspace.snapshot': { perMinute: 30 },
-  // HISTORIES_PER_MINUTE, hub/src/workspace-api.ts
+  // COMMITS_A_MINUTE, crates/boards/src/lib.rs
   'workspace.history': { perMinute: 10 },
-  // REFRESH_REPORTS_PER_MINUTE, hub/src/workspace-api.ts
+  // REPORTS_A_MINUTE, crates/workbench/src/refresh/mod.rs
   'workspace.refresh-status': { perMinute: 30 },
-  // USAGE_REPORTS_PER_MINUTE, hub/src/db-api.ts
+  // REPORTS_A_MINUTE, crates/workbench/src/usage.rs
   'workspace.usage': { perMinute: 30 },
 };
 
@@ -109,7 +109,7 @@ function judgeOthers(name, baseline, stage, flood, limits, unlimited, seconds, r
       { factor: BASELINE_FACTOR, floorMs: BASELINE_FLOOR_MS },
     ),
   );
-  verdicts.push(verdict(`${name}: the main loop's 99th of 100 stays under ${LOOP_P99_MS} ms`, (stage.loop?.p99 ?? Infinity) < LOOP_P99_MS, { p99: stage.loop?.p99 ?? null }, { ms: LOOP_P99_MS }));
+  verdicts.push(verdict(`${name}: 1 of 100 questions that need nothing waits under ${WAIT_P99_MS} ms`, (stage.wait?.p99 ?? Infinity) < WAIT_P99_MS, { p99: stage.wait?.p99 ?? null }, { ms: WAIT_P99_MS }));
   return { verdicts, notes };
 }
 
@@ -119,7 +119,7 @@ export default {
   minutes: (o) => (3 * o.seconds + 60) / 60,
   key: (entry) => {
     const n = entry.numbers;
-    return `loop 99th ${n.loop.baseline} / ${n.loop.page} / ${n.loop.workspace} ms (baseline / page flood / workspace flood); flood requests ${n.flood.page} and ${n.flood.workspace}`;
+    return `wait 99th ${n.wait.baseline} / ${n.wait.page} / ${n.wait.workspace} ms (baseline / page flood / workspace flood); flood requests ${n.flood.page} and ${n.flood.workspace}`;
   },
   async run(world, o) {
     await world.start();
@@ -145,7 +145,7 @@ export default {
       await sleep(o.seconds * 1000);
       await stopFlood();
       await world.stopActivity(activity);
-      const stage = meter.finish({ flood: flood.summary() });
+      const stage = await meter.finish({ flood: flood.summary() });
       stages.push(stage);
       return stage;
     };
@@ -210,7 +210,7 @@ export default {
       notes,
       stages,
       numbers: {
-        loop: { baseline: baseline.loop?.p99 ?? null, page: pageFlood.loop?.p99 ?? null, workspace: workspaceFlood.loop?.p99 ?? null },
+        wait: { baseline: baseline.wait?.p99 ?? null, page: pageFlood.wait?.p99 ?? null, workspace: workspaceFlood.wait?.p99 ?? null },
         flood: { page: count(pageFlood), workspace: count(workspaceFlood) },
       },
     };

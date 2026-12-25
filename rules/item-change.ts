@@ -182,12 +182,6 @@ export function itemPlace(data: unknown, change: ItemChange): PlainValues | null
   return out;
 }
 
-/** Whether two places (itemPlace) hold the same. */
-export function samePlace(a: PlainValues, b: PlainValues): boolean {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
-}
-
 /** A change that was made, so that exactly it can be taken back. */
 export interface MadeChange {
   list: string;

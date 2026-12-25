@@ -1,0 +1,10 @@
+{
+  "about": "What a person was shown of a job before they started it, as one text whose SHA-256 the hub and the runner compare (rules/job-digest.ts, crates/rules/src/jobs.rs). `widget` is a widget.json with the job `run`, and `text` what each side makes of it. A hub and a runner of other versions write the same, so a case is added here and none is changed.",
+  "jobs": [
+    {"widget":{"version":1,"title":"Importer","jobs":{"run":{"command":" ./job.mjs ","title":"Plain"}}},"text":"{\"command\":\"./job.mjs\",\"limit\":60,\"secrets\":[]}"},
+    {"widget":{"version":1,"title":"Importer","jobs":{"run":{"command":"./job.mjs","title":"Keys","limit":"90m","secrets":["ZETA","ALPHA","ZETA"]}}},"text":"{\"command\":\"./job.mjs\",\"limit\":90,\"secrets\":[\"ALPHA\",\"ZETA\"]}"},
+    {"widget":{"version":1,"title":"Importer","project":"coach","jobs":{"run":{"command":"./job.mjs","title":"Keys","limit":"12h","secrets":["ZETA","ALPHA"]}}},"text":"{\"command\":\"./job.mjs\",\"limit\":720,\"project\":\"coach\",\"secrets\":[\"ALPHA\",\"ZETA\"]}"},
+    {"widget":{"version":1,"title":"Importer","jobs":{"run":{"command":"./job.mjs --all","title":"Asks","limit":"1m","ask":{"label":" How far back ","type":"choice","choices":[{"value":"365","label":"The last year"},{"value":"730","label":"Two years"}],"default":"730"}}}},"text":"{\"ask\":{\"choices\":[{\"label\":\"The last year\",\"value\":\"365\"},{\"label\":\"Two years\",\"value\":\"730\"}],\"default\":\"730\",\"label\":\"How far back\",\"type\":\"choice\"},\"command\":\"./job.mjs --all\",\"limit\":1,\"secrets\":[]}"},
+    {"widget":{"version":1,"title":"Importer","project":"coach","jobs":{"run":{"command":"./job.mjs since","title":"Since","limit":"1h","ask":{"type":"date","label":"From which day","min":"2010-01-01","max":"today","default":"2024-01-01"}}}},"text":"{\"ask\":{\"default\":\"2024-01-01\",\"label\":\"From which day\",\"max\":\"today\",\"min\":\"2010-01-01\",\"type\":\"date\"},\"command\":\"./job.mjs since\",\"limit\":60,\"project\":\"coach\",\"secrets\":[]}"}
+  ]
+}

@@ -6,7 +6,7 @@
 // not to search. Those lines are prompts for the builder and stay English (shared/types.ts).
 
 import { useEffect, useRef, useState } from 'react';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '@tilee/hub/shared';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { changeRequest, playbookSentence } from '../gallery.ts';
 import { t, useLanguage } from '../i18n/index.ts';

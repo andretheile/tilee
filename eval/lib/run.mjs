@@ -11,7 +11,7 @@
 // every repetition.
 
 import { randomUUID } from 'node:crypto';
-import { dateIn } from '../../gallery/render.mjs';
+import { dateIn } from './dates.mjs';
 import { HubError } from './hub.mjs';
 import { resolveTask } from './tasks.mjs';
 import { runChecks } from './checks.mjs';
@@ -134,7 +134,7 @@ async function observeTile(hub, board, name, { languages = false } = {}) {
 /**
  * The line the page's "Build something new anyway" puts before the original request, under the
  * builder's offer of library entries. It is the product's `LIBRARY_BUILD_NEW_LINE`
- * (hub/src/shared/types.ts); a test compares the two.
+ * (shell/src/shared/types.ts); a test compares the two.
  */
 export const BUILD_NEW_LINE = 'Build something new: the user saw what the library has and wants a widget of its own. Do not search the library for this request.';
 

@@ -3,7 +3,7 @@
 // lines under it, and red for a tile with something due today.
 
 import type { Locator, Page } from '@playwright/test';
-import { resolveTheme, themeBase } from '../../hub/src/shared/theme.ts';
+import { resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
 import { adjustLook, chooseInMenu, openSetting, readHint } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';

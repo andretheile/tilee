@@ -8,7 +8,7 @@
 // (Gallery.tsx). Nothing is taken for them.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { SigninOptions, ThemeTokens, VisitorEntry } from '@tilee/hub/shared';
+import type { SigninOptions, ThemeTokens, VisitorEntry } from '../shared/index.ts';
 import { errorSentence, type BoardClient } from '../client.ts';
 import { keepChosenTile } from '../chosen-tile.ts';
 import { entriesFor, entryMatches, needsWorkspace, type GalleryFilter } from '../gallery.ts';

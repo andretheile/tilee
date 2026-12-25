@@ -1,7 +1,7 @@
 // What the hub tells every page about itself (`GET /api/signin/options`): the app's name, how one signs
 // in, which texts of the operator there are. Asked for once and shared by every part of the page.
 
-import { DEFAULT_APP_NAME, type SigninOptions } from '@tilee/hub/shared';
+import { DEFAULT_APP_NAME, type SigninOptions } from './shared/index.ts';
 import { send } from './request.ts';
 
 let known: SigninOptions | null = null;

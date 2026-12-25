@@ -6,7 +6,7 @@
 // several can be removed at once, and their checksums are computed again only when asked.
 
 import { useCallback, useEffect, useState } from 'react';
-import type { AssistantDbGrant, AssistantGrantsResponse, KeptFileInfo, KeptResponse } from '@tilee/hub/shared';
+import type { AssistantDbGrant, AssistantGrantsResponse, KeptFileInfo, KeptResponse } from '../shared/index.ts';
 import { HubError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { sizeText } from './AccountMenu.tsx';

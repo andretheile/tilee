@@ -1,5 +1,5 @@
 // Workspaces that sleep, the page's side, end to end: a hub
-// with PROVISIONER_SOCKET and the stand-in provisioner (hub/test/stand-in-provisioner.ts), whose
+// with PROVISIONER_SOCKET and the stand-in provisioner (e2e/api/support/stand-in-provisioner.ts), whose
 // inventory says that it starts and stops the account's workspace, and the fake runner with the token
 // of the create that made it. A workspace is put to sleep the hub's own way, with no page of its
 // account open: `hub admin sleep`, which the running hub picks up within 15 seconds; it asks the
@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test';
 import { test } from '../support/browser.ts';
-import { StandInProvisioner, type StandInJob } from '../../hub/test/stand-in-provisioner.ts';
+import { StandInProvisioner, type StandInJob } from '../api/support/stand-in-provisioner.ts';
 import { memoryManifest } from '../../rules/tile-kinds.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';

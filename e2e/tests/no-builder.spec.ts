@@ -10,7 +10,7 @@
 
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import { FakeRunner, type AgentState, type Trigger } from '../support/fake-runner.ts';
 import { openCard } from '../support/gallery.ts';

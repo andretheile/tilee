@@ -1,0 +1,243 @@
+//! Push addresses: whoever has the address of a tile sends it new contents, and can do nothing else with it. Such a
+//! change starts no run, reaches no chat, and is of no other tile.
+//!
+//! An address is as long good as its tile is published with a page of its own. Of one that does not work nobody is told
+//! why, nor whether there ever was one.
+
+mod archived;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
+use rusqlite::{OptionalExtension as _, params};
+use serde::Serialize;
+use serde_json::json;
+use tilee_boards::{Base, Board, Boards, Data, Stored, TileId, View, Writer};
+use tilee_kit::limits::Rate;
+use tilee_kit::live::{Event, Topic};
+use tilee_kit::secrets::{hash, random_secret};
+use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who};
+use tilee_rules::manifest;
+use tilee_rules::names::TileName;
+use tilee_storage::{Text, Time};
+
+pub(crate) use archived::Archived;
+
+/// How often a minute something may be sent to one address.
+const PUSHES: usize = 60;
+
+pub(crate) struct Pushes {
+    kit: Arc<Kit>,
+    boards: Boards,
+    /// By the hash of the address: only of those that there are.
+    sent: Rate<String>,
+}
+
+impl Pushes {
+    pub fn new(kit: &Arc<Kit>, boards: &Boards) -> Arc<Self> {
+        let this = Arc::new(Self { kit: Arc::clone(kit), boards: boards.clone(), sent: Rate::new(PUSHES, Duration::from_secs(60)).forgetting() });
+        let weak = Arc::downgrade(&this);
+        kit.on(move |stored: &Stored| {
+            if let Some(this) = weak.upgrade().filter(|_| stored.view == View::Published) {
+                this.follow(&stored.account, &stored.now);
+            }
+        });
+        this
+    }
+
+    /// Takes away the addresses of tiles that are not published any more. Another tile of the same name gets none of them.
+    fn follow(&self, account: &Arc<str>, published: &Arc<Board>) {
+        let (kit, of, published) = (Arc::clone(&self.kit), Arc::clone(account), Arc::clone(published));
+        // It is in its place among the changes at once, before whatever comes to the board next.
+        let follow = self.kit.change_all(move |everyone| {
+            let gone: Vec<_> = addresses(everyone, &of)?.into_keys().filter(|tile| !takes(&published, tile)).collect();
+            for tile in &gone {
+                remove(everyone, &of, tile)?;
+            }
+            if !gone.is_empty() {
+                changes(&kit, everyone, of);
+            }
+            Ok(())
+        });
+        let (kit, account) = (Arc::clone(&self.kit), Arc::clone(account));
+        self.kit.work.begin(async move {
+            if let Err(error) = follow.await {
+                kit.log.warn("push.addresses-not-removed", &[("account", &format_args!("@{account}")), ("error", &error)]);
+            }
+        });
+    }
+}
+
+/// Whether the board has the tile, and the tile contents of its own.
+fn takes(published: &Board, tile: &str) -> bool {
+    published.tiles.get(tile).is_some_and(|tile| tile.manifest.kind.has_own_page())
+}
+
+/// Has the pages hear of what is changed here, once it is.
+fn changes(kit: &Arc<Kit>, everyone: &Everyone<'_>, account: Arc<str>) {
+    let kit = Arc::clone(kit);
+    everyone.after(move || kit.live.tell(&Topic::Account(account), &Event::changed("push-addresses")));
+}
+
+/// The address of a tile, as its person sees it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Address {
+    /// The secret in it, until it is shown as a whole.
+    url: String,
+    created_at: Time,
+    /// When something was stored last that was sent there.
+    last_used: Option<Time>,
+}
+
+/// The tiles of the account that have an address, by their names.
+fn addresses(everyone: &Everyone<'_>, account: &str) -> Answer<BTreeMap<String, Address>> {
+    let mut all = everyone.db().prepare_cached("SELECT widget, token, created_at, last_used FROM push_addresses WHERE owner_id = ?")?;
+    let all = all.query_map([account], |row| {
+        let address = Address { url: row.get(1)?, created_at: row.get::<_, Text>(2)?.0, last_used: row.get::<_, Option<Text>>(3)?.map(|at| at.0) };
+        Ok((row.get(0)?, address))
+    })?;
+    Ok(all.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The tiles of an account that others send contents to.
+pub(crate) fn pushed(everyone: &Everyone<'_>, account: &str) -> Answer<Vec<String>> {
+    Ok(addresses(everyone, account)?.into_keys().collect())
+}
+
+/// The tile that has the address with this hash. `None` too while its account is not served.
+fn tile_of(everyone: &Everyone<'_>, hash: &str) -> Answer<Option<TileId>> {
+    let mut found = everyone.db().prepare_cached("SELECT p.owner_id, p.widget FROM push_addresses p JOIN standing u ON u.id = p.owner_id WHERE p.hash = ?")?;
+    let found: Option<(String, String)> = found.query_one([hash], |row| Ok((row.get(0)?, row.get(1)?))).optional()?;
+    Ok(found.and_then(|(owner, tile)| Some(TileId { owner: owner.into(), name: tile.try_into().ok()? })))
+}
+
+/// Whether there was one.
+fn remove(everyone: &Everyone<'_>, account: &str, tile: &str) -> Answer<bool> {
+    Ok(everyone.db().prepare_cached("DELETE FROM push_addresses WHERE owner_id = ? AND widget = ?")?.execute([account, tile])? > 0)
+}
+
+type This = State<Arc<Pushes>>;
+
+pub(crate) fn routes(this: &Arc<Pushes>) -> Routes {
+    let not_so = async || {
+        let refusal = Refusal::new(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed", "send the new data with POST or PUT");
+        refusal.header(header::ALLOW, HeaderValue::from_static("POST, PUT"))
+    };
+    Routes::new()
+        .at("/api/push-addresses", Who::PERSON, get(all).with_state(Arc::clone(this)))
+        .at("/api/widgets/{widget}/push-address", Who::PERSON, post(make).delete(end).with_state(Arc::clone(this)))
+        .at("/api/push/{*secret}", Who::STRANGE_SERVICE, post(push).put(push).fallback(not_so).with_state(Arc::clone(this)))
+}
+
+impl Pushes {
+    fn url(&self, secret: &str) -> String {
+        format!("{}/api/push/{secret}", self.kit.settings.origin.as_str())
+    }
+}
+
+async fn all(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
+    let mut all = this.kit.look_at_all(move |everyone| addresses(everyone, &caller.account)).await?;
+    all.values_mut().for_each(|address| address.url = this.url(&address.url));
+    Ok(Json(json!({ "widgets": all })))
+}
+
+/// A new address, in the place of the one that the tile had, which works no longer.
+async fn make(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<impl IntoResponse> {
+    let tile = crate::tile_name(&tile)?;
+    let account = &caller.account;
+    let published = this.boards.board(account, View::Published).await?;
+    may_have(&published, &tile)?;
+    let secret = random_secret();
+    let url = this.url(&secret);
+    let (kit, boards) = (Arc::clone(&this.kit), this.boards.clone());
+    let makes = this.kit.change_all(move |everyone| {
+        caller.still(everyone)?;
+        // It may have gone meanwhile, and what follows the board would have been here already.
+        may_have(&boards.here(&caller.account, View::Published).unwrap_or(published), &tile)?;
+        let mut make = everyone.db().prepare_cached(
+            "INSERT INTO push_addresses (owner_id, widget, token, hash, created_at, last_used) VALUES (?, ?, ?, ?, ?, NULL)
+             ON CONFLICT (owner_id, widget) DO UPDATE SET token = excluded.token, hash = excluded.hash, created_at = excluded.created_at, last_used = NULL",
+        )?;
+        make.execute(params![&*caller.account, &*tile, secret, hash(&secret), Text(everyone.now())])?;
+        changes(&kit, everyone, caller.account);
+        Ok(())
+    });
+    makes.await?;
+    Ok((StatusCode::CREATED, Json(json!({ "url": url }))))
+}
+
+/// Says why a tile cannot have an address.
+fn may_have(published: &Board, tile: &TileName) -> Answer<()> {
+    let no_data = |why: &str| Err(Refusal::conflict("no_data", format!("\"{tile}\" {why}, so it cannot have a push address")));
+    match published.tiles.get(tile).map(|tile| tile.manifest.kind) {
+        None => {
+            let message = format!("\"{tile}\" is not in your published board: a push address can be made once your agent has committed the widget");
+            Err(Refusal::conflict("not_published", message))
+        }
+        Some(kind) if kind.has_own_page() => Ok(()),
+        Some(manifest::Kind::Embed) => no_data("shows another site and has no data"),
+        Some(manifest::Kind::Site) => no_data("shows a site of sites/ and has no data"),
+        Some(_) => no_data("has no data of its own"),
+    }
+}
+
+async fn end(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<impl IntoResponse> {
+    let tile = crate::tile_name(&tile)?;
+    let kit = Arc::clone(&this.kit);
+    let ends = this.kit.change_all(move |everyone| {
+        caller.still(everyone)?;
+        if remove(everyone, &caller.account, &tile)? {
+            changes(&kit, everyone, caller.account);
+        }
+        Ok(())
+    });
+    ends.await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// What another system sends. It is judged by its address alone, and gets one answer for each that does not work.
+async fn push(State(this): This, Path(secret): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+    let gone = || Refusal::missing("not_found", "this push address does not work: it may have been revoked");
+    let hash = hash(&secret);
+    let of = hash.clone();
+    let tile = this.kit.look_at_all(move |everyone| tile_of(everyone, &of)).await?.ok_or_else(gone)?;
+    let published = this.boards.board(&tile.owner, View::Published).await?;
+    if !takes(&published, &tile.name) {
+        return Err(gone());
+    }
+    let too_often = |wait| {
+        let message = format!("at most {PUSHES} pushes a minute to one address; try again in a minute");
+        Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_pushes", message).retry_after(wait)
+    };
+    this.sent.take(hash.clone(), this.kit.clock.now()).map_err(too_often)?;
+    let data = Data::read(sent).await.map_err(|refusal| match refusal.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => Refusal::new(refusal.status(), "payload_too_large", "the data may have at most 1 MB of JSON"),
+        // What is wrong with it is not said in its own words.
+        StatusCode::BAD_REQUEST => Refusal::invalid("invalid_json", "the body must be JSON: the widget's new data"),
+        _ => refusal,
+    })?;
+    // While it arrived, the address may have become another one, or none.
+    let writer = {
+        let (hash, tile, boards) = (hash.clone(), tile.clone(), this.boards.clone());
+        Writer::push(move |everyone| {
+            let published = boards.here(&tile.owner, View::Published).unwrap_or_else(|| Arc::clone(&published));
+            let is_good = tile_of(everyone, &hash)?.as_ref() == Some(&tile) && takes(&published, &tile.name);
+            if is_good { Ok(()) } else { Err(gone()) }
+        })
+    };
+    let written = this.boards.write(&writer, &tile, Base::Any, data).await?;
+    let at = written.updated_at;
+    let notes = this.kit.change_all(move |everyone| {
+        everyone.db().prepare_cached("UPDATE push_addresses SET last_used = ? WHERE hash = ?")?.execute(params![Text(at), hash])?;
+        Ok(())
+    });
+    notes.await?;
+    Ok(StatusCode::NO_CONTENT)
+}

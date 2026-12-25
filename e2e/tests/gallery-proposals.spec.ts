@@ -1,5 +1,5 @@
 // Proposing a tile for everyone through the hub's App at the gallery's host, in a browser: a hub
-// whose App talks to the stand-in of GitHub's API (hub/test/github-stand-in.ts, started here, never
+// whose App talks to the stand-in of GitHub's API (e2e/api/support/github-stand-in.ts, started here, never
 // GitHub), the fake runner, and two people: one who offered a tile and proposes it, and the
 // administrator "chief". Proposing, the card waiting, the administrator's list, the opened proposal
 // with its preview and files, sending, both seeing the link, merging and both seeing it; declining
@@ -16,8 +16,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { GALLERY_PROPOSAL_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_VERSION } from '../../hub/src/shared/types.ts';
-import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../../hub/test/github-stand-in.ts';
+import { GALLERY_PROPOSAL_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_VERSION } from '../../shell/src/shared/types.ts';
+import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../api/support/github-stand-in.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { FakeRunner } from '../support/fake-runner.ts';

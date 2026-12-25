@@ -22,7 +22,7 @@ import {
   type TilePeople,
   type TileServer,
   type WidgetRoutine,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
 import { useAsksForKey } from '../asking.ts';
 import { changeRequest } from '../gallery.ts';

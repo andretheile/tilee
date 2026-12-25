@@ -8,7 +8,7 @@
 // is answered as on the lists page.
 
 import { useId, useState, type RefObject } from 'react';
-import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser, type Audience, type ShareAccess } from '@tilee/hub/shared';
+import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser, type Audience, type ShareAccess } from '../shared/index.ts';
 import { errorSentence, HubError, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { CloseIcon, SpinnerIcon } from './icons.tsx';

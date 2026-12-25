@@ -8,7 +8,7 @@
 // the way to the first request.
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { AGENT_SERVICES, ONBOARDING_AGENTS, type AgentName } from '@tilee/hub/shared';
+import { AGENT_SERVICES, ONBOARDING_AGENTS, type AgentName } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

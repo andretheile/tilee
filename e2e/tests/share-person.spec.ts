@@ -5,7 +5,7 @@
 // at a phone's width, in both languages.
 
 import type { Locator, Page } from '@playwright/test';
-import { renderStarter } from '../../gallery/render.mjs';
+import { starters } from '../../gallery/starters.mjs';
 import { G } from '../support/german.ts';
 import { moreWays, openNotices, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
@@ -20,7 +20,7 @@ function files(): Record<string, string> {
   return {
     ...all,
     'board.json': JSON.stringify(board),
-    'widgets/todo/index.html': renderStarter('todo', 'en'),
+    'widgets/todo/index.html': starters().todo!.pages.en,
     'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'To-do', de: { title: 'Aufgaben' }, size: { w: 4, h: 4 } }),
   };
 }

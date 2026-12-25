@@ -171,7 +171,7 @@ describe('bin/board routine run through the runner', () => {
   it('a refresh script asks for its own widget, whatever it sends, and exits as the hub answers; a timed answer holds its later asking back', async () => {
     const s = await setup();
     const far = '2099-01-01T00:00:00.000Z';
-    // The hub's answers, by key, as hub/src/routines-api.ts gives them (they name no title and no routine).
+    // The hub's answers, by key, as crates/day/src/routines gives them (they name no title and no routine).
     s.hub.routineRunAnswer = (body) => {
       const key = (body as { key?: string }).key;
       if (key === 'seen') return { status: 200, body: { started: false, done: true, at: '2026-11-29T08:00:00.000Z', run: 'run_first' } };

@@ -1,5 +1,5 @@
 // Who else sees a page of the person's notes: said on the page itself, note by note, and changed there
-// (Knows.tsx has the page). The hub keeps who sees what and in which words (hub/src/entry-shares.ts);
+// (Knows.tsx has the page). The hub keeps who sees what and in which words (crates/sharing/src/notes);
 // this only says it, and asks for a change in the person's name.
 //
 // - Somebody sees single notes and never "the page": what comes to it later stays the person's own.
@@ -11,7 +11,7 @@
 // - Nothing here runs without a press, and an assistant can only suggest it in words.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '@tilee/hub/shared';
+import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { t } from '../i18n/index.ts';

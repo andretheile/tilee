@@ -4,7 +4,7 @@
 // one: where it is on the board the card leads there, and one that was taken off goes back.
 
 import { useId, useState } from 'react';
-import { EMPTY_OUTLINE, hasPinnedWidget, type BoardResponse, type PageKind } from '@tilee/hub/shared';
+import { EMPTY_OUTLINE, hasPinnedWidget, type BoardResponse, type PageKind } from '../shared/index.ts';
 import { canReach, errorSentence, type BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

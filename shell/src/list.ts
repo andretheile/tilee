@@ -2,7 +2,7 @@
 // page says on a line whose tile has no form of one line. A tile is open or a line by CSS alone, so
 // that no frame reloads when that changes (Board.tsx, PinnedGrid).
 
-import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from '@tilee/hub/shared';
+import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from './shared/index.ts';
 import { lineShows, sameSaid, type TodayDone } from './today.ts';
 
 /** At most this many tiles stand open. */

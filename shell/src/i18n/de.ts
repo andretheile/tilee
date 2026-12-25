@@ -169,6 +169,8 @@ export const de = {
   'Gallery on GitHub': 'Galerie auf GitHub',
   // On the help's page "Who can read what", under the program that watches over the server.
   'Everything such a program can learn': 'Alles, was so ein Programm erfahren kann',
+  // On the help's last page, "Where this help ends".
+  'How Tilee is built, for developers': 'Wie Tilee gebaut ist, für Entwicklerinnen und Entwickler',
 
   // --- Errors of signing in and of an invitation (Account.tsx) -------------------------------------
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',

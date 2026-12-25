@@ -3,9 +3,9 @@
 
 import fs from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
-import { renderStarter, starterExample, starterWidgetJson } from '../../gallery/render.mjs';
-import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
-import type { ThemeFile } from '../../hub/src/shared/types.ts';
+import { starters } from '../../gallery/starters.mjs';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import type { ThemeFile } from '../../shell/src/shared/types.ts';
 import type { AgentState, FakeRunner, FakeRunnerOptions, Files, Trigger } from '../support/fake-runner.ts';
 import { api } from '../support/page.ts';
 import type { ServerHub } from '../support/hub.ts';
@@ -32,7 +32,6 @@ export interface Tile {
 
 /** The files of a board of these tiles, and what the tiles hold. */
 export function board(title: string, tiles: Record<string, Tile>, theme: Partial<ThemeFile> = {}): { files: Files; data: Record<string, unknown> } {
-  const today = new Date().toLocaleDateString('en-CA');
   const files: Files = {
     'theme.json': JSON.stringify({ ...DEFAULT_THEME, mode: 'light', ...theme }),
     'board.json': JSON.stringify({ version: 1, title, pinned: Object.entries(tiles).map(([widget, { at: [x, y, w, h] }]) => ({ widget, x, y, w, h })) }),
@@ -40,9 +39,9 @@ export function board(title: string, tiles: Record<string, Tile>, theme: Partial
   const data: Record<string, unknown> = {};
   for (const [widget, tile] of Object.entries(tiles)) {
     if (tile.starter) {
-      files[`widgets/${widget}/index.html`] = renderStarter(tile.starter, 'en');
-      files[`widgets/${widget}/widget.json`] = JSON.stringify(starterWidgetJson(tile.starter));
-      data[widget] = tile.data ?? starterExample(tile.starter, 'en', { today });
+      const starter = starters()[tile.starter]!;
+      for (const file of starter.files) files[`widgets/${widget}/${file.path}`] = file.content;
+      data[widget] = tile.data ?? starter.examples.en;
     } else {
       if (tile.html) files[`widgets/${widget}/index.html`] = tile.html;
       files[`widgets/${widget}/widget.json`] = tile.manifest ?? JSON.stringify({ version: 1, title: tile.title, size: { w: tile.at[2], h: tile.at[3] }, dataVersion: 1 });

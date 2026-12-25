@@ -1,6 +1,6 @@
 // Whether this page is the build the hub serves. The hub writes the id of the build into the page it
 // serves (`<meta name="page-build">`) and says the id it serves now on each event stream when the
-// page connects (hub/src/page-build.ts). When the two differ, the hub was updated while this page was
+// page connects (crates/hub). When the two differ, the hub was updated while this page was
 // open: what the page sends may no longer be what the hub expects. The page then shows a notice that
 // asks for a reload, also in every open modal dialog (PageBuildNotice), and reloads by itself when
 // the tab comes back into view and nothing would be lost. A wall (wall.ts), whose tab never leaves the

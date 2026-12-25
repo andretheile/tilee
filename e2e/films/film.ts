@@ -7,14 +7,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser, Locator, Page } from '@playwright/test';
-import type Sharp from '../../hub/node_modules/sharp/lib/index.js';
-
-// sharp is the hub's, and only the hub's folder finds it.
-const sharp = createRequire(new URL('../../hub/package.json', import.meta.url))('sharp') as typeof Sharp;
+import sharp from 'sharp';
 
 export const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 const WIDTH = 1920;

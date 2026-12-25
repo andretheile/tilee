@@ -10,9 +10,8 @@
 //
 // Exit code 0: the hub takes it; 1: it refuses it, for the reasons printed; 2: the command was wrong.
 //
-// It is the hub's own check written again (hub/src/publish-check.ts with the library's scan of
-// hub/src/library-check.ts, and hub/src/site-rules.ts), and hub/test/publish-check.test.ts holds the
-// two to the same answers on a set of good and bad folders. A reason is the hub's name for it.
+// It is the hub's own check written again (crates/check/src/published.rs), and the cases of
+// docs/test-vectors/publish.json hold the two to the same answers. A reason is the hub's name for it.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,7 +66,7 @@ const WORDS_FIELDS = { title: 80, description: 500, connect: 80, steps: 80 };
 
 const fault = (file, line, reason, message = SENTENCES[reason]) => ({ file, line, reason, message });
 
-/** The hub's check of a manifest (validate.ts, validateManifest) for the fields a published widget may have. */
+/** The hub's check of a manifest for the fields a published widget may have. */
 function manifestProblems(raw) {
   if (!isObj(raw)) return ['must be a JSON object'];
   const out = [];
@@ -201,7 +200,7 @@ function linesWith(text, pattern, accept = () => true, lineOf = lineFinder(text)
   return [...lines];
 }
 
-/** The entities of HTML that a person might write instead of a character (library-check.ts). */
+/** The entities of HTML that a person might write instead of a character. */
 const ENTITIES = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', commat: '@', period: '.', hyphen: '-', dash: '-', lowbar: '_', num: '#',
   excl: '!', colon: ':', semi: ';', comma: ',', sol: '/', bsol: '\\', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lcub: '{', rcub: '}', plus: '+',
@@ -399,7 +398,7 @@ export function textFaults(files) {
 export const SITE_KINDS = ['html', 'htm', 'js', 'mjs', 'css', 'json', 'map', 'txt', 'csv', 'md', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico', 'woff', 'woff2', 'webmanifest'];
 const SEGMENT = /^[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]{0,99}$/;
 
-/** `dot`, `path` or `kind` for a path that cannot be a file of a site, else null (site-rules.ts). */
+/** `dot`, `path` or `kind` for a path that cannot be a file of a site, else null. */
 export function sitePathProblem(rel) {
   if (typeof rel !== 'string' || rel.length === 0 || rel.length > SITE_PATH_MAX) return 'path';
   const parts = rel.split('/');

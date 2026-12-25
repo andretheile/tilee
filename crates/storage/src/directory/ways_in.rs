@@ -2,7 +2,7 @@
 //! they are at the providers that sign them in. Codes and passwords come as their hashes.
 
 use rusqlite::{OptionalExtension, Row, params};
-use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Everyone;
 use super::joining::{NewAddress, NewIdentity};
@@ -10,179 +10,82 @@ use super::people::{Profile, WorkspaceMode};
 use super::refusal::{Outcome, Refusal};
 use super::workspaces::Moved;
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 /// How long a link for a new password can be used.
 const RESET: i64 = 24 * 60 * 60_000;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
-    /// The hash of a person's password; empty without one.
-    Password {
-        person: String,
-    },
-    SetPassword {
-        person: String,
-        password: String,
-    },
-    /// A link for a new password, in the place of an earlier one. False for an account that is no person's.
-    StartReset {
-        person: String,
-        code: String,
-    },
-    /// The person whom such a link is for, while it can be used.
-    Reset {
-        code: String,
-    },
-    FinishReset {
-        code: String,
-        password: String,
-    },
-
-    Address {
-        account: String,
-    },
-    /// The person whose address this is.
-    PersonAt {
-        address: String,
-    },
-    /// Whether anybody has an address.
-    AnyAddress,
-    /// Has a person have this address, and answers with the one they had.
-    SetAddress {
-        person: String,
-        address: NewAddress,
-    },
-    RemoveAddress {
-        account: String,
-    },
-
-    Identities {
-        person: String,
-    },
-    /// Whoever is this at an issuer.
-    Identity {
-        issuer: String,
-        subject: String,
-    },
-    AddIdentity {
-        person: String,
-        identity: NewIdentity,
-    },
-    /// Notes that somebody signed in with it.
-    UsedIdentity {
-        id: String,
-    },
-    RemoveIdentity {
-        person: String,
-        id: String,
-    },
-    /// Of each person without a password, who they are at which provider.
-    WithoutPassword,
-
-    /// Ends every session, app and link for a new password on the server.
-    SignOutEveryone,
-}
-
 /// The address that a person proved is theirs.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Address {
     /// As it is compared.
-    lookup: String,
+    pub lookup: String,
     /// As it was typed, which mails go to.
-    display: String,
-    verified_at: String,
+    pub display: String,
 }
 
 /// Who a person is at a provider that signs them in.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct Identity {
-    id: String,
-    user_id: String,
-    provider: String,
-    issuer: String,
-    subject: String,
-    created_at: String,
-    last_used_at: Option<String>,
+    pub id: String,
+    pub user_id: String,
+    pub provider: String,
+    pub issuer: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
 }
 
 /// An identity that an account has, and whether it did not have it before.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Added {
-    identity: Option<Identity>,
-    added: bool,
+    pub identity: Option<Identity>,
+    pub added: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct WithoutPassword {
-    person: String,
+    pub person: String,
     /// The provider and its issuer.
-    identities: Vec<(String, String)>,
+    pub identities: Vec<(String, String)>,
 }
 
 /// What a new password ended besides the sessions.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct PasswordSet {
-    user: Option<Profile>,
+    pub user: Option<Profile>,
     /// The board came back to the hub, as the token of the person's own workspace ended.
-    #[serde(rename = "move")]
-    moved: Option<Moved>,
-    passkeys_removed: usize,
-    identities_removed: usize,
+    pub moved: Option<Moved>,
+    pub passkeys_removed: usize,
+    pub identities_removed: usize,
 }
 
 /// How many of each ended.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq)]
 pub struct SignedOut {
-    sessions: usize,
-    devices: usize,
-    resets: usize,
-    apps: usize,
-    connectors: usize,
+    pub sessions: usize,
+    pub devices: usize,
+    pub resets: usize,
+    pub apps: usize,
+    pub connectors: usize,
 }
 
-const IDENTITY: &str = "SELECT id, user_id, provider, issuer, subject, created_at, last_used_at FROM account_identities";
+const IDENTITY: &str = "SELECT id, user_id, provider, issuer, created_at, last_used_at FROM account_identities";
 
 impl Identity {
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self { id: row.get(0)?, user_id: row.get(1)?, provider: row.get(2)?, issuer: row.get(3)?, subject: row.get(4)?, created_at: row.get(5)?, last_used_at: row.get(6)? })
+        Ok(Self { id: row.get(0)?, user_id: row.get(1)?, provider: row.get(2)?, issuer: row.get(3)?, created_at: row.get(4)?, last_used_at: row.get(5)? })
     }
 }
 
 impl Everyone<'_> {
-    pub(super) fn answer_ways_in(&self, question: Question) -> Result<String> {
-        use Question::*;
-        let json = match question {
-            Password { person } => serde_json::to_string(&self.password(&person)?),
-            SetPassword { person, password } => serde_json::to_string(&self.set_password(&person, &password)?),
-            StartReset { person, code } => serde_json::to_string(&self.start_reset(&person, &code)?),
-            Reset { code } => serde_json::to_string(&self.reset(&code)?),
-            FinishReset { code, password } => serde_json::to_string(&self.finish_reset(&code, &password)?),
-            Address { account } => serde_json::to_string(&self.address(&account)?),
-            PersonAt { address } => serde_json::to_string(&self.person_at(&address)?),
-            AnyAddress => serde_json::to_string(&self.db.prepare_cached("SELECT 1 FROM account_addresses")?.exists([])?),
-            SetAddress { person, address } => serde_json::to_string(&self.set_address(&person, &address)?),
-            RemoveAddress { account } => serde_json::to_string(&(self.db.execute("DELETE FROM account_addresses WHERE user_id = ?", [account])? > 0)),
-            Identities { person } => serde_json::to_string(&self.identities(&person)?),
-            Identity { issuer, subject } => serde_json::to_string(&self.identity(&issuer, &subject)?),
-            AddIdentity { person, identity } => serde_json::to_string(&self.add_identity(&person, &identity)?),
-            UsedIdentity { id } => serde_json::to_string(&self.used_identity(&id)?),
-            RemoveIdentity { person, id } => serde_json::to_string(&(self.db.execute("DELETE FROM account_identities WHERE id = ? AND user_id = ?", [id, person])? > 0)),
-            WithoutPassword => serde_json::to_string(&self.without_password()?),
-            SignOutEveryone => serde_json::to_string(&self.sign_out_everyone()?),
-        };
-        Ok(json?)
-    }
-
-    fn password(&self, person: &str) -> Result<Option<String>> {
+    /// The hash of a person's password; empty without one, and none for an account that is no person's.
+    pub fn password(&self, person: &str) -> Result<Option<String>> {
         Ok(self.db.prepare_cached("SELECT password FROM users WHERE id = ? AND kind = 'person'")?.query_one([person], |row| row.get(0)).optional()?)
     }
 
-    fn set_password(&self, person: &str, password: &str) -> Result<Option<PasswordSet>> {
+    /// Gives a person a new password, which ends every other way into their account. `None` for an account that is no
+    /// person's.
+    pub fn set_password(&self, person: &str, password: &str) -> Result<Option<PasswordSet>> {
         self.change(|| {
             if self.person(person)?.is_none() {
                 return Ok(None);
@@ -220,7 +123,9 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn start_reset(&self, person: &str, code: &str) -> Result<bool> {
+    /// Lets a person set a new password with the link of this code, and with no earlier one. False for an account that is no
+    /// person's.
+    pub fn start_reset(&self, person: &str, code: &str) -> Result<bool> {
         self.change(|| {
             if self.person(person)?.is_none() {
                 return Ok(false);
@@ -232,12 +137,14 @@ impl Everyone<'_> {
         })
     }
 
-    fn reset(&self, code: &str) -> Result<Option<String>> {
+    /// The person whom a link for a new password is for, while it can be used.
+    pub fn reset(&self, code: &str) -> Result<Option<String>> {
         let mut reset = self.db.prepare_cached("SELECT user_id FROM password_resets WHERE hash = ? AND used_at IS NULL AND expires_at > ?")?;
         Ok(reset.query_one(params![code, Text(self.now)], |row| row.get(0)).optional()?)
     }
 
-    fn finish_reset(&self, code: &str, password: &str) -> Result<Option<PasswordSet>> {
+    /// The same as [`Self::set_password`] with such a link, which it uses up.
+    pub fn finish_reset(&self, code: &str, password: &str) -> Result<Option<PasswordSet>> {
         self.change(|| {
             let Some(person) = self.reset(code)? else { return Ok(None) };
             self.db.execute("UPDATE password_resets SET used_at = ? WHERE hash = ?", params![Text(self.now), code])?;
@@ -251,17 +158,24 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    pub(super) fn address(&self, account: &str) -> Result<Option<Address>> {
-        let mut address = self.db.prepare_cached("SELECT address, display, verified_at FROM account_addresses WHERE user_id = ?")?;
-        Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)?, verified_at: row.get(2)? })).optional()?)
+    /// Whether anybody here has an e-mail address.
+    pub fn any_address(&self) -> Result<bool> {
+        Ok(self.db.prepare_cached("SELECT 1 FROM account_addresses")?.exists([])?)
     }
 
-    pub(super) fn person_at(&self, address: &str) -> Result<Option<String>> {
+    pub fn address(&self, account: &str) -> Result<Option<Address>> {
+        let mut address = self.db.prepare_cached("SELECT address, display FROM account_addresses WHERE user_id = ?")?;
+        Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)? })).optional()?)
+    }
+
+    /// The person whose address this is.
+    pub fn person_at(&self, address: &str) -> Result<Option<String>> {
         Ok(self.db.prepare_cached("SELECT user_id FROM account_addresses WHERE address = ?")?.query_one([address], |row| row.get(0)).optional()?)
     }
 
-    /// Only a person has an address, as mails about a page account go to its managers.
-    fn set_address(&self, person: &str, address: &NewAddress) -> Result<Outcome<Option<Address>>> {
+    /// Has a person have this address, and says which one they had. Only a person has one, as mails about a page account go
+    /// to its managers.
+    pub fn set_address(&self, person: &str, address: &NewAddress) -> Result<Outcome<Option<Address>>> {
         self.change(|| {
             if self.person(person)?.is_none() {
                 return Ok(Err(Refusal::NotAPerson));
@@ -275,23 +189,31 @@ impl Everyone<'_> {
         })
     }
 
+    /// False where they have none.
+    pub fn remove_address(&self, account: &str) -> Result<bool> {
+        Ok(self.db.execute("DELETE FROM account_addresses WHERE user_id = ?", [account])? > 0)
+    }
+
     pub(super) fn put_address(&self, person: &str, address: &NewAddress) -> Result<()> {
         let put = "INSERT OR REPLACE INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)";
         self.db.execute(put, params![person, address.lookup, address.display, Text(self.now)])?;
         Ok(())
     }
 
-    fn identities(&self, person: &str) -> Result<Vec<Identity>> {
+    /// Who a person is at each provider that signs them in, the first that they added first.
+    pub fn identities(&self, person: &str) -> Result<Vec<Identity>> {
         let mut identities = self.db.prepare_cached(&format!("{IDENTITY} WHERE user_id = ? ORDER BY created_at, id"))?;
         let identities = identities.query_map([person], Identity::read)?;
         Ok(identities.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub(super) fn identity(&self, issuer: &str, subject: &str) -> Result<Option<Identity>> {
+    /// Whoever is this at an issuer.
+    pub fn identity(&self, issuer: &str, subject: &str) -> Result<Option<Identity>> {
         Ok(self.db.prepare_cached(&format!("{IDENTITY} WHERE issuer = ? AND subject = ?"))?.query_one([issuer, subject], Identity::read).optional()?)
     }
 
-    fn add_identity(&self, person: &str, identity: &NewIdentity) -> Result<Outcome<Added>> {
+    /// Has a person sign in with it too. They have one of each provider, and nobody else has the same.
+    pub fn add_identity(&self, person: &str, identity: &NewIdentity) -> Result<Outcome<Added>> {
         self.change(|| {
             if let Some(has) = self.identity(&identity.issuer, &identity.subject)? {
                 let is_own = has.user_id == person && has.provider == identity.provider;
@@ -312,12 +234,19 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn used_identity(&self, id: &str) -> Result<()> {
+    /// Notes that somebody signed in with it.
+    pub fn used_identity(&self, id: &str) -> Result<()> {
         self.db.execute("UPDATE account_identities SET last_used_at = ? WHERE id = ?", params![Text(self.now), id])?;
         Ok(())
     }
 
-    fn without_password(&self) -> Result<Vec<WithoutPassword>> {
+    /// False where they have no such one.
+    pub fn remove_identity(&self, person: &str, id: &str) -> Result<bool> {
+        Ok(self.db.execute("DELETE FROM account_identities WHERE id = ? AND user_id = ?", [id, person])? > 0)
+    }
+
+    /// Of each person without a password, who they are at which provider.
+    pub fn without_password(&self) -> Result<Vec<WithoutPassword>> {
         let mut people = self.db.prepare(
             "SELECT u.id, i.provider, i.issuer FROM users u LEFT JOIN account_identities i ON i.user_id = u.id WHERE u.kind = 'person' AND u.password = '' ORDER BY u.id",
         )?;
@@ -338,7 +267,7 @@ impl Everyone<'_> {
     /// For a server whose data was brought back from an older backup, and with it what was ended since: everything
     /// that a new password ends for one person, except what they need to come back in and the tokens of the
     /// workspaces, whose runners go on. What people share stays too.
-    fn sign_out_everyone(&self) -> Result<SignedOut> {
+    pub fn sign_out_everyone(&self) -> Result<SignedOut> {
         self.change(|| {
             let sessions = self.db.execute("DELETE FROM sessions", [])?;
             let devices = self.db.execute("DELETE FROM devices", [])?;

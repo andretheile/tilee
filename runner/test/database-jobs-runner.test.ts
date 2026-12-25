@@ -199,7 +199,7 @@ if (process.argv[2] === 'slow') {
     expect(log.events.filter((e) => e.event === 'job.refused').at(-1)?.fields).toMatchObject({ reason: 'job_changed' });
   });
 
-  it('the digest of a job read from its manifest is the hub\'s: its examples, written out by hand as hub/test/jobs.test.ts writes them', async () => {
+  it('the digest of a job read from its manifest is the hub\'s: its examples, written out by hand as e2e/api/support/jobs-world.ts writes them', async () => {
     const dir = tmpDir();
     for (const script of ['backfill.mjs', 'sync.mjs', 'upload-everything.mjs', 'plain.mjs']) write(dir, `widgets/runs/${script}`, '#!/bin/sh\n', 0o755);
     write(dir, 'widgets/runs/widget.json', JSON.stringify({

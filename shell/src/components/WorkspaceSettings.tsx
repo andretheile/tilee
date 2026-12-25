@@ -11,7 +11,7 @@
 // of one's own means, and, before the token is made, that the board takes no change until it connects.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { SOURCE_REPOSITORY_URL, type WorkspacePairingResponse, type WorkspaceTokenCreatedResponse } from '@tilee/hub/shared';
+import { SOURCE_REPOSITORY_URL, type WorkspacePairingResponse, type WorkspaceTokenCreatedResponse } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

@@ -2,7 +2,7 @@
  * lines, "One line each": two colours, blotting paper and ink. The board is a list with one line a tile;
  * what is about today stands open beside it on a paler ground, and an opened tile takes that side
  * (Board.tsx, list.ts). No third colour: what is late says so in words. Inside the tiles:
- * hub/src/shared/looks/lines.ts. Its fonts: fonts/lines_fonts.py.
+ * shell/src/shared/looks/lines.ts. Its fonts: fonts/lines_fonts.py.
  */
 :root[data-style='lines'] {
   --bar: 48px;

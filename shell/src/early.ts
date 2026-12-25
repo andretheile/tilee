@@ -4,7 +4,7 @@
 // than it did when they were part of it. This script is small and runs first, decides by the address and
 // by the page's language (the same rule as the page's, i18n/which.ts), and starts the requests for what
 // that page needs while the main script is still on its way. The page's CSP allows it: the files are the
-// page's own (hub/src/static.ts). What it asks for is the same module the page imports later, so the
+// page's own (crates/web/src/build.rs). What it asks for is the same module the page imports later, so the
 // browser asks once; and a failed request is the page's to handle (chunks.ts), not this script's.
 
 import { boardShownLast } from './board-shown.ts';

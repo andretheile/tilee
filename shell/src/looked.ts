@@ -1,6 +1,6 @@
 // When a tile counts as looked at, for the line that says what others changed since then
 // (components/TileNews.tsx): it was opened, or it was in view for ten seconds in a row. The hub keeps when
-// (hub/src/tile-news.ts); a change made in the tile counts too, which the client says with the change
+// (crates/sharing); a change made in the tile counts too, which the client says with the change
 // itself (client.ts). Never on a wall, where whoever looks is not the account.
 //
 // "In view" is asked for anew each second while a tile waits for its ten: the page is visible, at least

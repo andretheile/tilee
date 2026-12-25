@@ -1,5 +1,5 @@
 {
-  "about": "What a full address is and what it is not, for every language that reads one. `own` is the name of the server that reads them; `null` for a server means that one, and `null` for a whole answer that the text is no address. rules/addresses.ts is held to these by hub/test/full-addresses.test.ts.",
+  "about": "What a full address is and what it is not, for every language that reads one. `own` is the name of the server that reads them; `null` for a server means that one, and `null` for a whole answer that the text is no address. rules/addresses.ts is held to these by shell/test/addresses.test.ts, and crates/rules/src/addresses.rs by its own tests.",
   "own": "tilee.example",
   "origins": [
     ["https://tilee.example", "tilee.example"],

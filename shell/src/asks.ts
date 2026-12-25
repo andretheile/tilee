@@ -2,7 +2,7 @@
 // of them that the tile's own page is given (`board.asks`).
 
 import { useMemo, useSyncExternalStore } from 'react';
-import { ASK_NEED_ALL, type Ask, type AsksResponse, type FrameAsks, type PreparedAsk, type TileAsk, type TileAskRequest } from '@tilee/hub/shared';
+import { ASK_NEED_ALL, type Ask, type AsksResponse, type FrameAsks, type PreparedAsk, type TileAsk, type TileAskRequest } from './shared/index.ts';
 import type { BoardClient } from './client.ts';
 
 /**

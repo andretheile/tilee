@@ -7,7 +7,7 @@
 // accepted them and a changed text waiting in the notices until "Accept", never while acting for a
 // page account; and the administrators' list and notice; a text that changed while the form was
 // open. With SHOTS_DIR set, screenshots of the box and of the notice. The hub's side (the setting,
-// the refusals' order, what is kept, the start) is hub/test/terms.test.ts.
+// the refusals' order, what is kept, the start) is e2e/api/entry/terms.test.ts.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';

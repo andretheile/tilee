@@ -10,7 +10,7 @@
 //
 // A server's name is the host of its public address as a URL has it: lower case, umlauts in their
 // `xn--` form, with `:port` unless it is 443. docs/test-vectors/addresses.json holds the cases that every
-// program reading an address is held to, this file by hub/test/full-addresses.test.ts. Nothing here is
+// program reading an address is held to, this file by shell/test/addresses.test.ts. Nothing here is
 // an e-mail address, though one looks alike.
 
 import { WIDGET_NAME_PATTERN } from './board-rules.ts';
@@ -28,9 +28,6 @@ const HTTPS_PORT = 443;
 const HOST_MAX = 253;
 /** The longest address of a person: a handle, `@`, a host and a port. */
 export const PERSON_ADDRESS_MAX = 40 + 1 + HOST_MAX + ':65535'.length;
-/** The longest address of a tile: an `@`, a person's address, `/` and a widget's name. */
-export const TILE_ADDRESS_MAX = 1 + PERSON_ADDRESS_MAX + 1 + 40;
-
 /** A person: their handle, and the server they are on (`null`: this one). */
 export interface PersonAddress {
   handle: string;

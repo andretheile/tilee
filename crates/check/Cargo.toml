@@ -1,0 +1,17 @@
+[package]
+name = "tilee-check"
+description = "What is wrong with a tile before others get it, or with what is published from outside"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aho-corasick = "1"
+regex.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+tilee-rules.workspace = true
+
+[lints]
+workspace = true

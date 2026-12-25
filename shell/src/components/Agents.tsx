@@ -23,7 +23,7 @@ import {
   type AgentName,
   type AgentState,
   type StaySignedIn,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction, type Action } from '../action.ts';
 import { agentRuns } from '../agent-names.ts';
 import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, untilText, type Availability } from '../availability.ts';

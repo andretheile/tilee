@@ -20,7 +20,7 @@
 // available the same way.
 
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from 'react';
-import type { Language } from '@tilee/hub/shared';
+import type { Language } from '../shared/index.ts';
 import { chunk } from '../chunks.ts';
 import type { de } from './de.ts';
 import { rememberLanguage, unsignedLanguage } from './which.ts';

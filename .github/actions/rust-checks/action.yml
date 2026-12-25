@@ -1,10 +1,10 @@
-# The three checks of the parts written in Rust (docs/rust.md), with the crates of others kept compiled
+# The three checks of the server (docs/architecture/08-concepts.md), with the crates of others kept compiled
 # between runs: compiling those is most of the work, and they change only with Cargo.lock.
 #
 # Only a push keeps them, for the pull requests to the branch it was pushed to: a pull request reads the
 # cache and writes none. Tilee's own crates are not kept; Cargo would build them again anyway, as every
 # file of a checkout is newer than what was built from it before.
-name: The checks of the parts written in Rust
+name: The checks of the server
 description: cargo fmt, clippy and test for the whole workspace.
 runs:
   using: composite
@@ -34,6 +34,12 @@ runs:
       shell: bash
     - run: cargo test --workspace --locked
       shell: bash
+    # Those of a workspace's container become the image's users, so they are root's (crates/workspace/tests/machine).
+    - uses: ./.github/actions/workspace-machine
+    - run: cargo test -p tilee-workspace --locked -- --ignored
+      shell: bash
+      env:
+        CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
     - if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
       run: cargo clean --workspace
       shell: bash

@@ -178,7 +178,7 @@ mod tests {
     fn put(views: &Views, account: &str) {
         let head = Head { commit: None, uploaded_at: String::new(), problems: "[]".into() };
         let files = [File { path: "board.json".into(), text: "{}".into() }, File { path: "theme.json".into(), text: "{}".into() }];
-        views.write(account, View::Draft, &head, &files).unwrap().put_in_place().unwrap().remove().unwrap();
+        views.write(account, View::Draft, &head, &files, None).unwrap().put_in_place().unwrap().remove().unwrap();
     }
 
     fn whole(views: &Views, account: &str) -> bool {

@@ -16,7 +16,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '@tilee/hub/shared';
+import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '../shared/index.ts';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
 import { frameAddress } from '../frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';

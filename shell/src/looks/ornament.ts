@@ -3,7 +3,7 @@
 // The same name always gives the same pattern, and every place in the grid its own piece of it, so that
 // two free places beside each other fit together.
 
-import type { StyleLook, ThemePattern } from '@tilee/hub/shared';
+import type { StyleLook, ThemePattern } from '../shared/index.ts';
 
 /** One laid tile: its motif (null: the ground alone), its three colours by number, and how it is turned. */
 export interface OrnamentTile {

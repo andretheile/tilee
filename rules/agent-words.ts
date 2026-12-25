@@ -39,6 +39,4 @@ export type InternetLevel = (typeof INTERNET_LEVELS)[number];
 export const ASSISTANT_DB_PRIVILEGES = ['insert', 'update', 'delete'] as const;
 export type AssistantDbPrivilege = (typeof ASSISTANT_DB_PRIVILEGES)[number];
 
-/** A run's token: the prefix that tells it from every other token of the hub, and 32 random bytes as base64url. */
-export const RUN_TOKEN_PREFIX = 'br_';
 export const RUN_TOKEN_PATTERN = /^br_[A-Za-z0-9_-]{43}$/;

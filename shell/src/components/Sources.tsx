@@ -6,7 +6,7 @@
 // source with when it last published and what, and ends one.
 
 import { useEffect, useId, useState } from 'react';
-import { PUBLISH_LIMITS, WIDGET_NAME_PATTERN, type MadeSourceResponse, type PublishSource, type SourcePublish } from '@tilee/hub/shared';
+import { PUBLISH_LIMITS, WIDGET_NAME_PATTERN, type MadeSourceResponse, type PublishSource, type SourcePublish } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';

@@ -13,7 +13,7 @@
 // `invitations` event, which the hub sends to administrators when any of this changes.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AdminAccount, AdminDeletionPreview, WorkspaceRemoval } from '@tilee/hub/shared';
+import type { AdminAccount, AdminDeletionPreview, WorkspaceRemoval } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';

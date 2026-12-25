@@ -13,9 +13,9 @@
 # offers it. (Security updates do not wait.)
 version: 2
 updates:
-  # The packages of the pnpm workspace (pnpm-workspace.yaml): hub, shell, runner, rules and
-  # provisioner, with the one pnpm-lock.yaml at the root. The ecosystem is called `npm` also for pnpm;
-  # GitHub lists pnpm 7 to 12 as supported, and package.json names pnpm 10.33.4.
+  # The packages of the pnpm workspace (pnpm-workspace.yaml): hub, shell, runner and rules, with the
+  # one pnpm-lock.yaml at the root. The ecosystem is called `npm` also for pnpm; GitHub lists pnpm 7
+  # to 12 as supported, and package.json names pnpm 10.33.4.
   - package-ecosystem: npm
     directory: /
     target-branch: dev
@@ -45,8 +45,9 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 
-  # The crates of the parts written in Rust, with the one Cargo.lock at the root (docs/rust.md). Rust
-  # itself is raised by hand, together with the images that build with it.
+  # The crates of the parts written in Rust, with the one Cargo.lock at the root
+  # (docs/architecture/08-concepts.md). Rust itself is raised by hand, together with the images that
+  # build with it.
   - package-ecosystem: cargo
     directory: /
     target-branch: dev
@@ -89,9 +90,9 @@ updates:
           - patch
 
   # Not configured: `docker`. The base images are named in `ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:…`
-  # (and PYTHON_IMAGE, DOCKER_CLI_IMAGE) and used as `FROM ${NODE_IMAGE}` in docker/*.Dockerfile.
+  # (and RUST_IMAGE, DEBIAN_IMAGE, PYTHON_IMAGE, DOCKER_CLI_IMAGE) and used as `FROM ${NODE_IMAGE}` in docker/*.Dockerfile.
   # Dependabot's Dockerfile parser reads only lines that begin with FROM and a literal image; it does
   # not read ARG lines or resolve ${…}, so it would open no pull request for them, and a configuration
   # here would look as if the images were watched. They are raised by hand, in a commit of their
-  # own, as docker/README.md says (the same value in hub, workspace and provisioner, and the
-  # provisioner's `node --version` check, and NODE_VERSION in test.yml).
+  # own, as docker/README.md says (NODE_IMAGE the same in hub and workspace, and NODE_VERSION in
+  # test.yml).
