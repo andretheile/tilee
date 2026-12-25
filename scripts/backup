@@ -11,12 +11,14 @@
 #
 # The workspaces' home volumes (board-ws-*-home) are never included: they hold the agent CLIs'
 # logins. Nor are the widgets' Python environments in a repo (.board/venvs), which `bin/board venv`
-# makes again from each widget's requirements.txt. Each container is paused for the seconds its volume is read, so that the hub's SQLite
-# files and a workspace's git repository are copied in a consistent state. A workspace's database
-# is dumped by its own server (pg_dump as backup, through the container: what the workspace made),
-# which needs no pause; a workspace that is not running gets an archive of its stopped
-# database volume instead. The target folder, everything in it and every archive are readable only
-# by the user who runs this script.
+# makes again from each widget's requirements.txt. Each container is paused for the seconds its
+# volume is read, so that the hub's SQLite files and a workspace's git repository are copied in a
+# consistent state. A workspace's database is dumped by its own server (pg_dump as backup, through
+# the container: what the workspace made), which needs no pause; a workspace that is not running gets
+# an archive of its stopped database volume instead. So does one whose program keeps ending and that
+# Docker starts again each time. Docker pauses no such container, so its volumes are read as they are:
+# a deployment, which begins with a backup, may be what repairs it. The target folder, everything in
+# it and every archive are readable only by the user who runs this script.
 #
 # Settings (environment): BOARD_HUB_VOLUME (default board-hub-data), BOARD_BACKUP_IMAGE (an image
 # with sh and tar, default board-hub:latest); the file spaces are copied with BOARD_WORKSPACE_IMAGE.
@@ -45,7 +47,7 @@ for arg in "$@"; do
   esac
 done
 if [[ -z "$target_arg" || "$bad" == 1 ]]; then
-  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 # The volumes of one kind (repo, db, files) of the workspaces to back up: all, or those named.
@@ -88,8 +90,17 @@ archive() {
   local volume="$1" container="$2"
   [[ "$volume" != *-home ]] || die "refusing to archive $volume: home volumes hold agent logins"
   if [[ -n "$container" ]] && container_running "$container"; then
-    docker pause "$container" >/dev/null
-    paused="$container"
+    local tries=0 problem
+    while ! container_restarting "$container"; do
+      # Its program may end between the question and this.
+      if problem="$(docker pause "$container" 2>&1 >/dev/null)"; then
+        paused="$container"
+        break
+      fi
+      ((++tries < 5)) || die "$container could not be paused: $problem"
+      sleep 0.2
+    done
+    [[ -n "$paused" ]] || echo "  ($container keeps ending and is started again: $volume is taken as it is)"
   fi
   docker run --rm --network none --user 0 --entrypoint sh \
     --mount "type=volume,source=$volume,target=/source,readonly" \
@@ -132,7 +143,7 @@ while IFS= read -r volume; do
     echo "  $volume: no database yet (skipped)"
     continue
   fi
-  if container_running "$CONTAINER"; then
+  if container_running "$CONTAINER" && ! container_restarting "$CONTAINER"; then
     out="$dir/$volume.dump"
     if dump_database >"$out" 2>"$dir/.dump-error"; then
       chmod 600 "$out"

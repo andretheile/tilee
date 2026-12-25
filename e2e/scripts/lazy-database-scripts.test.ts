@@ -46,6 +46,7 @@ case "$1" in
     has container || { echo "Error: No such container: $name" >&2; exit 1; }
     case "$fmt" in
       '{{.State.Running}}') if has running; then echo true; else echo false; fi ;;
+      '{{.State.Restarting}}') if has restarting; then echo true; else echo false; fi ;;
       *StopTimeout*) echo 10 ;;
       '{{.State.ExitCode}}') echo 0 ;;
       '') echo '[{}]' ;;
@@ -64,7 +65,12 @@ case "$1" in
     [[ "$2" == inspect ]] || exit 2
     if [[ "$3" == board-workspace:latest ]]; then has image && exit 0; echo "Error: No such image: $3" >&2; exit 1; fi
     exit 0 ;;
-  pause|unpause) exit 0 ;;
+  pause)
+    [[ "$2" == board-ws-ann ]] && has restarting && { echo "Error response from daemon: Container 411d is restarting, wait until the container is running" >&2; exit 1; }
+    [[ "$2" == board-ws-ann ]] && has ends_now && { mv "$S/ends_now" "$S/restarting"; echo "Error response from daemon: Container 411d is restarting, wait until the container is running" >&2; exit 1; }
+    [[ "$2" == board-ws-ann ]] && has unpausable && { echo "Error response from daemon: cannot pause container 411d" >&2; exit 1; }
+    exit 0 ;;
+  unpause) exit 0 ;;
   stop) rm -f "$S/running"; exit 0 ;;
   rm) rm -f "$S/container" "$S/running"; exit 0 ;;
   exec)
@@ -108,7 +114,7 @@ interface World {
   bin: string;
   removed: string;
 }
-function world(opts: { container?: boolean; running?: boolean; image?: boolean; cluster?: boolean; execFails?: boolean; lookFails?: boolean }): World {
+function world(opts: { container?: boolean; running?: boolean; restarting?: boolean; endsNow?: boolean; unpausable?: boolean; image?: boolean; cluster?: boolean; execFails?: boolean; lookFails?: boolean }): World {
   const state = tmp('rv4-state-');
   const bin = tmp('rv4-bin-');
   const removed = tmp('rv4-removed-');
@@ -117,6 +123,9 @@ function world(opts: { container?: boolean; running?: boolean; image?: boolean; 
   fs.writeFileSync(path.join(state, 'vol-board-hub-data'), '');
   if (opts.container !== false) fs.writeFileSync(path.join(state, 'container'), '');
   if (opts.running) fs.writeFileSync(path.join(state, 'running'), '');
+  if (opts.restarting) fs.writeFileSync(path.join(state, 'restarting'), '');
+  if (opts.endsNow) fs.writeFileSync(path.join(state, 'ends_now'), '');
+  if (opts.unpausable) fs.writeFileSync(path.join(state, 'unpausable'), '');
   if (opts.image) fs.writeFileSync(path.join(state, 'image'), '');
   if (opts.cluster) fs.writeFileSync(path.join(state, 'cluster'), '');
   if (opts.execFails) fs.writeFileSync(path.join(state, 'exec_fails'), '');
@@ -211,6 +220,24 @@ describe('scripts/backup when the look at the database fails', () => {
 
   it('a workspace whose volume was looked at and is empty is skipped, running or stopped', () => {
     for (const running of [false, true]) expect(backup(PR, world({ running, image: true, cluster: false }))).toMatch(/board-ws-ann-db: no database yet \(skipped\)/);
+  });
+
+  it('a workspace that keeps ending and is started again is archived as it is, database and all, and the backup is whole', () => {
+    // Also when it ends just as it is to be paused.
+    for (const when of [{ restarting: true }, { endsNow: true }]) {
+      const w = world({ running: true, image: true, cluster: true, ...when });
+      const r = backupRun(PR, w);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain('board-ws-ann keeps ending and is started again: board-ws-ann-repo is taken as it is');
+      expect(fs.readFileSync(path.join(w.state, 'archived'), 'utf8')).toBe('archived board-hub-data\narchived board-ws-ann-repo\narchived board-ws-ann-db\n');
+    }
+  });
+
+  it('a workspace that cannot be paused for another reason ends the backup', () => {
+    const w = world({ running: true, unpausable: true, image: true, cluster: true });
+    const r = backupRun(PR, w);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('board-ws-ann could not be paused: Error response from daemon: cannot pause container');
   });
 
   it('the dump of a running workspace takes the schema public and each project\'s schema board-db names, nothing else', () => {
