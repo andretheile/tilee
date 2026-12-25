@@ -31,7 +31,7 @@ export function ChooseLook({ client, own, shown, waiting, onDone }: Props) {
   useEffect(() => () => client.previewTheme(null), [client]);
 
   const show = (style: ThemeStyle) => {
-    if (style === shown.style) return;
+    if (style === shown.style && !shown.look) return;
     revealNextLook();
     client.previewTheme(style === own.style ? null : withStyle(own, style));
   };

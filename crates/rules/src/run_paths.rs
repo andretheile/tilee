@@ -81,6 +81,8 @@ const TABLE: &[(Kinds, &str, &str)] = &[
     // Asks the person to start a job, and starts none.
     (Builder, "POST", "/api/workspace/jobs/requests"),
     (Builder, "POST", "/api/widgets/search"),
+    // What the board would show of a look that it writes. Nothing is stored.
+    (Builder, "POST", "/api/workspace/look"),
 ];
 
 /// Whether a run of this kind may use `method` on `path`, which is without its query.
@@ -140,6 +142,8 @@ mod tests {
             ("GET", "/api/workspace/asks/people/anna/todo", &[Assistant, Routine]),
             ("GET", "/api/workspace/asks/people", &[]),
             ("POST", "/api/library/check", &[Builder]),
+            ("POST", "/api/workspace/look", &[Builder]),
+            ("GET", "/api/workspace/look", &[]),
             ("GET", "/api/library/7", &[Builder]),
             ("POST", "/api/library/7", &[]),
             ("PUT", "/api/workspace/files", &[]),

@@ -11,7 +11,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_rules::snapshot::{Path, TileFile};
+use tilee_rules::snapshot::{LOOKS_MAX, Path, TileFile};
 use tilee_views::{Stored, StoredFile};
 
 use crate::board::{Board, Files};
@@ -68,6 +68,8 @@ pub(crate) fn folder(folder: &FilePath, memory: &Memory) -> Arc<Board> {
     };
     let mut files = Files::default();
     let mut paths = vec![Path::Board, Path::Theme];
+    let looks = names(&root.join("looks")).unwrap_or_default().into_iter().filter_map(|name| Path::read(&format!("looks/{name}")));
+    paths.extend(looks.take(LOOKS_MAX));
     let tiles = root.join("widgets");
     for name in names(&tiles).unwrap_or_default().into_iter().filter(|name| !name.starts_with('.') && dir_is_real(&tiles.join(name))) {
         let Ok(tile) = TileName::try_from(name.as_str()) else {

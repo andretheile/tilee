@@ -319,7 +319,7 @@ export function PageView({ handle }: { handle: string }) {
         )}
       </main>
       {foot}
-      <Backdrop background={page.theme.background} tokens={tokens} pictureUrl={page.background?.url ?? null} />
+      <Backdrop background={page.theme.background} tokens={tokens} pictureUrl={page.background?.url ?? null} ownLook={page.theme.wears !== undefined} />
     </div>
   );
 }

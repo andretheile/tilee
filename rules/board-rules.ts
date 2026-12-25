@@ -570,9 +570,15 @@ export function takeFilesProblem(files: ReadonlyArray<{ path: string; content: s
 /** The commit a workspace that has a repository makes of the board the hub hands it. */
 export const HANDOVER_MESSAGE = 'The board as it was on the hub';
 
-/** Only the paths a board's snapshot has: board.json, theme.json and widgets/<name>/{index.html,widget.json}. */
+/** A look of the person's own, `looks/<name>.json`: its name, or null for any other path. It is named as a tile is. */
+export function lookOf(rel: string): string | null {
+  const name = /^looks\/([^/]+)\.json$/.exec(rel)?.[1] ?? '';
+  return WIDGET_NAME_PATTERN.test(name) ? name : null;
+}
+
+/** Only the paths a board's snapshot has: board.json, theme.json, looks/<name>.json and widgets/<name>/{index.html,widget.json}. */
 export function isHandoverPath(rel: string): boolean {
-  if (rel === 'board.json' || rel === 'theme.json') return true;
+  if (rel === 'board.json' || rel === 'theme.json' || lookOf(rel) !== null) return true;
   const parts = rel.split('/');
   return parts.length === 3 && parts[0] === 'widgets' && WIDGET_NAME_PATTERN.test(parts[1] ?? '') && (parts[2] === 'index.html' || parts[2] === 'widget.json');
 }
@@ -619,7 +625,7 @@ export function handoverFiles(files: Readonly<Record<string, string>>, fromOther
     if (typeof text !== 'string' || !isHandoverPath(rel)) continue;
     const parts = rel.split('/');
     if (parts.length === 3) widgets.add(parts[1]!);
-    else setOwn(out, rel, text);
+    else setOwn(out, rel, text); // the board's own files
   }
   for (const name of [...widgets].sort()) {
     const html = Object.hasOwn(files, `widgets/${name}/index.html`) ? files[`widgets/${name}/index.html`] : undefined;

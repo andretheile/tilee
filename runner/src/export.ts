@@ -3,8 +3,8 @@
 // answer on PUT /api/workspace/export/:id, whose body is one line of JSON that names the files, then
 // their bytes (crates/workbench reads it, and checks all of it again).
 //
-// What goes is what the archive holds and nothing else: `board.json`, `theme.json`, and every regular
-// file of a tile's folder `widgets/<name>/` at HEAD whose name exportPathProblem takes (no name that
+// What goes is what the archive holds and nothing else: `board.json`, `theme.json`, the person's own
+// looks (`looks/<name>.json`), and every regular file of a tile's folder `widgets/<name>/` at HEAD whose name exportPathProblem takes (no name that
 // starts with a dot: `.env`, `.git`). Never a symbolic link or another repository, never a file that
 // holds the value of a secret, never what lies outside these folders: the assistant's
 // notes, the database, the file space, an agent's sign-in. A file beyond a bound, or one left out for
@@ -12,6 +12,7 @@
 //
 // The names' rule and the bounds are the hub's too (rules/export-names.ts).
 
+import { lookOf } from '@tilee/rules/board-rules';
 import { HIDDEN_IN_NAME } from '@tilee/rules/text';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
@@ -33,18 +34,19 @@ export interface BuiltExport {
   leftMore: number;
 }
 
-/** Whether a path lies where the archive looks at all: the two board files, or inside a tile's folder. */
+/** Whether a path lies where the archive looks at all: the two board files, a look, or inside a tile's folder. */
 function inScope(rel: string): boolean {
-  if (rel === 'board.json' || rel === 'theme.json') return true;
+  if (rel === 'board.json' || rel === 'theme.json' || lookOf(rel) !== null) return true;
   const parts = rel.split('/');
   return parts.length >= 3 && parts[0] === 'widgets' && WIDGET_NAME.test(parts[1] ?? '');
 }
 
 /**
  * The board's files at HEAD, within the bounds, each file with a secret's value in it left out
- * (`guard` names the secret, or null). An empty repository gives no files.
+ * (`guard` names the secret, or null). An empty repository gives no files. `looks` false: without the
+ * person's own looks, because of which an older hub would refuse the whole archive.
  */
-export async function buildExport(git: Git, guard?: (text: string) => string | null): Promise<BuiltExport> {
+export async function buildExport(git: Git, guard?: (text: string) => string | null, looks = true): Promise<BuiltExport> {
   const left: BuiltExport['left'] = [];
   let leftMore = 0;
   const leave = (path: string, why: LeftWhy) => {
@@ -59,7 +61,7 @@ export async function buildExport(git: Git, guard?: (text: string) => string | n
   let total = 0;
   let headerBytes = 0;
   for (const entry of await git.lsTree(head)) {
-    if (!inScope(entry.path)) continue;
+    if (!inScope(entry.path) || (!looks && lookOf(entry.path) !== null)) continue;
     // A name that starts with a dot is not in the list of what the archive holds: left out without a word.
     if (entry.path.split('/').some((part) => part.startsWith('.'))) continue;
     if (!(entry.type === 'blob' && (entry.mode === '100644' || entry.mode === '100755'))) {

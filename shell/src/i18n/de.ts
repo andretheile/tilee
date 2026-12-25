@@ -37,7 +37,7 @@
 //   account          Konto
 //   administrator    Admin
 //   settings         Einstellungen
-//   Look             Aussehen
+//   Look             Aussehen; ein eigenes, das der Builder macht: Look (your looks: deine Looks)
 //   history          Verlauf
 //   arrange          Anordnen
 //   draft            Entwurf; publish: veröffentlichen
@@ -1735,6 +1735,16 @@ export const de = {
   '{style}: {text}': '{style}: {text}',
   'Adjust “{look}”': '„{look}“ anpassen',
   Version: 'Version',
+  'Your looks': 'Deine Looks',
+  'Say what your board should feel like, and the builder makes a look from it.': 'Sag, wie sich dein Board anfühlen soll, und der Builder macht daraus einen Look.',
+  'Make a look with the builder': 'Look vom Builder machen lassen',
+  'Make me a look for my board: ': 'Mach mir einen Look für mein Board: ',
+  'Your board has this look.': 'Dein Board hat diesen Look.',
+  'You are trying “{title}”.': 'Du probierst „{title}“ aus.',
+  'Use this look#own': 'Diesen Look nehmen',
+  'Remove “{title}”? History can bring it back.': '„{title}“ entfernen? Der Verlauf kann den Look zurückholen.',
+  'Remove “{title}”? Your board then has the look {look}. History can bring yours back.':
+    '„{title}“ entfernen? Dein Board hat dann das Aussehen {look}. Der Verlauf kann deinen Look zurückholen.',
   'As a headline': 'Als Überschrift',
   'On a card': 'Auf einer Karte',
   'Chat button': 'Chat-Knopf',
@@ -3241,6 +3251,7 @@ export const de = {
   'I changed what is in a tile.': 'Ich habe geändert, was in einer Kachel steht.',
   'I prepared a change of a tile. It is not in the tile until you take it over on your board.':
     'Ich habe eine Änderung für eine Kachel vorbereitet. Sie steht erst in der Kachel, wenn du sie auf deinem Board übernimmst.',
+  'The look is ready to try.': 'Der Look ist zum Ausprobieren bereit.',
   'I changed the instructions for the assistant.': 'Ich habe die Anweisungen für den Assistenten geändert.',
   '{agent} is connected again. Send your message again to go on.':
     '{agent} ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.',

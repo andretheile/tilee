@@ -66,6 +66,7 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   POST            /api/workspace/runs/:run/offers  its own run's offer cards
  *   POST            /api/workspace/jobs/requests      asks the user to start a job; that starts nothing
  *   POST            /api/widgets/search         the user's own widgets and the library's entries that fit a request
+ *   POST            /api/workspace/look         what the board would show of a look the run is writing; stores nothing
  *
  * Never, for any run: the runner's own paths (snapshots, history, refresh status, agents, agent
  * access, the trigger stream and its answers, sign-in and connect steps, run events, the report of
@@ -106,5 +107,6 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (/^\/api\/workspace\/runs\/[^/]+\/offers$/.test(pathname)) return method === 'POST';
   if (pathname === '/api/workspace/jobs/requests') return method === 'POST';
   if (pathname === '/api/widgets/search') return method === 'POST';
+  if (pathname === '/api/workspace/look') return method === 'POST';
   return false;
 }

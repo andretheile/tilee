@@ -2,7 +2,7 @@
 // runner may send. The runner chooses the files by these rules (runner/src/export.ts) and the hub
 // checks all it is sent by them again (crates/workbench).
 
-import { WIDGET_NAME_PATTERN } from './board-rules.ts';
+import { lookOf, WIDGET_NAME_PATTERN } from './board-rules.ts';
 
 /** What a runner may send of a board's files: at most 2,000 files, 5 MB a file, 32 MB in all. */
 export const EXPORT_FILES_MAX = 2000;
@@ -25,15 +25,15 @@ const PART = /^[^\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028
 
 /**
  * Why `rel` cannot be a file of the archive, or null when it can: exactly `board.json`, `theme.json`,
- * or `widgets/<name>/<path>` with a widget's name and a path of at most 10 folders whose
+ * `looks/<name>.json`, or `widgets/<name>/<path>` with a widget's name and a path of at most 10 folders whose
  * every part PART takes and none starts with a dot (`.env`, `.git`), starts or ends with a space, or
  * ends with a dot. The whole is at most 300 characters. Never absolute, never `..`, never `\`.
  */
 export function exportPathProblem(rel: string): string | null {
   if (typeof rel !== 'string' || rel.length === 0 || rel.length > EXPORT_PATH_MAX) return 'a path of 1 to 300 characters';
-  if (rel === 'board.json' || rel === 'theme.json') return null;
+  if (rel === 'board.json' || rel === 'theme.json' || lookOf(rel) !== null) return null;
   const parts = rel.split('/');
-  if (parts[0] !== 'widgets' || parts.length < 3) return 'board.json, theme.json or a file in widgets/<name>/';
+  if (parts[0] !== 'widgets' || parts.length < 3) return 'board.json, theme.json, looks/<name>.json or a file in widgets/<name>/';
   if (!WIDGET_NAME_PATTERN.test(parts[1] ?? '')) return 'a tile’s folder named as a widget is';
   if (parts.length > EXPORT_DEPTH_MAX + 3) return 'at most 10 folders inside a tile’s folder';
   for (const part of parts.slice(2)) {

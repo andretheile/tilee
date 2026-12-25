@@ -24,7 +24,7 @@ use crate::secrets::Secrets;
 use changes::Edits;
 use unsent::Unsent;
 pub use views::Awaited;
-use views::{Public, Shown};
+use views::{Public, Shown, TakesLooks};
 use watch::Watch;
 
 /// What goes up of the latest commit, and the draft, which names it.
@@ -53,6 +53,7 @@ pub struct Board {
     awaited: Arc<Awaited>,
     public: Arc<Public>,
     edits: Arc<Edits>,
+    takes_looks: Arc<TakesLooks>,
     hub: Hub,
     log: Log,
 }
@@ -60,7 +61,20 @@ pub struct Board {
 impl Board {
     pub fn new(Parts { repository, secrets, scripts, projects, reports, hub, log }: Parts, awaited: Awaited) -> Self {
         let unsent = Unsent::new(reports.clone(), log.clone());
-        Self { repository, secrets, scripts, projects, reports, unsent, awaited: Arc::new(awaited), public: Arc::default(), edits: Arc::default(), hub, log }
+        Self {
+            repository,
+            secrets,
+            scripts,
+            projects,
+            reports,
+            unsent,
+            awaited: Arc::new(awaited),
+            public: Arc::default(),
+            edits: Arc::default(),
+            takes_looks: Arc::default(),
+            hub,
+            log,
+        }
     }
 
     pub fn report(&self, reporter: &mut Reporter) {

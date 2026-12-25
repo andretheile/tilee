@@ -1,7 +1,9 @@
+use std::borrow::Cow;
+
 use serde::Serialize;
 
 use super::colour::{Colour, Toward, WHITE};
-use super::looks::Setting;
+use super::looks::{Palette, Setting};
 use super::{Background, Density, Font, FontSize, Mode, Scheme, Style, Theme, Variant};
 
 /// What a tile is given of its board's look, for light and for dark, so that its document is drawn right before anybody
@@ -36,7 +38,7 @@ struct Shown {
     density: Density,
     font_size: FontSize,
     zoom: f64,
-    shadow: &'static str,
+    shadow: Cow<'static, str>,
     glow: String,
     /// Below 1 only over a background.
     tile_opacity: f64,
@@ -45,19 +47,21 @@ struct Shown {
 /// The colours that are read.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Text {
-    fg: Colour,
-    muted: Colour,
-    accent: Colour,
+pub(super) struct Text {
+    pub fg: Colour,
+    pub muted: Colour,
+    pub accent: Colour,
     /// What is written on the accent.
-    accent_fg: Colour,
-    danger: Colour,
-    warning: Colour,
-    success: Colour,
+    pub accent_fg: Colour,
+    pub danger: Colour,
+    pub warning: Colour,
+    pub success: Colour,
 }
 
 /// The contrast of text on what may be behind it, where a style asks for none of its own (WCAG AA).
 pub(super) const READABLE: f64 = 4.5;
+/// So much of the ink is in the thin tints of the page and the tiles that text stands on too: behind a figure, a tag, a row.
+pub(super) const TINT: f64 = 0.08;
 
 const INK: Colour = Colour(0x0b0b10);
 /// The ink on a light accent of `clean`.
@@ -98,6 +102,20 @@ impl Tokens {
             assert!(text.accent_fg.contrast(text.accent) >= least, "{shown:?}");
         }
     }
+
+    /// Panics when a text of either reads worse than `least` on something that may be behind it, or on a thin tint of that.
+    pub(super) fn check_tinted(&self, least: f64) {
+        self.check_contrast(least);
+        for shown in [&self.light, &self.dark] {
+            let text = &shown.text;
+            let behind = shown.surface.over_grey(shown.tile_opacity, shown.mode.worst_behind_tile());
+            for ground in [shown.surface, shown.bg, behind].map(|ground| text.fg.over(TINT, ground)) {
+                for colour in [text.fg, text.muted, text.accent, text.danger, text.warning, text.success] {
+                    assert!(colour.contrast(ground) >= least, "{colour} on the tint {ground}: {shown:?}");
+                }
+            }
+        }
+    }
 }
 
 impl Shown {
@@ -112,11 +130,7 @@ impl Shown {
         let density = if free(Setting::Density) { theme.density } else { Density::Comfortable };
         let tile_opacity = if theme.background != Background::None && free(Setting::Background) { theme.tile_opacity } else { 1.0 };
 
-        // What text stands on: the tiles and the page, and the worst that shows through a tile that is not solid.
-        let mut grounds = vec![palette.surface, palette.bg];
-        if tile_opacity < 1.0 {
-            grounds.push(palette.surface.over_grey(tile_opacity, scheme.worst_behind_tile()));
-        }
+        let grounds = grounds(palette, tile_opacity, scheme);
         let toward = scheme.toward_ink();
         let text = match preset.contrast {
             None if plate.is_none() => {
@@ -132,21 +146,7 @@ impl Shown {
                     success: palette.success,
                 }
             }
-            contrast => {
-                let contrast = contrast.unwrap_or(READABLE);
-                let read = |colour: Colour| colour.readable_on(&grounds, contrast, toward);
-                let accent = read(accent);
-                let (accent_fg, away) = if WHITE.contrast(accent) >= INK.contrast(accent) { (WHITE, Toward::Dark) } else { (INK, Toward::Light) };
-                Text {
-                    fg: read(palette.fg),
-                    muted: read(palette.muted),
-                    accent: accent.readable_on(&[accent_fg], contrast, away),
-                    accent_fg,
-                    danger: read(palette.danger),
-                    warning: read(palette.warning),
-                    success: read(palette.success),
-                }
-            }
+            contrast => Text::on(grounds, palette, accent, contrast.unwrap_or(READABLE), toward, theme.wears.is_some()),
         };
         let glow = |line: f64, far: &str, light: f64| format!("0 0 0 1px {}, {far} {}", text.accent.with_alpha(line), text.accent.with_alpha(light));
         Self {
@@ -170,7 +170,7 @@ impl Shown {
                 FontSize::Large => 1.12,
                 FontSize::Xlarge => 1.25,
             },
-            shadow: palette.shadow,
+            shadow: palette.shadow.clone(),
             glow: match scheme {
                 _ if !preset.glows => "none".into(),
                 Scheme::Light => glow(0.22, "0 10px 26px -12px", 0.5),
@@ -182,9 +182,56 @@ impl Shown {
     }
 }
 
+/// What text stands on: the tiles and the page, and the worst that shows through a tile that is not solid.
+pub(super) fn grounds(palette: &Palette, tile_opacity: f64, scheme: Scheme) -> Vec<Colour> {
+    let behind = (tile_opacity < 1.0).then(|| palette.surface.over_grey(tile_opacity, scheme.worst_behind_tile()));
+    [palette.surface, palette.bg].into_iter().chain(behind).collect()
+}
+
+impl Text {
+    /// The colours of a palette, each moved until it reads on all grounds. For a palette that nobody at Tilee chose that holds
+    /// `on_tints` of them too, which come from the ink: it is moved first, and then everything is measured on what it gives.
+    pub(super) fn on(mut grounds: Vec<Colour>, palette: &Palette, accent: Colour, contrast: f64, toward: Toward, on_tints: bool) -> Self {
+        let mut ink = palette.fg.readable_on(&grounds, contrast, toward);
+        if on_tints {
+            let plain = grounds.clone();
+            let tinted = |ink: Colour| plain.iter().copied().chain(plain.iter().map(|ground| ink.over(TINT, *ground))).collect::<Vec<_>>();
+            // Another ink makes other tints. It moves one way only, so this comes to an end.
+            loop {
+                grounds = tinted(ink);
+                let moved = ink.readable_on(&grounds, contrast, toward);
+                if moved == ink {
+                    break;
+                }
+                ink = moved;
+            }
+        }
+        let read = |colour: Colour| colour.readable_on(&grounds, contrast, toward);
+        let accent = read(accent);
+        let (accent_fg, away) = if WHITE.contrast(accent) >= INK.contrast(accent) { (WHITE, Toward::Dark) } else { (INK, Toward::Light) };
+        Self {
+            fg: read(ink),
+            muted: read(palette.muted),
+            accent: accent.readable_on(&[accent_fg], contrast, away),
+            accent_fg,
+            danger: read(palette.danger),
+            warning: read(palette.warning),
+            success: read(palette.success),
+        }
+    }
+}
+
 impl Scheme {
+    /// As the files say it.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
     /// Text moves away from the page: darker on a light one.
-    fn toward_ink(self) -> Toward {
+    pub(super) fn toward_ink(self) -> Toward {
         match self {
             Self::Light => Toward::Dark,
             Self::Dark => Toward::Light,

@@ -16,6 +16,7 @@ pub const HUB: Table = crate::table! {
     "chat.suggestion_only": "I have a suggestion for the builder.",
     "chat.offers_only": "I found something in the gallery that may fit.",
     "chat.copy_only": "The copy for others is ready.",
+    "chat.looks_only": "The look is ready to try.",
     "chat.playbooks_only": "I changed the instructions for the assistant.",
     "chat.contents_only": "I changed what is in a tile.",
     "chat.proposed_only": "I prepared a change of a tile. It is not in the tile until you take it over on your board.",

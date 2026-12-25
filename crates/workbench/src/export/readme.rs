@@ -156,6 +156,7 @@ This folder holds the code of your tiles as your board was on {day}. It is laid 
 
   board.json         where the tiles are on the board
   theme.json         the board’s look
+  looks/<name>.json  the looks of your own, if there are any
   widgets/<name>/    one folder for each tile (those in the board’s folders too), with every file in it
   data/<name>.json   each tile’s data, as the server kept it
 
@@ -185,6 +186,7 @@ Dieser Ordner enthält den Code deiner Kacheln, so wie dein Board am {day} war. 
 
   board.json         wo die Kacheln auf dem Board liegen
   theme.json         das Aussehen des Boards
+  looks/<name>.json  deine eigenen Looks, falls es welche gibt
   widgets/<name>/    ein Ordner für jede Kachel (auch für die in den Ordnern eines Boards), mit jeder Datei darin
   data/<name>.json   die Daten jeder Kachel, wie der Server sie gespeichert hat
 

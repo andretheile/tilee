@@ -740,6 +740,41 @@ export type ThemeBackground =
   | { kind: 'gradient'; preset: GradientPreset; dim?: number; blur?: number }
   | { kind: 'image'; dim?: number; blur?: number };
 
+/** The colours of a look, for light or for dark, and how a tile stands out from the page. */
+export interface Palette {
+  bg: string;
+  surface: string;
+  fg: string;
+  muted: string;
+  border: string;
+  danger: string;
+  warning: string;
+  success: string;
+  /** The tile shadow, or `none`. */
+  shadow: string;
+}
+
+/** What a look of a person's own is drawn from: values that the hub checked, none of them text from the look's file. */
+export interface OwnLookValues {
+  light: Palette;
+  dark: Palette;
+  accent: { light: string; dark: string };
+  radius: number;
+  font: ThemeFont;
+}
+
+/** A look of the person's own that can be worn. */
+export interface OwnLook {
+  /** The name of its file. */
+  name: string;
+  title: string;
+  /** The title in a language, where it has another one there. */
+  titles?: Partial<Record<Language, string>>;
+  /** The look it is laid over. */
+  base: ThemeStyle;
+  wears: OwnLookValues;
+}
+
 /**
  * theme.json, as validated. `variant`, `palette`, `accent`, `radius` and `font`
  * are left out when the file does not set them: the style's own value applies then, and an explicit
@@ -762,6 +797,10 @@ export interface ThemeFile {
   accent?: string;
   radius?: number;
   font?: ThemeFont;
+  /** A look of the person's own, `looks/<name>.json`, laid over `style` in the place of a variant. Only its owner is told the name. */
+  look?: string;
+  /** What that look is drawn from, as the hub read its file. The hub sends it with the theme, and it is never written into theme.json. */
+  wears?: OwnLookValues;
   fontSize: ThemeFontSize;
   density: ThemeDensity;
   background: ThemeBackground;
@@ -1664,6 +1703,8 @@ export interface BoardResponse {
   widgetOrigin: string;
   board: BoardFile;
   theme: ThemeFile;
+  /** The person's own looks (`looks/`), by their names; left out while there is none. */
+  looks?: OwnLook[];
   /** Only widgets whose manifest and index.html are valid. Broken widgets appear in `problems`. */
   widgets: Record<string, WidgetInfo>;
   problems: Problem[];
@@ -2806,8 +2847,9 @@ export interface TriggerOutcome {
   sha?: string;
   agent?: AgentName;
   login?: string;
-  /** board-edit: the layout, the theme or the page's arrangement. */
-  edit?: 'layout' | 'theme' | 'page' | 'remove';
+  /** board-edit: the layout, the theme, the page's arrangement, a tile that was removed, or a look of the person's own, by its name in `look`. */
+  edit?: 'layout' | 'theme' | 'page' | 'remove' | 'look';
+  look?: string;
   /** secret-set and secret-delete: the secret's name, never its value. */
   name?: string;
   /** connect-code: the connection it was for. */
@@ -4045,6 +4087,12 @@ export interface ChatMessage {
    * to read them (GET /api/playbooks).
    */
   playbooks?: string[];
+  /**
+   * On a builder's answer: the looks of the person's own (`looks/<name>.json`) the run wrote or
+   * changed, at most three. The page draws each under the answer, to try on the board and to keep,
+   * as long as the board has it.
+   */
+  looks?: string[];
   /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
   contents?: RunContents[];
   /** On an agent's answer, a routine's report included: the changes of tiles its run proposed, each waiting for the person (GET /api/proposed says how they stand). */

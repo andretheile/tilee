@@ -10,7 +10,7 @@ use serde_json::value::RawValue;
 use tilee_kit::{Answer, Refusal, Time};
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
-use tilee_rules::snapshot::{FILE_MAX_BYTES, MAX_BYTES, NOT_TAKEN_MAX, PROBLEMS_MAX, Path, TILES_MAX};
+use tilee_rules::snapshot::{FILE_MAX_BYTES, LOOKS_MAX, MAX_BYTES, NOT_TAKEN_MAX, PROBLEMS_MAX, Path, TILES_MAX};
 use tilee_rules::text::one_line;
 use tilee_rules::{json, playbook};
 use tilee_views::{Head, size_on_disk};
@@ -101,6 +101,7 @@ enum Unfit {
     NoText(String),
     NoPath(String),
     TooManyTiles,
+    TooManyLooks,
 }
 
 impl<'de> Deserialize<'de> for Files {
@@ -117,6 +118,7 @@ impl<'de> Deserialize<'de> for Files {
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Files, A::Error> {
                 let mut files = Files::default();
                 let mut tiles: HashSet<TileName> = HashSet::new();
+                let mut looks = 0;
                 while let Some(name) = map.next_key::<String>()? {
                     let text: &RawValue = map.next_value()?;
                     // The same reading as everywhere: half a character that JavaScript let through is no reason to refuse.
@@ -131,6 +133,11 @@ impl<'de> Deserialize<'de> for Files {
                     tiles.extend(path.tile().cloned());
                     if tiles.len() > TILES_MAX {
                         files.refused = Some(Unfit::TooManyTiles);
+                        break;
+                    }
+                    looks += usize::from(matches!(path, Path::Look(_)));
+                    if looks > LOOKS_MAX {
+                        files.refused = Some(Unfit::TooManyLooks);
                         break;
                     }
                     files.texts.insert(path, text);
@@ -149,13 +156,14 @@ impl Files {
         let start = |text: &str| text.chars().take(200).collect::<String>();
         let no_path = |path: &str| {
             let playbooks = if view == View::Draft { ", and playbooks/<name>.md" } else { " (a playbook only in a draft)" };
-            let allowed = "board.json, theme.json, widgets/<name>/index.html and widgets/<name>/widget.json";
+            let allowed = "board.json, theme.json, looks/<name>.json, widgets/<name>/index.html and widgets/<name>/widget.json";
             Refusal::invalid("invalid_path", format!("\"{}\" may not be uploaded: allowed are {allowed}{playbooks}", start(path)))
         };
         match self.refused {
             Some(Unfit::NoText(name)) => return Err(Refusal::invalid("invalid_body", format!("files[\"{}\"] must be a string", start(&name)))),
             Some(Unfit::NoPath(name)) => return Err(no_path(&name)),
             Some(Unfit::TooManyTiles) => return Err(too_many_tiles()),
+            Some(Unfit::TooManyLooks) => return Err(too_many_looks()),
             None => {}
         }
         let mut texts = self.texts;
@@ -172,6 +180,10 @@ impl Files {
 
 pub(crate) fn too_large(code: &str, message: String) -> Refusal {
     Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, code, message)
+}
+
+pub(crate) fn too_many_looks() -> Refusal {
+    too_large("too_many_looks", format!("a board has at most {LOOKS_MAX} looks of its own; remove one first"))
 }
 
 fn too_many_tiles() -> Refusal {
@@ -280,7 +292,7 @@ mod tests {
         assert_eq!(read(View::Draft, &json!({ "commit": "", "files": files, "later": [1] })).unwrap(), ["board.json", "theme.json", "widgets/a/index.html", "playbooks/a.md"]);
         assert_eq!(
             refused(&json!({ "files": files })),
-            "invalid_path: \"playbooks/a.md\" may not be uploaded: allowed are board.json, theme.json, widgets/<name>/index.html and widgets/<name>/widget.json (a playbook only in a draft)"
+            "invalid_path: \"playbooks/a.md\" may not be uploaded: allowed are board.json, theme.json, looks/<name>.json, widgets/<name>/index.html and widgets/<name>/widget.json (a playbook only in a draft)"
         );
         assert!(refused(&json!({ "files": { "widgets/a/../b": "" } })).starts_with("invalid_path: \"widgets/a/../b\" may not"));
         assert_eq!(refused(&json!({ "files": { "board.json": 1 } })), "invalid_body: files[\"board.json\"] must be a string");

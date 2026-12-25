@@ -102,7 +102,7 @@ impl Sight {
     fn mark(&self) -> Answer<String> {
         let tiles: Vec<_> = self.tiles.iter().map(|(name, tile)| (name, &tile.manifest, &tile.look.revision, &tile.look.site)).collect();
         let picture = self.picture.as_ref().map(|picture| &picture.version);
-        Ok(secrets::hash(&serde_json::to_string(&(&self.whose, &self.page, &self.theme, &self.layout, tiles, picture))?))
+        Ok(secrets::hash(&serde_json::to_string(&(&self.whose, &self.page, self.theme.for_visitors(), &self.layout, tiles, picture))?))
     }
 }
 

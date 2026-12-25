@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "Old cookbook",
+  "de": { "title": "Altes Kochbuch" },
+  "base": "day",
+  "light": { "bg": "#f3e9d7", "surface": "#fffaf0", "fg": "#2b1a10", "muted": "#5a4332", "border": "#dccdb3" },
+  "dark": { "bg": "#1c130d", "surface": "#271b13", "fg": "#f6ead8", "muted": "#cbb69c", "border": "#46342a" },
+  "accent": { "light": "#8a2b1d", "dark": "#f0a58f" },
+  "font": "serif",
+  "radius": 4,
+  "shadow": "line"
+}

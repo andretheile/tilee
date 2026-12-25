@@ -33,6 +33,7 @@ import {
   type InternetKind,
   type InternetLevel,
   type LookSetting,
+  type OwnLook,
   type RunKind,
   type ThemeBackground,
   type ThemeFile,
@@ -42,11 +43,11 @@ import {
   variantsOf,
 } from '../shared/index.ts';
 import { useAction } from '../action.ts';
-import { canReach, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { loadPage, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
+import { canReach, chosenTheme, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { loadPage, navigate, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
-import { isAdjusted, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../theme-file.ts';
+import { isAdjusted, layoutOf, lookStyle, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { screenHint } from './Wall.tsx';
@@ -54,8 +55,8 @@ import { cannotText, levelName } from '../internet.ts';
 import { boardTitle } from '../tile-names.ts';
 import { GRADIENTS } from './Backdrop.tsx';
 import { Hint, WithHint } from './Hint.tsx';
-import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
-import { LookCards, lookText, PatternCards, VariantCards } from './StylePicker.tsx';
+import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WrenchIcon } from './icons.tsx';
+import { LookCards, lookText, OwnLookCards, ownLookTitle, PatternCards, VariantCards } from './StylePicker.tsx';
 import { SwitchRow } from './SwitchRow.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 import { useUnsaved } from './settings-foot.tsx';
@@ -244,15 +245,18 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   const board = state.board;
   // The look wakes a sleeping workspace, or saves directly on the hub.
   const online = canReach(board?.workspace) || state.workspaceMode === 'hub';
-  const [draft, setDraft] = useState<ThemeFile>(() => tidyTheme(board?.theme ?? DEFAULT_THEME));
+  // A look is chosen here, so one that the person is only trying (TryLook.tsx) goes back as the settings
+  // open, and what they show and send is the look the board has.
+  const [draft, setDraft] = useState<ThemeFile>(() => tidyTheme(chosenTheme(client.getState()) ?? DEFAULT_THEME));
+  useEffect(() => client.tryLook(null), [client]);
   const latest = useRef(draft);
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
 
-  const save = (theme: ThemeFile) => {
+  const save = (theme: ThemeFile): Promise<void> => {
     window.clearTimeout(timer.current);
     dirty.current = false;
-    void client.saveTheme(theme);
+    return client.saveTheme(theme);
   };
 
   /** Shows the change at once (the person's own: the only one that plays the reveal); sends it a moment after the last one. */
@@ -264,14 +268,30 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
     client.previewTheme(theme);
     dirty.current = true;
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => save(theme), SEND_AFTER_MS);
+    timer.current = window.setTimeout(() => void save(theme), SEND_AFTER_MS);
   };
   const set = (patch: Partial<ThemeFile>) => change({ ...latest.current, ...patch });
+
+  /** Removes a look of the person's own. The hub takes it off a board that wears it, so nothing is sent for that here. */
+  const remove = async ({ name }: OwnLook) => {
+    // A change that still waits goes first: it may name this look.
+    if (dirty.current) await save(latest.current);
+    await client.removeLook(name);
+    if (latest.current.look !== name) return;
+    latest.current = withoutLook(latest.current);
+    setDraft(latest.current);
+  };
+
+  /** The builder's chat on the board, with the beginning of the request in its input. */
+  const askForLook = () => {
+    client.tellBuilder(t('Make me a look for my board: '));
+    navigate('/');
+  };
 
   // Closing sends what is still waiting, or drops a preview that was never changed.
   useEffect(
     () => () => {
-      if (dirty.current) save(latest.current);
+      if (dirty.current) void save(latest.current);
       else client.previewTheme(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -282,6 +302,8 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   const preset = presetOf(draft);
   const look = STYLE_LOOKS[draft.style];
   const text = lookText(draft);
+  const looks = board?.looks ?? [];
+  const worn = looks.find(({ name }) => name === draft.look);
   // In a look whose accent is the second colour of its print, its own is the red it prints today in.
   const ownAccent = look.print ? preset[scheme].danger : presetAccent(draft, scheme);
   const background = draft.background;
@@ -317,6 +339,10 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <h3 className="settings-heading">{t('Choose a look')}</h3>
         <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => change(withStyle(latest.current, style))} />
       </section>
+
+      {(looks.length > 0 || !state.noBuilder) && (
+        <OwnLooks looks={looks} theme={draft} onPick={(look) => change(withLook(latest.current, look))} onRemove={remove} onBuilder={state.noBuilder ? undefined : askForLook} />
+      )}
 
       {offers('background') && (
         <section className="settings-section">
@@ -405,9 +431,9 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
       </section>
 
       <details className="fold fold-plain look-adjust">
-        <summary>{t('Adjust “{look}”', { look: text.name() })}</summary>
+        <summary>{t('Adjust “{look}”', { look: worn ? ownLookTitle(worn) : text.name() })}</summary>
         <div className="fold-body">
-          {variantsOf(lookStyle(draft)).length > 0 && (
+          {!draft.look && variantsOf(lookStyle(draft)).length > 0 && (
             <section className="settings-section">
               <h4 className="settings-heading">{t('Version')}</h4>
               <VariantCards theme={draft} onPick={(variant) => change(withVariant(latest.current, variant))} />
@@ -581,7 +607,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
           )}
 
           <div>
-            <button type="button" className="button button-small" disabled={!isAdjusted(draft)} onClick={() => change(withStyle(latest.current, lookStyle(latest.current)))}>
+            <button type="button" className="button button-small" disabled={!isAdjusted(draft)} onClick={() => change(unadjusted(latest.current))}>
               {t('Undo the adjustments')}
             </button>
           </div>
@@ -594,6 +620,63 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         </button>
       </footer>
     </fieldset>
+  );
+}
+
+interface OwnLooksProps {
+  looks: readonly OwnLook[];
+  theme: ThemeFile;
+  onPick: (look: OwnLook) => void;
+  onRemove: (look: OwnLook) => Promise<void>;
+  /** Asks the builder for one; left out where there is no builder. */
+  onBuilder?: () => void;
+}
+
+/** The looks of the person's own. Removing one asks first: the builder made it, and only the board's history has it then. */
+function OwnLooks({ looks, theme, onPick, onRemove, onBuilder }: OwnLooksProps) {
+  const [asked, setAsked] = useState<string | null>(null);
+  const { busy, error, clear, run } = useAction();
+  const look = looks.find(({ name }) => name === asked);
+  const title = look && ownLookTitle(look);
+  const ask = (name: string | null) => {
+    clear();
+    setAsked(name);
+  };
+  return (
+    <section className="settings-section">
+      <h3 className="settings-heading">{t('Your looks')}</h3>
+      {looks.length > 0 ? (
+        <OwnLookCards looks={looks} theme={theme} asked={look?.name} onPick={onPick} onRemove={({ name }) => ask(name)} />
+      ) : (
+        <p className="field-hint">{t('Say what your board should feel like, and the builder makes a look from it.')}</p>
+      )}
+      {look && title !== undefined && (
+        <div key={look.name} className="secret-confirm" role="group" aria-label={t('Remove {title}', { title })}>
+          <p>
+            {theme.look === look.name
+              ? t('Remove “{title}”? Your board then has the look {look}. History can bring yours back.', { title, look: lookText(theme).name() })
+              : t('Remove “{title}”? History can bring it back.', { title })}
+          </p>
+          <button type="button" className="button button-small button-danger" autoFocus disabled={busy !== null} onClick={() => void run(() => onRemove(look))}>
+            {busy ? <SpinnerIcon size={12} /> : null}
+            {t('Remove')}
+          </button>
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => ask(null)}>
+            {t('Cancel')}
+          </button>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+      {onBuilder && (
+        <button type="button" className="button button-small" onClick={onBuilder}>
+          <WrenchIcon size={13} /> {t('Make a look with the builder')}
+        </button>
+      )}
+    </section>
   );
 }
 

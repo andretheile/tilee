@@ -8,6 +8,7 @@ import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';
 import { atHome } from './support/home.ts';
 import type { Page } from './support/page.ts';
+import { Failed } from './support/program.ts';
 import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 let world: World;
@@ -138,10 +139,12 @@ wait`, { database: true });
     expect(await ended()).toMatchObject({ state: 'failed', messageSaid: { code: 'job.restarted' } });
     await workspace.start();
 
-    // Also when the runner had no moment to say it.
+    // Also when the runner had no moment to say it. The container ends with it, at times before the command that ended it is back.
     const id = await starts();
     await once((now) => now.id === id && now.progress === 0.1);
-    await workspace.asRoot('pkill -KILL -x tilee-runner');
+    await workspace.asRoot('pkill -KILL -x tilee-runner').catch((error: unknown) => {
+      if (!(error instanceof Failed && error.wasEnded)) throw error;
+    });
     await workspace.ended;
     expect((await run())?.state).toBe('running');
     await workspace.start();

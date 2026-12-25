@@ -65,7 +65,7 @@ impl Look {
             let of_files: u64 = files.iter().fold(0, |sum, file| sum.wrapping_add(mark(file, fs::symlink_metadata(file).ok().as_ref())));
             folders.iter().fold(of_files, |sum, (folder, depth)| sum.wrapping_add(below(folder, *depth, &mut left, &mut look.folders)))
         };
-        let files = part(&["board.json", "theme.json"].map(|file| folder.join(file)), &[(folder.join("widgets"), 2), (folder.join("playbooks"), 1)]);
+        let files = part(&["board.json", "theme.json"].map(|file| folder.join(file)), &[(folder.join("widgets"), 2), (folder.join("looks"), 1), (folder.join("playbooks"), 1)]);
         let commits = part(&["HEAD", "packed-refs", "logs/HEAD"].map(|file| git.join(file)), &[(git.join("refs/heads"), 4)]);
         let sites = part(&[], &[(folder.join("sites"), 12)]);
         Self { files, commits, sites, ..look }
@@ -180,8 +180,10 @@ mod tests {
         write("notes/x", "nobody's");
         assert_eq!(watch.changed().await, Changed { files: true, ..nothing });
         assert!(started.elapsed() < LONGEST, "the kernel's word came first");
-        write("widgets/b/index.html", "neu");
-        assert_eq!(watch.changed().await, Changed { files: true, ..nothing });
+        for (path, text) in [("widgets/b/index.html", "neu"), ("looks/cookbook.json", "{}"), ("looks/cookbook.json", "{ }")] {
+            write(path, text);
+            assert_eq!(watch.changed().await, Changed { files: true, ..nothing }, "{path}");
+        }
         write(".git/refs/heads/main", "a");
         write("widgets/b/data/much.csv", "");
         assert_eq!(watch.changed().await, Changed { files: true, commits: true, sites: false });

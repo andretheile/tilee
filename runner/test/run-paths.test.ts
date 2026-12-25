@@ -76,6 +76,8 @@ describe('the paths a run\'s token may use', () => {
     // The builder searches before it builds; the assistant does not.
     expect(runTokenMay('builder', 'POST', '/api/widgets/search')).toBe(true);
     expect(runTokenMay('assistant', 'POST', '/api/widgets/search')).toBe(false);
+    // The builder alone writes looks, and hears first what the board would show of one.
+    expect(MODES.map((mode) => ['GET', 'POST', 'PUT'].map((method) => runTokenMay(mode, method, '/api/workspace/look')))).toEqual([[false, true, false], [false, false, false], [false, false, false]]);
     // An assistant's run reads the summary of the board and sends an order (the hub decides whose); a
     // builder's does neither, and no run takes the person's own order back.
     // The rules of what must fit: read by the assistant's runs, proposed in a chat, and never touched otherwise.

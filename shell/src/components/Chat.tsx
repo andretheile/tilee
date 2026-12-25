@@ -62,6 +62,7 @@ import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+import { ChatLook } from './TryLook.tsx';
 import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
@@ -736,6 +737,12 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const [knowsOpen, setKnowsOpen] = useState(false);
   const knows = tileChat ? t('What “{title}” knows', { title: heading }) : t('What your assistant knows');
 
+  // Where the chat is the whole screen it closes, so that the board shows in the look.
+  const tryLook = (name: string | null) => {
+    client.tryLook(name);
+    if (name !== null && window.matchMedia(CHAT_WHOLE_SCREEN).matches) onClose();
+  };
+
   const choose = (next: ChatMode, focus = false) => {
     const remembered = lastAssistant.current;
     client.setChatTab(next === 'assistant' && tileChats.some((c) => c.conversation === remembered) ? remembered : next);
@@ -863,6 +870,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         onSentFiles={(keys) => clearFiles(tab, keys)}
         onAgents={onAgents}
         onInternet={onInternet}
+        onTryLook={tryLook}
         onFirstSteps={onFirstSteps}
         tokens={tokens}
         draftKey={draftKey.conversation === tab ? draftKey.n : 0}
@@ -1013,13 +1021,15 @@ interface ConversationProps {
   onSentFiles: (keys: readonly string[]) => void;
   onAgents: () => void;
   onInternet?: () => void;
+  /** Shows a look of the person's own on the board to try it, or the board's own again (null). */
+  onTryLook: (name: string | null) => void;
   onFirstSteps?: () => void;
   tokens: ThemeTokens;
   /** Changes when text was put into the input from elsewhere: the input takes the focus. */
   draftKey: number;
 }
 
-function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, onTryLook, tokens, draftKey }: ConversationProps) {
   const mode = conversationMode(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1375,10 +1385,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   // changed a tile in the gallery has the hint.
   const lastCopy = new Map<string, string>();
   const lastChange = new Map<string, string>();
+  // A look of the person's own has its card under the latest answer that made or changed it.
+  const lastLook = new Map<string, string>();
   for (const message of chat?.messages ?? []) {
     if (message.role !== 'agent') continue;
     for (const name of message.prepared ?? []) lastCopy.set(name, message.id);
     for (const name of message.changedOffered ?? []) lastChange.set(name, message.id);
+    for (const name of message.looks ?? []) lastLook.set(name, message.id);
   }
   // The agent's next steps stand under the newest answer only, while nothing newer was said there
   // (a notice is not said) and no message is on its way or running.
@@ -1567,6 +1580,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
               const fits = last && message.run ? fitProposals.get(message.run) : undefined;
+              const looks = message.role === 'agent' ? board.looks?.filter(({ name }) => lastLook.get(name) === message.id) : undefined;
               const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
@@ -1639,6 +1653,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     />
                   )}
                   {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
+                  {looks && looks.length > 0 && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {looks.map((look) => (
+                        <ChatLook key={look.name} look={look} theme={board.theme} trying={state.tryingLook === look.name} onTry={onTryLook} />
+                      ))}
+                    </div>
+                  )}
                   {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
                     <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
                   ))}

@@ -33,7 +33,7 @@ import { FakeNotes } from './fake-notes.ts';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 import { scriptFiles, scriptOf, type ShownScript, type TileScript } from '../../rules/tile-script.ts';
-import { TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
+import { lookOf, TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
 import { MEMORY_TILE, memoryManifest, tileKind } from '../../rules/tile-kinds.ts';
 import { isSnapshotPath, playbookOf } from '../../rules/snapshot.ts';
 
@@ -195,6 +195,8 @@ export interface Trigger {
   /** `board-edit`: the new pinned list, or the new theme. */
   layout?: { pinned: PinnedEntry[] };
   theme?: Record<string, unknown>;
+  /** A look of the person's own: the text of its file, or null when it goes. */
+  look?: { name: string; text: string | null };
   /** `board-edit`: the page's own arrangement, or null to drop it. */
   page?: { pinned: { widget: string; x: number; y: number; w: number; h: number }[] } | null;
   ephemeralKey?: { kty: string; crv: string; x: string; y: string };
@@ -248,6 +250,8 @@ type RunEvent =
       /** A builder run: the widgets and the prepared copies whose folders its commits changed. */
       widgets?: string[];
       offers?: string[];
+      /** A builder run: the looks of the person's own its commits changed. */
+      looks?: string[];
       /** The model that answered, and a thinking level the CLI refused. */
       model?: string;
       effortIgnored?: true;
@@ -1080,8 +1084,21 @@ export class FakeRunner {
       else board.page = { pinned: trigger.page.pinned };
       files['board.json'] = JSON.stringify(board, null, 2);
       message = 'Rearrange the page';
+    } else if (trigger.look) {
+      // As the real runner does it: a board that wears a look that goes takes it off.
+      const { name, text } = trigger.look;
+      const theme = JSON.parse(files['theme.json'] ?? '{}') as Record<string, unknown>;
+      if (text !== null) files[`looks/${name}.json`] = text;
+      else {
+        delete files[`looks/${name}.json`];
+        if (theme.look === name) {
+          delete theme.look;
+          files['theme.json'] = JSON.stringify(theme, null, 2);
+        }
+      }
+      message = `${text === null ? 'Remove' : 'Write'} looks/${name}.json`;
     } else {
-      return { ok: false, message: 'a board edit carries a layout or a theme' };
+      return { ok: false, message: 'a board edit carries a layout, a theme or a look' };
     }
     await this.edit(files);
     await this.commit(message, files);
@@ -1325,7 +1342,7 @@ export class FakeRunner {
 
   /**
    * The answer to the trigger `export` (PUT /api/workspace/export/:id), as the
-   * real runner makes it (runner/src/export.ts): board.json, theme.json and every file of a tile's
+   * real runner makes it (runner/src/export.ts): board.json, theme.json, the looks and every file of a tile's
    * folder of the newest commit, but a name that starts with a dot, and a file that holds the value of
    * a secret left out and named; a file that starts with "#!" is a script and goes with its mode.
    * `files` answers with those instead, `left` names more files as left out, `error` says why there are none.
@@ -1337,7 +1354,7 @@ export class FakeRunner {
       const left = [...(given.left ?? [])];
       const values = [...this.secrets.values()].map((s) => s.value).filter((v) => v.length >= 8);
       const files = Object.entries(given.files ?? this.head?.files ?? {})
-        .filter(([p]) => (p === 'board.json' || p === 'theme.json' || /^widgets\/[a-z0-9][a-z0-9-]*\/.+/.test(p)) && !p.split('/').some((part) => part.startsWith('.')))
+        .filter(([p]) => (p === 'board.json' || p === 'theme.json' || lookOf(p) !== null || /^widgets\/[a-z0-9][a-z0-9-]*\/.+/.test(p)) && !p.split('/').some((part) => part.startsWith('.')))
         .filter(([p, text]) => {
           if (!values.some((v) => text.includes(v))) return true;
           left.push({ path: p, why: 'secret' });

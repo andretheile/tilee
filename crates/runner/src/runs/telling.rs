@@ -86,7 +86,7 @@ pub struct Left {
     pub put_back: PutBack,
 }
 
-/// The names of the tiles, of the prepared copies and of the tiles' playbooks that the builder changed.
+/// The names of the tiles, of the prepared copies, of the tiles' playbooks and of the looks that the builder changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Built {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -95,6 +95,8 @@ pub struct Built {
     pub offers: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<String>,
 }
 
 /// The files that the assistant changed and that were put back; those of them that were new are in a folder of their own.
