@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Kiosk",
+  "base": "lines",
+  "light": { "bg": "#f2c53d", "surface": "#fdf3d0", "fg": "#1b2a6b", "muted": "#2c3a78", "border": "#cfa62e" },
+  "dark": { "bg": "#162257", "surface": "#0f1840", "fg": "#f7d774", "muted": "#e0c472", "border": "#5a64a0" }
+}

@@ -67,9 +67,13 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.suggestion_only': () => t('I have a suggestion for the builder.'),
   'chat.offers_only': () => t('I found something in the gallery that may fit.'),
   'chat.copy_only': () => t('The copy for others is ready.'),
+  'chat.looks_only': () => t('The look is ready to try.'),
   'chat.playbooks_only': () => t('I changed the instructions for the assistant.'),
   'chat.contents_only': () => t('I changed what is in a tile.'),
   'chat.proposed_only': () => t('I prepared a change of a tile. It is not in the tile until you take it over on your board.'),
+  'chat.settings_only': () => t('I prepared a change of your settings. Nothing changes until you say yes on your board.'),
+  'chat.key_only': () => t('I need a key for a tile. You type it on your board, and I never see it.'),
+  'chat.page_only': () => t('You decide this in the settings.'),
   'chat.signed_in': (v) => t('{agent} is connected again. Send your message again to go on.', v),
   'chat.took_over': (v) => t('{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.', v),
   'chat.agent_gone': (v) => t('{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.', v),
@@ -78,6 +82,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.policy': (v) =>
     t('The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another AI in Settings, Your AI.', v),
   'chat.routine_proposed': () => t('This run proposed a routine, or a change to one. It does not run until you allow it.'),
+  'chat.routine_change_proposed': () => t('This run proposed a change of a routine. The routine goes on as it is until you say yes.'),
   'chat.effort_ignored.builder': (v) =>
     t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.', v),
   'chat.effort_ignored.assistant': (v) =>

@@ -229,7 +229,10 @@ impl Chat {
         let has = chat.clone();
         channels.lists(move |asker| {
             let chat = has.clone();
-            async move { Ok([chat.ending_sign_ins(&asker).await?, chat.waiting_proposals(&asker).await?, chat.stopped_playbooks(&asker).await?].concat()) }
+            async move {
+                Ok([chat.ending_sign_ins(&asker).await?, chat.waiting_proposals(&asker).await?, chat.waiting_settings(&asker).await?, chat.stopped_playbooks(&asker).await?]
+                    .concat())
+            }
         });
         let (going, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
         kit.on(move |Deleting { account }: &Deleting| {

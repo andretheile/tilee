@@ -60,13 +60,13 @@ export async function errorFrom(res: Response): Promise<HubError> {
  * fetch with a JSON body; throws HubError for an error answer of the hub, and UnreachableError when
  * the hub did not answer (reach.ts). A read waits for the hub quietly. A write that is safe to send
  * twice (PUT, PATCH, DELETE: they set a state) is sent again once the hub is back, unless `again`
- * is false; a POST is not, because it could have arrived: its caller decides.
+ * is false; a POST is not, because it could have arrived: its caller decides. Bytes go as they are.
  */
 export async function send<T>(method: string, url: string, body?: unknown, again = method !== 'POST'): Promise<T> {
   const init: RequestInit = {
     method,
-    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': ArrayBuffer.isView(body) ? 'application/octet-stream' : 'application/json' }) },
+    body: body === undefined ? undefined : ArrayBuffer.isView(body) ? (body as BodyInit) : JSON.stringify(body),
   };
   let res: Response;
   let repeated = false;

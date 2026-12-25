@@ -28,7 +28,7 @@ fn image() -> &'static Image {
         let mut made = Command::new("unshare")
             .args(["--mount", "sh", &format!("{TESTS}/image.sh")])
             .args([program, &program.with_file_name("examples").join("stand-in")])
-            .args(["workspace/users.sh", "postgres"].map(|of_the_image| format!("{}/../../docker/{of_the_image}", env!("CARGO_MANIFEST_DIR"))))
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docker"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

@@ -4,7 +4,8 @@
 // A style preset sets the palette for light and dark, the accent, the corner
 // radius, the font, the tile shadow and, for `neon`, a glow. A colour plate, when theme.json names
 // one, replaces the style's palette with one of a fixed list (COLOR_PLATES); no colour of it comes
-// from the file. A variant (STYLE_VARIANTS) is another whole preset for the same look. `clean` is a plainer look for a board that names it.
+// from the file. A variant (STYLE_VARIANTS) is another whole preset for the same look, and so is a look
+// of the person's own (`wears`), whose values the hub read from their file. `clean` is a plainer look for a board that names it.
 //
 // Every other preset keeps text at WCAG AA (4.5:1; `day`, `calm` and `contrast` at AAA, 7:1) in light and dark with
 // any accent: the accent's shade is moved in OKLCH lightness, keeping its hue, until it reads as text
@@ -15,6 +16,7 @@
 // checks all of this for every preset, both modes and a spread of accents.
 
 import type {
+  Palette,
   ThemeDensity,
   ThemeFile,
   ThemeFont,
@@ -106,19 +108,6 @@ export interface ThemeTokenSet {
   mode: ThemeFile['mode'];
   light: ThemeTokens;
   dark: ThemeTokens;
-}
-
-interface Palette {
-  bg: string;
-  surface: string;
-  fg: string;
-  muted: string;
-  border: string;
-  danger: string;
-  warning: string;
-  success: string;
-  /** The tile shadow, or `none`. */
-  shadow: string;
 }
 
 interface StylePreset {
@@ -746,8 +735,9 @@ export function variantsOf(style: ThemeStyle): ThemeVariant[] {
   return Object.keys(STYLE_VARIANTS[style] ?? {}) as ThemeVariant[];
 }
 
-/** The preset a theme starts from: its variant's, where its style has that one, else the style's own. */
-export function presetOf({ style, variant }: Pick<ThemeFile, 'style' | 'variant'>): StylePreset {
+/** The preset a theme starts from: that of the person's own look, else its variant's, where its style has that one, else the style's own. */
+export function presetOf({ style, variant, wears }: Pick<ThemeFile, 'style' | 'variant' | 'wears'>): StylePreset {
+  if (wears) return { ...wears, accent: wears.accent.light, accentDark: wears.accent.dark, minContrast: 7, glow: false, darkFirst: false };
   return own(STYLE_VARIANTS[style] ?? {}, variant) ?? STYLE_PRESETS[style];
 }
 
@@ -911,6 +901,8 @@ export function withAlpha(hex: string, alpha: number): string {
 
 const WHITE = '#ffffff';
 const INK = '#0b0b10';
+/** So much of the ink is in the thin tints of the page and the tiles that text stands on too: behind a figure, a tag, a row. */
+const TINT = 0.08;
 
 /**
  * Text colour on the accent, as `clean` has always chosen it: white while it keeps a 3:1 contrast
@@ -924,7 +916,7 @@ export function accentForeground(accent: string): string {
 // --- resolving --------------------------------------------------------------------------------
 
 /** The light or dark scheme a theme shows on a system that prefers `systemPrefersDark`. */
-export function themeScheme(theme: Pick<ThemeFile, 'mode' | 'style' | 'variant'>, systemPrefersDark: boolean): 'light' | 'dark' {
+export function themeScheme(theme: Pick<ThemeFile, 'mode' | 'style' | 'variant' | 'wears'>, systemPrefersDark: boolean): 'light' | 'dark' {
   if (theme.mode !== 'auto') return theme.mode;
   if (own(STYLE_PRESETS, theme.style) && presetOf(theme).darkFirst) return 'dark';
   return systemPrefersDark ? 'dark' : 'light';
@@ -946,8 +938,8 @@ function own<T>(table: Readonly<Record<string, T>>, key: unknown): T | undefined
   return typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
-/** The own accent of a style, or of its variant, in light or dark. */
-export function presetAccent(theme: Pick<ThemeFile, 'style' | 'variant'>, mode: 'light' | 'dark'): string {
+/** The own accent of a style, of its variant, or of the person's own look, in light or dark. */
+export function presetAccent(theme: Pick<ThemeFile, 'style' | 'variant' | 'wears'>, mode: 'light' | 'dark'): string {
   const preset = presetOf(theme);
   return (mode === 'dark' ? preset.accentDark : undefined) ?? preset.accent;
 }
@@ -958,18 +950,19 @@ export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): Theme
   const look = STYLE_LOOKS[style];
   const theme = wornTheme({ ...file, style });
   // A variant that is none of this style's says nothing.
-  const variant = own(STYLE_VARIANTS[style] ?? {}, theme.variant) ? theme.variant : undefined;
-  const preset = presetOf({ style, variant });
-  const mode = themeScheme({ mode: theme.mode, style, variant }, systemPrefersDark);
+  const { wears } = theme;
+  const variant = !wears && own(STYLE_VARIANTS[style] ?? {}, theme.variant) ? theme.variant : undefined;
+  const preset = presetOf({ style, variant, wears });
+  const mode = themeScheme({ mode: theme.mode, style, variant, wears }, systemPrefersDark);
   const plate = own(COLOR_PLATES, theme.palette);
   const palette = plate ? plate[mode] : preset[mode];
   const customPalette = plate !== undefined;
   const tileOpacity = effectiveTileOpacity(theme);
-  const chosen = normalizeHexColor(theme.accent ?? '') ?? presetAccent({ style, variant }, mode);
+  const chosen = normalizeHexColor(theme.accent ?? '') ?? presetAccent({ style, variant, wears }, mode);
   const direction = mode === 'light' ? 'darker' : 'lighter';
 
   // Where text sits: tiles and the page, and while tiles are translucent the worst a tile can be.
-  const grounds = [palette.surface, palette.bg];
+  let grounds = [palette.surface, palette.bg];
   if (tileOpacity < 1) grounds.push(worstTileColour(palette.surface, tileOpacity, mode));
 
   let colours: Pick<ThemeTokens, 'fg' | 'muted' | 'accent' | 'accentFg' | 'danger' | 'warning' | 'success'>;
@@ -987,12 +980,26 @@ export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): Theme
     };
   } else {
     const min = preset.minContrast ?? 4.5;
+    let fg = palette.fg;
+    if (wears) {
+      // Colours that nobody at Tilee chose also have to read on the thin tints of all that, which come
+      // from the ink: it is moved first, and then everything is measured on what it gives. Another ink
+      // makes other tints; it moves one way only, so this comes to an end.
+      const plain = grounds;
+      const tinted = (ink: string) => [...plain, ...plain.map((ground) => over(ink, TINT, hexToRgb(ground)))];
+      fg = ensureContrast(fg, plain, min, direction);
+      for (let before = ''; before !== fg; ) {
+        before = fg;
+        grounds = tinted(fg);
+        fg = ensureContrast(fg, grounds, min, direction);
+      }
+    }
     const text = (c: string) => ensureContrast(c, grounds, min, direction);
     let accent = text(chosen);
     const accentFg = contrastRatio(WHITE, accent) >= contrastRatio(INK, accent) ? WHITE : INK;
     accent = ensureContrast(accent, [accentFg], min, accentFg === WHITE ? 'darker' : 'lighter');
     colours = {
-      fg: text(palette.fg),
+      fg: text(fg),
       muted: text(palette.muted),
       accent,
       accentFg,

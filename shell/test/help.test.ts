@@ -60,6 +60,8 @@ function servers(): SigninOptions[] {
                     // And so do other servers and the way out for events, with what they do not touch.
                     ...(passkeys ? { otherServers: true as const } : {}),
                     ...(imprint ? { events: true as const } : {}),
+                    // And speaking to the chats, with the mailbox.
+                    ...(mailboxes ? { voice: true as const } : {}),
                   });
   return out;
 }
@@ -249,8 +251,8 @@ describe('the search', () => {
 
 describe('true for this server', () => {
   const spoken = {
-    en: { unknown: /if your server|where your server/i, telegram: /telegram/i, mail: /mail/i, mailbox: /mailbox/i, passkey: /passkey/i, imprint: /imprint/i, privacy: /privacy notice/i },
-    de: { unknown: /wenn dein Server|wo dein Server/i, telegram: /telegram/i, mail: /e-mail/i, mailbox: /postfach/i, passkey: /passkey/i, imprint: /impressum/i, privacy: /datenschutz/i },
+    en: { unknown: /if your server|where your server/i, telegram: /telegram/i, mail: /mail/i, mailbox: /mailbox/i, voice: /microphone/i, passkey: /passkey/i, imprint: /imprint/i, privacy: /privacy notice/i },
+    de: { unknown: /wenn dein Server|wo dein Server/i, telegram: /telegram/i, mail: /e-mail/i, mailbox: /postfach/i, voice: /mikrofon/i, passkey: /passkey/i, imprint: /impressum/i, privacy: /datenschutz/i },
   };
 
   it('leaves out what the server does not offer, and never says "if your server offers it" where the page knows', () => {
@@ -265,6 +267,7 @@ describe('true for this server', () => {
         // Mail is spoken of where the server sends it, or where a mailbox can be connected.
         if (!options.codes && !options.mailboxes) expect(all, said).not.toMatch(spoken[language].mail);
         expect(spoken[language].mailbox.test(all), `${said}: the mailbox`).toBe(options.mailboxes === true);
+        for (const part of ['chats', 'who-reads-what'] as const) expect(spoken[language].voice.test(text.parts[part].body), `${said}: speaking in ${part}`).toBe(options.voice === true);
         if (!options.passkeys) expect(all, said).not.toMatch(spoken[language].passkey);
         // Where help ends, it points to the operator through the imprint, where there is one.
         expect(spoken[language].imprint.test(all), `${said}: the imprint`).toBe(options.imprint);

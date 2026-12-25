@@ -3,8 +3,8 @@
 // a variant of Calm there and keeps its style until the person changes something.
 
 import { describe, expect, it } from 'vitest';
-import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../src/theme-file.ts';
-import { DEFAULT_THEME, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type ThemeFile } from '../src/shared/index.ts';
+import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, sentTheme, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../src/theme-file.ts';
+import { DEFAULT_THEME, lookOf, presetOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type OwnLook, type ThemeFile } from '../src/shared/index.ts';
 
 const day: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };
 const earlier = THEME_STYLES.filter((style) => STYLE_LOOKS[style].variantOf);
@@ -105,5 +105,52 @@ describe('the other choices of a look', () => {
   it('make a board one whose look somebody has chosen', () => {
     expect(isStandardLook(day)).toBe(true);
     for (const own of [{ variant: 'paper' }, { today: 'card' }, { chat: 'float' }, { pattern: 'none' }] as const) expect(isStandardLook({ ...day, ...own })).toBe(false);
+  });
+});
+
+describe('a look of the person\'s own', () => {
+  const { light, dark, radius, font } = presetOf({ style: 'paper' });
+  const own = (base: OwnLook['base']): OwnLook => ({ name: 'cookbook', title: 'Old cookbook', base, wears: { light, dark, accent: { light: light.fg, dark: dark.fg }, radius, font } });
+  const plain: ThemeFile = { ...day, background: { kind: 'none' } };
+
+  it('is chosen as a variant is: what was adjusted goes, and the layout stays where it is laid over the same look', () => {
+    const { wears } = own('day');
+    const cookbook = { look: 'cookbook', wears };
+    expect(withLook({ ...day, accent: '#1d5a3b', variant: 'neon', radius: 3 }, own('day'))).toEqual({ ...plain, ...cookbook });
+    expect(withLook(withLayout(day, { today: 'card', chat: 'float' }), own('day'))).toEqual({ ...plain, today: 'card', chat: 'float', ...cookbook });
+    // From a style of before the looks, and from another look, whose pattern and layout say nothing here.
+    expect(withLook(themeBase('paper'), own('day'))).toEqual({ ...themeBase('day'), today: 'card', chat: 'float', ...cookbook });
+    expect(withLook({ ...themeBase('glaze'), pattern: 'none' }, own('day'))).toEqual({ ...themeBase('day'), ...cookbook });
+    expect(withLook(day, own('lines'))).toEqual({ ...plain, style: 'lines', ...cookbook });
+  });
+
+  it('takes the place of a gradient, and leaves the person\'s own picture and how solid the tiles are', () => {
+    const picture: ThemeFile = { ...day, background: { kind: 'image', dim: 0.2 }, tileOpacity: 0.8 };
+    expect(withLook(picture, own('day'))).toMatchObject({ background: { kind: 'image', dim: 0.2 }, tileOpacity: 0.8 });
+    expect(withLook(day, own('day')).background).toEqual({ kind: 'none' });
+  });
+
+  it('is there again after "Undo the adjustments", and stays when its layout moves', () => {
+    const worn = withLook(day, own('day'));
+    expect(isAdjusted(worn)).toBe(false);
+    for (const adjusted of [{ ...worn, accent: '#1d5a3b' }, withLayout(worn, { today: 'card' }), withLayout(worn, { chat: 'float' })]) {
+      expect(adjusted).toMatchObject({ look: 'cookbook', wears: worn.wears });
+      expect(isAdjusted(adjusted)).toBe(true);
+      expect(unadjusted(adjusted)).toEqual(worn);
+    }
+  });
+
+  it('goes with another look or a variant, and leaves the look below it when it is removed', () => {
+    const worn = withLook(day, own('day'));
+    for (const other of [withStyle(worn, 'day'), withStyle(worn, 'leaf'), withVariant(worn, 'paper'), withoutLook(worn)]) {
+      expect(other).not.toHaveProperty('look');
+      expect(other).not.toHaveProperty('wears');
+    }
+    expect(withoutLook({ ...worn, accent: '#1d5a3b' })).toEqual({ ...plain, accent: '#1d5a3b' });
+  });
+
+  it('is sent by its name alone, and makes a board one whose look somebody has chosen', () => {
+    expect(sentTheme(withLook(day, own('day')))).toEqual({ ...plain, look: 'cookbook' });
+    expect(isStandardLook({ ...DEFAULT_THEME, look: 'cookbook' })).toBe(false);
   });
 });

@@ -294,7 +294,7 @@ describe('the kept originals in the file space\'s part', () => {
 });
 
 describe('the files attached to chat messages in the file space\'s part', () => {
-  it('come back with the owner and modes runner/exec/board-upload gives them, read only for script and job, never the archive\'s', () => {
+  it('come back with the owner and modes that board-upload gives them, read only for script and job, never the archive\'s', () => {
     const { archive, dir } = exported(({ files }) => {
       write(path.join(files, 'uploads/2026-01-01/report.pdf'), '%PDF', 0o664);
       write(path.join(files, 'uploads/2026-01-01/run.sh'), '#!/bin/sh\n', 0o775);

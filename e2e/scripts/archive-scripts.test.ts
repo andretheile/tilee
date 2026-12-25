@@ -530,7 +530,7 @@ describe('scripts/import-workspace', () => {
     // Never the workspace itself, never a token for its runner.
     expect(after.some((c) => c.startsWith('run --detach') && c.includes('--restart unless-stopped'))).toBe(false);
     expect(after.some((c) => c.includes('workspace-token'))).toBe(false);
-    const alone = after.findIndex((c) => c.startsWith('run --detach --name board-ws-victim') && c.includes('--network none') && c.endsWith('board-db serve -'));
+    const alone = after.findIndex((c) => c.startsWith('run --detach --name board-ws-victim') && c.includes('--network none') && c.includes('--entrypoint /opt/board/runner/exec/board-db ') && c.endsWith(' serve -'));
     expect(alone).toBeGreaterThan(0);
     expect(r.out).toMatch(/Putting its database back first, before anything of the workspace runs/);
     expect(r.out).toMatch(/the database was not restored whole/);
@@ -661,7 +661,7 @@ describe('scripts/import-workspace', () => {
     expect(fs.readdirSync(m.vol('board-ws-bob-db'))).toEqual([]);
     expect(fs.existsSync(m.vol('board-aside-bob-db'))).toBe(false);
     // No database was put back and none made: no container of the database alone.
-    expect(calls(m).some((c) => c.endsWith('board-db serve -'))).toBe(false);
+    expect(calls(m).some((c) => c.endsWith(' serve -'))).toBe(false);
   }, 120_000);
 
   it('what stays on this server with an account (given files, a tile\'s people) is named by the export as not in the archive, and a move says that the replaced workspace\'s go', async () => {

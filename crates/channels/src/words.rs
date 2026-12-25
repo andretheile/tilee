@@ -43,6 +43,12 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
             let routine = text("/routine/title");
             (say(format!("{routine} asks for more"), format!("{routine} bittet um mehr")), "/settings/routines".into())
         }
+        "routine-change" => {
+            let routine = text("/routine/title");
+            (say(format!("A change of {routine} waits for your yes"), format!("Eine Änderung in {routine} wartet auf dein Ja")), "/settings/routines".into())
+        }
+        // What it changes stays on the board. The entry in the bell leads to the answer that proposed it.
+        "settings-proposal" => (say("A change of your settings waits for your yes".into(), "Eine Änderung deiner Einstellungen wartet auf dein Ja".into()), "/?notices".into()),
         "job-request" => {
             let job = text("/job");
             (say(format!("The builder asks to start {job}"), format!("Der Builder bittet, {job} zu starten")), of_tile())
@@ -135,6 +141,8 @@ mod tests {
         let cases = [
             (json!({ "kind": "routine-proposed", "routine": routine, "tile": null }), "{routine} waits for your yes", "/settings/routines"),
             (json!({ "kind": "routine-wants", "routine": routine, "tile": tile }), "{routine} asks for more", "/settings/routines"),
+            (json!({ "kind": "routine-change", "routine": { "title": "{tile}" }, "tile": null }), "A change of {tile} waits for your yes", "/settings/routines"),
+            (json!({ "kind": "settings-proposal", "settings": ["language"], "by": "assistant" }), "A change of your settings waits for your yes", "/?notices"),
             (json!({ "kind": "job-request", "tile": tile, "job": "{job}" }), "The builder asks to start {job}", "/widget/plants"),
             (json!({ "kind": "project-request", "title": "{name}", "change": "add" }), "A project waits for your yes: {name}", "/settings/projects"),
             (json!({ "kind": "project-request", "title": "{name}", "change": "update" }), "An update of {name} waits for your yes", "/settings/projects"),

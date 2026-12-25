@@ -75,9 +75,9 @@ impl Entry {
         u64::try_from(self.0.st_blocks).unwrap_or_default() * 512
     }
 
-    /// How many names it has.
-    pub fn names(&self) -> u64 {
-        self.0.st_nlink
+    /// Whether it has another name than the one it was found by.
+    pub fn has_other_names(&self) -> bool {
+        self.0.st_nlink > 1
     }
 
     pub fn device(&self) -> u64 {

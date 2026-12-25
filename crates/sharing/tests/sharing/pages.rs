@@ -406,6 +406,34 @@ async fn an_account_says_which_sites_its_tiles_show() {
     assert_eq!(world.sees("", "").await, ["todo"]);
 }
 
+/// Whoever looks sees the look of the person's own, and does not learn what it is called there.
+#[tokio::test]
+async fn a_look_of_ones_own_is_on_the_page_and_behind_a_link_without_its_name() {
+    let world = World::new().await;
+    let look = r##"{ "title": "Slate", "base": "lines", "light": { "bg": "#ffffff", "surface": "#ffffff", "fg": "#101820", "muted": "#303840", "border": "#303840" }, "dark": { "bg": "#101820", "surface": "#101820", "fg": "#ffffff", "muted": "#d0d8e0", "border": "#d0d8e0" } }"##;
+    let files = json!({
+        "board.json": r#"{ "version": 1, "title": "Mine", "pinned": [] }"#,
+        "theme.json": r#"{ "version": 1, "style": "lines", "look": "slate-of-mine" }"#,
+        "looks/slate-of-mine.json": look,
+        "widgets/linked/index.html": "<p>",
+        "widgets/linked/widget.json": page("LINKED").to_string(),
+    });
+    let stranger = async |look: &str| {
+        let files: Value = serde_json::from_str(&files.to_string().replace("#101820", look)).unwrap();
+        world.hub.does("bw_anna", "PUT", "/api/workspace/snapshot/published", json!({ "commit": "abc1234", "files": files })).await;
+        [world.hub.does("", "GET", "/api/pages/anna", NOTHING).await, world.hub.does("", "GET", &format!("/api/public/{}", world.link), NOTHING).await]
+    };
+    for seen in stranger("#101820").await {
+        assert_eq!((&seen["theme"]["style"], &seen["theme"]["wears"]["dark"]["bg"]), (&json!("lines"), &json!("#101820")));
+        assert!(!seen.to_string().to_lowercase().contains("slate"), "{seen}");
+    }
+    // Another colour in the file alone is another page.
+    assert_eq!(world.hub.comes("stranger", "", "/api/pages/anna/events", 1).await, 200);
+    world.told("stranger");
+    stranger("#0c1014").await;
+    assert_ne!(world.told("stranger"), Vec::<String>::new());
+}
+
 #[tokio::test]
 async fn a_link_shows_one_tile_and_names_nobody() {
     let world = World::new().await;

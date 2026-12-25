@@ -486,7 +486,7 @@ def policy():
     # run.
     # Each of the two only for the CLI processes of its kind of run, which the runner names (roots).
     rules['work'] = {'run': clis, 'git': runner, 'helper': runner, 'end-all': runner, 'roots': runner}
-    rules['quiet'] = {'run': clis, 'end-all': runner, 'roots': runner}
+    rules['quiet'] = {'run': clis, 'board': runner, 'end-all': runner, 'roots': runner}
     # A project's user runs its scripts, jobs and the runner's steps for it
     # (runner/exec/board-project), for the runner alone, and nothing of it stays after the last.
     for name in PROJECT_USERS:

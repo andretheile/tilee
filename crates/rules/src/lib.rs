@@ -38,6 +38,7 @@ pub mod provisioning;
 pub mod run_paths;
 pub mod said;
 pub mod secrets;
+pub mod settings_pages;
 mod sign_in;
 pub mod site;
 pub mod snapshot;

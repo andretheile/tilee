@@ -36,32 +36,22 @@ let image: Promise<ChildProcess> | null = null;
 async function makeImage(): Promise<ChildProcess> {
   if (process.getuid?.() !== 0) throw new Error("the runner in Rust runs as one of the image's users here, so these tests need root");
   const nothing = '/bin/true';
-  const args = ['--mount', 'sh', `${MACHINE}/image.sh`, built('tilee-workspace'), nothing, path.join(ROOT, 'docker/workspace/users.sh'), path.join(ROOT, 'docker/postgres')];
+  const args = ['--mount', 'sh', `${MACHINE}/image.sh`, built('tilee-workspace'), nothing, path.join(ROOT, 'docker')];
   const made = spawn('unshare', args, { stdio: ['pipe', 'pipe', 'pipe'] });
   const said = linesOf(made);
   const ended = endOf(made).then((code) => Promise.reject(new Error(`the image could not be made (${code}): ${said.join('\n')}`)));
   await Promise.race([waitFor(() => said.includes('made'), 20_000), ended]);
   ended.catch(() => {});
-  // bin/board still starts today's helper by its name. With the runner in TypeScript that goes, and bin/board starts the new one.
-  const pipe = "import os, sys; os.execv('/opt/board/runner/exec/board-pipe', ['board-pipe', sys.argv[2]])";
   // What the agents' homes are set up from, and Codex by the full path by which its tools work as another user.
-  const rest = `cd /mnt/image/opt; echo "$4" > board/runner/exec/board_exec.py; install -m 0755 "$1" board/bin/tilee-runner; cp -R "$2" board/workspace-template; cp -R "$5" fake-cli
-    install -D -m 0755 "$3" ../usr/local/bin/node; install -m 0755 "$5/codex-image" ../usr/local/bin/codex
+  const rest = `cd /mnt/image/opt; install -m 0755 "$1" board/bin/tilee-runner; cp -R "$2" board/workspace-template; cp -R "$4" fake-cli
+    install -D -m 0755 "$3" ../usr/local/bin/node; install -m 0755 "$4/codex-image" ../usr/local/bin/codex
     ln -sf ../../lib/postgresql/17/bin/psql ../usr/local/bin/psql
-    for agent in antigravity codex copilot; do cp -R "$6/$agent" board/; done
-    install -d -m 0755 ../etc/claude-code; install -m 0644 "$6/claude-code/managed-mcp.json" ../etc/claude-code/; echo "$7" > ../etc/claude-code/managed-settings.json
+    for agent in antigravity codex copilot; do cp -R "$5/$agent" board/; done
+    install -d -m 0755 ../etc/claude-code; install -m 0644 "$5"/claude-code/*.json ../etc/claude-code/
     chown -R root:root .; chmod -R go=u-w board/workspace-template board/antigravity board/codex board/copilot fake-cli`;
-  const given = [built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, pipe, STAND_INS, path.join(ROOT, 'docker'), claudesRules()];
+  const given = [built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath, STAND_INS, path.join(ROOT, 'docker')];
   await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', ...given]);
   return made;
-}
-
-/** What nobody but the image says of Claude Code. Its rule for pages still starts today's helper with Python; the new one is a program. */
-function claudesRules(): string {
-  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'docker/claude-code/managed-settings.json'), 'utf8'));
-  const [hook] = rules.hooks.PreToolUse[0].hooks;
-  [hook.command, hook.args] = [hook.args.at(-1), []];
-  return JSON.stringify(rules);
 }
 
 export async function runInContainer(): Promise<(setting: Setting) => Promise<Running>> {
@@ -93,7 +83,7 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
       install -d -o db -g db -m 0700 /var/lib/board/db
       echo '${outThere?.authority ?? ''}' > /opt/out-there.pem; echo '${mailServer?.authority ?? ''}' > /opt/mail-server.pem`;
     const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...projects, ...mail, ...more }).map(([name, value]) => `${name}=${value}`);
-    const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, ...(home ? ['--connector'] : []), '/opt/board/bin/tilee-runner'], {
+    const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, ...(home ? ['--connector'] : [])], {
       env: { PATH: process.env.PATH, BOOT_ENV: env.join(' '), BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes, ...(home && { BOOT_MOUNTS: 'home workspace tmp' }) },
       stdio: ['pipe', 'pipe', 'pipe'],
     });

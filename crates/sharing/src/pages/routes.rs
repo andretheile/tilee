@@ -52,7 +52,7 @@ async fn page(State(this): State<Arc<Sharing>>, caller: Option<Caller>, Path(han
     Ok(Json(json!({
         "appName": this.kit.settings.name,
         "owner": { "handle": whose.handle, "name": whose.name, "about": page.about, "kind": whose.kind },
-        "theme": theme,
+        "theme": theme.for_visitors(),
         "layout": layout,
         "widgets": tiles.collect::<BTreeMap<TileName, Value>>(),
         "background": picture.map(|picture| json!({ "url": picture.address })),

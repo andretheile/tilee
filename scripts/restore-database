@@ -37,7 +37,7 @@
 # the workspace's own set-up made stays: the roles and their rights, the extensions, the schema board
 # with its guard. Each project's schema, each one that was there and each one the dump holds (every
 # schema of the dump under a project's name, whatever owner the dump names: a dump from before the
-# projects had owner roles names board_rw), is made by the set-up (runner/exec/board-db schema)
+# projects had owner roles names board_rw), is made by the set-up (board-db schema)
 # before the dump is put back and put right again afterwards, whatever the dump did: it belongs to
 # its owner role, the workspace reads it, the slot that holds the project is bound to it again. Each
 # project's schema is put back first, by a pg_restore of its own, then the schema public (whose
@@ -111,7 +111,7 @@ done
 [[ "$next" != --project ]] || die "--project takes the name of a project"
 [[ -z "$next" ]] || die "$next takes a whole number"
 [[ -n "$handle" && -n "$dump" ]] || usage
-# A project's name, as board-db has it (runner/exec/board-db, PROJECT_SCHEMA).
+# A project's name, as board-db has it (PROJECT_SCHEMA).
 is_project_name() { [[ "$1" =~ ^[a-z][a-z0-9_]{0,31}$ && "$1" != pg_* && "$1" != public && "$1" != board && "$1" != information_schema ]]; }
 if [[ -n "$project" ]]; then
   is_project_name "$project" || die "\"$project\" is not a project's name: lowercase letters, digits and _, at most 32, starting with a letter (not public, board or pg_...)"
@@ -138,7 +138,7 @@ cleanup() {
     put_aside_back >/dev/null 2>&1 || back=$?
     case "$back" in
       0) echo "Interrupted: the project's schema $project is as it was before." >&2 ;;
-      2) echo "Interrupted: the project's schema $project has its name again, but it is still closed: runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was." >&2 ;;
+      2) echo "Interrupted: the project's schema $project has its name again, but it is still closed: /opt/board/runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was." >&2 ;;
       *) echo "Interrupted: the project's schema $project could not be put back as it was; it is in the schema \"$was\", and $before holds it (to put it back, $put_back_by_hand)." >&2 ;;
     esac
   fi
@@ -161,7 +161,7 @@ as_role() {
 }
 as_backup() { as_role backup "$@"; }
 as_db() { as_role db "$@"; }
-board_db() { in_container /usr/bin/python3 -I /opt/board/runner/exec/board-db "$@" </dev/null; }
+board_db() { in_container /opt/board/runner/exec/board-db "$@" </dev/null; }
 
 # A restore is a first need. Only a volume that was looked at and is empty is
 # taken for one without a database; otherwise the next step says whether the database is ready.
@@ -191,7 +191,7 @@ who="$(as_db -c "select board.lend_restore(null)" >/dev/null 2>&1 && as_role res
 left_aside="$(as_db -c "select string_agg(nspname, ', ') from pg_namespace where nspname like '%-before-restore'" 2>&1)" \
   || die "the database of $handle could not be read: $(printf '%s' "$left_aside" | head -c 300 | terminal_safe)"
 if [[ -n "$left_aside" ]]; then
-  die "the database of $handle holds the schema $(printf '%s' "$left_aside" | terminal_safe), which a run of scripts/restore-database --project that was cut off set aside: it holds that project's schema as it was. Put it back first, as db: drop schema <name> cascade; alter schema \"<name>-before-restore\" rename to <name>; then runner/exec/board-db schema <name> (scripts/ws $handle --as db ...)"
+  die "the database of $handle holds the schema $(printf '%s' "$left_aside" | terminal_safe), which a run of scripts/restore-database --project that was cut off set aside: it holds that project's schema as it was. Put it back first, as db: drop schema <name> cascade; alter schema \"<name>-before-restore\" rename to <name>; then /opt/board/runner/exec/board-db schema <name> (scripts/ws $handle --as db ...)"
 fi
 
 # The projects' schemas the database has now, as board-db names them (by name).
@@ -495,7 +495,7 @@ SQL
   # its rights back.
   # Returns 1 when the schema is still set aside (in "$aside", which it keeps), 2 when it has its name
   # again but board-db schema failed (still closed).
-  put_back_by_hand="as db: drop schema $project cascade; alter schema \"$aside_name\" rename to $project; then runner/exec/board-db schema $project (scripts/ws $handle --as db ...)"
+  put_back_by_hand="as db: drop schema $project cascade; alter schema \"$aside_name\" rename to $project; then /opt/board/runner/exec/board-db schema $project (scripts/ws $handle --as db ...)"
   put_aside_back() {
     as_db --single-transaction -v name="$project" -v aside="$aside" >/dev/null <<'SQL' || return 1
 SET lock_timeout = '30s';
@@ -580,7 +580,7 @@ SQL
       aside=""
     fi
     board_db schema "$project" >/dev/null 2>"$work/err" \
-      || die "Put back the schema $project of the dump, but its rights could not be put right (runner/exec/board-db schema $project, as db in $CONTAINER, puts them right): $(head -c 300 "$work/err" | terminal_safe)"
+      || die "Put back the schema $project of the dump, but its rights could not be put right (/opt/board/runner/exec/board-db schema $project, as db in $CONTAINER, puts them right): $(head -c 300 "$work/err" | terminal_safe)"
     report_restore
     kept_note=""
     if [[ "$there" == 1 ]]; then kept_note=" What was there before is in $before."; fi
@@ -595,7 +595,7 @@ SQL
     # Said here, and not tried again on the way out.
     aside=""
     if [[ "$back" == 2 ]]; then
-      die "The dump's schema $project could not be put back. The project's schema as it was has its name again, but it is still closed: runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was. $(head -c 300 "$work/err" | terminal_safe)"
+      die "The dump's schema $project could not be put back. The project's schema as it was has its name again, but it is still closed: /opt/board/runner/exec/board-db schema $project, as db in $CONTAINER, gives it its owner and rights back; $before holds it as it was. $(head -c 300 "$work/err" | terminal_safe)"
     elif [[ "$back" != 0 ]]; then
       die "The dump's schema $project could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema \"$aside_name\", and $before holds it (to put it back, $put_back_by_hand). $(head -c 300 "$work/err" | terminal_safe)"
     fi
@@ -887,7 +887,7 @@ if [[ -n "$opened" ]]; then echo "Opened again to the tiles' queries, as the dum
 # schema of the project it holds now (the dump's rights for them are none of it).
 if [[ ${#made_projects[@]} -gt 0 ]] && ! failed="$(project_schemas)"; then
   rights=failed
-  echo "The rights of the projects' schemas could not be put right (runner/exec/board-db schema <name>, as db in $CONTAINER, puts them right):" >&2
+  echo "The rights of the projects' schemas could not be put right (/opt/board/runner/exec/board-db schema <name>, as db in $CONTAINER, puts them right):" >&2
   printf '%s\n' "$failed" >&2
 fi
 if [[ -s "$work/stopped" ]]; then

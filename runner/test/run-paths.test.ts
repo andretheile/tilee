@@ -73,9 +73,21 @@ describe('the paths a run\'s token may use', () => {
     expect(runTokenMay('builder', 'POST', '/api/workspace/refresh/todo')).toBe(true);
     expect(runTokenMay('builder', 'GET', '/api/workspace/secrets')).toBe(true);
     expect(runTokenMay('builder', 'POST', '/api/workspace/runs/run_1/suggestion')).toBe(false);
+    // Settings are proposed by who answers its user in a chat; no run changes one, answers for the user or reads what they are asked.
+    for (const [method, path] of [['GET', '/api/workspace/settings'], ['POST', '/api/workspace/runs/run_1/settings'], ['POST', '/api/routines/r_1/change']] as const) {
+      expect(MODES.map((mode) => runTokenMay(mode, method, path)), path).toEqual([true, true, false]);
+    }
+    for (const mode of MODES) {
+      for (const [method, path] of [
+        ['GET', '/api/chat/settings'], ['POST', '/api/chat/settings/run_1'], ['DELETE', '/api/routines/r_1/change'], ['PUT', '/api/me'], ['PUT', '/api/agents/models'],
+        ['PATCH', '/api/account'], ['PATCH', '/api/channels/telegram'], ['PATCH', '/api/channels/mail'], ['PATCH', '/api/channels/device'], ['GET', '/api/secrets'], ['PUT', '/api/secrets/WEATHER_KEY'],
+      ] as const) expect(runTokenMay(mode, method, path), `${mode} ${method} ${path}`).toBe(false);
+    }
     // The builder searches before it builds; the assistant does not.
     expect(runTokenMay('builder', 'POST', '/api/widgets/search')).toBe(true);
     expect(runTokenMay('assistant', 'POST', '/api/widgets/search')).toBe(false);
+    // The builder alone writes looks, and hears first what the board would show of one.
+    expect(MODES.map((mode) => ['GET', 'POST', 'PUT'].map((method) => runTokenMay(mode, method, '/api/workspace/look')))).toEqual([[false, true, false], [false, false, false], [false, false, false]]);
     // An assistant's run reads the summary of the board and sends an order (the hub decides whose); a
     // builder's does neither, and no run takes the person's own order back.
     // The rules of what must fit: read by the assistant's runs, proposed in a chat, and never touched otherwise.

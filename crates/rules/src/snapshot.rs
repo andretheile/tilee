@@ -14,6 +14,8 @@ pub const FILE_MAX_BYTES: usize = 1024 * 1024;
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// Those in its folders among them. A board with more is not laid out.
 pub const TILES_MAX: usize = 200;
+/// So many looks of a person's own a board has at most.
+pub const LOOKS_MAX: usize = 12;
 /// So many things that are wrong with a board go with it.
 pub const PROBLEMS_MAX: usize = 50;
 /// So many files that a workspace did not take of a board that the hub handed over are named, each with why.
@@ -26,6 +28,8 @@ pub enum Path {
     Board,
     /// `theme.json`
     Theme,
+    /// `looks/<name>.json`, a look of the person's own. It is named as a tile is.
+    Look(TileName),
     /// `widgets/<name>/widget.json` or `widgets/<name>/index.html`
     Tile(TileName, TileFile),
     /// `playbooks/<name>.md`, what the assistant follows for a tile. Its owner reads it with the draft, and no
@@ -58,6 +62,7 @@ impl Path {
         }
         let (folder, rest) = path.split_once('/')?;
         match folder {
+            "looks" => Some(Self::Look(rest.strip_suffix(".json")?.try_into().ok()?)),
             "widgets" => {
                 let (tile, file) = rest.split_once('/')?;
                 let file = [TileFile::Manifest, TileFile::Page].into_iter().find(|one| one.name() == file)?;
@@ -71,7 +76,7 @@ impl Path {
     /// The tile that the file is of.
     pub fn tile(&self) -> Option<&TileName> {
         match self {
-            Self::Board | Self::Theme => None,
+            Self::Board | Self::Theme | Self::Look(_) => None,
             Self::Tile(tile, _) | Self::Playbook(tile) => Some(tile),
         }
     }
@@ -82,6 +87,7 @@ impl fmt::Display for Path {
         match self {
             Self::Board => f.write_str("board.json"),
             Self::Theme => f.write_str("theme.json"),
+            Self::Look(look) => write!(f, "looks/{look}.json"),
             Self::Tile(tile, file) => write!(f, "widgets/{tile}/{}", file.name()),
             Self::Playbook(tile) => write!(f, "playbooks/{tile}.md"),
         }
@@ -126,7 +132,7 @@ mod tests {
 
     #[test]
     fn a_board_has_these_files_and_no_other() {
-        for path in ["board.json", "theme.json", "widgets/todo/index.html", "widgets/a-1/widget.json", "playbooks/todo.md"] {
+        for path in ["board.json", "theme.json", "looks/old-cookbook.json", "widgets/todo/index.html", "widgets/a-1/widget.json", "playbooks/todo.md"] {
             assert_eq!(Path::read(path).unwrap().to_string(), path);
         }
         let too_long = format!("widgets/{}/index.html", "a".repeat(41));
@@ -147,6 +153,9 @@ mod tests {
             "playbooks/a/b.md",
             "playbooks/.md",
             "playbooks/todo.txt",
+            "looks/a.css",
+            "looks/.json",
+            "looks/a/b.json",
         ] {
             assert_eq!(Path::read(path), None, "{path}");
         }
@@ -155,13 +164,13 @@ mod tests {
 
     #[test]
     fn they_are_sent_in_one_order() {
-        let mut paths: Vec<_> = ["playbooks/a.md", "widgets/b/widget.json", "widgets/a/index.html", "theme.json", "widgets/a/widget.json", "board.json"]
+        let mut paths: Vec<_> = ["playbooks/a.md", "widgets/b/widget.json", "widgets/a/index.html", "theme.json", "looks/z.json", "widgets/a/widget.json", "board.json"]
             .iter()
             .filter_map(|path| Path::read(path))
             .collect();
         paths.sort();
         let sorted: Vec<_> = paths.iter().map(Path::to_string).collect();
-        assert_eq!(sorted, ["board.json", "theme.json", "widgets/a/widget.json", "widgets/a/index.html", "widgets/b/widget.json", "playbooks/a.md"]);
+        assert_eq!(sorted, ["board.json", "theme.json", "looks/z.json", "widgets/a/widget.json", "widgets/a/index.html", "widgets/b/widget.json", "playbooks/a.md"]);
     }
 
     #[test]

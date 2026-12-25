@@ -92,6 +92,7 @@ impl Areas {
             tiles.routes(),
             day.routes(),
             sharing.routes(),
+            tilee_speech::routes(kit, env, net)?,
             tilee_entry::routes(env, tilee_entry::On { kit, net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day })?,
         ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);

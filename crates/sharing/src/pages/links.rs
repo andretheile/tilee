@@ -13,7 +13,7 @@ use tilee_kit::clients::Client;
 use tilee_kit::live::{Stream, Topic};
 use tilee_kit::{Answer, Refusal, Routes, Who, secrets};
 use tilee_rules::manifest::Manifest;
-use tilee_rules::theme::Theme;
+use tilee_rules::theme::{ForPage, Theme};
 use tilee_storage::Visitor;
 
 use super::Document;
@@ -74,7 +74,7 @@ struct Linked<'a> {
     manifest: Manifest,
     revision: String,
     url: String,
-    theme: Theme,
+    theme: ForPage<'a>,
     #[serde(flatten)]
     held: Held,
 }
@@ -84,7 +84,7 @@ async fn behind(State(this): State<Arc<Sharing>>, Path(token): Path<String>) -> 
     let Behind { owner, manifest, look, theme } = this.behind(&link).await?.ok_or_else(gone)?;
     let held = this.boards.contents(&look.tile, false).await?;
     let url = this.shows(&manifest, &look, Address::Linked { link });
-    let linked = Linked { app_name: &this.kit.settings.name, owner: json!({ "name": owner }), manifest, revision: look.revision, url, theme, held };
+    let linked = Linked { app_name: &this.kit.settings.name, owner: json!({ "name": owner }), manifest, revision: look.revision, url, theme: theme.for_visitors(), held };
     Ok(Json(serde_json::to_value(linked)?))
 }
 

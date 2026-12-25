@@ -309,6 +309,23 @@ async fn an_answer_says_which_changed_tiles_are_in_the_gallery() {
 }
 
 #[tokio::test]
+async fn a_builders_answer_names_the_looks_it_made_and_an_assistants_does_not() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    let last = async |conversation: &str| hub.reads(conversation).await["messages"].as_array().unwrap().last().unwrap().clone();
+    let ends = |text: &str| json!([{ "type": "end", "ok": true, "text": text, "looks": ["cookbook", "harbour", "kiosk", "night"] }]);
+    for (text, said) in [("Warm, with a serif.", "Warm, with a serif."), ("", "The look is ready to try.")] {
+        let run = hub.run("builder", "A look like an old cookbook").await;
+        assert_eq!(hub.says(&run, ends(text)).await.0, 200);
+        let answer = last("builder").await;
+        assert_eq!((answer["text"].as_str().unwrap(), &answer["looks"]), (said, &json!(["cookbook", "harbour", "kiosk"])));
+    }
+    let run = hub.run("assistant", "A look like an old cookbook").await;
+    assert_eq!(hub.says(&run, ends("Ask the builder.")).await.0, 200);
+    assert_eq!(last("assistant").await.get("looks"), None);
+}
+
+#[tokio::test]
 async fn what_a_workspace_says_is_taken_in_its_order_also_when_it_arrives_slowly() {
     let hub = Hub::new().await;
     let _runner = hub.runner().await;

@@ -14,6 +14,7 @@ import { ConnectDialog } from './components/Connect.tsx';
 import { FileReadingWindow } from './components/FileReading.tsx';
 import { GalleryView } from './components/Gallery.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
+import { TryingLook } from './components/TryLook.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { GALLERY_ROUTE } from './gallery.ts';
 import { LookInUse } from './look.ts';
@@ -50,7 +51,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
 
   // Every page of the board stands on the board's own background: the board, a tile's full view, the
   // welcome, the gallery, the lists and what is shared.
-  const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />;
+  const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />;
   // /welcome shows the guided sign-in as a page of its own.
   if (board.mode === 'server' && state.welcome) {
     return (
@@ -70,6 +71,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   return (
     <>
       {backdrop}
+      {!wall && <TryingLook state={state} client={client} />}
       <LookInUse value={lookOf(board.theme)}>
         <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
       </LookInUse>

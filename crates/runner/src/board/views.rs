@@ -8,6 +8,7 @@
 //! to know which of its files are not in it. Only then it lets go of its own copy.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::FutureExt as _;
@@ -18,7 +19,8 @@ use tilee_rules::hash::sha256;
 use tilee_rules::manifest;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::Problem;
-use tilee_rules::snapshot::{FILE_MAX_BYTES, MAX_BYTES, NOT_TAKEN_MAX, Path, TILES_MAX, TileFile};
+use tilee_rules::snapshot::{FILE_MAX_BYTES, LOOKS_MAX, MAX_BYTES, NOT_TAKEN_MAX, Path, TILES_MAX, TileFile};
+use tilee_rules::theme::LOOK_MAX_BYTES;
 use tilee_rules::{json, playbook};
 use tilee_workspace::refusal::{Refusal, Result};
 
@@ -29,9 +31,9 @@ use crate::repo::{Held, Place};
 use crate::reports::{Kind, NotSent, Report};
 use crate::secrets::Values;
 
-const SHOWN: [&str; 4] = ["board.json", "theme.json", "widgets/*/widget.json", "widgets/*/index.html"];
+const SHOWN: [&str; 5] = ["board.json", "theme.json", "looks/*", "widgets/*/widget.json", "widgets/*/index.html"];
 /// Its owner sees these too.
-const OWN: [&str; 5] = [SHOWN[0], SHOWN[1], SHOWN[2], SHOWN[3], "playbooks/*"];
+const OWN: [&str; 6] = [SHOWN[0], SHOWN[1], SHOWN[2], SHOWN[3], SHOWN[4], "playbooks/*"];
 /// So often the hub's board is taken before a view waits as after any failure.
 const TAKES: usize = 2;
 
@@ -71,7 +73,7 @@ impl View {
         }
         // A playbook is of a tile.
         parts.retain(|tile, files| tile.is_none() || files.keys().any(|path| matches!(path, Path::Tile(..))));
-        let (mut view, mut bytes, mut tiles) = (Self::default(), 0, 0);
+        let (mut view, mut bytes, mut tiles, mut looks) = (Self::default(), 0, 0, 0);
         for (tile, files) in parts {
             tiles += usize::from(tile.is_some());
             if tiles > TILES_MAX {
@@ -82,7 +84,11 @@ impl View {
             let mut part = BTreeMap::new();
             for (path, file) in files.into_iter().filter(|(path, _)| has_page || !matches!(path, Path::Tile(_, TileFile::Page))) {
                 match check(&path, file, secrets) {
-                    Ok(text) => drop(part.insert(path, text)),
+                    Ok(_) if is_look(&path) && looks == LOOKS_MAX => view.leave([path], &format!("more than {LOOKS_MAX} looks")),
+                    Ok(text) => {
+                        looks += usize::from(is_look(&path));
+                        part.insert(path, text);
+                    }
                     Err(why) => view.leave([path], &why),
                 }
             }
@@ -113,6 +119,7 @@ fn has_page(files: &BTreeMap<Path, Found>) -> bool {
 fn check(path: &Path, Found { size, text }: Found, secrets: &Values) -> Result<String, String> {
     match path {
         Path::Playbook(_) if size > playbook::MAX_BYTES => return Err(format!("larger than a playbook may be ({size} bytes, at most {})", playbook::MAX_BYTES)),
+        Path::Look(_) if size > LOOK_MAX_BYTES => return Err(format!("larger than a look may be ({size} bytes, at most {LOOK_MAX_BYTES})")),
         _ if size > FILE_MAX_BYTES => return Err(format!("larger than 1 MB ({:.2} MB)", size as f64 / FILE_MAX_BYTES as f64)),
         _ => {}
     }
@@ -123,17 +130,47 @@ fn check(path: &Path, Found { size, text }: Found, secrets: &Values) -> Result<S
     }
 }
 
+fn is_look(path: &Path) -> bool {
+    matches!(path, Path::Look(_))
+}
+
+/// Whether the hub knows what a look of the person's own is. One that does not would refuse all of a board because of it. So
+/// it is believed to until it refuses one, and again whenever the connection is another, which may be to a newer hub.
+pub struct TakesLooks(AtomicBool);
+
+impl Default for TakesLooks {
+    fn default() -> Self {
+        Self(AtomicBool::new(true))
+    }
+}
+
+impl TakesLooks {
+    pub fn get(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    fn set(&self, takes: bool) {
+        self.0.store(takes, Ordering::Relaxed);
+    }
+}
+
 /// A view as it is sent.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Body<'a> {
     commit: &'a str,
     #[serde(serialize_with = "by_path")]
-    files: &'a BTreeMap<Path, String>,
+    files: BTreeMap<&'a Path, &'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     problems: Vec<Problem>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     not_taken: Vec<NotTaken>,
+}
+
+impl<'a> Body<'a> {
+    fn of(commit: &'a str, view: &'a View) -> Self {
+        Self { commit, files: view.files.iter().map(|(path, text)| (path, text.as_str())).collect(), problems: Vec::new(), not_taken: Vec::new() }
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -142,7 +179,7 @@ struct NotTaken {
     reason: String,
 }
 
-fn by_path<S: Serializer>(files: &BTreeMap<Path, String>, serializer: S) -> Result<S::Ok, S::Error> {
+fn by_path<S: Serializer>(files: &BTreeMap<&Path, &str>, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.collect_map(files.iter().map(|(path, text)| (path.to_string(), text)))
 }
 
@@ -225,9 +262,9 @@ impl Shown {
         let commit = repository.latest().await?.unwrap_or_default();
         let view = View::of(&self.board, Place::Folder).await?;
         unsent.say(Kind::Draft, view.left.iter().map(|(path, why)| error(path.to_string(), format!("Not uploaded: {why}"))).collect());
-        let body = Body { commit: &commit, files: &view.files, problems: unsent.list(), not_taken: Vec::new() };
+        let body = Body { problems: unsent.list(), ..Body::of(&commit, &view) };
         let taken = awaited.get();
-        let sent = self.put(hub, &body, taken.as_ref().map(|taken| taken.held.id.as_str()), anew).await?;
+        let sent = self.put(hub, body, taken.as_ref().map(|taken| taken.held.id.as_str()), anew).await?;
         self.board.edits.draft_went_up(view.files.get(&Path::Board).map(String::as_str));
         Ok(sent)
     }
@@ -243,7 +280,7 @@ impl Shown {
                     log.warn("handover.file-not-taken", &[("path", path), ("reason", reason)]);
                 }
                 log.info("handover.ending", &[("commit", commit), ("files", &view.files.len())]);
-                self.put(hub, &Body { commit, files: &view.files, problems: Vec::new(), not_taken }, Some(&held.id), true).await?;
+                self.put(hub, Body { not_taken, ..Body::of(commit, &view) }, Some(&held.id), true).await?;
                 self.board.awaited.set(None);
                 self.board.reports.changed(Kind::Published);
                 return Ok(true);
@@ -259,11 +296,26 @@ impl Shown {
         if !view.left.is_empty() {
             return Ok(false);
         }
-        self.put(hub, &Body { commit: &commit, files: &view.files, problems: Vec::new(), not_taken: Vec::new() }, None, anew).await
+        self.put(hub, Body::of(&commit, &view), None, anew).await
     }
 
-    /// Sends a view unless the hub has the same.
-    async fn put(&mut self, hub: &Hub, view: &Body<'_>, handed_over: Option<&str>, anew: bool) -> Result<bool, NotSent> {
+    /// Sends a view unless the hub has the same: without the looks to one that knows none, which shows their base then.
+    async fn put(&mut self, hub: &Hub, mut view: Body<'_>, handed_over: Option<&str>, anew: bool) -> Result<bool, NotSent> {
+        let takes_looks = Arc::clone(&self.board.takes_looks);
+        if view.files.keys().any(|path| is_look(path)) && (anew || takes_looks.get()) {
+            let sent = self.put_as_it_is(hub, &view, handed_over, anew).await;
+            let is_refused = matches!(&sent, Err(NotSent::Hub(failure)) if failure.is("invalid_path"));
+            takes_looks.set(!is_refused);
+            if !is_refused {
+                return sent;
+            }
+            self.board.log.warn("snapshot.looks-refused", &[("effect", &"the hub is older than this workspace and gets the board without the looks of the person's own")]);
+        }
+        view.files.retain(|path, _| !is_look(path));
+        self.put_as_it_is(hub, &view, handed_over, anew).await
+    }
+
+    async fn put_as_it_is(&mut self, hub: &Hub, view: &Body<'_>, handed_over: Option<&str>, anew: bool) -> Result<bool, NotSent> {
         let body = to_raw_value(view).map_err(|error| Refusal::new("EIO", error.to_string()))?;
         let hash = sha256(body.get());
         if !anew && self.has.as_ref() == Some(&hash) {
@@ -353,6 +405,9 @@ mod tests {
         let (go, stay) = chosen((0..9).flat_map(tile).collect());
         assert_eq!((go.len(), stay.len()), (14, 4));
         assert_eq!(stay[0], ("widgets/t007/widget.json".to_owned(), "the snapshot would exceed 8 MB with widget \"t007\"".to_owned()));
+        let looks = (10..=10 + LOOKS_MAX).map(|n| found(&format!("looks/l{n}.json"), "{}"));
+        let (go, stay) = chosen(looks.chain([found("theme.json", "{}"), found("looks/a.json", &" ".repeat(LOOK_MAX_BYTES + 1))]).collect());
+        assert_eq!((go.len(), &stay[0].1[..], &stay[1]), (1 + LOOKS_MAX, "larger than a look may be", &("looks/l22.json".to_owned(), "more than 12 looks".to_owned())));
         let (go, stay) = chosen((0..=TILES_MAX).map(|n| found(&format!("widgets/t{n:03}/widget.json"), "{}")).collect());
         assert_eq!((go.len(), stay), (TILES_MAX, vec![("widgets/t200/widget.json".to_owned(), "more than 200 widgets".to_owned())]));
     }

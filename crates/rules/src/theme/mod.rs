@@ -7,21 +7,26 @@
 
 mod colour;
 mod looks;
+mod own;
 mod tokens;
 mod words;
 
+use std::borrow::Cow;
 use std::fmt::Display;
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::fields::{Version, one_of};
+use crate::fields::{self, Version, one_of};
 use crate::json;
+use crate::names::TileName;
 use crate::problems::Problems;
 use crate::said::Sentence;
 use colour::Colour;
 use looks::Preset;
 
+pub use own::{Looks, MAX_BYTES as LOOK_MAX_BYTES, OwnLook};
 pub use tokens::Tokens;
 use words::{Chat, Density, Font, FontSize, Gradient, Mode, Pattern, Plate, Style, Today, Variant};
 
@@ -60,6 +65,20 @@ pub struct Theme {
     radius: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     font: Option<Font>,
+    /// A look of the person's own, which takes the place of a variant. Its name goes to nobody but them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    look: Option<TileName>,
+    #[serde(skip)]
+    wears: Option<Arc<OwnLook>>,
+}
+
+/// A theme as a page gets it: with what is drawn of a look of the person's own, which is in no table of the page's.
+#[derive(Serialize)]
+pub struct ForPage<'a> {
+    #[serde(flatten)]
+    theme: Cow<'a, Theme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wears: Option<&'a Preset>,
 }
 
 /// Which of the two a look is drawn in.
@@ -120,19 +139,21 @@ impl Theme {
             accent: None,
             radius: None,
             font: None,
+            look: None,
+            wears: None,
         }
     }
 
     /// The text of a theme.json. What is wrong in it is said, and is then as if it were left out; a file that names
-    /// no style is laid over the standard look.
-    pub fn read(text: &str, problems: &mut Problems) -> Self {
-        problems.json(FILE, text).map(|value| Self::checked(&value, problems)).unwrap_or_default()
+    /// no style is laid over the standard look. `looks`: those that the person has of their own.
+    pub fn read(text: &str, looks: &Looks, problems: &mut Problems) -> Self {
+        problems.json(FILE, text).map(|value| Self::checked(&value, looks, problems)).unwrap_or_default()
     }
 
     /// The theme that the page sends: right in everything, or a sentence that says what is not.
-    pub fn from_page(value: &Value) -> Result<Self, String> {
+    pub fn from_page(value: &Value, looks: &Looks) -> Result<Self, String> {
         let mut problems = Problems::default();
-        let theme = Self::checked(value, &mut problems);
+        let theme = Self::checked(value, looks, &mut problems);
         problems.first().map_or(Ok(theme), |what| Err(what.to_owned()))
     }
 
@@ -157,30 +178,54 @@ impl Theme {
         Tokens::of(self)
     }
 
-    fn preset(&self) -> &'static Preset {
+    /// For its owner's page.
+    pub fn for_page(&self) -> ForPage<'_> {
+        ForPage { theme: Cow::Borrowed(self), wears: self.wears.as_deref().map(OwnLook::preset) }
+    }
+
+    /// For somebody else's page, who sees the look and does not learn what its owner calls it.
+    pub fn for_visitors(&self) -> ForPage<'_> {
+        ForPage { theme: Cow::Owned(Self { look: None, ..self.clone() }), ..self.for_page() }
+    }
+
+    fn preset(&self) -> &Preset {
+        if let Some(look) = &self.wears {
+            return look.preset();
+        }
         let look = self.style.look();
         look.variants.iter().find(|(name, _)| Some(*name) == self.variant).map_or(&look.preset, |(_, preset)| preset)
     }
 
-    fn checked(value: &Value, problems: &mut Problems) -> Self {
+    fn checked(value: &Value, looks: &Looks, problems: &mut Problems) -> Self {
         let Value::Object(object) = value else {
             problems.error(FILE, crate::say!("problem.theme_not_object"), "; using the default theme");
             return Self::default();
         };
-        let mut theme = object.get("style").and_then(|style| word(&Style::ALL)(style).ok()).map_or_else(Self::default, Self::of);
+        let named = object.get("look").and_then(Value::as_str).and_then(|name| looks.named(name).ok());
+        let style = named.as_ref().map(|(_, look)| look.base()).or_else(|| word(&Style::ALL)(object.get("style")?).ok());
+        let mut theme = style.map_or_else(Self::default, Self::of);
         problems.unknown_fields(
             FILE,
             "",
             object,
-            &["version", "mode", "style", "variant", "today", "chat", "pattern", "palette", "accent", "radius", "font", "fontSize", "density", "background", "tileOpacity"],
+            &["version", "mode", "style", "variant", "today", "chat", "pattern", "palette", "accent", "radius", "font", "look", "fontSize", "density", "background", "tileOpacity"],
         );
         problems.version(FILE, object);
 
         let mut fields = Fields { object, problems };
         fields.set("mode", &mut theme.mode, word(&Mode::ALL));
-        fields.set("style", &mut theme.style, word(&Style::ALL));
-        let (own, preset) = ("using the style's own", &theme.style.look().preset);
-        fields.choose("variant", &mut theme.variant, own, |value| of_style(word(&Variant::ALL)(value)?, theme.style));
+        fields.set("style", &mut theme.style, |value| match (word(&Style::ALL)(value)?, &named) {
+            (style, Some((name, look))) if style != look.base() => Err(format!("is \"{style}\", and the look \"{name}\" is made from \"{}\"", look.base()).into()),
+            (style, _) => Ok(style),
+        });
+        let own = "using the style's own";
+        let mut look = None;
+        fields.choose("look", &mut look, own, |value| looks.named(fields::text(Some(value), "a text")?).map_err(Fault::from));
+        let preset = look.as_ref().map_or(&theme.style.look().preset, |(_, look)| look.preset());
+        fields.choose("variant", &mut theme.variant, own, |value| match &look {
+            Some((name, _)) => Err(format!("has no place beside the look \"{name}\"").into()),
+            None => of_style(word(&Variant::ALL)(value)?, theme.style),
+        });
         fields.choose("today", &mut theme.today, own, word(&Today::ALL));
         fields.choose("chat", &mut theme.chat, own, word(&Chat::ALL));
         fields.choose("pattern", &mut theme.pattern, own, word(&Pattern::ALL));
@@ -194,8 +239,19 @@ impl Theme {
         fields.set("density", &mut theme.density, word(&Density::ALL));
         fields.set("background", &mut theme.background, Background::read);
         fields.set("tileOpacity", &mut theme.tile_opacity, |value| from_to(value, OPACITY_MIN, 1.0));
+        (theme.look, theme.wears) = look.unzip();
         theme
     }
+}
+
+/// The text of a theme.json that wears this look no more, for when the look goes; `None` when it does not wear it. All else that
+/// it says stays, and the look's base shows, which stands beside the name.
+pub fn take_off(text: &str, look: &TileName) -> Option<String> {
+    let mut theme = json::parse(text.strip_prefix('\u{feff}').unwrap_or(text)).ok()?;
+    let fields = theme.as_object_mut()?;
+    fields.get("look").filter(|worn| worn.as_str() == Some(look))?;
+    fields.shift_remove("look");
+    json::file_text(&theme, Some(text))
 }
 
 /// A variant, when the style has it.
@@ -316,17 +372,24 @@ mod tests {
     }
 
     fn read(file: &Value) -> (Theme, Vec<String>) {
+        wearing(file, &Value::Null)
+    }
+
+    /// The theme on a board that has these looks, by their names.
+    fn wearing(file: &Value, looks: &Value) -> (Theme, Vec<String>) {
+        let files: Vec<_> = looks.as_object().into_iter().flatten().map(|(name, look)| (TileName::try_from(name.as_str()).unwrap(), look.to_string())).collect();
         let mut problems = Problems::default();
-        let theme = Theme::read(&file.to_string(), &mut problems);
-        (theme, problems.list().into_iter().map(|problem| problem.message).collect())
+        let looks = Looks::read(files.iter().map(|(name, text)| (name, text.as_str())), &mut problems);
+        let theme = Theme::read(&file.to_string(), &looks, &mut problems);
+        (theme, problems.list().into_iter().map(|problem| if problem.file == FILE { problem.message } else { format!("{}: {}", problem.file, problem.message) }).collect())
     }
 
     #[test]
     fn a_tile_is_given_what_the_page_is_drawn_with() {
         for case in cases()["tokens"].as_array().unwrap() {
-            let (theme, problems) = read(&case["file"]);
+            let (theme, problems) = wearing(&case["file"], &case["looks"]);
             assert_eq!(problems, [""; 0], "{}", case["file"]);
-            assert!(json::same(&json!(theme), &case["theme"]), "{}: {}", case["file"], json!(theme));
+            assert!(json::same(&json!(theme.for_page()), &case["theme"]), "{}: {}", case["file"], json!(theme.for_page()));
             let tokens = theme.tokens();
             assert!(json::same(&json!(tokens), &case["tokens"]), "{}: {}", case["file"], json!(tokens));
             assert_eq!(hash::sha256(tokens.tile_css()), case["css"], "{}", case["file"]);
@@ -336,8 +399,8 @@ mod tests {
     #[test]
     fn what_is_wrong_is_said_and_the_rest_is_used() {
         for case in cases()["wrong"].as_array().unwrap() {
-            let (theme, problems) = read(&case["file"]);
-            assert!(json::same(&json!(theme), &case["theme"]), "{}: {}", case["file"], json!(theme));
+            let (theme, problems) = wearing(&case["file"], &case["looks"]);
+            assert!(json::same(&json!(theme.for_page()), &case["theme"]), "{}: {}", case["file"], json!(theme.for_page()));
             assert_eq!(json!(problems), case["problems"]);
         }
     }
@@ -345,8 +408,8 @@ mod tests {
     #[test]
     fn the_page_may_send_nothing_wrong() {
         let theme = json!({ "version": 1, "style": "lines", "variant": "sky", "accent": "#ABC", "background": { "kind": "image", "blur": 3 } });
-        assert_eq!(Theme::from_page(&theme).unwrap(), read(&theme).0);
-        let refused = |theme: Value| Theme::from_page(&theme).unwrap_err();
+        assert_eq!(Theme::from_page(&theme, &Looks::default()).unwrap(), read(&theme).0);
+        let refused = |theme: Value| Theme::from_page(&theme, &Looks::default()).unwrap_err();
         assert_eq!(refused(json!({ "accent": "red", "radius": 99 })), "accent must be a hex colour such as \"#4f7cff\"");
         assert_eq!(refused(json!({ "css": "body {}" })), "css is not a known field");
         assert_eq!(refused(json!([])), "must be a JSON object");
@@ -356,9 +419,9 @@ mod tests {
     #[test]
     fn a_file_that_is_no_json_shows_the_standard_look() {
         let mut problems = Problems::default();
-        assert_eq!(Theme::read("{", &mut problems), Theme::default());
+        assert_eq!(Theme::read("{", &Looks::default(), &mut problems), Theme::default());
         assert!(problems.list()[0].message.starts_with("is not valid JSON: "));
-        assert_eq!(Theme::read("\u{feff}{\"style\":\"neon\"}", &mut Problems::default()), Theme::of(Style::Neon));
+        assert_eq!(Theme::read("\u{feff}{\"style\":\"neon\"}", &Looks::default(), &mut Problems::default()), Theme::of(Style::Neon));
     }
 
     #[test]
@@ -371,6 +434,30 @@ mod tests {
         assert_eq!(theme.without_background().accent, theme.accent);
         let plain = read(&json!({ "style": "day", "variant": "soft", "mode": "dark", "fontSize": "large" })).0;
         assert_eq!(theme.for_another_account(), plain);
+    }
+
+    #[test]
+    fn a_look_that_goes_is_taken_off() {
+        let look: TileName = "cookbook".try_into().unwrap();
+        let theme = r##"{"style": "day", "look": "cookbook", "mine": 1, "accent": "#123456"}"##;
+        assert_eq!(take_off(theme, &look).unwrap(), "{\n  \"style\": \"day\",\n  \"mine\": 1,\n  \"accent\": \"#123456\"\n}\n");
+        for other in [r#"{"style":"day","look":"harbour"}"#, r#"{"style":"day"}"#, "[]", "{"] {
+            assert_eq!(take_off(other, &look), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_look_of_ones_own_is_drawn_for_visitors_and_named_only_for_its_owner() {
+        let cases = cases();
+        let case = &cases["tokens"].as_array().unwrap().iter().find(|case| case["looks"].is_object()).unwrap();
+        let (theme, _) = wearing(&case["file"], &case["looks"]);
+        assert_eq!(json!(theme)["look"], "cookbook");
+        assert!(json!(theme).get("wears").is_none(), "the file has the name alone");
+        let (own, visitors) = (json!(theme.for_page()), json!(theme.for_visitors()));
+        assert_eq!((&own["look"], &own["wears"]), (&json!("cookbook"), &visitors["wears"]));
+        assert!(visitors.get("look").is_none() && !visitors.to_string().to_lowercase().contains("cook"), "{visitors}");
+        // A tile of another account could tell its owner whose look this is.
+        assert_eq!(theme.for_another_account(), Theme::of(Style::Day));
     }
 
     /// Every style and variant with every plate, light and dark, solid and not, with accents that are hard to read.

@@ -21,6 +21,7 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::NotMade;
+use super::look::Look;
 use crate::board::Board;
 use crate::repo::{NO_FILE, Place, Turn};
 use crate::reports::Kind;
@@ -33,6 +34,16 @@ const THROUGH: Duration = Duration::from_secs(60);
 const LATEST: Duration = Duration::from_secs(10 * 60);
 /// So long after a tile went up, the page has shown it.
 const SHOWN_AFTER: Duration = Duration::from_secs(3);
+
+/// What the page asks for with a `board-edit`.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Change {
+    /// The file of a look, which is a commit of its own.
+    Look(Look),
+    #[serde(untagged)]
+    Edit(Edit),
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -179,7 +190,14 @@ impl Edits {
 }
 
 impl Board {
-    pub(super) async fn edit(self, edit: Edit) -> Answer {
+    pub(super) async fn change(self, change: Change) -> Answer {
+        match change {
+            Change::Look(look) => self.put_look(look).await,
+            Change::Edit(edit) => self.edit(edit).await,
+        }
+    }
+
+    async fn edit(self, edit: Edit) -> Answer {
         let part = edit.part();
         let turn = self.repository.turn().await;
         let made = self.put(&turn, edit).await;
@@ -202,10 +220,7 @@ impl Board {
     /// to know.
     async fn put(&self, turn: &Turn<'_>, edit: Edit) -> Result<(bool, Sentence), NotMade> {
         let file = edit.part().file();
-        let text = turn
-            .text_to_change(file)
-            .await
-            .map_err(|refusal| if refusal.is(NO_FILE) { say!("edit.not_a_file", file = file) } else { say!("edit.cannot_read", file = file, error = super::reason(&refusal)) })?;
+        let text = text_to_change(turn, file).await?;
         let mut merged = Merged::default();
         let mut placed = Vec::new();
         let next = match edit {
@@ -261,6 +276,12 @@ impl Board {
             self.commit_edits(&turn, Some(Instant::now())).await;
         }
     }
+}
+
+/// The text of a file that is changed next, or what the person is told when there is no telling what it says.
+pub(super) async fn text_to_change(turn: &Turn<'_>, file: &str) -> Result<Option<String>, Sentence> {
+    let text = turn.text_to_change(file).await;
+    text.map_err(|refusal| if refusal.is(NO_FILE) { say!("edit.not_a_file", file = file) } else { say!("edit.cannot_read", file = file, error = super::reason(&refusal)) })
 }
 
 fn document(text: Option<&str>) -> Result<Document, Sentence> {

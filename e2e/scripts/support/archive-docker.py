@@ -3,10 +3,8 @@
 # a machine without Docker (archive-scripts.test.ts). Volumes are folders; `docker run` runs what the
 # scripts run in their containers on those folders (the image's users and --with-chown are left out:
 # the machine has neither); `docker exec` of the hub runs its admin CLI (HUB_PROGRAM); the workspace's
-# own database is played (board-db's `cluster` is the real code, on the folder). Every call is
+# own programs are played: board-prep, and board-db as far as a script asks it. Every call is
 # logged in order. The state is a JSON file: containers, networks, labels, and what should fail.
-import importlib.machinery
-import importlib.util
 import json
 import os
 import re
@@ -15,8 +13,6 @@ import subprocess
 import sys
 import time
 
-# board-db is loaded as a module from the repository: no bytecode is written beside it.
-sys.dont_write_bytecode = True
 ROOT = os.environ['FAKE_ROOT']
 REPO = os.environ['REPO']
 STATE = os.path.join(ROOT, 'state.json')
@@ -46,15 +42,11 @@ s.setdefault('volumeLabels', {})
 
 
 def board_db_cluster(volume_dir):
-    path = os.path.join(REPO, 'runner/exec/board-db')
-    loader = importlib.machinery.SourceFileLoader('board_db', path)
-    spec = importlib.util.spec_from_loader('board_db', loader)
-    m = importlib.util.module_from_spec(spec)
-    loader.exec_module(m)
-    m.VOLUME = volume_dir
-    m.CLUSTER = os.path.join(volume_dir, m.MAJOR)
-    m.check_volume = lambda: None
-    return m.cluster_state()
+    """What board-db says of a volume: one with files that are no database is a problem."""
+    cluster = os.path.join(volume_dir, '17')
+    files = os.listdir(cluster) if os.path.isdir(cluster) else []
+    state, message = ('none', 'no database yet') if not files else ('cluster', '') if 'PG_VERSION' in files else ('problem', f'{cluster} holds files but no PG_VERSION')
+    return {'state': state, 'cluster': cluster, 'major': '17', 'message': message}
 
 
 def fmt_value(fmt, obj, kind):
@@ -269,8 +261,8 @@ if a[0] == 'run':
         mapped = mapped[3:]
         entry = mapped[0]
         mapped = mapped[1:]
-    if entry == '/usr/bin/python3':
-        if mapped[-1] == 'dump' and mapped[-2].endswith('board-db'):
+    if entry.endswith('/board-db'):
+        if mapped == ['dump']:
             state = board_db_cluster(mounts['/var/lib/board/db'])
             if state['state'] == 'none':
                 print('board-db: the volume holds no database yet', file=sys.stderr)
@@ -281,17 +273,18 @@ if a[0] == 'run':
             sys.stdout.buffer.write(b'PGDMP\x01\x0e\x00 a fake dump of the board database, by its own server')
             print('board-db: database-bytes 7654321', file=sys.stderr)
             sys.exit(0)
-        if mapped[-1] == 'cluster' and mapped[-2].endswith('board-db'):
+        if mapped == ['cluster']:
             print(json.dumps(board_db_cluster(mounts['/var/lib/board/db'])))
             sys.exit(0)
-        if any(x.endswith('board-prep') for x in mapped):
-            token = sys.stdin.readline().strip()
-            home = mounts['/home']
-            os.makedirs(os.path.join(home, 'runner/.board'), exist_ok=True)
-            if token:
-                with open(os.path.join(home, 'runner/.board/workspace-token'), 'w') as f:
-                    f.write(token + '\n')
-            sys.exit(0)
+    if entry.endswith('/board-prep'):
+        token = sys.stdin.readline().strip()
+        home = mounts['/home']
+        os.makedirs(os.path.join(home, 'runner/.board'), exist_ok=True)
+        if token:
+            with open(os.path.join(home, 'runner/.board/workspace-token'), 'w') as f:
+                f.write(token + '\n')
+        sys.exit(0)
+    if entry == '/usr/bin/python3':
         if 'measure-dump' in mapped:
             # The dumps here are stand-ins, which no pg_restore reads.
             print(json.dumps({'bytes': 7654321, 'entries': 1, 'schemas': s.get('dumpSchemas', [])}))

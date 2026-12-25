@@ -12,6 +12,7 @@
 //! A check of an agent has runs of both kinds too, of which the hub hears nothing ([`Runs::try_out`]).
 
 mod asked;
+mod brief;
 mod notes;
 mod prompt;
 mod telling;
@@ -40,7 +41,7 @@ use self::notes::Keeper;
 use self::telling::{Built, End, Left, PutBack, Telling, Told};
 use crate::agents::{Agents, Event, Outcome, Stop, Task, Use};
 use crate::board::Board;
-use crate::callers::{self, Callers};
+use crate::callers::{self, Callers, Going};
 use crate::hub::Id;
 use crate::person::Person;
 use crate::projects::Projects;
@@ -62,13 +63,14 @@ const SUBJECT_MAX: usize = 72;
 const NAMED: usize = 50;
 const PATH_MAX: usize = 300;
 /// What the assistant changes in no run. The files of the CLIs are among it, which would set them up.
-const KEPT: [&str; 22] = [
+const KEPT: [&str; 23] = [
     "widgets/",
     "offers/",
     "playbooks/",
     "projects.json",
     "board.json",
     "theme.json",
+    "looks/",
     "bin/",
     "examples/",
     "manual/",
@@ -97,6 +99,8 @@ pub struct Parts {
     pub secrets: Secrets,
     pub projects: Projects,
     pub person: Person,
+    /// What every program of the runner finds in its environment.
+    pub env: BTreeMap<String, String>,
 }
 
 /// A copy of it is the same one.
@@ -118,7 +122,7 @@ struct Inner {
 #[derive(Default)]
 struct State {
     /// Those that go, and those that wait for the place of an earlier one.
-    going: Vec<Going>,
+    going: Vec<Goes>,
     /// The latest ones that ever were.
     known: VecDeque<Id>,
     is_over: bool,
@@ -128,7 +132,7 @@ impl State {
     /// A run has begun, which this stops.
     fn begin(&mut self, asked: &Asked) -> Stop {
         let stop = Stop::new();
-        self.going.push(Going { run: asked.run.clone(), is_builders: asked.is_builders(), stop: stop.clone() });
+        self.going.push(Goes { run: asked.run.clone(), is_builders: asked.is_builders(), stop: stop.clone() });
         self.known.push_back(asked.run.clone());
         if self.known.len() > REMEMBERED {
             self.known.pop_front();
@@ -144,7 +148,7 @@ pub struct Tried {
     pub was_stopped: bool,
 }
 
-struct Going {
+struct Goes {
     run: Id,
     is_builders: bool,
     stop: Stop,
@@ -227,8 +231,9 @@ impl Runs {
         }
         let stop = state.begin(&asked);
         let this = self.clone();
+        let now = Instant::now();
         tokio::spawn(async move {
-            this.carry_out(asked, stop).await;
+            this.carry_out(asked, now, stop).await;
             drop(until_told);
         });
         Answer::yes()
@@ -273,15 +278,14 @@ impl Runs {
     }
 
     /// One run, until the hub knows how it ended. The next one has its place before that.
-    async fn carry_out(&self, asked: Asked, stop: Stop) {
+    async fn carry_out(&self, asked: Asked, since: Instant, stop: Stop) {
         let Inner { parts: Parts { uploads, secrets, .. }, log, .. } = &*self.0;
-        let (telling, sending) = Telling::of(&asked.run, uploads.hub.clone(), secrets.clone(), log.clone());
+        let (telling, sending) = Telling::of(&asked.run, since.into(), uploads.hub.clone(), secrets.clone(), log.clone());
         let going = async {
-            let begun = Instant::now();
             let end = self.go(&asked, &stop, &telling).await.map_or_else(End::failed, |(outcome, left)| end(outcome, left));
             // Its words may be somebody's.
             let (kind, commit) = (end.error.as_ref().map_or_else(|| "none".to_owned(), |why| format!("{:?}", why.kind)), end.left.commit.as_deref().unwrap_or("none"));
-            log.info("run.end", &[("run", &asked.run), ("ok", &end.ok), ("error", &kind), ("ms", &begun.elapsed().as_millis()), ("commit", &commit)]);
+            log.info("run.end", &[("run", &asked.run), ("ok", &end.ok), ("error", &kind), ("ms", &since.elapsed().as_millis()), ("commit", &commit)]);
             self.is_over(&asked.run);
             telling.tell(Told::End(Box::new(end)));
         };
@@ -318,6 +322,7 @@ impl Runs {
             (outcome, Left { commit: left.commit, built: built(&left.changed), ..Left::default() })
         } else {
             repository.begin_to_assist(&asked.run.to_string()).await;
+            telling.notes("run.check-begun");
             let outcome = self.work(asked, &agent, internet, stop, telling).await;
             let mut reverted = notes.close(Some(&asked.run)).await;
             let was = repository.has_assisted(&asked.run.to_string()).await;
@@ -377,15 +382,24 @@ impl Runs {
             }
         };
         let passing = |kind: &str| users.are_apart().then(|| format!("{PASSING}/{kind}"));
+        let env = self.env(asked, internet.as_ref(), passing(mode(asked)));
+        // Its service has just answered, so the user is there.
+        let user = users.number(hands).unwrap_or_default();
+        // Nobody wrote what a check asks.
+        let message = asked.check.as_ref().map_or_else(|| asked.prompt.clone(), |_| String::new());
+        let run = callers::Run { id: asked.run.clone(), kind: asked.kind, token: asked.token.clone(), message, opens_pages };
+        let going = callers.begin(run, user).await;
+        let brief =
+            if asked.is_builders() || asked.is_raw || agent.goes_on(asked.conversation.as_deref(), asked.is_new) { None } else { self.brief(asked, &env, stop, &going).await };
         let task = Task {
             run: asked.run.to_string(),
             conversation: asked.conversation.clone(),
             is_new: asked.is_new,
-            prompt: prompt::of(asked, &files),
+            prompt: prompt::of(asked, &files, brief.as_deref()),
             model: asked.model.clone(),
             effort: asked.effort.clone(),
             hands,
-            env: self.env(asked, internet.as_ref(), passing(mode(asked))),
+            env,
             internet,
             commands: if asked.is_builders() { Vec::new() } else { projects.commands_path() },
             kept: if asked.is_builders() { &[] } else { &KEPT },
@@ -393,17 +407,22 @@ impl Runs {
             own_mcp: asked.own_mcp.clone(),
             check: asked.check.clone(),
         };
-        // Its service has just answered, so the user is there.
-        let user = users.number(hands).unwrap_or_default();
-        // Nobody wrote what a check asks.
-        let message = asked.check.as_ref().map_or_else(|| asked.prompt.clone(), |_| String::new());
-        let run = callers::Run { id: asked.run.clone(), kind: asked.kind, token: asked.token.clone(), message, opens_pages };
-        let going = callers.begin(run, user).await;
+        let mut is_silent = true;
         let mut tell = |event| match event {
-            Event::Starts(leader) => going.has_started(leader),
-            Event::Says(text) => telling.tell(Told::Text { text }),
+            Event::Starts(leader) => {
+                telling.notes("run.spawned");
+                going.has_started(leader);
+            }
+            Event::Prints => telling.notes("run.first-output"),
+            Event::Says(text) => {
+                if std::mem::take(&mut is_silent) {
+                    telling.notes("run.first-text");
+                }
+                telling.tell(Told::Text { text });
+            }
             Event::Does(what) => telling.tell(Told::does(what)),
         };
+        telling.notes("run.prepared");
         let outcome = agent.run(&task, &mut tell).await;
         let ended = async {
             users.work_for(hands, None).await?;
@@ -416,6 +435,21 @@ impl Runs {
         }
         uploads.allowance.was_written();
         outcome
+    }
+
+    /// What the workspace says of itself to an assistant that begins anew. Without it the agent asks for that itself.
+    async fn brief(&self, asked: &Asked, env: &BTreeMap<String, String>, stop: &Stop, going: &Going) -> Option<String> {
+        let Parts { uploads, repository, env: every, .. } = &self.0.parts;
+        let mut env: BTreeMap<_, _> = every.iter().chain(env).map(|(name, value)| (name.clone(), value.clone())).collect();
+        // It reaches the hub through the runner alone, as every command of a run does.
+        env.remove("BOARD_HUB_URL");
+        let brief = brief::of(&uploads.users, hands(asked), env, repository.folder(), |leader| going.has_started(leader));
+        let brief = tokio::select! {
+            biased;
+            _ = stop.told() => return None,
+            brief = brief => brief,
+        };
+        brief.inspect_err(|refusal| self.0.log.warn("run.not-briefed", &[("run", &asked.run), ("error", refusal)])).ok()
     }
 
     /// What a run and its commands find in their environment.
@@ -490,11 +524,10 @@ fn built(changed: &[String]) -> Built {
         let names = changed.iter().filter_map(|path| path.strip_prefix(top)?.split_once('/')).filter_map(|(name, _)| TileName::try_from(name).ok());
         named(names)
     };
-    let playbooks = changed.iter().filter_map(|path| match snapshot::Path::read(path) {
-        Some(snapshot::Path::Playbook(tile)) => Some(tile),
-        _ => None,
-    });
-    Built { widgets: below("widgets/"), offers: below("offers/"), playbooks: named(playbooks) }
+    let files = || changed.iter().filter_map(|path| snapshot::Path::read(path));
+    let playbooks = files().filter_map(|path| if let snapshot::Path::Playbook(tile) = path { Some(tile) } else { None });
+    let looks = files().filter_map(|path| if let snapshot::Path::Look(name) = path { Some(name) } else { None });
+    Built { widgets: below("widgets/"), offers: below("offers/"), playbooks: named(playbooks), looks: named(looks) }
 }
 
 fn named(names: impl Iterator<Item = TileName>) -> Vec<String> {
@@ -528,8 +561,11 @@ mod tests {
             "offers/plants/refresh.py",
             "playbooks/plants.md",
             "playbooks/x/y.md",
+            "looks/cookbook.json",
+            "looks/x.txt",
+            "looks/x/y.json",
         ];
-        let Built { widgets, offers, playbooks } = built(&changed.map(str::to_owned));
-        assert_eq!((widgets, offers, playbooks), (vec!["clock".to_owned()], vec!["plants".to_owned()], vec!["plants".to_owned()]));
+        let Built { widgets, offers, playbooks, looks } = built(&changed.map(str::to_owned));
+        assert_eq!([widgets, offers, playbooks, looks], [["clock"], ["plants"], ["plants"], ["cookbook"]]);
     }
 }

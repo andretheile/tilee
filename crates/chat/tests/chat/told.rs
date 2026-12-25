@@ -266,3 +266,25 @@ async fn a_message_from_the_phone_hears_the_chats_about_tiles_too() {
     assert_eq!(lines(&told), [r#"the routine "COACH" in the chat of "todo", whose notes are in memory/tiles/todo/, wrote: "Knee?""#]);
     assert!(prompt(&told).contains("The user wrote by Telegram, "));
 }
+
+#[tokio::test]
+async fn whoever_speaks_is_understood_as_one_who_speaks() {
+    let (hub, mut runner) = world().await;
+    let mut says = async |conversation: &str, voice: Value| {
+        let (status, sent) = hub.asks("POST", "/api/chat/messages", json!({ "text": "Put milk on my two do list", "conversation": conversation, "voice": voice })).await;
+        assert_eq!(status, 202, "{sent}");
+        let trigger = runner.hears().await;
+        hub.ends(sent["run"]["id"].as_str().unwrap(), "Done.").await;
+        (sent["message"]["voice"].clone(), prompt(&trigger).to_owned())
+    };
+    let misheard = "The user said this message aloud and a program wrote it down, so ";
+    for conversation in ["assistant", "builder"] {
+        let (voice, told) = says(conversation, json!("read")).await;
+        assert!(voice == "read" && told.starts_with(misheard) && told.ends_with("\n\nPut milk on my two do list") && !told.contains("reads your final answer"), "{told}");
+        let (voice, told) = says(conversation, json!("aloud")).await;
+        assert!(voice == "aloud" && told.starts_with(misheard) && told.contains("Their device reads your final answer to them: "), "{told}");
+        assert_eq!(says(conversation, Value::Null).await, (Value::Null, "Put milk on my two do list".to_owned()));
+    }
+    let (code, _) = hub.refused("POST", "/api/chat/messages", json!({ "text": "Hi", "voice": "loud" })).await;
+    assert_eq!(code, 400);
+}

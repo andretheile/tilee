@@ -124,8 +124,9 @@ fn a_service_refuses_who_and_what_it_does_not_know() {
     assert_eq!(refusal("quiet", "script", &sh("id")), "uid 1007 may not ask the script service");
     assert_eq!(refusal("root", "script", &sh("id")), "uid 0 may not ask the script service");
 
-    // The runner has as `work` only git and its own helpers started, and as `quiet` nothing.
-    assert_eq!(refusal("runner", "quiet", &sh("id")), "uid 1001 may start only nothing as quiet, not /bin/sh");
+    // The runner has as `work` only git and its own helpers started, and as `quiet` the board's command.
+    assert_eq!(refusal("runner", "quiet", &sh("id")), "uid 1001 may start only /workspace/bin/board as quiet, not /bin/sh");
+    assert!(refusal("runner", "quiet", &program(&["/workspace/bin/../bin/board"])).ends_with("not /workspace/bin/../bin/board"));
     assert!(refusal("runner", "work", &sh("id")).starts_with("uid 1001 may start only /usr/bin/git, "));
     assert!(refusal("runner", "work", &program(&["git", "--version"])).ends_with("not git"));
     assert!(container.ask("runner", "work", &program(&["/usr/bin/git", "--version"])).end().out.starts_with("git version"));
@@ -289,25 +290,30 @@ fn the_service_of_a_project_starts_again_when_it_goes() {
 
 #[test]
 #[ignore = "needs root"]
-fn a_program_that_stops_whoever_ends_it_holds_nothing_for_good() {
+fn a_program_that_signals_whoever_ends_it_ends_all_the_same() {
     let container = Container::workspace();
-    // One process after the other, each of which stops every other one of its user, and with them whoever ends them.
-    let chain = "import os, signal, time\n\
-                 while True:\n\
-                 \x20   if os.fork(): time.sleep(0.002); os._exit(0)\n\
-                 \x20   os.setsid()\n\
-                 \x20   try: os.kill(-1, signal.SIGSTOP)\n\
+    // One process after the other, each of which is gone before anybody can signal it alone, and one that stays. Both
+    // stop or end every other process of their user, without a pause.
+    let chain = "while True:\n\
+                 \x20   try: os.kill(-1, signal.SIG)\n\
+                 \x20   except OSError: pass\n\
+                 \x20   if os.fork(): os._exit(0)\n";
+    let stays = "while True:\n\
+                 \x20   try: os.kill(-1, signal.SIG)\n\
                  \x20   except OSError: pass\n";
-    for _ in 0..3 {
-        let asked = container.ask("runner", "project1", &sh(&format!("echo runs; python3 -c '{}' & sleep 1000", chain.replace('\'', "\""))));
-        asked.wait_for("runs");
-        let ended = container.control("project1", json!({ "control": "end-all" }));
-        assert!(ended["ended"].is_u64(), "{ended}");
-        drop(asked);
-        eventually("nothing is left", || {
-            container.control("project1", json!({ "control": "end-all" }));
-            container.processes_of("project1").is_empty()
-        });
+    for (program, signal) in [(chain, "SIGSTOP"), (chain, "SIGKILL"), (stays, "SIGSTOP"), (stays, "SIGKILL")] {
+        // It detaches itself from what the service looks after, which nothing but the end of all of them reaches then.
+        let program = format!("import os, signal\nif os.fork(): os._exit(0)\nos.setsid()\n{}", program.replace("SIG)", &format!("{signal})")));
+        for _ in 0..5 {
+            let asked = container.ask("runner", "project1", &sh(&format!("echo runs; exec python3 -c '{program}'")));
+            asked.wait_for("runs");
+            // While it goes on: each time, everything is gone after one signal.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let asks = std::time::Instant::now();
+            assert_eq!(container.control("project1", json!({ "control": "end-all" }))["left"], 0, "{signal}: {program}");
+            assert!(asks.elapsed().as_secs() < 3, "{signal}: {program}");
+            assert_eq!(container.left_by_programs("project1"), [""; 0]);
+        }
     }
     assert_eq!(container.script("project1", "echo again").out, "again\n");
 }

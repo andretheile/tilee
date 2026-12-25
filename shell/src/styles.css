@@ -1921,6 +1921,83 @@ button.tile-collapse:disabled {
   flex: none;
 }
 
+/*
+ * The look somebody is trying (TryLook.tsx), in sight wherever they scroll and on every page of the
+ * board. It lies at the foot of the screen, above the dock and left of the chat, and the page's end
+ * leaves room for it. On a phone it stands over the page instead, with a place of its own, so that it
+ * covers nothing of the board; while the board is arranged there, that bar has the top of the screen.
+ */
+.trying-look-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (min-width: 721px) {
+  .trying-look {
+    position: fixed;
+    right: 0;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 0;
+    z-index: 17;
+    width: fit-content;
+    max-width: min(640px, calc((100vw - 24px) / var(--fs, 1)));
+    margin: 0 auto;
+    box-shadow: var(--shadow-raised);
+  }
+
+  :root:has(.page[data-has-dock]) .trying-look {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  :root:has(.page[data-chat-open]) .trying-look {
+    right: 444px;
+    max-width: min(640px, calc((100vw - 468px) / var(--fs, 1)));
+  }
+
+  :root:has(.trying-look) {
+    scroll-padding-bottom: 168px;
+  }
+
+  :root:has(.trying-look) .page {
+    margin-bottom: 72px;
+  }
+
+  /* What else is said there stands above it. */
+  :root:has(.trying-look) :is(.taken-off-notice, .mark-notice, .outdated-banner) {
+    margin-bottom: 72px;
+  }
+}
+
+@media (max-width: 720px) {
+  .trying-look {
+    position: sticky;
+    top: 0;
+    z-index: 26;
+    margin: 0;
+    padding: calc(8px + env(safe-area-inset-top)) var(--pad) 8px;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+
+  .view-banner .trying-look-actions {
+    width: 100%;
+  }
+
+  .trying-look-actions > .button {
+    flex: 1 1 auto;
+  }
+
+  :root:has(.trying-look) {
+    scroll-padding-top: 120px;
+  }
+
+  :root:has(.arrange-bar) .trying-look {
+    position: static;
+  }
+}
+
 /* ---------------------------------------------------------------- account menu */
 
 .account {
@@ -6924,6 +7001,55 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   cursor: not-allowed;
 }
 
+/* The microphone. While it is open it fills with how loud the person is: that it hears them. */
+.chat-mic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  cursor: pointer;
+}
+
+.chat-mic:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.chat-mic:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.chat-mic[data-open],
+.chat-mic[data-open]:hover {
+  --level: calc(var(--voice-level, 0) * 100%);
+  background: linear-gradient(to top, color-mix(in srgb, var(--board-accent) 45%, var(--board-surface)) var(--level), color-mix(in srgb, var(--board-accent) 18%, var(--board-surface)) var(--level));
+  color: var(--board-fg);
+}
+
+/* A conversation by voice: how it stands, whether answers are read aloud, and its end. */
+.chat-voice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius-l);
+  background: var(--hover);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+.chat-voice p {
+  flex: 1;
+  min-width: 0;
+}
+
 .chat-send {
   display: grid;
   flex: none;
@@ -8438,6 +8564,40 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   box-shadow: var(--ring-chosen);
 }
 
+/* The looks of the person's own: each card with its Remove under it. */
+.own-looks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own-looks > li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+
+.own-looks .style-card {
+  width: 100%;
+}
+
+.own-looks .style-name {
+  overflow-wrap: anywhere;
+}
+
+.own-looks .link-button {
+  min-height: 28px;
+  padding: 0 9px;
+}
+
+@media (pointer: coarse) {
+  .own-looks .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* A miniature of a board: its type is off the scale, and every colour is the drawn style's own. */
 .style-sample {
   display: grid;
@@ -9543,6 +9703,48 @@ pre.routine-change-before {
   .routine-proposal-what {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* A change that waits for the person's yes: each thing as it is, then as it would be. */
+.change-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.change-rows dt {
+  color: var(--board-muted);
+}
+
+.change-rows dd {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.change-rows dd:not(:has(pre)) {
+  display: block;
+}
+
+.routine-proposal[data-state='declined'] {
+  border-color: var(--board-border);
+  background: var(--subtle);
+  color: var(--board-muted);
+}
+
+.routine-proposal[data-state='declined'] .routine-proposal-head svg {
+  color: var(--board-muted);
+}
+
+.key-card .routine-proposal-head > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.key-card .field-hint {
+  margin: 0;
 }
 
 .chat-proposals {
@@ -11409,6 +11611,7 @@ pre.routine-change-before {
 @media (pointer: coarse) {
   .ask-answers .button,
   .chat-proposals .button,
+  .asked-pages .button,
   .tile-ask-line {
     min-height: 44px;
   }
@@ -12097,9 +12300,19 @@ pre.routine-change-before {
     height: 44px;
   }
 
-  .chat-send {
+  .chat-send,
+  .chat-mic {
     width: 44px;
     height: 44px;
+  }
+
+  /* The two stand beside each other, and the field keeps the room. */
+  .chat-mic {
+    margin-right: -6px;
+  }
+
+  .chat-voice {
+    padding: 0 2px 0 12px;
   }
 
   /* The attach button and a file's remove button, 44 px to touch. */
@@ -14325,8 +14538,9 @@ button.ws-offline:hover {
 
 /* ---------------------------------------------------------------- a tile's copy for others in the chat */
 
-/* The path of the Share dialog's "Copies for others" under the answer of the run that made the copy. */
-.chat-copy {
+/* The path of the Share dialog's "Copies for others" under the answer of the run that made the copy; a look a run made, in the same frame. */
+.chat-copy,
+.chat-look {
   display: grid;
   gap: 8px;
   width: 100%;
@@ -14340,6 +14554,25 @@ button.ws-offline:hover {
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
+}
+
+.chat-look {
+  justify-items: start;
+}
+
+.chat-look-samples {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-look-worn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
 }
 
 .chat-copy .copy-stages {

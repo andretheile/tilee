@@ -13,6 +13,7 @@ mod home_rules;
 mod network;
 mod services;
 
+use std::ffi::{OsStr, OsString};
 use std::fmt::Display;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
@@ -22,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use nix::unistd::{getegid, geteuid, getuid, setegid};
+use rustix::thread::CapabilitySet;
 use serde::{Deserialize, Serialize};
 use tilee_log::Log;
 
@@ -41,8 +43,9 @@ const TINI: &str = "/usr/bin/tini";
 const RECREATE: &str = "Prepare it with: scripts/add-workspace <handle> --recreate.";
 /// The rules of a connector's tiles, in the runner's home, which root cannot enter here.
 pub const RULES_FILE: &str = "home-rules.json";
-/// The rights, by their numbers.
-const RIGHTS: [(u32, &str); 3] = [(6, "SETGID"), (7, "SETUID"), (12, "NET_ADMIN")];
+const RUNNER: &str = "/opt/board/bin/tilee-runner";
+/// The rights that a container starts with.
+const RIGHTS: CapabilitySet = CapabilitySet::SETUID.union(CapabilitySet::SETGID).union(CapabilitySet::NET_ADMIN);
 
 fn say(event: &str, fields: &[(&str, &dyn Display)]) {
     Log::to_stdout().info(&format!("start.{event}"), fields);
@@ -117,8 +120,8 @@ pub fn handed() -> Result<Handed> {
     Ok(Handed { role, files, token, front: front.into(), database })
 }
 
-/// The program. `command` is what runs as `runner`.
-pub(crate) fn run(mut command: &[std::ffi::OsString]) -> ExitCode {
+/// The program. `command` is what runs as `runner`, in place of the runner of the image.
+pub(crate) fn run(mut command: &[OsString]) -> ExitCode {
     let mut role = Role::Workspace;
     if let Some((first, rest)) = command.split_first()
         && first == "--connector"
@@ -131,8 +134,8 @@ pub(crate) fn run(mut command: &[std::ffi::OsString]) -> ExitCode {
 }
 
 /// Returns only when the container cannot start.
-fn start(role: Role, command: &[std::ffi::OsString]) -> Result<std::convert::Infallible> {
-    let (program, args) = command.split_first().ok_or_else(|| Refusal::new("EINVAL", "it is told no command to run as the runner."))?;
+fn start(role: Role, command: &[OsString]) -> Result<std::convert::Infallible> {
+    let (program, args) = command.split_first().map_or((OsStr::new(RUNNER), command), |(program, args)| (program, args));
     rights()?;
     let runner = Account::of("runner")?;
     let token = runner.home.join(RUNNERS).join(role.token_file());
@@ -177,22 +180,18 @@ fn rights() -> Result<()> {
     if status("NoNewPrivs")? != 1 {
         return no("the container needs --security-opt no-new-privileges:true. Start it with scripts/add-workspace.".to_owned());
     }
-    let names = |rights: u64| {
-        let name =
-            |bit: u32| RIGHTS.iter().find(|(number, _)| *number == bit).map_or_else(|| format!("the right number {bit} (see capabilities(7))"), |(_, name)| (*name).to_owned());
-        (0..u64::BITS).filter(|bit| rights >> bit & 1 == 1).map(name).collect::<Vec<_>>().join(", ")
-    };
-    let needed = RIGHTS.iter().fold(0, |all, (bit, _)| all | 1 << bit);
-    let (may_have, has) = (status("CapBnd")?, status("CapEff")?);
-    if may_have & !needed != 0 {
+    let names = |rights: CapabilitySet| rights.iter_names().map(|(name, _)| name).collect::<Vec<_>>().join(", ");
+    let rights = |line: &str| status(line).map(CapabilitySet::from_bits_retain);
+    let (may_have, has) = (rights("CapBnd")?, rights("CapEff")?);
+    if !RIGHTS.contains(may_have) {
         return no(format!(
             "the container may only have SETUID, SETGID and NET_ADMIN, but also has {}. Start it with --cap-drop ALL --cap-add SETUID --cap-add SETGID \
              --cap-add NET_ADMIN (scripts/add-workspace does).",
-            names(may_have & !needed)
+            names(may_have.difference(RIGHTS))
         ));
     }
-    if has & needed != needed {
-        return no(format!("the container lacks {}; add it with --cap-add (scripts/add-workspace does).", names(needed & !has)));
+    if !has.contains(RIGHTS) {
+        return no(format!("the container lacks {}; add it with --cap-add (scripts/add-workspace does).", names(RIGHTS.difference(has))));
     }
     if std::env::var_os("BOARD_TOKEN").is_some() {
         return no("the workspace token is in the container's environment, where every docker exec would see it. \

@@ -156,6 +156,13 @@ export interface RunParser {
   result(end: ProcessEnd): ParsedResult;
 }
 
+export type ManualFile = 'AGENTS.md' | 'ASSISTANT.md';
+
+/** The manual of a run's kind: the assistant's for an assistant or routine run, else the builder's. */
+export function manualFileOf(run: { mode?: 'assistant' | 'builder'; check?: unknown }): ManualFile {
+  return run.mode === 'assistant' && run.check !== true ? 'ASSISTANT.md' : 'AGENTS.md';
+}
+
 export interface InvocationOptions {
   /**
    * Assistant runs: absolute paths the agent must not change, folders ending in "/".
@@ -176,8 +183,8 @@ export interface InvocationOptions {
   /** Absolute folders the run's file tools must not read (the other kind's temporary folder). */
   denyRead?: readonly string[];
   /**
-   * The repo's manual (AGENTS.md), for a CLI whose switches keep it from loading the
-   * repo's own instruction files (`passesManual`).
+   * The repo's manual for this kind of run (manualFileOf), for a CLI whose switches keep it from
+   * loading the repo's own instruction files (`passesManual`).
    */
   instructions?: string | null;
   /** A run of "Check", which takes nothing from the repo. */

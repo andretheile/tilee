@@ -1,5 +1,5 @@
 // Watches the working folder for changes that matter to the board, and the repository for a moving
-// HEAD. It watches only the few directories involved (the folder itself, widgets/, each widget's
+// HEAD. It watches only the few directories involved (the folder itself, looks/, widgets/, each widget's
 // folder, .git/ and its branch refs), not node_modules or .git/objects, and a cheap stat poll backs
 // the watches up wherever file events are lost (some bind mounts, inotify limits).
 
@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { WIDGET_NAME } from './limits.ts';
+import { lookOf } from '@tilee/rules/board-rules';
 
 interface WatcherOptions {
   /** A file that can affect the draft snapshot or a refresh schedule changed. */
@@ -106,9 +107,18 @@ export class WorkspaceWatcher {
     }
   }
 
-  /** Stat of every file that can change a snapshot or a schedule: top files and widget folders, one level deep. */
+  private lookFiles(): string[] {
+    try {
+      return fs.readdirSync(path.join(this.dir, 'looks')).map((file) => `looks/${file}`).filter((file) => lookOf(file) !== null).sort();
+    } catch {
+      return [];
+    }
+  }
+
+  /** Stat of every file that can change a snapshot or a schedule: top files, looks and widget folders, one level deep. */
   private folderSignature(): string {
     const parts = [statKey(path.join(this.dir, 'board.json')), statKey(path.join(this.dir, 'theme.json'))];
+    for (const file of this.lookFiles()) parts.push(`${file}=${statKey(path.join(this.dir, file))}`);
     for (const name of this.widgetNames()) {
       const folder = path.join(this.dir, 'widgets', name);
       let files: string[] = [];
@@ -159,9 +169,11 @@ export class WorkspaceWatcher {
     const wanted = new Set<string>();
     const root = this.dir;
     const widgets = path.join(root, 'widgets');
+    const looks = path.join(root, 'looks');
     const gitDir = path.join(root, '.git');
     wanted.add(root);
     wanted.add(widgets);
+    wanted.add(looks);
     wanted.add(gitDir);
     wanted.add(path.join(gitDir, 'refs', 'heads'));
     for (const name of this.widgetNames()) wanted.add(path.join(widgets, name));
@@ -173,11 +185,12 @@ export class WorkspaceWatcher {
       }
     }
     this.watch(root, (file) => {
-      if (file === 'widgets') this.changed(root);
+      if (file === 'widgets' || file === 'looks') this.changed(root);
       else if (file === null || file === 'board.json' || file === 'theme.json') this.changed();
       else if (file === '.git') this.gitChanged();
     });
     this.watch(widgets, () => this.changed(widgets));
+    this.watch(looks, () => this.changed());
     for (const name of this.widgetNames()) this.watch(path.join(widgets, name), () => this.changed());
     this.watch(gitDir, (file) => {
       if (file === null || !file.endsWith('.lock')) this.gitChanged();

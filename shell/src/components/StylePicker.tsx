@@ -1,13 +1,14 @@
 // The looks as cards, each with a small board drawn in the look itself, and as smaller cards the
-// ready-made variants of one look and the patterns of a look that has one. A set of cards is one radio
+// ready-made variants of one look, the patterns of a look that has one, and the looks of the person's
+// own. A set of cards is one radio
 // group. Each is a button of its own, so that the arrow keys, which would change the board at every step
 // and drop an accent or a font chosen before, choose nothing. The question at the start
 // (ChooseLook.tsx) shows the same looks.
 
 import { useEffect, type ReactNode } from 'react';
-import { lookTones, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '../shared/index.ts';
+import { lookTones, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type OwnLook, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '../shared/index.ts';
 import { prefersDark } from '../hooks.ts';
-import { formatDate, t } from '../i18n/index.ts';
+import { formatDate, language, t } from '../i18n/index.ts';
 import { drawnTheme } from '../lite.ts';
 import { lookFonts } from '../looks/fonts.ts';
 import { chosenVariant, lookStyle } from '../theme-file.ts';
@@ -72,6 +73,9 @@ const LOOKS = THEME_STYLES.filter((style): style is Look => !STYLE_LOOKS[style].
 /** What the settings and the question at the start call the look of a theme. */
 export const lookText = (theme: Pick<ThemeFile, 'style'>): LookText => LOOK_TEXT[lookStyle(theme) as Look];
 
+/** What a look of the person's own is called in the page's language. */
+export const ownLookTitle = ({ title, titles }: Pick<OwnLook, 'title' | 'titles'>): string => titles?.[language()] ?? title;
+
 /** The looks, for the settings and for the question at the start. */
 export function LookCards({ theme, label, onPick }: { theme: ThemeFile; label: string; onPick: (style: ThemeStyle) => void }) {
   return (
@@ -79,12 +83,33 @@ export function LookCards({ theme, label, onPick }: { theme: ThemeFile; label: s
       {LOOKS.map((style) => {
         const { name, text } = LOOK_TEXT[style];
         return (
-          <StyleCard key={style} name={name()} text={text()} selected={lookStyle(theme) === style} onPick={() => onPick(style)}>
+          <StyleCard key={style} name={name()} text={text()} selected={!theme.look && lookStyle(theme) === style} onPick={() => onPick(style)}>
             <StyleSample drawn={{ style }} theme={theme} />
           </StyleCard>
         );
       })}
     </div>
+  );
+}
+
+/** The looks of the person's own, each with the button that removes it: `asked` is the one whose removal is being asked about. */
+export function OwnLookCards({ looks, theme, asked, onPick, onRemove }: { looks: readonly OwnLook[]; theme: ThemeFile; asked: string | undefined; onPick: (look: OwnLook) => void; onRemove: (look: OwnLook) => void }) {
+  return (
+    <ul className="style-cards own-looks" aria-label={t('Your looks')}>
+      {looks.map((look) => {
+        const title = ownLookTitle(look);
+        return (
+          <li key={look.name} data-look={look.name}>
+            <StyleCard name={title} selected={theme.look === look.name} onPick={() => onPick(look)}>
+              <StyleSample drawn={{ style: look.base, wears: look.wears }} theme={theme} />
+            </StyleCard>
+            <button type="button" className="link-button" aria-label={t('Remove {title}', { title })} aria-expanded={asked === look.name} onClick={() => onRemove(look)}>
+              {t('Remove')}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -141,8 +166,8 @@ function StyleCard({ name, text, selected, onPick, children }: { name: string; t
  * a tile with a figure, one with rows to tick. A look changes the drawing in its own stylesheet
  * (`.style-sample[data-sample='<key>']`).
  */
-function StyleSample({ drawn: { style, variant }, theme }: { drawn: Pick<ThemeFile, 'style' | 'variant'>; theme: ThemeFile }) {
-  const sample: ThemeFile = { ...theme, style, variant, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
+export function StyleSample({ drawn: { style, variant, wears }, theme }: { drawn: Pick<ThemeFile, 'style' | 'variant' | 'wears'>; theme: ThemeFile }) {
+  const sample: ThemeFile = { ...theme, style, variant, wears, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
   const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
   useEffect(() => void lookFonts(style), [style]);
   return (

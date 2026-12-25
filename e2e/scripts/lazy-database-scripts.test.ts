@@ -402,14 +402,14 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     it('when the schema set aside cannot be put back either, it says where it is and how to put it back, and nothing runs after; when only the set-up fails afterwards, it says that the schema has its name but is closed', () => {
       const r = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', restoreFails: true, putBackFails: true });
       expect(r.code).toBe(1);
-      expect(r.out).toMatch(/The dump's schema ledger could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema "ledger-before-restore", and \S+-ledger-before-restore\.dump holds it \(to put it back, as db: drop schema ledger cascade; alter schema "ledger-before-restore" rename to ledger; then runner\/exec\/board-db schema ledger \(scripts\/ws ann --as db \.\.\.\)\)\. ERROR: {2}canceling statement due to lock timeout/);
+      expect(r.out).toMatch(/The dump's schema ledger could not be put back, and the project's schema as it was could not be put back in its place either: it is in the schema "ledger-before-restore", and \S+-ledger-before-restore\.dump holds it \(to put it back, as db: drop schema ledger cascade; alter schema "ledger-before-restore" rename to ledger; then \/opt\/board\/runner\/exec\/board-db schema ledger \(scripts\/ws ann --as db \.\.\.\)\)\. ERROR: {2}canceling statement due to lock timeout/);
       expect(r.out).not.toMatch(/nothing was changed|is as it was|Interrupted/);
       // Neither the set-up nor a second try on the way out.
       expect(r.log.slice(-3)).toEqual(['lend back', 'unlimit', 'put aside back ledger-before-restore']);
 
       const closed = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', fails: true });
       expect(closed.code).toBe(1);
-      expect(closed.out).toMatch(/The dump's schema ledger could not be put back\. The project's schema as it was has its name again, but it is still closed: runner\/exec\/board-db schema ledger, as db in board-ws-ann, gives it its owner and rights back; \S+-ledger-before-restore\.dump holds it as it was\. board-db: the schema could not be made/);
+      expect(closed.out).toMatch(/The dump's schema ledger could not be put back\. The project's schema as it was has its name again, but it is still closed: \/opt\/board\/runner\/exec\/board-db schema ledger, as db in board-ws-ann, gives it its owner and rights back; \S+-ledger-before-restore\.dump holds it as it was\. board-db: the schema could not be made/);
       expect(closed.out).not.toMatch(/nothing was changed|is as it was before|Interrupted/);
       expect(closed.log.slice(-3)).toEqual(['board-db schema ledger', 'put aside back ledger-before-restore', 'board-db schema ledger']);
     });
@@ -422,7 +422,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
 
       const stuck = server(LEDGER, ['ledger'], { project: 'ledger', slot: '1', lendFails: true, putBackFails: true });
       expect(stuck.code).not.toBe(0);
-      expect(stuck.out).toMatch(/Interrupted: the project's schema ledger could not be put back as it was; it is in the schema "ledger-before-restore", and \S+-ledger-before-restore\.dump holds it \(to put it back, as db: drop schema ledger cascade; alter schema "ledger-before-restore" rename to ledger; then runner\/exec\/board-db schema ledger/);
+      expect(stuck.out).toMatch(/Interrupted: the project's schema ledger could not be put back as it was; it is in the schema "ledger-before-restore", and \S+-ledger-before-restore\.dump holds it \(to put it back, as db: drop schema ledger cascade; alter schema "ledger-before-restore" rename to ledger; then \/opt\/board\/runner\/exec\/board-db schema ledger/);
       expect(stuck.out).not.toMatch(/is as it was before/);
       expect(stuck.log.slice(-4)).toEqual(['lend ledger', 'put aside back ledger-before-restore', 'unlimit', 'lend back']);
     });

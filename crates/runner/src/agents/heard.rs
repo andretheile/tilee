@@ -34,6 +34,8 @@ pub trait Reader: Send {
 pub enum Event {
     /// Its CLI was started, maybe once more: this is the first process of it.
     Starts(Pid),
+    /// It has printed its first line.
+    Prints,
     /// More of what it says.
     Says(String),
     /// What it does now.

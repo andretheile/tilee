@@ -6,15 +6,15 @@
 # scripts; `job` runs a widget's jobs; `db` runs the workspace's own database server
 # and nothing else.
 # The container starts as root with exactly SETUID, SETGID and NET_ADMIN; the start program
-# (runner/exec/board-start) sets the packet filter rule for `quiet`, starts one exec service per
-# user and continues as `runner`, tini included, so that no process stays root. Build from the
+# (board-start, crates/workspace/src/start) sets the packet filter's rules, starts one exec service
+# per user and continues as `runner`, tini included, so that no process stays root. Build from the
 # repository root:
 #
 #   docker build -f docker/workspace.Dockerfile -t board-workspace .
 #
 # It builds with Docker's classic builder too, which the server has (no BuildKit there): nothing in
 # it is BuildKit's alone (no `RUN --network` or `--mount`, no heredocs, no syntax line), which
-# runner/test/dockerfiles.test.ts checks.
+# e2e/scripts/dockerfiles.test.ts checks.
 #
 # Each agent CLI can be left out with its build argument (WITH_CLAUDE, WITH_CODEX, WITH_GROK,
 # WITH_ANTIGRAVITY, WITH_COPILOT =0; OpenCode comes in only with WITH_OPENCODE=1), for one when a
@@ -34,29 +34,23 @@
 # binaries there would go stale with every image update. None of them is signed in here; each user signs in
 # through the vendor's own flow, either with the guided sign-in on the board page (the runner
 # starts the CLI's sign-in in a pseudo-terminal) or in a terminal (scripts/ws).
-#
-# The runner's pseudo-terminal is `script` from util-linux (package bsdutils, part of every Debian
-# system, no native module), and it finds the CLI under `script` with `pgrep` (procps).
 
 # Node 24.22.3 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64),
 # read with `docker buildx imagetools inspect node:24.22.3-trixie-slim`.
 ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
-# As "packageManager" in package.json.
-ARG PNPM_VERSION=10.33.4
+# As the channel in rust-toolchain.toml.
+ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 
-# ---------------------------------------------------------------- build the runner
-FROM ${NODE_IMAGE} AS build
-ARG PNPM_VERSION
-RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
+# ---------------------------------------------------------------- the runner and the workspace's own programs
+FROM ${RUST_IMAGE} AS programs
 WORKDIR /src
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY shell/package.json shell/
-COPY runner/package.json runner/
-COPY rules/package.json rules/
-RUN pnpm install --frozen-lockfile --filter @tilee/runner
-COPY rules/ rules/
-COPY runner/ runner/
-RUN pnpm --filter @tilee/runner build
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+# No more at a time than there is memory for (docker/hub.Dockerfile).
+RUN free="$(awk '/^MemAvailable:/ {print int($2 / 1000000)}' /proc/meminfo)"; jobs="$(nproc)"; \
+    if [ "$free" -lt "$jobs" ]; then jobs="$free"; fi; \
+    if [ "$jobs" -lt 1 ]; then jobs=1; fi; \
+    cargo build --release --locked --jobs "$jobs" --package tilee-runner --package tilee-workspace
 
 # ---------------------------------------------------------------- the workspace
 FROM ${NODE_IMAGE}
@@ -91,7 +85,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # the image is the update channel instead. Set before the installs, so that none of them updates
 # itself past its fixed version. The Antigravity CLI keeps its login in one file
 # of its home and asks no keyring, also in a terminal of scripts/ws (the runner sets it for every
-# start of agy too), so that runner/exec/board-agy-login finds every login there. (GitHub Copilot
+# start of agy too), so that board-agy-login finds every login there. (GitHub Copilot
 # CLI's two settings of this kind are set just before it is installed, below.)
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -250,7 +244,7 @@ RUN apt-get update \
 # The workspace's own database server, PostgreSQL 17 from Debian 13 at a fixed version
 # (with its client and its library; the common scripts at theirs). postgresql-common would make a
 # cluster of its own and a user `postgres` on install; it is told to make no cluster, and the user and
-# its folders are removed again: the workspace's cluster is made by runner/exec/board-db as `db`, on
+# its folders are removed again: the workspace's cluster is made by board-db as `db`, on
 # the workspace's database volume, with the configuration in /etc/board/db (docker/postgres/). A new
 # version comes only with a change of these ARGs ("Raising a version" in docker/README.md; a new major
 # version needs more: "A major upgrade" there).
@@ -338,7 +332,7 @@ RUN python3 -m venv /tmp/board-pip \
 # what the CLI runs, with its login at hand: here it is unpacked once, while the image is built, into
 # /opt/copilot, which then belongs to root and nobody can write; the build fails otherwise, or when
 # the program is not the version named here. Its own copy in a home (~/.copilot/pkg,
-# ~/.cache/copilot/pkg) is removed before every run (runner/exec/board-copilot-home).
+# ~/.cache/copilot/pkg) is removed before every run (board-copilot-home).
 #
 # The classic builder, which the server has, cannot take a step off the network. What holds instead
 # (docker/copilot/build-check.mjs): the unpacked tree's SHA-256 (every path, kind, mode and file)
@@ -428,8 +422,8 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
 # for amd64 the "baseline" build, which needs no AVX2. npm's package would run an install script as
 # root and fetch the program without a checksum of ours. Installed as root's /opt/opencode/opencode,
 # mode 0755, on no search path, so it never updates itself: `opencode` is the image's program in
-# front of it (runner/exec/board-opencode, linked below), which sets OpenCode's switches for every
-# start. Its version, asked as `nobody` with a throwaway home, goes into /opt/board/agent-clis.txt
+# front of it (crates/workspace/src/stand_ins.rs, linked below), which sets OpenCode's switches for
+# every start. Its version, asked as `nobody` with a throwaway home, goes into /opt/board/agent-clis.txt
 # with the program's checksum.
 ARG OPENCODE_VERSION=1.19.6
 ARG OPENCODE_SHA256_AMD64=8443113b3f3dfebf8b0fa91c4377e5519a62b9231732d9344a5df001e4a852b3
@@ -457,206 +451,21 @@ RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
    && { echo "opencode ${out}"; sha256sum /opt/opencode/opencode; } | tee -a /opt/board/agent-clis.txt; \
     fi
 
-# The users, their groups, their homes and the folders of their sockets, all made here,
-# so that the start needs no right beyond switching user and setting the rule. No program keeps a
-# setuid or setgid bit (su, mount, passwd and the like), so nothing in the container can gain
-# rights, no-new-privileges aside. uid 1000 (the base image's `node`) belongs to nobody.
-#
-#   group          members                                      for
-#   repo           runner, the CLI users, work                  writing the repo (memory/ aside)
-#   memory         runner, the CLI users, quiet                 the assistant's notes in memory/
-#   tmp-builder    the CLI users, work                          /tmp/board/builder, a builder run's TMPDIR
-#   tmp-assistant  the CLI users, quiet                         /tmp/board/assistant, an assistant run's
-#   ask-<user>     who may connect to /run/board/<user>/        the exec service of <user>, and for
-#                                                               ask-runner the runner's socket for bin/board
-#   ask-db         work, script, job, quiet, runner, db, the    the database's socket: not
-#                  projects' users and command users            the CLI users, who cannot connect at all
-#   files          work, script, job, runner                    writing the file space /files;
-#                                                               quiet and the CLI users read it as others
-#   shell          every user but the CLI users, projcmd<n>,    running the real shells
-#                  imap and intake
-#   posix-sh       the members of shell, and grok               running /bin/sh (dash) alone
-#
-# The socket folders belong to root: the start program sets up every socket in them as root, so that
-# no user can replace or remove one. The database's folder is the one exception: its server makes its
-# own socket, so the folder belongs to db, whom nothing else runs as, and a client checks that the
-# listener is db's. The two temporary folders are sticky: a user can rename or remove only what it
-# made there. What is made below a folder there is not: a folder a CLI makes there with its service's
-# umask 002 is writable for the group, so no CLI keeps there what it loads again. Node's compile
-# cache, which Node would put there, is in each CLI user's home (NODE_COMPILE_CACHE, which the
-# user's exec service sets: runner/exec/board_exec.py, COMPILE_CACHE).
-#
-# `copilot` (1011), `opencode` (1012) and `grok` (1013) are the CLI users added last, so ask-copilot
-# (1120), ask-opencode (1121) and ask-grok (1122) follow ask-db. uid 1004 and gid 1112 (the third
-# place of the ask- loop) belong to nobody, so that every other number stays what it is.
-RUN groupadd --gid 1100 repo && groupadd --gid 1101 memory \
- && groupadd --gid 1102 tmp-builder && groupadd --gid 1103 tmp-assistant && groupadd --gid 1104 shell && groupadd --gid 1105 files \
- && n=1110; for who in claude codex - agy script work quiet runner job db copilot opencode grok; do [ "$who" = - ] || groupadd --gid "$n" "ask-$who"; n=$((n + 1)); done \
- && add() { useradd --uid "$2" --user-group --no-create-home --home-dir "${5:-/home/$1}" --shell "$3" --groups "$4" "$1"; } \
- && add runner 1001 /usr/sbin/nologin repo,memory,ask-claude,ask-codex,ask-grok,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,files,shell \
- && add claude 1002 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
- && add codex 1003 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
- && add agy 1005 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
- && add work 1006 /bin/bash repo,tmp-builder,ask-runner,ask-db,files,shell \
- && add quiet 1007 /bin/bash memory,tmp-assistant,ask-runner,ask-db,shell \
- && add script 1008 /usr/sbin/nologin ask-runner,ask-db,files,shell \
- && add db 1009 /usr/sbin/nologin ask-db,shell /var/lib/board/db \
- && add job 1010 /usr/sbin/nologin ask-runner,ask-db,files,shell \
- && add copilot 1011 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
- && add opencode 1012 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
- && add grok 1013 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
- && test "$(getent group ask-copilot | cut -d: -f3)" = 1120 \
- && test "$(getent group ask-opencode | cut -d: -f3)" = 1121 \
- && test "$(getent group ask-grok | cut -d: -f3)" = 1122 \
- && test "$(id -g grok)" = 1013 \
- && chmod 0755 /home \
- && for who in runner claude codex grok agy copilot opencode work quiet script job; do install -d -m 0700 -o "$who" -g "$who" "/home/$who"; done \
- && printf '{"layout": "users", "phase": "done", "manifest": {}}\n' > /home/.board-homes && chmod 0600 /home/.board-homes \
- && chown work:repo /workspace && chmod 2775 /workspace \
- && install -d -m 0755 /run/board \
- && for who in claude codex grok agy copilot opencode script work quiet runner job; do install -d -m 2750 -o root -g "ask-$who" "/run/board/$who"; done \
- && install -d -m 2750 -o db -g ask-db /run/board/db \
- && ln -s /run/board/db /run/postgresql \
- && install -d -m 0755 /var/lib/board && install -d -m 0700 -o db -g db /var/lib/board/db \
- && install -d -m 2775 -o root -g files /files \
- && install -d -m 2710 -o runner -g script /run/board/script-out \
- && install -d -m 2710 -o runner -g job /run/board/job-out \
- && install -d -m 0755 /tmp/board \
- && install -d -m 3770 -o root -g tmp-builder /tmp/board/builder \
- && install -d -m 3770 -o root -g tmp-assistant /tmp/board/assistant \
+# The users, their groups, their homes and the folders of their sockets, all made here, so that the
+# start needs no right beyond switching user and setting the rules. No program keeps a setuid or
+# setgid bit (su, mount, passwd and the like), so nothing in the container can gain rights,
+# no-new-privileges aside. uid 1000 (the base image's `node`) belongs to nobody. The real shells are
+# closed to the CLIs' users from here on.
+COPY docker/workspace/users.sh docker/workspace/programs.sh /tmp/board-setup/
+RUN sh /tmp/board-setup/users.sh \
  && find / -xdev -type f -perm /6000 -exec chmod ug-s {} + \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 
-# The runner, the start program and the exec services, and the template a new workspace starts from.
-# The rules the runner shares with the hub (the workspace package @tilee/rules) are TypeScript that
-# Node runs as it is; Node strips types only outside node_modules, so they lie in /opt/board/rules
-# and the runner's node_modules/@tilee/rules links to them, as pnpm links them in the tree.
-# Every Python program of runner/exec (told by its first line or by .py) is compiled here, so that a
-# script that cannot run fails the build.
-COPY --from=build /src/runner/package.json /opt/board/runner/package.json
-COPY --from=build /src/runner/dist /opt/board/runner/dist
-COPY --from=build /src/rules /opt/board/rules
-COPY runner/exec/ /opt/board/runner/exec/
+# The runner; the one program that is all the others of a workspace, under a name for each; and the
+# template a new workspace starts from.
+COPY --from=programs /src/target/release/tilee-runner /src/target/release/tilee-workspace /opt/board/bin/
+RUN sh /tmp/board-setup/programs.sh && rm -r /tmp/board-setup
 COPY workspace-template /opt/board/workspace-template
-RUN install -d -m 0755 /opt/board/runner/node_modules /opt/board/runner/node_modules/@tilee \
- && ln -s ../../../rules /opt/board/runner/node_modules/@tilee/rules \
- && chmod 0755 /opt/board/runner/exec /opt/board/runner/exec/* \
- && python3 -I -c 'import ctypes, socket, os, pty, termios; socket.send_fds; os.pidfd_open' \
- && python3 -I -c 'import os, sys; d = sys.argv[1]; files = [os.path.join(d, n) for n in sorted(os.listdir(d)) if n.endswith(".py") or open(os.path.join(d, n), "rb").readline().startswith(b"#!/usr/bin/python3")]; files or sys.exit("no Python program in " + d); [compile(open(f).read(), f, "exec") for f in files]' /opt/board/runner/exec
-
-# A user of its own for each project a workspace holds, a fixed pool of four
-# (project1 to project4, uids 1201 to 1204; runner/src/projects.ts, PROJECT_SLOTS), each with the
-# folder its checkout, environment and home are in (/var/lib/board/projects/project<n>, its own,
-# outside the repo: none of work, script, job, the CLI users or another project's user can write
-# it, and of them only work, quiet and the slot's command user projcmd<n>, through the slot's group
-# project-read<n> (gid 1240 + n), can read it: another slot's command user cannot), an exec
-# service only the runner may ask (ask-project<n>), and through board-start's packet filter a way
-# out only through the runner's proxy (port 4600 + n). Like script and job, it reaches the
-# database as the writing role, the file space, and the runner's socket for its widgets' scripts.
-# Like theirs, its scripts' BOARD_SECRETS_OUT files are the runner's, in a folder of its own whose
-# group is the project's user's own group (/run/board/project-out/project<n>, runner:project<n>,
-# mode 2710): it can write its run's file there and list or read nothing; no other user can enter it.
-# The folders are in the container's own layer: a workspace made again fetches its projects again
-# from the hub's record. A project's service runs with its keeper's id (1300 + n) as its real and
-# saved one (board-start): no user of the image may have it.
-RUN install -d -m 0711 -o root -g root /run/board/project-out \
- && for n in 1 2 3 4; do \
-      groupadd --gid "$((1210 + n))" "ask-project${n}" \
-   && groupadd --gid "$((1240 + n))" "project-read${n}" \
-   && useradd --uid "$((1200 + n))" --user-group --no-create-home --home-dir "/var/lib/board/projects/project${n}/home" --shell /usr/sbin/nologin --groups ask-runner,ask-db,files,shell "project${n}" \
-   && test "$(id -g "project${n}")" = "$((1200 + n))" \
-   && install -d -m 2750 -o root -g "ask-project${n}" "/run/board/project${n}" \
-   && install -d -m 2710 -o runner -g "project${n}" "/run/board/project-out/project${n}" \
-   && test "$(getent group "project${n}" | cut -d: -f4)" = ""; \
-    done \
- && usermod --append --groups project-read1,project-read2,project-read3,project-read4 work \
- && usermod --append --groups project-read1,project-read2,project-read3,project-read4 quiet \
- && usermod --append --groups ask-project1,ask-project2,ask-project3,ask-project4 runner \
- && install -d -m 0755 -o root -g root /var/lib/board/projects \
- && install -d -m 0755 -o runner -g runner /var/lib/board/project-commands \
- && for n in 1 2 3 4; do install -d -m 0750 -o "project${n}" -g "project-read${n}" "/var/lib/board/projects/project${n}"; done \
- && for n in 1 2 3 4; do if getent passwd "$((1300 + n))" >/dev/null; then echo "uid $((1300 + n)) is a project service's keeper's" >&2; exit 1; fi; done \
- && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
-# The fenced user of each project slot, for the commands of a project that the runner runs on the
-# assistant's behalf (runner/exec/board-command): projcmd1 to projcmd4 (uids 1221 to 1224, each with
-# its own group of that number). Each reads its own slot's folder and no other slot's
-# (project-read<n>: its slot's env/), so one project's command cannot copy another project's code or
-# environment into its own schema, and reaches the database's socket (ask-db), as the login role of its own name, which the runner binds
-# to the slot's project schema alone (board.sql). It is in no other group: not ask-runner (no
-# bin/board), not files (no writes to /files), not shell (no /bin/bash, no /bin/sh). Its home and
-# temporary folder is a run folder of its own (/var/lib/board/project-runs/projcmd<n>, 0700), which
-# the helper empties before and after every call. Its exec service, which only the runner may ask
-# (ask-projcmd<n>, 1231 to 1234), starts that helper and nothing else, with its keeper's id (1320 + n)
-# as the real and saved one (board-start); board-start's packet filter rejects everything it sends.
-RUN install -d -m 0755 -o root -g root /var/lib/board/project-runs \
- && for n in 1 2 3 4; do \
-      groupadd --gid "$((1230 + n))" "ask-projcmd${n}" \
-   && useradd --uid "$((1220 + n))" --user-group --no-create-home --home-dir "/var/lib/board/project-runs/projcmd${n}" --shell /usr/sbin/nologin --groups "ask-db,project-read${n}" "projcmd${n}" \
-   && test "$(id -g "projcmd${n}")" = "$((1220 + n))" \
-   && test "$(id -nG "projcmd${n}" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "ask-db projcmd${n} project-read${n} " \
-   && test "$(getent group "project-read${n}" | cut -d: -f4 | tr ',' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "projcmd${n} quiet work " \
-   && test "$(getent group "projcmd${n}" | cut -d: -f4)" = "" \
-   && install -d -m 2750 -o root -g "ask-projcmd${n}" "/run/board/projcmd${n}" \
-   && install -d -m 0700 -o "projcmd${n}" -g "projcmd${n}" "/var/lib/board/project-runs/projcmd${n}" \
-   && if getent passwd "$((1320 + n))" >/dev/null; then echo "uid $((1320 + n)) is a command service's keeper's" >&2; exit 1; fi; \
-    done \
- && usermod --append --groups ask-projcmd1,ask-projcmd2,ask-projcmd3,ask-projcmd4 runner \
- && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
-# The users of a connector's tiles (compose.connector.yaml, runner/src/connector.ts): home1 to
-# home4 (uids 1401 to 1404, each with its own group of the same number), one per tile the person
-# said yes to, so that no tile reads another's files and each reaches only its own addresses
-# (board-start --connector sets that filter by these users). Each has an exec service only the
-# runner may ask (ask-home<n>, 1411 to 1414), a home of its own in the container's layer
-# (/var/lib/board/homes/home<n>, 0700), and like a project's user a folder for its scripts'
-# BOARD_SECRETS_OUT (/run/board/home-out/home<n>, runner:home<n>, 2710). The runner is in each
-# home<n> group, to give a tile's files to its user's group; the tile's user reads them and changes
-# none. They reach the runner's socket for bin/board (ask-runner) and run the shells (shell); not
-# the database, not the file space. In a workspace nothing runs as them.
-RUN install -d -m 0711 -o root -g root /run/board/home-out \
- && install -d -m 0755 -o root -g root /var/lib/board/homes \
- && for n in 1 2 3 4; do \
-      groupadd --gid "$((1410 + n))" "ask-home${n}" \
-   && useradd --uid "$((1400 + n))" --user-group --no-create-home --home-dir "/var/lib/board/homes/home${n}" --shell /usr/sbin/nologin --groups ask-runner,shell "home${n}" \
-   && test "$(id -g "home${n}")" = "$((1400 + n))" \
-   && install -d -m 2750 -o root -g "ask-home${n}" "/run/board/home${n}" \
-   && install -d -m 2710 -o runner -g "home${n}" "/run/board/home-out/home${n}" \
-   && install -d -m 0700 -o "home${n}" -g "home${n}" "/var/lib/board/homes/home${n}" \
-   && usermod --append --groups "ask-home${n},home${n}" runner; \
-    done \
- && test "$(id -nG runner | tr ' ' '\n' | grep -c '^home[1-4]$')" = 4 \
- && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
-# The mail helper's user (runner/exec/board-mail, runner/src/mail.ts): imap (uid 1014, with its own
-# group 1014 and no other), with no home (it keeps nothing between calls) and no shell, and an exec
-# service only the runner may ask (ask-imap, 1123), which starts the mail helper by its full path and
-# nothing else. board-start's packet filter (table board-imap) lets it reach TCP port 993 of public
-# addresses and nothing else, no name lookups either. It reaches neither the runner's socket for
-# bin/board, nor the database, nor the file space.
-RUN groupadd --gid 1123 ask-imap \
- && useradd --uid 1014 --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin imap \
- && test "$(id -G imap)" = 1014 \
- && install -d -m 2750 -o root -g ask-imap /run/board/imap \
- && usermod --append --groups ask-imap runner \
- && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
-# The user of a tile's own reader of a file (runner/exec/board-intake, runner/src/intake.ts): intake
-# (uid 1015, with its own group 1015 and no other), with no shell, no bin/board, no database and no
-# file space of its own to write, and an exec service only the runner may ask (ask-intake, 1124),
-# which starts that helper by its full path and nothing else, with a keeper's id (1325) as its real
-# and saved one (board-start); board-start's packet filter rejects everything it sends. Its home and
-# temporary folder is a run folder of its own (/var/lib/board/intake-run, 0700), which the helper
-# empties before and after every call. What else it could read as anybody can (the repo, the file
-# space) the helper closes with Landlock, but for the tile's folder and the one file.
-RUN groupadd --gid 1124 ask-intake \
- && useradd --uid 1015 --user-group --no-create-home --home-dir /var/lib/board/intake-run --shell /usr/sbin/nologin intake \
- && test "$(id -G intake)" = 1015 \
- && install -d -m 2750 -o root -g ask-intake /run/board/intake \
- && install -d -m 0700 -o intake -g intake /var/lib/board/intake-run \
- && if getent passwd 1325 >/dev/null; then echo "uid 1325 is the keeper's of intake's service" >&2; exit 1; fi \
- && usermod --append --groups ask-intake runner \
- && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
-# The services of work, quiet, script and job, and a connector's of work and home1 to home4, run
-# with a keeper's id (1341 to 1348) as their real and saved one (board-start, KEEPERS), so that no
-# process of their user can stop them: no user of the image may have it. (Every user is made by now.)
-RUN for k in 1341 1342 1343 1344 1345 1346 1347 1348; do if getent passwd "$k" >/dev/null; then echo "uid $k is a service's keeper's" >&2; exit 1; fi; done
 # The projects' own commands on an assistant's search path also in a login shell (a CLI's
 # commands run as `bash -l -c`, and /etc/profile sets PATH anew): only the runner's folders of them
 # (/var/lib/board/project-commands/project<n>, one small script per declared command), never an environment.
@@ -666,21 +475,21 @@ RUN chmod 0644 /etc/profile.d/board-projects.sh \
 
 # Every CLI's commands run apart from its login (the RUN after these files sets it up).
 #
-# - board-sh is bash, sh and zsh in /opt/board/shim, first on a CLI's search path, its user's shell
-#   and the SHELL of its runs; it hands every command to work (builder run) or quiet (assistant or
-#   routine run). VERSION is the real bash's first line, which board-sh gives when asked.
+# - bash, sh and zsh in /opt/board/shim are first on a CLI's search path, its user's shell and the
+#   SHELL of its runs; that program hands every command to work (builder run) or quiet (assistant or
+#   routine run). VERSION is the real bash's first line, which it gives when asked.
 # - The real shells belong to root and the group shell, mode 0750, which the CLI users are not in:
 #   a CLI that falls back to one fails loudly, and the build fails if one can still run any of
 #   /etc/shells. Grok Build alone may run /bin/sh (dash, group posix-sh): it starts its background
 #   service and that service's watchdog through it (seen with 2.0.15); its commands still go to
-#   board-sh, and bash stays closed to it.
-# - How each CLI reaches board-sh: Codex's commands and file tools act in its environment
+#   the one in the shim, and bash stays closed to it.
+# - How each CLI reaches that: Codex's commands and file tools act in its environment
 #   (board-codex-env, run by work or quiet), never as codex; GitHub Copilot CLI through
 #   COPILOT_BASH_PATH (`<bash> --norc --noprofile -c`, seen with 1.0.116); the Antigravity CLI as
 #   the first bash on its path (`<bash> -c` on a pseudo-terminal, seen with 1.5.17), and
-#   runner/exec/board-agy-share, as agy, gives the group the right to write what its file tools
+#   board-agy-share, as agy, gives the group the right to write what its file tools
 #   made; Grok Build through SHELL (`bash -O extglob -c`, seen with 2.0.15).
-# - `git` in the shim refuses (board-git), as git does outside a repository, so that a CLI's own git
+# - `git` in the shim refuses, as git does outside a repository, so that a CLI's own git
 #   never runs; the agent's git commands run as work, whose search path has no shim.
 # - Claude Code's managed settings and managed MCP configuration (docker/claude-code/), owned by
 #   root and readable by everyone, which no user of the workspace can change: deny rules for its
@@ -689,7 +498,7 @@ RUN chmod 0644 /etc/profile.d/board-projects.sh \
 COPY docker/claude-code/managed-settings.json docker/claude-code/managed-mcp.json /etc/claude-code/
 # For Codex: what an administrator pins (/etc/codex/requirements.toml), and the fixed
 # configuration and environments files that the runner writes into Codex's home before every run
-# (runner/exec/board-codex-home reads them from /opt/board/codex). All root's and readable by all.
+# (board-codex-home reads them from /opt/board/codex). All root's and readable by all.
 COPY docker/codex/requirements.toml /etc/codex/
 COPY docker/codex/config.toml docker/codex/environments.toml /opt/board/codex/
 # For GitHub Copilot CLI: what an administrator sets for every user of the device
@@ -697,8 +506,8 @@ COPY docker/codex/config.toml docker/codex/environments.toml /opt/board/codex/
 # writable by nobody else: no MCP servers, hooks, skills, agents or extensions but managed ones, no
 # plugin marketplace, no computer or browser use, no remote control), and the fixed settings, MCP
 # and language server files that the runner writes into its home before every run
-# (runner/exec/board-copilot-home reads them from /opt/board/copilot). Its file tools' deny rules are
-# not here but on the command line of every run (runner/src/agents/copilot.ts): permission rules in
+# (board-copilot-home reads them from /opt/board/copilot). Its file tools' deny rules are not here
+# but on the command line of every run (crates/runner/src/agents/copilot.rs): permission rules in
 # this file leave every request they do not name to a question, which an unattended run answers no
 # (seen with 1.0.116).
 COPY docker/copilot/managed-settings.json /etc/github-copilot/
@@ -707,7 +516,7 @@ COPY docker/copilot/settings.json docker/copilot/mcp-config.json docker/copilot/
 # (/etc/antigravity/admin_settings.json, which the program reads after its user's settings and its
 # environment: no plugins, and an allow-list of MCP servers whose one entry is a program of the image
 # that refuses, so that the CLI starts no MCP server a repo or its home names), and the fixed files
-# that the runner writes into its home before every run (runner/exec/board-agy-home reads them from
+# that the runner writes into its home before every run (board-agy-home reads them from
 # /opt/board/antigravity): the deny rules for its file tools, no hooks, no MCP servers, and the
 # runner's agent definitions, one per internet level.
 COPY docker/antigravity/admin_settings.json /etc/antigravity/
@@ -717,14 +526,14 @@ COPY docker/antigravity/agents/ /opt/board/antigravity/agents/
 # folder every start of it takes as its configuration folder (XDG_CONFIG_HOME, which the runner sets),
 # and as /etc/opencode/opencode.json, the administrator's file it merges last (also in a terminal of the
 # workspace), which sets these values but removes nothing another file named: the switches that the
-# image's `opencode` program sets (runner/exec/board-opencode) are what keep the repository out.
+# image's `opencode` program sets are what keep the repository out.
 # Both root's, which no user of the workspace can change; the folder holds the .gitignore OpenCode
-# would otherwise try to write there. runner/exec/board-opencode-home clears what
+# would otherwise try to write there. board-opencode-home clears what
 # it would still read from its home.
 COPY docker/opencode/opencode.json /etc/opencode/
 COPY docker/opencode/opencode.json /opt/board/opencode/xdg/opencode/
 # For Grok Build: its system requirements (docker/grok/requirements.toml), root's, which it reads at
-# every start whoever starts it. runner/exec/board-grok-home clears what it would still read from its
+# every start whoever starts it. board-grok-home clears what it would still read from its
 # home.
 COPY docker/grok/requirements.toml /etc/grok/
 # The database's configuration, root's, which no user of the workspace can change.
@@ -736,19 +545,14 @@ RUN chown -R root:root /etc/board && chmod 0755 /etc/board /etc/board/db && chmo
  && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json /opt/board/opencode/xdg/opencode/.gitignore \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json \
  && if [ "${WITH_OPENCODE}" = "1" ]; then \
-      ln -s /opt/board/runner/exec/board-opencode /usr/local/bin/opencode \
+      ln -s /opt/board/bin/tilee-workspace /usr/local/bin/opencode \
    && home="$(mktemp -d)" && chown opencode:opencode "${home}" \
    && out="$(setpriv --reuid=opencode --regid=opencode --init-groups env -i HOME="${home}" TMPDIR="${home}" PATH=/usr/local/bin:/usr/bin:/bin opencode --version </dev/null 2>/dev/null | tail -n 1)" \
    && rm -rf "${home}" \
    && { [[ "${out}" == *"${OPENCODE_VERSION}"* ]] || { echo "opencode, started by its name as opencode, did not answer through the image's program (got: ${out})" >&2; exit 1; }; }; \
     fi \
  && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("opencode"); os.setgroups(os.getgrouplist("opencode", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/opencode", "/opt/board/opencode", "/usr/local/bin", "/opt/board/runner/exec"] + [os.path.join(d, n) for top in ("/etc/opencode", "/opt/board/opencode", "/opt/opencode") for d, ds, fs in os.walk(top) for n in ds + fs] + [p for p in ("/usr/local/bin/opencode", "/opt/opencode") if os.path.exists(p)]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("opencode can write " + " ".join(left[:5]) if left else 0)'
-RUN install -d -m 0755 /opt/board/shim \
- && for name in bash sh zsh; do ln -s /opt/board/runner/exec/board-sh "/opt/board/shim/$name"; done \
- && ln -s /opt/board/runner/exec/board-git /opt/board/shim/git \
- && bash --version | head -n 1 > /opt/board/shim/VERSION \
- && chmod 0644 /opt/board/shim/VERSION \
- && chown -R root:root /etc/claude-code && chmod 0755 /etc/claude-code && chmod 0644 /etc/claude-code/*.json \
+RUN chown -R root:root /etc/claude-code && chmod 0755 /etc/claude-code && chmod 0644 /etc/claude-code/*.json \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/claude-code/managed-settings.json /etc/claude-code/managed-mcp.json \
  && chown -R root:root /etc/codex /opt/board/codex && chmod 0755 /etc/codex /opt/board/codex && chmod 0644 /etc/codex/* /opt/board/codex/* \
  && python3 -I -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:]]' /etc/codex/requirements.toml /opt/board/codex/config.toml /opt/board/codex/environments.toml \
@@ -758,14 +562,6 @@ RUN install -d -m 0755 /opt/board/shim \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/github-copilot/managed-settings.json /opt/board/copilot/settings.json /opt/board/copilot/mcp-config.json /opt/board/copilot/lsp-config.json \
  && chown -R root:root /etc/antigravity /opt/board/antigravity && chmod 0755 /etc/antigravity /opt/board/antigravity /opt/board/antigravity/agents && chmod 0644 /etc/antigravity/* /opt/board/antigravity/*.json /opt/board/antigravity/agents/* \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/antigravity/admin_settings.json /opt/board/antigravity/settings.json /opt/board/antigravity/config.json /opt/board/antigravity/hooks.json /opt/board/antigravity/mcp_config.json \
- && groupadd --gid 1106 posix-sh \
- && for who in $(getent group shell | cut -d: -f4 | tr ',' ' ') grok; do usermod -aG posix-sh "$who"; done \
- && dash="$(readlink -f /bin/sh)" && [ "$(basename "$dash")" = dash ] \
- && for shell in $(grep '^/' /etc/shells | xargs -n1 readlink -f | sort -u); do if [ "$shell" = "$dash" ]; then chgrp posix-sh "$shell"; else chgrp shell "$shell"; fi && chmod 0750 "$shell"; done \
- && for cli in claude codex copilot agy opencode grok; do may=""; [ "$cli" = grok ] && may="$dash"; python3 -I -c 'import os, pwd, sys; name, may = sys.argv[1], sys.argv[2]; pw = pwd.getpwnam(name); os.setgroups(os.getgrouplist(name, pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); left = [s for s in sys.argv[3:] if os.access(s, os.X_OK) and os.path.realpath(s) != may]; sys.exit(name + " can still run " + " ".join(left) if left else 0)' "$cli" "$may" $(grep '^/' /etc/shells) || exit 1; done \
- && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("grok"); os.setgroups(os.getgrouplist("grok", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); sys.exit(0 if os.access("/bin/sh", os.X_OK) and not os.access("/bin/bash", os.X_OK) else "grok must run /bin/sh and not bash")' \
- && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("work"); os.setgroups(os.getgrouplist("work", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); sys.exit(0 if os.access("/bin/bash", os.X_OK) and os.access("/bin/sh", os.X_OK) else "work cannot run the real shells")' \
- && for who in projcmd1 projcmd2 projcmd3 projcmd4 intake; do python3 -I -c 'import os, pwd, sys; name = sys.argv[1]; pw = pwd.getpwnam(name); os.setgroups(os.getgrouplist(name, pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); left = [s for s in sys.argv[2:] if os.access(s, os.X_OK)]; sys.exit(name + " can still run " + " ".join(left) if left else 0)' "$who" $(grep '^/' /etc/shells) || exit 1; done \
  && /opt/board/shim/bash --version
 
 # GitHub Copilot CLI takes the managed settings (its log says so: "device MDM policy
@@ -852,4 +648,3 @@ ENV WORKSPACE_DIR=/workspace \
 
 WORKDIR /workspace
 ENTRYPOINT ["/opt/board/runner/exec/board-start"]
-CMD ["node", "/opt/board/runner/dist/main.js"]

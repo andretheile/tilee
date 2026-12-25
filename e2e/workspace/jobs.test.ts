@@ -8,6 +8,7 @@ import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';
 import { atHome } from './support/home.ts';
 import type { Page } from './support/page.ts';
+import { Failed } from './support/program.ts';
 import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 let world: World;
@@ -46,9 +47,6 @@ async function starts(input?: string): Promise<string> {
   expect(status, text).toBe(202);
   return body.id;
 }
-
-/** What runs as its user, beside what starts it. */
-const processes = () => workspace.asRoot('pgrep -u job -a | grep -v " serve job$" || true');
 
 /** How many sessions its user has in the database. */
 const SESSIONS = "select count(*) from pg_stat_activity where usename = 'job'";
@@ -122,7 +120,7 @@ wait`, { database: true });
     await once(({ progress }) => progress === 0.5);
     expect((await press(`/api/jobs/${id}/stop`)).status).toBe(200);
     expect(await ended()).toMatchObject({ state: 'stopped', messageSaid: { code: 'job.stopped' } });
-    await waitFor(async () => (await processes()) === '', 15_000);
+    await waitFor(async () => (await workspace.runningAs('job')) === '', 15_000);
     expect(await workspace.sh(`psql -XqAtc "${SESSIONS}"`)).toBe('0\n');
     // The next one has its turn.
     await makes('true');
@@ -138,10 +136,12 @@ wait`, { database: true });
     expect(await ended()).toMatchObject({ state: 'failed', messageSaid: { code: 'job.restarted' } });
     await workspace.start();
 
-    // Also when the runner had no moment to say it.
+    // Also when the runner had no moment to say it. The container ends with it, at times before the command that ended it is back.
     const id = await starts();
     await once((now) => now.id === id && now.progress === 0.1);
-    await workspace.asRoot('pkill -KILL -x tilee-runner');
+    await workspace.asRoot('pkill -KILL -x tilee-runner').catch((error: unknown) => {
+      if (!(error instanceof Failed && error.wasEnded)) throw error;
+    });
     await workspace.ended;
     expect((await run())?.state).toBe('running');
     await workspace.start();

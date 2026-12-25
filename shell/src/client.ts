@@ -23,6 +23,8 @@ import {
   type AskPeopleResponse,
   type AskRequest,
   type AsksResponse,
+  type AskedSettings,
+  type AskedSettingsResponse,
   type AskStop,
   type AskStopsResponse,
   type AuthorizationAnswer,
@@ -46,6 +48,7 @@ import {
   type HandleCheck,
   type TermsResponse,
   type SigninOptions,
+  type SpokenMessage,
   type VisitorGalleryResponse,
   type PasskeyInfo,
   type PasskeyOptionsResponse,
@@ -149,6 +152,7 @@ import {
   type PutDataResponse,
   type RefreshStatus,
   type Routine,
+  type RoutineAllowed,
   type RoutineInput,
   type RoutinesResponse,
   type RunKind,
@@ -199,7 +203,9 @@ import {
   SECRET_VALUE_MAX_BYTES,
   hasPinnedWidget,
   type PinnedTile,
+  type OwnLook,
 } from './shared/index.ts';
+import { ofAgent, stepsOf } from './asked-settings.ts';
 import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
@@ -216,6 +222,7 @@ import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { askSigninOptions } from './signin-options.ts';
+import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
@@ -377,6 +384,8 @@ export interface ClientState {
   peopleAnswers: PeopleAnswersResponse['answers'] | null;
   /** Server mode: the changes of tiles the assistant proposed, as each stands. */
   proposed: ProposedResponse | null;
+  /** Server mode: the changes of the person's settings that runs proposed, once an answer shows one. */
+  askedSettings: AskedSettingsResponse | null;
   /** A file that a tile's own reader reads for this page, and what came of it, in a window (FileReading.tsx). */
   fileReading: FileReading | null;
   /** What the user's frames marked in their name lately. */
@@ -434,6 +443,12 @@ export interface ClientState {
   assets: AssetsResponse | null;
   /** A theme the Look panel shows before anything is sent. */
   themePreview: ThemeFile | null;
+  /**
+   * The look of the person's own (its name) that this page shows on their board to try it, until they
+   * take it or go back; null while they try none. Nothing of it is stored: the page opened again shows
+   * the board's own look.
+   */
+  tryingLook: string | null;
   /** A theme or layout sent from the page, shown until the board has it, or taken back if it fails. */
   pendingTheme: PendingEdit<ThemeFile> | null;
   pendingLayout: PendingEdit<PinnedEntry[]> | null;
@@ -614,6 +629,8 @@ export interface Outgoing {
   waiting: 'server' | 'workspace' | null;
   /** The files it carries: the hub's ids, with the previews this page made. */
   attachments?: OutgoingAttachment[];
+  /** It was spoken. */
+  voice?: SpokenMessage;
 }
 
 /** A file a message carries: the id of its upload, and a picture's preview. */
@@ -650,23 +667,43 @@ function sameValue(a: unknown, b: unknown): boolean {
   return canonical(a) === canonical(b);
 }
 
+/** The look of the person's own that they are trying; null while they try none. */
+export const triedLook = ({ board, tryingLook }: Pick<ClientState, 'board' | 'tryingLook'>): OwnLook | null => board?.looks?.find(({ name }) => name === tryingLook) ?? null;
+
+/** The theme the board has or is about to have, as the person chose it: without a look they are only trying. */
+export const chosenTheme = (state: ClientState): ThemeFile | undefined => state.themePreview ?? state.pendingTheme?.value ?? state.board?.theme;
+
 /**
- * The board as the page shows it: the owner's draft with the edits on their way, and the theme the
- * Look panel previews. The published view shows what was committed, and nothing else.
+ * The board with a look that is being tried, as it was put together last. A look can be tried for
+ * long, while an answer is being written and the state changes many times a second: the same board in
+ * the same look stays the same object, and what draws it does not start over.
+ */
+let lastTried: { board: BoardResponse; look: OwnLook; next: BoardResponse } | null = null;
+
+function boardTrying(board: BoardResponse, look: OwnLook): BoardResponse {
+  if (lastTried?.board !== board || lastTried.look !== look) lastTried = { board, look, next: { ...board, theme: withLook(board.theme, look) } };
+  return lastTried.next;
+}
+
+/**
+ * The board as the page shows it: the owner's draft with the edits on their way, the theme the Look
+ * panel previews, or the look the person is trying. The published view shows what was committed, and
+ * nothing else.
  */
 export function boardWithEdits(state: ClientState): BoardResponse | null {
   const board = state.board;
   if (!board || board.view === 'published') return board;
-  const theme = state.themePreview ?? state.pendingTheme?.value ?? board.theme;
+  const theme = chosenTheme(state) ?? board.theme;
   const pinned = state.pendingLayout?.value ?? board.board.pinned;
   const pending = state.pendingPage;
-  if (theme === board.theme && pinned === board.board.pinned && !pending) return board;
-  const next = { ...board, theme, board: { ...board.board, pinned } };
-  if (pending) {
-    if (pending.value === null) delete next.board.page;
-    else next.board.page = { pinned: pending.value };
+  let next = board;
+  if (theme !== board.theme || pinned !== board.board.pinned || pending) {
+    next = { ...board, theme, board: { ...board.board, pinned } };
+    if (pending?.value === null) delete next.board.page;
+    else if (pending) next.board.page = { pinned: pending.value };
   }
-  return next;
+  const look = triedLook(state);
+  return look && theme.look !== look.name ? boardTrying(next, look) : next;
 }
 
 /**
@@ -1010,6 +1047,8 @@ const LOADS = {
   otherServers: { path: '/api/other-servers', resync: 'loaded' },
   // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
   proposed: { path: '/api/proposed', event: 'proposed', on: 'always', resync: 'server' },
+  // Changes of the person's settings proposed or answered, here or in another tab.
+  askedSettings: { path: '/api/chat/settings', event: 'asked-settings', on: 'loaded', resync: 'loaded' },
   // Questions about tiles: one asked, answered, settled or gone, here or by anyone they concern.
   asks: { path: '/api/asks', event: 'asks', on: 'always', resync: 'server' },
   // A tile chat opened or removed, here or in another tab.
@@ -1065,6 +1104,7 @@ function firstState(): ClientState {
     askStops: null,
     peopleAnswers: null,
     proposed: null,
+    askedSettings: null,
     fileReading: null,
     markNotice: null,
     otherServers: null,
@@ -1092,6 +1132,7 @@ function firstState(): ClientState {
     timezone: null,
     assets: null,
     themePreview: null,
+    tryingLook: null,
     pendingTheme: null,
     pendingLayout: null,
     editNotice: null,
@@ -1662,7 +1703,10 @@ export class BoardClient implements DataSource {
       const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
       const newTiles = tilesNewOnBoard(this.#state.board, board, this.#state.newTiles);
-      this.#set({ board, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
+      // A look that the board wears by now, or no longer has, is not being tried any more.
+      const tried = triedLook({ board, tryingLook: this.#state.tryingLook });
+      const tryingLook = tried && tried.name !== board.theme.look ? tried.name : null;
+      this.#set({ board, tryingLook, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
       if (visit) this.#visitDue = false;
       this.#boardHas = heard;
       this.#boardFailed = 0;
@@ -1730,7 +1774,7 @@ export class BoardClient implements DataSource {
   /** Server mode: show the owner's draft (the default) or the published board. */
   setView(view: BoardView): void {
     if (view === this.#state.view) return;
-    this.#set({ view });
+    this.#set({ view, tryingLook: null });
     void this.refreshBoard();
   }
 
@@ -2369,6 +2413,50 @@ export class BoardClient implements DataSource {
     }
   }
 
+  // --- changes of the person's settings that a run proposed ---------------------------------
+
+  #askedLoads: Promise<void> | null = null;
+
+  /** How they stand now. Several asks at once are one. */
+  loadAskedSettings(): Promise<void> {
+    this.#askedLoads ??= this.#load('askedSettings').finally(() => (this.#askedLoads = null));
+    return this.#askedLoads;
+  }
+
+  /**
+   * The person's yes, which only a press of theirs calls (SettingsCards.tsx): the page sets exactly what
+   * it showed, as the settings themselves would, and then tells the hub that it is done.
+   */
+  async setAskedSettings({ run, changes }: AskedSettings): Promise<void> {
+    try {
+      const models = changes.some(ofAgent) ? (await this.#call<ModelsResponse>('GET', '/api/agents/models')).settings : null;
+      for (const step of stepsOf(changes, models)) {
+        if (step.set === 'timezone') await this.setTimezone(step.to);
+        else if (step.set === 'model') await this.setModel(step.agent, step.kind, step.to);
+        else if (step.set === 'sleep') await this.setSleep(step.to);
+        else if (step.set === 'channel') await this.setChannel(step.channel, step.to);
+        else await this.chooseLanguage(step.to);
+      }
+      await this.#call('POST', `/api/chat/settings/${encodeURIComponent(run)}`, { set: true });
+    } finally {
+      await this.#askedAnswered();
+    }
+  }
+
+  /** The person's no. */
+  async refuseAskedSettings(run: string): Promise<void> {
+    try {
+      await this.#call('POST', `/api/chat/settings/${encodeURIComponent(run)}`, { set: false });
+    } finally {
+      await this.#askedAnswered();
+    }
+  }
+
+  async #askedAnswered(): Promise<void> {
+    await this.#load('askedSettings');
+    this.#loadNoticesSoon();
+  }
+
   // --- a file that a tile's own reader reads ------------------------------------------------
 
   /** Those this page started and has not heard the end of, by their ids: also one whose window was closed. */
@@ -2564,12 +2652,29 @@ export class BoardClient implements DataSource {
 
   /** Shows a theme at once, before anything is sent; null goes back to the board's own. */
   previewTheme(theme: ThemeFile | null): void {
-    this.#set({ themePreview: theme });
+    this.#set({ themePreview: theme, ...(theme && { tryingLook: null }) });
+  }
+
+  /**
+   * Shows a look of the person's own on their board, on this page only: nothing is sent, and the board
+   * keeps the look it has. Null goes back to that one; `saveTheme` with the theme that shows takes it.
+   */
+  tryLook(name: string | null): void {
+    if (name !== null) this.setView('draft');
+    if (name !== this.#state.tryingLook) this.#set({ tryingLook: name });
   }
 
   /** Sends a theme; the board shows it until the runner has written it, or goes back if it fails. */
   saveTheme(theme: ThemeFile): Promise<void> {
-    return this.#sendEdit('theme', theme, '/api/theme', theme);
+    return this.#sendEdit('theme', theme, '/api/theme', sentTheme(theme));
+  }
+
+  /** Removes a look of the person's own; a board that wears it shows the look below it. Rejects with the reason it was not done. */
+  async removeLook(name: string): Promise<void> {
+    const { trigger, outcome: done } = await this.#call<{ trigger: string; outcome?: TriggerOutcome }>('DELETE', `/api/looks/${encodeURIComponent(name)}`);
+    const outcome = done ?? (await this.#outcomeOf(trigger));
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('It could not be removed.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    await this.refreshBoard();
   }
 
   /** Sends the whole pinned list, as arranged on the page. */
@@ -2651,7 +2756,7 @@ export class BoardClient implements DataSource {
 
   async #sendEdit(edit: EditKind, value: ThemeFile | PinnedEntry[] | null, url: string, body: unknown): Promise<void> {
     const pending: PendingEdit<unknown> = { value, trigger: null, written: false };
-    this.#setPending(edit, pending, { editNotice: null, ...(edit === 'theme' ? { themePreview: null } : {}) });
+    this.#setPending(edit, pending, { editNotice: null, ...(edit === 'theme' ? { themePreview: null, tryingLook: null } : {}) });
     try {
       let answer: { trigger: string; outcome?: TriggerOutcome } | null = null;
       while (!answer) {
@@ -3667,16 +3772,18 @@ export class BoardClient implements DataSource {
    * Sends a message. Its key makes it safe to send again after a lost answer: the hub stores and
    * runs a message with the same key once. When the server does not answer, the message stays in
    * the outbox and goes by itself once the server (and after a restart the workspace) is back; the
-   * error is still thrown, so that the chat can say so (reach.ts).
+   * error is still thrown, so that the chat can say so (reach.ts). Resolves with the message as the
+   * hub has it.
    */
-  async sendMessage(text: string, conversation: Conversation, attachments: OutgoingAttachment[] = []): Promise<void> {
+  async sendMessage(text: string, conversation: Conversation, attachments: OutgoingAttachment[] = [], voice?: SpokenMessage): Promise<ChatMessage> {
     const current = this.#state.outbox[conversation];
     const same = current?.text === text && (current.attachments ?? []).map((a) => a.id).join() === attachments.map((a) => a.id).join();
-    const pending: Outgoing = same ? { ...current, waiting: null } : { text, key: newKey(), waiting: null, ...(attachments.length > 0 ? { attachments } : {}) };
+    const pending: Outgoing = same ? { ...current, waiting: null } : { text, key: newKey(), waiting: null, ...(attachments.length > 0 ? { attachments } : {}), ...(voice ? { voice } : {}) };
     this.#setOutbox(conversation, pending);
     try {
-      await this.#postMessage(text, conversation, pending.key, pending.attachments ?? []);
+      const message = await this.#postMessage(text, conversation, pending);
       if (this.#state.outbox[conversation]?.key === pending.key) this.#setOutbox(conversation, null);
+      return message;
     } catch (error) {
       if (this.#state.outbox[conversation]?.key !== pending.key) throw error;
       if (error instanceof UnreachableError) {
@@ -3721,7 +3828,7 @@ export class BoardClient implements DataSource {
         const pending = this.#state.outbox[conversation];
         if (!pending) continue;
         try {
-          await this.sendMessage(pending.text, conversation, pending.attachments ?? []);
+          await this.sendMessage(pending.text, conversation, pending.attachments ?? [], pending.voice);
           this.#set({ delivered: { conversation, text: pending.text, at: Date.now() } });
         } catch {
           // It waits again (the server or the workspace), or it was refused and the chat shows why.
@@ -3732,7 +3839,7 @@ export class BoardClient implements DataSource {
     });
   }
 
-  async #postMessage(text: string, conversation: Conversation, key: string, attachments: OutgoingAttachment[]): Promise<void> {
+  async #postMessage(text: string, conversation: Conversation, { key, voice, attachments = [] }: Outgoing): Promise<ChatMessage> {
     // The files it carries, by the ids of their uploads, and the previews of its pictures.
     const files =
       attachments.length > 0
@@ -3742,7 +3849,7 @@ export class BoardClient implements DataSource {
           }
         : {};
     // A chat command the hub answers itself comes back with its answer.
-    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation, key, ...files });
+    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation, key, ...(voice ? { voice } : {}), ...files });
     // Usually the `chat` events were first; this covers a stream that is reconnecting.
     for (const message of 'notice' in answer && answer.notice ? [answer.message, answer.notice] : [answer.message]) {
       const chat = this.#state.chats[conversation];
@@ -3750,6 +3857,13 @@ export class BoardClient implements DataSource {
         this.#setChat(conversation, { ...chat, messages: [...chat.messages, message].slice(-CHAT_KEEP) }, false);
       }
     }
+    return answer.message;
+  }
+
+  /** The words of something the person said (voice/); empty when there are none in the sound. */
+  async spokenWords(sound: Int16Array<ArrayBuffer>): Promise<string> {
+    const { text } = await this.#call<{ text: string }>('POST', '/api/speech/words', sound);
+    return text;
   }
 
   // --- the model and thinking level ------------------------------------------------------
@@ -4091,6 +4205,18 @@ export class BoardClient implements DataSource {
     return routine;
   }
 
+  /** The person's yes to what a run proposed a routine to do instead: exactly what the page showed. */
+  async takeRoutineChange(id: string, { title, prompt, schedule, quiet }: RoutineAllowed): Promise<void> {
+    await this.updateRoutine(id, { title, prompt, schedule, quiet });
+  }
+
+  /** The person's no: the routine goes on as it is. */
+  async refuseRoutineChange(id: string): Promise<void> {
+    const routine = await this.#call<Routine>('DELETE', `/api/routines/${encodeURIComponent(id)}/change`);
+    const routines = this.#state.routines;
+    if (routines) this.#set({ routines: { ...routines, routines: routines.routines.map((r) => (r.id === id ? routine : r)) } });
+  }
+
   /**
    * Today's order of the board goes (`DELETE /api/arranged`): the board shows the person's own order
    * at once, and follows the hub's `board` event.
@@ -4296,6 +4422,14 @@ export class BoardClient implements DataSource {
   showAnswer(conversation: Conversation, message: string): void {
     this.#set({ chatShow: { conversation, message } });
     this.showConversation(conversation);
+  }
+
+  /** Opens the chat on what a run answered, once the page knows that conversation. */
+  async showAnswerOf(conversation: Conversation, run: string): Promise<void> {
+    this.showConversation(conversation);
+    if (!this.#state.chats[conversation]) await this.loadChat(conversation);
+    const message = this.#state.chats[conversation]?.messages.findLast((m) => m.run === run && m.role === 'agent');
+    if (message) this.#set({ chatShow: { conversation, message: message.id } });
   }
 
   /** The chat brought the message into view. */

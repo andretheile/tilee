@@ -4,15 +4,21 @@
 //! The page has the same tables (`shell/src/shared/theme.ts`, `looks.ts`): the cases in `docs/test-vectors/theme.json` keep
 //! the two alike.
 
+use std::borrow::Cow;
+
+use serde::Serialize;
+
 use super::colour::Colour;
 use super::{Font, Plate, Scheme, Style, Variant};
 
 /// Something there is once for light and once for dark.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Both<T> {
-    light: T,
-    dark: T,
+    pub light: T,
+    pub dark: T,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Palette {
     pub bg: Colour,
     pub surface: Colour,
@@ -23,18 +29,23 @@ pub struct Palette {
     pub warning: Colour,
     pub success: Colour,
     /// The shadow of a tile, or `none`.
-    pub shadow: &'static str,
+    pub shadow: Cow<'static, str>,
 }
 
+/// What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Preset {
+    #[serde(flatten)]
     pub palette: Both<Palette>,
     pub accent: Both<Colour>,
     /// Pixels.
     pub radius: f64,
     pub font: Font,
     /// What all its text keeps: 4.5 (AA) or 7 (AAA). None for `clean`, whose colours are never moved.
+    #[serde(skip)]
     pub contrast: Option<f64>,
     /// It is made for the dark: `auto` shows it so, and its accent glows.
+    #[serde(skip)]
     pub glows: bool,
 }
 
@@ -114,7 +125,7 @@ const fn palette([bg, surface, fg, muted, border, danger, warning, success]: [u3
         danger: Colour(danger),
         warning: Colour(warning),
         success: Colour(success),
-        shadow,
+        shadow: Cow::Borrowed(shadow),
     }
 }
 
@@ -123,10 +134,14 @@ const fn accent(light: u32, dark: u32) -> Both<Colour> {
 }
 
 /// Warm stone and porcelain, `atelier`'s own.
-const TRAVERTINE: Both<Palette> = Both {
-    light: palette([0xeeebe4, 0xfaf8f3, 0x1b1917, 0x655f56, 0xdbd5ca, 0xb43225, 0x8c5a12, 0x256c49], "0 1px 0 rgb(27 25 23 / 0.06), 0 4px 14px -6px rgb(27 25 23 / 0.10)"),
-    dark: palette([0x141311, 0x1d1b18, 0xf2ede4, 0xa49b8f, 0x2f2b25, 0xf28374, 0xeab964, 0x6cc494], "0 1px 0 rgb(0 0 0 / 0.45), 0 8px 20px -8px rgb(0 0 0 / 0.55)"),
-};
+static TRAVERTINE: Both<Palette> = travertine();
+
+const fn travertine() -> Both<Palette> {
+    Both {
+        light: palette([0xeeebe4, 0xfaf8f3, 0x1b1917, 0x655f56, 0xdbd5ca, 0xb43225, 0x8c5a12, 0x256c49], "0 1px 0 rgb(27 25 23 / 0.06), 0 4px 14px -6px rgb(27 25 23 / 0.10)"),
+        dark: palette([0x141311, 0x1d1b18, 0xf2ede4, 0xa49b8f, 0x2f2b25, 0xf28374, 0xeab964, 0x6cc494], "0 1px 0 rgb(0 0 0 / 0.45), 0 8px 20px -8px rgb(0 0 0 / 0.55)"),
+    }
+}
 
 /// Cool white of a gallery, and graphite.
 static ALABASTER: Both<Palette> = Both {
@@ -295,7 +310,7 @@ static CALM: Look = Look {
 
 /// Travertine, porcelain tiles and terracotta.
 static ATELIER: Look = Look {
-    preset: Preset { palette: TRAVERTINE, accent: accent(0xc44628, 0xc44628), radius: 10.0, font: Font::Atelier, contrast: Some(4.5), glows: false },
+    preset: Preset { palette: travertine(), accent: accent(0xc44628, 0xc44628), radius: 10.0, font: Font::Atelier, contrast: Some(4.5), glows: false },
     variants: &[],
     brings: &[],
     font: None,

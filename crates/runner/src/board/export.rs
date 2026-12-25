@@ -7,6 +7,7 @@ use std::ops::Not;
 
 use serde::Serialize;
 use tilee_rules::names::TileName;
+use tilee_rules::snapshot;
 use tilee_rules::text::{cut, is_hidden_in_name};
 use tilee_rules::tile_files::{Fault, Files};
 use tilee_workspace::find::Found;
@@ -17,7 +18,7 @@ use crate::hub::Id;
 use crate::repo::Place;
 use crate::triggers::Answer;
 
-const TAKEN: [&str; 3] = ["board.json", "theme.json", "widgets/*/**"];
+const TAKEN: [&str; 4] = ["board.json", "theme.json", "looks/*", "widgets/*/**"];
 /// The first line may have 256 KB. So much of it is for the files that go along, and the rest for those that do not.
 const LISTED_MAX: usize = (256 - 96) << 10;
 const LEFT_MAX: usize = 200;
@@ -88,10 +89,15 @@ impl Line {
     }
 }
 
-/// Whether a file is one that the archive is said to have: of the board itself or of a tile, and not hidden.
+/// Whether a file is one that the archive is said to have: of the board itself, a look, or of a tile, and not hidden.
 fn is_of_board(path: &str) -> bool {
-    let mut names = path.split('/');
-    names.clone().all(|name| !name.starts_with('.')) && names.nth(1).is_none_or(|tile| TileName::try_from(tile).is_ok())
+    if path.split('/').any(|name| name.starts_with('.')) {
+        return false;
+    }
+    match path.split_once('/') {
+        Some(("widgets", rest)) => rest.split('/').next().is_some_and(|tile| TileName::try_from(tile).is_ok()),
+        _ => snapshot::Path::read(path).is_some(),
+    }
 }
 
 /// The hub's word for why a file is left out.
@@ -129,7 +135,10 @@ impl Board {
         let mut contents = Vec::new();
         if let Some(commit) = self.repository.latest().await? {
             let place = Place::Commit(&commit);
-            let chosen = head.choose(self.repository.find(place, &TAKEN).await?);
+            let mut found = self.repository.find(place, &TAKEN).await?;
+            // An older hub would refuse the whole archive because of them.
+            found.retain(|file| self.takes_looks.get() || !file.path.starts_with("looks/"));
+            let chosen = head.choose(found);
             let mut read = self.repository.read(place, &chosen, u64::MAX).await?;
             let secrets = self.secrets.values();
             for Found { path, executable, .. } in chosen {
@@ -172,6 +181,8 @@ mod tests {
         let mut head = Line::default();
         let files = [
             file("board.json"),
+            file("looks/cookbook.json"),
+            file("looks/notes.txt"),
             file("widgets/clock/index.html"),
             file("widgets/clock/INDEX.html"),
             file("widgets/clock/a:b"),
@@ -182,7 +193,7 @@ mod tests {
             found("widgets/clock/film.mp4", Type::File, 6 << 20),
         ];
         let chosen: Vec<_> = head.choose(files.into()).into_iter().map(|file| file.path).collect();
-        assert_eq!(chosen, ["board.json", "widgets/clock/index.html"]);
+        assert_eq!(chosen, ["board.json", "looks/cookbook.json", "widgets/clock/index.html"]);
         let left = [("INDEX.html", "same_name"), ("a:b", "name"), ("a?b", "name"), ("link", "link"), ("film.mp4", "too_large")];
         assert_eq!(head.left, left.map(|(name, why)| Left { path: format!("widgets/clock/{name}"), why }));
         assert_eq!(json!(head).get("leftMore"), None);

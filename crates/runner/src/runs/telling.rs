@@ -86,7 +86,7 @@ pub struct Left {
     pub put_back: PutBack,
 }
 
-/// The names of the tiles, of the prepared copies and of the tiles' playbooks that the builder changed.
+/// The names of the tiles, of the prepared copies, of the tiles' playbooks and of the looks that the builder changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Built {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -95,6 +95,8 @@ pub struct Built {
     pub offers: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<String>,
 }
 
 /// The files that the assistant changed and that were put back; those of them that were new are in a folder of their own.
@@ -146,33 +148,58 @@ fn said_without(Said { code, values: parts }: Said, values: &Values<String>) -> 
     Said { code, values: parts.into_iter().map(|(name, part)| (name, without(part))).collect() }
 }
 
-/// Tells the hub of one run.
-pub struct Telling(UnboundedSender<Told>);
+/// Tells the hub of one run, and the log when what of it happened.
+pub struct Telling {
+    hub: UnboundedSender<Told>,
+    /// None of a run that the hub is not to hear of.
+    log: Option<Times>,
+}
+
+/// Writes how long after the hub had asked for a run something of it happened.
+#[derive(Clone)]
+struct Times {
+    run: Id,
+    asked: Instant,
+    log: Log,
+}
+
+impl Times {
+    fn now(&self, event: &str) {
+        self.log.info(event, &[("run", &self.run), ("ms", &self.asked.elapsed().as_millis())]);
+    }
+}
 
 impl Telling {
     /// The second is what sends, until the end was told or nobody can tell anything any more.
-    pub fn of(run: &Id, hub: Hub, secrets: Secrets, log: Log) -> (Self, impl Future<Output = ()> + Send + use<>) {
+    pub fn of(run: &Id, asked: Instant, hub: Hub, secrets: Secrets, log: Log) -> (Self, impl Future<Output = ()> + Send + use<>) {
         let (tell, told) = unbounded_channel();
-        let sending = Sending { path: format!("/api/workspace/runs/{run}/events"), run: run.clone(), hub, secrets, log, held: String::new() };
-        (Self(tell), sending.send(told))
+        let times = Times { run: run.clone(), asked, log };
+        let sending = Sending { path: format!("/api/workspace/runs/{run}/events"), hub, secrets, times: times.clone(), held: String::new() };
+        (Self { hub: tell, log: Some(times) }, sending.send(told))
     }
 
     /// Of a run that the hub is not to hear of.
     pub fn nobody() -> Self {
-        Self(unbounded_channel().0)
+        Self { hub: unbounded_channel().0, log: None }
     }
 
     pub fn tell(&self, told: Told) {
-        let _ = self.0.send(told);
+        let _ = self.hub.send(told);
+    }
+
+    /// Something of the run happens now, which nobody but the log hears.
+    pub fn notes(&self, event: &str) {
+        if let Some(times) = &self.log {
+            times.now(event);
+        }
     }
 }
 
 struct Sending {
     path: String,
-    run: Id,
     hub: Hub,
     secrets: Secrets,
-    log: Log,
+    times: Times,
     /// The end of what the agent said, which may be the beginning of a value.
     held: String,
 }
@@ -181,6 +208,7 @@ impl Sending {
     async fn send(mut self, mut told: UnboundedReceiver<Told>) {
         let mut does = Told::does(say!("activity.working"));
         let mut next = Instant::now();
+        let mut is_first = true;
         loop {
             let mut some = match timeout(SILENCE, told.recv()).await {
                 Ok(Some(first)) => vec![first],
@@ -198,6 +226,9 @@ impl Sending {
             let is_over = matches!(some.last(), Some(Told::End(_)));
             for events in self.batch(some).chunks(AT_ONCE) {
                 self.post(events).await;
+                if std::mem::take(&mut is_first) {
+                    self.times.now("run.first-sent");
+                }
             }
             if is_over {
                 return;
@@ -228,9 +259,10 @@ impl Sending {
 
     async fn post(&self, events: &[Told]) {
         let body = json!({ "events": events });
-        let again = |failure: &HubFailure, pause: Duration| self.log.warn("run.events.retry", &[("run", &self.run), ("error", failure), ("retryInMs", &pause.as_millis())]);
+        let Times { run, log, .. } = &self.times;
+        let again = |failure: &HubFailure, pause: Duration| log.warn("run.events.retry", &[("run", run), ("error", failure), ("retryInMs", &pause.as_millis())]);
         if let Err(refused) = AGAIN.with(|| self.hub.post(&self.path, &body), again).await {
-            self.log.warn("run.events.dropped", &[("run", &self.run), ("error", &refused)]);
+            log.warn("run.events.dropped", &[("run", run), ("error", &refused)]);
         }
     }
 }
@@ -254,7 +286,7 @@ mod tests {
         let secrets = crate::secrets::tests::secrets(folder.path());
         crate::secrets::tests::set(&secrets, "KEY", "one-two-three");
         let run = Id::try_from("r1".to_owned()).unwrap();
-        let (telling, sending) = Telling::of(&run, hub, secrets, Log::new(Box::new(drop)));
+        let (telling, sending) = Telling::of(&run, Instant::now(), hub, secrets, Log::new(Box::new(drop)));
         let sending = tokio::spawn(sending);
         for piece in ["It is one-", "two-", "th", "ree, and one", " more. on"] {
             telling.tell(text(piece));
@@ -283,7 +315,7 @@ mod tests {
     async fn a_run_that_is_silent_says_again_what_it_does() {
         let (web, hub) = crate::hub::tests::hub(async |_| Reply::ok("{}")).await;
         let folder = tempfile::tempdir().unwrap();
-        let (telling, sending) = Telling::of(&Id::try_from("r1".to_owned()).unwrap(), hub, crate::secrets::tests::secrets(folder.path()), Log::new(Box::new(drop)));
+        let (telling, sending) = Telling::of(&Id::try_from("r1".to_owned()).unwrap(), Instant::now(), hub, crate::secrets::tests::secrets(folder.path()), Log::new(Box::new(drop)));
         let sending = tokio::spawn(sending);
         for expected in 1..=2 {
             // It waits already.

@@ -7,6 +7,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { abilitiesHeader, type Ability } from '@tilee/rules/abilities';
+import { lookOf } from '@tilee/rules/board-rules';
 import type { HistoryBody } from './widget-history.ts';
 import type { PublicJwk } from './login-crypto.ts';
 import type { Snapshot } from './snapshot.ts';
@@ -148,6 +149,8 @@ export type RunEvent =
       offers?: string[];
       /** Builder runs only: the tiles whose playbook (`playbooks/<name>.md`) the run's commits changed; left out when none. */
       playbooks?: string[];
+      /** Builder runs only: the looks (`looks/<name>.json`) the run's commits changed; left out when none. */
+      looks?: string[];
       /** Assistant runs only: the files the runner put back after the run; left out when none. */
       reverted?: string[];
       /** The folder the run's new files were moved to (`.board/stray-<run>[-n]`); left out when none was. */
@@ -175,6 +178,8 @@ export class HubClient {
   /** The workspace token. It never leaves the runner. */
   readonly token: string;
   private readonly fetchImpl: FetchLike;
+  /** Whether the hub takes looks of the person's own: believed until it refuses one, and again with each connection, which may be to a newer hub. */
+  takesLooks = true;
 
   constructor(baseUrl: string, token: string, fetchImpl: FetchLike = fetch) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
@@ -337,8 +342,23 @@ export class HubClient {
     return this.request('DELETE', `/api/workspace/uploads/${encodeURIComponent(id)}`);
   }
 
-  putSnapshot(kind: 'draft' | 'published', snapshot: Snapshot): Promise<unknown> {
-    return this.request('PUT', `/api/workspace/snapshot/${kind}`, snapshot, 60_000, this.handover ? { 'x-board-handover': this.handover } : undefined);
+  /**
+   * A view of the board. A hub that does not know what a look of the person's own is would refuse all
+   * of it because of one: it gets the board without them, which shows the look they are made from.
+   */
+  async putSnapshot(kind: 'draft' | 'published', snapshot: Snapshot): Promise<unknown> {
+    const put = (files: Snapshot['files']) => this.request('PUT', `/api/workspace/snapshot/${kind}`, { ...snapshot, files }, 60_000, this.handover ? { 'x-board-handover': this.handover } : undefined);
+    const others = Object.fromEntries(Object.entries(snapshot.files).filter(([path]) => lookOf(path) === null));
+    if (Object.keys(others).length === Object.keys(snapshot.files).length) return put(snapshot.files);
+    if (this.takesLooks) {
+      try {
+        return await put(snapshot.files);
+      } catch (error) {
+        if (!(error instanceof HubError) || error.code !== 'invalid_path') throw error;
+        this.takesLooks = false;
+      }
+    }
+    return put(others);
   }
 
   /** The prepared offers the hub has, with the hash of each as uploaded. */
@@ -515,6 +535,7 @@ export class HubClient {
 
   /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
   openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
+    this.takesLooks = true;
     return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': abilitiesHeader(this.knows) }, signal });
   }
 }

@@ -18,11 +18,11 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     PUT /api/me /api/onboarding /api/shown-notes/bob /api/agents/active /api/agents/claude/access /api/playbooks/todo
     PATCH /api/account /api/channels/telegram /api/channels/mail
     POST /api/me/terms /api/me/export /api/proposed/id/take /api/proposed/id/undo /api/proposed/id/close /api/widgets/todo/intake
-    POST /api/agents/claude/pause /api/chat/new`],
+    POST /api/agents/claude/pause /api/chat/new /api/chat/settings/run`],
   [4 * KB, 'payload_too_large', `
     PUT /api/admin/new-accounts /api/admin/accounts/bob/builder /api/workspace/usage /api/people/bob/todo/answer /api/people/bob/todo/marks
     PUT /api/now-note
-    POST /api/admin/invitations /api/people/bob/todo/marks/clear /api/chat/tiles /api/workspace/runs/run/next /api/now-lines/dismiss
+    POST /api/admin/invitations /api/people/bob/todo/marks/clear /api/chat/tiles /api/workspace/runs/run/next /api/workspace/runs/run/settings /api/now-lines/dismiss
     POST /api/now-lines/done /api/now-lines/undo /api/now-lines/later /api/library/id/take /api/library/updates/todo
     DELETE /api/admin/accounts/bob`],
   [8 * KB, 'payload_too_large', `
@@ -45,7 +45,7 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     PATCH /api/lists/id /api/page-accounts/bob`],
   [32 * KB, 'payload_too_large', `
     PUT /api/projects/todo/settings /api/tile-news/switch /api/workspace/runs/run/arrange
-    POST /api/tile-news/looked /api/routines /api/workspace/routines/run
+    POST /api/tile-news/looked /api/routines /api/routines/id/change /api/workspace/routines/run
     PATCH /api/routines/id`],
   [64 * KB, 'payload_too_large', `
     POST /api/passkeys/registration /api/passkeys /api/signin/passkey /api/workspace/triggers/id/result /api/db/assistant-grants

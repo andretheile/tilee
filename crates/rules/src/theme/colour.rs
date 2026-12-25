@@ -62,6 +62,10 @@ impl Colour {
         0.2126 * red + 0.7152 * green + 0.0722 * blue
     }
 
+    pub(crate) fn is_lighter_than(self, other: Self) -> bool {
+        self.luminance() > other.luminance()
+    }
+
     /// The contrast of two colours (WCAG 2), from 1 to 21.
     pub(crate) fn contrast(self, other: Self) -> f64 {
         let (a, b) = (self.luminance(), other.luminance());
@@ -92,7 +96,17 @@ impl Colour {
 
     /// What one sees of this colour, `opacity` solid, over a grey from 0 to 1.
     pub(crate) fn over_grey(self, opacity: f64, grey: f64) -> Self {
-        Self::nearest(self.channels().map(|c| opacity * c + (1.0 - opacity) * grey))
+        self.over_channels(opacity, [grey; 3])
+    }
+
+    /// What one sees of this colour, `opacity` solid, over another.
+    pub(crate) fn over(self, opacity: f64, ground: Self) -> Self {
+        self.over_channels(opacity, ground.channels())
+    }
+
+    fn over_channels(self, opacity: f64, ground: Channels) -> Self {
+        let own = self.channels();
+        Self::nearest([0, 1, 2].map(|n| opacity * own[n] + (1.0 - opacity) * ground[n]))
     }
 
     /// As CSS writes it with an opacity.

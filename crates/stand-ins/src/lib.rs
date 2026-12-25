@@ -8,6 +8,7 @@ mod github;
 mod provider;
 mod push;
 mod relay;
+mod speech;
 mod telegram;
 mod web;
 
@@ -17,5 +18,6 @@ pub use github::{APP, GitHubStandIn, Proposed};
 pub use provider::{ProviderStandIn, SigningKey};
 pub use push::{Device, PushStandIn, good_until};
 pub use relay::{Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
+pub use speech::{Hearing, SpeechStandIn};
 pub use telegram::{BOT_NAME, Given, Said, TelegramStandIn, Topic, Trouble};
 pub use web::{Asked, Reply, Web};

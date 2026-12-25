@@ -11,7 +11,7 @@ use tilee_kit::{Account, Answer, Own, Time};
 use tilee_workbench::Wish;
 
 use crate::conversation::Conversation;
-use crate::message::Message;
+use crate::message::{Message, Voice};
 use crate::run::Kept;
 use crate::{Chat, Standing};
 use notes::{Notes, set_of};
@@ -24,6 +24,10 @@ pub(crate) const SETTLED: usize = 5;
 
 /// Told to the assistant of a person whose builder is switched off.
 const NO_BUILDER: &str = "This person works without a builder: nobody makes or changes tiles for them. Never offer to hand something to a builder or use `bin/board suggest-build`; say what can be done with their data, Today, routines or tiles from the gallery.";
+
+const SPOKEN: &str = "The user said this message aloud and a program wrote it down, so a name, a number or a word in it may be misheard: take it as what sounds most like it on their board or in this conversation, and ask only when it matters and stays unclear.";
+/// After [`SPOKEN`], when the answer is not read but heard.
+const ALOUD: &str = " Their device reads your final answer to them: begin with what they want to know, in one to three short sentences as people speak, without lists, tables, links, code or names of files, and offer the rest.";
 
 /// What came of a question that a person asked others about a tile.
 #[derive(Clone, Debug)]
@@ -74,7 +78,8 @@ impl Chat {
         let introduction = if kept.run.routine.is_none() { introduction(own, kept, around.board)? } else { None };
         let wish = around.notes.map(|notes| Wish::told(own, notes.own.as_ref())).transpose()?.flatten();
         let app = message.and_then(|message| message.app.as_deref()).map(by_app);
-        for line in [&introduction, &wish, &app, &(!around.has_builder).then(|| NO_BUILDER.to_owned())].into_iter().flatten() {
+        let spoken = message.and_then(|message| message.voice).map(spoken);
+        for line in [&introduction, &wish, &spoken, &app, &(!around.has_builder).then(|| NO_BUILDER.to_owned())].into_iter().flatten() {
             text = format!("{line}\n\n{text}");
         }
         Ok(Prompt { text, introduces: introduction.is_some() })
@@ -115,6 +120,14 @@ fn introduction(own: &Own<'_>, kept: &Kept, board: &Board) -> Answer<Option<Stri
         quoted(&chat.title),
         tiles.join(", "),
     )))
+}
+
+fn spoken(voice: Voice) -> String {
+    let answered = match voice {
+        Voice::Read => "",
+        Voice::Aloud => ALOUD,
+    };
+    format!("{SPOKEN}{answered}")
 }
 
 fn by_app(app: &str) -> String {

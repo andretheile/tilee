@@ -15,8 +15,9 @@ use rustix::pipe::{PipeFlags, pipe_with};
 use serde::{Deserialize, Serialize};
 use tilee_log::Log;
 
+use super::end::{Ended, Ender};
 use super::hold::{Hold, READY, RUNS};
-use super::{Answer, Control, MAX_FILES, MAX_NUMBER, Program, Reason, Request, end, environment, fresh};
+use super::{Answer, Control, MAX_FILES, MAX_NUMBER, Program, Reason, Request, environment, fresh};
 use crate::agents;
 use crate::ids::{Account, Ids};
 use crate::processes;
@@ -133,6 +134,7 @@ struct Service {
     waiting: Vec<Caller>,
     held: Vec<Held>,
     stretch: Stretch,
+    ender: Ender,
     /// The processes of the run whose commands this user runs, and how many of Codex's environments it has.
     roots: Vec<i32>,
     bridged: usize,
@@ -152,6 +154,7 @@ impl Service {
             waiting: Vec::new(),
             held: Vec::new(),
             stretch: Stretch::new()?,
+            ender: Ender::new(ids),
             roots: Vec::new(),
             bridged: 0,
             is_used: false,
@@ -321,7 +324,7 @@ impl Service {
     }
 
     fn start(&mut self, caller: &Caller, mut program: Program, files: &[OwnedFd]) {
-        let ready = self.make_ready().and_then(|()| self.furnish(&mut program));
+        let ready = self.make_ready().and_then(|()| self.ender.make_ready()).and_then(|()| self.furnish(&mut program));
         if let Err(problem) = ready {
             return self.refuse(caller, format!("the {} service did not start the run: {problem}", self.of.name), None);
         }
@@ -407,16 +410,12 @@ impl Service {
         // First the mark, then the signal: a start that looks for the mark later is refused, and one that looked
         // before is already the user's alone, whom the signal reaches.
         self.stretch.end(Stretch::new());
-        let ended = end::every_process(self.ids).unwrap_or_else(|refusal| {
-            self.say("exec.end-failed", &[("why", &why), ("error", &refusal)]);
-            // It counts as one that left processes; whoever asked then starts nothing beside them.
-            end::Ended { left: processes::of_user(self.ids.user).len().max(1), ..end::Ended::default() }
-        });
+        let ended = self.ender.end_all();
         for held in &mut self.held {
             held.is_over = true;
         }
         self.is_used = false;
-        if ended != end::Ended::default() || by.is_some() {
+        if ended != Ended::default() || by.is_some() {
             let by = by.map_or_else(|| "itself".to_owned(), |uid| uid.to_string());
             self.say("exec.ended-all", &[("why", &why), ("processes", &ended.ended), ("left", &ended.left), ("refused", &ended.refused), ("by", &by)]);
         }

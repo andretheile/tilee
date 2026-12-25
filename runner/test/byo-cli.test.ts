@@ -25,10 +25,12 @@ describe('Hub-native snapshot seeding on first workspace start', () => {
   it('validates allowed snapshot paths strictly and rejects traversal or scripts', () => {
     expect(isHandoverPath('board.json')).toBe(true);
     expect(isHandoverPath('theme.json')).toBe(true);
+    expect(isHandoverPath('looks/old-cookbook.json')).toBe(true);
     expect(isHandoverPath('widgets/todo/index.html')).toBe(true);
     expect(isHandoverPath('widgets/todo/widget.json')).toBe(true);
     expect(isHandoverPath('../escape.txt')).toBe(false);
     expect(isHandoverPath('widgets/../board.json')).toBe(false);
+    expect(isHandoverPath('looks/../theme.json')).toBe(false);
     expect(isHandoverPath('widgets/todo/refresh.sh')).toBe(false);
     expect(isHandoverPath('bin/board')).toBe(false);
   });

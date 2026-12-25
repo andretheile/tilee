@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "Harbour",
+  "de": { "title": "Hafen" },
+  "base": "day",
+  "light": { "bg": "#cfe6e6", "surface": "#f7fdfc", "fg": "#06282b", "muted": "#2f5558", "border": "#a9cfce" },
+  "dark": { "bg": "#04181c", "surface": "#0c2b31", "fg": "#e3fbf8", "muted": "#9fcac8", "border": "#1d474e" },
+  "accent": { "light": "#e4572e", "dark": "#ff9c78" },
+  "font": "rounded",
+  "radius": 22,
+  "shadow": "soft"
+}

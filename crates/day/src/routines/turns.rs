@@ -216,9 +216,13 @@ impl Routines {
         let (routines, run, has_answer) = (Arc::clone(self), run.clone(), answer.is_some());
         let change = self.kit.change(account, move |own| {
             let all = own.all::<Routine>()?;
-            if !has_answer && all.iter().any(|routine| !routine.approved && routine.proposed_run.as_ref() == Some(&run.id)) {
+            if !has_answer {
                 // Its card needs a place to stand.
-                routines.chat.notice_of(own, &run, Notice::Routine, say!("chat.routine_proposed"))?;
+                if all.iter().any(|routine| !routine.approved && routine.proposed_run.as_ref() == Some(&run.id)) {
+                    routines.chat.notice_of(own, &run, Notice::Routine, say!("chat.routine_proposed"))?;
+                } else if all.iter().filter_map(|routine| routine.change.as_ref()).any(|change| change.run.as_ref() == Some(&run.id)) {
+                    routines.chat.notice_of(own, &run, Notice::Routine, say!("chat.routine_change_proposed"))?;
+                }
             }
             let Some(of) = &run.routine else { return Ok(false) };
             let never_went = asked::is_over(own, &run.id, run.started_at.is_some())?;

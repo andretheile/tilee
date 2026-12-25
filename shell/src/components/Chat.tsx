@@ -55,19 +55,23 @@ import { useLook } from '../look.ts';
 import { settingsOfPath } from '../settings-place.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
+import { useVoice } from '../voice/use-voice.ts';
 import { PreparedAskCard } from './AskPrepared.tsx';
 import { FitProposal } from './Fits.tsx';
-import { RoutineProposal } from './Routines.tsx';
+import { RoutineChangeCard, RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
+import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+import { ChatLook } from './TryLook.tsx';
 import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
 import { Facts } from './Facts.tsx';
+import { MicrophoneButton, VoiceLine } from './Voice.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -572,6 +576,12 @@ function sendErrorText(error: unknown, agent: string | null): string {
   return t("Can't reach the server. Check your connection.");
 }
 
+/** Makes the field as tall as what it holds, up to a few lines. */
+function fitInput(input: HTMLTextAreaElement): void {
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
+}
+
 interface ChatPanelProps {
   board: BoardResponse;
   state: ClientState;
@@ -736,6 +746,12 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const [knowsOpen, setKnowsOpen] = useState(false);
   const knows = tileChat ? t('What “{title}” knows', { title: heading }) : t('What your assistant knows');
 
+  // Where the chat is the whole screen it closes, so that the board shows in the look.
+  const tryLook = (name: string | null) => {
+    client.tryLook(name);
+    if (name !== null && window.matchMedia(CHAT_WHOLE_SCREEN).matches) onClose();
+  };
+
   const choose = (next: ChatMode, focus = false) => {
     const remembered = lastAssistant.current;
     client.setChatTab(next === 'assistant' && tileChats.some((c) => c.conversation === remembered) ? remembered : next);
@@ -863,6 +879,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         onSentFiles={(keys) => clearFiles(tab, keys)}
         onAgents={onAgents}
         onInternet={onInternet}
+        onTryLook={tryLook}
         onFirstSteps={onFirstSteps}
         tokens={tokens}
         draftKey={draftKey.conversation === tab ? draftKey.n : 0}
@@ -1013,13 +1030,15 @@ interface ConversationProps {
   onSentFiles: (keys: readonly string[]) => void;
   onAgents: () => void;
   onInternet?: () => void;
+  /** Shows a look of the person's own on the board to try it, or the board's own again (null). */
+  onTryLook: (name: string | null) => void;
   onFirstSteps?: () => void;
   tokens: ThemeTokens;
   /** Changes when text was put into the input from elsewhere: the input takes the focus. */
   draftKey: number;
 }
 
-function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, onTryLook, tokens, draftKey }: ConversationProps) {
   const mode = conversationMode(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1144,8 +1163,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     draftToFocus.current = 0;
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
-    input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
+    fitInput(input);
   }, [draftKey, blocked]);
 
   // Whether files can be attached now: asked when the view opens, and again
@@ -1240,30 +1258,31 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const sendAfter = useRef(false);
   const sendRef = useRef<() => Promise<void>>(async () => {});
 
-  const send = async () => {
+  /** Sends what the field holds: the message as the hub has it, or null when it did not go. */
+  const post = async (): Promise<ChatMessage | null> => {
     const message = textRef.current.trim();
     // A message may be files only; it waits until every file has arrived.
     const attached = filesRef.current.filter((f) => f.state === 'ready' && f.id);
-    if ((!message && attached.length === 0) || blocked) return;
-    if (filesRef.current.some((f) => f.state !== 'ready')) return;
+    if ((!message && attached.length === 0) || blocked) return null;
+    if (filesRef.current.some((f) => f.state !== 'ready')) return null;
     const signature = `${message}\n${attached.map((f) => f.id).join(',')}`;
     if (onItsWay.current !== null) {
       // Enter again for the same message does nothing; a new one waits for this one.
       if (signature !== onItsWay.current) sendAfter.current = true;
-      return;
+      return null;
     }
     onItsWay.current = signature;
     setSending(true);
     setError(null);
-    let sent = false;
+    let sent: ChatMessage | null = null;
     try {
-      await client.sendMessage(message, conversation, attached.map((f) => ({ id: f.id!, preview: f.preview })));
-      sent = true;
+      sent = await client.sendMessage(message, conversation, attached.map((f) => ({ id: f.id!, preview: f.preview })), voice.mark());
       // The files went with it.
       onSentFiles(attached.map((f) => f.key));
       // Only what was sent leaves the input.
       const cleared = textRef.current.trim() === message;
       setText((current) => (current.trim() === message ? '' : current));
+      if (cleared) voice.wrote('');
       atBottom.current = true;
       if (cleared && inputRef.current) inputRef.current.style.height = '';
     } catch (failure) {
@@ -1272,15 +1291,36 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     } finally {
       onItsWay.current = null;
       setSending(false);
-      inputRef.current?.focus();
+      // Whoever speaks needs no keyboard, which would come up on a phone.
+      if (!voice.isOn) inputRef.current?.focus();
     }
     const next = sendAfter.current;
     sendAfter.current = false;
     // After a message that did not go through, the next one waits for the user: the chat says why,
     // and a message that waits for the server must not be replaced by it.
     if (sent && next) void sendRef.current();
+    return sent;
+  };
+  const voice = useVoice({
+    offered: state.mailOptions?.voice === true,
+    // Whoever has something built says more, and thinks in between.
+    sendsAfter: mode === 'builder' ? 3000 : 1500,
+    chat,
+    text,
+    client,
+    write: (words) => setText((current) => `${current.trimEnd()} ${words}`.trimStart().slice(0, TEXT_MAX)),
+    post,
+    trouble: setError,
+  });
+  const send = async () => {
+    if (voice.isOn) voice.send();
+    else await post();
   };
   sendRef.current = send;
+  // What is spoken makes the field grow as what is typed does.
+  useLayoutEffect(() => {
+    if (voice.isOn && inputRef.current) fitInput(inputRef.current);
+  }, [text, voice.isOn]);
 
   const signInAgain = () => {
     if (active) void client.startLogin(active);
@@ -1324,6 +1364,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const proposals = new Map<string, Routine[]>();
   for (const routine of state.routines?.routines ?? []) {
     if (routine.proposedRun) proposals.set(routine.proposedRun, [...(proposals.get(routine.proposedRun) ?? []), routine]);
+  }
+  // The routines a run proposed another time or text for, which go on as they are until the person says yes.
+  const routineChanges = new Map<string, Routine[]>();
+  for (const routine of state.routines?.routines ?? []) {
+    if (routine.change?.run) routineChanges.set(routine.change.run, [...(routineChanges.get(routine.change.run) ?? []), routine]);
   }
   // The rules a run proposed, in the same way.
   const fitProposals = new Map<string, FitRuleInfo[]>();
@@ -1375,11 +1420,17 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   // changed a tile in the gallery has the hint.
   const lastCopy = new Map<string, string>();
   const lastChange = new Map<string, string>();
+  // A look of the person's own has its card under the latest answer that made or changed it.
+  const lastLook = new Map<string, string>();
   for (const message of chat?.messages ?? []) {
     if (message.role !== 'agent') continue;
     for (const name of message.prepared ?? []) lastCopy.set(name, message.id);
     for (const name of message.changedOffered ?? []) lastChange.set(name, message.id);
+    for (const name of message.looks ?? []) lastLook.set(name, message.id);
   }
+  // The latest answer that asks for a key has its field.
+  const lastKey = new Map<string, string>();
+  for (const message of chat?.messages ?? []) if (message.role === 'agent') for (const key of message.keys ?? []) lastKey.set(key, message.id);
   // The agent's next steps stand under the newest answer only, while nothing newer was said there
   // (a notice is not said) and no message is on its way or running.
   const newest = chat?.messages.filter((m) => m.role !== 'notice').at(-1);
@@ -1566,7 +1617,9 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             chat.messages.map((message) => {
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
+              const changing = last && message.run ? routineChanges.get(message.run) : undefined;
               const fits = last && message.run ? fitProposals.get(message.run) : undefined;
+              const looks = message.role === 'agent' ? board.looks?.filter(({ name }) => lastLook.get(name) === message.id) : undefined;
               const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
@@ -1599,6 +1652,26 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                       ))}
                     </div>
                   )}
+                  {changing && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {changing.map((routine) => (
+                        <RoutineChangeCard key={routine.id} routine={routine} client={client} />
+                      ))}
+                    </div>
+                  )}
+                  {message.role === 'agent' && message.run && message.settings && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      <AskedSettingsCard run={message.run} client={client} state={state} />
+                    </div>
+                  )}
+                  {message.role === 'agent' && message.keys && message.keys.length > 0 && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {message.keys.map((key) => (
+                        <AskedKey key={key} name={key} at={message.at} newest={lastKey.get(key) === message.id} client={client} state={state} titleOf={titleOf} />
+                      ))}
+                    </div>
+                  )}
+                  {message.role === 'agent' && message.pages && message.pages.length > 0 && <AskedPages pages={message.pages} state={state} />}
                   {fits && (
                     <div className="chat-proposals" data-run={message.run}>
                       {fits.map((info) => (
@@ -1639,6 +1712,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     />
                   )}
                   {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
+                  {looks && looks.length > 0 && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {looks.map((look) => (
+                        <ChatLook key={look.name} look={look} theme={board.theme} trying={state.tryingLook === look.name} onTry={onTryLook} />
+                      ))}
+                    </div>
+                  )}
                   {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
                     <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
                   ))}
@@ -1838,6 +1918,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             ))}
           </ul>
         )}
+        {voice.isOn && <VoiceLine voice={voice} />}
         {attachError && (
           <p className="form-error chat-attach-error" role="alert">
             {attachError}
@@ -1905,12 +1986,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             disabled={blocked}
             onChange={(event) => {
               setText(event.target.value);
+              voice.wrote(event.target.value);
               setError(null);
               // A changed message is a new one: it waits for the user, not for the server.
               if (waitingFor && event.target.value.trim() !== state.outbox[conversation]?.text) client.dropOutbox(conversation);
-              const el = event.target;
-              el.style.height = 'auto';
-              el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+              fitInput(event.target);
             }}
             onPaste={(event) => {
               // A picture (or any file) pasted is attached; pasted text stays text.
@@ -1935,6 +2015,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
               }
             }}
           />
+          {voice.offered && <MicrophoneButton voice={voice} disabled={blocked} />}
           <button
             type="submit"
             className="chat-send"

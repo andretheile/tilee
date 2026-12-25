@@ -22,6 +22,7 @@
 // place is free, or ends it with a message when the earlier one could not be stopped in time.
 
 import path from 'node:path';
+import { briefOf } from './brief.ts';
 import { AgentRun, type AgentRunTimings } from './agent-run.ts';
 import { BRIDGE_DEADLINE_MS } from './agents/codex.ts';
 import { activityEvent, truncate as truncateText } from './agents/common.ts';
@@ -30,7 +31,7 @@ import { giveInternet, impossibleSentence, internetOfTrigger, reducedNote, type 
 import type { RunPlace } from './board-socket.ts';
 import { AGENT_USER, plainExec, type Exec } from './exec.ts';
 import type { Adapter, AgentName, ErrorKind, InvocationOptions, ParsedEvent, ParsedResult } from './agents/types.ts';
-import { isAgentName } from './agents/types.ts';
+import { isAgentName, manualFileOf } from './agents/types.ts';
 import type { Git } from './git.ts';
 import { AssistantCheck, REVERTED_MAX, type CheckOutcome } from './guard.ts';
 import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
@@ -39,6 +40,7 @@ import { RUN_TOKEN_PATTERN } from '@tilee/rules/agent-words';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
 import { HUB_ID, MAX_WIDGETS, WIDGET_NAME } from './limits.ts';
+import { lookOf } from '@tilee/rules/board-rules';
 import { playbookOf } from '@tilee/rules/snapshot';
 import type { NotesLook } from './notes-look.ts';
 import { Outbox } from './outbox.ts';
@@ -127,10 +129,10 @@ export function notesLine({ own, read, look }: RunNotes): string {
  * `offers/` is the builder's prepared copies for the library; `opencode.json`, `opencode.jsonc` and
  * `.opencode/` are OpenCode's files, which would configure it.
  */
-export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.json', 'board.json', 'theme.json', 'bin/', 'examples/', 'manual/', 'AGENTS.md', 'ASSISTANT.md', 'CLAUDE.md', '.gitignore', '.git/', '.board/', '.claude/', 'opencode.json', 'opencode.jsonc', '.opencode/', '.grok/', '.cursor/', '.mcp.json'] as const;
+export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.json', 'board.json', 'theme.json', 'looks/', 'bin/', 'examples/', 'manual/', 'AGENTS.md', 'ASSISTANT.md', 'CLAUDE.md', '.gitignore', '.git/', '.board/', '.claude/', 'opencode.json', 'opencode.jsonc', '.opencode/', '.grok/', '.cursor/', '.mcp.json'] as const;
 
 const COMMIT_SUBJECT_MAX = 72;
-/** The most of AGENTS.md that goes to a CLI with `passesManual`. */
+/** The most of a manual that goes to a CLI with `passesManual`. */
 const MANUAL_MAX = 128 * 1024;
 const PROMPT_MAX = 32_000;
 /** The longest `ownMcp` (the hub's own MCP endpoint) the runner takes from a trigger. */
@@ -141,11 +143,12 @@ const OWN_MCP_MAX = 300;
 /** A thinking level, a plain word such as `high`; the CLI decides which it accepts. */
 const EFFORT_LEVEL = /^[a-z][a-z0-9_-]{0,31}$/;
 
-/** The folders a builder run's commits changed and left in place: widgets, and prepared copies; and the tiles whose playbook they changed. */
+/** What a builder run's commits changed: the folders of widgets and of prepared copies, the tiles whose playbook, and the looks. */
 interface RunFolders {
   widgets: string[];
   offers: string[];
   playbooks: string[];
+  looks: string[];
 }
 /** At most this many folders of each kind go with a run's end. */
 const RUN_FOLDERS_MAX = 50;
@@ -163,6 +166,12 @@ export function foldersIn(paths: readonly string[], top: 'widgets' | 'offers'): 
 /** The tiles whose playbook, `playbooks/<widget>.md`, is among the paths: written, changed or removed. */
 export function playbooksIn(paths: readonly string[]): string[] {
   const names = new Set(paths.map(playbookOf).filter((name): name is string => name !== null));
+  return [...names].sort().slice(0, RUN_FOLDERS_MAX);
+}
+
+/** The looks of the person's own, `looks/<name>.json`, that are among the paths. */
+export function looksIn(paths: readonly string[]): string[] {
+  const names = new Set(paths.map(lookOf).filter((name): name is string => name !== null));
   return [...names].sort().slice(0, RUN_FOLDERS_MAX);
 }
 
@@ -706,12 +715,24 @@ export class Chat {
    * message (a command such as `/review`) goes to the CLI exactly as the user wrote it,
    * so that its own commands and the user's skills work; everything else about the run stays.
    */
-  private promptFor(current: Current, text: string): string {
+  private promptFor(current: Current, text: string, brief = ''): string {
     if (current.raw) return text;
     // The person's language, as one line after the preamble, when they chose one.
     const preamble = current.mode === 'builder' ? PROMPT_PREFIX : ASSISTANT_PREAMBLE;
     const lines = [preamble, current.notes ? notesLine(current.notes) : null, current.language];
-    return `${lines.filter(Boolean).join('\n')}\n\n${text}`;
+    return `${lines.filter(Boolean).join('\n')}\n\n${brief ? `${brief}\n\n` : ''}${text}`;
+  }
+
+  /** What the workspace says of itself to an assistant that begins anew. Without it the agent asks for that itself. */
+  private async briefFor(current: Current, env: NodeJS.ProcessEnv): Promise<string> {
+    if (current.mode !== 'assistant' || current.raw || current.cancelled) return '';
+    try {
+      // It is no command of a CLI, which would find the image's shells first.
+      return await briefOf(this.opts.dir, { ...env, PATH: this.opts.env.PATH }, this.exec.spawner('quiet'), (pid) => current.cliPids.push(pid));
+    } catch (error) {
+      this.opts.log.warn('run.not-briefed', { run: current.run, error: errorText(error) });
+      return '';
+    }
   }
 
   /**
@@ -787,7 +808,7 @@ export class Chat {
     } else if (adapter.passesManual) {
       try {
         // Read as work, through no link.
-        const manual = await this.opts.git.files.readFile('AGENTS.md');
+        const manual = await this.opts.git.files.readFile(manualFileOf(current));
         instructions = manual?.subarray(0, MANUAL_MAX).toString('utf8').trim() || null;
       } catch {
         instructions = null; // no manual (yet), or larger than MANUAL_MAX: the run goes without it, as it would without CLAUDE.md
@@ -1144,7 +1165,8 @@ export class Chat {
     // The attached files, once nothing of the run's command user is left from an earlier run
     // and only if the run starts; their lines follow the user's text.
     const attached = !blocked && current.attachments.length ? await this.attach(current, onEvent) : '';
-    const prompt = this.promptFor(current, attached ? (text.trim() ? `${text}\n\n${attached}` : attached) : text);
+    const brief = !blocked && sessionId === null ? await this.briefFor(current, env) : '';
+    const prompt = this.promptFor(current, attached ? (text.trim() ? `${text}\n\n${attached}` : attached) : text, brief);
     const attempt = (session: string | null, limitMs: number): Promise<Outcome> =>
       blocked
         ? Promise.resolve({ result: { ok: false, text: '', error: failure('unavailable' as const, blocked) }, sessionId: null, producedOutput: false, model: null })
@@ -1213,6 +1235,7 @@ export class Chat {
       ...(end.folders?.widgets.length ? { widgets: end.folders.widgets } : {}),
       ...(end.folders?.offers.length ? { offers: end.folders.offers } : {}),
       ...(end.folders?.playbooks.length ? { playbooks: end.folders.playbooks } : {}),
+      ...(end.folders?.looks.length ? { looks: end.folders.looks } : {}),
       ...(outcome.model ? { model: outcome.model } : {}),
       ...(effortIgnored ? { effortIgnored: true as const } : {}),
       ...(modelAs ? { modelAs } : {}),
@@ -1383,7 +1406,8 @@ export class Chat {
    * Commits what a builder run left uncommitted; returns HEAD when the run changed it, with the
    * widgets and prepared copies whose folders its commits changed (the hub puts the next step of a
    * copy, and the hint for a tile that changed since it was offered, under the answer), and the tiles
-   * whose playbook they changed (the hub says so under the answer, for the person to read).
+   * whose playbook they changed (the hub says so under the answer, for the person to read), and the
+   * looks (the person tries them from there).
    */
   private commitAfter(text: string, headBefore: string | null, run: string): Promise<{ commit: string | null; folders?: RunFolders }> {
     const { git, log } = this.opts;
@@ -1400,7 +1424,7 @@ export class Chat {
         log.warn('run.changes-unknown', { run, error: errorText(error) });
         return [];
       });
-      return { commit: head, folders: { widgets: foldersIn(paths, 'widgets'), offers: foldersIn(paths, 'offers'), playbooks: playbooksIn(paths) } };
+      return { commit: head, folders: { widgets: foldersIn(paths, 'widgets'), offers: foldersIn(paths, 'offers'), playbooks: playbooksIn(paths), looks: looksIn(paths) } };
     });
   }
 }

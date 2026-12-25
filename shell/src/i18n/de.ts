@@ -37,7 +37,7 @@
 //   account          Konto
 //   administrator    Admin
 //   settings         Einstellungen
-//   Look             Aussehen
+//   Look             Aussehen; ein eigenes, das der Builder macht: Look (your looks: deine Looks)
 //   history          Verlauf
 //   arrange          Anordnen
 //   draft            Entwurf; publish: veröffentlichen
@@ -1426,6 +1426,20 @@ export const de = {
   Send: 'Senden',
   'Waiting for the files to arrive': 'Warte, bis die Dateien angekommen sind',
   'Remove the files that could not be attached first': 'Entferne zuerst die Dateien, die sich nicht anhängen ließen',
+  Speak: 'Sprechen',
+  'Stop listening': 'Nicht mehr zuhören',
+  'Opening the microphone…': 'Mikrofon wird geöffnet …',
+  Listening: 'Hört zu',
+  'Listening. A pause sends it.': 'Hört zu. Eine Pause sendet es.',
+  'Writing it down…': 'Wird aufgeschrieben …',
+  'Sending…': 'Wird gesendet …',
+  'Waiting for the answer': 'Wartet auf die Antwort',
+  'Reading aloud': 'Liest vor',
+  'Read answers aloud': 'Antworten vorlesen',
+  'Stop talking': 'Gespräch beenden',
+  'This page may not use your microphone. Allow it in the browser, then try again.': 'Diese Seite darf dein Mikrofon nicht benutzen. Erlaube es im Browser und versuch es dann nochmal.',
+  'This device has no microphone.': 'Dieses Gerät hat kein Mikrofon.',
+  'Another program is using your microphone.': 'Ein anderes Programm benutzt gerade dein Mikrofon.',
   '{n} waiting|{n} waiting': '{n} wartet|{n} warten',
   'At most {max} files per message: one was not attached.|At most {max} files per message: {n} were not attached.':
     'Höchstens {max} Dateien pro Nachricht: Eine wurde nicht angehängt.|Höchstens {max} Dateien pro Nachricht: {n} wurden nicht angehängt.',
@@ -1735,6 +1749,16 @@ export const de = {
   '{style}: {text}': '{style}: {text}',
   'Adjust “{look}”': '„{look}“ anpassen',
   Version: 'Version',
+  'Your looks': 'Deine Looks',
+  'Say what your board should feel like, and the builder makes a look from it.': 'Sag, wie sich dein Board anfühlen soll, und der Builder macht daraus einen Look.',
+  'Make a look with the builder': 'Look vom Builder machen lassen',
+  'Make me a look for my board: ': 'Mach mir einen Look für mein Board: ',
+  'Your board has this look.': 'Dein Board hat diesen Look.',
+  'You are trying “{title}”.': 'Du probierst „{title}“ aus.',
+  'Use this look#own': 'Diesen Look nehmen',
+  'Remove “{title}”? History can bring it back.': '„{title}“ entfernen? Der Verlauf kann den Look zurückholen.',
+  'Remove “{title}”? Your board then has the look {look}. History can bring yours back.':
+    '„{title}“ entfernen? Dein Board hat dann das Aussehen {look}. Der Verlauf kann deinen Look zurückholen.',
   'As a headline': 'Als Überschrift',
   'On a card': 'Auf einer Karte',
   'Chat button': 'Chat-Knopf',
@@ -3200,6 +3224,7 @@ export const de = {
   'Too many pushes to this address; try again in a minute.': 'Zu viele Pushes an diese Adresse; versuch es in einer Minute nochmal.',
   'Too many open views of this page; try again later.': 'Diese Seite ist zu oft geöffnet; versuch es später nochmal.',
   'Too many requests; try again in a minute.': 'Zu viele Anfragen; versuch es in einer Minute nochmal.',
+  "The server can't hear you right now. Try again in a moment, or type.": 'Der Server kann dich gerade nicht hören. Versuch es gleich nochmal oder schreib.',
   'There is no such job.': 'Diesen Job gibt es nicht.',
   'This job has ended; stop it if it still runs.': 'Dieser Job ist beendet; halte ihn an, falls er noch läuft.',
   'This job was changed after it was shown: its command, keys, limit or question are not the ones you saw; look at it again.':
@@ -3241,6 +3266,11 @@ export const de = {
   'I changed what is in a tile.': 'Ich habe geändert, was in einer Kachel steht.',
   'I prepared a change of a tile. It is not in the tile until you take it over on your board.':
     'Ich habe eine Änderung für eine Kachel vorbereitet. Sie steht erst in der Kachel, wenn du sie auf deinem Board übernimmst.',
+  'The look is ready to try.': 'Der Look ist zum Ausprobieren bereit.',
+  'I prepared a change of your settings. Nothing changes until you say yes on your board.':
+    'Ich habe eine Änderung deiner Einstellungen vorbereitet. Es ändert sich nichts, bis du auf deinem Board Ja sagst.',
+  'I need a key for a tile. You type it on your board, and I never see it.': 'Ich brauche einen Schlüssel für eine Kachel. Du gibst ihn auf deinem Board ein, und ich bekomme ihn nie zu sehen.',
+  'You decide this in the settings.': 'Das entscheidest du in den Einstellungen.',
   'I changed the instructions for the assistant.': 'Ich habe die Anweisungen für den Assistenten geändert.',
   '{agent} is connected again. Send your message again to go on.':
     '{agent} ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.',
@@ -3256,6 +3286,8 @@ export const de = {
     'Die Organisation, die dein Abo bezahlt, hat {agent} für dein Konto abgeschaltet, deshalb kommt keine Antwort. Ihre Admins können das wieder erlauben; bis dahin wähle unter Einstellungen, Deine KI, eine andere KI.',
   'This run proposed a routine, or a change to one. It does not run until you allow it.':
     'Dieser Lauf hat eine Routine vorgeschlagen oder eine Änderung an einer. Sie läuft erst, wenn du sie erlaubst.',
+  'This run proposed a change of a routine. The routine goes on as it is until you say yes.':
+    'Dieser Lauf hat eine Änderung an einer Routine vorgeschlagen. Die Routine läuft weiter wie bisher, bis du Ja sagst.',
   '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.':
     '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Builder: Ändere sie unter Einstellungen, Modelle und Internet, oder mit /effort.',
   '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Models and internet, or with /effort.':
@@ -5264,6 +5296,33 @@ export const de = {
     'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
     'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
+  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, SettingsCards.tsx, NoticesPanel.tsx).
+  'Proposed change of your settings': 'Vorgeschlagene Änderung deiner Einstellungen',
+  'A change of your settings waits for your yes': 'Eine Änderung deiner Einstellungen wartet auf dein Ja',
+  'Model of the builder': 'Modell des Builders',
+  'Model of the assistant': 'Modell des Assistenten',
+  'Model for routines': 'Modell für Routinen',
+  'Thinking level of the builder': 'Denkstufe des Builders',
+  'Thinking level of the assistant': 'Denkstufe des Assistenten',
+  'Thinking level for routines': 'Denkstufe für Routinen',
+  'Telegram when the assistant wants to tell you something': 'Telegram, wenn der Assistent dir etwas sagen will',
+  'Telegram for questions from people you share tiles with': 'Telegram für Fragen von Leuten, mit denen du Kacheln teilst',
+  'Mail from your board': 'Mail von deinem Board',
+  'Mail when the assistant wants to tell you something': 'Mail, wenn der Assistent dir etwas sagen will',
+  'A notification when the assistant wants to tell you something': 'Eine Mitteilung, wenn der Assistent dir etwas sagen will',
+  'A notification when something waits for you': 'Eine Mitteilung, wenn etwas auf dich wartet',
+  'A notification for questions from people you share tiles with': 'Eine Mitteilung für Fragen von Leuten, mit denen du Kacheln teilst',
+  '{setting}, {agent}': '{setting}, {agent}',
+  '{setting}: {value}': '{setting}: {value}',
+  'Not changed: {settings}': 'Nicht geändert: {settings}',
+  'There is a newer suggestion: {settings}': 'Dafür gibt es einen neueren Vorschlag: {settings}',
+  'This can no longer be changed.': 'Das lässt sich nicht mehr ändern.',
+  'This changed meanwhile. Look at it again.': 'Das hat sich inzwischen geändert. Sieh es dir noch einmal an.',
+  '{key} is stored.': '{key} ist gespeichert.',
+  'The key {key} for {tiles}': 'Der Schlüssel {key} für {tiles}',
+  'Proposed change of the routine “{title}”': 'Vorgeschlagene Änderung der Routine „{title}“',
+  'The routine {title} would change:': 'Die Routine {title} würde sich ändern:',
+  'The routine goes on as it is until then.': 'Bis dahin läuft die Routine weiter wie bisher.',
   // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, NoticesPanel.tsx).
   'The assistant suggests for “{setting}” of {project}: {old} → {new}': 'Der Assistent schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The builder suggests for “{setting}” of {project}: {old} → {new}': 'Der Builder schlägt für „{setting}“ von {project} vor: {old} → {new}',

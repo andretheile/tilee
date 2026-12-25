@@ -49,6 +49,14 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   POST            /api/workspace/runs/:run/propose      its own run, new contents for a tile that wait for the
  *                                                         person's yes (bin/board data propose; a
  *                                                         routine's for the person's own tiles only)
+ * An assistant's run in a chat, and a builder's (no routine's):
+ *   GET, HEAD       /api/workspace/settings               the settings it may ask its user to change, as they stand
+ *                                                         (bin/board settings)
+ *   POST            /api/workspace/runs/:run/settings     its own run asks its user to change some, asks for a key
+ *                                                         by its name, or hands over a page of the settings
+ *                                                         (bin/board settings set, key, open); it changes nothing
+ *   POST            /api/routines/:id/change              a change of an approved routine, which goes on as it is
+ *                                                         until its user takes that over (bin/board routine change)
  * An assistant's run in a chat only (no routine's):
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
  *                                                         user; writing needs the share's `edit`
@@ -66,6 +74,7 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   POST            /api/workspace/runs/:run/offers  its own run's offer cards
  *   POST            /api/workspace/jobs/requests      asks the user to start a job; that starts nothing
  *   POST            /api/widgets/search         the user's own widgets and the library's entries that fit a request
+ *   POST            /api/workspace/look         what the board would show of a look the run is writing; stores nothing
  *
  * Never, for any run: the runner's own paths (snapshots, history, refresh status, agents, agent
  * access, the trigger stream and its answers, sign-in and connect steps, run events, the report of
@@ -96,6 +105,8 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (pathname === '/api/workspace/files') return read;
   if (/^\/api\/workspace\/files\/[^/]+$/.test(pathname)) return method === 'DELETE';
   if (/^\/api\/shared\/[^/]+\/[^/]+\/data$/.test(pathname)) return kind === 'assistant' && (read || method === 'PUT');
+  if (pathname === '/api/workspace/settings') return kind !== 'routine' && read;
+  if (/^\/api\/workspace\/runs\/[^/]+\/settings$/.test(pathname) || /^\/api\/routines\/[^/]+\/change$/.test(pathname)) return kind !== 'routine' && method === 'POST';
   if (pathname === '/api/workspace/shown-notes') return kind === 'assistant' && read;
   if (/^\/api\/workspace\/runs\/[^/]+\/undo$/.test(pathname)) return kind === 'assistant' && method === 'POST';
   if (mode !== 'builder') return false;
@@ -106,5 +117,6 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (/^\/api\/workspace\/runs\/[^/]+\/offers$/.test(pathname)) return method === 'POST';
   if (pathname === '/api/workspace/jobs/requests') return method === 'POST';
   if (pathname === '/api/widgets/search') return method === 'POST';
+  if (pathname === '/api/workspace/look') return method === 'POST';
   return false;
 }

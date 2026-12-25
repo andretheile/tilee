@@ -8,9 +8,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RUNNER_DIR } from './helpers.ts';
+import { ROOT } from '../support/hub.ts';
 
-const DOCKER_DIR = path.join(RUNNER_DIR, '..', 'docker');
+const DOCKER_DIR = path.join(ROOT, 'docker');
 
 /** The instructions of a Dockerfile: comment lines dropped, continued lines joined. */
 function instructions(text: string): string[] {
@@ -63,8 +63,8 @@ export function buildKitOnly(text: string): string[] {
 describe('the Dockerfiles build with the classic builder (the server has no BuildKit)', () => {
   const files = fs.readdirSync(DOCKER_DIR).filter((f) => f.endsWith('.Dockerfile'));
 
-  it('finds every image\'s Dockerfile, the provisioner\'s, the link\'s and the embedding service\'s included', () => {
-    expect(files.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'workspace.Dockerfile']);
+  it('finds every image\'s Dockerfile, the provisioner\'s, the link\'s and those of search and speech included', () => {
+    expect(files.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'speech.Dockerfile', 'workspace.Dockerfile']);
   });
 
   for (const file of files) {

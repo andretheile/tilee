@@ -47,6 +47,9 @@ pub(crate) struct End {
     /// The tiles whose instructions for the assistant it changed.
     #[serde(default)]
     playbooks: UpTo<TileName, 50>,
+    /// The looks of the person's own that it made or changed.
+    #[serde(default)]
+    looks: UpTo<TileName, 50>,
     /// The model that answered.
     model: Option<String>,
     /// The agent refused the thinking level, and did the run without one.
@@ -223,6 +226,7 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
         prepared: some(&end.offers, built && is_done),
         changed_offered: some(&end.widgets, built && is_done),
         playbooks: some(&end.playbooks, built),
+        looks: some(&end.looks, built),
         ..kept.under.clone()
     };
     if !is_done {
@@ -235,12 +239,20 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
         say!("chat.offers_only")
     } else if !under.prepared.is_empty() {
         say!("chat.copy_only")
+    } else if !under.looks.is_empty() {
+        say!("chat.looks_only")
     } else if !under.playbooks.is_empty() {
         say!("chat.playbooks_only")
     } else if under.suggestion.is_some() {
         say!("chat.suggestion_only")
     } else if !under.proposed.is_empty() {
         say!("chat.proposed_only")
+    } else if under.settings {
+        say!("chat.settings_only")
+    } else if !under.keys.is_empty() {
+        say!("chat.key_only")
+    } else if !under.pages.is_empty() {
+        say!("chat.page_only")
     } else if !under.contents.is_empty() && kept.run.routine.is_none() {
         say!("chat.contents_only")
     } else {

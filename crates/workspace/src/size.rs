@@ -83,7 +83,7 @@ fn of_at_most(top: &Path, most: u64, deepest: usize) -> Size {
             }
         };
         if !entry.is_folder() {
-            if entry.names() < 2 || met.insert((entry.device(), entry.inode())) {
+            if !entry.has_other_names() || met.insert((entry.device(), entry.inode())) {
                 size.bytes += entry.disk();
             }
             continue;

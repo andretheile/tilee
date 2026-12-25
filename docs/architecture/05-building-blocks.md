@@ -45,6 +45,7 @@ flowchart LR
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
 | **Embedding service** | Turns texts into vectors, for search by meaning. Python, with a small model | `embed/` |
+| **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
 
 Beside the programs:
 
@@ -65,7 +66,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, boards, workspaces,<br/>channels, scripts"]
+    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, speech, boards,<br/>workspaces, channels, scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -103,6 +104,7 @@ Each is one crate with a subject whole: its service, its SQL, its timers and its
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
 | **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words |
+| **speech** | The words of what a person says to the page |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too |
@@ -229,6 +231,12 @@ One routine of a person may put their board in order for the day. Its run reads 
 
 What it does by itself: it keeps a vector for every published tile and everything in the library. One text after the other goes to the service, behind all else, and only when it is another one than before. After the start of the hub, and when the service has another model, it looks at one account after the other. While the service is away it asks again after 5 seconds and then after longer and longer, up to 10 minutes. The tiles of an account are compared for that account alone, and no request and no text goes into the log.
 
+### Speech
+
+`crates/speech` gives the page the words of a sound (`POST /api/speech/words`). A server without the speech service (`SPEECH_URL`) has none of it, and the page then shows no microphone.
+
+A conversation by voice is the page's. It opens the microphone in the person's turn alone, cuts what it hears into phrases at the pauses, and sends each phrase to the hub as soon as it is over. What comes back is a message like any other, with a mark that it was spoken, by which the agent knows that a word may be misheard and that its answer is read aloud. The device's own voice reads the answer, and none that speaks on somebody's servers. The hub holds a sound only while the service listens to it: it is never stored, and neither it nor its words go into the log.
+
 ### Workspaces
 
 `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection. The provisioners of the server's machines connect the same way, on a socket of their own that no network reaches.
@@ -289,6 +297,8 @@ A check finds out whether an agent can get at the login of its own program. The 
 What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, new contents of tiles that wait for their yes, and the playbooks that went off because their idea is gone.
 
 What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere. What a tile's own script read in a file for a run is proposed the same way, but by the workspace and not by the run, so that no agent can say that a script read something.
+
+An agent can propose a change of its person's settings, ask for a key by its name, and hand over a page of the settings (`settings/proposal.rs`). The chat checks such a proposal and keeps it, and changes nothing: a person's yes is their page setting exactly what it showed, by the routes that the settings themselves use, and then telling the chat. So a proposal can never do more than the person could, and each setting has one way to be changed. Of several proposals about one setting only the newest waits.
 
 | Offers | Hides |
 |---|---|
@@ -437,7 +447,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts and jobs of tiles, the agents with their runs in the chat, their notes and the check of what they can get at, the database with the room that it and the files may take, the originals that tiles keep, the projects from outside, the mailbox, the tiles' readers of files and the connector are there; it takes the place of the runner in TypeScript next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
+**Runner.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -464,7 +474,7 @@ flowchart LR
 | **sleep** | Whether this is a moment to stop the workspace | All that would be cut off or not be sent, and that nothing begins once it said yes |
 | **users** | Starting a program as another user, also one that wants a terminal | The services |
 
-**Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+**Workspace.** `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
@@ -511,4 +521,4 @@ What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).
 
 ## What is built
 
-All of it but one: **the runner in Rust**. `crates/runner` and `crates/workspace` have what [Inside a workspace](#inside-a-workspace) says they have. The image of the workspace still has the runner in TypeScript (`runner/`), which does all of it, until the one in Rust passes `e2e/workspace` too.
+Everything on this page. No image has anything of `runner/` any more; the folder goes next.

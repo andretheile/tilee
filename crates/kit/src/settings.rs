@@ -98,6 +98,22 @@ impl Env {
         absolute(value).map_err(|error| Wrong(format!("{name} must be a folder, got \"{}\" ({error})", value.display())))
     }
 
+    /// The address of a service that runs beside the hub, without a path, such as `example`. None when there is no such
+    /// service.
+    pub fn service(&self, name: &str, example: &str) -> Result<Option<Url>, Wrong> {
+        let Some(value) = self.get(name) else { return Ok(None) };
+        let is_plain = |url: &Url| {
+            matches!(url.scheme(), "http" | "https")
+                && url.path() == "/"
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        };
+        let at = Url::parse(value).ok().filter(is_plain);
+        at.map(Some).ok_or_else(|| Wrong(format!("{name} must be an http address without a path, such as {example}; got \"{value}\"")))
+    }
+
     /// The words between the commas.
     pub fn list(&self, name: &str) -> impl Iterator<Item = &str> {
         self.get(name).unwrap_or_default().split(',').map(str::trim).filter(|word| !word.is_empty())

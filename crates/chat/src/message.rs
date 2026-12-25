@@ -6,6 +6,8 @@ use tilee_kit::secrets::random;
 use tilee_rules::names::TileName;
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::said::{HUB, Part, Said, Sentence};
+use tilee_rules::secrets::SecretName;
+use tilee_rules::settings_pages::SettingsPage;
 use tilee_rules::text::{code_points, is_control_or_bidi, trim, units};
 
 use crate::conversation::Conversation;
@@ -52,6 +54,9 @@ pub(crate) struct Message {
     /// The name of the app that a person's message came through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    /// How a person said it who did not type it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<Voice>,
     /// The files that a person sent with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
@@ -85,6 +90,16 @@ pub(crate) struct Attachment {
     pub preview: Option<String>,
 }
 
+/// Somebody spoke a message, and gets the answer so.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Voice {
+    /// They read it.
+    Read,
+    /// Their device reads it to them.
+    Aloud,
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Role {
@@ -112,12 +127,24 @@ pub(crate) struct Under {
     /// The tiles whose instructions for the assistant the builder changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<TileName>,
+    /// The looks of the person's own that it made or changed, for them to try.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<TileName>,
     /// The tiles whose contents it changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contents: Vec<Changed>,
     /// The new contents that it proposed, one for each tile.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposed: Vec<ProposedFor>,
+    /// The run proposes a change of settings (`settings::proposal`), which is found by the run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settings: bool,
+    /// The names of the keys that the person is asked to type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<SecretName>,
+    /// The pages of the settings that it hands over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<SettingsPage>,
     /// What the person would likely say next, each a message as it stands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<String>,
@@ -219,6 +246,7 @@ impl Message {
             routine: None,
             channel: None,
             app: None,
+            voice: None,
             attachments: Vec::new(),
             files: Vec::new(),
             model: None,
@@ -232,7 +260,7 @@ impl Message {
     /// here, or that a page could not show safely.
     pub fn is_right(&self) -> Result<(), &'static str> {
         let Self { text, text_said, routine, app, attachments, model, suggestions, suggestions_said, under, .. } = self;
-        let Under { suggestion, offers, prepared, changed_offered, playbooks, contents: _, proposed: _, next } = under;
+        let Under { suggestion, offers, prepared, changed_offered, playbooks, looks, contents: _, proposed: _, settings: _, keys: _, pages: _, next } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
         let is_file = |file: &Attachment| [&file.id, &file.name, &file.kind].into_iter().all(|text| units(text) <= NAME);
@@ -247,7 +275,7 @@ impl Message {
             (suggestions.len().max(suggestions_said.len()) <= UNDER && suggestions.iter().all(|text| no_next_step(text).is_none()), "it suggests what nobody could write"),
             (suggestion.as_ref().is_none_or(|suggestion| code_points(&suggestion.request) <= REQUEST), "its suggestion for the builder is too long"),
             (offers.len() <= UNDER && offers.iter().all(OfferCard::is_right), "it offers what is not an entry of a library"),
-            ([prepared, changed_offered, playbooks].iter().all(|tiles| tiles.len() <= UNDER), "it names too many tiles"),
+            ([prepared, changed_offered, playbooks, looks].iter().all(|names| names.len() <= UNDER), "it names too many tiles or looks"),
             (next.len() <= UNDER && next.iter().all(|text| no_next_step(text).is_none()), "it has what is not a next step"),
         ]
         .into_iter()

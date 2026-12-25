@@ -2,6 +2,8 @@
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::process::CommandExt as _;
+use std::process::{Command, Stdio};
 
 use crate::container::{Container, Start, eventually};
 
@@ -42,6 +44,16 @@ fn no_command_runs_as_the_user_of_a_cli() {
     }
     // Everybody else has the real shell.
     assert_eq!(container.run("work", &["/opt/board/shim/bash", "-c", "id -un; echo $SHELL"]).out, "work\n/bin/bash\n");
+}
+
+#[test]
+#[ignore = "needs root"]
+fn what_stands_in_the_place_of_another_program_answers_by_its_name() {
+    let container = Container::workspace();
+    let ran = container.run("claude", &["env", "PATH=/opt/board/shim:/usr/bin:/bin", "git", "status"]);
+    assert!(ran.code == 128 && ran.err.starts_with("fatal: not a git repository"), "{ran:?}");
+    let ran = container.run("work", &["/bin/bash", "-c", "exec -a opencode /opt/board/bin/tilee-workspace auth login"]);
+    assert!(ran.code == 127 && ran.err.contains("this image has no OpenCode"), "{ran:?}");
 }
 
 #[test]
@@ -87,7 +99,7 @@ fn codex_gets_its_environment_from_the_service_once_its_run_is_named() {
     let bridge = ["/opt/board/runner/exec/board-codex-env"];
     // It waits for the name of its run.
     let mut asked = container.command("codex", &["env", "BOARD_RUN_MODE=assistant", "/opt/board/runner/exec/board-codex-env"]);
-    let started = asked.stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let started = asked.stdout(Stdio::piped()).spawn().unwrap();
     container.wait_for("exec.refused service=quiet uid=1003");
     let pid: i64 = container.sh("pgrep -x board-codex-env").trim().parse().unwrap();
     container.control("quiet", serde_json::json!({ "control": "roots", "pids": [pid] }));
@@ -138,13 +150,8 @@ fn bin_board_reaches_the_runner_and_the_runner_sees_who_it_is() {
     use std::io::Write as _;
     let container = Start::default().container();
     let pipe = |who: &str, socket: &str| {
-        let mut child = container
-            .command(who, &["/opt/board/bin/tilee-workspace", "board-pipe", socket])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
+        let mut child =
+            container.command(who, &["/opt/board/bin/tilee-workspace", "board-pipe", socket]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let _ = child.stdin.take().unwrap().write_all(b"hello");
         let output = child.wait_with_output().unwrap();
         (output.status.code().unwrap(), String::from_utf8(output.stdout).unwrap(), String::from_utf8(output.stderr).unwrap())
@@ -154,4 +161,22 @@ fn bin_board_reaches_the_runner_and_the_runner_sees_who_it_is() {
     }
     let (code, _, err) = pipe("intake", "/run/board/runner/board.sock");
     assert!(code == 3 && err.starts_with("board-pipe: "), "{code} {err}");
+}
+
+#[test]
+fn bin_board_reads_an_answer_that_comes_before_it_has_said_everything() {
+    use std::io::{Read as _, Write as _};
+    let folder = tempfile::tempdir().unwrap();
+    let socket = folder.path().join("board.sock");
+    let runner = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let mut pipe = Command::new(env!("CARGO_BIN_EXE_tilee-workspace"));
+    let mut pipe = pipe.arg0("board-pipe").arg(&socket).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let (mut stream, _) = runner.accept().unwrap();
+    stream.write_all(b"no").unwrap();
+    drop(stream);
+    let mut answer = String::new();
+    pipe.stdout.take().unwrap().read_to_string(&mut answer).unwrap();
+    assert_eq!(answer, "no");
+    pipe.stdin.take().unwrap().write_all(&[0; 1 << 20]).unwrap();
+    assert_eq!(pipe.wait().unwrap().code(), Some(0));
 }

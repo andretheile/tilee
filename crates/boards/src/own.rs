@@ -228,6 +228,7 @@ impl Boards {
             Some(Edit::Layout(layout)) => Plan::layout(layout, self.0.placed.unseen(account, self.0.kit.clock.now())),
             Some(Edit::Page(order)) => Plan::page(order),
             Some(Edit::Theme(theme)) => Plan::theme(theme),
+            Some(Edit::Look { name, text }) => Plan::look(name, text),
             Some(Edit::Take(take)) => Plan::take(take, texts, &self.0.kit.look(account, |own| Ok(own.tiles_with_data()?)).await?)?,
             Some(Edit::Remove(tile)) => Plan::remove(tile, texts)?,
             Some(Edit::Restore { state, tile }) => self.back_to(account, state, tile).await?,

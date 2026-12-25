@@ -1,10 +1,11 @@
 // The board the looks are drawn with: starters of the gallery and tiles of its shared copy with their
-// examples, two folders, a tile folded to its bar, and something in Today. Every name is made up.
+// examples, two folders, a tile folded to its bar, and something in Today. Every name is made up. In own/
+// are looks of a person's own (looks/<name>.json), each a file as the builder writes it.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { starters } from '../../gallery/starters.mjs';
-import type { ThemeFile } from '../../shell/src/shared/types.ts';
+import type { ThemeFile, ThemeStyle } from '../../shell/src/shared/types.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { ROOT } from '../support/hub.ts';
 
@@ -31,6 +32,17 @@ function pinned(de: boolean) {
     at('reading-list', 3, 9, 3, 3),
     { ...at('vocab', 6, 9, 3, 2), collapsed: true },
   ];
+}
+
+const OWN = path.join(ROOT, 'e2e', 'looks', 'own');
+
+/** The looks of a person's own to draw and to test with. */
+export const ownLooks: readonly string[] = fs.readdirSync(OWN).map((file) => path.basename(file, '.json'));
+
+/** The file of one of them, and what it is laid over. */
+export function ownLook(name: string): { files: Files; base: ThemeStyle } {
+  const text = fs.readFileSync(path.join(OWN, `${name}.json`), 'utf8');
+  return { files: { [`looks/${name}.json`]: text }, base: (JSON.parse(text) as { base: ThemeStyle }).base };
 }
 
 /** The board's files, and what its tiles hold. */

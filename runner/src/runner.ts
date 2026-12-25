@@ -58,6 +58,7 @@ import { restore, restoreWidget } from './restore.ts';
 import { parseScriptWrite, readScriptTile, writeScriptTile } from './script-tile.ts';
 import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, takeMemoryTile, updateEntry } from './take.ts';
 import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
+import { parseLookEdit, putLook } from './looks.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
 import { declaredSecrets, PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, RunnerProjects, type ProjectRecord } from './projects.ts';
@@ -1091,6 +1092,19 @@ export class Runner {
     return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}) };
   }
 
+  /** `board-edit` with a look of the person's own: written or taken away as one commit, as a take is, and the draft goes up. */
+  private async putLook(look: unknown): Promise<TriggerResult> {
+    const edit = parseLookEdit(look);
+    if ('error' in edit) return { ok: false, message: edit.error };
+    await this.editor.flush();
+    const { commit, ...result } = await this.asLibraryWriter(() => putLook(this.git, edit));
+    if (result.ok) {
+      this.log.info('look.put', { look: edit.name, gone: edit.text === null || undefined, commit: commit?.slice(0, 7) });
+      await this.afterLibraryWrite({ headCheck: !!commit, schedules: false });
+    }
+    return result;
+  }
+
   /**
    * `publish`. The runner fetches what the hub checked, checks it again, takes it as one
    * commit under the git lock as the repository's writer (as a take), sends the new HEAD up, and then
@@ -1173,7 +1187,7 @@ export class Runner {
     let counts = { files: 0, left: 0, bytes: 0 };
     try {
       await this.editor.flush().catch(() => {});
-      const built = await buildExport(this.git, this.guard);
+      const built = await buildExport(this.git, this.guard, this.hub.takesLooks);
       body = exportBody(built);
       counts = { files: built.files.length, left: built.left.length + built.leftMore, bytes: body.length };
     } catch (error) {
@@ -1232,7 +1246,7 @@ export class Runner {
   private async carryOut(trigger: Trigger, started: number): Promise<TriggerResult> {
     // Ids and names only: a login-code trigger carries the encrypted code, a run its prompt.
     const field = (key: string) => (typeof trigger[key] === 'string' && HUB_ID.test(trigger[key] as string) ? (trigger[key] as string) : undefined);
-    const edit = trigger.type === 'board-edit' ? (['layout', 'page', 'theme'].filter((k) => trigger[k] !== undefined).join(',') || '?') : undefined;
+    const edit = trigger.type === 'board-edit' ? (['layout', 'page', 'theme', 'look'].filter((k) => trigger[k] !== undefined).join(',') || '?') : undefined;
     this.log.info('trigger.received', {
       id: trigger.id, type: trigger.type, sha: field('sha'), widget: field('widget'), run: field('run'), login: field('login'), connect: field('connect'), agent: field('agent'), check: field('check'),
       until: trigger.type === 'access-set' ? String(trigger.signedInUntil).slice(0, 40) : trigger.type === 'pause' ? String(trigger.until ?? null).slice(0, 40) : undefined,
@@ -1258,7 +1272,7 @@ export class Runner {
     return {
       // The board and its copy at the hub.
       restore: { answered: 'result', counts: 'work', run: (trigger) => this.restore(trigger) },
-      'board-edit': { answered: 'result', counts: 'work', run: (trigger) => this.editor.apply(trigger) },
+      'board-edit': { answered: 'result', counts: 'work', run: (trigger) => (trigger.look === undefined ? this.editor.apply(trigger) : this.putLook(trigger.look)) },
       sync: { answered: 'result', counts: 'work', run: () => this.uploads.syncNow() },
       export: { answered: 'own', counts: 'look', run: (trigger) => this.exportFiles(trigger.id) },
       // The question itself is no reason to say no.
