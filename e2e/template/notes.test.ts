@@ -416,7 +416,7 @@ describe('notes about a tile', () => {
     expect(await run.board(['notes', 'show', '@nora/../x'])).toMatchObject({ status: 2 });
 
     await notes('add', 'log', 'The train leaves at nine.', '--from', '@nora/p-lindau01', '--link', '@nora/p-lindau01', 'the same trip');
-    expect(facts('log')[0]).toMatch(/: The train leaves at nine\. \[\[@nora\/p-lindau01\|the same trip\]\] <!-- f-\w{8} @nora\/p-lindau01 \w+ other -->$/);
+    expect(facts('log')[0]).toMatch(/: The train leaves at nine\. \[\[@nora\/p-lindau01\|the same trip\]\] <!-- f-\w{8} @nora\/p-lindau01 [\w-]+ other -->$/);
     expect(await notes('show', 'log')).toContain('"The train leaves at nine." (from @nora/p-lindau01; somebody else wrote it)');
     await run.end();
     const routine = await ann.routine();
