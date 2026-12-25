@@ -1,7 +1,7 @@
 # What a workspace's container has of Debian, for the tests that make one of the machine they run on
 # (crates/workspace/tests/machine): the image's packet filter, first process, Python and PostgreSQL, and the
 # browser in which a builder sees a tile. Ubuntu has that one only as a snap, which cannot stand in a container:
-# it is the same program as Google builds it for tests, at a fixed version and checksum.
+# there it is the same program as Google builds it for tests, at a fixed version and checksum.
 name: What a workspace's container needs
 description: Installs nftables, tini, Python's venv, PostgreSQL 17 without a database of the machine's own, and a browser without a window.
 runs:
@@ -15,6 +15,10 @@ runs:
         sudo apt-get install -y --no-install-recommends postgresql-17
       shell: bash
     - run: |
+        if grep -qx 'ID=debian' /etc/os-release; then
+          sudo apt-get install -y --no-install-recommends chromium-headless-shell fonts-dejavu-core
+          exit
+        fi
         curl -fsSL --retry 3 -o "$RUNNER_TEMP/browser.zip" "https://storage.googleapis.com/chrome-for-testing-public/$VERSION/linux64/chrome-headless-shell-linux64.zip"
         echo "$SHA256  $RUNNER_TEMP/browser.zip" | sha256sum --check --strict
         unzip -q "$RUNNER_TEMP/browser.zip" -d "$RUNNER_TEMP/browser"

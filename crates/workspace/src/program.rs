@@ -9,7 +9,7 @@ use nix::unistd::{Uid, User};
 use serde::Serialize;
 
 use crate::database::Supervise;
-use crate::exec::{Become, EndUser, Hold, Serve};
+use crate::exec::Serve;
 use crate::fenced::Becoming;
 use crate::home::{self, Home};
 use crate::login::Login;
@@ -56,10 +56,7 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
         "board-see" => fenced::see(),
         Serve::NAME => step::run::<Serve>(),
         Keep::NAME => step::run::<Keep>(),
-        Hold::NAME => step::run::<Hold>(),
-        Become::NAME => step::run::<Become>(),
         Becoming::NAME => step::run::<Becoming>(),
-        EndUser::NAME => step::run::<EndUser>(),
         AsRunner::NAME => step::run::<AsRunner>(),
         Supervise::NAME => step::run::<Supervise>(),
         Within::NAME => step::run::<Within>(),
