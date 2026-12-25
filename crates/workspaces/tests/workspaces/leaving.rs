@@ -3,6 +3,7 @@
 use axum::body::to_bytes;
 use axum::response::IntoResponse as _;
 use serde_json::{Value, json};
+use tilee_kit::Deleted;
 use tilee_workspaces::Workspaces;
 
 use crate::hub::{Hub, TIME, hub, ok, refused};
@@ -139,6 +140,32 @@ async fn a_workspace_of_their_own_only_loses_its_token() {
     assert_eq!(hub.leave("ben").await.as_deref(), Some("none"));
     assert!(runner.ends().await && provisioner.is_idle().await);
     assert_eq!(hub.left("none").await, Some(0));
+}
+
+#[tokio::test]
+async fn nothing_stays_of_the_workspace_that_they_had_before_one_of_their_own() {
+    let (hub, mut provisioner) = Hub::with_workspace().await;
+    hub.change("anna", |workspaces, everyone, account| workspaces.make(everyone, account)).await.unwrap();
+    provisioner.does(json!({ "done": true, "ok": true, "message": "Made." })).await;
+    hub.sql("UPDATE users SET workspace_mode = 'byo' WHERE id = 'anna'").await;
+    assert!(hub.kept().await.contains(&"workspace_jobs"));
+    assert_eq!((hub.leave("anna").await.as_deref(), hub.kept().await), (Some("none"), vec![]));
+    assert!(provisioner.is_idle().await);
+}
+
+#[tokio::test]
+async fn whoever_holds_the_workspace_holds_it_until_the_account_is_deleted() {
+    let (hub, _provisioner) = Hub::with_workspace().await;
+    for account in ["anna", "ben"] {
+        assert_eq!(hub.admin(&["hold", account, "--owner", "the-export-of-both"]).await.code, 0);
+    }
+    let held = || ["anna", "ben"].map(|account| hub.kit.settings.data_dir.join(format!("holds/{account}.json")).exists());
+    hub.leave("anna").await;
+    assert_eq!(held(), [true, true]);
+    hub.is_deleted().await;
+    hub.kit.tell(&Deleted { account: "anna".into() });
+    hub.kit.work.settled().await;
+    assert_eq!(held(), [false, true]);
 }
 
 #[tokio::test]

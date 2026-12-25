@@ -11,22 +11,23 @@ use tilee_kit::{Answer, Everyone, Kit, Refusal};
 use tilee_storage::WorkspaceMode;
 
 use crate::jobs::Job;
-use crate::{RemovalsChanged, SetupChanged, SetupState, SleepState, Sleeping, Status, Workspaces};
+use crate::{RemovalsChanged, SetupState, SleepState, Sleeping, Status, Workspaces};
 
 const CHANGED: &str = "notices";
 /// So many of each kind are listed at most.
 const MOST: usize = 50;
 
-/// Has the pages ask for their list again when it says something else of a workspace.
+/// Has the pages of those who run the server ask for their list again when it says something else.
 pub(crate) fn tells(kit: &Arc<Kit>) {
     let live = kit.live.clone();
-    kit.on(move |SetupChanged { account }: &SetupChanged| {
-        for page in [Topic::Account(Arc::clone(account)), Topic::Operators] {
-            live.tell(&page, &Event::changed(CHANGED));
-        }
-    });
-    let live = kit.live.clone();
     kit.on(move |RemovalsChanged: &RemovalsChanged| live.tell(&Topic::Operators, &Event::changed(CHANGED)));
+}
+
+/// It went on with making the workspace of an account, which may have failed or be tried again.
+pub(crate) fn made(kit: &Kit, account: &Arc<str>) {
+    for page in [Topic::Account(Arc::clone(account)), Topic::Operators] {
+        kit.live.tell(&page, &Event::changed(CHANGED));
+    }
 }
 
 /// Shows the pages of an account how its workspace stands now.
