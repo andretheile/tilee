@@ -1,7 +1,7 @@
 //! A small hub with a few people, what they have published, and what their pages are told.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -87,6 +87,22 @@ pub fn poll() -> Value {
     json!({ "version": 1, "title": "Poll", "de": { "title": "Umfrage" }, "people": true })
 }
 
+/// The gallery of a product that comes with one starter, a poll that is made to know its people.
+fn with_a_poll(data: &Path) -> PathBuf {
+    let gallery = data.join("gallery");
+    let starter = gallery.join("starters/poll");
+    std::fs::create_dir_all(&starter).unwrap();
+    let words = json!({ "title": "Poll", "description": "What everybody likes" });
+    let about = json!({ "version": 1, "size": { "w": 4, "h": 3 }, "dataVersion": 1, "tags": ["family"], "people": true, "en": words, "de": words });
+    let files = [("starter.json", about.to_string()), ("strings.json", r#"{ "en": {}, "de": {} }"#.into()), ("index.html", "<p>".into())];
+    let examples = ["example.en.json", "example.de.json"].map(|file| (file, "{}".to_owned()));
+    for (file, content) in files.into_iter().chain(examples) {
+        std::fs::write(starter.join(file), content).unwrap();
+    }
+    std::fs::write(gallery.join("ideas.json"), "[]").unwrap();
+    gallery
+}
+
 impl Hub {
     /// Anna, Ben, Carl and Dora, signed in with sessions of their names. Anna has published `todo`, `plan`, a site, a
     /// script and `poll`, which was made to know its people.
@@ -121,10 +137,7 @@ impl Hub {
 
     async fn made(at: &str, net: &Net, more: &[(&str, &str)], runs: fn(&Chat) -> Routes) -> Self {
         let (data, origin) = (tempfile::tempdir().unwrap(), format!("https://{at}"));
-        // Nothing came with this product.
-        let gallery = data.path().join("gallery");
-        std::fs::create_dir_all(gallery.join("starters")).unwrap();
-        std::fs::write(gallery.join("ideas.json"), "[]").unwrap();
+        let gallery = with_a_poll(data.path());
         let env =
             [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin), ("EVENTS_TOKEN_FILE", "x"), ("GALLERY_DIR", gallery.to_str().unwrap())];
         let env: Env = env.iter().chain(more).copied().collect();
@@ -168,7 +181,7 @@ impl Hub {
             greets,
         };
         let sharing = Sharing::new(&env, on).unwrap();
-        let areas = [sharing.routes(), tiles.routes(), gallery.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
+        let areas = [sharing.routes(), gallery.routes(), tiles.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
         let router = areas.into_iter().fold(Routes::new(), Routes::and).serve(&kit);
         let hub =
             Self { kit, clock, sharing, channels, phones: None, asks: Asks { router, at: at.to_owned() }, pages: Mutex::default(), told: Mutex::default(), warned, env, data };
