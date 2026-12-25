@@ -64,6 +64,22 @@ pub(crate) struct Routine {
     pub tidies: bool,
 }
 
+/// What a tile shows of the routine that keeps it current.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "WidgetRoutine")]
+pub(crate) struct OnTile {
+    id: String,
+    title: String,
+    enabled: bool,
+    approved: bool,
+    last_run: Option<LastRun>,
+    next_run: Option<Time>,
+    /// Since when it waits for its turn behind another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waiting_since: Option<Time>,
+}
+
 /// What a person allows as a whole. A change of any of it by an agent asks them again.
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RoutineAllowed")]
@@ -509,14 +525,10 @@ impl Routine {
     }
 
     /// What its tile shows of it.
-    pub fn on_its_tile(&self) -> Value {
-        let mut shown = serde_json::json!({
-            "id": self.id, "title": self.does.title, "enabled": self.enabled, "approved": self.approved, "lastRun": self.last_run, "nextRun": self.next_run(),
-        });
-        if let Some(since) = self.waiting_since {
-            shown["waitingSince"] = serde_json::json!(since);
-        }
-        shown
+    pub fn on_its_tile(self) -> OnTile {
+        let next_run = self.next_run();
+        let Self { id, does: Does { title, .. }, enabled, approved, last_run, waiting_since, .. } = self;
+        OnTile { id, title, enabled, approved, last_run, next_run, waiting_since }
     }
 }
 

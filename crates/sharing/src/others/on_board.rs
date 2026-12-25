@@ -4,25 +4,93 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Weak};
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::json;
 use tilee_boards::origins::{Author, whose};
-use tilee_boards::{Board, Fields, Part, Shown, TileId, To, View};
+use tilee_boards::{Board, Fields, Part, Shown, TileId, To, Types, View};
 use tilee_kit::{Answer, Everyone};
 use tilee_rules::manifest::{Manifest, Words};
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_storage::sharing::Ended;
-use tilee_storage::{Access, Visitor};
+use tilee_storage::{Access, Named, Visitor};
 
-use super::{Frame, Theirs, Via};
-use crate::news::{self, Seen, Watched, is_their_own};
+use super::{Frame, Site, Theirs, Via};
+use crate::news::{self, News, Seen, Watched, is_their_own};
 use crate::people::{self, Knows};
-use crate::servers::{Absent, Taken};
+use crate::servers::{Absent, From as Server, Taken};
 use crate::{Sharing, tile_at};
 
 pub(crate) struct OnBoard(Weak<Sharing>);
+
+/// What it says of the board as a whole.
+#[derive(Serialize, JsonSchema)]
+struct OfBoard {
+    /// Others' tiles that the person had and that cannot be shown now, by their addresses.
+    #[schemars(with = "BTreeMap<String, Absent>")]
+    ended: BTreeMap<String, Gone>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Gone {
+    /// What it was called is kept as it was written.
+    Here(Ended),
+    Far(Absent),
+}
+
+/// What it says of a tile of somebody else's.
+#[derive(Serialize, JsonSchema)]
+struct OnTile<'a> {
+    manifest: &'a Manifest,
+    revision: &'a str,
+    url: Option<String>,
+    /// For one of somebody else's.
+    shared: Shared<'a>,
+    /// For one that knows its people, of whom the person is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    people: Option<&'a Knows>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    embed: Option<Frame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site: Option<&'a Site>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "SharedInfo")]
+struct Shared<'a> {
+    owner: &'a Named,
+    via: Via,
+    access: Access,
+    /// The one it is on, if that is another one than this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server: Option<&'a Server>,
+}
+
+/// What it says of a tile of the person's own that can know its people.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct OnOwnTile {
+    /// The person can switch it to that, once they see whose page it is.
+    people_offer: Offer,
+    /// It is switched.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    people: Option<Knows>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct Offer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author: Option<Author>,
+}
+
+/// What it says of a tile that others may change.
+#[derive(Serialize, JsonSchema)]
+struct WithNews {
+    news: News,
+}
 
 impl OnBoard {
     /// The boards have it, and sharing has the boards.
@@ -50,6 +118,13 @@ impl Part for OnBoard {
                 To::Page { visit } => sharing.adds_tiles(shown, visit).await,
             }
         })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.answer_may_have::<OfBoard>();
+        types.tiles_may_have::<OnTile<'_>>();
+        types.tiles_may_have::<OnOwnTile>();
+        types.tiles_may_have::<WithNews>();
     }
 }
 
@@ -85,9 +160,7 @@ impl Leads {
 
 /// What a board says of its person's own tiles that others have too, by what is published of them.
 struct Own {
-    people: BTreeMap<String, Knows>,
-    /// The tiles that can be switched to know their people, with whose page each is.
-    offers: Vec<(TileName, Option<Author>)>,
+    can_know_people: Vec<(TileName, OnOwnTile)>,
     /// Those that others may change.
     changed_by_others: BTreeSet<String>,
 }
@@ -183,18 +256,22 @@ impl Sharing {
             match leads {
                 Leads::There(tile) => _ = shown.tiles.insert(address, self.on_board(&person, &tile)),
                 Leads::Far(tile) => _ = shown.tiles.insert(address, self.far_on_board(&person, &tile)),
-                Leads::Nowhere(Some(was)) => _ = ended.insert(address, json!(was)),
-                Leads::FarOver(was) => _ = ended.insert(address, json!(was)),
+                Leads::Nowhere(Some(was)) => _ = ended.insert(address, Gone::Here(was)),
+                Leads::FarOver(was) => _ = ended.insert(address, Gone::Far(was)),
                 Leads::Nowhere(None) | Leads::Home(_) => (),
             }
         }
         if !ended.is_empty() {
-            shown.answer.set("ended", ended);
+            shown.answer.add(OfBoard { ended });
         }
-        own.adds_to(&mut shown.tiles);
+        for (tile, own) in own.can_know_people {
+            if let Some(fields) = shown.tiles.get_mut(&*tile) {
+                fields.add(own);
+            }
+        }
         for (address, news) in self.news(&person, seen, visit).await? {
             if let Some(fields) = shown.tiles.get_mut(&address) {
-                fields.set("news", news);
+                fields.add(WithNews { news });
             }
         }
         Ok(())
@@ -222,31 +299,28 @@ impl Sharing {
 
     /// A tile of somebody else's as a board says it.
     fn on_board(&self, viewer: &Arc<str>, tile: &Theirs) -> Fields {
-        let mut fields = Fields::default();
-        fields.set("manifest", &tile.manifest);
-        fields.set("revision", &tile.look.revision);
-        fields.set("url", self.shows_to(viewer, tile));
-        fields.set("shared", json!({ "owner": tile.owner, "via": tile.via, "access": tile.access }));
-        if let Some(people) = &tile.people {
-            fields.set("people", people);
-        }
-        if let Some(embed) = &tile.manifest.embed {
-            fields.set("embed", Frame::of(embed));
-        }
-        if let Some(site) = &tile.look.site {
-            fields.set("site", site);
-        }
-        fields
+        Fields::of(OnTile {
+            manifest: &tile.manifest,
+            revision: &tile.look.revision,
+            url: Some(self.shows_to(viewer, tile)),
+            shared: Shared { owner: &tile.owner, via: Via::Here(tile.via.clone()), access: tile.access, server: None },
+            people: tile.people.as_ref(),
+            embed: tile.manifest.embed.as_ref().map(Frame::of),
+            site: tile.look.site.as_ref(),
+        })
     }
 
     /// One from another server is there to look at, and says which it is from.
     fn far_on_board(&self, viewer: &Arc<str>, tile: &Taken) -> Fields {
-        let mut fields = Fields::default();
-        fields.set("manifest", &tile.manifest);
-        fields.set("revision", &tile.revision);
-        fields.set("url", self.servers.as_ref().map(|servers| servers.url(viewer, tile)));
-        fields.set("shared", json!({ "owner": tile.owner, "via": Via::SERVER, "access": Access::View, "server": tile.server }));
-        fields
+        Fields::of(OnTile {
+            manifest: &tile.manifest,
+            revision: &tile.revision,
+            url: self.servers.as_ref().map(|servers| servers.url(viewer, tile)),
+            shared: Shared { owner: &tile.owner, via: Via::SERVER, access: Access::View, server: Some(&tile.server) },
+            people: None,
+            embed: None,
+            site: None,
+        })
     }
 }
 
@@ -279,30 +353,14 @@ impl Addressed {
 
 impl Own {
     fn of(everyone: &Everyone<'_>, me: &Arc<str>, published: &Arc<Board>) -> Answer<Self> {
-        let mut own = Self { people: BTreeMap::new(), offers: Vec::new(), changed_by_others: everyone.edited_by_others(me)?.into_iter().collect() };
+        let mut own = Self { can_know_people: Vec::new(), changed_by_others: everyone.edited_by_others(me)?.into_iter().collect() };
         let knowing = people::switched(everyone, me)?;
         for (name, tile) in published.tiles.iter().filter(|(_, tile)| people::can_know_people(tile)) {
-            if knowing.contains(&**name)
-                && let Some(knows) = people::known_to(everyone, me, &TileId { owner: Arc::clone(me), name: name.clone() }, published)?
-            {
-                own.people.insert(name.to_string(), knows);
-            }
-            own.offers.push((name.clone(), whose(everyone, me, name, &tile.manifest)?.author));
+            let people = if knowing.contains(&**name) { people::known_to(everyone, me, &TileId { owner: Arc::clone(me), name: name.clone() }, published)? } else { None };
+            let people_offer = Offer { author: whose(everyone, me, name, &tile.manifest)?.author };
+            own.can_know_people.push((name.clone(), OnOwnTile { people_offer, people }));
         }
         Ok(own)
-    }
-
-    fn adds_to(self, tiles: &mut BTreeMap<String, Fields>) {
-        for (tile, author) in self.offers {
-            if let Some(fields) = tiles.get_mut(&*tile) {
-                fields.set("peopleOffer", author.map_or_else(|| json!({}), |author| json!({ "author": author })));
-            }
-        }
-        for (tile, people) in self.people {
-            if let Some(fields) = tiles.get_mut(&tile) {
-                fields.set("people", people);
-            }
-        }
     }
 }
 

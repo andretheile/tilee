@@ -68,7 +68,7 @@ pub use own::Changed;
 pub use proposed::{Proposal, Proposed, Proposer, Read, Waiting};
 pub use reading::{Attached, Made, Reading, Source};
 pub use seen::Seen;
-pub use shown::{Fields, Part, Shown, To};
+pub use shown::{Fields, Part, Shown, To, Types};
 pub use space::{Notice, Space};
 pub use stored::{Reshared, Stored};
 pub use tilee_views::View;

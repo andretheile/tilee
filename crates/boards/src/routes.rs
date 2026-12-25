@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Stream, Topic};
 use tilee_kit::{Answer, By, Caller, Everyone, Refusal, Routes, Run, Sent, Time, Who, typed};
-use tilee_rules::board::{Entry, TileRef, layout_from_page, order_from_page};
+use tilee_rules::board::{Board as Layout, Entry, TileRef, layout_from_page, order_from_page};
 use tilee_rules::json;
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
@@ -32,7 +32,7 @@ use crate::faults::Fault;
 use crate::handover::HandOverStands;
 use crate::past::{Past, TilePast};
 use crate::reading::{Ended, Reading};
-use crate::shown::{Fields, To};
+use crate::shown::{Fields, OnBoard, To};
 use crate::upload::{self, Upload, is_commit};
 use crate::{Boards, TileId, View};
 
@@ -49,8 +49,9 @@ type Asked = Query<HashMap<String, String>>;
 
 pub(crate) fn routes(boards: &Boards) -> Routes {
     let on = || boards.clone();
+    let of_parts = on();
     let routes = Routes::new()
-        .at("/api/board", Who::PERSON, get(board).with_state(on()))
+        .at("/api/board", Who::PERSON, typed::get(board).saying(move |form| of_parts.say(form)).with_state(on()))
         .at("/api/data/{tile}", Who::PERSON | Who::WORKSPACE | Who::CONNECTOR | Who::READING_APP | Who::WRITING_APP, get(data).put(put_data).with_state(on()))
         .at("/api/check", Who::PERSON | Who::WORKSPACE, get(check).with_state(on()))
         .at("/api/events", Who::PERSON, get(events).with_state(on()))
@@ -87,29 +88,46 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/workspace/history", Who::WORKSPACE, put(put_history).with_state(on()))
 }
 
-/// A board as its page gets it. The parts add theirs.
-#[derive(Serialize)]
+/// A board as its page gets it.
+// The parts add theirs, whose types they alone know (`Part::says`).
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct Page<'a> {
+#[schemars(rename = "BoardResponse")]
+pub(crate) struct Page<'a> {
     app_name: &'a str,
-    mode: &'static str,
+    mode: Mode,
     /// The handle of the account.
     user: Option<String>,
     widget_origin: &'a str,
+    #[schemars(with = "Layout")]
     board: &'a Fields,
     theme: ForPage<'a>,
+    /// The person's own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     looks: Vec<Named<'a>>,
+    /// By their names on the board. Of one that cannot be shown, `problems` says why.
+    #[schemars(with = "BTreeMap<String, OnBoard<'a>>")]
     widgets: &'a BTreeMap<String, Fields>,
     problems: Vec<Problem>,
     #[serde(flatten)]
     of_a_server: Option<OfServer<'a>>,
     #[serde(flatten)]
+    #[schemars(skip)]
     more: &'a Fields,
 }
 
+/// Whether the hub is of one board, which is a folder beside it, or has accounts.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "HubMode")]
+enum Mode {
+    Local,
+    Server,
+}
+
 /// A look of the person's own, for them to choose.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "OwnLook")]
 struct Named<'a> {
     name: &'a TileName,
     #[serde(flatten)]
@@ -117,31 +135,42 @@ struct Named<'a> {
 }
 
 /// What there is only on a hub with accounts.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct OfServer<'a> {
     view: View,
     has_unpublished_changes: bool,
     workspace: Status,
+    /// The sites that the board shows in a frame. The page's document has to allow each of them.
     frame_hosts: &'a BTreeSet<String>,
     /// Whether people may have pages here.
     pages: bool,
 }
 
-async fn board(State(boards): State<Boards>, caller: Caller, Query(asked): Asked) -> Answer<Response> {
+#[derive(Deserialize, JsonSchema)]
+#[schemars(inline)]
+struct Look {
+    /// On a hub with accounts; the draft, unless it is said.
+    #[schemars(with = "Option<View>")]
+    view: Option<String>,
+    /// `1` when the person comes to the board anew.
+    visit: Option<String>,
+}
+
+async fn board(State(boards): State<Boards>, caller: Caller, Query(Look { view, visit }): Query<Look>) -> Answer<typed::Written<Page<'static>>> {
     let settings = &boards.0.kit.settings;
-    let view = match asked.get("view") {
-        Some(view) if !settings.is_local() => View::named(view).ok_or_else(|| Refusal::invalid("invalid_view", "view is \"draft\" or \"published\""))?,
+    let view = match view {
+        Some(view) if !settings.is_local() => View::named(&view).ok_or_else(|| Refusal::invalid("invalid_view", "view is \"draft\" or \"published\""))?,
         _ => View::Draft,
     };
     let (account, workspaces) = (Arc::clone(&caller.account), boards.0.workspaces.clone());
-    let mut shown = boards.show(caller, view, To::Page { visit: asked.get("visit").is_some_and(|visit| visit == "1") }).await?;
+    let mut shown = boards.show(caller, view, To::Page { visit: visit.is_some_and(|visit| visit == "1") }).await?;
     let (user, workspace) = boards.0.kit.look_at_all(move |everyone| Ok((everyone.handle(&account)?, workspaces.status(everyone, &account)?))).await?;
     let problems = shown.wrong();
     let of_a_server = OfServer { view, has_unpublished_changes: !shown.board.is_same_as(&shown.other), workspace, frame_hosts: &shown.frames, pages: settings.pages };
-    Ok(Json(Page {
+    Ok(typed::Written::<Page<'static>>::json(Page {
         app_name: &settings.name,
-        mode: if settings.is_local() { "local" } else { "server" },
+        mode: if settings.is_local() { Mode::Local } else { Mode::Server },
         user,
         widget_origin: settings.tiles.as_str(),
         board: &shown.layout,
@@ -151,8 +180,7 @@ async fn board(State(boards): State<Boards>, caller: Caller, Query(asked): Asked
         problems,
         of_a_server: (!settings.is_local()).then_some(of_a_server),
         more: &shown.answer,
-    })
-    .into_response())
+    }))
 }
 
 async fn data(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Json<Held>> {

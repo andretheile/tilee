@@ -18,6 +18,7 @@ use axum::response::Json;
 use axum::routing::{post, put};
 use futures_util::future::try_join_all;
 use rusqlite::params;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::TileId;
@@ -66,15 +67,19 @@ pub(crate) struct Seen {
     looked_at: Option<Time>,
 }
 
-/// What a board says of it at a tile.
-#[derive(Debug, Serialize)]
+/// For one that others may change too.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct News {
+    /// Whether the person wants to be told.
     on: bool,
+    /// What others did there since the person looked at it last, for a page that they come to anew.
     #[serde(skip_serializing_if = "Option::is_none")]
     line: Option<Line>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "TileNews")]
 struct Line {
     by: Vec<String>,
     /// Others too, or somebody who may not be named.
@@ -85,8 +90,9 @@ struct Line {
 }
 
 /// What all of them did, or `Changed` when it was of more than one kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum Did {
     Added,
     Removed,

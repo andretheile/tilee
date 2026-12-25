@@ -45,12 +45,14 @@ pub(crate) struct From {
 }
 
 /// One that somebody took once and that cannot be shown now.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "EndedShare")]
 pub(crate) struct Absent {
     owner: Named,
     title: Titles,
     /// It is still shared: its page has yet to come, or its server has not been heard for days.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub waits: bool,
 }
 

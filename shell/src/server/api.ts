@@ -118,6 +118,14 @@ export type ArrangedDropped = {
   dropped: boolean;
 };
 
+/** An order as the page and a run have it. */
+export type ArrangedShown = {
+  order: Array<string>;
+  /** The title of the routine that sent it. */
+  routine: string;
+  at: Time;
+};
+
 /** A question as one of the people it concerns sees it. */
 export type Ask = {
   id: string;
@@ -321,6 +329,59 @@ export type BehindLink = {
   updatedAt: Time | null;
   by: TileWriter | null;
 };
+
+/** A `board.json`, in which everything is right. As JSON it is what the page gets of it. */
+export type BoardLayout = {
+  /** The one version there is of a file's format. */
+  version: 1;
+  title: string;
+  pinned: Array<PinnedEntry>;
+  /** The order of the owner's public page, when it has one of its own. */
+  page?: {
+    /** Tiles of the account, which are never collapsed here and have no place on a phone. */
+    pinned: Array<PinnedTile>;
+  };
+  /** The tiles that Today has at its top. */
+  now: Array<NowOnBoard>;
+};
+
+/** A board as its page gets it. The parts add theirs, which only they know the types of (`crate::Part::says`). */
+export type BoardResponse = {
+  appName: string;
+  mode: HubMode;
+  /** The handle of the account. */
+  user: string | null;
+  widgetOrigin: string;
+  board: BoardLayout;
+  theme: ThemeFile;
+  /** The person's own. */
+  looks?: Array<OwnLook>;
+  /** By their names on the board. Of one that cannot be shown, `problems` says why. */
+  widgets: Record<string, WidgetInfo>;
+  problems: Array<Problem>;
+  view?: BoardView;
+  hasUnpublishedChanges?: boolean;
+  workspace?: WorkspaceStatus;
+  /** The sites that the board shows in a frame. The page's document has to allow each of them. */
+  frameHosts?: Array<string>;
+  /** Whether people may have pages here. */
+  pages?: boolean;
+  /** Only where they can. */
+  galleryProposals?: true;
+  /** The day's order of the board, for its person alone. */
+  arranged?: ArrangedShown;
+  /** The assistant's note above the lines, until its end. */
+  nowNote: NowNote | null;
+  /** What the tiles on the board say to this person, with what they did with it. */
+  nowLines: Array<NowLine>;
+  /** While they have a phone that lines go to. */
+  phone?: PhoneState;
+  /** Others' tiles that the person had and that cannot be shown now, by their addresses. */
+  ended?: Record<string, EndedShare>;
+};
+
+/** Which state of a board. */
+export type BoardView = 'draft' | 'published';
 
 /** What came of a cancel: what the runner was asked, if it is there, or that it was over already. */
 export type Cancelled = {
@@ -661,6 +722,14 @@ export type EmbedHosts = {
   hosts: Array<string>;
 };
 
+/** How a tile shows another site. */
+export type EmbedInfo = {
+  url: string;
+  host: string;
+  /** Whether the account lets its page show that host. */
+  allowed: boolean;
+};
+
 /** How a tile of somebody else's shows another site. */
 export type EmbedShown = {
   url: string;
@@ -668,6 +737,14 @@ export type EmbedShown = {
   host: string;
   /** The tile is there only when its owner allowed that site. */
   allowed: true;
+};
+
+/** One that somebody took once and that cannot be shown now. */
+export type EndedShare = {
+  owner: AccountUser;
+  title: SharedTitle;
+  /** It is still shared: its page has yet to come, or its server has not been heard for days. */
+  waits?: true;
 };
 
 /** The id of a page or of a fact: what somebody else can be shown. */
@@ -996,6 +1073,9 @@ export type HomeAddress = string;
 
 /** A host that a project may reach, in small letters, or `*.` and a name, for that name and every one below it. Its last part starts with a letter, so an address of a machine is none. */
 export type Host = string;
+
+/** Whether the hub is of one board, which is a folder beside it, or has accounts. */
+export type HubMode = 'local' | 'server';
 
 /** The reader that a tile has. */
 export type Intake = {
@@ -1903,6 +1983,51 @@ export type NowEntry = {
   at: Time;
 };
 
+/** A line of a tile as somebody sees it in Today. */
+export type NowLine = {
+  /** The tile, as their board names it. */
+  widget: TileRef;
+  text: string;
+  /** Without it, the line is there from now on. */
+  from?: Time;
+  until: Time;
+  /** The day on which its matter is due, in the calendar of whoever reads it. The page puts Today in order by it. */
+  due?: string;
+  /** The one change of what the tile holds that finishes its matter. */
+  done?: ItemChange;
+  /** They hid it, until the tile says something else. */
+  dismissed?: boolean;
+  /** The tile's script says it, and not its page. */
+  script?: boolean;
+  /** Whether they can finish it here, or its matter is done. Without it, there is nothing to press. */
+  tick?: 'open' | 'made';
+  /** They put it off until then. */
+  later?: Time;
+  /** Until when they can put it off: their next midnight, if something of it is left to be shown then. */
+  tomorrow?: Time;
+  /** The rule of what must fit that says it, and not the tile. */
+  rule?: string;
+  /** Since when that has something new to tell, which may lie ahead. */
+  news?: Time;
+  /** Whose tile it is, for one of somebody else's; only for who reads the lines without the board before them. */
+  owner?: string;
+};
+
+export type NowNote = {
+  text: string;
+  until: Time;
+  by: NowActor;
+  at: Time;
+};
+
+/** An entry as the board's answer has it. */
+export type NowOnBoard = {
+  widget: TileRef;
+  reason?: string;
+  until: Time;
+  by: NowActor;
+};
+
 /** What the page is told that wants a tile in a workspace. */
 export type OnItsWay = {
   /** By this the page hears how it went. */
@@ -1923,6 +2048,20 @@ export type OwnEntryState = {
   same: boolean;
   /** An administrator took it down. */
   removed: boolean;
+};
+
+/** A look of the person's own, for them to choose. */
+export type OwnLook = {
+  name: TileName;
+  title: string;
+  /** The title in a language, where it has another one there. */
+  titles?: {
+    de?: string;
+    en?: string;
+  };
+  /** Which of Tilee's looks it is laid over. */
+  base: ThemeStyle;
+  wears: OwnLookValues;
 };
 
 /** What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for. */
@@ -1956,6 +2095,15 @@ export type OwnScript = {
   /** It also runs while nobody looks at the board, and wakes a workspace that sleeps for it. */
   whileAsleep: boolean;
   secrets: Array<SecretName>;
+};
+
+/** What the page is told of it besides where it is. */
+export type OwnSite = {
+  name: TileName;
+  /** Its address for everybody, while everybody sees it. */
+  public: string | null;
+  /** Who published it, for the tile's menu. */
+  from?: PublishedFrom;
 };
 
 export type OwnedList = {
@@ -2108,6 +2256,31 @@ export type PersonShare = {
   access: ShareAccess;
 };
 
+/** What a person's page is told: the tiles whose lines they have on their phone. */
+export type PhoneState = {
+  on: Array<TileRef>;
+  /** Those of which the day's limit held a line back. */
+  held: Array<TileRef>;
+};
+
+export type PinnedEntry = PinnedTile | PinnedFolder;
+
+/** A set of tiles that is one cover on the board. */
+export type PinnedFolder = {
+  /** What names it in an address and in its chat, for all its life. It is the name of a tile only when that is in it. */
+  folder: TileName;
+  groupTitle?: string;
+  /** The tile in it whose cover is the folder's. */
+  cover?: TileRef;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  phone?: number;
+  /** At least one, on a grid of their own. */
+  subTiles: Array<PinnedTile>;
+};
+
 /** A tile on a board, and its place there. */
 export type PinnedTile = {
   widget: TileRef;
@@ -2182,6 +2355,15 @@ export type PreparedSends = {
 export type PressedLine = {
   widget: string;
   text: string;
+};
+
+/** One thing that is wrong in a file. */
+export type Problem = {
+  level: 'warning' | 'error';
+  /** The file, from the workspace's folder on: `widgets/todo/widget.json`. */
+  file: string;
+  message: string;
+  messageSaid?: Said;
 };
 
 /** A project as the page shows it. */
@@ -2567,6 +2749,33 @@ export type PushAddresses = {
 /** What a parameter of a query is. */
 export type QueryParamKind = 'text' | 'number' | 'date' | 'boolean';
 
+/** How often in a row it failed. */
+export type RefreshFailing = {
+  times: number;
+  since: Time;
+};
+
+export type RefreshStatus = {
+  /** Whether it went well; `None` while it has not run. */
+  ok: boolean | null;
+  lastRun: Time | null;
+  lastSuccess: Time | null;
+  nextRun: Time | null;
+  /** The end of what it said when it failed. */
+  message: string;
+  /** The message's code, when it is the runner's own sentence and not the script's. */
+  messageSaid?: Said;
+  /** The end of what it printed, for a tile that shows it. */
+  output?: string;
+  /** The secrets it wants that were not set. */
+  missingSecrets?: Array<SecretName>;
+  /** When it ended its window for the day. */
+  windowEnded?: Time;
+  failing?: RefreshFailing;
+  /** It runs again, because its person entered a secret that it wants. */
+  retrying?: boolean;
+};
+
 /** `refresh.window` of a widget.json. */
 export type RefreshWindow = {
   /** `05:00` */
@@ -2899,6 +3108,26 @@ export type ShareLogEntry = {
   changeSaid?: Said;
 };
 
+export type SharedInfo = {
+  owner: AccountUser;
+  /** In which ways somebody has a tile. */
+  via: Array<SharedWay> | Array<'server'>;
+  access: ShareAccess;
+  /** The one it is on, if that is another one than this. */
+  server?: TileServer;
+};
+
+/** What a tile is called, in each language it has a name in, as its manifest writes it. */
+export type SharedTitle = {
+  title: string;
+  en?: {
+    title: string;
+  };
+  de?: {
+    title: string;
+  };
+};
+
 /** A way in which a tile is shared with a visitor. */
 export type SharedWay = 'list' | 'person' | 'instance' | 'page' | 'link';
 
@@ -3211,6 +3440,16 @@ export type TileMarks = Record<string, Array<TileMark>>;
 /** A tile's name, `widgets/<name>/` in a workspace. A folder of a board, a site and a source that publishes are named by the same rule. */
 export type TileName = string;
 
+export type TileNews = {
+  by: Array<string>;
+  /** Others too, or somebody who may not be named. */
+  others: boolean;
+  /** What all of them did, or `Changed` when it was of more than one kind. */
+  did: 'added' | 'removed' | 'ticked' | 'unticked' | 'changed';
+  /** To how many things; `None` when that cannot be told. */
+  n: number | null;
+};
+
 /** Whether a tile's lines go to the person's phone. */
 export type TileOnPhone = {
   on: boolean;
@@ -3270,6 +3509,17 @@ export type TileRunFile = {
   bytes: number;
   exec: boolean;
   text: string | null;
+};
+
+/** The connector of a tile, and where the tile stands there. */
+export type TileRunInfo = {
+  /** The name that the tile gives. */
+  connector: string;
+  /** `None` when the account has none of that name. */
+  connectorId: string | null;
+  online: boolean;
+  state: TileRunState;
+  reason?: TileRunReason;
 };
 
 /** Why the tile is refused, as a problem of the board says it. */
@@ -3496,6 +3746,45 @@ export type WidgetFrom = {
   hash?: string;
 };
 
+/** What is said of a tile of the account's own. The parts add theirs. */
+export type WidgetInfo = {
+  manifest: WidgetManifest;
+  /** Another one whenever the tile shows something else. */
+  revision: string;
+  embed?: EmbedInfo;
+  /** Where the page has it from. Empty for one that the page draws itself, or that cannot be shown. */
+  url: string;
+  /** How its script did. */
+  refresh?: RefreshStatus;
+  /** For one whose script runs at a connector. */
+  runsAt?: TileRunInfo;
+  /** Whether the assistant goes by the tile's instructions for it. Only where there are some. */
+  playbook?: 'on' | 'off';
+  /** What it was taken from has something newer. */
+  update?: {
+    /** The files of a starter have no version. */
+    to: number | null;
+  };
+  site?: OwnSite;
+  /** The one that keeps it current. */
+  routine?: WidgetRoutine;
+  /** For one of somebody else's. */
+  shared?: SharedInfo;
+  /** For one that knows its people, of whom the person is one. */
+  people?: TilePeople;
+  /** The person can switch it to that, once they see whose page it is. */
+  peopleOffer?: {
+    author?: PageAuthor;
+  };
+  /** What a board says of it at a tile. */
+  news?: {
+    /** Whether the person wants to be told. */
+    on: boolean;
+    /** What others did there since the person looked at it last, for a page that they come to anew. */
+    line?: TileNews;
+  };
+};
+
 /** A long script that the person starts. */
 export type WidgetJob = {
   command: string;
@@ -3569,6 +3858,19 @@ export type WidgetRefresh = {
   /** Outside its window too it runs while nobody looks: a workspace that sleeps is woken for it. */
   whileAsleep?: true;
   window?: RefreshWindow;
+};
+
+/** What its tile shows of it. */
+export type WidgetRoutine = {
+  id: string;
+  title: string;
+  enabled: boolean;
+  /** Whether its person allowed it. */
+  approved: boolean;
+  lastRun: RoutineLastRun | null;
+  nextRun: Time | null;
+  /** Since when it waits for its turn behind another one. */
+  waitingSince?: Time;
 };
 
 /** The refresh script runs at a connector of the account and never in the workspace. */
@@ -3705,6 +4007,12 @@ export interface Routes {
   'POST /api/asks/{ask}/close': { answer: Ask };
   'POST /api/asks/{ask}/stop': { body: StopsAsks; answer: Done };
   'GET /api/asks/{owner}/{tile}/people': { answer: AskablePeople };
+  'GET /api/board': { query: {
+  /** On a hub with accounts; the draft, unless it is said. */
+  view?: BoardView;
+  /** `1` when the person comes to the board anew. */
+  visit?: string;
+}; answer: BoardResponse };
   'GET /api/connectors': { answer: Connectors };
   'POST /api/connectors': { body: ConnectorAsked; answer: ConnectorToken };
   'DELETE /api/connectors/{id}': { body: WithPassword; answer: Done };

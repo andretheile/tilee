@@ -167,7 +167,7 @@ pub struct Form {
 
 impl Form {
     /// Has `To`, which an answer holds, hold the fields of `More` too: for an answer to which areas add that its route knows
-    /// nothing of.
+    /// nothing of. What `To` says of a field stays.
     pub fn adds<To: JsonSchema, More: JsonSchema>(&mut self) {
         let more = More::json_schema(&mut self.types.written);
         self.add::<To>(more);
@@ -181,16 +181,17 @@ impl Form {
     }
 
     fn add<To: JsonSchema>(&mut self, mut more: Schema) {
+        let known = self.fields_of::<To>();
         let to = self.named::<To>();
         if let Some(Value::Object(fields)) = more.remove("properties")
             && let Some(all) = to.entry("properties").or_insert_with(|| json!({})).as_object_mut()
         {
-            all.extend(fields);
+            all.extend(fields.into_iter().filter(|(name, _)| !known.contains(name)));
         }
-        if let Some(Value::Array(fields)) = more.remove("required")
+        if let Some(Value::Array(names)) = more.remove("required")
             && let Some(all) = to.entry("required").or_insert_with(|| json!([])).as_array_mut()
         {
-            all.extend(fields);
+            all.extend(names.into_iter().filter(|name| name.as_str().is_some_and(|name| !known.contains(name))));
         }
     }
 
@@ -427,6 +428,7 @@ mod tests {
     #[derive(JsonSchema)]
     #[expect(dead_code, reason = "only its form counts here")]
     struct Shared {
+        name: Option<String>,
         owner: String,
     }
 

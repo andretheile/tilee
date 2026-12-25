@@ -34,12 +34,24 @@ pub(crate) struct Entry {
     pub at: Time,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "NowNote")]
 pub(crate) struct Note {
     pub text: String,
     pub until: Time,
     pub by: Actor,
     pub at: Time,
+}
+
+/// An entry as the board's answer has it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NowOnBoard")]
+pub(crate) struct OnBoard<'a> {
+    widget: &'a TileRef,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    reason: &'a str,
+    until: Time,
+    by: Actor,
 }
 
 /// An entry as somebody asks for it.
@@ -103,15 +115,7 @@ impl Placed {
     }
 
     /// The entries as the board's answer has them.
-    pub fn on_board(&self) -> Vec<impl Serialize + '_> {
-        #[derive(Serialize)]
-        struct OnBoard<'a> {
-            widget: &'a TileRef,
-            #[serde(skip_serializing_if = "str::is_empty")]
-            reason: &'a str,
-            until: Time,
-            by: Actor,
-        }
+    pub fn on_board(&self) -> Vec<OnBoard<'_>> {
         self.entries.iter().map(|Entry { widget, reason, until, by, .. }| OnBoard { widget, reason, until: *until, by: *by }).collect()
     }
 }

@@ -2,6 +2,7 @@
 //! keeps a board from being shown: what can be read of it is used, and the rest is said here.
 
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -16,15 +17,16 @@ const PER_FILE: usize = 40;
 /// How many fields of one object that nobody knows are named one by one.
 const NAMED: usize = 10;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 pub enum Level {
     Warning,
     Error,
 }
 
 /// One thing that is wrong in a file.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {
     pub level: Level,

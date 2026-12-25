@@ -1,8 +1,10 @@
 //! Boards as their files make them, and what other areas add.
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::{Value, json};
-use tilee_boards::{Part, Shown, To, View};
+use tilee_boards::{Part, Shown, To, Types, View};
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::{Answer, Caller};
 use tilee_rules::say;
@@ -168,12 +170,39 @@ async fn a_page_gets_all_of_a_board() {
 struct Today;
 struct Shares;
 
+#[derive(Serialize, JsonSchema)]
+struct Now {
+    now: Vec<Entry>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Entry {
+    widget: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Note {
+    now_note: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct OfBen {
+    url: String,
+    shared: bool,
+}
+
 impl Part for Today {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         shown.now.push("@ben/list".into());
-        shown.layout.set("now", json!([{ "widget": "@ben/list" }]));
-        shown.answer.set("nowNote", if shown.to == (To::Page { visit: true }) { "Welcome" } else { "" });
+        shown.layout.add(Now { now: vec![Entry { widget: "@ben/list".into() }] });
+        shown.answer.add(Note { now_note: if shown.to == (To::Page { visit: true }) { "Welcome".into() } else { String::new() } });
         Box::pin(async { Ok(()) })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.layout_has::<Now>();
+        types.answer_has::<Note>();
     }
 }
 
@@ -181,9 +210,13 @@ impl Part for Shares {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         for tile in &shown.now {
             shown.frames.insert("list.example".into());
-            shown.tiles.entry(tile.clone()).or_default().set("url", "https://list.example/");
+            shown.tiles.entry(tile.clone()).or_default().add(OfBen { url: "https://list.example/".into(), shared: true });
         }
         Box::pin(async { Ok(()) })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.tiles_may_have::<OfBen>();
     }
 }
 
@@ -195,8 +228,33 @@ async fn the_areas_further_down_add_what_they_know() {
     hub.boards.adds(Shares);
     let got = page(&hub, "anna", "?visit=1").await;
     assert_eq!((&got["board"]["now"], &got["nowNote"]), (&json!([{ "widget": "@ben/list" }]), &json!("Welcome")));
-    assert_eq!((&got["widgets"]["@ben/list"], &got["frameHosts"]), (&json!({ "url": "https://list.example/" }), &json!(["list.example"])));
+    assert_eq!((&got["widgets"]["@ben/list"], &got["frameHosts"]), (&json!({ "url": "https://list.example/", "shared": true }), &json!(["list.example"])));
     assert_eq!(hub.boards.frames(session("anna")).await.unwrap(), ["list.example".to_owned()].into());
+
+    // The page's types say so too, whatever the boards know of it themselves.
+    let types = hub.boards.routes().as_typescript();
+    let of = |name: &str| types.split_once(&format!("\nexport type {name} = {{")).unwrap().1.split("\n}").next().unwrap().to_owned();
+    assert!(of("BoardLayout").ends_with("\n  now: Array<Entry>;"), "{types}");
+    assert!(of("BoardResponse").ends_with("\n  nowNote: string;"), "{types}");
+    assert!(of("WidgetInfo").ends_with("\n  url: string;\n  shared?: boolean;"), "{types}");
+}
+
+/// What a part adds and does not say.
+struct Silent;
+
+impl Part for Silent {
+    fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
+        shown.answer.add(Note { now_note: String::new() });
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+#[should_panic(expected = "nowNote")]
+async fn what_is_added_is_said_for_the_pages_types() {
+    let hub = Hub::with_people().await;
+    hub.boards.adds(Silent);
+    _ = hub.boards.frames(session("anna")).await;
 }
 
 struct Connectors;

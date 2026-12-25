@@ -26,6 +26,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_disk::{NewFolder, Place, account_folder, below, dir_is_real, folder_size, make_real_dirs, regular_file, sha256, write_new};
 
@@ -41,8 +42,9 @@ const UNSHARED: &str = ".unshared";
 type Link = fn(&Path, &Path) -> io::Result<()>;
 
 /// Which state of a board.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "BoardView")]
 pub enum View {
     /// As it is in the workspace now.
     #[default]
