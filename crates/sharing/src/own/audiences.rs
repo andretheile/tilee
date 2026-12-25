@@ -17,7 +17,7 @@ use tilee_storage::sharing::{LISTS, ListShare, PERSONS, Share, Shared};
 use tilee_storage::{Access, Named};
 
 use super::no_list;
-use crate::tells::Tells;
+use crate::tells::{Again, Tells};
 use crate::{Sharing, people};
 use tilee_boards::{Board, Tile};
 
@@ -155,7 +155,7 @@ impl Sharing {
             tells.shared(viewers(everyone)?);
             let answer = work(everyone, &owner, board, tells)?;
             tells.shared(viewers(everyone)?);
-            tells.again("shares", [owner]);
+            tells.again(Again::Shares, [owner]);
             tells.page();
             Ok(answer)
         });
@@ -386,7 +386,7 @@ async fn create_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile
         if let Some(replaced) = everyone.create_link(&owner, &tile, &token, &secrets::hash(&token))? {
             tells.link_ended(replaced.hash);
         }
-        tells.again("shares", [owner]);
+        tells.again(Again::Shares, [owner]);
         Ok(())
     });
     created.await?;
@@ -399,7 +399,7 @@ async fn revoke_link(State(this): State<Arc<Sharing>>, caller: Caller, Path(tile
     let revoked = this.change(&caller, &caller.account, move |everyone, _, tells| {
         if let Some(revoked) = everyone.revoke_link(&owner, &tile)? {
             tells.link_ended(revoked.hash);
-            tells.again("shares", [owner]);
+            tells.again(Again::Shares, [owner]);
         }
         Ok(())
     });

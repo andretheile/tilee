@@ -26,7 +26,7 @@ fn a_starter_has_every_word_that_its_page_uses_and_no_other() {
         let page = &starter.files()[0];
         assert_eq!(page.path, "index.html");
         assert_eq!(page_problems(&page.content), [] as [&str; 0], "{}", starter.name());
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery/starters").join(starter.name());
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery/starters").join(&**starter.name());
         let written = fs::read_to_string(folder.join("index.html")).unwrap();
         let strings: Value = serde_json::from_str(&fs::read_to_string(folder.join("strings.json")).unwrap()).unwrap();
         // A key may be put together: T[`day${n}`].
@@ -51,17 +51,16 @@ fn a_starter_shows_a_small_example_of_today_in_each_language() {
             assert!(!starter.title(language).is_empty() && !starter.description(language).is_empty() && starter.bytes(language) > 1000);
         }
     }
-    let weather = product().get("st_weather").unwrap().example(Language::En, now, &zone);
+    let weather = product().get("weather").unwrap().example(Language::En, now, &zone);
     assert_eq!(weather["daily"][1]["date"], "2026-11-28");
 }
 
 #[test]
-fn a_starter_is_found_by_its_id_and_its_name() {
+fn a_starter_is_found_by_its_name() {
     let gallery = product();
-    let todo = gallery.get("st_todo").unwrap();
-    assert_eq!((todo.name(), todo.id().as_str(), todo.title(Language::De)), ("todo", "st_todo", "Aufgaben"));
-    assert_eq!(gallery.get("todo").map(|starter| starter.version()), Some(todo.version()));
-    for none in ["", "st_", "no-such-starter", "../todo"] {
+    let todo = gallery.get("todo").unwrap();
+    assert_eq!((&**todo.name(), todo.id().as_str(), todo.title(Language::De)), ("todo", "st_todo", "Aufgaben"));
+    for none in ["", "st_todo", "no-such-starter", "../todo"] {
         assert!(gallery.get(none).is_none());
     }
 }
@@ -122,7 +121,7 @@ fn what_has_a_fault_is_left_out_and_told() {
     write("notes", "README.md", "");
 
     let read = Starters::read(gallery.path(), "Example");
-    assert_eq!(read.iter().map(|starter| starter.name()).collect::<Vec<_>>(), ["good"]);
+    assert_eq!(read.iter().map(|starter| &**starter.name()).collect::<Vec<_>>(), ["good"]);
     let files = read.get("good").unwrap().files();
     assert_eq!(files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(), ["index.html", "widget.json"]);
     assert!(files[1].content.contains("\"by\": \"Example\""));

@@ -102,6 +102,17 @@ impl About {
         format!("{}\n", stringify_indented(&json!(self)))
     }
 
+    /// What a project is for, in this language. The error says what is wrong with it.
+    pub fn purpose<'a>(language: &str, purpose: &'a str) -> Result<&'a str, String> {
+        if text::trim(purpose).is_empty() || text::code_points(purpose) > Self::PURPOSE_MAX {
+            Err(format!("\"purpose\".{language} must be 1 to {} characters", Self::PURPOSE_MAX))
+        } else if purpose.contains(text::is_hidden) {
+            Err(format!("\"purpose\".{language} has a control character, one that changes the direction of text, or another that does not show"))
+        } else {
+            Ok(purpose)
+        }
+    }
+
     fn read(text: &str) -> Result<Self, Wrong> {
         let value = parse(text).map_err(|error| vec![format!("it is not valid JSON: {error}")])?;
         let fields = value.as_object().ok_or_else(|| vec!["it must be an object".into()])?;
@@ -167,15 +178,8 @@ fn read_purpose(value: &Value, wrong: &mut Wrong) -> Option<Worded<String>> {
         return None;
     };
     let mut read = |language: &str, value: &Value| {
-        let Some(purpose) = value.as_str().filter(|purpose| !text::trim(purpose).is_empty() && text::code_points(purpose) <= About::PURPOSE_MAX) else {
-            wrong.push(format!("\"purpose\".{language} must be 1 to {} characters", About::PURPOSE_MAX));
-            return None;
-        };
-        if purpose.contains(text::is_hidden) {
-            wrong.push(format!("\"purpose\".{language} has a control character, one that changes the direction of text, or another that does not show"));
-            return None;
-        }
-        Some(purpose.to_owned())
+        let purpose = About::purpose(language, value.as_str().unwrap_or_default());
+        purpose.map(str::to_owned).map_err(|problem| wrong.push(problem)).ok()
     };
     let en = read("en", fields.get("en").unwrap_or(&Value::Null));
     let de = fields.get("de").and_then(|value| read("de", value));

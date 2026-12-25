@@ -32,6 +32,12 @@ use crate::problem::{Problem, Reason};
 pub use idea::{Card, Idea};
 pub use project::{About, Project};
 
+/// Which rules judge. Whoever keeps a judgment judges anew what other rules than these had judged.
+pub const RULES: i64 = 5;
+
+/// The licence of all that is in the product's gallery, by the name that SPDX has for it.
+pub const LICENCE: &str = "Apache-2.0";
+
 /// Files by their names in the folder that they are in.
 pub type Files = BTreeMap<String, Vec<u8>>;
 
@@ -167,6 +173,17 @@ impl Listed {
         }
         all["files"] = self.files.iter().map(|file| json!([file.path, file.sha256, file.size])).collect();
         Sha256::of(stringify(&all))
+    }
+
+    /// What is wrong with it for whoever has this version of it already.
+    #[must_use]
+    pub fn older_than(&self, version: u32) -> Option<Problem> {
+        let (file, sentence) = match self.kind() {
+            _ if self.version >= version => return None,
+            Kind::Idea => (Card::FILE, say!("gallery.problem.version_lower", listed = version, version = self.version)),
+            Kind::Project => (Project::FILE, say!("gallery.problem.project_version_lower", listed = version, version = self.version)),
+        };
+        Some(Problem::new(file, None, Reason::Version, sentence))
     }
 
     fn kind(&self) -> Kind {

@@ -17,6 +17,7 @@
 //! With `TILE_LIBRARIES=direct` the browser asks the hosts itself, and nothing here is read, fetched, kept or served.
 
 mod address;
+mod admin;
 mod bounds;
 mod coming;
 mod failed;
@@ -24,7 +25,6 @@ mod fetched;
 mod keeper;
 mod page;
 mod problems;
-mod report;
 mod round;
 mod tables;
 #[cfg(test)]
@@ -36,7 +36,7 @@ use std::sync::Arc;
 
 use tilee_document::{ScriptsFrom, loose_code_host};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Kit, Refusal};
+use tilee_kit::{Answer, Kit};
 use tilee_net::Net;
 use tilee_rules::names::TileName;
 use tilee_views::View;
@@ -45,9 +45,9 @@ use address::ScriptPath;
 use keeper::Keeper;
 use page::Named;
 
+pub use admin::{Block, Blocked, Holder, Reached, Report, block, blocked, report, unblock};
 pub use bounds::{Amount, Bounds, Stock};
 pub use problems::Problem;
-pub use report::{Holder, Reached, Report};
 pub use round::Unread;
 pub use tables::Fetcher;
 
@@ -76,25 +76,6 @@ pub struct Script {
     pub file: PathBuf,
     pub bytes: i64,
     pub sha256: String,
-}
-
-/// What an administrator took down.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Blocked {
-    /// What the script was before.
-    pub was: Before,
-    /// The hash of the bytes that are kept under no path any more, if the hub ever had them.
-    pub sha256: Option<String>,
-    /// Other paths that had the same bytes, and are blocked with it.
-    pub also: Vec<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Before {
-    Kept,
-    Blocked,
-    /// The hub did not have it.
-    Absent,
 }
 
 /// What one page of a board names.
@@ -164,31 +145,6 @@ impl Scripts {
             Ok(script) if self.from == ScriptsFrom::Hub => self.keeper.find(script.path()).await,
             _ => Ok(Found::Nothing),
         }
-    }
-
-    /// Takes the script at a path down: its bytes go, it is not served or fetched any more, and a tile that names it is
-    /// told. `known` is the hash of its bytes as a record of it has them, for a hub that was brought back from before.
-    pub async fn block(&self, path: &str, known: Option<String>) -> Answer<Blocked> {
-        let Ok(script) = ScriptPath::read(path) else {
-            let message = format!(
-                "\"{path}\" is no path of a code host's file that the hub serves (/npm/<package>@<version>/..., /gh/<user>/<repo>@<version>/..., /ajax/libs/<library>/<version>/...)"
-            );
-            return Err(Refusal::invalid("not_a_script", message));
-        };
-        let keeper = Arc::clone(&self.keeper);
-        self.keeper.kit.change_all(move |all| keeper.block(all, script.path(), known.as_deref())).await
-    }
-
-    /// Takes that back, for the script and every other one that was blocked for having its bytes. What comes back are
-    /// all of these; none when the script was not blocked.
-    pub async fn unblock(&self, path: &str) -> Answer<Vec<String>> {
-        let path = path.to_owned();
-        self.keeper.kit.change_all(move |all| Ok(tables::Tables::of(all).unblock(&path)?)).await
-    }
-
-    /// What an administrator is told: how much of its bounds the hub has used, and who holds and fetched the most.
-    pub async fn report(&self, most: u32) -> Answer<Report> {
-        report::report(&self.keeper, most).await
     }
 }
 

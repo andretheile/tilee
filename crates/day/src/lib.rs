@@ -6,6 +6,7 @@
 //! All of it is on the board that a page gets, to which the day adds its part. Nobody asks this area for anything.
 
 mod archived;
+mod arranged;
 mod finish;
 mod fits;
 mod lines;
@@ -27,13 +28,14 @@ use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Kit, Own, Routes};
+use tilee_kit::{Answer, By, Kit, Own, Routes};
 use tilee_rules::board::TileRef;
 use tilee_storage::tiles::TodayText;
-use tilee_workbench::RefreshFailed;
+use tilee_workbench::{RefreshFailed, Workbench};
 use tilee_workspaces::Workspaces;
 
 pub use archived::archive;
+use arranged::Arranged;
 use finish::Finished;
 use fits::Fits;
 use phone::Phones;
@@ -52,6 +54,7 @@ struct Inner {
     kit: Arc<Kit>,
     boards: Boards,
     chat: Chat,
+    workbench: Arc<Workbench>,
     routines: Arc<Routines>,
     finished: Finished,
     fits: Fits,
@@ -64,11 +67,12 @@ impl Day {
     /// From now on Today is on every board that is shown, routines run when they are due, rules are looked at, and lines
     /// go to phones.
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, channels: &Channels, boards: &Boards, workspaces: &Workspaces, chat: &Chat) -> Self {
+    pub fn new(kit: &Arc<Kit>, channels: &Channels, boards: &Boards, workspaces: &Workspaces, workbench: &Arc<Workbench>, chat: &Chat) -> Self {
         let day = Self(Arc::new(Inner {
             kit: Arc::clone(kit),
             boards: boards.clone(),
             chat: chat.clone(),
+            workbench: Arc::clone(workbench),
             routines: Routines::new(kit, channels, boards, workspaces, chat),
             finished: Finished::default(),
             fits: Fits::new(kit),
@@ -95,8 +99,14 @@ impl Day {
         self.0.routines.move_to_their_zone(account).await
     }
 
+    /// What a routine of an account is called; `None` for one that is gone.
+    pub async fn routine_title(&self, account: &str, id: &str) -> Answer<Option<String>> {
+        let id = id.to_owned();
+        self.0.kit.look(account, move |own| Routines::title(own, &id)).await
+    }
+
     pub fn routes(&self) -> Routes {
-        routes::routes(self).and(self.0.routines.routes()).and(fits::routes(self)).and(phone::routes(self))
+        routes::routes(self).and(self.0.routines.routes()).and(arranged::routes(self)).and(fits::routes(self)).and(phone::routes(self))
     }
 
     async fn add_to(&self, shown: &mut Shown) -> Answer<()> {
@@ -105,9 +115,9 @@ impl Day {
         let look = self.0.kit.look(&account, move |own| {
             let today = own.today()?;
             let of_others: Vec<String> = today.pages().filter(|tile| tile.starts_with('@')).map(str::to_owned).collect();
-            Ok((Placed::of(&today, now), of_others, Routines::on_tiles(own)?))
+            Ok((Placed::of(&today, now), of_others, Routines::on_tiles(own)?, today))
         });
-        let (placed, mut gone, routines) = look.await?;
+        let (placed, mut gone, routines, today) = look.await?;
         // The tiles that an entry names count for what the page may show, whoever asks for the board.
         shown.now = placed.entries.iter().map(|entry| entry.widget.to_string()).collect();
         let To::Page { .. } = shown.to else { return Ok(()) };
@@ -120,9 +130,13 @@ impl Day {
         let board = &shown.board;
         let viewer = self.viewer(&account, tiles_on(board)).await?;
         let lines = self.lines(&viewer).await?;
+        let in_order = Arranged::of(&today, viewer.today(now)).shown();
+        if let Some(arranged) = in_order.filter(|_| shown.view == View::Draft && matches!(shown.caller.by, By::Session { .. })) {
+            shown.answer.set("arranged", arranged);
+        }
         // Somebody shares it no longer, or it was taken off the board that the person works on.
         let is_theirs = shown.view == View::Draft && board.is_sent();
-        let is_gone = |name: &str| is_theirs && viewer.tile(name).is_none() && !(viewer::is_elsewhere(name) && board.layout.has(name));
+        let is_gone = |name: &str| is_theirs && viewer.tile(name).is_none();
         gone.retain(|name| is_gone(name));
         if !gone.is_empty() {
             let forget = move |own: &Own<'_>| Ok(gone.iter().try_for_each(|tile| own.set_today(TodayText::Page(tile), None))?);

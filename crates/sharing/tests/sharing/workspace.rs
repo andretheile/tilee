@@ -84,6 +84,10 @@ async fn answers(mut line: Body, token: String, hub: Asks, notes: Arc<Mutex<Fold
         let answer = {
             let mut notes = notes.lock().unwrap();
             notes.asked.push(asked.clone());
+            // What becomes of a run is said by the test, and nobody waits to hear that a setting arrived.
+            if !asked["type"].as_str().unwrap().starts_with("notes-") {
+                continue;
+            }
             notes.says.clone().unwrap_or_else(|| json!(notes.answer(&asked).unwrap_or_else(Answer::from)))
         };
         let path = format!("/api/workspace/notes-answers/{}", asked["id"].as_str().unwrap());

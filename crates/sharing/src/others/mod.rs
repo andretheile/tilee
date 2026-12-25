@@ -10,9 +10,11 @@ mod routes;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_boards::{Address, Board, TileId};
 use tilee_kit::{Answer, Everyone, Refusal};
+use tilee_rules::addresses::Tile;
 use tilee_rules::manifest::{Embed, Kind, Manifest};
 use tilee_rules::text::in_order;
 use tilee_storage::sharing::SharedTile;
@@ -20,6 +22,7 @@ use tilee_storage::{Access, Named, Visitor, Way};
 
 use crate::needs::Look;
 use crate::people::{self, Knows};
+use crate::servers::{OtherServers, Taken};
 use crate::{Sharing, reference};
 
 pub(crate) use heard::begin;
@@ -31,17 +34,30 @@ pub(crate) use routes::routes;
 const AT_ONCE: usize = 50;
 
 /// A tile of somebody else's, for one person who has it.
-struct Theirs {
-    owner: Named,
+pub(crate) struct Theirs {
+    pub owner: Named,
     /// Only what others may know of it.
-    manifest: Manifest,
-    look: Look,
+    pub manifest: Manifest,
+    pub look: Look,
     via: Vec<Way>,
     access: Access,
     /// Whether they are told who changed it.
     named: bool,
     /// The tile knows its people, and they are one of them.
     people: Option<Knows>,
+}
+
+/// In which ways somebody has a tile.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum Via {
+    Here(Vec<Way>),
+    Elsewhere([&'static str; 1]),
+}
+
+impl Via {
+    /// Somebody on another server gave it to them.
+    pub const SERVER: Self = Self::Elsewhere(["server"]);
 }
 
 impl Theirs {
@@ -62,7 +78,7 @@ impl Theirs {
         }))
     }
 
-    fn address(&self) -> String {
+    pub fn address(&self) -> String {
         reference(&self.owner.handle, &self.look.tile.name)
     }
 }
@@ -85,6 +101,18 @@ impl Sharing {
         found.sort_by_cached_key(|tile| (in_order(&tile.owner.name), tile.owner.handle.clone(), in_order(tile.manifest.title_in(language)), tile.look.tile.name.to_string()));
         self.complete(&mut found.iter_mut().map(|tile| &mut tile.look).collect::<Vec<_>>()).await?;
         Ok(found)
+    }
+
+    /// All that somebody took from other servers, each with where it is looked after here.
+    async fn taken(&self, viewer: &Arc<str>) -> Answer<Vec<(&Arc<OtherServers>, Taken)>> {
+        let Some(servers) = &self.servers else { return Ok(Vec::new()) };
+        Ok(servers.taken(viewer).await?.into_iter().map(|tile| (servers, tile)).collect())
+    }
+
+    /// The tile that an address names, if it is one on another server and this one shares with those.
+    fn far(&self, address: &str) -> Option<(&Arc<OtherServers>, Tile)> {
+        let servers = self.servers.as_ref()?;
+        Some((servers, servers.read(address)?))
     }
 
     /// Adds what the tiles' files do not say.
@@ -121,7 +149,8 @@ pub(crate) fn frame(embed: &Embed) -> Value {
     json!({ "url": embed.url, "host": embed.host(), "allowed": true })
 }
 
-fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, tile }: SharedTile, boards: &HashMap<String, Arc<Board>>) -> Answer<Option<Theirs>> {
+/// `None` whatever the reason that the viewer does not have it.
+pub(crate) fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, tile }: SharedTile, boards: &HashMap<String, Arc<Board>>) -> Answer<Option<Theirs>> {
     let (Some(board), Ok(name)) = (boards.get(&owner), tile.try_into()) else { return Ok(None) };
     Theirs::of(everyone, viewer, TileId { owner: owner.into(), name }, board)
 }

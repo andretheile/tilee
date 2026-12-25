@@ -1,4 +1,5 @@
-//! A file from the disk, piece by piece, as fast as the one who asked takes it.
+//! A file from the disk, piece by piece, as fast as the one who asked takes it. Whoever holds something already does not
+//! get it again.
 
 use std::collections::{HashMap, VecDeque};
 use std::io;
@@ -47,6 +48,11 @@ pub async fn send(asked: &HeaderMap, path: &Path, headers: HeaderMap) -> Answer<
         Ok(held) => Ok(held),
         Err(headers) => start(path, headers, None).await,
     }
+}
+
+/// Answers with something that is in memory, with `headers` on it, or as [`send`] does to somebody who holds it already.
+pub fn unless_held(asked: &HeaderMap, headers: HeaderMap, body: impl Into<Body>) -> Response {
+    held(&text(asked, &header::IF_NONE_MATCH), headers).unwrap_or_else(|headers| (headers, body.into()).into_response())
 }
 
 /// Files that anybody may load who knows the address. Nobody can keep the hub busy with many slow loads: each has one of a
@@ -233,13 +239,17 @@ mod tests {
         for holds in ["\"a\"", "W/\"a\"", "\"b\", \"a\"", "*"] {
             let asked = HeaderMap::from_iter([(header::IF_NONE_MATCH, HeaderValue::from_static(holds))]);
             let to = Loads { holds: holds.to_owned(), ..loads(0) };
-            for answer in [send(&asked, Path::new("/none"), headers.clone()).await, places.send(to, Path::new("/none"), headers.clone()).await] {
+            let in_memory = unless_held(&asked, headers.clone(), "what is held");
+            for answer in [send(&asked, Path::new("/none"), headers.clone()).await, places.send(to, Path::new("/none"), headers.clone()).await, Ok(in_memory)] {
                 let answer = answer.unwrap();
                 assert_eq!((answer.status(), &answer.headers()[header::ETAG]), (StatusCode::NOT_MODIFIED, &headers[header::ETAG]), "{holds}");
             }
         }
         let asked = HeaderMap::from_iter([(header::IF_NONE_MATCH, HeaderValue::from_static("\"b\""))]);
-        assert_eq!(send(&asked, Path::new("/none"), headers).await.unwrap_err().code(), "file_gone");
+        assert_eq!(send(&asked, Path::new("/none"), headers.clone()).await.unwrap_err().code(), "file_gone");
+        let answer = unless_held(&asked, headers.clone(), "what is new");
+        assert_eq!((answer.status(), &answer.headers()[header::ETAG]), (StatusCode::OK, &headers[header::ETAG]));
+        assert_eq!(to_bytes(answer.into_body(), 64).await.unwrap(), "what is new");
     }
 
     #[test]

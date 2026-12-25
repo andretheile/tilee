@@ -148,6 +148,21 @@ impl Card {
         format!("{}\n", stringify_indented(&json!(self)))
     }
 
+    /// A name as somebody wants to be credited by, and nothing that could be a handle, an address or a link. The error says
+    /// what is wrong with it.
+    pub fn credit(name: &str) -> Result<&str, &'static str> {
+        static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[@/:<>\\]|[\p{L}\p{N}-]\.\p{L}{2}").expect("the expression is one"));
+        if text::trim(name).is_empty() || text::units(name) > 60 {
+            Err("\"credit\" must be 1 to 60 characters, or left out")
+        } else if name.contains(text::is_control_or_bidi) {
+            Err("\"credit\" has a control character or one that changes the direction of text")
+        } else if ADDRESS.is_match(name) {
+            Err("\"credit\" is a name as its maker wants to be credited, never a handle, a mail address or an address of a site")
+        } else {
+            Ok(name)
+        }
+    }
+
     fn read(text: &str) -> Result<Self, Wrong> {
         let value = parse(text).map_err(|error| vec![format!("it is not valid JSON: {error}")])?;
         let fields = value.as_object().ok_or_else(|| vec!["it must be an object".into()])?;
@@ -168,7 +183,10 @@ impl Card {
         if tags.is_none() {
             wrong.push(format!("\"tags\" must be at most {} different words of lowercase letters, digits and hyphens", Self::TAGS_MAX));
         }
-        let credit = field("credit").map(|credit| read_credit(credit).map_err(|problem| wrong.push(problem.into())));
+        let credit = field("credit").map(|credit| {
+            let credit = credit.as_str().ok_or("\"credit\" must be a name, or left out").and_then(Self::credit);
+            credit.map(str::to_owned).map_err(|problem| wrong.push(problem.into()))
+        });
         let licence = field("licence").and_then(Value::as_str).filter(|licence| is_licence(licence));
         if licence.is_none() {
             wrong.push("\"licence\" must name the licence by its SPDX identifier, such as Apache-2.0".into());
@@ -200,21 +218,6 @@ fn read_tags(value: &Value) -> Option<Vec<String>> {
         tags.push(tag.to_owned());
     }
     Some(tags)
-}
-
-/// A name as somebody wants to be credited by, and nothing that could be a handle, an address or a link.
-fn read_credit(value: &Value) -> Result<String, &'static str> {
-    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[@/:<>\\]|[\p{L}\p{N}-]\.\p{L}{2}").expect("the expression is one"));
-    let credit = value.as_str().ok_or("\"credit\" must be a name, or left out")?;
-    if text::trim(credit).is_empty() || text::units(credit) > 60 {
-        Err("\"credit\" must be 1 to 60 characters, or left out")
-    } else if credit.contains(text::is_control_or_bidi) {
-        Err("\"credit\" has a control character or one that changes the direction of text")
-    } else if ADDRESS.is_match(credit) {
-        Err("\"credit\" is a name as its maker wants to be credited, never a handle, a mail address or an address of a site")
-    } else {
-        Ok(credit.to_owned())
-    }
 }
 
 fn is_licence(name: &str) -> bool {
