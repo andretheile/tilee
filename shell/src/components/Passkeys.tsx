@@ -19,7 +19,7 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
-import { checkPasskeyName, PASSKEY_NAME_MAX, type PasskeyInfo, type PasskeyRefusal } from '@tilee/hub/shared';
+import { checkPasskeyName, PASSKEY_NAME_MAX, type PasskeyInfo, type PasskeyRefusal } from '../shared/index.ts';
 import { errorSentence, HubError, UnreachableError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';

@@ -3,9 +3,8 @@
 // stream opens again after a second and its run's events keep coming, as the runner's outbox sends
 // them again); the other half are a container that restarts without a word (its process gone, the
 // run with it; it connects again as a new runner that knows nothing of the run). The hub's rule for
-// a run that hears nothing: given up after 5 minutes (RUN_STALE_MS in hub/src/chat.ts, found by a
-// sweep every 15 seconds); a disconnect itself changes nothing about a run (hub/src/hub.ts, the
-// runner's presence).
+// a run that hears nothing: given up after 5 minutes (SILENT in crates/chat/src/lib.rs, found by a
+// round every 15 seconds); a disconnect itself changes nothing about a run.
 
 import { verdict } from '../verdicts.mjs';
 import { RUN_END_S } from './bounds.mjs';
@@ -54,7 +53,7 @@ export default {
     world.log(`  ${runs.size} runners went; the restarted ones are back after ${AWAY_S} s; waiting for every run to end, at most ${RUN_END_S} s`);
     const ended = (page, run) => page.runs.get(run)?.ends > 0;
     await until(() => [...runs].every(([page, { run }]) => ended(page, run)), RUN_END_S * 1000, 1000);
-    const stage = meter.finish();
+    const stage = await meter.finish();
     // None stays running at the hub; and no message was carried out twice.
     let stillRunning = 0;
     await Promise.all(

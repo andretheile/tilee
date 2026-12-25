@@ -6,7 +6,7 @@
 // hub keeps that text or nothing.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { AdminAccountsResponse, SigninOptions, TermsResponse } from '@tilee/hub/shared';
+import type { AdminAccountsResponse, SigninOptions, TermsResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { t, tx } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';

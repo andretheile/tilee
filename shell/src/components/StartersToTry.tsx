@@ -9,7 +9,7 @@
 // to the gallery in the card above stays the way there.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ThemeTokens, VisitorEntry } from '@tilee/hub/shared';
+import type { ThemeTokens, VisitorEntry } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';

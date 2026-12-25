@@ -1,5 +1,5 @@
 // Making workspaces through the provisioner, end to end, with a stand-in
-// provisioner on the hub's Unix socket (hub/test/stand-in-provisioner.ts) and the fake runner started
+// provisioner on the hub's Unix socket (e2e/api/support/stand-in-provisioner.ts) and the fake runner started
 // with the token a create carried, as scripts/add-workspace starts the real one: /welcome follows the
 // workspace from being set up to ready; a workspace that could not be made says so to the person,
 // the administrator presses "Try again" in the account's row in Accounts, and both pages follow the new try to the end,
@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { test } from '../support/browser.ts';
-import { StandInProvisioner, type StandInJob } from '../../hub/test/stand-in-provisioner.ts';
+import { StandInProvisioner, type StandInJob } from '../api/support/stand-in-provisioner.ts';
 import { FakeRunner, type FakeRunnerOptions } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { createAccount, expect, PASSWORD, signIn } from '../support/server.ts';

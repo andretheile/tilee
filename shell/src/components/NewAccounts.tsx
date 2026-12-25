@@ -7,7 +7,7 @@
 // event.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { INVITATION_NOTE_MAX, type Invitation, type NewInvitationResponse, type Places, type Registration } from '@tilee/hub/shared';
+import { INVITATION_NOTE_MAX, type Invitation, type NewInvitationResponse, type Places, type Registration } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';

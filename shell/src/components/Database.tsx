@@ -5,7 +5,7 @@
 // each file with its size and where it is, and a way to delete it.
 
 import { useCallback, useEffect, useState } from 'react';
-import type { DbResponse, GivenFileInfo, WorkspaceUsage } from '@tilee/hub/shared';
+import type { DbResponse, GivenFileInfo, WorkspaceUsage } from '../shared/index.ts';
 import { HubError, isWaking, notWokenSentence, wakeFailure, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { sizeText } from './AccountMenu.tsx';

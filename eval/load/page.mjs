@@ -24,6 +24,8 @@ import { EventStream } from './events.mjs';
 import { failureOf } from './stats.mjs';
 
 const ENDED = new Set(['done', 'failed', 'cancelled']);
+/** How long a page waits for the end of a run. */
+const RUN_WAIT_MS = 120_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SEARCH_WORDS = ['birthday', 'list', 'money', 'week', 'reading', 'chores', 'contract', 'habit'];
 /** The page's wait after a `notices` event: random, up to this long (NOTICES_SPREAD_MS in shell/src/client.ts). */
@@ -212,7 +214,10 @@ export class StandInPage {
     return answer?.run?.id;
   }
 
-  /** A message to the assistant; the run's time from the message to its end, seen on the event stream. */
+  /**
+   * A message to the assistant; the run's time from the message to its end, seen on the event stream or, where
+   * the end came while the stream was away, once it opened again.
+   */
   async chat() {
     if (!this.options.chat) return;
     this.chatsOpen += 1;
@@ -225,8 +230,10 @@ export class StandInPage {
     try {
       const run = await this.sendChat();
       if (!run) return;
-      const status = ends.get(run) ?? (await this.hub.waitFor((event, data) => (event === 'chat' && data?.run?.id === run && ENDED.has(data.run.status) ? data.run.status : undefined), 120_000, 'the end of a run').catch(() => 'timeout'));
-      this.recorder.record('chat.run', performance.now() - started, status === 'done' ? null : `0 run-${status}`);
+      const tracked = this.options.trackRuns ? this.#run(run) : null;
+      const status = () => ends.get(run) ?? (tracked && tracked.ends > 0 ? tracked.status : null);
+      while (!status() && performance.now() - started < RUN_WAIT_MS) await sleep(20);
+      this.recorder.record('chat.run', performance.now() - started, status() === 'done' ? null : `0 run-${status() ?? 'timeout'}`);
     } finally {
       this.hub.listeners.delete(listener);
       this.chatsOpen -= 1;

@@ -4,7 +4,7 @@
 
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DirectTrigger, TriggerRequest } from '../../hub/src/shared/triggers.ts';
+import type { DirectTrigger, TriggerRequest } from '../../shell/src/shared/triggers.ts';
 import { Git } from '../src/git.ts';
 import { HubClient } from '../src/hub.ts';
 import { createLauncher } from '../src/process.ts';

@@ -3,7 +3,7 @@
 // Chat as a tile in the corner of a phone, and tones made of the accent.
 
 import type { Locator, Page } from '@playwright/test';
-import { themeBase } from '../../hub/src/shared/theme.ts';
+import { themeBase } from '../../shell/src/shared/theme.ts';
 import { adjustLook, chooseInMenu, openSetting, readHint } from '../support/menu.ts';
 import { api, fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';

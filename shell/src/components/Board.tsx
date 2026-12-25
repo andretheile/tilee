@@ -35,7 +35,7 @@ import {
   type SharesResponse,
   type ThemeStyle,
   type ThemeTokens,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { cameByKey, focusByPage } from '../focus.ts';
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutOwnersTiles, withoutTile } from '../folders.ts';
 import { besideDay, movedOnPhone, openPlaces, wholeRows, type Rect } from '../layout.ts';

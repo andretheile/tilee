@@ -1,0 +1,311 @@
+//! How a person comes to have an account: with an administrator's invitation, or by themselves on a server that is open to
+//! anybody.
+//!
+//! Every way ends in [`Joining::join`], which makes the account and signs its person in. An invitation makes one with a
+//! workspace that the server runs, for which it held a place; the board of anybody else is on the hub.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use serde::Serialize;
+use tilee_kit::clients::Client;
+use tilee_kit::limits::Wait;
+use tilee_kit::secrets::Key;
+use tilee_kit::settings::{Env, Wrong};
+use tilee_kit::{Answer, Everyone, Refusal, moment};
+use tilee_rules::addresses::Handle;
+use tilee_rules::email::EmailAddress;
+use tilee_storage::Refusal as Refused;
+use tilee_storage::joining::{HeldBack, Limit, Limits, NewPerson, NewWorkspace};
+use tilee_workspaces::{Making, Mode, Workspaces};
+
+use crate::entry::{Entry, SignedIn, Way, too_many, too_many_codes};
+use crate::invitations::tell_operators;
+
+/// How many a client may ask for in a day without an invitation, and how long after one for the same address.
+const PER_CLIENT: i64 = 5;
+const AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
+
+/// Who may have an account: `REGISTRATION`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Registration {
+    /// Whoever has an invitation.
+    Invite,
+    /// Anybody.
+    Open,
+    /// Nobody more.
+    Closed,
+}
+
+impl Registration {
+    pub fn read(env: &Env) -> Result<Self, Wrong> {
+        env.one_of("REGISTRATION", &[("invite", Self::Invite), ("open", Self::Open), ("closed", Self::Closed)])
+    }
+}
+
+/// An invitation that somebody came with.
+#[derive(Clone, Debug)]
+pub(crate) struct Invite {
+    pub id: Arc<str>,
+    /// The hash of its code.
+    pub code: String,
+    /// The only handle that it is for.
+    pub handle: Option<String>,
+}
+
+pub(crate) struct Joining {
+    entry: Arc<Entry>,
+    workspaces: Workspaces,
+    pub registration: Registration,
+    /// How many accounts the server takes, persons and page accounts.
+    pub accounts: i64,
+    persons: Option<i64>,
+    /// Everybody may know how many more people it takes.
+    says_what_is_left: bool,
+    a_day: i64,
+    /// Whoever asks for an account without an invitation is counted by an HMAC of who they are.
+    counted: Key,
+}
+
+impl Joining {
+    pub fn new(entry: &Arc<Entry>, workspaces: &Workspaces, env: &Env) -> Result<Arc<Self>, Wrong> {
+        let registration = Registration::read(env)?;
+        if registration == Registration::Open {
+            check_open(env, entry.post.is_set_up(), workspaces.making())?;
+        }
+        let accounts = env.count("MAX_ACCOUNTS", 1, 100_000, 1000)?;
+        let persons = env.get("MAX_PEOPLE").map(|_| env.count("MAX_PEOPLE", 1, 100_000, accounts)).transpose()?;
+        if let Some(persons) = persons.filter(|persons| *persons > accounts) {
+            return Err(Wrong(format!(
+                "MAX_PEOPLE ({persons}) must not be larger than MAX_ACCOUNTS ({accounts}), which counts every account, persons and page accounts: set MAX_ACCOUNTS to \
+                 at least {persons}, or MAX_PEOPLE to at most {accounts}"
+            )));
+        }
+        let a_day = env.count("MAX_SIGNUPS_PER_DAY", 0, 1000, 100)?.cast_signed();
+        let counted = entry.kit.secret.key("mail address references v1");
+        let (accounts, persons) = (accounts.cast_signed(), persons.map(u64::cast_signed));
+        let says_what_is_left = env.switch("ACCOUNTS_LEFT_SHOWN", true)? && registration == Registration::Open;
+        Ok(Arc::new(Self { entry: Arc::clone(entry), workspaces: workspaces.clone(), registration, accounts, persons, says_what_is_left, a_day, counted }))
+    }
+
+    /// How many more people can have an account, where anybody can and the server says so.
+    pub fn left(&self, everyone: &Everyone<'_>) -> Answer<Option<i64>> {
+        if !self.says_what_is_left {
+            return Ok(None);
+        }
+        let has = everyone.count()?;
+        let persons = self.persons.map_or(i64::MAX, |persons| persons - has.persons);
+        Ok(Some(persons.min(self.accounts - has.accounts).max(0)))
+    }
+
+    /// Refuses somebody who cannot have an account now, whatever they say of themselves. `code` is the hash of the
+    /// invitation's code that they came with, if they came with one.
+    pub fn admits(&self, everyone: &Everyone<'_>, code: Option<&str>) -> Answer<Option<Invite>> {
+        let closed = |what: &str| Refusal::conflict("registration_closed", format!("{what} switched off on this server: no new account can be made now"));
+        match (code, self.registration) {
+            (Some(code), registration) => {
+                let invitation = everyone.open_invitation(code)?.ok_or_else(invalid_invite)?;
+                if registration == Registration::Closed {
+                    return Err(closed("invitations are"));
+                }
+                Ok(Some(Invite { id: invitation.id.into(), code: code.to_owned(), handle: invitation.handle }))
+            }
+            (None, Registration::Open) => {
+                let has = everyone.count()?;
+                if has.accounts >= self.accounts {
+                    return Err(full("accounts (MAX_ACCOUNTS)"));
+                }
+                if self.persons.is_some_and(|persons| has.persons >= persons) {
+                    return Err(full("people (MAX_PEOPLE)"));
+                }
+                Ok(None)
+            }
+            (None, Registration::Invite) => Err(invalid_invite()),
+            (None, Registration::Closed) => Err(closed("registration is")),
+        }
+    }
+
+    /// Counts somebody who asks for an account without an invitation, and refuses when it is one too many for a while. The
+    /// answer is the same for an address that has an account already.
+    pub fn count(&self, everyone: &Everyone<'_>, address: &EmailAddress, from: Client) -> Answer<()> {
+        let (client, address) = (self.counted.sign_hex(&format!("client\n{from}")), self.counted.sign_hex(&address.mailbox()));
+        let again_after_ms = i64::try_from(AGAIN_AFTER.as_millis()).unwrap_or(i64::MAX);
+        let limits = Limits { per_day: self.a_day, per_client: PER_CLIENT, again_after_ms };
+        let Some(HeldBack { limit, retry_after_ms }) = everyone.held_back(&client, &address, limits)? else {
+            return Ok(everyone.sign_up(&client, &address)?);
+        };
+        let wait = Wait(Duration::from_millis(retry_after_ms.unsigned_abs()));
+        Err(match limit {
+            Limit::Address => too_many_codes("address").retry_after(wait),
+            Limit::Client => too_many(wait, "too many sign-ups were asked for from your address today; try again tomorrow"),
+            Limit::Day => {
+                let minutes = wait.0.as_secs().div_ceil(60);
+                self.entry.kit.log.seldom("codes.signups-full", &[("MAX_SIGNUPS_PER_DAY", &self.a_day), ("minutes", &minutes)]);
+                let message = "as many people signed up today as this server takes in a day; try again tomorrow";
+                Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_signups", message).retry_after(wait)
+            }
+        })
+    }
+
+    /// Refuses somebody who cannot have an account of this handle now. It is asked before their password is hashed, so that
+    /// nobody has that done for nothing.
+    pub(crate) fn may_join(&self, everyone: &Everyone<'_>, handle: &str, code: Option<&str>) -> Answer<Option<Invite>> {
+        let invite = self.admits(everyone, code)?;
+        if invite.as_ref().and_then(|invite| invite.handle.as_ref()).is_some_and(|only| only != handle) {
+            return Err(Refusal::invalid("handle_mismatch", "this invite is for another handle"));
+        }
+        if let Some(problem) = Problem::of(everyone, handle, code)? {
+            return Err(problem.into());
+        }
+        if invite.is_some() && self.gives_workspaces() {
+            let places = self.workspaces.making().places(everyone)?;
+            if places.used >= places.total {
+                let message = "this server has no place left for a new workspace (MAX_WORKSPACES); ask the person who sent you the invitation";
+                return Err(Refusal::conflict("no_places_left", message));
+            }
+        }
+        Ok(invite)
+    }
+
+    /// Makes the account of somebody who showed who they are, uses up their invitation, and signs them in. Whoever calls it
+    /// has made sure of the address and the identity of `person`, whose `id` is given here. `provider` is the name of the one
+    /// that says who they are.
+    pub fn join(&self, everyone: &Everyone<'_>, mut person: NewPerson, code: Option<&str>, provider: Option<&str>) -> Answer<SignedIn> {
+        let invite = self.may_join(everyone, &person.handle, code)?;
+        let workspace = (invite.is_some() && self.gives_workspaces()).then_some(NewWorkspace { places: None, onboarding: true, job: None });
+        let mut drawn = 0;
+        let account = loop {
+            person.id = self.entry.kit.tuning.account_number(&person.handle, drawn);
+            let made = match &invite {
+                Some(invite) => everyone.accept(&invite.code, &person, workspace.as_ref())?,
+                None => everyone.register(&person, self.accounts, self.persons)?,
+            };
+            match made {
+                Ok(account) => break account,
+                Err(Refused::IdTaken) => drawn += 1,
+                Err(Refused::IdentityTaken) => {
+                    let with = provider.unwrap_or("another service");
+                    return Err(Refusal::conflict("identity_taken", format!("this sign-in with {with} belongs to another account already: sign in with it")));
+                }
+                Err(Refused::AddressTaken) => {
+                    let instead = provider.map(|name| format!("to it with its password, and add sign-in with {name} in Settings"));
+                    let instead = instead.as_deref().unwrap_or("with it instead");
+                    return Err(Refusal::conflict("address_taken", format!("this address belongs to another account already: sign in {instead}")));
+                }
+                Err(_) => return Err(Refusal::impossible("an account that could be made was refused")),
+            }
+        };
+        if workspace.is_some() {
+            self.workspaces.make(everyone, &account)?;
+        }
+        if invite.is_some() {
+            self.entry.tell_operators(everyone);
+        }
+        let way = if invite.is_some() { Way::Invitation } else { Way::Open };
+        self.entry.begin_session(everyone, &account.id, way)?.ok_or_else(|| Refusal::impossible("a new account cannot be signed in to"))
+    }
+
+    /// Whether the server makes a workspace for those who are invited.
+    fn gives_workspaces(&self) -> bool {
+        self.workspaces.making().mode != Mode::Byo
+    }
+}
+
+/// Why nobody can have a handle, as the page asks it while somebody types one.
+#[derive(Debug)]
+pub(crate) struct Problem {
+    pub what: &'static str,
+    pub message: String,
+}
+
+impl Problem {
+    /// Why somebody cannot have this handle, with the invitation of this code or without one.
+    pub fn of(everyone: &Everyone<'_>, handle: &str, code: Option<&str>) -> Answer<Option<Self>> {
+        Ok(everyone.handle_problem(handle, code, false)?.map(|refused| Self::new(handle, &refused)))
+    }
+
+    /// The same as far as the word itself tells.
+    pub(crate) fn in_word(handle: &str) -> Option<Self> {
+        match Handle::try_from(handle) {
+            Err(_) => Some(Self::new(handle, &Refused::Invalid)),
+            Ok(word) => (!word.is_for_accounts()).then(|| Self::new(handle, &Refused::Reserved)),
+        }
+    }
+
+    /// The same for whoever runs the server, who can do something about a workspace that nothing but a machine's report
+    /// names.
+    pub(crate) fn for_operator(everyone: &Everyone<'_>, handle: &str, refused: &Refused) -> Answer<Refusal> {
+        let is_listed_only = everyone.handle_problem(handle, None, true)?.is_none();
+        Ok(match everyone.listed_workspace(handle)?.filter(|_| is_listed_only) {
+            Some(listed) => Refusal::conflict(
+                "handle_taken",
+                format!(
+                    "the handle \"{handle}\" is taken: the provisioner of the machine \"{machine}\" lists a workspace of that name (its last report {at}). If that \
+                     workspace is this person's (the hub's data was restored from a backup older than it), give --take-listed; if the machine is gone for good, forget its \
+                     report with forget-inventory {machine}",
+                    machine = listed.machine,
+                    at = moment(listed.reported_at.as_deref())
+                ),
+            ),
+            None => Self::new(handle, refused).into(),
+        })
+    }
+
+    pub fn new(handle: &str, refused: &Refused) -> Self {
+        let (what, message) = match refused {
+            Refused::Invalid => ("invalid", format!("\"{handle}\" is not a valid handle: use 1 to 40 lowercase letters, digits, \"_\" and \"-\", starting with a letter or digit")),
+            Refused::Reserved => ("reserved", format!("\"{handle}\" is reserved")),
+            _ => ("taken", format!("the handle \"{handle}\" is already taken")),
+        };
+        Self { what, message }
+    }
+}
+
+impl From<Problem> for Refusal {
+    fn from(Problem { what, message }: Problem) -> Self {
+        match what {
+            "taken" => Self::conflict("handle_taken", message),
+            what => Self::invalid(&format!("{what}_handle"), message),
+        }
+    }
+}
+
+impl Entry {
+    /// Tells those who run the server that their list of invitations and new accounts is another one now.
+    pub(crate) fn tell_operators(&self, everyone: &Everyone<'_>) {
+        let live = self.kit.live.clone();
+        everyone.after(move || tell_operators(&live));
+    }
+}
+
+fn invalid_invite() -> Refusal {
+    Refusal::missing("invalid_invite", "this invite is not valid: it may have been used, withdrawn or have expired")
+}
+
+/// The server has as many accounts as it takes.
+pub(crate) fn full(of: &str) -> Refusal {
+    Refusal::conflict("accounts_full", format!("this server has reached its maximum number of {of}"))
+}
+
+/// What a server that is open to strangers has to have, and that it never gives one of them a container by itself.
+fn check_open(env: &Env, has_mail: bool, making: Making) -> Result<(), Wrong> {
+    let wrong = |message: &str| Err(Wrong(message.to_owned()));
+    if !has_mail {
+        return wrong("REGISTRATION=open needs mail: set MAIL_FROM, SMTP_HOST, SMTP_USER and SMTP_PASSWORD_FILE (compose.mail.yaml), or set REGISTRATION=invite");
+    }
+    if env.get("PRIVACY_FILE").is_none() {
+        return wrong("REGISTRATION=open needs a privacy notice: set PRIVACY_FILE to the file that holds it, or set REGISTRATION=invite");
+    }
+    if making.mode == Mode::Provisioned {
+        // Only a server that makes workspaces can do so for whoever asks later.
+        return wrong(if env.get("PROVISIONER_SOCKET").is_some() {
+            "REGISTRATION=open never gives a stranger a container by itself: with PROVISIONER_SOCKET set, set WORKSPACE_MODE=hybrid (a new account starts with a board on the \
+             hub and may ask for a managed workspace while places are left) or WORKSPACE_MODE=byo"
+        } else {
+            "REGISTRATION=open never gives a new account a workspace made by the server: set WORKSPACE_MODE=byo or WORKSPACE_MODE=hybrid"
+        });
+    }
+    Ok(())
+}

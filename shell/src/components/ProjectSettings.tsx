@@ -12,13 +12,13 @@
 // What a builder's or an assistant's run proposes for a setting waits as a card (SettingProposalCard):
 // under that run's answer in the chat and first on the project's card, its value as text only.
 //
-// The hub is the one that keeps and checks the values (hub/src/project-settings.ts): the page sends
+// The hub is the one that keeps and checks the values (crates/workbench): the page sends
 // what the person changed, all or none is kept, and a value that does not fit comes back with its
 // sentence, which the page shows under its field in its own words where the shared rules
 // (rules/project-settings.ts) name the fault.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '@tilee/hub/shared';
+import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { navigate, SETTINGS_ENTRY } from '../hooks.ts';

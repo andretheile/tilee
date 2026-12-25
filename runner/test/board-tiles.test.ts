@@ -1,16 +1,14 @@
 // Folders in the runner and in bin/board: what writes board.json besides the page's edits knows
 // folders, and bin/board check applies the hub's rules to folders. bin/board cannot import the hub's
 // code (it is one file without dependencies, copied into every workspace), so the last part of this
-// file holds the two together, as hub/test/sites.test.ts does for the rules of a site: for each board
-// below, bin/board reports an error exactly when the hub finds one, and a warning exactly when the
-// hub has one.
+// file holds the two together: for each board below, bin/board reports an error exactly when the hub
+// finds one, and a warning exactly when the hub has one.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Problem } from '../../hub/src/shared/types.ts';
-import { validateBoard } from '../../hub/src/validate.ts';
+import { boardProblems } from '../../e2e/api/support/files.ts';
 import { mergePinned, parseEdit, type PinnedEntry } from '../src/board-edit.ts';
 import { withTile } from '../src/restore.ts';
 import { cleanupTmp, runBoard, tmpDir, write } from './helpers.ts';
@@ -138,8 +136,7 @@ describe('bin/board check and the hub agree on tiles and folders', () => {
 
   it.each(cases)('%s', async (_name, pinned, named, never = []) => {
     const board = { version: 1, title: 'T', pinned };
-    const problems: Problem[] = [];
-    validateBoard(board, { dirs: new Set(WIDGETS) }, problems);
+    const problems = boardProblems(board, WIDGETS);
     const hub = { errors: problems.filter((p) => p.level === 'error'), warnings: problems.filter((p) => p.level === 'warning') };
     const local = await localCheck(board);
     const notShown = local.warnings.filter((w) => /is not pinned in board\.json/.test(w));
@@ -153,8 +150,7 @@ describe('bin/board check and the hub agree on tiles and folders', () => {
 
   it("the page's own arrangement has no folders: both warn of a tile's extra fields and leave a folder out", async () => {
     const board = { version: 1, title: 'T', pinned: WIDGETS.map((w, i) => tile(w, (i % 3) * 4, Math.floor(i / 3) * 3)), page: { pinned: [{ ...tile('fitness', 0, 0), subTiles: [tile('pace', 0, 0)] }, folder('f', 4, 0, [tile('notes', 0, 0)], { groupTitle: 'F' })] } };
-    const problems: Problem[] = [];
-    validateBoard(board, { dirs: new Set(WIDGETS) }, problems);
+    const problems = boardProblems(board, WIDGETS);
     const local = await localCheck(board);
     expect(local.errors.length > 0, local.out).toBe(problems.some((p) => p.level === 'error'));
     expect(local.warnings.length > 0, local.out).toBe(problems.some((p) => p.level === 'warning'));
@@ -164,8 +160,7 @@ describe('bin/board check and the hub agree on tiles and folders', () => {
 
   it("the page's own arrangement has no place on a phone: both warn of it as of any other field", async () => {
     const board = { version: 1, title: 'T', pinned: WIDGETS.map((w, i) => tile(w, (i % 3) * 4, Math.floor(i / 3) * 3)), page: { pinned: [{ ...tile('fitness', 0, 0), phone: 0 }] } };
-    const problems: Problem[] = [];
-    validateBoard(board, { dirs: new Set(WIDGETS) }, problems);
+    const problems = boardProblems(board, WIDGETS);
     expect(problems.map((p) => [p.level, p.message])).toEqual([['warning', 'page.pinned[0].phone is not a known field and is ignored']]);
     const local = await localCheck(board);
     expect(local.out).toContain('page.pinned[0].phone is not a field of a tile and is ignored');

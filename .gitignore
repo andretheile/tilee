@@ -1,7 +1,6 @@
 node_modules/
 dist/
 /target/
-/hub/native/
 *.tsbuildinfo
 
 # Local runtime state

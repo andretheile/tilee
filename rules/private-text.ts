@@ -1,5 +1,5 @@
 // What a text that others read may not hold: an email address, and a string shaped like a key or a
-// token. The hub scans a copy for the library with it (hub/src/library-check.ts), and a playbook is
+// token. The hub scans a copy for the library with it (crates/check/src/copy.rs), and a playbook is
 // checked with it (playbook.ts). No imports: Node runs it as it is in the hub's image and in a
 // workspace's.
 

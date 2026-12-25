@@ -1,11 +1,11 @@
 // What others changed since the person last looked: one quiet line under a tile's title, "Mira added 3
 // things", and "New in Shopping list" on the cover of a folder that has such tiles. A press opens the tile
 // (or the folder), × puts the line away; either way the person has looked. The hub works it out when a
-// visit begins (hub/src/tile-news.ts), and the line stays as it is until the page is left: what changes
+// visit begins (crates/sharing), and the line stays as it is until the page is left: what changes
 // meanwhile shows by itself, and a tile does not move under the hand that uses it. Not on a wall (wall.ts).
 
 import { useSyncExternalStore } from 'react';
-import type { BoardResponse, TileNews } from '@tilee/hub/shared';
+import type { BoardResponse, TileNews } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';

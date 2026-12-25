@@ -601,9 +601,9 @@ test('Share pressed in the sheet opens one share window over it, loads the lists
   await expect(sheet(page)).toBeVisible();
   await openDialogs(page, 1);
   expect(await focusInSheet(page)).toBe(true);
-  // Its Done button too.
+  // Its Back button too.
   await (await tileMenuEntry(sheet(page), 'Share')).click();
-  await share.getByRole('button', { name: 'Close', exact: true }).click();
+  await share.getByRole('button', { name: 'Back', exact: true }).click();
   await openDialogs(page, 1);
   expect(await focusInSheet(page)).toBe(true);
 });

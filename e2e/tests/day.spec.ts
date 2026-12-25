@@ -3,7 +3,7 @@
 // phone the chat's button steps aside while the page moves down.
 
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
 import { openChat } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, pinned, test, type World } from '../support/server.ts';
 

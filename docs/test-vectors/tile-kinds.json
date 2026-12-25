@@ -1,0 +1,16 @@
+{
+  "about": "What kind of tile a widget.json makes, as the hub decides it (crates/rules/src/manifest/kind.rs) and as the page and the runner do (rules/tile-kinds.ts). `ownPage`: it has a page of its own, and contents that the hub keeps for it. `refreshes`: the workspace runs its script on a schedule. `reach`: how far it may go.",
+  "manifests": [
+    {"manifest": {"kind": "widget"}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
+    {"manifest": {}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
+    {"manifest": {"kind": "wallpaper"}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
+    {"manifest": {"kind": "constructor"}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
+    {"manifest": {"kind": null}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
+    {"manifest": {"kind": ["memory"]}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
+    {"manifest": {"kind": "Memory"}, "kind": "widget", "ownPage": true, "refreshes": true, "reach": "anyone"},
+    {"manifest": {"kind": "embed"}, "kind": "embed", "ownPage": false, "refreshes": false, "reach": "anyone"},
+    {"manifest": {"kind": "site"}, "kind": "site", "ownPage": false, "refreshes": false, "reach": "page"},
+    {"manifest": {"kind": "memory"}, "kind": "memory", "ownPage": false, "refreshes": false, "reach": "owner"},
+    {"manifest": {"kind": "script"}, "kind": "script", "ownPage": false, "refreshes": true, "reach": "owner"}
+  ]
+}

@@ -2,7 +2,7 @@
 // on its own as soon as it is attached, with its progress, and a picture gets a small preview that
 // this page makes itself by drawing it to a canvas. The message then names the uploads.
 
-import { UPLOAD_MAX_BYTES as MAX_FILE_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE as MAX_FILES, type UploadResponse, type UploadsResponse } from '@tilee/hub/shared';
+import { UPLOAD_MAX_BYTES as MAX_FILE_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE as MAX_FILES, type UploadResponse, type UploadsResponse } from './shared/index.ts';
 import { errorSentence, HubError } from './client.ts';
 import { formatFixed, t } from './i18n/index.ts';
 

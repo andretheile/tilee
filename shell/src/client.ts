@@ -200,7 +200,7 @@ import {
   SECRET_VALUE_MAX_BYTES,
   hasPinnedWidget,
   type PinnedTile,
-} from '@tilee/hub/shared';
+} from './shared/index.ts';
 import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
@@ -4023,7 +4023,7 @@ export class BoardClient implements DataSource {
     }
   }
 
-  // --- what others changed in a tile (hub/src/tile-news.ts) --------------------------------
+  // --- what others changed in a tile (crates/sharing) --------------------------------
 
   /** Whether this page tells the person what others changed in a tile, and so tells the hub when they looked. */
   #tellsNews(key: string): boolean {

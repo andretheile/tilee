@@ -1,5 +1,5 @@
 // A project that exists as a repository, between the runner and the real hub: the runner's own
-// ProjectManager, against a stand-in git host, sends its requests to a hub made by hub/test/world.ts,
+// ProjectManager, against a stand-in git host, sends its requests to a hub made for the test,
 // the person answers on the hub's paths, the hub sends the request's own row as `project-apply`, and
 // the runner carries it out. An add, an update with its comparison, and an update of the hosts alone.
 
@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createWorld, type World } from '../../hub/test/world.ts';
+import { createWorld, type World } from '../../e2e/api/support/world.ts';
 import { plainSpawn } from '../src/exec.ts';
 import { HubError } from '../src/hub.ts';
 import { ProjectManager, type ApplyTrigger, type ProjectRecord } from '../src/projects.ts';
@@ -85,8 +85,8 @@ describe('the runner\'s ProjectManager and the real hub', () => {
     };
     const v1 = commit('v1', { 'requirements.txt': 'tinydep==1.0.0\n', 'LICENSE': 'MIT License\n', 'coach/__init__.py': '' });
     host = await standInHost({ root: repos });
-    hub = await createWorld({ routineTickMs: 0 });
-    hub.addUser('alice');
+    hub = await createWorld();
+    await hub.addUser('alice');
     const stream = await hub.runner('alice');
     const w = hub;
     const slots = tmpDir('slots-');
@@ -152,7 +152,9 @@ describe('the runner\'s ProjectManager and the real hub', () => {
     const v2 = commit('v2', { 'requirements.txt': 'tinydep==1.0.1\n', 'more.py': 'x = 1\n' });
     expect(await m.requestUpdate('coach', { ref: v2 })).toMatchObject({ ok: true, text: expect.stringContaining('(1 commit)') });
     const updateCard = ((await w.api('GET', '/api/projects', { as: 'alice' })).body as { requests: Array<Record<string, unknown>> }).requests.find((r) => r.kind === 'update')!;
-    expect(updateCard).toMatchObject({ fromCommit: v1, commit: v2, commits: 1, history: 'continues', changed: expect.arrayContaining([expect.objectContaining({ path: 'more.py' })]), changedMore: 0, purpose: 'My running coach', status: 'pending' });
+    expect(updateCard).toMatchObject({ fromCommit: v1, commit: v2, commits: 1, history: 'continues', changed: expect.arrayContaining([expect.objectContaining({ path: 'more.py' })]), purpose: 'My running coach', status: 'pending' });
+    // No more files than those: the server leaves a count of 0 out.
+    expect(updateCard).not.toHaveProperty('changedMore');
     expect(String(updateCard.lockDiff)).toContain('+tinydep==1.0.1');
     expect(await agree('update')).toEqual({ ok: true, message: '' });
     expect((await w.api('GET', '/api/workspace/projects', { token: 'alice' })).body.projects[0]).toMatchObject({ commit: v2 });
@@ -169,8 +171,8 @@ describe('the runner\'s ProjectManager and the real hub', () => {
     const main2 = sha(makeWheel(wheels, 'coach-tool', '1.1.0', 'coach_tool', 'def main():\n    return 0\n', { 'coach-stats': 'coach_tool:main' }));
     const dep = sha(makeWheel(wheels, 'tinydep', '1.0.0', 'tinydep', 'VALUE = 42\n'));
     host = await standInHost({ root: tmpDir('repos-'), wheels });
-    hub = await createWorld({ routineTickMs: 0 });
-    hub.addUser('alice');
+    hub = await createWorld();
+    await hub.addUser('alice');
     const stream = await hub.runner('alice');
     const w = hub;
     const slots = tmpDir('slots-');

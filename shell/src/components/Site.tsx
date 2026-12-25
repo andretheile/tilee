@@ -6,7 +6,7 @@
 // public address, the tile offers to open it as a page.
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { SITE_FRAME_SANDBOX, type Problem, type SiteInfo } from '@tilee/hub/shared';
+import { SITE_FRAME_SANDBOX, type Problem, type SiteInfo } from '../shared/index.ts';
 import { guardFrame } from '../focus-guard.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';

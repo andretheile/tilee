@@ -4,7 +4,7 @@
 // anything: the line stays where it is.
 
 import { useState } from 'react';
-import { parseWidgetRef, type RunContents } from '@tilee/hub/shared';
+import { parseWidgetRef, type RunContents } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { changeWords } from '../contents-words.ts';
 import { t } from '../i18n/index.ts';

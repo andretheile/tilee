@@ -4,7 +4,7 @@
 // texts, and the board's own addresses (BoardApp.tsx). The first script (early.ts) asks for the part an
 // address needs while this one is still on its way.
 
-import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from '@tilee/hub/shared';
+import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from './shared/index.ts';
 import { chunk } from './chunks.ts';
 import { StandardLookUnlessBoard } from './components/Backdrop.tsx';
 import { PageBuildNotice, ReachBanner } from './components/Connection.tsx';

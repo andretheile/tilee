@@ -1,7 +1,7 @@
 // What a snapshot of a board may hold: the files a workspace's runner uploads of its working folder
 // (the draft) and of its latest commit (published), and the hub takes. The runner chooses the files
 // by these rules (runner/src/snapshot.ts), the hub checks an upload by them again
-// (hub/src/snapshots.ts), and the stand-in hubs of the tests take what the hub takes.
+// (crates/boards), and the stand-in hubs of the tests take what the hub takes.
 
 import { WIDGET_NAME_PATTERN } from './board-rules.ts';
 

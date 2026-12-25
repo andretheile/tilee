@@ -3,7 +3,7 @@
 // the board was in view (the builder, another device) is marked where it stands and nothing scrolls.
 
 import { useEffect, useRef } from 'react';
-import { allPinnedWidgets, folderOf, hasPinnedWidget, isFolder, type PinnedEntry } from '@tilee/hub/shared';
+import { allPinnedWidgets, folderOf, hasPinnedWidget, isFolder, type PinnedEntry } from './shared/index.ts';
 import type { BoardClient, ClientState } from './client.ts';
 import { showWhenThere } from './show-place.ts';
 

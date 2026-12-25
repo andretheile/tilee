@@ -1,77 +1,81 @@
-use serde_json::{Value, json};
-use tilee_storage::Time;
+use tilee_storage::joining::NewInvitation;
+use tilee_storage::{ListedWorkspace, Refusal, Time};
 
 use super::{DAY, NOW, Server, later};
 
+const YEAR: i64 = 365 * DAY;
+
 impl Server {
-    fn problem_at(&self, now: Time, handle: &str, invite: Option<&str>, listed: bool) -> Value {
-        self.ask(now, &json!({ "handles": { "problem": { "handle": handle, "invite": invite, "listed": listed } } }))["reason"].take()
+    fn problem_at(&self, now: Time, handle: &'static str, invite: Option<&'static str>, listed: bool) -> Option<Refusal> {
+        self.at(now, move |everyone| everyone.handle_problem(handle, invite, listed))
     }
 
-    pub fn problem(&self, handle: &str) -> Value {
+    pub fn problem(&self, handle: &'static str) -> Option<Refusal> {
         self.problem_at(NOW, handle, None, false)
     }
 }
+
+const TAKEN: Option<Refusal> = Some(Refusal::Taken);
 
 #[test]
 fn an_account_cannot_have_a_name_that_is_the_servers_or_passes_for_it() {
     let server = Server::with_people();
     for handle in ["carla", "c-1", "123a"] {
-        assert_eq!(server.problem(handle), Value::Null, "{handle}");
+        assert_eq!(server.problem(handle), None, "{handle}");
     }
     for handle in ["", "Carla", "-carla", "carla's"] {
-        assert_eq!(server.problem(handle), "invalid", "{handle}");
+        assert_eq!(server.problem(handle), Some(Refusal::Invalid), "{handle}");
     }
     // Two characters are few enough for the server's own addresses, and a number passes for an account's id.
     for handle in ["admin", "api", "support", "tilee", "ab", "812383687037029"] {
-        assert_eq!(server.problem(handle), "reserved", "{handle}");
+        assert_eq!(server.problem(handle), Some(Refusal::Reserved), "{handle}");
     }
 }
 
 #[test]
 fn a_handle_is_taken_while_anything_goes_by_it() {
     let server = Server::with_people();
-    assert_eq!((server.problem("anna"), server.problem("choir")), (json!("taken"), json!("taken")));
+    assert_eq!((server.problem("anna"), server.problem("choir")), (TAKEN, TAKEN));
     server.delete("2", "marked");
     server.does("DELETE FROM users WHERE id = ?", &["2"]);
-    assert_eq!(server.problem("berta"), "taken");
+    assert_eq!(server.problem("berta"), TAKEN);
     server.does("DELETE FROM account_deletions WHERE user_id = ?", &["2"]);
-    assert_eq!(server.problem("berta"), Value::Null);
+    assert_eq!(server.problem("berta"), None);
 
-    server.ask(NOW, &json!({ "workspaces": { "addRemoval": { "handle": "berta", "deletedAt": "", "until": "", "reason": "no_provisioner" } } }));
-    assert_eq!(server.problem("berta"), "taken");
+    server.now(|everyone| everyone.add_removal("berta", "", "", "no_provisioner"));
+    assert_eq!(server.problem("berta"), TAKEN);
 
-    assert_eq!(server.invites("i", Some("carla"))["Ok"]["handle"], "carla");
-    assert_eq!((server.problem("carla"), server.problem_at(NOW, "carla", Some("code of i"), false)), (json!("taken"), Value::Null));
-    assert_eq!(server.problem_at(later(7 * DAY), "carla", None, false), Value::Null);
+    server.invites("i", Some("carla"));
+    assert_eq!((server.problem("carla"), server.problem_at(NOW, "carla", Some("code of i"), false)), (TAKEN, None));
+    assert_eq!(server.problem_at(later(7 * DAY), "carla", None, false), None);
 }
 
 #[test]
 fn a_handle_is_retired_for_a_year() {
     let server = Server::with_people();
-    server.ask(NOW, &json!({ "deleting": { "begin": { "account": "2", "by": "person", "with": "all" } } }));
+    server.begins("2");
     server.does("DELETE FROM users WHERE id = ?", &["2"]);
     server.does("DELETE FROM account_deletions WHERE user_id = ?", &["2"]);
-    let is_retired = |now: Time, handle: &str| server.ask(now, &json!({ "handles": { "isRetired": { "handle": handle } } }));
-    assert_eq!((is_retired(NOW, "berta"), is_retired(NOW, "carla")), (json!(true), json!(false)));
-    let year = later(365 * DAY);
-    assert_eq!((server.problem_at(Time(year.0 - 1), "berta", None, false), server.problem_at(year, "berta", None, false)), (json!("taken"), Value::Null));
-    server.ask(year, &json!("forgetEnded"));
+    let was_deleted = |handle: &'static str| server.now(move |everyone| everyone.was_deleted(handle));
+    assert_eq!((was_deleted("berta"), was_deleted("carla")), (true, false));
+    assert_eq!((server.problem_at(later(YEAR - 1), "berta", None, false), server.problem_at(later(YEAR), "berta", None, false)), (TAKEN, None));
+    server.forgets_ended(later(YEAR));
     assert_eq!(server.finds::<i64>("SELECT COUNT(*) FROM retired_handles"), 0);
 }
 
 #[test]
 fn a_workspace_on_a_machine_keeps_its_handle_from_others() {
     let server = Server::with_people();
-    let inventory = json!({ "workspaces": [{ "handle": "carla" }, { "handle": "dora" }] }).to_string();
-    server.does("INSERT INTO provisioners (machine, token_hash, created_at, reported_at, inventory) VALUES ('cloud', 'h', '', '2026-12-24T00:00:00.000Z', ?)", &[&inventory]);
+    let inventory = r#"{"workspaces":[{"handle":"carla"},{"handle":"dora"}]}"#;
+    server.does("INSERT INTO provisioners (machine, token_hash, created_at, reported_at, inventory) VALUES ('cloud', 'h', '', '2026-12-24T00:00:00.000Z', ?)", &[inventory]);
     server.does("INSERT INTO provisioners (machine, token_hash, created_at, inventory) VALUES ('old', 'i', '', ?)", &["no JSON"]);
-    assert_eq!(server.problem("carla"), "taken");
+    assert_eq!(server.problem("carla"), TAKEN);
     // Unless an administrator says that it is the new account's own.
-    assert_eq!(server.problem_at(NOW, "carla", None, true), Value::Null);
-    let invited =
-        server.ask(NOW, &json!({ "joining": { "invite": { "id": "i", "code": "code of i", "handle": "carla", "note": null, "madeBy": null, "places": 9, "listed": true } } }));
-    assert_eq!((invited["Ok"]["handle"].clone(), server.problem_at(NOW, "carla", Some("code of i"), false)), (json!("carla"), Value::Null));
-    let listed = |handle: &str| server.ask(NOW, &json!({ "handles": { "listed": { "handle": handle } } }));
-    assert_eq!((listed("dora"), listed("emma")), (json!({ "machine": "cloud", "reportedAt": "2026-12-24T00:00:00.000Z" }), Value::Null));
+    assert_eq!(server.problem_at(NOW, "carla", None, true), None);
+    let invitation = NewInvitation { listed: true, ..Server::invitation("i", Some("carla")) };
+    server.now(move |everyone| everyone.invite(&invitation)).unwrap();
+    assert_eq!(server.problem_at(NOW, "carla", Some("code of i"), false), None);
+    let listed = |handle: &'static str| server.now(move |everyone| everyone.listed_workspace(handle));
+    let there = ListedWorkspace { machine: "cloud".into(), reported_at: Some("2026-12-24T00:00:00.000Z".into()) };
+    assert_eq!((listed("dora"), listed("emma")), (Some(there), None));
 }

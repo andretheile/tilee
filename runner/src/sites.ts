@@ -44,7 +44,7 @@ import {
 export const SITES_DIR = 'sites';
 
 /**
- * As the hub's checkSiteManifest (hub/src/site-rules.ts), as far as the runner needs it: the entry,
+ * As the hub's checkSiteManifest (crates/rules/src/site.rs), as far as the runner needs it: the entry,
  * or why there is none, in the runner's own words. One difference: the hub measures the title after
  * it made each run of control characters one space, this measures it as it is, so a title of more
  * than 80 characters with such runs is refused here and may pass at the hub.
@@ -134,7 +134,7 @@ export function buildSite(name: string, manifestText: string, files: { path: str
   return { name, manifestText, files: sorted, hash: hash.digest('hex') };
 }
 
-/** The body of an upload: one line of JSON that names the files, then their bytes (hub/src/sites.ts). */
+/** The body of an upload: one line of JSON that names the files, then their bytes (crates/tiles/src/sites). */
 export function siteBody(site: BuiltSite, commit: string | null): Buffer {
   const header = JSON.stringify({ version: 1, commit: commit ?? '', hash: site.hash, site: site.manifestText, files: site.files.map((f) => ({ path: f.path, size: f.bytes.length })) });
   return Buffer.concat([Buffer.from(`${header}\n`), ...site.files.map((f) => f.bytes)]);

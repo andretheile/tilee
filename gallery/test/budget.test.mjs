@@ -5,9 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
+import { closeBrowser, NOW, openBoard, starterExample, starterPage, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -18,7 +17,7 @@ describe('the budget starter calculates', () => {
   const summary = (categories, expenses, day) => board.frame('w').evaluate(([c, e, d]) => summary(c, e, d), [categories, expenses, day]);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('budget', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('budget', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -65,7 +64,7 @@ describe('the budget starter calculates', () => {
 
 describe('the budget starter on a board', () => {
   it('says in Now, for today, the category furthest ahead of pace or over its limit, and clears it', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('budget', 'en'), data: starterExample('budget', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    const board = await openBoard({ w: { html: starterPage('budget', 'en'), data: starterExample('budget', 'en'), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
     // Today, 27 November, until midnight in Berlin (23:00 UTC).
@@ -89,7 +88,7 @@ describe('the budget starter on a board', () => {
     const spent = (category, amount) => ({ id: category, date: '2026-11-10', amount, category });
     // 12 November: 40% of the month gone, so 60% spent is ahead and 59% is not.
     const data = { categories, expenses: [spent('a', 320), spent('b', 120), spent('c', 25), spent('d', 49), spent('e', 39.99), { id: 'old', date: '2026-10-30', amount: 500, category: 'd' }] };
-    const board = await openBoard({ w: { html: renderStarter('budget', 'en'), data, view: 'cover', width: 270, height: 254 } }, { now: new Date('2026-11-12T09:30:00+01:00') });
+    const board = await openBoard({ w: { html: starterPage('budget', 'en'), data, view: 'cover', width: 270, height: 254 } }, { now: new Date('2026-11-12T09:30:00+01:00') });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -108,7 +107,7 @@ describe('the budget starter on a board', () => {
 
   it('says its lines in German', async (t) => {
     const data = { categories: [{ id: 'a', name: 'Lebensmittel', limit: 400 }, { id: 'b', name: 'Kleidung', limit: 100 }], expenses: [{ id: 'x', date: '2026-11-02', amount: 396, category: 'a' }, { id: 'y', date: '2026-11-02', amount: 130.5, category: 'b' }] };
-    const board = await openBoard({ w: { html: renderStarter('budget', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE', now: new Date('2026-11-12T09:30:00+01:00') });
+    const board = await openBoard({ w: { html: starterPage('budget', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE', now: new Date('2026-11-12T09:30:00+01:00') });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
@@ -119,8 +118,8 @@ describe('the budget starter on a board', () => {
   });
 
   it('shows what is left, a day, the pace and the categories (German example), and is read-only for a viewer', async (t) => {
-    const data = starterExample('budget', 'de', { today: TODAY, now: NOW });
-    const html = renderStarter('budget', 'de');
+    const data = starterExample('budget', 'de');
+    const html = starterPage('budget', 'de');
     const board = await openBoard({ w: { html, data, width: 371, height: 600 }, eve: { html, data, readOnly: true, width: 371, height: 600 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
@@ -156,8 +155,8 @@ describe('the budget starter on a board', () => {
   });
 
   it('is the figure, the pace and the fullest categories that fit on its cover, without the expenses and the buttons', async (t) => {
-    const data = starterExample('budget', 'en', { today: TODAY, now: NOW });
-    const html = renderStarter('budget', 'en');
+    const data = starterExample('budget', 'en');
+    const html = starterPage('budget', 'en');
     const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, low: { html, data, view: 'cover', width: 270, height: 100 }, open: { html, data, view: 'open', width: 758, height: 786 } });
     if (!board) return t.skip('no Chromium');
     const visible = (frame) => board.frame(frame).evaluate(() => ['amount', 'of', 'pace', 'first', 'perday', 'scroll', 'foot'].filter((id) => document.getElementById(id).checkVisibility()));
@@ -182,7 +181,7 @@ describe('the budget starter on a board', () => {
 
   it('says plainly when the month is overspent', async (t) => {
     const data = { categories: [{ id: 'a', name: 'Groceries', limit: 100 }], expenses: [{ id: 'x', date: TODAY, amount: 100.4, category: 'a' }] };
-    const board = await openBoard({ w: { html: renderStarter('budget', 'en'), data, width: 371, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('budget', 'en'), data, width: 371, height: 398 } });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => [document.body.className, document.getElementById('amount').textContent, document.getElementById('of').textContent, document.getElementById('perday').textContent]);
@@ -193,8 +192,8 @@ describe('the budget starter on a board', () => {
   });
 
   it('adds, changes and deletes an expense with the keyboard alone, each a board.update', async (t) => {
-    const data = starterExample('budget', 'en', { today: TODAY, now: NOW });
-    const board = await openBoard({ w: { html: renderStarter('budget', 'en'), data, width: 371, height: 398 } });
+    const data = starterExample('budget', 'en');
+    const board = await openBoard({ w: { html: starterPage('budget', 'en'), data, width: 371, height: 398 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const active = () => board.frame('w').evaluate(() => ({ id: document.activeElement.id, type: document.activeElement.type, value: document.activeElement.value, row: document.activeElement.dataset?.id ?? null }));
@@ -254,7 +253,7 @@ describe('the budget starter on a board', () => {
   });
 
   it('starts from nothing: a category first, then an expense, and refuses an amount of nothing', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('budget', 'de'), data: null, width: 371, height: 398 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('budget', 'de'), data: null, width: 371, height: 398 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     const frame = board.locator('w');
     try {

@@ -6,7 +6,7 @@
 // here: sharing needs a session, never the workspace token.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type ShareProposal, type SiteInfo, type ThemeTokens } from '@tilee/hub/shared';
+import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type ShareProposal, type SiteInfo, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

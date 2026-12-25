@@ -6,7 +6,7 @@
 // and ends its share as before.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { isFolder, parseWidgetRef, tileReach, type Audience, type BoardResponse, type PinnedEntry, type PinnedFolder, type ShareAccess, type SharesResponse } from '@tilee/hub/shared';
+import { isFolder, parseWidgetRef, tileReach, type Audience, type BoardResponse, type PinnedEntry, type PinnedFolder, type ShareAccess, type SharesResponse } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { checkFolderName, folderKeyFor, NEW_FOLDER_SIZE, withoutTile } from '../folders.ts';
 import { firstFree } from '../layout.ts';

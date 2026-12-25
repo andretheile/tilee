@@ -9,7 +9,7 @@
 // person's own deletion and nothing goes back to anyone.
 
 import { useEffect, useId, useState } from 'react';
-import type { ConfirmReturn, PageAccount } from '@tilee/hub/shared';
+import type { ConfirmReturn, PageAccount } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

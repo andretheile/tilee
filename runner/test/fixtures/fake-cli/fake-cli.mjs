@@ -1235,7 +1235,17 @@ async function agyRun() {
   };
   const unknown = (name) => `unknown tool: "${name}" — check spelling`;
   const bash = agyBash();
+  // The files that its tools wrote are for the user of its commands too as soon as the runner has shared them,
+  // which it does once it hears of them. Between two steps the real one asks its model, which takes longer than that.
+  let written = [];
+  const think = () => {
+    const isShared = (file) => ((fs.statSync(file, { throwIfNoEntry: false })?.mode ?? 0o020) & 0o020) !== 0;
+    const until = Date.now() + 2000;
+    while (!written.every(isShared) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    written = [];
+  };
   const run = (command) => {
+    if (bash.startsWith('/opt/board/shim/')) think();
     // Its own variables and its bin folder, and a descriptor on /proc/self, as the real one gives them.
     const env = { ...process.env, ANTIGRAVITY_AGENT: '1', ANTIGRAVITY_LS_ADDRESS: 'localhost:1', ANTIGRAVITY_CSRF_TOKEN: 'fake-agy-csrf', ANTIGRAVITY_CONVERSATION_ID: cid ?? '', PATH: `${path.join(home, '.gemini', 'antigravity-cli', 'bin')}:${process.env.PATH ?? ''}` };
     let leak = null;
@@ -1287,6 +1297,7 @@ async function agyRun() {
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         // A new file for its owner only, as the real one makes it (mode 644 whatever the umask).
         fs.writeFileSync(abs, `${text}\n`, { mode: 0o644 });
+        written.push(abs);
         tool('write_file', { Path: file, Content: text }, true, '');
         return 'written';
       } catch (error) {

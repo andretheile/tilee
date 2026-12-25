@@ -39,8 +39,8 @@ services:
       # WIDGET_ORIGIN are accepted anyway, so a server needs no other name here.
       ALLOWED_HOSTS: hub:4400
       # Every other setting the hub reads, from .env. Left out or empty, each is the hub's own
-      # default; docker/README.md, "The hub's settings", says what each does. hub/test/environment.test.ts keeps this list
-      # and the hub's own (hub/src/config.ts) the same.
+      # default; docker/README.md, "The hub's settings", says what each does. e2e/scripts/settings.test.ts keeps this
+      # list and what the hub reads the same.
       APP_NAME: ${APP_NAME:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       WIDGET_ORIGIN: ${WIDGET_ORIGIN:-}
@@ -48,6 +48,8 @@ services:
       CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
       PAGES: ${PAGES:-}
       EXPLORE: ${EXPLORE:-}
+      # Whether search engines may show the sign-in page, the gallery and the help of an open server.
+      SEARCH_ENGINES: ${SEARCH_ENGINES:-}
       MAX_PAGE_ACCOUNTS: ${MAX_PAGE_ACCOUNTS:-}
       DATA_LIMIT_MB: ${DATA_LIMIT_MB:-}
       GIVEN_FILES_ARRIVING_MB: ${GIVEN_FILES_ARRIVING_MB:-}
@@ -86,8 +88,6 @@ services:
       PRODUCT_GALLERY_URL: ${PRODUCT_GALLERY_URL:-}
       # Where a tile's scripts from the two code hosts come from: hub (unset) or direct.
       TILE_LIBRARIES: ${TILE_LIBRARIES:-}
-      # The hub's worker threads for its heavy work beside its main loop.
-      HUB_WORKERS: ${HUB_WORKERS:-}
       # What the boards the hub holds in memory may take, in MB.
       SNAPSHOT_CACHE_MB: ${SNAPSHOT_CACHE_MB:-}
       # Workspaces that sleep: minutes with nothing to do before one sleeps (0: never),

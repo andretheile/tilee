@@ -1,7 +1,7 @@
 // The owner's consent to a site shown in a tile (Embed.tsx), asked on the board only.
 
 import { useRef, useState } from 'react';
-import type { EmbedInfo } from '@tilee/hub/shared';
+import type { EmbedInfo } from '../shared/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { t, tx } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';

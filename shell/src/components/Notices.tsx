@@ -8,7 +8,7 @@
 // entry in WORDS.
 
 import { useEffect, useState } from 'react';
-import type { OperatorText, OperatorTextResponse } from '@tilee/hub/shared';
+import type { OperatorText, OperatorTextResponse } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { send } from '../request.ts';

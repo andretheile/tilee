@@ -16,7 +16,7 @@
 //   in any case, which wakes one that sleeps.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import type { BoardResponse, PageKind } from '@tilee/hub/shared';
+import type { BoardResponse, PageKind } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { useToday } from '../hooks.ts';

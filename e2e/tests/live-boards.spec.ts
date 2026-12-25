@@ -1,6 +1,6 @@
-// Several people with several boards open at once, each kept up to date by a live connection that the web
-// front holds (crates/front): what changes reaches every one of them, and all of them come back by
-// themselves, with what they missed, after the front crashed and after the hub was restarted.
+// Several people with several boards open at once, each kept up to date by a live connection: what changes
+// reaches every one of them, and all of them come back by themselves, with what they missed, after the hub was
+// restarted.
 
 import type { BrowserContext, Page } from '@playwright/test';
 import { FakeRunner } from '../support/fake-runner.ts';
@@ -91,28 +91,6 @@ test('a change reaches every open board of the person and the public link, and n
     await open.ada.commit('Second version', boardFiles(2));
     for (const page of open.adas) await expect(frame(page, 'version').locator('#version')).toHaveText('version 2');
     await expect(frame(open.bens, 'version').locator('#version')).toHaveText('version 1');
-  });
-});
-
-test('after a crash of the web front the hub starts it again, and every open board comes back with what it missed', async ({ browser }) => {
-  test.setTimeout(90_000);
-  await withBoardsOpen((hub) => browser.newContext({ baseURL: hub.url }), async (open) => {
-    const { hub, ada, ben } = open;
-    await shown(open, 'ada, first', 'ben, first');
-    hub.killFront();
-    await expect.poll(() => hub.output()).toContain('front.ended');
-    // The hub itself went on: its answers are back in a moment, and the workspaces connect again.
-    await expect.poll(() => fetch(`${hub.direct}/api/health`).then((res) => res.ok, () => false)).toBe(true);
-    for (const runner of [ada, ben]) {
-      await runner.disconnect();
-      await runner.connect();
-    }
-    await ada.putData('echo', { text: 'ada, after the crash' });
-    await ben.putData('echo', { text: 'ben, after the crash' });
-    await shown(open, 'ada, after the crash', 'ben, after the crash', 30_000);
-    await allBack(open);
-    await ada.putData('echo', { text: 'ada, live again' });
-    await shown(open, 'ada, live again', 'ben, after the crash');
   });
 });
 

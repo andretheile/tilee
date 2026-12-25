@@ -1,6 +1,6 @@
 // Taking one's tiles along: which files of a board may be in the archive, by name, and how much a
 // runner may send. The runner chooses the files by these rules (runner/src/export.ts) and the hub
-// checks all it is sent by them again (hub/src/export.ts).
+// checks all it is sent by them again (crates/workbench).
 
 import { WIDGET_NAME_PATTERN } from './board-rules.ts';
 

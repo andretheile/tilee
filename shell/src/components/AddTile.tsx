@@ -3,7 +3,7 @@
 // the person's own tiles that are not on the board wait in a list, from which they go back onto it.
 
 import { useCallback, useRef, useState } from 'react';
-import type { BoardResponse } from '@tilee/hub/shared';
+import type { BoardResponse } from '../shared/index.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

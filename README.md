@@ -76,7 +76,7 @@ flowchart LR
 - **A workspace** is one person's Docker container, on the hub's server or on their own computer. It holds their board as a Git repository, their agent with its sign-in, and their tiles' scripts and database. It always connects to the hub, never the other way round.
 - **Without a workspace** the hub keeps a board by itself: tiles from the gallery that need no script, sharing and the look all work, and there is no agent.
 
-[`docs/architecture.md`](docs/architecture.md) has the details.
+[`docs/architecture/`](docs/architecture/README.md) has the details.
 
 ## Try it on your computer
 
@@ -166,10 +166,9 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 | Help, at `/help` on every server | Using the board, in short, and the full documentation, a page for each topic; in English and German |
 | [`docker/README.md`](docker/README.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
 | [`docs/operator-guide.md`](docs/operator-guide.md) | What a server keeps apart, what an agent can reach, what stays open |
-| [`docs/architecture.md`](docs/architecture.md) | The parts, what talks to what, and where each part lives in the tree |
+| [`docs/architecture/`](docs/architecture/README.md) | How Tilee is built and why, for developers, in the twelve chapters of [arc42](https://arc42.org): what it must do, its parts, what happens in them, the decisions with their reasons, the risks |
 | [`docs/between-servers.md`](docs/between-servers.md) | How two Tilee servers share a tile: keys, signed messages, who may take part |
 | [`docs/events.md`](docs/events.md) | Everything a server gives out to a monitoring program of its operator's |
-| [`docs/rust.md`](docs/rust.md) | The parts of the backend written in Rust, and the rules they follow |
 | [`docs/publishing.md`](docs/publishing.md) | Publishing a tile, its data or a static site from another repository |
 | [`docs/deployments.md`](docs/deployments.md) | Deploying a server from GitHub, branch by branch |
 | [`workspace-template/AGENTS.md`](workspace-template/AGENTS.md) | Building tiles, with chapters in [`manual/`](workspace-template/manual/) |

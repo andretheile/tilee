@@ -1,5 +1,5 @@
 // Server mode: a tile whose script runs at the person's connector, at home (`"runsAt"` in its
-// widget.json; hub/src/connectors-api.ts). Nothing of it runs there before the person said yes to
+// widget.json; crates/workbench/src/connectors). Nothing of it runs there before the person said yes to
 // exactly its files, on the board, with an address for each place it wants to reach:
 //
 // - the yes card, in the place of the tile's page while the tile waits for the yes or its files
@@ -13,7 +13,7 @@
 // is read by people without technical knowledge: plain sentences, and "tile" for a widget.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { TileRunInfo, TileRunReason, TileRunResponse } from '@tilee/hub/shared';
+import type { TileRunInfo, TileRunReason, TileRunResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

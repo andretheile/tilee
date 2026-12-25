@@ -11,7 +11,7 @@ const MINUTE: Millis = 60_000;
 const HOUR: Millis = 60 * MINUTE;
 
 /// How far a message's time may be from this server's clock.
-pub const CLOCKS_DIFFER: Millis = 5 * MINUTE;
+pub(crate) const CLOCKS_DIFFER: Millis = 5 * MINUTE;
 
 /// The most keys that are counted at once, so that nobody fills the memory with names they make up.
 const MOST_KEYS: usize = 10_000;
@@ -67,7 +67,7 @@ pub struct Pace {
 /// Messages a minute from all servers together with which nothing is shared.
 pub const STRANGERS_A_MINUTE: u32 = 600;
 /// Cards a minute that this server fetches because a message named their server.
-pub const CARDS_A_MINUTE: u32 = 30;
+pub(crate) const CARDS_A_MINUTE: u32 = 30;
 
 impl Default for Pace {
     fn default() -> Self {

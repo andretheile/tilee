@@ -228,7 +228,7 @@ export interface ShownFact {
 
 /**
  * Somebody else's page or fact as a link names it (`@handle/p-…`), or null for anything else. Whether the
- * person sees it is another question, and the hub's alone (entry-shares.ts).
+ * person sees it is another question, and the hub's alone.
  */
 export function farIn(to: string): { owner: string; entry: string } | null {
   const [, owner, entry] = /^@([a-z0-9][a-z0-9_-]{0,39})\/([pf]-[a-z0-9]{4,32})$/.exec(to) ?? [];

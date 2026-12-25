@@ -11,7 +11,7 @@
 // browser back to the hub, which sends it on to one of the page's fixed places.
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { ConfirmReturn, IdentityInfo, OidcCallbackFailure, OidcProviderOption, Registration, SignupIdentityResponse } from '@tilee/hub/shared';
+import type { ConfirmReturn, IdentityInfo, OidcCallbackFailure, OidcProviderOption, Registration, SignupIdentityResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';

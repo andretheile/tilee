@@ -16,9 +16,8 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import { renderStarter, starterExample } from '../render.mjs';
 import { albumOf, bestVersion, BLANK, cleanText, dayIn, KEYS, LIMITS, photosOfDay, placesOf, readAlbum, sync } from '../starters/photos/refresh.mjs';
-import { closeBrowser, NOW, openBoard, tileFrame, until } from './harness.mjs';
+import { closeBrowser, NOW, openBoard, starterExample, starterPage, tileFrame, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -508,7 +507,7 @@ describe('the photos script keeps the tile in line with its album', () => {
   });
 
   it('takes nothing from the gallery\'s example or from data of another shape', () => {
-    for (const data of [starterExample('photos', 'en', { now: NOW }), null, [], { photos: [{ key: 'p01', id: '0123456789ab' }] }, { kept: { p99: 'x' }, photos: 'x' }]) assert.deepEqual(placesOf(data), { kept: {}, shown: [] });
+    for (const data of [starterExample('photos', 'en'), null, [], { photos: [{ key: 'p01', id: '0123456789ab' }] }, { kept: { p99: 'x' }, photos: 'x' }]) assert.deepEqual(placesOf(data), { kept: {}, shown: [] });
   });
 });
 
@@ -571,7 +570,7 @@ function run(ws, script, { env = {}, lines = [] } = {}) {
 
 describe('the photos scripts on the command line', () => {
   it('"Connect an album" keeps the link as the secret and fetches the photos; a refresh then finds nothing to do', async () => {
-    const ws = workspace('en', starterExample('photos', 'en', { now: NOW }));
+    const ws = workspace('en', starterExample('photos', 'en'));
     const result = await run(ws, 'connect.mjs', { lines: [OLD_LINK] });
     assert.deepEqual(result, { code: 0, err: '', steps: [{ step: 'need-code', label: 'The link of your iCloud shared album (https://…)' }, { step: 'done', ok: true, message: 'Garden is connected, with 2 photos.' }] });
     assert.equal(ws.secret(), OLD_LINK);
@@ -615,7 +614,7 @@ describe('the photos scripts on the command line', () => {
   });
 
   it('a refresh leaves the tile as it is until an album is connected', async () => {
-    const example = starterExample('photos', 'en', { now: NOW });
+    const example = starterExample('photos', 'en');
     const ws = workspace('en', example);
     assert.equal((await run(ws, 'refresh.mjs')).code, 0);
     assert.deepEqual(ws.data(), example);
@@ -656,7 +655,7 @@ const showing = (board, key) => until(async () => (await seen(board)).picture ==
 
 describe('the photos tile', () => {
   it('starts with the photo whose turn it is by the clock, and goes on with buttons, keys and by itself', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('photos', 'en'), data: data(), pictures: PICTURES, width: 758, height: 560 } }, { now: turn(1) });
+    const board = await openBoard({ w: { html: starterPage('photos', 'en'), data: data(), pictures: PICTURES, width: 758, height: 560 } }, { now: turn(1) });
     if (!board) return t.skip('no Chromium');
     try {
       await showing(board, 'p02');
@@ -686,7 +685,7 @@ describe('the photos tile', () => {
   });
 
   it('changes by itself, on the cover too, and passes over a picture that is gone', async (t) => {
-    const html = renderStarter('photos', 'en').replace('const SLIDE_MS = 10000;', 'const SLIDE_MS = 400;');
+    const html = starterPage('photos', 'en').replace('const SLIDE_MS = 10000;', 'const SLIDE_MS = 400;');
     assert.match(html, /SLIDE_MS = 400;/);
     const board = await openBoard({ w: { html, data: data(), pictures: { ...PICTURES, p02: null }, ...tileFrame({ w: 4, h: 3 }), view: 'cover' } });
     if (!board) return t.skip('no Chromium');
@@ -703,7 +702,7 @@ describe('the photos tile', () => {
 
   it('says what it shows of a large album, and why an album could not be read, beside its last photos', async (t) => {
     const album = { title: 'Sommer', count: 48, readAt: '2026-11-26T08:00:00Z', problem: { code: 'http', status: 503, since: '2026-11-27T08:00:00Z' } };
-    const board = await openBoard({ w: { html: renderStarter('photos', 'de'), data: data({ album }), pictures: PICTURES, width: 360, height: 588 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('photos', 'de'), data: data({ album }), pictures: PICTURES, width: 360, height: 588 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await seen(board)).picture, { message: 'a photo' });
@@ -725,7 +724,7 @@ describe('the photos tile', () => {
       ['none could be fetched', data({ photos: [], album: { title: 'Summer', count: 9, readAt: '2026-11-27T08:00:00Z', problem: { code: 'no_photo' } } }), false, /None of the album’s photos could be fetched\./],
     ];
     for (const [name, value, empty, words] of cases) {
-      const board = await openBoard({ w: { html: renderStarter('photos', 'en'), data: value, width: 420, height: 420 } });
+      const board = await openBoard({ w: { html: starterPage('photos', 'en'), data: value, width: 420, height: 420 } });
       if (!board) return t.skip('no Chromium');
       try {
         const said = await until(async () => (await board.log()).empty.at(-1), { message: 'the page saying whether it is empty' });

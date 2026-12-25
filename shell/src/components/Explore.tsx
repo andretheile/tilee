@@ -2,7 +2,7 @@
 // exists only when the instance switches it on (EXPLORE=on); otherwise the hub answers 404.
 
 import { useEffect, useState } from 'react';
-import type { ExploreResponse } from '@tilee/hub/shared';
+import type { ExploreResponse } from '../shared/index.ts';
 import { hubGet } from '../reach.ts';
 import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

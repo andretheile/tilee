@@ -5,6 +5,7 @@
 //! the amounts below hangs on it: what a server gets is decided by what people shared with its people.
 
 use serde::{Deserialize, Deserializer, Serialize};
+use tilee_clock::Time;
 
 use crate::Millis;
 
@@ -28,7 +29,7 @@ pub enum Changed {
 }
 
 /// What this server does not understand of another one's build proves nothing, and is no reason to refuse its card.
-pub fn build_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Build>, D::Error> {
+pub(crate) fn build_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Build>, D::Error> {
     let said = serde_json::Value::deserialize(from)?;
     Ok(serde_json::from_value(said).ok())
 }
@@ -65,15 +66,11 @@ impl Releases {
     }
 
     fn has(&self, release: &str, image: &str, now: Millis) -> bool {
-        let since = iso(now - RELEASE_COUNTS_FOR);
+        let since = Time(now - RELEASE_COUNTS_FOR).to_string();
         self.releases
             .iter()
             .any(|r| r.release == release && r.published.as_str() >= since.as_str() && (r.images.hub.digest == image || r.images.hub.platforms.values().any(|d| d == image)))
     }
-}
-
-fn iso(at: Millis) -> String {
-    tilee_log::iso(std::time::UNIX_EPOCH + std::time::Duration::from_millis(at.max(0).cast_unsigned()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

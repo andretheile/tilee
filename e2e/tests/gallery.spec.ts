@@ -10,7 +10,7 @@
 // passing when the owner corrects the German.
 
 import type { Locator, Page, Request } from '@playwright/test';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shared/types.ts';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../shell/src/shared/types.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { openCard } from '../support/gallery.ts';

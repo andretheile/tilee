@@ -1,0 +1,334 @@
+//! Connecting a tile to a service, by a script of its own that the person starts at the page and is led through.
+//!
+//! The script says a line of JSON for each step: `link` for an address to open, `need-code` when it waits for one line that
+//! the person pastes, which it reads from its standard input, and `done` when it is over. The new secrets that it wrote
+//! count only when it said that it went well and then ended well: a connection that failed changes nothing.
+
+use std::time::Duration;
+
+use futures_util::FutureExt as _;
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use tilee_net::Url;
+use tilee_rules::manifest::Script;
+use tilee_rules::names::TileName;
+use tilee_rules::said::Sentence;
+use tilee_rules::text::{first_units, trim};
+use tokio::net::unix::pipe::Sender;
+use tokio::time::timeout;
+
+use super::lines::Lines;
+use super::runs::{NotStarted, Started, errors_of, last_lines, rest};
+use super::{Scripts, declared};
+use crate::callers::Does;
+use crate::guided::{Guide, Moment, Over, Way};
+use crate::hub::Id;
+use crate::projects::NoPlace;
+use crate::reports::Kind;
+use crate::said::say;
+use crate::secrets::Given;
+use crate::triggers::{Answer, Kinds};
+use crate::users::{Running, signal};
+
+pub static CONNECTING: Way = Way {
+    name: "connect",
+    code: "connect-code",
+    cancel: "connect-cancel",
+    says: |moment| match moment {
+        Moment::Busy => say!("connect.busy"),
+        Moment::Ending => say!("connect.workspace_restarting"),
+        Moment::NotThere => say!("connect.no_such_connection"),
+        Moment::NotAsked => say!("connect.not_waiting"),
+        Moment::Again(reason) => say!("connect.code_again", reason = reason),
+        Moment::LastTry(reason, n) => say!("connect.code_exhausted", reason = reason, n = n),
+        Moment::Cancelled => say!("connect.stopped_cancelled"),
+        Moment::TooLong(n) => say!("connect.time_limit_minutes", n = n),
+        Moment::Interrupted => say!("connect.restarting"),
+    },
+};
+
+const ADDRESS_MAX: usize = 4096;
+const NOTE_MAX: usize = 300;
+const LABEL_MAX: usize = 120;
+const MESSAGE_MAX: usize = 500;
+/// What it said last is there soon after its end.
+const LAST_LINES: Duration = Duration::from_secs(1);
+
+impl Scripts {
+    pub(super) fn answer_connecting(&self, kinds: &mut Kinds) {
+        #[derive(Deserialize)]
+        struct Start {
+            connect: Id,
+            widget: TileName,
+        }
+        self.0.connecting.answer(kinds);
+        let this = self.clone();
+        kinds.add("connect-start", move |Start { connect, widget }: Start| {
+            let scripts = this.clone();
+            this.0.connecting.begin(connect, ("widget", widget.to_string()), move |guide| scripts.connect(widget, guide).boxed());
+            std::future::ready(Answer::yes())
+        });
+    }
+
+    async fn connect(self, tile: TileName, guide: &mut Guide) -> Over {
+        let over = match declared::connecting(&self.0.starter.repository, &tile).await {
+            Ok(script) => self.run_to_its_end(&tile, &script, guide).await,
+            Err(why) => Over::no("no-script", Sentence::plain(why)),
+        };
+        if over.ok {
+            // So that a page that looks at them now sees the new ones.
+            self.0.reports.sent(Kind::Secrets).await;
+        }
+        over
+    }
+
+    async fn run_to_its_end(&self, tile: &TileName, script: &Script, guide: &mut Guide) -> Over {
+        if script.uses_database {
+            let made = tokio::select! {
+                made = self.0.starter.database.ensure() => made,
+                Err(over) = guide.hears() => return over,
+            };
+            if let Err(reason) = made {
+                return Over::no("no-database", say!("connect.no_database", reason = reason));
+            }
+        }
+        // A script that runs now ends first.
+        let _turn = tokio::select! {
+            turn = self.0.turn.lock() => turn,
+            Err(over) = guide.hears() => return over,
+        };
+        let Started { running: Running { input, out, errors, mut program }, mut given, known: _known, place: _place } =
+            match self.0.starter.start(tile, Does::Connect, script, []).await {
+                Ok(started) => started,
+                Err(why) => return not_started(why),
+            };
+        let errors = errors_of(errors);
+        let (mut talk, mut lines) = (Talk { guide, input: Some(input), done: None }, Lines::of(out));
+        let exit = loop {
+            let over = tokio::select! {
+                // The person comes before a script that never stops talking, and what it said before its end is heard first.
+                biased;
+                heard = talk.guide.hears() => match heard {
+                    Ok(line) => talk.pass_on(&line),
+                    Err(over) => Some(over),
+                },
+                Some(line) = lines.next() => talk.step(&line, &given),
+                exit = program.end() => break exit,
+            };
+            if let Some(over) = over {
+                let _ = program.stop().await;
+                return over;
+            }
+        };
+        while let Ok(Some(line)) = timeout(LAST_LINES, lines.next()).await {
+            if let Some(over) = talk.step(&line, &given) {
+                return over;
+            }
+        }
+        let exit = match exit {
+            Ok(exit) => exit,
+            Err(error) => return Over::no("could-not-start", say!("connect.launch_failed", error = error.to_string())),
+        };
+        let done = talk.done;
+        let ok = exit == 0 && matches!(done, Some(Done { ok: true, .. }));
+        // What it wrote is known from here on, and taken out of what it says of itself.
+        given.keep(ok, tile);
+        self.ended(done, exit, &given, &rest(errors).await)
+    }
+
+    /// What there is to say of a script that ended by itself.
+    fn ended(&self, result: Option<Done>, exit: i32, given: &Given, errors: &[u8]) -> Over {
+        let own = |message: &str| Sentence::plain(first_units(&given.taken_out_of(message), MESSAGE_MAX));
+        let by_signal = (exit < 0).then(|| signal(exit));
+        let code = exit.to_string();
+        let said = match (result, by_signal) {
+            (Some(Done { ok: true, message }), None) if exit == 0 => {
+                return Over { ok: true, reason: "connected", said: message.map_or_else(|| say!("connect.connected"), |message| own(&message)) };
+            }
+            (Some(Done { ok: false, message: Some(message) }), _) => own(&message),
+            (Some(Done { ok: false, .. }), Some(signal)) => say!("connect.failed_signal", signal = signal),
+            (Some(Done { ok: false, .. }), None) => say!("connect.failed_exit", code = code),
+            (Some(Done { .. }), Some(signal)) => say!("connect.done_but_signal", signal = signal),
+            (Some(Done { .. }), None) => say!("connect.done_but_exit", code = code),
+            (None, by_signal) => match (by_signal, &*last_lines(&given.taken_out_of(&String::from_utf8_lossy(errors)))) {
+                (Some(signal), "") => say!("connect.ended_signal", signal = signal),
+                (Some(signal), output) => say!("connect.ended_signal_output", signal = signal, output = output),
+                (None, "") => say!("connect.ended_exit", code = code),
+                (None, output) => say!("connect.ended_exit_output", code = code, output = output),
+            },
+        };
+        Over::no("script-failed", said)
+    }
+}
+
+fn not_started(why: NotStarted) -> Over {
+    let (reason, said) = match why {
+        NotStarted::NotExecutable => ("could-not-start", say!("connect.not_executable")),
+        NotStarted::NotFound => ("could-not-start", say!("connect.not_found")),
+        NotStarted::NoFirstLine => ("could-not-start", say!("connect.no_shebang")),
+        NotStarted::NoPlace(NoPlace::Waits(why)) => ("project-settings", say!("refresh.not_started", reason = why)),
+        NotStarted::NoPlace(NoPlace::No(why)) => ("project", Sentence::plain(why)),
+        NotStarted::Other(why) => ("could-not-start", say!("connect.launch_failed", error = why)),
+    };
+    Over::no(reason, said)
+}
+
+/// What a script said of its end.
+struct Done {
+    ok: bool,
+    message: Option<String>,
+}
+
+/// Between the script and the person.
+struct Talk<'a> {
+    guide: &'a mut Guide,
+    input: Option<Sender>,
+    done: Option<Done>,
+}
+
+impl Talk<'_> {
+    fn pass_on(&self, line: &str) -> Option<Over> {
+        if let Some(input) = &self.input {
+            // It is asked for one line at a time, so there is room for it.
+            let _ = input.try_write(format!("{line}\n").as_bytes());
+        }
+        None
+    }
+
+    /// The script said a line; an end when it said something that nobody may be shown.
+    fn step(&mut self, line: &str, given: &Given) -> Option<Over> {
+        // A script may print other things too.
+        let step = serde_json::from_str::<Map<String, Value>>(line).ok().filter(|_| self.done.is_none())?;
+        let text = |name: &str| step.get(name).and_then(Value::as_str).map(trim).filter(|text| !text.is_empty());
+        let short = |name: &str, most: usize| text(name).map(|text| first_units(&given.taken_out_of(text), most).to_owned());
+        match step.get("step").and_then(Value::as_str)? {
+            "link" => {
+                let address = step.get("url").and_then(Value::as_str).filter(|address| address.len() <= ADDRESS_MAX).and_then(|address| Url::parse(address).ok());
+                let address = address.filter(|address| address.scheme() == "https" && address.username().is_empty() && address.password().is_none());
+                let Some(address) = address else { return Some(Over::no("not-https", say!("connect.not_https"))) };
+                self.guide.show(json!({ "step": "link", "url": address.as_str(), "note": short("note", NOTE_MAX) }));
+            }
+            "need-code" => self.guide.ask(short("label", LABEL_MAX)),
+            "done" => {
+                self.done = Some(Done { ok: step.get("ok") == Some(&Value::Bool(true)), message: text("message").map(str::to_owned) });
+                self.guide.ask_no_more();
+                self.input = None;
+            }
+            _ => {}
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{Stand, write};
+    use super::*;
+    use crate::sealed::PublicKey;
+    use crate::sealed::tests::seal;
+
+    const STEPS: &str = "/api/workspace/connects/cn_1/steps";
+
+    async fn connecting(script: &str) -> Stand {
+        let manifest = json!({ "connect": { "command": "./a.sh", "secrets": ["ID", "TOKEN"] } });
+        let stand = Stand::with(&[("mail", manifest, &format!("#!/bin/sh\n{script}\n"))], json!({})).await;
+        assert_eq!(start(&stand, "cn_1").await, json!({ "ok": true, "message": "" }));
+        stand
+    }
+
+    async fn start(stand: &Stand, connect: &str) -> Value {
+        stand.asks("connect-start", json!({ "connect": connect, "widget": "mail" })).await
+    }
+
+    async fn step(stand: &Stand, step: &str) -> Value {
+        stand.sent(STEPS, |sent| sent["step"] == step).await
+    }
+
+    async fn paste(stand: &Stand, key: &Value, code: &str) -> Value {
+        let key: PublicKey = serde_json::from_value(key.clone()).unwrap();
+        let mut carried = seal(code, &key, "board-login-code", "cn_1");
+        carried["connect"] = json!("cn_1");
+        stand.asks("connect-code", carried).await
+    }
+
+    /// The end of a connection whose script is this.
+    async fn ends(script: &str) -> (Value, String) {
+        let done = step(&connecting(script).await, "done").await;
+        (done["ok"].clone(), done["message"].as_str().unwrap().to_owned())
+    }
+
+    #[tokio::test]
+    async fn a_person_is_led_through_it_and_its_secrets_count_at_the_end() {
+        let script = r#"echo 'a word'; echo '{"step":"link","url":"https://x.test/a?b=1","note":" Open it "}'
+echo '{"step":"need-code","label":"The code"}'; read code; echo "TOKEN=token-of-$code" >> $BOARD_SECRETS_OUT
+echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{"step":"link","url":"http://late.test"}'; cat > rest"#;
+        let stand = connecting(script).await;
+        assert_eq!(step(&stand, "link").await, json!({ "step": "link", "url": "https://x.test/a?b=1", "note": "Open it" }));
+        let asked = step(&stand, "need-code").await;
+        assert_eq!((&asked["label"], stand.scripts.is_busy()), (&json!("The code"), Some("a connection is in progress")));
+        assert_eq!(start(&stand, "cn_2").await["ok"], true);
+        let busy = stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await;
+        assert_eq!(busy["message"], "Another connection is still running; finish or cancel it first.");
+
+        let again = paste(&stand, &asked["publicKey"], "two\nlines").await;
+        assert_eq!(again["message"], "The code could not be decrypted. Paste it again.");
+        let asked = stand.sent(STEPS, |sent| sent["step"] == "need-code" && *sent != asked).await;
+        assert_eq!(paste(&stand, &asked["publicKey"], "4711").await, json!({ "ok": true, "message": "" }));
+        assert_eq!(step(&stand, "done").await, json!({ "step": "done", "ok": true, "message": "Connected as [secret TOKEN]" }));
+        assert_eq!((stand.secrets.values().first_in("token-of-4711").is_some(), stand.workspace.read("widgets/mail/rest")), (true, String::new()));
+        assert_eq!(paste(&stand, &asked["publicKey"], "4711").await["message"], "No such connection is waiting for a code.");
+        assert_eq!(stand.asks("connect-cancel", json!({ "connect": "cn_1" })).await["message"], "it had already ended");
+        // Another one can begin at once.
+        write(&stand.workspace, "mail", &json!({}), "");
+        start(&stand, "cn_3").await;
+        assert_eq!(stand.sent("/api/workspace/connects/cn_3/steps", |_| true).await["message"], "Widget \"mail\" has no connect script.");
+    }
+
+    #[tokio::test]
+    async fn what_a_failed_one_wrote_does_not_count() {
+        let stand = connecting(r#"echo "TOKEN=never-kept" > $BOARD_SECRETS_OUT; echo '{"step":"done","ok":true}'; exit 4"#).await;
+        let done = step(&stand, "done").await;
+        assert_eq!((&done["ok"], &done["message"]), (&json!(false), &json!("The connect script said it was done, but exited with code 4; nothing was stored.")));
+        assert_eq!(stand.secrets.values().first_in("never-kept"), None);
+    }
+
+    #[tokio::test]
+    async fn how_it_ended_is_said() {
+        let said = |ok: bool, message: &str| (json!(ok), message.to_owned());
+        let (well, not_well, not_https, killed, output) = tokio::join!(
+            ends(r#"printf '{"step":"done","ok":true}'"#),
+            ends(r#"echo '{"step":"done","ok":false,"message":"It said no"}'; exit 1"#),
+            ends(r#"echo '{"step":"link","url":"https://user@x.test"}'; sleep 60"#),
+            ends("kill -9 $$"),
+            ends("echo 'one\ntwo\nthree\nfour' >&2; exit 2"),
+        );
+        assert_eq!(well, said(true, "Connected."));
+        assert_eq!(not_well, said(false, "It said no"));
+        assert_eq!(not_https, said(false, "The connect script showed a link that is not an https address, so it is not shown."));
+        assert_eq!(killed, said(false, "The connect script was stopped by SIGKILL before it was done."));
+        assert_eq!(output, said(false, "The connect script exited with code 2 before it was done: two three four"));
+    }
+
+    #[tokio::test]
+    async fn a_person_can_end_it_and_so_can_the_runner() {
+        let script = r#"trap 'touch ended; exit' TERM; echo '{"step":"need-code"}'; while :; do sleep 0.02; done"#;
+        let stand = connecting(script).await;
+        step(&stand, "need-code").await;
+        assert_eq!(stand.asks("connect-cancel", json!({ "connect": "cn_1" })).await, json!({ "ok": true, "message": "" }));
+        assert!(stand.workspace.path("widgets/mail/ended").exists());
+        assert_eq!(step(&stand, "done").await["message"], "The connection was cancelled.");
+
+        // Also one that never stops talking.
+        let stand = connecting(r#"echo '{"step":"need-code"}'; exec yes"#).await;
+        step(&stand, "need-code").await;
+        assert_eq!(stand.asks("connect-cancel", json!({ "connect": "cn_1" })).await["ok"], true);
+
+        let stand = connecting(script).await;
+        let asked = step(&stand, "need-code").await;
+        assert_eq!(asked["label"], json!(null));
+        stand.scripts.stop().await;
+        assert_eq!(step(&stand, "done").await["message"], "The connection was stopped because your AI is restarting.");
+        start(&stand, "cn_2").await;
+        assert_eq!(stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await["message"], "Your AI is restarting; try again in a moment.");
+    }
+}

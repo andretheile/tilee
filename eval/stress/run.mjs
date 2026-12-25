@@ -10,7 +10,7 @@ import path from 'node:path';
 import { commit, machine, seed } from '../load/run.mjs';
 import { World } from './world.mjs';
 
-export const STRESS_FORMAT = 1;
+export const STRESS_FORMAT = 2;
 
 /**
  * @param {object} options the command's options
@@ -48,9 +48,8 @@ export async function runStress(options, scenarios, log) {
     log(`Seeding ${options.accounts} accounts …`);
     const seedDir = path.join(dir, 'seed');
     fs.mkdirSync(seedDir);
-    const seeded = await seed(seedDir, options.accounts, options.tiles, options.runners, log);
+    const seeded = await seed(seedDir, options, log);
     result.seeding = seeded.seeding;
-    // The seeding's own hub log and observer file stay out of the scenarios' copies.
     for (const scenario of scenarios) {
       const scenarioDir = path.join(dir, scenario.name);
       fs.mkdirSync(scenarioDir);

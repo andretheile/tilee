@@ -2,11 +2,11 @@
 // English page shows such a sentence as it came, so only a page in German needs this table: it is a file
 // of its own that comes with the German catalog (loadGerman in index.ts). Never import it as a value.
 //
-// The English here is exactly the hub's or the runner's (hub/src/said.ts, runner/src/said.ts);
-// hub/test/said.test.ts checks every code of both against this table. A part of the hub or the
+// The English here is exactly the hub's or the runner's (crates/rules/src/said/hub.rs, runner/src/said.ts);
+// shell/test/said.test.ts checks every code of both against this table. A part of the hub or the
 // runner has a heading of its own here, as there; the German is in de.ts under the same heading.
 
-import { CHAT_COMMANDS } from '@tilee/hub/shared';
+import { CHAT_COMMANDS } from '../shared/index.ts';
 import { levelText, levelWord } from '../internet.ts';
 import { t as translate, type Phrase } from './index.ts';
 import { COMMAND_TEXT } from './said.ts';
@@ -16,7 +16,7 @@ export type Values = Record<string, string | number>;
 
 /**
  * `t` for a said's values, whose names are the hub's and the runner's: the typecheck still holds
- * every key to the catalog, and hub/test/said.test.ts holds the places to the hub's and the runner's
+ * every key to the catalog, and shell/test/said.test.ts holds the places to the hub's and the runner's
  * English.
  */
 const t = translate as <K extends Phrase>(key: K, values?: Values) => string;
@@ -372,7 +372,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'channel.device.not_available': () => t('Not sent to your devices: this server sends no notifications now. It stays here on the board.'),
   'channel.device.refused': () => t('Not sent to a device of yours: its push service refused it. It stays here on the board.'),
   'channel.device.gave_up': () => t('Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.'),
-  'channel.device.gone': (v) => t('A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.', v),
+  'channel.device.gone': (v) => t('A device of yours, {label}, takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.', v),
   'channel.telegram.file_daily_limit': (v) => t('The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.', v),
   'channel.telegram.file_refused': (v) => t('The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.', v),
   'channel.telegram.file_gave_up': (v) => t('The text went to Telegram, but not the file {name}: Telegram could not be reached for too long. It is here on the board.', v),

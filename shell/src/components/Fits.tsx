@@ -9,7 +9,7 @@
 // when something was looked at.
 
 import { Fragment, useEffect, useState } from 'react';
-import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '@tilee/hub/shared';
+import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';

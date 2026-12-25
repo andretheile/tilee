@@ -2,7 +2,7 @@
 // sent, an app's request for access, and the operator's texts.
 
 import { useEffect } from 'react';
-import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL } from '@tilee/hub/shared';
+import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { knownAppName } from '../signin-options.ts';
 import { HelpMark, PageFoot } from './Foot.tsx';
@@ -12,11 +12,13 @@ import { SampleBoard } from './SampleBoard.tsx';
 /**
  * `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page.
  * `sample`: a page a person arrives on, whose panel shows a small board (SampleBoard.tsx).
+ * `about`: what this server is, which the browser's title then says beside its name, instead of the card's title.
  */
-export function AuthLayout({ title, lead, children, wide = false, sample = false, more }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
+export function AuthLayout({ title, about, lead, children, wide = false, sample = false, more }: { title: string; about?: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
+  const app = knownAppName();
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    document.title = about ? `${app} · ${about}` : title;
+  }, [title, about, app]);
   return (
     <div className="auth-page">
       <div className="auth-column">
@@ -24,7 +26,7 @@ export function AuthLayout({ title, lead, children, wide = false, sample = false
           <aside className="auth-aside">
             <div className="auth-brand">
               <BoardMark size={26} />
-              <span className="auth-brand-name">{knownAppName()}</span>
+              <span className="auth-brand-name">{app}</span>
               <HelpMark />
             </div>
             {/* What this is, in one sentence; the help says more. */}

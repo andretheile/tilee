@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
+import { STAND_IN_TOKEN, TelegramStandIn } from '../api/support/telegram-stand-in.ts';
 import { HELP_GROUPS, HELP_PARTS, type HelpPartId } from '../../shell/src/help.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { startMailHub } from '../support/mail.ts';
@@ -573,6 +573,9 @@ test('the worker’s server (no mail, no Telegram, invitations, workspaces made 
   await expect(page.getByTestId('help-privacy')).toHaveCount(0);
   await expect(page.getByTestId('help-imprint')).toHaveCount(0);
   await expect(page.locator('footer.page-foot').getByRole('link')).toHaveCount(0);
+  // How Tilee is built is not for this help: a link leads to its description in the source.
+  await expect(page.getByTestId('help-architecture')).toHaveText('How Tilee is built, for developers');
+  await expect(page.getByTestId('help-architecture')).toHaveAttribute('href', /\/docs\/architecture\/README\.md$/);
 });
 
 test('a server open to anyone, with mail, passkeys, a privacy notice and workspaces of people’s own: the parts say so, and the notice is linked', async ({ browser }) => {

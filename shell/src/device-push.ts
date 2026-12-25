@@ -1,4 +1,4 @@
-// Notifications on this device (the channel `device`, hub/src/devices.ts): the browser's part. The
+// Notifications on this device (the channel `device`, crates/channels/src/devices.rs): the browser's part. The
 // page asks for permission only from the person's press on "Allow on this device" in Settings, and
 // registers the small worker (public/sw.js, no fetch handler) only then. The number on the icon is set
 // whenever the page has loaded the notices, where the browser has the Badging API.

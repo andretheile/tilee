@@ -5,7 +5,7 @@
 // Only their owner's page ever gets them (GET /api/playbooks).
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { PlaybookInfo } from '@tilee/hub/shared';
+import type { PlaybookInfo } from '../shared/index.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

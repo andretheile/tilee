@@ -6,7 +6,7 @@
 // taken and ended for a year (FarRecord), and either side ends it with one press.
 
 import { useEffect, useRef, useState } from 'react';
-import type { GivenAway, ShareProposal, TakenIn, TileServer } from '@tilee/hub/shared';
+import type { GivenAway, ShareProposal, TakenIn, TileServer } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';

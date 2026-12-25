@@ -4,8 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
-import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
+import { closeBrowser, openBoard, starterExample, starterPage, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -16,7 +15,7 @@ describe('the habits starter', () => {
   const streak = (habit, day) => board.frame('w').evaluate(([h, d]) => streakOf(h, d), [habit, day]);
 
   before(async () => {
-    board = await openBoard({ w: { html: renderStarter('habits', 'en'), data: null } });
+    board = await openBoard({ w: { html: starterPage('habits', 'en'), data: null } });
   });
   after(async () => {
     await board?.close();
@@ -55,7 +54,7 @@ describe('the habits starter', () => {
 
 describe('the habits starter on a board', () => {
   it('shows today\'s score and each streak (German example)', async (t) => {
-    const board = await openBoard({ w: { html: renderStarter('habits', 'de'), data: starterExample('habits', 'de', { today: TODAY, now: NOW }), width: 380, height: 398 } }, { locale: 'de-DE' });
+    const board = await openBoard({ w: { html: starterPage('habits', 'de'), data: starterExample('habits', 'de'), width: 380, height: 398 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       const view = await board.frame('w').evaluate(() => ({
@@ -79,7 +78,7 @@ describe('the habits starter on a board', () => {
 
   it('ticks today and a past day, and adds a habit, with the keyboard alone', async (t) => {
     const data = { habits: [{ id: 'a', name: 'Read', done: ['2026-11-25'] }] };
-    const board = await openBoard({ w: { html: renderStarter('habits', 'en'), data, width: 440, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('habits', 'en'), data, width: 440, height: 398 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const focused = () => board.frame('w').evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent);
@@ -128,7 +127,7 @@ describe('the habits starter on a board', () => {
 
   it('shows a tap at once and goes back with a message when it cannot be saved', async (t) => {
     const data = { habits: [{ id: 'a', name: 'Read', done: [] }] };
-    const board = await openBoard({ w: { html: renderStarter('habits', 'en'), data, width: 440, height: 398 } });
+    const board = await openBoard({ w: { html: starterPage('habits', 'en'), data, width: 440, height: 398 } });
     if (!board) return t.skip('no Chromium');
     try {
       await board.shell(() => window.fakeShell.hold(true));

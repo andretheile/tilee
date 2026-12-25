@@ -169,6 +169,8 @@ export const de = {
   'Gallery on GitHub': 'Galerie auf GitHub',
   // On the help's page "Who can read what", under the program that watches over the server.
   'Everything such a program can learn': 'Alles, was so ein Programm erfahren kann',
+  // On the help's last page, "Where this help ends".
+  'How Tilee is built, for developers': 'Wie Tilee gebaut ist, für Entwicklerinnen und Entwickler',
 
   // --- Errors of signing in and of an invitation (Account.tsx) -------------------------------------
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',
@@ -3472,8 +3474,8 @@ export const de = {
   'Not sent to your devices: this server sends no notifications now. It stays here on the board.': 'Nicht an deine Geräte gesendet: dieser Server sendet gerade keine Mitteilungen. Sie bleibt hier auf dem Board.',
   'Not sent to a device of yours: its push service refused it. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst hat sie abgelehnt. Sie bleibt hier auf dem Board.',
   'Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst war zu lange nicht erreichbar. Sie bleibt hier auf dem Board.',
-  'A device of yours ({label}) takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.':
-    'Eines deiner Geräte ({label}) nimmt keine Mitteilungen deines Boards mehr an, deshalb wurde es aus der Liste genommen. Erlaube sie dort wieder unter Einstellungen, Mitteilungen, wenn du sie haben willst.',
+  'A device of yours, {label}, takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.':
+    'Eines deiner Geräte, {label}, nimmt keine Mitteilungen deines Boards mehr an, deshalb wurde es aus der Liste genommen. Erlaube sie dort wieder unter Einstellungen, Mitteilungen, wenn du sie haben willst.',
   'The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.':
     'Die Datei {name} wurde nicht an Telegram gesendet: heute gingen schon {n} Nachrichten dorthin, mehr nicht an einem Tag, und jede Datei zählt als eine. Sie ist hier auf dem Board.',
   'The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.':

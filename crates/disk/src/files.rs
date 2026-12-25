@@ -2,11 +2,13 @@
 
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind, Write as _};
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context, Result, anyhow, bail};
 use aws_lc_rs::digest::{SHA256, digest};
+use tempfile::NamedTempFile;
 
 /// The hex of a SHA-256.
 pub fn sha256(bytes: &[u8]) -> String {
@@ -70,11 +72,62 @@ pub fn write_new(file: &Path, bytes: &[u8], synced: bool) -> io::Result<()> {
 /// Puts a file with these bytes in the place of `file`: a reader finds the old one or the new, never a
 /// part. It is not waited for until it is on the disk.
 pub fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    let folder = file.parent().unwrap_or(file);
-    let mut new = tempfile::Builder::new().prefix(".incoming-").tempfile_in(folder)?;
-    new.write_all(bytes)?;
-    new.persist(file)?;
-    Ok(())
+    NewFile::beside(file, bytes)?.put_in_place()
+}
+
+/// The same, and it is on the disk once this returns: for what nobody could make again.
+pub fn replace_for_good(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = NewFile::beside(file, bytes)?;
+    new.new.as_file().sync_all()?;
+    new.put_in_place()?;
+    fs::File::open(file.parent().unwrap_or(file))?.sync_all()
+}
+
+/// A file that nobody sees yet.
+pub struct NewFile {
+    new: NamedTempFile,
+    place: PathBuf,
+}
+
+impl NewFile {
+    /// Writes these bytes for the place of `file`. Dropped without being put there, they are gone.
+    pub fn beside(file: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let folder = file.parent().unwrap_or(file);
+        let mut new = tempfile::Builder::new().prefix(".incoming-").tempfile_in(folder)?;
+        new.write_all(bytes)?;
+        Ok(Self { new, place: file.to_owned() })
+    }
+
+    /// Lets every user of this machine read it, and not only the one it is written by.
+    pub fn for_all_to_read(self) -> io::Result<Self> {
+        self.new.as_file().set_permissions(fs::Permissions::from_mode(0o644))?;
+        Ok(self)
+    }
+
+    /// Puts it in its place: one rename and nothing else, so that a caller can do it in the same step as its last look at
+    /// whether it still should.
+    pub fn put_in_place(self) -> io::Result<()> {
+        self.new.persist(self.place)?;
+        Ok(())
+    }
+}
+
+/// As [`replace`], for a file that one program alone writes: it has these permissions, and once this returns it is on the
+/// disk, also after the power was cut. Until then the old one is.
+pub fn replace_synced(file: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let new = file.with_file_name(format!(".{name}.new"));
+    // What a program that was killed right here left behind.
+    unless_gone(fs::remove_file(&new), ())?;
+    let mut open = fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&new)?;
+    open.write_all(bytes)?;
+    open.sync_all()?;
+    fs::rename(&new, file)?;
+    match fs::File::open(file.parent().unwrap_or(file))?.sync_all() {
+        // Some file systems have no such thing for a folder.
+        Err(error) if error.kind() == ErrorKind::InvalidInput => Ok(()),
+        synced => synced,
+    }
 }
 
 /// What the files in a folder and below take together; 0 when it is not there. A link counts as nothing.

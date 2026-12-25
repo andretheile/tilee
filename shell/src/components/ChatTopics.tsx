@@ -7,7 +7,7 @@
 // the page holds (the newest 100), and which one is current is read from the scroll.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ChatMessage } from '@tilee/hub/shared';
+import type { ChatMessage } from '../shared/index.ts';
 import { SUGGESTION_PREFIX } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { still } from '../lite.ts';

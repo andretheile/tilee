@@ -10,7 +10,7 @@
 // shown with what it keeps, and, for a page someone else wrote, who wrote it by the hub's own record.
 
 import { useEffect, useId, useState } from 'react';
-import type { AccountUser, AskStop, PageAuthor, PeopleAnswer, TilePeople } from '@tilee/hub/shared';
+import type { AccountUser, AskStop, PageAuthor, PeopleAnswer, TilePeople } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState, type MarkNoticeState } from '../client.ts';
 import { fullTime, linkTo } from '../hooks.ts';

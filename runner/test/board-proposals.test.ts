@@ -1,6 +1,6 @@
 // workspace-template/bin/board and routines an agent proposes: a routine an agent adds or changes is
 // a proposal that the user has to allow on the board page. The CLI says so and lists what waits.
-// And the mock hub's side, as hub/src/routines-api.ts does it.
+// And the mock hub's side, as crates/day/src/routines does it.
 
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,18 +1,19 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use rusqlite::ErrorCode;
+use rustix::process::{Resource, getrlimit};
+use tilee_clock::Time;
 
+use crate::account::{Account, Own};
 use crate::error::{Error, Result};
 use crate::file::File;
-use crate::question::{Account, Answer, Question, said};
 use crate::records::Due;
-use crate::store::{Asked, Options};
-use crate::time::Time;
-use crate::worker::{Reply, Worker};
+use crate::store::Options;
+use crate::worker::{Reply, Watch, Worker};
 
 /// The threads that have the files: each account is one of theirs.
 pub struct Shards(Vec<Worker<Shard>>);
@@ -22,11 +23,13 @@ impl Shards {
         let shard = || Shard {
             users: users.to_owned(),
             options: options.clone(),
-            most: (options.budgets.open_files / threads).max(1),
+            most: (most_open(options.budgets.open_files) / threads).max(1),
             open: HashMap::new(),
             uses: 0,
             empty: None,
             due: HashMap::new(),
+            running: HashSet::new(),
+            gone: HashSet::new(),
         };
         Self((0..threads).map(|_| Worker::start(shard(), |shard| shard.open.clear())).collect())
     }
@@ -48,10 +51,20 @@ impl Shards {
     /// The records of this kind that are to be looked at by then, each with its account, of all accounts whose
     /// file was read before.
     pub fn due(&self, kind: &str, until: Time) -> Result<Vec<(String, Due)>> {
+        let kind = kind.to_owned();
+        self.each(move |shard| shard.due(&kind, until))
+    }
+
+    /// The accounts with a run that waits or goes, of all whose file was read before.
+    pub fn running(&self) -> Result<Vec<String>> {
+        self.each(|shard| shard.running.iter().cloned().collect())
+    }
+
+    /// Asks every thread, and waits for what they know together.
+    fn each<T: Send + 'static>(&self, known: impl Fn(&Shard) -> Vec<T> + Clone + Send + 'static) -> Result<Vec<T>> {
         let answers = self.0.iter().map(|worker| {
-            let (done, answer) = mpsc::channel();
-            let kind = kind.to_owned();
-            worker.give(move |shard| _ = done.send(shard.due(&kind, until)));
+            let ((done, answer), known) = (mpsc::channel(), known.clone());
+            worker.give(move |shard| _ = done.send(known(shard)));
             answer
         });
         let answers: Vec<_> = answers.collect();
@@ -67,10 +80,21 @@ impl Shards {
         self.0.iter().for_each(Worker::end);
     }
 
+    pub fn watched(&self, watch: &Watch) {
+        self.0.iter().for_each(|worker| worker.watched(Watch::clone(watch)));
+    }
+
     /// Waits until they have ended, which closes their files.
     pub fn ended(&self) {
         self.0.iter().for_each(Worker::ended);
     }
+}
+
+/// How many files may be open, of so many that are wanted: they leave three quarters of what the program may open to the
+/// connections. Each takes three: SQLite's file, its log, and the index of that.
+fn most_open(wanted: usize) -> usize {
+    let allowed = getrlimit(Resource::Nofile).current.map_or(usize::MAX, |allowed| allowed.try_into().unwrap_or(usize::MAX));
+    wanted.min(allowed / 4 / 3)
 }
 
 /// What one of the threads has.
@@ -86,36 +110,60 @@ pub struct Shard {
     empty: Option<File>,
     /// The records that are to be looked at, of each account that has some, as of the last look at its file.
     due: HashMap<String, Vec<Due>>,
+    /// The accounts with a run that waits or goes, as of the last look at their files.
+    running: HashSet<String>,
+    /// The accounts that were deleted. Their ids are never given again.
+    gone: HashSet<String>,
 }
 
 impl Shard {
-    pub fn ask(&mut self, Asked { account: id, stands, now, question, contents }: Asked) -> Result<Answer> {
-        if !is_account(&id) {
-            return Err(Error::Account(id));
+    /// Has `work` look at what an account has: nothing, where it has no file.
+    pub fn look<T, E: From<Error>>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+        if !is_account(id) {
+            return Err(Error::Account(id.to_owned()).into());
         }
-        let question: Question = serde_json::from_str(&question)?;
-        if matches!(question, Question::Forget) {
-            self.forget(&id)?;
-            return said(());
-        }
-        let records = matches!(question, Question::Records(_));
         let options = self.options.clone();
+        let file = if self.has(id) { self.file(id)? } else { self.empty()? };
+        let account = Account { id, file, now, options: &options };
+        let found = work(&account)?;
+        // Another process may have brought records and runs, or taken some away.
+        if account.file.was_changed_by_others()?
+            && let (Ok(due), Ok(runs)) = (account.due(), account.runs_any())
+        {
+            self.keep_due(id.to_owned(), due);
+            self.keep_running(id, runs);
+        }
+        Ok(found)
+    }
+
+    /// Has `work` change what an account has, all of it or nothing. What is written of an account that is deleted goes
+    /// nowhere.
+    pub fn change<T, E: From<Error>>(&mut self, id: &str, now: Time, work: impl FnOnce(&Own<'_>) -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+        if !is_account(id) {
+            return Err(Error::Account(id.to_owned()).into());
+        }
+        let options = self.options.clone();
+        let gone = self.gone.contains(id);
         let nowhere;
-        let file = if stands && (question.writes() || self.has(&id)) {
-            self.file(&id)?
-        } else if question.writes() {
+        let file = if gone {
             nowhere = File::nowhere()?;
             &nowhere
         } else {
-            self.empty()?
+            self.file(id)?
         };
-        let account = Account { id: &id, file, now, options: &options };
-        let answer = account.answer(question, contents)?;
-        if records {
-            let due = if stands { account.due()? } else { Vec::new() };
-            self.keep_due(id, due);
+        let own = Own::of(Account { id, file, now, options: &options });
+        let made = file.whole(|| work(&own))?;
+        // The change is kept, whatever comes of this.
+        let due = (own.records_changed.get() && !gone).then(|| own.due().ok()).flatten();
+        let runs = if gone { None } else { own.runs_any().ok() };
+        own.after.happen();
+        if let Some(due) = due {
+            self.keep_due(id.to_owned(), due);
         }
-        Ok(answer)
+        if let Some(runs) = runs {
+            self.keep_running(id, runs);
+        }
+        Ok(made)
     }
 
     fn keep_due(&mut self, id: String, due: Vec<Due>) {
@@ -126,12 +174,21 @@ impl Shard {
         }
     }
 
+    fn keep_running(&mut self, id: &str, runs: bool) {
+        if !runs {
+            self.running.remove(id);
+        } else if !self.running.contains(id) {
+            self.running.insert(id.to_owned());
+        }
+    }
+
     fn due(&self, kind: &str, until: Time) -> Vec<(String, Due)> {
         let of = |(id, due): (&String, &Vec<Due>)| due.iter().filter(|due| due.kind == kind && due.at <= until).map(|due| (id.clone(), due.clone())).collect::<Vec<_>>();
         self.due.iter().flat_map(of).collect()
     }
 
-    fn passing<T>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> Result<T>) -> Result<Option<T>> {
+    /// Has `work` look at an account's file, if there is one, without keeping it open.
+    pub fn passing<T>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> Result<T>) -> Result<Option<T>> {
         let file;
         let file = match self.open.get(id) {
             Some((_, open)) => open,
@@ -146,8 +203,9 @@ impl Shard {
             },
         };
         let account = Account { id, file, now, options: &self.options };
-        let (done, due) = (work(&account)?, account.due()?);
+        let (done, due, runs) = (work(&account)?, account.due()?, account.runs_any()?);
         self.keep_due(id.to_owned(), due);
+        self.keep_running(id, runs);
         Ok(Some(done))
     }
 
@@ -181,10 +239,15 @@ impl Shard {
         self.open.contains_key(id) || self.path(id).exists()
     }
 
-    /// Closes an account's file and deletes it with what SQLite keeps beside it.
-    fn forget(&mut self, id: &str) -> Result<()> {
+    /// The account is deleted: its file goes with what SQLite keeps beside it, and nothing is written of it any more.
+    pub fn delete(&mut self, id: &str) -> Result<()> {
+        if !is_account(id) {
+            return Err(Error::Account(id.to_owned()));
+        }
+        self.gone.insert(id.to_owned());
         self.open.remove(id);
         self.due.remove(id);
+        self.running.remove(id);
         for beside in ["", "-wal", "-shm", "-journal"] {
             let path = self.path(id).with_file_name(format!("{FILE}{beside}"));
             match fs::remove_file(path) {
@@ -239,8 +302,7 @@ mod tests {
 
     #[test]
     fn work_that_never_answers_has_an_error_for_an_answer() {
-        let options = serde_json::from_str(r#"{"dataLimit":1,"earlierPerTile":1,"earlierDays":1,"proposedDays":1,"messagesPerConversation":1}"#).unwrap();
-        let shards = Shards::start(1, Path::new("unused"), &options);
+        let shards = Shards::start(1, Path::new("unused"), &Options::with(1));
         let (told, heard) = mpsc::channel();
         let reply = || {
             let told = told.clone();
