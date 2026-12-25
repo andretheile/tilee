@@ -24,7 +24,8 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await page.goto('/');
   const dialog = await openSetting(page, 'Look');
   const cards = dialog.getByRole('list', { name: 'Your looks' }).getByRole('radio');
-  await expect(cards).toHaveText(['Old cookbook', 'Kiosk']);
+  const names = dialog.getByRole('list', { name: 'Your looks' }).locator('.style-name');
+  await expect(names).toHaveText(['Old cookbook', 'Kiosk']);
   await cards.filter({ hasText: 'Old cookbook' }).click();
   // At once, on the board and in a tile; Tilee's gradient makes room for the look's own page.
   await expect.poll(() => variable(page, '--board-bg')).toBe(COOKBOOK.light);
@@ -66,7 +67,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? History can bring it back.');
   await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
   await question.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(cards).toHaveText(['Kiosk']);
+  await expect(names).toHaveText(['Kiosk']);
   await expect(again.getByRole('radio', { name: /^Calm:/ })).toBeChecked();
   await expect.poll(() => variable(page, '--board-bg')).not.toBe(COOKBOOK.dark);
   expect(Object.keys(runner.draft).filter((path) => path.startsWith('looks/'))).toEqual(['looks/kiosk.json']);
@@ -89,7 +90,7 @@ test('on a phone the looks of the person\'s own fit, in German too, and text on 
 
   await page.goto('/settings/look');
   const looks = page.getByRole('list', { name: 'Deine Looks' });
-  await expect(looks.getByRole('radio')).toHaveText(['Altes Kochbuch', 'Kiosk']);
+  await expect(looks.locator('.style-name')).toHaveText(['Altes Kochbuch', 'Kiosk']);
   await expect(page.locator('details.look-adjust > summary')).toHaveText('„Altes Kochbuch“ anpassen');
   const remove = looks.getByRole('button', { name: 'Altes Kochbuch entfernen' });
   const { width, height } = await tapArea(remove);

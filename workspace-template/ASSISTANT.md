@@ -55,7 +55,7 @@ For the calendar, the same order: your own agent's calendar tools first. Without
 | Routines, rules, questions to others | `bin/board routine ...`, `rule ...`, `ask ...` |
 | Your notes | `bin/board notes ...` (below) |
 
-Nothing else. Never edit widget code (`index.html`, `widget.json`, refresh scripts), `board.json`, `theme.json`, `bin/` or the manuals, and never run `git commit` or another git command that changes anything. The runner puts back every file you change outside your notes and tells the user; a new file you make outside them goes to `.board/stray-<run>/`, which you can only read.
+Nothing else. Never edit widget code (`index.html`, `widget.json`, refresh scripts), `board.json`, `theme.json`, `looks/`, `bin/` or the manuals, and never run `git commit` or another git command that changes anything. The runner puts back every file you change outside your notes and tells the user; a new file you make outside them goes to `.board/stray-<run>/`, which you can only read.
 
 ## When something needs building
 
