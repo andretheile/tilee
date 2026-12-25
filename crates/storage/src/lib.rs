@@ -20,10 +20,11 @@ mod worker;
 pub use chat::{ArchivedChat, ArchivedSession, Placed, Posted, Session, Taken, Underway};
 pub use directory::{
     Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Identity, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, NewAddress, Outcome,
-    PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode, WorkspaceRequest, is_account,
-    joining, open as open_directory, pages, sharing,
+    PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode, WorkspaceRequest, deleting,
+    is_account, joining, managers, open as open_directory, overview, pages, sharing,
 };
 pub use error::{Error, Result};
+pub use file::Scrubbed;
 pub use json::Json;
 pub use pending::Pending;
 pub use question::{Account, Answer, Own};

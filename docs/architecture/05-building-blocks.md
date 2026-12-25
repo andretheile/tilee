@@ -95,7 +95,7 @@ flowchart TB
 | Area | What it is for |
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators |
 | **day** | Today, routines, and the rules of what must fit. **There** |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, what they changed since somebody looked, pages of accounts, notes shown to others, tiles between this server and other ones, and what stands of all that behind the bell and in Telegram |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
@@ -135,7 +135,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
 | `visited`: the page of a starter or an idea at the address that visitors without an account get | That only a server where anybody may make an account shows them anything, and that nothing of the people here is among it |
 | Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
-| `takes_proposals`: whether a tile can be proposed to the product's gallery, which it can on a server with the gallery's app at GitHub. People do that and administrators send it through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
+| Nothing for the proposals to the product's gallery, which a server with the gallery's app at GitHub has: people make them and administrators send them through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
 | `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
 | `forget`: an account is deleted, in the change that deletes it | What still named it |
 | `commands`: `library`, `mirror` and `galleries` for an operator | That what strangers wrote does nothing to a terminal |
@@ -167,6 +167,23 @@ A **given file** is for the person, whom an assistant names it to in the chat, o
 | `Assistant`: what the apps need of the chat, which answers for an app as for its person | Which app may read which answer, and how long a call is held |
 
 A tool asks the board's own routes, inside the program. So whatever holds there holds for an app, and an area says with each route whether apps may use it (`Who::READING_APP`, `Who::WRITING_APP`). What an app may do besides is never more than what goes on: while a run of an agent works for the person, their apps do only what that run may do, because an app may be the very one that the agent uses.
+
+### Entry
+
+**There.** `crates/entry` knows who somebody is and what an account is, from the first visit to its deletion.
+
+| Offers | Hides |
+|---|---|
+| `routes`: every way in, one's own account, page accounts, and what administrators do about all of them | Which ways in there are. Each ends in the same function, which begins the session, so what holds for a sign-in holds for all of them. How a password, a passkey, a provider's word or a code is checked; that a wrong one costs the same time and gets the same answer whether there is such an account or not; and how often one may try |
+| `commands`: the same for an operator on the server itself, who may do more | That the page and the command refuse the same in the same words, as both ask one place |
+
+Everything else it tells as news of the kit, or as a change of what the kit has: that an account is suspended, that it is being deleted, that it is gone.
+
+What is decided between accounts is decided in one change of what is between them: that an invitation is used once, that a handle is one account's alone, who manages a page account, how many more people a server takes.
+
+A **deletion** is one row, written in the change in which it is decided. From then on nobody can sign in to the account and nobody sees it. All the rest goes on by itself, one step after the other, also after the hub ended in between: agents are signed out, the workspace is given up, tiles and files go, and the name is taken out of what others have. At last the files of the database are written anew, so that nothing of it is left in their bytes. The handle stays nobody's for a year, which also holds when the database comes back from a backup.
+
+A **page account** has no way in of its own. Those who manage it act for it from their own session, and it is asked at every request whether they still may.
 
 ### Day
 
@@ -474,7 +491,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | kit, net, mail, web, document, scripts, check, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
-| entry | **Begun** | `hub/src/` |
+| entry | **There** | `hub/src/` |
 | workspaces | **There** | `hub/src/` |
 | boards | **Begun** | `hub/src/` |
 | meaning | **There**, for the gallery to come | `hub/src/` |

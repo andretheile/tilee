@@ -141,7 +141,9 @@ impl Settings {
         let mut every: HashMap<String, Duration> = times(self.every);
         let telegram = every.get(TELEGRAMS[0]).copied().unwrap_or(Duration::from_secs(5));
         every.extend(TELEGRAMS.map(|round| (round.to_owned(), telegram)));
-        let (waits, others) = (times(self.waits), tilee_net::Parts::default());
+        let (mut waits, others) = (times(self.waits), tilee_net::Parts::default());
+        // Nobody waits here for the end of a count.
+        waits.entry("events".to_owned()).or_default();
         let patience = waits.get("patience").copied().unwrap_or(others.patience);
         Parts {
             tuning: Tuning::trial(every, waits, self.most),
