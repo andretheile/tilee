@@ -18,7 +18,7 @@ use tilee_storage::Visitor;
 
 use super::Document;
 use crate::Sharing;
-use crate::needs::Look;
+use crate::others::Look;
 
 pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
     let this = || Arc::clone(sharing);

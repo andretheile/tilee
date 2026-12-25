@@ -230,10 +230,20 @@ async fn whoever_has_a_tile_hears_when_it_looks_different() {
     let told = || hub.told().into_iter().filter(|line| !line.starts_with("anna: ")).collect::<Vec<_>>();
 
     // Another page. What was given to the tile counts in its revision.
-    hub.others.pictures.lock().unwrap().insert("todo".to_owned(), "+1");
+    let revision = async || hub.does("ben", "GET", "/api/shared", NOTHING).await["widgets"][0]["revision"].as_str().unwrap().to_owned();
     hub.publishes("anna", todo("TODO", "two", json!({}))).await;
-    let revision = hub.does("ben", "GET", "/api/shared", NOTHING).await["widgets"][0]["revision"].as_str().unwrap().to_owned();
-    assert!(revision.ends_with("+1"));
+    assert_eq!(told()[0], format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{}"}}"#, revision().await));
+    let bare = revision().await;
+    hub.sql(
+        "INSERT INTO given_files (id, user_id, kind, name, size, picture, type, width, height, frames, widget, pic_key, created_at)
+         VALUES ('one', 'anna', 'widget', 'one.png', 1, 1, 'image/png', 1, 1, 1, 'todo', 'cover', 0)",
+    )
+    .await;
+    assert_ne!(revision().await, bare);
+    hub.publishes("anna", todo("TODO", "one", json!({}))).await;
+    hub.told();
+    hub.publishes("anna", todo("TODO", "two", json!({}))).await;
+    let revision = revision().await;
     let shown = [format!(r#"ben: shared-widget {{"ref":"@anna/todo","revision":"{revision}"}}"#), format!(r#"link: widget {{"revision":"{revision}"}}"#)];
     assert_eq!(told(), [&*shown[0], &*shown[1], "page: page"]);
     // The draft is its owner's alone.
@@ -390,9 +400,15 @@ async fn a_site_is_shown_where_everybody_finds_it() {
     hub.sql("INSERT INTO pages (user_id, enabled, about, indexing, background, listed, updated_at) VALUES ('anna', 1, '', 0, 0, 0, '')").await;
     hub.does("anna", "PUT", "/api/shares/club", json!({ "lists": [], "instance": false, "page": true })).await;
     hub.works_on("ben", [], &["@anna/club"]).await;
-    let club = &hub.board("ben").await["widgets"]["@anna/club"];
-    let url = "https://tiles.example/sites/anna/club/";
+    let club = async || hub.board("ben").await["widgets"]["@anna/club"].clone();
+    let is_nowhere = club().await;
+    assert_eq!((&is_nowhere["url"], &is_nowhere["site"]), (&json!(""), &json!({ "name": "club", "public": null })));
+    let site = json!({ "version": 1, "commit": "abc1234", "hash": "a".repeat(64), "site": r#"{"version":1,"title":"Club"}"#, "files": [{ "path": "index.html", "size": 3 }] });
+    hub.is_given("bw_anna", "/api/workspace/sites/published/club", format!("{site}\n<p>")).await;
+    let club = club().await;
+    let url = format!("{}/sites/anna/club/", hub.kit.settings.tiles);
     assert_eq!((&club["url"], &club["site"], &club["shared"]["via"]), (&json!(url), &json!({ "name": "club", "public": url }), &json!(["page"])));
+    assert_ne!(club["revision"], is_nowhere["revision"]);
     // What is on somebody's page is not shared with those who look at it.
     assert!(has(&hub, "ben").await.is_empty());
 }

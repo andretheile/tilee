@@ -34,6 +34,7 @@ use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
 use tilee_net::Net;
 use tilee_storage::Admission;
+use tilee_tiles::Tiles;
 use tilee_workspaces::Workspaces;
 
 use naming::Naming;
@@ -42,7 +43,7 @@ use servers::OtherServers;
 use tells::Tells;
 
 pub use archived::archive;
-pub use needs::{Later, Look, Needs, Picture, Site};
+pub use needs::{Later, Needs};
 pub use pages::Document;
 pub use servers::commands;
 
@@ -55,6 +56,7 @@ pub struct On<'a> {
     pub boards: &'a Boards,
     pub channels: &'a Channels,
     pub chat: &'a Chat,
+    pub tiles: &'a Arc<Tiles>,
     pub needs: Arc<dyn Needs>,
 }
 
@@ -65,6 +67,7 @@ pub struct Sharing {
     boards: Boards,
     channels: Channels,
     chat: Chat,
+    tiles: Arc<Tiles>,
     needs: Arc<dyn Needs>,
     naming: Naming,
     marking: Marking,
@@ -109,13 +112,14 @@ impl From<&Caller> for Actor {
 
 impl Sharing {
     pub fn new(env: &Env, on: On<'_>) -> Result<Arc<Self>, Wrong> {
-        let On { kit, net, workspaces, boards, channels, chat, needs } = on;
+        let On { kit, net, workspaces, boards, channels, chat, tiles, needs } = on;
         let this = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             channels: channels.clone(),
             chat: chat.clone(),
+            tiles: Arc::clone(tiles),
             needs,
             naming: Naming::new(&kit.settings.origin),
             marking: Marking::default(),

@@ -1,6 +1,6 @@
 //! A small hub with a few people, what they have published, and what their pages are told.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -22,7 +22,9 @@ use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Console, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts, Reach};
-use tilee_sharing::{Later, Look, Needs, On, Picture, Sharing, commands};
+use tilee_scripts::Scripts;
+use tilee_sharing::{Later, Needs, On, Sharing, commands};
+use tilee_tiles::Tiles;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
@@ -60,17 +62,16 @@ pub struct Asks {
 impl Asks {
     /// `who` is a session, or a token, or nobody (``).
     pub async fn sent(&self, who: &str, method: &str, path: &str, body: Value) -> Response {
-        self.sent_from(Client::Unknown, who, method, path, body).await
+        self.sent_from(Client::Unknown, who, method, path, if body.is_null() { Body::empty() } else { Body::from(body.to_string()) }).await
     }
 
-    async fn sent_from(&self, from: Client, who: &str, method: &str, path: &str, body: Value) -> Response {
+    async fn sent_from(&self, from: Client, who: &str, method: &str, path: &str, body: Body) -> Response {
         let request = Request::builder().method(method).uri(path).header(header::HOST, &self.at).header(header::ORIGIN, format!("https://{}", self.at));
         let request = match who {
             "" => request,
             who if who.contains('_') => request.header(header::AUTHORIZATION, format!("Bearer {who}")),
             who => request.header(header::COOKIE, format!("__Host-board_session={who}")),
         };
-        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
         self.router.clone().call(request.extension(from).body(body).unwrap()).await.unwrap()
     }
 }
@@ -81,10 +82,6 @@ pub struct Others {
     /// The tiles whose page's origin is not recorded yet.
     pub arriving: Mutex<BTreeSet<String>>,
     pub pushed: Mutex<Vec<String>>,
-    /// The tiles that were given pictures, each with which.
-    pub pictures: Mutex<BTreeMap<String, &'static str>>,
-    /// The picture that everybody has behind their board.
-    pub behind: Mutex<Option<&'static str>>,
 }
 
 impl Needs for Others {
@@ -94,24 +91,6 @@ impl Needs for Others {
 
     fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
         Ok(self.pushed.lock().unwrap().clone())
-    }
-
-    fn complete(&self, mut looks: Vec<Look>) -> Later<Vec<Look>> {
-        let pictures = self.pictures.lock().unwrap();
-        for look in &mut looks {
-            if let Some(version) = pictures.get(&*look.tile.name) {
-                look.revision.push_str(version);
-            }
-            if let Some(site) = &mut look.site {
-                site.address = Some(format!("https://tiles.example/sites/{}/{}/", look.tile.owner, site.name));
-            }
-        }
-        Box::pin(async { Ok(looks) })
-    }
-
-    fn picture(&self, account: &str) -> Later<Option<Picture>> {
-        let picture = self.behind.lock().unwrap().map(|version| Picture { version: version.to_owned(), address: format!("https://tiles.example/a/{account}/{version}") });
-        Box::pin(async { Ok(picture) })
     }
 
     fn greets(&self, stream: Stream) -> Stream {
@@ -187,9 +166,11 @@ impl Hub {
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let others = Arc::new(Others::default());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
+        let scripts = Scripts::new(&kit, &env, net.clone()).unwrap();
+        let tiles = Arc::new(Tiles::new(&kit, &env, &channels, &boards, &scripts).unwrap());
         let needs = Arc::clone(&others) as Arc<dyn Needs>;
-        let sharing = Sharing::new(&env, On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs }).unwrap();
-        let router = sharing.routes().and(channels.routes()).and(boards.routes()).and(workspaces.routes()).and(runs(&chat)).serve(&kit);
+        let sharing = Sharing::new(&env, On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, tiles: &tiles, needs }).unwrap();
+        let router = sharing.routes().and(tiles.routes()).and(channels.routes()).and(boards.routes()).and(workspaces.routes()).and(runs(&chat)).serve(&kit);
         let hub = Self {
             kit,
             clock,
@@ -277,6 +258,13 @@ impl Hub {
         (status, if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap() })
     }
 
+    /// Somebody gives the hub a file.
+    pub async fn is_given(&self, who: &str, path: &str, bytes: impl Into<Body>) {
+        let answer = self.asks.sent_from(Client::Unknown, who, "PUT", path, bytes.into()).await;
+        assert!(answer.status().is_success(), "{path}: {}", answer.status());
+        self.settles().await;
+    }
+
     /// Where it keeps its files.
     pub fn data(&self) -> &Path {
         self.data.path()
@@ -337,7 +325,7 @@ impl Hub {
     /// Somebody opens a page that hears what a route tells, unless that is refused. The answer is its status. It is `whose`
     /// in what the pages were told.
     pub async fn comes(&self, whose: &str, who: &str, path: &str, from: u8) -> u16 {
-        let page = self.asks.sent_from(Client::V4([192, 0, 2, from].into()), who, "GET", path, Value::Null).await;
+        let page = self.asks.sent_from(Client::V4([192, 0, 2, from].into()), who, "GET", path, Body::empty()).await;
         let status = page.status().as_u16();
         if status == 200 {
             self.pages.lock().unwrap().push((whose.to_owned(), page.into_body()));

@@ -13,7 +13,7 @@ use tilee_rules::Language;
 use tilee_storage::sharing::Told;
 use tilee_storage::tiles::Kind;
 
-use crate::needs::Look;
+use crate::others::Look;
 use crate::tells::{Again, Tells};
 use crate::{Actor, Sharing, handle_of, news, reference};
 
