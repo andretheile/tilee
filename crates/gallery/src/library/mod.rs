@@ -172,6 +172,11 @@ impl Library {
         });
         boards.adds(SaysNewer(Arc::downgrade(&library)));
         let on = Arc::downgrade(&library);
+        workspaces.keeps_awake(move |only, _| {
+            let needs = on.upgrade().map(|library| library.takes.needs(only.as_ref())).unwrap_or_default();
+            async { Ok(needs) }
+        });
+        let on = Arc::downgrade(&library);
         channels.lists(move |asker| {
             let library = on.upgrade();
             async move { if let Some(library) = library { library.notices(asker).await } else { Ok(Vec::new()) } }

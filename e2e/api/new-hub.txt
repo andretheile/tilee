@@ -72,6 +72,7 @@ gallery/proposals-projects.test.ts
 gallery/told.test.ts
 operator/agents.test.ts
 operator/archive.test.ts
+operator/in-use.test.ts
 operator/monitoring.test.ts
 operator/starts.test.ts
 search/words.test.ts
