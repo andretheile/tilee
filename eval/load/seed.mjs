@@ -1,6 +1,5 @@
 // Fills the benchmark's own data folder with N made-up accounts. It asks the program for the tests
-// (e2e/api/support/trial.ts), which is the hub itself with ways in that a real one has not, and which there
-// is one of for each server:
+// (e2e/api/support/trial.ts), which is the hub itself with ways in that a real one has not:
 //
 // 1. Per account: a person past their first visit with a workspace the server runs, an address at example.org
 //    and a session, a workspace token as `admin workspace-token` makes it, and the mark that it runs with
@@ -33,7 +32,7 @@ const handleOf = (i) => `person${String(i).padStart(5, '0')}`;
 /** The password of all of them. */
 const PASSWORD = randomBytes(18).toString('base64url');
 
-/** What a hub keeps of a password: `scrypt$N$r$p$salt$key` with the work both servers ask for (crates/entry/src/passwords.rs). */
+/** What a hub keeps of a password: `scrypt$N$r$p$salt$key` with the work the hub asks for (crates/entry/src/passwords.rs). */
 function hashOf(password) {
   const [N, r, p] = [32768, 8, 1];
   const salt = randomBytes(16);
@@ -42,16 +41,14 @@ function hashOf(password) {
 }
 
 /**
- * Fills `dataDir` for `server`. Resolves with the accounts (each with its handle, its workspace token, its
+ * Fills `dataDir`. Resolves with the accounts (each with its handle, its workspace token, its
  * session, its tiles and the tile it sees of its neighbour), the password they share, and the provisioner's
  * token; and with how long the people and their boards took.
  *
- * @param {{ server: 'new' | 'old', dir: string, dataDir: string, count: number, tiles: number, runners: number }} what
+ * @param {{ dir: string, dataDir: string, count: number, tiles: number, runners: number }} what
  *   `tiles` is the number of starters per board; the first `runners` accounts, whose runner the stages connect, also get the query tile
  */
-export async function seedAccounts({ server, dir, dataDir, count, tiles, runners }) {
-  // Which program it is trial.ts reads when it is loaded.
-  process.env.TILEE_TRIAL = server;
+export async function seedAccounts({ dir, dataDir, count, tiles, runners }) {
   const { theTrial } = await import(path.join(REPO, 'e2e', 'api', 'support', 'trial.ts'));
   const trial = await theTrial();
   const env = hubEnv({ dir, dataDir, ports: await freePorts(), accounts: count });

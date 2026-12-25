@@ -1,4 +1,4 @@
-// The load benchmark, small, with each server that is built: 20 accounts, 3 runners, 3 pages, two seconds a
+// The load benchmark, small: 20 accounts, 3 runners, 3 pages, two seconds a
 // stage, through every stage but `first` and `sleep` (which wait for the hub's own minutes: one since its start,
 // a runner connected for two, a page closed for one). The command ends with 0, its result has every field, its
 // table is written, nothing of it is left in the temporary folder, and every hub it started has ended.
@@ -11,10 +11,9 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { SERVERS, missing } from '../load/hub-process.mjs';
+import { missing } from '../load/hub-process.mjs';
 import { answerIn } from '../load/most.mjs';
 import { timesBetween } from '../load/stats.mjs';
-import { renderComparisons } from '../load/table.mjs';
 import { readNumbers } from '../load/watch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -32,19 +31,17 @@ const alive = (pid) => {
 
 const number = (value, what) => assert.equal(typeof value, 'number', `${what} is a number`);
 
-const built = SERVERS.filter((server) => !missing(server));
-
 describe('the load benchmark', () => {
-  it('has a server to run', () => assert.notDeepEqual(built, [], 'build one of the servers first (eval/README.md, "Running it")'));
+  it('has a hub to run', () => assert.equal(missing(), null));
 
-  for (const server of built) it(`runs its own small hub (${server}) through the stages, records every field, and leaves nothing behind`, { timeout: 180_000 }, async () => {
+  it('runs its own small hub through the stages, records every field, and leaves nothing behind', { timeout: 180_000 }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-'));
     const scratch = path.join(tmp, 't');
     const out = path.join(tmp, 'results');
     fs.mkdirSync(scratch);
     try {
       const stages = ['start', 'idle', 'connected', 'active', 'ramp', 'most'].flatMap((s) => ['--stage', s]);
-      const { stdout } = await run(process.execPath, [LOAD, 'run', '--server', server, '--accounts', '20', '--runners', '3', '--pages', '3', '--seconds', '2', '--ramp-ceiling', '4', '--rate', '1', ...stages, '--label', 'test', '--out', out], {
+      const { stdout } = await run(process.execPath, [LOAD, 'run', '--accounts', '20', '--runners', '3', '--pages', '3', '--seconds', '2', '--ramp-ceiling', '4', '--rate', '1', ...stages, '--label', 'test', '--out', out], {
         env: { ...process.env, TMPDIR: scratch },
         timeout: 160_000,
       });
@@ -60,7 +57,6 @@ describe('the load benchmark', () => {
       assert.match(file, /^\d{4}-\d{2}-\d{2}-test\.json$/);
       const result = JSON.parse(fs.readFileSync(path.join(out, file), 'utf8'));
       assert.equal(result.format, 2);
-      assert.equal(result.server, server);
       assert.equal(result.label, 'test');
       assert.match(result.commit.sha, /^[0-9a-f]{40}$/);
       for (const field of ['cpu', 'os', 'node']) assert.equal(typeof result.machine[field], 'string');
@@ -128,26 +124,6 @@ describe('the load benchmark', () => {
     assert.deepEqual(timesBetween(before, after, 'waits_ms'), { count: 200, median: 1, p99: 5 });
     assert.equal(timesBetween(before, before, 'waits_ms'), null, 'nothing was counted');
     assert.equal(timesBetween(before, after, 'others_ms'), null, 'the hub has no such number');
-  });
-
-  it('puts the old and the new server side by side, when both ran alike', () => {
-    const ran = (server, ms, rss, options = {}) => ({
-      server,
-      label: `${server} server`,
-      machine: { cpu: 'a processor', cores: 4 },
-      options: { accounts: 1000, stages: ['start', 'idle'], ...options },
-      start: { accounts: { ms: [ms, ms, ms] } },
-      stages: [
-        { name: 'idle', cpu: 0.01, seconds: 60, memory: { rssEnd: rss, rssMax: rss }, totals: { count: 0, failed: 0 }, requests: {} },
-        ...(server === 'new' ? [{ name: 'active', cpu: 0.02, seconds: 60, memory: null, totals: { count: 0, failed: 0 }, requests: {} }] : []),
-      ],
-    });
-    const table = renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6)]);
-    assert.match(table, /^### old server, new server$/m);
-    assert.match(table, /^\| Start with all accounts, to the first answer \| 2,600 ms \| 12 ms \|$/m);
-    assert.match(table, /^\| Memory with nobody there \| 211 MB \| 19 MB \|$/m);
-    assert.equal(table.includes('Processor'), false, 'what only one of them has is left out');
-    assert.equal(renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6, { accounts: 5000 })]), '', 'with other accounts there is nothing to compare');
   });
 
   it('knows where an answer ends', () => {

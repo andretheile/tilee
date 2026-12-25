@@ -1,4 +1,4 @@
-// The stress scenarios, tiny, with each server that is built: two cheap scenarios with 20 accounts, 3 runners,
+// The stress scenarios, tiny: two cheap scenarios with 20 accounts, 3 runners,
 // 3 pages and a few seconds. Only the shape is asserted: the command ends with 0
 // or 1, every scenario has its verdicts with every field, the result file and the table are
 // written, nothing is left in the temporary folder, and every hub it started has ended. Whether a
@@ -12,7 +12,6 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { SERVERS, missing } from '../load/hub-process.mjs';
 import { againstBaseline, fitLine } from '../stress/verdicts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -29,13 +28,13 @@ const alive = (pid) => {
 };
 
 describe('the stress scenarios', () => {
-  for (const server of SERVERS.filter((server) => !missing(server))) it(`run tiny in hubs of their own (${server}), record every verdict with its fields, and leave nothing behind`, { timeout: 120_000 }, async () => {
+  it('run tiny in hubs of their own, record every verdict with its fields, and leave nothing behind', { timeout: 120_000 }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-'));
     const scratch = path.join(tmp, 't');
     const out = path.join(tmp, 'results');
     fs.mkdirSync(scratch);
     try {
-      const args = [STRESS, 'run', '--server', server, '--scenario', 'signins', '--scenario', 'streams', '--accounts', '20', '--runners', '3', '--pages', '3', '--seconds', '3', '--run-seconds', '1', '--label', 'test', '--out', out];
+      const args = [STRESS, 'run', '--scenario', 'signins', '--scenario', 'streams', '--accounts', '20', '--runners', '3', '--pages', '3', '--seconds', '3', '--run-seconds', '1', '--label', 'test', '--out', out];
       let stdout;
       let code = 0;
       try {
@@ -56,7 +55,6 @@ describe('the stress scenarios', () => {
       assert.match(file, /^\d{4}-\d{2}-\d{2}-test\.json$/);
       const result = JSON.parse(fs.readFileSync(path.join(out, file), 'utf8'));
       assert.equal(result.format, 2);
-      assert.equal(result.server, server);
       assert.match(result.commit.sha, /^[0-9a-f]{40}$/);
       assert.equal(result.options.accounts, 20);
       assert.deepEqual(result.scenarios.map((s) => s.name), ['signins', 'streams']);

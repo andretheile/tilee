@@ -59,9 +59,9 @@ export function commit() {
 }
 
 /** Seeds the accounts into a new data folder in `dir`: that folder, what seedAccounts gives, and what it took. */
-export async function seed(dir, { server, accounts: count, tiles, runners }, log) {
+export async function seed(dir, { accounts: count, tiles, runners }, log) {
   const dataDir = path.join(dir, 'data');
-  const seeded = await seedAccounts({ server, dir, dataDir, count, tiles, runners });
+  const seeded = await seedAccounts({ dir, dataDir, count, tiles, runners });
   const { peopleMs, boardsMs } = seeded;
   log(`  ${count} accounts in ${(peopleMs / 1000).toFixed(1)} s, their boards, data and shares in ${(boardsMs / 1000).toFixed(1)} s`);
   const seeding = { accounts: count, peopleMs: Math.round(peopleMs), boardsMs: Math.round(boardsMs), dataFolderBytes: folderBytes(dataDir), hubSqliteBytes: sqliteBytes(dataDir) };
@@ -79,7 +79,7 @@ async function starts(hub, times) {
 }
 
 /**
- * @param {{ server: 'new' | 'old', accounts: number, runners: number, pages: number, seconds: number, tiles: number, rate: number, runMs: number, rampCeiling: number, stages: string[], label: string }} options
+ * @param {{ accounts: number, runners: number, pages: number, seconds: number, tiles: number, rate: number, runMs: number, rampCeiling: number, stages: string[], label: string }} options
  * @param {(line: string) => void} log
  */
 export async function runLoad(options, log) {
@@ -92,7 +92,6 @@ export async function runLoad(options, log) {
     date: startedAt.slice(0, 10),
     startedAt,
     endedAt: null,
-    server: options.server,
     commit: commit(),
     machine: machine(),
     options: { accounts: options.accounts, runners: options.runners, pages: options.pages, seconds: options.seconds, tiles: options.tiles, rate: options.rate, runMs: options.runMs, rampCeiling: options.rampCeiling, stages: options.stages },
@@ -133,7 +132,7 @@ export async function runLoad(options, log) {
       const smallDir = path.join(dir, 'small');
       fs.mkdirSync(smallDir);
       const small = await seed(smallDir, { ...options, accounts: 10, runners: Math.min(options.runners, 10) }, log);
-      const smallHub = new HubProcess({ server: options.server, dir: smallDir, dataDir: small.dataDir, accounts: 10, log });
+      const smallHub = new HubProcess({ dir: smallDir, dataDir: small.dataDir, accounts: 10, log });
       stopping.push(() => smallHub.stop());
       const smallStarts = await starts(smallHub, 3);
       await smallHub.stop();
@@ -149,7 +148,7 @@ export async function runLoad(options, log) {
     const { dataDir, seeded, seeding } = await seed(mainDir, options, log);
     result.seeding = seeding;
     log(`  data folder ${(seeding.dataFolderBytes / 1e6).toFixed(1)} MB, hub.sqlite ${(seeding.hubSqliteBytes / 1e6).toFixed(1)} MB`);
-    hub = new HubProcess({ server: options.server, dir: mainDir, dataDir, accounts: options.accounts, log });
+    hub = new HubProcess({ dir: mainDir, dataDir, accounts: options.accounts, log });
 
     // --- start --------------------------------------------------------------------------------
     if (want('start')) {

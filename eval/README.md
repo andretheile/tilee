@@ -169,13 +169,11 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 
 ## Its own tests
 
-`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first and a task of several messages against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `first` and `sleep`), once with each server that is built, and takes about 20 seconds for each.
+`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first and a task of several messages against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `first` and `sleep`), and takes about 20 seconds.
 
 ## The hub under load
 
 `load.mjs` answers whether one hub carries many accounts, of which some are active at once, and where it gives way first. It starts **a hub of its own** as a child process on 127.0.0.1, with a data folder in the system's temporary folder, and it ends that process and removes the folder when it is done, also after a failure or Ctrl-C. It takes no address of a hub to aim at, and there is no way to give it one: it is a measurement of the hub's code on a machine, not a tool to load someone's server.
-
-There are two servers for now, and it measures either: `--server new` is the hub in Rust (`target/release/tilee-hub`), `--server old` the one in TypeScript that it takes the place of (`hub/dist`). Both are seeded, asked and watched in the same way, so that their numbers compare.
 
 Nothing in the hub is changed or switched for it. The stand-ins come in through the paths a runner and a browser take, with the hub's limits as they are. The command is the hub's trusted proxy (`TRUSTED_PROXIES=127.0.0.1`) and gives each stand-in an address of its own in `X-Forwarded-For`, as the proxy in front of a server gives each visitor theirs; otherwise the limit of sign-ins per address would refuse the pages. Nothing is loaded into the hub either: a thread of the benchmark (`load/watch.mjs`) looks at it from outside, once a second. It asks the hub a question that needs nothing, reads its memory and its processor's time from `/proc`, and what the hub says to monitoring programs (`METRICS_PORT`).
 
@@ -204,16 +202,15 @@ Each but `first` and `most` runs for `--seconds` (60 by default) in one hub, in 
 ### Running it
 
 ```sh
-TILEE_TRIAL=new pnpm native && cargo build --release --locked --package tilee-hub   # the new server, as it is shipped
-pnpm build                                              # the old one, and the page
+pnpm build && pnpm native                               # the page, and the programs for the tests
+cargo build --release --locked --package tilee-hub      # the hub as it is shipped
 node eval/load.mjs run                                  # 1,000 accounts, 100 runners, 100 pages, 60 s a stage
-node eval/load.mjs run --server old                     # the same with the old server
 node eval/load.mjs run --accounts 5000 --label "5000 accounts"
 node eval/load.mjs run --accounts 200 --runners 20 --pages 20 --seconds 15 --stage start --stage idle
 node eval/load.mjs table                                # every file in eval/load/results/
 ```
 
-`--server` says which server; `--accounts`, `--runners`, `--pages` and `--seconds` set the size; `--stage <name>` (repeatable) picks stages (the order stays); `--rate`, `--tiles` (starters per board), `--run-seconds` (a chat run's length) and `--ramp-ceiling` the rest; `--label` names the run; `--out` puts the result elsewhere. A full run with the defaults takes 15 to 25 minutes, most of it the stages' minutes, and uses the machine's processors fully in the ramp. Run it on a machine that does nothing else.
+`--accounts`, `--runners`, `--pages` and `--seconds` set the size; `--stage <name>` (repeatable) picks stages (the order stays); `--rate`, `--tiles` (starters per board), `--run-seconds` (a chat run's length) and `--ramp-ceiling` the rest; `--label` names the run; `--out` puts the result elsewhere. A full run with the defaults takes 15 to 25 minutes, most of it the stages' minutes, and uses the machine's processors fully in the ramp. Run it on a machine that does nothing else.
 
 ### Reading it
 
@@ -223,7 +220,7 @@ Each run writes `eval/load/results/<date>-<label>.json`; `node eval/load.mjs tab
 - **Memory**: what the hub's process and the programs it started have of the machine, together, at the stage's start and end, and the most.
 - **Processor**: how many cores the hub used on average over the stage, with the programs it started; and that time shared out over the stage's requests. Memory and processor come from `/proc`, so only Linux has them.
 - **Requests**, per kind (`page.board`, `page.data-put`, `runner.snapshot`, `chat.run`, …): how many, median, 95th, 99th, longest, and the failures by status and code. A 429 or a 503 `busy` is a refusal of the hub's to come back later (counted as `refused`); every other failure is one too many.
-- **What the hub says of itself**, in the JSON: in `peaks` the most streams, runners and waiting triggers seen during the stage; in `storageWait` how long what was asked of its storage waited for its turn (`tilee_storage_wait_ms`, which only the hub in Rust has, in steps).
+- **What the hub says of itself**, in the JSON: in `peaks` the most streams, runners and waiting triggers seen during the stage; in `storageWait` how long what was asked of its storage waited for its turn (`tilee_storage_wait_ms`, in steps).
 - **Sizes**: `hub.sqlite` with its log, and the whole data folder.
 - **The benchmark's own loop**: when it is late, the benchmark set the pace, not the hub.
 
@@ -233,7 +230,7 @@ The numbers compare only between runs on the same machine: the stand-ins share i
 
 `stress.mjs` answers the other question: when one thing goes far past the ordinary, does the hub stay right, does it protect the others, and does it come back? Each scenario pushes one thing (a crash, a rush, one account that floods, the whole morning at once, hours without a pause) and ends in **verdicts**: plain sentences, each with what was measured and the bound it was held against. A scenario passes when all its verdicts hold.
 
-It keeps the load benchmark's two rules. It starts **hubs of its own** on 127.0.0.1, `--server new` or `old`, with a data folder in the temporary folder, ended and removed afterwards, also after a failure or Ctrl-C; it takes no address of a hub. And **nothing in the hub is changed or switched for it**: the stand-ins of `load/` (runners, pages, the stand-in provisioner) come in through the paths a runner and a browser take, the hub is watched from outside, and its limits are as they are.
+It keeps the load benchmark's two rules. It starts **hubs of its own** on 127.0.0.1, with a data folder in the temporary folder, ended and removed afterwards, also after a failure or Ctrl-C; it takes no address of a hub. And **nothing in the hub is changed or switched for it**: the stand-ins of `load/` (runners, pages, the stand-in provisioner) come in through the paths a runner and a browser take, the hub is watched from outside, and its limits are as they are.
 
 The accounts are seeded once per run, as the load benchmark seeds them. **Every scenario then starts from its own copy of that data folder and its own hub process**, so that one scenario's damage never reaches the next.
 
@@ -268,7 +265,6 @@ The servers are built as for the load benchmark.
 ```sh
 node eval/stress.mjs list                                    # the scenarios, and how long each takes
 node eval/stress.mjs run                                     # all but soak: 1,000 accounts, 100 runners, 100 pages
-node eval/stress.mjs run --server old                        # the same with the old server
 node eval/stress.mjs run --scenario hub-kill --scenario signins --accounts 200
 node eval/stress.mjs run --scenario soak --minutes 60
 node eval/stress.mjs table                                   # every file in eval/stress/results/
