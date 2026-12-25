@@ -1,5 +1,5 @@
-// What a stranger sees first at `/` of a server on which anyone may make a board: what this is in one
-// sentence and one picture, the way to a board of one's own, and three tiles to try. Whoever has a board goes
+// What a stranger sees first at `/` of a server on which anyone may make a board: what this is in a
+// few words and one picture, the way to a board of one's own, and three tiles to try. Whoever has a board goes
 // on to the sign-in page at LOGIN_PATH. Everywhere else, and where something waits for the person's sign-in or
 // is to be told there, `/` is the sign-in page itself (SignInPage in Account.tsx decides).
 
@@ -50,7 +50,7 @@ export function FrontPage({ client, tokens, options }: { client: BoardClient; to
         <div className="front-hero">
           <div>
             <h1 className="front-title">{t('Personal apps you can change until they fit.')}</h1>
-            <p className="front-text">{t('Share them with your family, team or club, and they just use them.')}</p>
+            <p className="front-text">{t('They run on {app}, so there is nothing to host. Share them with your family, team or club, and they just use them.', { app })}</p>
             <div className="front-steps">
               {!full && (
                 <a className="button button-primary" href="/signup" onClick={linkTo('/signup')}>
