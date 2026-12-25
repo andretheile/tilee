@@ -20,6 +20,8 @@ mod guided;
 #[cfg(target_os = "linux")]
 mod hub;
 #[cfg(target_os = "linux")]
+mod kept;
+#[cfg(target_os = "linux")]
 mod notes;
 #[cfg(target_os = "linux")]
 mod own_file;

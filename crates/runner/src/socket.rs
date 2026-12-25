@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::connect_info::{ConnectInfo, Connected};
-use axum::extract::{Request, State};
+use axum::extract::{Query, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -34,7 +34,9 @@ use crate::board::Board;
 use crate::callers::{Caller, Callers, Does, Place, Run, Script};
 use crate::database::Database;
 use crate::hub::{Hub, HubFailure, Passed};
+use crate::kept::{Kept, NotKept, Span};
 use crate::scripts::Scripts;
+use crate::users::User;
 
 /// How long the hub has for what is asked of it, and how long for a file.
 const WITHIN: Duration = Duration::from_secs(30);
@@ -42,7 +44,7 @@ const FILE_WITHIN: Duration = Duration::from_secs(120);
 /// The builder waits for a script that it has the hub run.
 const SCRIPT_WITHIN: Duration = Duration::from_secs(170);
 const BODY_MAX: usize = 2 * 1024 * 1024;
-/// A key and a note.
+/// A key and a note, or a path and a name.
 const ASKING_MAX: usize = 8 * 1024;
 /// So many files are held on their way to the hub at once.
 const GIVING: usize = 2;
@@ -58,17 +60,24 @@ const NAME: HeaderName = HeaderName::from_static("x-file-name");
 const TILE: HeaderName = HeaderName::from_static("x-file-widget");
 const KEY: HeaderName = HeaderName::from_static("x-file-key");
 
+/// What does what is asked for there.
+#[derive(Clone)]
+pub struct Parts {
+    pub callers: Callers,
+    pub scripts: Scripts,
+    pub board: Board,
+    pub database: Database,
+    pub allowance: Allowance,
+    pub kept: Kept,
+    pub hub: Hub,
+    pub log: Log,
+}
+
 /// A copy of it is the same one.
 #[derive(Clone)]
 pub struct Socket {
-    callers: Callers,
-    scripts: Scripts,
-    board: Board,
-    database: Database,
-    allowance: Allowance,
-    hub: Hub,
+    parts: Parts,
     giving: Arc<Semaphore>,
-    log: Log,
 }
 
 /// Who is at the other end of a connection, as the kernel says.
@@ -117,6 +126,21 @@ impl From<HubFailure> for No {
     }
 }
 
+impl IntoResponse for NotKept {
+    fn into_response(self) -> Response {
+        let status = match &*self.code {
+            "invalid" | "invalid_path" | "invalid_name" | "not_a_file" => StatusCode::BAD_REQUEST,
+            "path_not_allowed" | "symlink_refused" | "unreadable" => StatusCode::FORBIDDEN,
+            "not_found" => StatusCode::NOT_FOUND,
+            "too_large" => StatusCode::PAYLOAD_TOO_LARGE,
+            "busy" | "too_often" => StatusCode::TOO_MANY_REQUESTS,
+            "failed" => StatusCode::INTERNAL_SERVER_ERROR,
+            _ => StatusCode::CONFLICT,
+        };
+        (status, Json(json!({ "error": self }))).into_response()
+    }
+}
+
 impl IntoResponse for Passed {
     fn into_response(self) -> Response {
         let kind = self.content_type.unwrap_or(HeaderValue::from_static("application/json"));
@@ -125,8 +149,9 @@ impl IntoResponse for Passed {
 }
 
 impl Socket {
-    pub fn new(callers: Callers, scripts: Scripts, board: Board, database: Database, allowance: Allowance, hub: Hub, log: &Log) -> Self {
-        Self { callers, scripts, board, database, allowance, hub, giving: Arc::new(Semaphore::new(GIVING)), log: log.limited(LINES) }
+    pub fn new(parts: Parts) -> Self {
+        let log = parts.log.limited(LINES);
+        Self { parts: Parts { log, ..parts }, giving: Arc::new(Semaphore::new(GIVING)) }
     }
 
     /// Answers there for as long as this is held.
@@ -138,7 +163,7 @@ impl Socket {
     }
 
     async fn answer(&self, peer: &Peer, path: &str, request: Request) -> Result<Response, No> {
-        let caller = self.callers.at(&peer.place).await.ok_or_else(|| {
+        let caller = self.parts.callers.at(&peer.place).await.ok_or_else(|| {
             let why = "this process does not belong to a run or a script that is going";
             let said = format!(
                 "The runner did not pass this on: {why}. bin/board works only from the commands of a run of the board's chat or a routine, and from a widget's refresh or connect script or job."
@@ -152,9 +177,11 @@ impl Socket {
             "/runner/window-end" => self.end_window(&caller, request.method()),
             "/runner/routine-run" => self.ask_for_routine(&caller, request).await,
             "/runner/files/give" => self.give(&caller, request).await,
+            "/runner/files/keep" => self.keep(&caller, request).await,
+            "/runner/files/kept" => self.show_kept(request).await,
             "/runner/usage" => {
                 is(request.method(), &Method::GET)?;
-                Ok(Json(self.allowance.view()).into_response())
+                Ok(Json(self.parts.allowance.view()).into_response())
             }
             "/runner/db/ensure" => self.make_database(&caller, request.method()).await,
             path if path.starts_with("/api/") => {
@@ -220,8 +247,8 @@ impl Socket {
         is(method, &Method::POST)?;
         let bad_name = |_| no(StatusCode::BAD_REQUEST, "invalid_widget_name", "widget names are lowercase letters, digits and hyphens, at most 40 characters");
         let tile = TileName::try_from(tile).map_err(bad_name)?;
-        let copy = self.board.prepared(&tile).await.map_err(|refusal| {
-            self.log.warn("socket.offer-check-failed", &[("run", &run.id), ("widget", &tile), ("error", &refusal)]);
+        let copy = self.parts.board.prepared(&tile).await.map_err(|refusal| {
+            self.parts.log.warn("socket.offer-check-failed", &[("run", &run.id), ("widget", &tile), ("error", &refusal)]);
             no(StatusCode::BAD_GATEWAY, "forward_failed", "The runner could not check the prepared copy.")
         })?;
         let not_there = || no(StatusCode::NOT_FOUND, "not_prepared", format!("offers/{tile}/ does not exist: run bin/board library prepare {tile} first"));
@@ -245,7 +272,7 @@ impl Socket {
             return Err(forbidden("token_not_allowed", format!("would make the database: {caller}"), said.to_owned()));
         }
         is(method, &Method::POST)?;
-        let error = self.database.ensure().await.err();
+        let error = self.parts.database.ensure().await.err();
         let status = if error.is_none() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
         Ok((status, Json(Made { ok: error.is_none(), error })).into_response())
     }
@@ -265,7 +292,7 @@ impl Socket {
             return Err(forbidden("not_a_refresh_script", format!("window end: {caller}"), said));
         };
         is(method, &Method::POST)?;
-        let (until, already) = self.scripts.end_window(tile).map_err(|why| no(StatusCode::CONFLICT, why.code, why.message))?;
+        let (until, already) = self.parts.scripts.end_window(tile).map_err(|why| no(StatusCode::CONFLICT, why.code, why.message))?;
         Ok(Json(Ended { ended: true, already, until }).into_response())
     }
 
@@ -304,14 +331,14 @@ impl Socket {
         if let Some((answer, until)) = asked.as_ref()
             && let Some(left) = until.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())
         {
-            self.log.seldom("socket.routine-run-held", &[("widget", tile)]);
+            self.parts.log.seldom("socket.routine-run-held", &[("widget", tile)]);
             // What was started once is not said to be started again: another key would be taken for done.
             return Ok(if answer.status.is_success() { lately(left) } else { answer.clone().into_response() });
         }
         let body = serde_json::to_vec(&Asks { widget: tile, by: *by, asking }).unwrap_or_default();
         let json = [(CONTENT_TYPE, HeaderValue::from_static("application/json"))];
         let answer = self.to_hub(caller, Method::POST, "/api/workspace/routines/run", json.into_iter().collect(), body.into(), WITHIN).await?;
-        self.log.info("socket.routine-run", &[("caller", caller), ("status", &answer.status.as_u16())]);
+        self.parts.log.info("socket.routine-run", &[("caller", caller), ("status", &answer.status.as_u16())]);
         *asked = Some((answer.clone(), Instant::now() + holds(&answer)));
         Ok(answer.into_response())
     }
@@ -346,10 +373,36 @@ impl Socket {
         Ok(self.to_hub(caller, Method::POST, "/api/workspace/files", with, file, FILE_WITHIN).await?.into_response())
     }
 
+    /// Keeps a file as it is, for the script's own tile and as far as the script may read it. Whoever goes away meanwhile
+    /// has none kept.
+    async fn keep(&self, caller: &Caller, request: Request) -> Result<Response, No> {
+        #[derive(Deserialize)]
+        struct Keep {
+            path: String,
+            name: Option<String>,
+        }
+        let Caller::Script(Script { tile, .. }) = caller else {
+            let said = format!("Only a widget's script or job keeps a file in /files/kept/, and this request came from {caller}.");
+            return Err(forbidden("not_a_script_or_job", format!("file keep: {caller}"), said));
+        };
+        is(request.method(), &Method::POST)?;
+        let sent = body(request, ASKING_MAX, || no(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "a path and a name are far smaller than this")).await?;
+        let invalid = |_| no(StatusCode::BAD_REQUEST, "invalid_body", "the body is { \"path\": \"<absolute path>\", \"name\"? }");
+        let Keep { path, name } = serde_json::from_slice(&sent).map_err(invalid)?;
+        let kept = self.parts.kept.keep(tile, User::Script, &path, name).await;
+        Ok(kept.map_or_else(IntoResponse::into_response, |file| Json(json!({ "ok": true, "file": file })).into_response()))
+    }
+
+    async fn show_kept(&self, request: Request) -> Result<Response, No> {
+        is(request.method(), &Method::GET)?;
+        let Query(span) = Query::<Span>::try_from_uri(request.uri()).map_err(|_| no(StatusCode::BAD_REQUEST, "invalid", "offset and limit are whole numbers"))?;
+        Ok(self.parts.kept.look(span).await.map(Json).into_response())
+    }
+
     async fn to_hub(&self, caller: &Caller, method: Method, path: &str, headers: HeaderMap, body: Bytes, within: Duration) -> Result<Passed, No> {
-        let passed = self.hub.pass_on(method, path, headers, body.into(), within).await;
+        let passed = self.parts.hub.pass_on(method, path, headers, body.into(), within).await;
         passed.map_err(|failure| {
-            self.log.warn("socket.forward-failed", &[("caller", caller), ("error", &failure)]);
+            self.parts.log.warn("socket.forward-failed", &[("caller", caller), ("error", &failure)]);
             failure.into()
         })
     }
@@ -360,7 +413,7 @@ async fn answer(State(socket): State<Socket>, ConnectInfo(peer): ConnectInfo<Pee
     socket.answer(&peer, &path, request).await.unwrap_or_else(|no| {
         if let Some(why) = &no.is_forbidden {
             let path: String = path.chars().take(120).collect();
-            socket.log.warn("socket.refused", &[("uid", &peer.user), ("pid", &peer.process), ("method", &method), ("path", &path), ("reason", why)]);
+            socket.parts.log.warn("socket.refused", &[("uid", &peer.user), ("pid", &peer.process), ("method", &method), ("path", &path), ("reason", why)]);
         }
         no.into_response()
     })
@@ -437,7 +490,8 @@ mod tests {
         let Stand { workspace, scripts, callers, secrets, hub, .. } = stand;
         let awaited = Awaited::new(None, None);
         let board = Board::new(Arc::clone(&workspace.repository), secrets.clone(), scripts.clone(), Reports::new(log.clone()), hub.clone(), awaited, log.clone());
-        Socket::new(callers.clone(), scripts.clone(), board, crate::database::tests::none(hub), crate::allowance::tests::of_nothing(hub), hub.clone(), &log)
+        let (database, allowance, kept) = (crate::database::tests::none(hub), crate::allowance::tests::of_nothing(hub), crate::kept::tests::of_nothing(hub));
+        Socket::new(Parts { callers: callers.clone(), scripts: scripts.clone(), board, database, allowance, kept, hub: hub.clone(), log })
     }
 
     async fn run(stand: &Stand, script: &str) {
@@ -557,7 +611,8 @@ mod tests {
         })
         .await;
         let stand = stand("true").await;
-        let socket = Socket { hub, ..socket(&stand) };
+        let mut socket = socket(&stand);
+        socket.parts.hub = hub;
         let caller = Arc::new(Caller::Script(Script::new("clock".try_into().unwrap(), Does::Refresh)));
         let give = || {
             let (socket, caller) = (socket.clone(), Arc::clone(&caller));

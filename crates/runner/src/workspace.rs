@@ -22,6 +22,7 @@ use crate::callers::Callers;
 use crate::check::{self, Checks};
 use crate::database::{Database, Tables};
 use crate::hub::{Came, Hub};
+use crate::kept::Kept;
 use crate::notes::NotesPage;
 use crate::person::Person;
 use crate::repo::{Held, Repository};
@@ -31,7 +32,7 @@ use crate::scripts::{Scripts, Starter};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
 use crate::sleep;
-use crate::socket::Socket;
+use crate::socket::{self, Socket};
 use crate::triggers::{Kinds, Triggers};
 use crate::uploads::Uploads;
 use crate::users::Users;
@@ -97,7 +98,17 @@ pub async fn run(
     };
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
     let board = Board::new(Arc::clone(&repository), secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
-    let socket = Socket::new(callers.clone(), scripts.clone(), board.clone(), database.clone(), allowance.clone(), hub.clone(), log);
+    let kept = Kept::new(files, users.clone(), allowance.clone(), hub.clone(), log.clone());
+    let socket = Socket::new(socket::Parts {
+        callers: callers.clone(),
+        scripts: scripts.clone(),
+        board: board.clone(),
+        database: database.clone(),
+        allowance: allowance.clone(),
+        kept: kept.clone(),
+        hub: hub.clone(),
+        log: log.clone(),
+    });
     let uploads = Uploads { space: files, allowance: allowance.clone(), hub: hub.clone(), users: users.clone(), log: log.clone() };
     let memory = Memory::of(settings.repository.clone());
     let parts =
@@ -126,6 +137,7 @@ pub async fn run(
     checks.answer(&mut kinds);
     database.answer(&mut kinds);
     tables.answer(&mut kinds);
+    kept.answer(&mut kinds);
     let parts = sleep::Parts { board: board.clone(), scripts: scripts.clone(), agents: agents.clone(), checks: checks.clone(), runs: runs.clone(), reports: reports.clone() };
     sleep::answer(&mut kinds, parts, log.clone());
 
@@ -145,6 +157,7 @@ pub async fn run(
     beside.spawn(database.keep());
     beside.spawn(allowance.keep());
     beside.spawn(tables.keep());
+    beside.spawn(kept.keep_order());
     log.info("socket.listening", &[("path", &path.display())]);
     beside.spawn(socket.serve(front));
     loop {
