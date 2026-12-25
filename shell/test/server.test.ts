@@ -2,7 +2,7 @@
 // live stream behind it.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ask, closeStream, hear, kept, openStream, sendsBy, signedOut, type FitRules, type StreamHolder } from '../src/server/index.ts';
+import { ask, askOnce, closeStream, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, type FitRules, type StreamHolder } from '../src/server/index.ts';
 
 /** The browser's stream, as the hub speaks through it here. */
 class Stream extends EventTarget {
@@ -28,7 +28,7 @@ vi.stubGlobal('window', globalThis);
 const HOLDER: StreamHolder = { up: () => {}, down: () => {}, stillWanted: () => Promise.resolve(false) };
 
 /** What went to the hub, and its answers, each given when the test says so. */
-let sent: { method: string; url: string; body: unknown; answer: (value: unknown) => Promise<void>; refuse: (error: Error) => Promise<void> }[];
+let sent: { method: string; url: string; body: unknown; again: boolean | undefined; answer: (value: unknown) => Promise<void>; refuse: (error: Error) => Promise<void> }[];
 /** Until everything that waits for an answer went on. */
 const settled = () => new Promise<void>((resolve) => setTimeout(resolve));
 
@@ -36,9 +36,9 @@ beforeEach(() => {
   signedOut();
   sent = [];
   sendsBy(
-    <T>(method: string, url: string, body?: unknown) =>
+    <T>(method: string, url: string, body?: unknown, again?: boolean) =>
       new Promise<T>((resolve, reject) => {
-        sent.push({ method, url, body, answer: (value) => (resolve(value as T), settled()), refuse: (error) => (reject(error), settled()) });
+        sent.push({ method, url, body, again, answer: (value) => (resolve(value as T), settled()), refuse: (error) => (reject(error), settled()) });
       }),
   );
 });
@@ -54,6 +54,32 @@ describe('a call', () => {
     expect([method, url, body]).toEqual(['PATCH', '/api/rules/a%2Fb%20c', { on: true }]);
     await sent[0]!.answer({ id: 'a/b c' });
     expect(await switched).toEqual({ id: 'a/b c' });
+  });
+
+  it('is sent once where it may not be sent again', () => {
+    void ask('POST /api/routines/{id}/run', { id: 'a' });
+    void askOnce('POST /api/routines/{id}/run', { id: 'a' });
+    expect(sent.map(({ again }) => again)).toEqual([undefined, false]);
+  });
+});
+
+describe('the outcome of what a workspace was asked to do', () => {
+  const outcome = (id: string) => ({ id, type: 'refresh', ok: true, message: '' });
+
+  it('is there whether the stream brings it before or after it is asked for, and once', async () => {
+    openStream(HOLDER);
+    Stream.now.says('trigger', outcome('early'));
+    expect(await outcomeOf('early')).toMatchObject({ id: 'early', ok: true });
+    expect(outcomeThere('early')).toBeNull();
+    const late = outcomeOf('late');
+    Stream.now.says('trigger', outcome('another'));
+    Stream.now.says('trigger', outcome('late'));
+    expect(await late).toMatchObject({ id: 'late' });
+    expect(outcomeThere('another')).toMatchObject({ id: 'another' });
+  });
+
+  it('is nothing when none came in time', async () => {
+    expect(await outcomeOf('never', 1)).toBeNull();
   });
 });
 
@@ -111,6 +137,18 @@ describe('an answer that is kept', () => {
     await sent[0]!.answer(answer('one'));
     Stream.now.onopen();
     expect(sent).toHaveLength(2);
+  });
+
+  it('is asked for again while it is on its way, as that answer may be older than the news', async () => {
+    openStream(HOLDER);
+    Stream.now.says('rules', {});
+    expect(sent).toHaveLength(0);
+    void rules.load();
+    Stream.now.says('rules', {});
+    expect(sent).toHaveLength(2);
+    await sent[1]!.answer(answer('new'));
+    await sent[0]!.answer(answer('old'));
+    expect(known()).toEqual(['new']);
   });
 
   it('is forgotten when the person is signed out, and so is what was on its way for them', async () => {

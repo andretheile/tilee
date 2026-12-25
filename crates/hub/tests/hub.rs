@@ -75,7 +75,7 @@ fn build(folder: &Path) {
 async fn the_page_knows_what_it_may_ask() {
     let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
     let world = World::new().await;
-    let api = api(&world.env(&[]), world.parts()).unwrap();
+    let api = api(&world.env(&[("MAILBOXES", "on")]), world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }

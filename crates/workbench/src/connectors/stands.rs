@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_boards::Board;
 use tilee_rules::manifest::RunsAt;
@@ -17,8 +18,9 @@ use super::store;
 /// How many tiles run at one connector. Of more, the first by name do.
 pub(super) const TILES: usize = 4;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "TileRunState")]
 pub(crate) enum State {
     /// The account has no connector of the name.
     NoConnector,

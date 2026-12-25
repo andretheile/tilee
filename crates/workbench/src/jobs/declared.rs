@@ -1,5 +1,6 @@
 //! The jobs that the tiles of a board have.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_boards::Board;
 use tilee_kit::{Answer, Refusal, Time};
@@ -19,7 +20,8 @@ pub(super) struct Declared<'a> {
 }
 
 /// What a person is shown of a job before they start it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "JobDefinition")]
 pub(super) struct Definition {
     command: String,
     secrets: Vec<String>,

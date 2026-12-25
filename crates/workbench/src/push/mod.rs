@@ -14,14 +14,15 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::routing::post;
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::json;
 use tilee_boards::{Base, Board, Boards, Data, Stored, TileId, View, Writer};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::{hash, random_secret};
+use tilee_kit::typed::{self, Done};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::manifest;
 use tilee_rules::names::TileName;
@@ -86,8 +87,9 @@ fn changes(kit: &Arc<Kit>, everyone: &Everyone<'_>, account: Arc<str>) {
 }
 
 /// The address of a tile, as its person sees it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PushAddress")]
 struct Address {
     /// The secret in it, until it is shown as a whole.
     url: String,
@@ -131,8 +133,8 @@ pub(crate) fn routes(this: &Arc<Pushes>) -> Routes {
         refusal.header(header::ALLOW, HeaderValue::from_static("POST, PUT"))
     };
     Routes::new()
-        .at("/api/push-addresses", Who::PERSON, get(all).with_state(Arc::clone(this)))
-        .at("/api/widgets/{widget}/push-address", Who::PERSON, post(make).delete(end).with_state(Arc::clone(this)))
+        .at("/api/push-addresses", Who::PERSON, typed::get(all).with_state(Arc::clone(this)))
+        .at("/api/widgets/{widget}/push-address", Who::PERSON, typed::post(make).delete(end).with_state(Arc::clone(this)))
         .at("/api/push/{*secret}", Who::STRANGE_SERVICE, post(push).put(push).fallback(not_so).with_state(Arc::clone(this)))
 }
 
@@ -142,14 +144,27 @@ impl Pushes {
     }
 }
 
-async fn all(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
-    let mut all = this.kit.look_at_all(move |everyone| addresses(everyone, &caller.account)).await?;
-    all.values_mut().for_each(|address| address.url = this.url(&address.url));
-    Ok(Json(json!({ "widgets": all })))
+/// The tiles that have an address, by their names.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PushAddresses")]
+struct All {
+    widgets: BTreeMap<String, Address>,
+}
+
+async fn all(State(this): This, caller: Caller) -> Answer<Json<All>> {
+    let mut widgets = this.kit.look_at_all(move |everyone| addresses(everyone, &caller.account)).await?;
+    widgets.values_mut().for_each(|address| address.url = this.url(&address.url));
+    Ok(Json(All { widgets }))
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NewPushAddress")]
+struct Made {
+    url: String,
 }
 
 /// A new address, in the place of the one that the tile had, which works no longer.
-async fn make(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<impl IntoResponse> {
+async fn make(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<(StatusCode, Json<Made>)> {
     let tile = crate::tile_name(&tile)?;
     let account = &caller.account;
     let published = this.boards.board(account, View::Published).await?;
@@ -170,7 +185,7 @@ async fn make(State(this): This, caller: Caller, Path(tile): Path<String>) -> An
         Ok(())
     });
     makes.await?;
-    Ok((StatusCode::CREATED, Json(json!({ "url": url }))))
+    Ok((StatusCode::CREATED, Json(Made { url })))
 }
 
 /// Says why a tile cannot have an address.
@@ -188,7 +203,7 @@ fn may_have(published: &Board, tile: &TileName) -> Answer<()> {
     }
 }
 
-async fn end(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<impl IntoResponse> {
+async fn end(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Done>> {
     let tile = crate::tile_name(&tile)?;
     let kit = Arc::clone(&this.kit);
     let ends = this.kit.change_all(move |everyone| {
@@ -199,7 +214,7 @@ async fn end(State(this): This, caller: Caller, Path(tile): Path<String>) -> Ans
         Ok(())
     });
     ends.await?;
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(Done::IT_IS))
 }
 
 /// What another system sends. It is judged by its address alone, and gets one answer for each that does not work.

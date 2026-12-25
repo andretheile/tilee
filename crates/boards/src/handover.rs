@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_disk::sha256;
 use tilee_kit::live::{Event, Topic};
@@ -57,14 +58,16 @@ struct Tried {
     not_held: Vec<NotHeld>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "HandoverNotHeld")]
 struct NotHeld {
     path: String,
     why: Why,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "HandoverWhy")]
 enum Why {
     Missing,
     Different,
@@ -90,8 +93,9 @@ pub(crate) struct Left {
 }
 
 /// Who left it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "HandoverLeftBy")]
 pub(crate) enum By {
     /// It said so.
     Workspace,
@@ -109,7 +113,7 @@ pub(crate) struct LeftFile {
 }
 
 /// How the hand-over of a board stands, as the settings of its person show it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HandOverStands {
     /// The board waits to be taken over.
@@ -122,7 +126,8 @@ pub(crate) struct HandOverStands {
 }
 
 /// [`Left`] without the texts, which are downloaded.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "HandoverLeft")]
 struct LeftNamed {
     at: Time,
     until: Time,
@@ -130,7 +135,8 @@ struct LeftNamed {
     files: Vec<Named>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "HandoverLeftFile")]
 struct Named {
     path: String,
     reason: String,
