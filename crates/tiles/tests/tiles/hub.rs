@@ -12,6 +12,7 @@ use tempfile::TempDir;
 use tilee_boards::{Address, Boards, TileId, View};
 use tilee_channels::Channels;
 use tilee_chat::Chat;
+use tilee_gallery::Gallery;
 use tilee_kit::clients::Client;
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Routes, Token, Tuning, secrets};
@@ -19,7 +20,7 @@ use tilee_mail::Post;
 use tilee_net::{Net, Reach};
 use tilee_scripts::Scripts;
 use tilee_storage::State;
-use tilee_tiles::Tiles;
+use tilee_tiles::{On, Tiles};
 use tilee_views::{File, Head, Views};
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -27,6 +28,8 @@ use tower_service::Service as _;
 
 pub const PAGE: &str = "https://tilee.example";
 pub const TILES: &str = "https://tiles.example";
+/// What comes with the product.
+const GALLERY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../gallery");
 
 static DRAWS: Once = Once::new();
 
@@ -87,22 +90,31 @@ impl Hub {
 
     fn on(data: Arc<TempDir>, env: &[(&str, &str)]) -> Self {
         let mut env: HashMap<&str, &str> = env.iter().copied().collect();
-        env.extend([("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)]);
+        env.extend([("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("GALLERY_DIR", GALLERY)]);
         let env: Env = env.into_iter().collect();
         let clock = Clock::new();
         let log = Arc::new(Mutex::new(Vec::new()));
         let lines = Arc::clone(&log);
-        let writes = Log::new(Box::new(move |line: String| lines.lock().unwrap().push(line.split_once(' ').unwrap().1.to_owned())));
+        let writes = Log::new(Box::new(move |line: String| {
+            // The gallery reads what came with the product at some moment of its own.
+            if !line.contains(" gallery.round ") {
+                lines.lock().unwrap().push(line.split_once(' ').unwrap().1.to_owned());
+            }
+        }));
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), writes).unwrap();
         let net = Net::new(tilee_net::Parts { reach: Reach::only(|_| true), ..tilee_net::Parts::default() }).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let scripts = Scripts::new(&kit, &env, net).unwrap();
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
-        let tiles = Tiles::new(&kit, &env, &channels, &boards, &chat, &scripts).unwrap();
-        let page = tiles.routes().and(boards.routes()).and(chat.routes()).and(tokens()).serve(&kit);
+        let scripts = Scripts::new(&kit, &env, net.clone()).unwrap();
+        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let gallery =
+            Gallery::new(&env, &tilee_gallery::On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })
+                .unwrap();
+        let tiles = Tiles::new(&env, &On { kit: &kit, channels: &channels, boards: &boards, chat: &chat, scripts: &scripts, gallery: &gallery }).unwrap();
+        let page = tiles.routes().and(boards.routes()).and(chat.routes()).and(gallery.routes()).and(tokens()).serve(&kit);
         Self { page, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, channels, clock, log, data }
     }
 

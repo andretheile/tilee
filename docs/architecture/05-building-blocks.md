@@ -98,7 +98,7 @@ flowchart TB
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
 | **day** | Today, routines, and the rules of what must fit. **There** |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, what they changed since somebody looked, pages of accounts, notes shown to others, tiles between this server and other ones, and what stands of all that behind the bell and in Telegram |
-| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
+| **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
@@ -142,7 +142,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Tiles
 
-**Begun.** `crates/tiles` answers at the tiles' origin. That origin is another site than the page's, so that a tile, which may be made by anybody, is never a part of the page for a browser. Nobody is signed in there. An address says what it leads to and for whom it was made, and whether they may still see it is asked every time.
+**There.** `crates/tiles` answers at the tiles' origin. That origin is another site than the page's, so that a tile, which may be made by anybody, is never a part of the page for a browser. Nobody is signed in there. An address says what it leads to and for whom it was made, and whether they may still see it is asked every time.
 
 | Offers | Hides |
 |---|---|
@@ -156,6 +156,8 @@ What it does by itself: a tile's document is made from the board as it stands fo
 A **site** is a folder of files that a workspace publishes, with a page of its own for a beginning. Its owner sees it on their board at an address made for them. Everybody sees it for as long as a tile on its owner's page shows it, which is asked at every request. It runs in a sandbox without an origin, under a host of its own too, so that it reaches neither the page nor another site. How its files are kept is in `crates/sites`, which the old hub uses as well.
 
 A **given file** is for the person, whom an assistant names it to in the chat, or it is a picture of a tile, which the tile's page knows by a key. Nothing is believed that a workspace says of it. What can be refused is refused before any of it is read, and it goes to the disk as it comes. What begins like a picture is drawn anew by a program of its own (`crates/pictures`), in turns between the accounts, and only what that drew is ever shown. Everything else is something to be saved, which no browser shows. Its address is made for the one who looks, and stays the same for an hour, so that a browser can keep the picture and the document that names it.
+
+A **preview** is a tile that somebody sees before they have it. The gallery says what is at such an address and for whom it was made, and the page around the frame answers the tile with its example, so there is nothing in it of whoever looks. A person sees it in the look of their own board, and nobody keeps it. Visitors, who are shown some where anybody may make an account, all see the same, so anybody may keep it for a day.
 
 ### Apps
 
@@ -478,7 +480,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
-| tiles | **Begun** | `hub/src/` |
+| tiles | **There** | `hub/src/` |
 | day | **There** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |

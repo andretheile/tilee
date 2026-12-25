@@ -2537,6 +2537,7 @@ dependencies = [
  "tilee-chat",
  "tilee-disk",
  "tilee-document",
+ "tilee-gallery",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
