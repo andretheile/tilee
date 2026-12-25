@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
+use tilee_rules::db_answer::{COLUMNS, KIND_MAX, VALUE_DEPTH, depth};
 use tilee_rules::text::{one_line, units};
 use tilee_storage::Time;
 
@@ -30,11 +31,7 @@ pub(super) struct Column {
 
 /// The most rows of an answer, which the runner is told as well.
 pub(super) const ROWS: usize = 5000;
-const COLUMNS: usize = 500;
-/// How deep a value may be nested, such as that of a column of JSON.
-const DEPTH: usize = 32;
 const NAME: usize = 128;
-const KIND: usize = 64;
 const MESSAGE: usize = 1000;
 
 #[derive(Deserialize)]
@@ -57,8 +54,8 @@ impl TryFrom<SaidColumn> for Column {
     type Error = String;
 
     fn try_from(SaidColumn { name, kind }: SaidColumn) -> Result<Self, String> {
-        if units(&name) > NAME || units(&kind) > KIND {
-            return Err(format!("a column is {{ \"name\", \"type\" }}, texts of at most {NAME} and {KIND} characters"));
+        if units(&name) > NAME || units(&kind) > KIND_MAX {
+            return Err(format!("a column is {{ \"name\", \"type\" }}, texts of at most {NAME} and {KIND_MAX} characters"));
         }
         Ok(Self { name, kind })
     }
@@ -72,8 +69,8 @@ impl TryFrom<Said> for Rows {
             return Err(format!("at most {COLUMNS} columns"));
         }
         // The two lists around a value count too.
-        if depth(rows.get()) > DEPTH + 2 {
-            return Err(format!("a value is nested more than {DEPTH} deep"));
+        if depth(rows.get()) > VALUE_DEPTH + 2 {
+            return Err(format!("a value is nested more than {VALUE_DEPTH} deep"));
         }
         let values: Vec<Vec<IgnoredAny>> = serde_json::from_str(rows.get()).map_err(|_| "rows must be a list of rows")?;
         if values.len() > ROWS {
@@ -84,26 +81,6 @@ impl TryFrom<Said> for Rows {
         }
         Ok(Self { columns, rows, more })
     }
-}
-
-/// How deep lists and objects are nested in a JSON text.
-fn depth(json: &str) -> usize {
-    let (mut depth, mut deepest, mut in_text) = (0_usize, 0, false);
-    let mut bytes = json.bytes();
-    while let Some(byte) = bytes.next() {
-        match byte {
-            b'\\' if in_text => _ = bytes.next(),
-            b'"' => in_text = !in_text,
-            _ if in_text => {}
-            b'[' | b'{' => {
-                depth += 1;
-                deepest = deepest.max(depth);
-            }
-            b']' | b'}' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-    }
-    deepest
 }
 
 impl Rows {

@@ -1,7 +1,7 @@
 //! What the tiles say of their scripts, as their files are in the folder now.
 
 use serde_json::{Map, Value};
-use tilee_rules::manifest::{Refreshing, Script, windows_over_limit};
+use tilee_rules::manifest::{Refreshing, Script, uses_database, windows_over_limit};
 use tilee_rules::names::TileName;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
 use tilee_workspace::find::Found;
@@ -10,15 +10,25 @@ use tilee_workspace::refusal::Result;
 use super::schedule::Declared;
 use crate::repo::{Place, Repository};
 
-/// The refresh script of every tile that has one, and the tiles whose file cannot be read right now.
-pub async fn refreshing(repository: &Repository) -> Result<(Declared, Vec<TileName>)> {
+#[derive(Default)]
+pub struct Tiles {
+    /// The refresh script of every tile that has one.
+    pub scripts: Declared,
+    /// Those whose file cannot be read right now.
+    pub unreadable: Vec<TileName>,
+    /// Whether any needs the database, for whatever.
+    pub use_database: bool,
+}
+
+pub async fn tiles(repository: &Repository) -> Result<Tiles> {
     let found = repository.find(Place::Folder, &["widgets/*/widget.json"]).await?;
-    let (mut declared, mut unreadable) = (Declared::new(), Vec::new());
+    let Tiles { scripts: mut declared, mut unreadable, mut use_database } = Tiles::default();
     for (tile, manifest) in manifests(repository, &found).await? {
         let Some(manifest) = manifest else {
             unreadable.push(tile);
             continue;
         };
+        use_database |= uses_database(&manifest);
         if let Some(script) = Refreshing::of(&manifest, &repository.tile(&tile)) {
             declared.insert(tile, script);
         }
@@ -39,7 +49,7 @@ pub async fn refreshing(repository: &Repository) -> Result<(Declared, Vec<TileNa
             script.window = None;
         }
     }
-    Ok((declared, unreadable))
+    Ok(Tiles { scripts: declared, unreadable, use_database })
 }
 
 /// The script that connects a tile to a service, or why it cannot be run.
@@ -111,7 +121,7 @@ mod tests {
         symlink("../good/a.sh", workspace.path("widgets/link/a.sh")).unwrap();
         tile("half", "{ \"version\": 1,");
         tile("none", r#"{ "version": 1, "title": "A" }"#);
-        let (declared, unreadable) = refreshing(&workspace.repository).await.unwrap();
+        let Tiles { scripts: declared, unreadable, .. } = tiles(&workspace.repository).await.unwrap();
         assert_eq!(unreadable, ["half".try_into().unwrap()]);
         let said: Vec<_> = declared.iter().map(|(tile, script)| (&**tile, script.as_ref().map(|script| script.script.args.join(" ")).map_err(String::as_str))).collect();
         let wrong = |why| Err::<String, _>(why);
@@ -142,7 +152,7 @@ mod tests {
             refresh(name, &format!(r#", "window": {{ "from": "{from}", "until": "{until}", "every": "5m" }}"#));
         }
         std::fs::set_permissions(workspace.path("widgets/plain/a.sh"), std::fs::Permissions::from_mode(0o775)).unwrap();
-        let (declared, _) = refreshing(&workspace.repository).await.unwrap();
+        let declared = tiles(&workspace.repository).await.unwrap().scripts;
         let has_window = |tile: &str| declared[&TileName::try_from(tile).unwrap()].as_ref().unwrap().window.is_some();
         assert_eq!((has_window("good"), has_window("plain")), (true, false));
     }

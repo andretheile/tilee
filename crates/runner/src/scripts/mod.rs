@@ -30,9 +30,10 @@ use crate::person::Said;
 use crate::reports::{Kind, NotSent, Report, Reports};
 use crate::secrets::News;
 use crate::triggers::{Answer, Kinds};
+use declared::Tiles;
 pub use runs::Starter;
 pub use schedule::NoWindow;
-use schedule::{Schedules, Status};
+use schedule::{Came, Schedules, Status};
 
 const STATUS: &str = "/api/workspace/refresh-status";
 /// The clock may be set, and the machine may have stood still: so when the next one is due is looked at this often.
@@ -102,6 +103,8 @@ impl Scripts {
         self.0.reports.tried(Kind::Draft, &mut drafts).await;
         self.recall().await;
         self.read().await;
+        // A script may read the one, and is told of the other.
+        tokio::join!(self.0.starter.database.settled(), self.0.starter.allowance.measured_once());
         self.0.stage.send_if_modified(|stage| *stage == Stage::Begins && std::mem::replace(stage, Stage::Goes) == Stage::Begins);
         self.0.reports.changed(Kind::Scripts);
         tokio::join!(self.keep_reading(drafts), self.hear(news), self.run_what_is_due());
@@ -145,8 +148,9 @@ impl Scripts {
 
     async fn read(&self) {
         let _turn = self.0.reading.lock().await;
-        match declared::refreshing(&self.0.starter.repository).await {
-            Ok((declared, unreadable)) => {
+        match declared::tiles(&self.0.starter.repository).await {
+            Ok(Tiles { scripts: declared, unreadable, use_database }) => {
+                self.0.starter.database.is_declared(use_database);
                 let is_known = declared.keys().all(|tile| self.schedules().has(tile));
                 if !is_known {
                     // The hub takes the data of a tile and the state of its script only when it has the tile.
@@ -186,9 +190,10 @@ impl Scripts {
             let begun = tokio::time::Instant::now();
             let ran = starter.refresh(&tile, &script, self.ending()).await;
             let ms = begun.elapsed().as_millis();
-            match &ran.failure {
-                None => log.info("refresh.done", &[("widget", &tile), ("ms", &ms)]),
-                Some(why) => log.warn("refresh.failed", &[("widget", &tile), ("ms", &ms), ("reason", &why.text.lines().last().unwrap_or_default())]),
+            match &ran.came {
+                Came::Well => log.info("refresh.done", &[("widget", &tile), ("ms", &ms)]),
+                Came::Held(why) => log.warn("refresh.not-started", &[("widget", &tile), ("reason", &why.text)]),
+                Came::Failed(why) => log.warn("refresh.failed", &[("widget", &tile), ("ms", &ms), ("reason", &why.text.lines().last().unwrap_or_default())]),
             }
             self.change(|schedules, now| schedules.ended(&tile, &script, ran, now));
         }
@@ -321,6 +326,8 @@ pub mod tests {
             users: Users::together(),
             callers,
             secrets,
+            database: crate::database::tests::none(hub),
+            allowance: crate::allowance::tests::of_nothing(hub),
             person: Person::default(),
             env: [("PATH".into(), std::env::var("PATH").unwrap())].into(),
             writable: workspace.path(".."),

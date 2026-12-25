@@ -1,8 +1,10 @@
 //! A workspace's own database: a PostgreSQL server that runs as `db` and is reached over its socket alone.
 //!
 //! [`supervisor`] makes it when something needs one for the first time, starts it, holds every session to its
-//! limits, and does what the runner asks of it. Its rules are the image's, in `docker/postgres`. `board-db` is what
-//! the scripts call: what the volume holds, a dump of a stopped workspace, the projects' schemas.
+//! limits, and does what the runner asks of it over the line that the start hands to both: an [`Ask`] on each, and what
+//! the supervisor [says](Said). The runner reads it itself in a [`Session`]. Its rules are the image's, in
+//! `docker/postgres`. `board-db` is what the scripts call: what the volume holds, a dump of a stopped workspace, the
+//! projects' schemas.
 
 mod client;
 mod contents;
@@ -18,11 +20,15 @@ use std::time::Duration;
 
 use tilee_log::Log;
 
+pub use client::{Column, Described, Session, literal};
+pub use contents::Grant;
 pub(crate) use supervisor::Supervise;
+pub use supervisor::{Ask, Asked, Said, State};
+pub use watch::Sessions;
 
 use crate::refusal::{About as _, Refusal, Result};
 use server::{Reach, Server};
-use supervisor::{Ask, NONE_YET};
+use supervisor::NONE_YET;
 
 /// The folder of the server's socket, which is `db`'s own, and of the group of those who may connect.
 const SOCKETS: &str = "/run/board/db";
@@ -69,9 +75,9 @@ pub(crate) fn run(args: &[OsString]) -> ExitCode {
         ["schemas"] => (1, schemas().about("the projects' schemas could not be read")),
         ["schema", name] => (1, contents::make_schema(name)),
         ["ensure"] => {
-            (1, supervisor::ask(&Ask::Ensure).map(|answer| println!("{}", if answer["created"] == true { "created and started database" } else { "database already ready" })))
+            (1, supervisor::ask(Ask::Ensure).map(|answer| println!("{}", if answer["created"] == true { "created and started database" } else { "database already ready" })))
         }
-        ["drop-empty"] => (1, supervisor::ask(&Ask::DropEmpty).map(|answer| println!("{}", answer["message"].as_str().unwrap_or_default()))),
+        ["drop-empty"] => (1, supervisor::ask(Ask::DropEmpty).map(|answer| println!("{}", answer["message"].as_str().unwrap_or_default()))),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

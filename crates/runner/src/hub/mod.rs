@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tilee_net::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER};
 use tilee_net::{Answer, Ask, Failure, HeaderMap, Method, Net, StatusCode, Url};
+use tokio::sync::watch;
 
 pub use line::{Came, Id, Trigger};
 pub use patience::Patience;
@@ -93,6 +94,18 @@ struct Inner {
     /// Its address, without a slash at its end.
     at: String,
     token: HeaderValue,
+    standing: watch::Sender<Standing>,
+}
+
+/// How the hub takes the workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// It was not asked yet, or is away.
+    Unknown,
+    /// It has the workspace on its line.
+    OnLine,
+    /// It does not take the workspace's token: that has ended, or its account is suspended.
+    Refused,
 }
 
 /// The workspace's token cannot stand in a header.
@@ -104,12 +117,16 @@ impl Hub {
     pub fn new(net: Net, at: String, token: &str) -> Result<Self, NoToken> {
         let mut token = HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| NoToken)?;
         token.set_sensitive(true);
-        Ok(Self(Arc::new(Inner { net, at, token })))
+        Ok(Self(Arc::new(Inner { net, at, token, standing: watch::Sender::new(Standing::Unknown) })))
     }
 
     /// Its address, as the workspace reaches it.
     pub fn address(&self) -> &str {
         &self.0.at
+    }
+
+    pub fn standing(&self) -> watch::Receiver<Standing> {
+        self.0.standing.subscribe()
     }
 
     /// What the hub has at a path.

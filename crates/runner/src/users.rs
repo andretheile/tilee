@@ -24,6 +24,8 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{OwnedRwLockReadGuard, RwLock, watch};
 use tokio::time::timeout;
 
+use crate::database::Database;
+
 /// A service answers at once, but for the 10 seconds that an end of all its user's processes may take. One that says
 /// nothing for so long was stopped, or hangs.
 const ANSWER: Duration = Duration::from_secs(30);
@@ -94,14 +96,16 @@ enum How {
         gone: watch::Sender<Option<String>>,
         /// Whoever ends all that runs as `work` waits for the runner's own programs that do.
         work: Arc<RwLock<()>>,
+        /// Where some of them have sessions, which a program of theirs may leave behind.
+        database: Database,
     },
     /// Everything runs as the runner itself, for tests on one machine.
     Together,
 }
 
 impl Users {
-    pub fn apart() -> Self {
-        Self(Arc::new(How::Apart { gone: watch::Sender::new(None), work: Arc::default() }))
+    pub fn apart(database: Database) -> Self {
+        Self(Arc::new(How::Apart { gone: watch::Sender::new(None), work: Arc::default(), database }))
     }
 
     pub fn together() -> Self {
@@ -204,9 +208,23 @@ impl Users {
         }
     }
 
-    /// Ends everything that runs as a user, whoever started it, and answers how much that was. Where everybody is the same
-    /// user, nothing is.
+    /// Ends everything that runs as a user, whoever started it, and its sessions of the database, and answers how many
+    /// programs that were. Where everybody is the same user, nothing is.
     pub async fn end_all(&self, user: User) -> Result<usize> {
+        let ended = self.end_programs(user).await;
+        self.end_sessions(user).await;
+        ended
+    }
+
+    async fn end_sessions(&self, user: User) {
+        if let How::Apart { database, .. } = &*self.0
+            && !matches!(user, User::Agent(_))
+        {
+            database.end_sessions(user).await;
+        }
+    }
+
+    async fn end_programs(&self, user: User) -> Result<usize> {
         let How::Apart { work, .. } = &*self.0 else { return Ok(0) };
         let _alone = if user == User::Work { Some(work.write().await) } else { None };
         let service = user.name();
@@ -339,6 +357,10 @@ impl Program {
             return Ok(exit);
         }
         let exit = self.how.end().await.inspect_err(|refusal| self.users.lost(self.user, refusal)).about(&self.name)?;
+        if self.user == User::Script {
+            // Nothing else runs as it, and its service has ended what this one left.
+            self.users.end_sessions(User::Script).await;
+        }
         self.ended = Some(exit);
         Ok(exit)
     }

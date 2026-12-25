@@ -1,0 +1,14 @@
+# What a workspace's container has of Debian, for the tests that make one of the machine they run on
+# (crates/workspace/tests/machine): the image's packet filter, first process, Python and PostgreSQL.
+name: What a workspace's container needs
+description: Installs nftables, tini, Python's venv and PostgreSQL 17, without a database of the machine's own.
+runs:
+  using: composite
+  steps:
+    - run: |
+        sudo install -d /etc/postgresql-common/createcluster.d
+        echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/tests.conf
+        sudo apt-get install -y --no-install-recommends nftables python3-venv tini postgresql-common
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get install -y --no-install-recommends postgresql-17
+      shell: bash

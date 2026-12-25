@@ -26,8 +26,8 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
-pub(crate) use client::pipe;
 pub use client::{ask, control};
+pub(crate) use client::{connect, pipe};
 pub(crate) use end::EndUser;
 pub(crate) use fresh::remove_own;
 pub(crate) use hold::{Become, Hold};
