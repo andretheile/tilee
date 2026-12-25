@@ -12,6 +12,7 @@ use tilee_kit::{Answer, Everyone, Time};
 use tilee_rules::Language;
 use tilee_storage::sharing::Told;
 use tilee_storage::tiles::Kind;
+use tilee_tiles::ShownAnew;
 
 use crate::needs::Look;
 use crate::tells::{Again, Tells};
@@ -29,6 +30,13 @@ pub(crate) fn begin(sharing: &Arc<Sharing>) {
         if let Some(this) = weak.upgrade().filter(|_| *view == View::Published) {
             let (account, before, now) = (Arc::clone(account), Arc::clone(before), Arc::clone(now));
             this.clone().aside("shares.settle-failed", async move { this.published_anew(&account, &before, &now).await });
+        }
+    });
+    let weak = Arc::downgrade(sharing);
+    sharing.kit.on(move |ShownAnew(tile): &ShownAnew| {
+        if let Some(this) = weak.upgrade() {
+            let tile = tile.clone();
+            this.clone().aside("shares.not-told", async move { this.shown_anew(tile).await });
         }
     });
 }
@@ -115,8 +123,19 @@ impl Sharing {
         told.await
     }
 
+    /// Has whoever has the tile open take it anew.
+    async fn shown_anew(self: &Arc<Self>, tile: TileId) -> Answer<()> {
+        let board = self.published(&tile.owner).await?;
+        // One that is only on the draft is seen by nobody else.
+        let Some(about) = board.tiles.get(&tile.name) else { return Ok(()) };
+        let mut look = Look::of(tile, about.revision.clone(), &about.manifest);
+        self.complete(&mut [&mut look]).await?;
+        let (this, owner) = (Arc::clone(self), Arc::clone(&look.tile.owner));
+        self.write(Actor::Hub, &owner, move |everyone, _, tells| this.tell_revision(everyone, &look, tells)).await
+    }
+
     fn tell_look(&self, everyone: &Everyone<'_>, before: &Board, now: &Board, look: &Look, tells: &mut Tells) -> Answer<()> {
-        let Look { tile: TileId { owner, name }, revision, .. } = look;
+        let TileId { owner, name } = &look.tile;
         let (was, is) = (before.tiles.get(name), &now.tiles[name]);
         let described_so = was.is_some_and(|was| was.manifest == is.manifest);
         let titled_so = was.is_some_and(|was| Language::ALL.into_iter().all(|language| was.manifest.title_in(language) == is.manifest.title_in(language)));
@@ -127,15 +146,28 @@ impl Sharing {
         } else if !described_so {
             tells.again(Again::Shared, viewers);
         } else if was.is_some_and(|was| was.revision != is.revision) {
-            let event = Event::new("shared-widget", &json!({ "ref": reference(&handle_of(everyone, owner)?, name), "revision": revision }));
-            viewers.for_each(|viewer| tells.event(&viewer, event.clone()));
-            let event = Event::new("widget", &json!({ "name": name, "revision": revision }));
-            for (visit, _) in self.visits.seeing(everyone, &look.tile)? {
-                tells.line(visit.line.clone(), event.clone());
-            }
+            return self.tell_revision(everyone, look, tells);
         }
-        if let Some(link) = everyone.audience(owner, name)?.link {
-            tells.link(link.hash, Event::new("widget", &json!({ "revision": revision })));
+        self.tell_link(everyone, look, tells)
+    }
+
+    /// Whoever has the tile hears its revision, and takes it anew if they have another one.
+    fn tell_revision(&self, everyone: &Everyone<'_>, look: &Look, tells: &mut Tells) -> Answer<()> {
+        let Look { tile: TileId { owner, name }, revision, .. } = look;
+        let event = Event::new("shared-widget", &json!({ "ref": reference(&handle_of(everyone, owner)?, name), "revision": revision }));
+        for (viewer, _) in self.viewers(everyone, owner, name)? {
+            tells.event(&viewer, event.clone());
+        }
+        let event = Event::new("widget", &json!({ "name": name, "revision": revision }));
+        for (visit, _) in self.visits.seeing(everyone, &look.tile)? {
+            tells.line(visit.line.clone(), event.clone());
+        }
+        self.tell_link(everyone, look, tells)
+    }
+
+    fn tell_link(&self, everyone: &Everyone<'_>, look: &Look, tells: &mut Tells) -> Answer<()> {
+        if let Some(link) = everyone.audience(&look.tile.owner, &look.tile.name)?.link {
+            tells.link(link.hash, Event::new("widget", &json!({ "revision": look.revision })));
         }
         Ok(())
     }

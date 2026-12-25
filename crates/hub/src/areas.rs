@@ -64,7 +64,7 @@ impl Areas {
             chat.keeps_from(tools);
         }
         let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })?;
-        let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
+        let tiles = Arc::new(Tiles::new(env, &tilee_tiles::On { kit, channels: &channels, boards: &boards, chat: &chat, scripts: &scripts, gallery: &gallery })?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
         let for_sharing = ForSharing {

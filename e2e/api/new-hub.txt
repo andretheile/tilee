@@ -6,15 +6,19 @@ apps/tokens.test.ts
 apps/vendors.test.ts
 boards/api.test.ts
 boards/assets.test.ts
+boards/caching-routes.test.ts
 boards/compression-caching.test.ts
+boards/documents-hub-board.test.ts
 boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
 boards/given-files-limits.test.ts
+boards/given-files-merge.test.ts
 boards/given-pictures.test.ts
 boards/history.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts
+boards/probe.test.ts
 boards/tile-collapse.test.ts
 boards/tile-documents.test.ts
 boards/tile-readers.test.ts
@@ -69,6 +73,7 @@ gallery/builder.test.ts
 gallery/covers.test.ts
 gallery/for-everyone.test.ts
 gallery/instructions.test.ts
+gallery/previews.test.ts
 gallery/proposals-projects.test.ts
 gallery/told.test.ts
 operator/agents.test.ts
