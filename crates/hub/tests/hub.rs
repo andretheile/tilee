@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
@@ -18,10 +19,21 @@ struct World {
     log: Arc<Mutex<Vec<String>>>,
 }
 
+/// A port that stays free until a hub takes it: no other test gets the same one, and it is below those that the system
+/// gives to whoever wants just any, and those of the tests from outside (`e2e/api/support/folders.ts`).
+async fn free_port() -> u16 {
+    static NEXT: AtomicU16 = AtomicU16::new(19_000);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::Relaxed);
+        if TcpListener::bind(("127.0.0.1", port)).await.is_ok() {
+            return port;
+        }
+    }
+}
+
 impl World {
     async fn new() -> Self {
-        let free = [TcpListener::bind("127.0.0.1:0").await.unwrap(), TcpListener::bind("127.0.0.1:0").await.unwrap()];
-        Self { folder: tempfile::tempdir().unwrap(), ports: free.map(|port| port.local_addr().unwrap().port()), log: Arc::default() }
+        Self { folder: tempfile::tempdir().unwrap(), ports: [free_port().await, free_port().await], log: Arc::default() }
     }
 
     fn env(&self, more: &[(&str, &str)]) -> Env {

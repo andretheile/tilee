@@ -52,6 +52,11 @@ impl<T: Serialize + DeserializeOwned> OwnFile<T> {
         text.push(b'\n');
         replace_for_good(&self.path, &text)
     }
+
+    /// It holds nothing any more, whether there was one or not.
+    pub fn remove(&self) -> io::Result<()> {
+        std::fs::remove_file(&self.path).or_else(|error| if error.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(error) })
+    }
 }
 
 /// The version that each of these files names. A file of another version is not read.
@@ -94,6 +99,9 @@ mod tests {
         file.write(&Kept { names: vec!["a".into()] }).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(OwnFile::<Kept>::open(path.clone(), &log).unwrap().1, Ok(Some(Kept { names: vec!["a".into()] })));
+        file.remove().unwrap();
+        file.remove().unwrap();
+        assert_eq!(OwnFile::<Kept>::open(path.clone(), &log).unwrap().1, Ok(None));
         std::fs::write(&path, "{ \"names\": ").unwrap();
         assert_eq!(OwnFile::<Kept>::open(path.clone(), &log).unwrap().1, Err(Broken));
         let left: Vec<_> = std::fs::read_dir(path.parent().unwrap()).unwrap().map(|entry| entry.unwrap().path()).collect();

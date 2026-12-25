@@ -45,6 +45,8 @@ pub enum Kind {
     /// How the agents are.
     Agents,
     Secrets,
+    /// Which mailbox is connected.
+    Mailbox,
     /// How the projects stand.
     Projects,
     /// What its files and its database take.
@@ -65,6 +67,7 @@ impl Kind {
             Self::History => "history",
             Self::Agents => "agents",
             Self::Secrets => "secrets",
+            Self::Mailbox => "mailbox",
             Self::Projects => "projects",
             Self::Usage => "usage",
             Self::AssistantTables => "assistant-tables",
@@ -117,11 +120,18 @@ pub struct Whole<F> {
     path: &'static str,
     is_now: F,
     sent: Option<Value>,
+    /// Where the hub has no such path, it does not want to hear of it.
+    may_be_missing: bool,
 }
 
 impl<F: Fn() -> Option<Value> + Send> Whole<F> {
     pub fn new(path: &'static str, is_now: F) -> Self {
-        Self { path, is_now, sent: None }
+        Self { path, is_now, sent: None, may_be_missing: false }
+    }
+
+    /// The same for a path that only some hubs have.
+    pub fn where_there_is_one(self) -> Self {
+        Self { may_be_missing: true, ..self }
     }
 }
 
@@ -130,8 +140,10 @@ impl<F: Fn() -> Option<Value> + Send> Report for Whole<F> {
         let now = (self.is_now)();
         async move {
             let Some(now) = now.filter(|now| anew || self.sent.as_ref() != Some(now)) else { return Ok(false) };
-            hub.put(self.path, &now).await?;
-            self.sent = Some(now);
+            match hub.put(self.path, &now).await {
+                Err(failure) if !(self.may_be_missing && failure.is_missing()) => return Err(failure.into()),
+                _ => self.sent = Some(now),
+            }
             Ok(true)
         }
         .boxed()

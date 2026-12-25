@@ -1,7 +1,7 @@
 // The chat of a person with the agents in their workspace: what they say in it at the page, and the runs that answer.
 
 import type { ChatEvent, ChatMessage, ChatResponse, ChatRun, Conversation, PostMessageResponse } from '../../api/support/types.ts';
-import { waitFor } from '../../api/support/wait.ts';
+import { waitFor } from './wait.ts';
 import type { World } from '../../api/support/world.ts';
 import type { Page } from './page.ts';
 
