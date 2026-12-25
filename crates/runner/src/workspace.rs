@@ -116,7 +116,7 @@ pub async fn run(
         allowance: allowance.clone(),
         projects: projects.clone(),
         person: person.clone(),
-        env,
+        env: env.clone(),
     });
     let jobs = Jobs::open(Arc::clone(&starter), work.join("jobs.json"), hub.clone(), log.clone())?;
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
@@ -153,6 +153,7 @@ pub async fn run(
         secrets: secrets.clone(),
         projects: projects.clone(),
         person: person.clone(),
+        env,
     };
     let runs = Runs::open(parts, memory.clone(), &settings.home, log.clone())?;
     runs.close_notes().await;

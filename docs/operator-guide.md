@@ -287,7 +287,7 @@ docker logs board-ws-ann | grep -E 'run\.start|exec\.refused|socket\.refused|che
 
 `run.start` names who runs a run's commands and the protections in effect; `exec.refused` and `socket.refused` show a request that was refused; `check.result` the last "Check". `scripts/ws ann --as root` is root with the container's three capabilities: it can become any user (`setpriv`) but cannot read a user's files as root.
 
-Where the time of a chat run goes: the hub's `chat.dispatched` (`ms` since the message or routine was accepted), then in the workspace's log `trigger.received` and, each with `ms` since then, `run.check-begun` (an assistant's run: the state of the repository before it is kept), `run.prepared`, `run.spawned` (the agent's program was started), `run.first-output`, `run.first-text` (absent when the run gave no answer text), `run.first-sent` (the first that the hub heard of it) and `run.end`. `docker logs board-ws-ann | grep -E 'trigger\.received|run\.'` shows them.
+Where the time of a chat run goes: the hub's `chat.dispatched` (`ms` since the message or routine was accepted), then in the workspace's log `trigger.received` and, each with `ms` since then, `run.check-begun` (an assistant's run: the state of the repository before it is kept), `run.prepared` (an assistant that begins anew has the list of its tiles and notes by then, or `run.not-briefed` says why not, and the assistant looks them up itself), `run.spawned` (the agent's program was started), `run.first-output`, `run.first-text` (absent when the run gave no answer text), `run.first-sent` (the first that the hub heard of it) and `run.end`. `docker logs board-ws-ann | grep -E 'trigger\.received|run\.'` shows them.
 
 ## Networks
 

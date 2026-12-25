@@ -93,6 +93,9 @@ function storeKeys(s: Setup): string[] {
   return fs.existsSync(file) ? Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).conversations) : [];
 }
 
+/** A prompt without what the workspace says of itself in it (runner/src/brief.ts). */
+const unbriefed = (prompt: string) => prompt.replace(/As this conversation began, .*\n(?:>.*\n)+\n/, '');
+
 describe('assistant runs', () => {
   it('answer with the preamble, in a session of their own, and never commit', async () => {
     const s = await setup();
@@ -109,7 +112,10 @@ describe('assistant runs', () => {
     expect(s.user.chat.messages.filter((m) => m.conversation === 'assistant').map((m) => m.role)).toEqual(['user', 'agent']);
 
     const assistantPrompts = () => prompts(s, (k) => k.startsWith('assistant:'));
-    expect(assistantPrompts()).toEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nWhat is on my list?`]);
+    const [asked, ...others] = assistantPrompts();
+    // As a conversation begins, it knows the tiles and need not look them up.
+    expect(asked).toMatch(/\n> {3}notes +"Notes" +pinned +only you\n/);
+    expect([unbriefed(asked!), others]).toEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nWhat is on my list?`, []]);
     const start = s.log.events.find((e) => e.event === 'run.start' && e.fields.run === run.id)!;
     expect(start.fields).toMatchObject({ mode: 'assistant', origin: 'chat' });
     expect(String(start.fields.protection)).toContain('Claude deny rules');
@@ -397,7 +403,7 @@ describe('routine runs', () => {
     const hubPrompt = routinePrompt('Morning', 'Look at the weather.', true);
     const trigger = s.user.outcomes.find((o) => o.trigger.run === run.id)!.trigger;
     expect(trigger).toMatchObject({ mode: 'assistant', origin: 'routine', conversation: `routine:${created.json.id}`, newConversation: true, routine: { id: created.json.id, title: 'Morning', quiet: true }, prompt: hubPrompt });
-    expect(allPrompts(s)).toContainEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${hubPrompt}`]);
+    expect(allPrompts(s).map((prompts) => prompts.map(unbriefed))).toContainEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${hubPrompt}`]);
     // Not the chat's session, and none kept for the routine.
     expect(endOf(s, run).text).not.toContain('You said before');
     expect(storeKeys(s)).toEqual([expect.stringMatching(/^assistant:c_/)]);

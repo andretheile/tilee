@@ -22,6 +22,7 @@
 // place is free, or ends it with a message when the earlier one could not be stopped in time.
 
 import path from 'node:path';
+import { briefOf } from './brief.ts';
 import { AgentRun, type AgentRunTimings } from './agent-run.ts';
 import { BRIDGE_DEADLINE_MS } from './agents/codex.ts';
 import { activityEvent, truncate as truncateText } from './agents/common.ts';
@@ -706,12 +707,24 @@ export class Chat {
    * message (a command such as `/review`) goes to the CLI exactly as the user wrote it,
    * so that its own commands and the user's skills work; everything else about the run stays.
    */
-  private promptFor(current: Current, text: string): string {
+  private promptFor(current: Current, text: string, brief = ''): string {
     if (current.raw) return text;
     // The person's language, as one line after the preamble, when they chose one.
     const preamble = current.mode === 'builder' ? PROMPT_PREFIX : ASSISTANT_PREAMBLE;
     const lines = [preamble, current.notes ? notesLine(current.notes) : null, current.language];
-    return `${lines.filter(Boolean).join('\n')}\n\n${text}`;
+    return `${lines.filter(Boolean).join('\n')}\n\n${brief ? `${brief}\n\n` : ''}${text}`;
+  }
+
+  /** What the workspace says of itself to an assistant that begins anew. Without it the agent asks for that itself. */
+  private async briefFor(current: Current, env: NodeJS.ProcessEnv): Promise<string> {
+    if (current.mode !== 'assistant' || current.raw || current.cancelled) return '';
+    try {
+      // It is no command of a CLI, which would find the image's shells first.
+      return await briefOf(this.opts.dir, { ...env, PATH: this.opts.env.PATH }, this.exec.spawner('quiet'), (pid) => current.cliPids.push(pid));
+    } catch (error) {
+      this.opts.log.warn('run.not-briefed', { run: current.run, error: errorText(error) });
+      return '';
+    }
   }
 
   /**
@@ -1144,7 +1157,8 @@ export class Chat {
     // The attached files, once nothing of the run's command user is left from an earlier run
     // and only if the run starts; their lines follow the user's text.
     const attached = !blocked && current.attachments.length ? await this.attach(current, onEvent) : '';
-    const prompt = this.promptFor(current, attached ? (text.trim() ? `${text}\n\n${attached}` : attached) : text);
+    const brief = !blocked && sessionId === null ? await this.briefFor(current, env) : '';
+    const prompt = this.promptFor(current, attached ? (text.trim() ? `${text}\n\n${attached}` : attached) : text, brief);
     const attempt = (session: string | null, limitMs: number): Promise<Outcome> =>
       blocked
         ? Promise.resolve({ result: { ok: false, text: '', error: failure('unavailable' as const, blocked) }, sessionId: null, producedOutput: false, model: null })

@@ -261,6 +261,15 @@ impl Use {
         Some(say!("run.repo_file", file = *file, agent = self.agent.label()))
     }
 
+    /// Whether the agent has a session of a conversation, in which it knows what was said there.
+    pub fn goes_on(&self, conversation: Option<&str>, is_new: bool) -> bool {
+        self.session_of(conversation, is_new).is_some()
+    }
+
+    fn session_of(&self, conversation: Option<&str>, is_new: bool) -> Option<String> {
+        conversation.filter(|_| !is_new).and_then(|conversation| self.agents.sessions().of(conversation, self.agent).map(str::to_owned))
+    }
+
     /// Has the agent do what it is asked for, and tells what it says and does on the way.
     pub async fn run(&self, task: &Task, tell: &mut (dyn FnMut(Event) + Send)) -> Outcome {
         let (work, log) = (&of(self.agent).work, &self.agents.0.log);
@@ -277,7 +286,7 @@ impl Use {
             _ => self.agents.0.repository.text(Place::Folder, file, MANUAL_MOST).await.ok().flatten(),
         };
         let manual = manual.as_deref().map(str::trim).filter(|manual| !manual.is_empty()).map(|manual| (file, manual));
-        let stored = task.conversation.as_deref().filter(|_| !task.is_new).and_then(|conversation| self.agents.sessions().of(conversation, self.agent).map(str::to_owned));
+        let stored = self.session_of(task.conversation.as_deref(), task.is_new);
         let model_as = task.model.as_deref().zip(task.effort.as_deref()).and_then(|(model, effort)| self.name_with(model, effort));
         let mut how = How { session: stored, effort: task.effort.clone(), is_kept_off: work.can_be_kept_off && !task.kept.is_empty() };
         let model_of = |how: &How| model_as.as_deref().filter(|_| how.effort.is_some()).or(task.model.as_deref());
