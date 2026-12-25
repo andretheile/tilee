@@ -22,9 +22,18 @@ fn an_assistants_commands_and_a_projects_reach_no_network() {
     container.sh("ip address add 8.8.8.8/32 dev lo");
     for address in ["127.0.0.1:80", "8.8.8.8:80", "[::1]:80"].into_iter().take(if has_v6(&container) { 3 } else { 2 }) {
         container.serve("root", address);
-        for (user, reaches) in
-            [("work", true), ("script", true), ("runner", true), ("claude", true), ("quiet", false), ("project1", false), ("projcmd2", false), ("intake", false), ("imap", false)]
-        {
+        for (user, reaches) in [
+            ("work", true),
+            ("script", true),
+            ("runner", true),
+            ("claude", true),
+            ("quiet", false),
+            ("project1", false),
+            ("projcmd2", false),
+            ("intake", false),
+            ("browser", false),
+            ("imap", false),
+        ] {
             let said = container.connect(user, address);
             assert!(if reaches { said == "uid 0" } else { is_refused(&said, address) }, "{user} to {address}: {said}");
         }

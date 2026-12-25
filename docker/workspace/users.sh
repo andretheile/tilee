@@ -3,7 +3,7 @@
 # the image is built, and by the tests of crates/workspace, which make a machine like it.
 #
 # Every number stays what it is: volumes hold files by them. No user may have a number from 1301 to 1304, 1321 to
-# 1325 and 1341 to 1348: those keep a service from the signals of its own user (crates/workspace/src/start/services.rs).
+# 1326 and 1341 to 1348: those keep a service from the signals of its own user (crates/workspace/src/start/services.rs).
 # The user 1004 and the group 1112 are nobody's.
 set -eu
 
@@ -39,10 +39,11 @@ asked 1121 opencode
 asked 1122 grok
 asked 1123 imap
 asked 1124 intake
+asked 1125 browser
 
 nologin=/usr/sbin/nologin
 # The runner and the agents' CLIs, whose shell hands every command over.
-user 1001 runner $nologin /home/runner repo,memory,files,shell,posix-sh,ask-claude,ask-codex,ask-grok,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,ask-imap,ask-intake
+user 1001 runner $nologin /home/runner repo,memory,files,shell,posix-sh,ask-claude,ask-codex,ask-grok,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,ask-imap,ask-intake,ask-browser
 cli=repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner
 user 1002 claude /opt/board/shim/bash /home/claude $cli
 user 1003 codex /opt/board/shim/bash /home/codex $cli
@@ -56,10 +57,11 @@ user 1006 work /bin/bash /home/work repo,tmp-builder,ask-runner,ask-db,files,she
 user 1007 quiet /bin/bash /home/quiet memory,tmp-assistant,ask-runner,ask-db,shell,posix-sh
 user 1008 script $nologin /home/script ask-runner,ask-db,files,shell,posix-sh
 user 1010 job $nologin /home/job ask-runner,ask-db,files,shell,posix-sh
-# The database's server; the mail helper; a tile's own reader of a file.
+# The database's server; the mail helper; a tile's own reader of a file; the browser in which a builder sees a tile.
 user 1009 db $nologin /var/lib/board/db ask-db,shell,posix-sh
 user 1014 imap $nologin /nonexistent
 user 1015 intake $nologin /var/lib/board/intake-run
+user 1016 browser $nologin /var/lib/board/browser-run
 
 chmod 0755 /home
 for who in runner claude codex grok agy copilot opencode work quiet script job; do folder 0700 "$who" "$who" "/home/$who"; done
@@ -70,6 +72,7 @@ folder 2750 db ask-db /run/board/db
 ln -s /run/board/db /run/postgresql
 folder 0700 db db /var/lib/board/db
 folder 0700 intake intake /var/lib/board/intake-run
+folder 0700 browser browser /var/lib/board/browser-run
 folder 2775 work repo /workspace
 folder 2775 root files /files
 # Where a script or a job writes the secrets that it hands back: it can reach its own file there and list none.
@@ -117,7 +120,7 @@ done
 # Whatever a shell is called here, those who may start none cannot, and Grok Build only the one that it needs.
 may() { setpriv --reuid="$1" --regid="$1" --init-groups test -x "$2"; }
 for shell in $(grep '^/' /etc/shells); do
-  for who in claude codex agy copilot opencode imap intake projcmd1 projcmd2 projcmd3 projcmd4; do
+  for who in claude codex agy copilot opencode imap intake browser projcmd1 projcmd2 projcmd3 projcmd4; do
     if may "$who" "$shell"; then echo "$who can start $shell" >&2; exit 1; fi
   done
   if may grok "$shell" && [ "$(readlink -f "$shell")" != "$(readlink -f /bin/sh)" ]; then echo "grok can start $shell" >&2; exit 1; fi
@@ -128,10 +131,11 @@ may grok /bin/sh
 # A shared folder takes the number of its group; nobody else may have become somebody they are not.
 test "$(id -G imap)" = 1014
 test "$(id -G intake)" = 1015
+test "$(id -G browser)" = 1016
 for n in 1 2 3 4; do
   test "$(getent group "project-read$n" | cut -d: -f4)" = "projcmd$n,work,quiet"
   test "$(getent group "home$n" | cut -d: -f4)" = runner
 done
-for id in 1301 1302 1303 1304 1321 1322 1323 1324 1325 1341 1342 1343 1344 1345 1346 1347 1348; do
+for id in 1301 1302 1303 1304 1321 1322 1323 1324 1325 1326 1341 1342 1343 1344 1345 1346 1347 1348; do
   if getent passwd "$id"; then echo "the user of number $id would reach a service" >&2; exit 1; fi
 done

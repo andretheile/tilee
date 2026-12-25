@@ -228,6 +228,13 @@ impl Container {
         serde_json::from_str(&ran.out).unwrap_or_else(|_| panic!("{ran:?}"))
     }
 
+    /// Has the runner say these lines to one of the helpers, and answers what it says, line by line.
+    pub fn helper_says(&self, service: &str, name: &str, lines: &str) -> Vec<Value> {
+        let program = program(&[&format!("/opt/board/runner/exec/{name}")]);
+        let ran = self.ask_giving("runner", service, 3, &format!("{program}\n"), lines).end();
+        ran.out.lines().map(|line| serde_json::from_str(line).unwrap_or_else(|_| panic!("{ran:?}"))).collect()
+    }
+
     /// Has the runner start a script as somebody, and waits for its end.
     pub fn script(&self, service: &str, script: &str) -> Ran {
         self.ask("runner", service, &program(&["/bin/sh", "-c", script])).end()

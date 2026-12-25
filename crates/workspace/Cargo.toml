@@ -26,7 +26,9 @@ toml = { version = "1.2", default-features = false, features = ["parse", "serde"
 webpki-roots.workspace = true
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile.workspace = true
+tilee-document.workspace = true
 tilee-stand-ins.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread"] }
 

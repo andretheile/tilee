@@ -14,6 +14,7 @@ mod open;
 mod prepare;
 mod projects;
 mod queries;
+mod see;
 mod services;
 mod shell;
 mod start;

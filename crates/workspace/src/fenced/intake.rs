@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use tilee_rules::intake::PRINTED_MAX_BYTES;
 use tilee_rules::names::TileName;
 
-use super::{Ended, Fenced, MIB, check_seconds, my_name};
+use super::{Ended, Fenced, MIB, PROCESSES, check_seconds, my_name};
 use crate::folder::Held;
 use crate::refusal::{Refusal, Result};
 use crate::request::answer;
@@ -88,7 +88,7 @@ fn run(request: Reading) -> Result<Ended> {
     env.extend(own.map(|(name, value)| (name.to_owned(), value.to_owned())));
     input.insert("file".to_owned(), Value::from(file));
     let argv = std::iter::once(format!("{REPO}/{folder}/{script}")).chain(args).collect();
-    let ended = Fenced { argv, env, folder: RUN, seconds, most: PRINTED_MAX_BYTES, input: Some(held(&input)?), reaches: Some(reaches) }.run();
+    let ended = Fenced { argv, env, folder: RUN, seconds, processes: PROCESSES, reaches: Some(reaches) }.run(Some(held(&input)?), PRINTED_MAX_BYTES);
     // It is the script's own fault, such as a first line with a program that this user may not start.
     ended.map_err(|refusal| if refusal.is("no_landlock") { refusal } else { Refusal::new("no_program", format!("{script} could not be started ({}: {refusal})", refusal.code)) })
 }

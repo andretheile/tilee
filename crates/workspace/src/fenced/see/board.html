@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 0; overflow: hidden; }
+  iframe { display: block; border: 0; width: 100vw; height: 100vh; }
+</style>
+<script>
+  // Stands for the board around one tile: tells it what the board tells a tile, and takes what it says. What a tile
+  // stores is answered as if it were kept, and forgotten.
+  const errors = [];
+  const MOST = 20;
+
+  function failed(message, stack) {
+    if (errors.length < MOST) errors.push({ message: String(message).slice(0, 2000), stack: String(stack || '').slice(0, 8000) });
+  }
+
+  const REFUSED = { 'board:query': 'not_available', 'board:mark': 'no_press', 'board:ask': 'no_press', 'board:graph': 'no_press' };
+
+  // Shows the tile of this address, and is done once it has been told everything, or has loaded and asks for nothing.
+  function show(address, card, says) {
+    document.body.style.background = card;
+    const frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms');
+    frame.referrerPolicy = 'no-referrer';
+    frame.src = address;
+    const tell = (message) => frame.contentWindow.postMessage(message, '*');
+    let [wasTold, loads] = [false, 0];
+    return new Promise((done) => {
+      addEventListener('message', ({ source, data }) => {
+        if (source !== frame.contentWindow || typeof data?.type !== 'string') return;
+        const answer = (rest) => tell({ type: data.type + '-result', id: data.id, ...rest });
+        if (data.type === 'board:ready') {
+          if (!wasTold) says.forEach(tell);
+          wasTold = true;
+          done();
+        } else if (data.type === 'board:error') failed(data.message, data.stack);
+        else if (data.type === 'board:set-data') answer({ ok: true, updatedAt: new Date().toISOString() });
+        else if (data.type === 'board:now') answer({ ok: true });
+        else if (data.type in REFUSED) answer({ ok: false, code: REFUSED[data.type], error: 'This is not to be had while a builder looks at the tile.' });
+      });
+      frame.addEventListener('load', () => {
+        loads += 1;
+        if (loads === 2) failed('It tried to open another page, so the board stopped it.');
+        setTimeout(done, 200);
+      });
+      document.body.append(frame);
+    });
+  }
+</script>

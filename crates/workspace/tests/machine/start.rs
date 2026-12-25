@@ -26,7 +26,7 @@ fn after_the_start_nobody_is_root_and_nobody_has_a_right() {
     assert_eq!(container.sh("stat -c '%U %G %a' /run/board/runner/board.sock /run/board/work/exec.sock"), "root ask-runner 660\nroot ask-work 660\n");
     let env = container.sh("tr '\\0' '\\n' < /proc/1/environ | sort");
     assert_eq!(env, "HOME=/home/runner\nLANG=C.UTF-8\nLOGNAME=runner\nPATH=/opt/board/shim:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nUSER=runner\n");
-    assert_eq!(container.sh("readlink /proc/1/cwd; grep Groups /proc/1/status | wc -w"), "/workspace\n36\n");
+    assert_eq!(container.sh("readlink /proc/1/cwd; grep Groups /proc/1/status | wc -w"), "/workspace\n37\n");
     // Nobody can watch a service, or hold it.
     for user in ["work", "script", "project1", "claude", "runner"] {
         let pid = container.sh("pgrep -f '[s]erve work'").trim().to_owned();

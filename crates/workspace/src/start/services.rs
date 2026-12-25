@@ -26,8 +26,10 @@ pub const PROJECTS: [&str; 4] = ["project1", "project2", "project3", "project4"]
 const COMMANDS: [&str; 4] = ["projcmd1", "projcmd2", "projcmd3", "projcmd4"];
 /// As whom a tile's own reader of a file runs.
 const READER: &str = "intake";
+/// As whom the browser runs in which a builder sees a tile.
+const BROWSER: &str = "browser";
 /// The users that send nothing at all.
-pub const FENCED: [&str; 5] = [COMMANDS[0], COMMANDS[1], COMMANDS[2], COMMANDS[3], READER];
+pub const FENCED: [&str; 6] = [COMMANDS[0], COMMANDS[1], COMMANDS[2], COMMANDS[3], READER, BROWSER];
 /// The user of the mail helper.
 pub const MAIL: &str = "imap";
 
@@ -71,6 +73,7 @@ fn of_a_workspace() -> Result<Vec<Service>> {
     all.extend(PROJECTS.into_iter().zip(1301..).map(|(user, keeper)| again(user, any.clone(), keeper)));
     all.extend(COMMANDS.into_iter().zip(1321..).map(|(user, keeper)| again(user, only(&[&own("board-command")]), keeper)));
     all.push(again(READER, only(&[&own("board-intake")]), 1325));
+    all.push(again(BROWSER, only(&[&own("board-see")]), 1326));
     Ok(all)
 }
 

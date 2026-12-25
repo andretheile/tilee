@@ -53,6 +53,7 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
         "board-command" => fenced::command(),
         "board-project" => projects::run(),
         "board-intake" => fenced::intake(),
+        "board-see" => fenced::see(),
         Serve::NAME => step::run::<Serve>(),
         Keep::NAME => step::run::<Keep>(),
         Becoming::NAME => step::run::<Becoming>(),

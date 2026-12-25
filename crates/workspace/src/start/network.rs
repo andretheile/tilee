@@ -61,7 +61,7 @@ pub fn for_a_workspace() -> Result<()> {
         format!("meta skuid {mail} counter reject"),
     ];
     set(Table { name: "board-imap", keeps: "the mail helper to port 993 of public addresses", chains: vec![(OUT, rules)] })?;
-    set(Table { name: "board-commands", keeps: "the projects' command users and intake from the network", chains: vec![(OUT, nothing(uids(&FENCED)?))] })
+    set(Table { name: "board-commands", keeps: "the projects' command users, intake and browser from the network", chains: vec![(OUT, nothing(uids(&FENCED)?))] })
 }
 
 /// A socket of a CLI's user answers that user alone, such as the server that some CLIs run for themselves.

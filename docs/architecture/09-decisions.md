@@ -171,6 +171,20 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Why.** Many work here at once, most of them coding agents that begin without knowing anything. A structure that is the same everywhere is one less thing to learn, and text beside the code changes with it in one pull request.
 
+## 19. A builder looks at its tile in a browser of the workspace
+
+**Question.** An agent writes a tile without seeing it. Where is it drawn so that it can?
+
+**Decided.** In the person's workspace, by Chromium without a window, as a user of its own who reaches no network and no file. The workspace's program speaks to it through a pair of pipes and brings it what the tile asks for. A picture is what the agent gets, and nothing of the tile's is kept.
+
+**Why not at the hub.** A tile's script can be a stranger's, and [agents and scripts never run on the hub](#4-agents-and-scripts-never-run-on-the-hub).
+
+**Why not in the person's own browser.** It would work only while they have the page open, and show what is theirs to the agent.
+
+**Its own sandbox is off**, as it needs namespaces, which a workspace's container may not make. The Unix user, the packet filter and Landlock are in its place, and they hold for the whole browser, not only for the part that draws.
+
+**It costs** about 350 MB of the image, and about 150 MB of memory for less than a second.
+
 ## Put off
 
 | What | Why not now | Look again when |
