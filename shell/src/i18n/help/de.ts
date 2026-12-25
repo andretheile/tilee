@@ -363,6 +363,7 @@ export const helpDe: HelpWriter = (f) => {
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} folgt deinem Gerät.`,
             `${b(t('Choose a look'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift. Es gibt sechs: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} und ${b(t('Contrast'))}.`,
+            `${b(t('Your looks'))}: Looks, die für dich gemacht sind. Sag dem Builder, wie sich dein Board anfühlen soll, zum Beispiel warm wie ein altes Kochbuch. ${b(t('Try it'))} unter seiner Antwort zeigt den Look auf deinem Board, und erst ${b(t('Use this look#own'))} behält ihn.`,
             `${b(t('Adjust “{look}”', { look: t('Calm') }))}: was du an deinem Aussehen ändern kannst. Manche haben fertige Varianten; ${b(t('Calm'))} hat die Stile von früher als seine, und du wählst, ob Heute eine Überschrift ist oder auf einer Karte steht und wo der Chat-Knopf ist; ${b(t('Glazed tiles'))} hat andere Muster zur Wahl, oder keins. ${b(t('Undo the adjustments'))} bringt das Aussehen zurück, wie es gemacht ist.`,
             `${b(t('Text size'))} und ${b(t('Spacing'))} gelten für jedes Aussehen, das sie hat.`,
             `${b(t('Background'))}: keiner, ein Verlauf oder ${b(t('Your picture'))} nach ${b(t('Upload a picture'))} (PNG, JPEG oder WebP, bis 5 MB). Mit einem Hintergrund können Kacheln ihn durchscheinen lassen.`,

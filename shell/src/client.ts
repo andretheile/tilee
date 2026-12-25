@@ -200,6 +200,7 @@ import {
   SECRET_VALUE_MAX_BYTES,
   hasPinnedWidget,
   type PinnedTile,
+  type OwnLook,
 } from './shared/index.ts';
 import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
@@ -217,7 +218,7 @@ import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { askSigninOptions } from './signin-options.ts';
-import { sentTheme } from './theme-file.ts';
+import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
@@ -436,6 +437,12 @@ export interface ClientState {
   assets: AssetsResponse | null;
   /** A theme the Look panel shows before anything is sent. */
   themePreview: ThemeFile | null;
+  /**
+   * The look of the person's own (its name) that this page shows on their board to try it, until they
+   * take it or go back; null while they try none. Nothing of it is stored: the page opened again shows
+   * the board's own look.
+   */
+  tryingLook: string | null;
   /** A theme or layout sent from the page, shown until the board has it, or taken back if it fails. */
   pendingTheme: PendingEdit<ThemeFile> | null;
   pendingLayout: PendingEdit<PinnedEntry[]> | null;
@@ -652,23 +659,43 @@ function sameValue(a: unknown, b: unknown): boolean {
   return canonical(a) === canonical(b);
 }
 
+/** The look of the person's own that they are trying; null while they try none. */
+export const triedLook = ({ board, tryingLook }: Pick<ClientState, 'board' | 'tryingLook'>): OwnLook | null => board?.looks?.find(({ name }) => name === tryingLook) ?? null;
+
+/** The theme the board has or is about to have, as the person chose it: without a look they are only trying. */
+export const chosenTheme = (state: ClientState): ThemeFile | undefined => state.themePreview ?? state.pendingTheme?.value ?? state.board?.theme;
+
 /**
- * The board as the page shows it: the owner's draft with the edits on their way, and the theme the
- * Look panel previews. The published view shows what was committed, and nothing else.
+ * The board with a look that is being tried, as it was put together last. A look can be tried for
+ * long, while an answer is being written and the state changes many times a second: the same board in
+ * the same look stays the same object, and what draws it does not start over.
+ */
+let lastTried: { board: BoardResponse; look: OwnLook; next: BoardResponse } | null = null;
+
+function boardTrying(board: BoardResponse, look: OwnLook): BoardResponse {
+  if (lastTried?.board !== board || lastTried.look !== look) lastTried = { board, look, next: { ...board, theme: withLook(board.theme, look) } };
+  return lastTried.next;
+}
+
+/**
+ * The board as the page shows it: the owner's draft with the edits on their way, the theme the Look
+ * panel previews, or the look the person is trying. The published view shows what was committed, and
+ * nothing else.
  */
 export function boardWithEdits(state: ClientState): BoardResponse | null {
   const board = state.board;
   if (!board || board.view === 'published') return board;
-  const theme = state.themePreview ?? state.pendingTheme?.value ?? board.theme;
+  const theme = chosenTheme(state) ?? board.theme;
   const pinned = state.pendingLayout?.value ?? board.board.pinned;
   const pending = state.pendingPage;
-  if (theme === board.theme && pinned === board.board.pinned && !pending) return board;
-  const next = { ...board, theme, board: { ...board.board, pinned } };
-  if (pending) {
-    if (pending.value === null) delete next.board.page;
-    else next.board.page = { pinned: pending.value };
+  let next = board;
+  if (theme !== board.theme || pinned !== board.board.pinned || pending) {
+    next = { ...board, theme, board: { ...board.board, pinned } };
+    if (pending?.value === null) delete next.board.page;
+    else if (pending) next.board.page = { pinned: pending.value };
   }
-  return next;
+  const look = triedLook(state);
+  return look && theme.look !== look.name ? boardTrying(next, look) : next;
 }
 
 /**
@@ -1094,6 +1121,7 @@ function firstState(): ClientState {
     timezone: null,
     assets: null,
     themePreview: null,
+    tryingLook: null,
     pendingTheme: null,
     pendingLayout: null,
     editNotice: null,
@@ -1664,7 +1692,10 @@ export class BoardClient implements DataSource {
       const board = withRefreshes(answer, this.#refreshedSince);
       const firstLoad = this.#state.auth !== 'signed-in';
       const newTiles = tilesNewOnBoard(this.#state.board, board, this.#state.newTiles);
-      this.#set({ board, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
+      // A look that the board wears by now, or no longer has, is not being tried any more.
+      const tried = triedLook({ board, tryingLook: this.#state.tryingLook });
+      const tryingLook = tried && tried.name !== board.theme.look ? tried.name : null;
+      this.#set({ board, tryingLook, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
       if (visit) this.#visitDue = false;
       this.#boardHas = heard;
       this.#boardFailed = 0;
@@ -1732,7 +1763,7 @@ export class BoardClient implements DataSource {
   /** Server mode: show the owner's draft (the default) or the published board. */
   setView(view: BoardView): void {
     if (view === this.#state.view) return;
-    this.#set({ view });
+    this.#set({ view, tryingLook: null });
     void this.refreshBoard();
   }
 
@@ -2566,7 +2597,16 @@ export class BoardClient implements DataSource {
 
   /** Shows a theme at once, before anything is sent; null goes back to the board's own. */
   previewTheme(theme: ThemeFile | null): void {
-    this.#set({ themePreview: theme });
+    this.#set({ themePreview: theme, ...(theme && { tryingLook: null }) });
+  }
+
+  /**
+   * Shows a look of the person's own on their board, on this page only: nothing is sent, and the board
+   * keeps the look it has. Null goes back to that one; `saveTheme` with the theme that shows takes it.
+   */
+  tryLook(name: string | null): void {
+    if (name !== null) this.setView('draft');
+    if (name !== this.#state.tryingLook) this.#set({ tryingLook: name });
   }
 
   /** Sends a theme; the board shows it until the runner has written it, or goes back if it fails. */
@@ -2661,7 +2701,7 @@ export class BoardClient implements DataSource {
 
   async #sendEdit(edit: EditKind, value: ThemeFile | PinnedEntry[] | null, url: string, body: unknown): Promise<void> {
     const pending: PendingEdit<unknown> = { value, trigger: null, written: false };
-    this.#setPending(edit, pending, { editNotice: null, ...(edit === 'theme' ? { themePreview: null } : {}) });
+    this.#setPending(edit, pending, { editNotice: null, ...(edit === 'theme' ? { themePreview: null, tryingLook: null } : {}) });
     try {
       let answer: { trigger: string; outcome?: TriggerOutcome } | null = null;
       while (!answer) {

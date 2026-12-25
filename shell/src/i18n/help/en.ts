@@ -361,6 +361,7 @@ export const helpEn: HelpWriter = (f) => {
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} follows your device.`,
             `${b(t('Choose a look'))}: how the whole board is drawn, with its own colours, corners and font. There are six: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} and ${b(t('Contrast'))}.`,
+            `${b(t('Your looks'))}: looks made for you. Tell the builder what your board should feel like, for example warm like an old cookbook. ${b(t('Try it'))} under its answer shows the look on your board, and only ${b(t('Use this look#own'))} keeps it.`,
             `${b(t('Adjust “{look}”', { look: t('Calm') }))}: what you can change about the look you chose. Some looks have ready-made variants; ${b(t('Calm'))} has the styles from before as its own, and you can choose whether Today is a headline or on a card and where the chat button is; ${b(t('Glazed tiles'))} has other patterns to choose from, or none. ${b(t('Undo the adjustments'))} brings the look back as it was made.`,
             `${b(t('Text size'))} and ${b(t('Spacing'))} hold for every look that has them.`,
             `${b(t('Background'))}: none, a gradient, or ${b(t('Your picture'))} after ${b(t('Upload a picture'))} (PNG, JPEG or WebP, up to 5 MB). With a background, tiles can let it show through.`,

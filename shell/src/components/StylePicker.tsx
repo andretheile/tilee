@@ -166,7 +166,7 @@ function StyleCard({ name, text, selected, onPick, children }: { name: string; t
  * a tile with a figure, one with rows to tick. A look changes the drawing in its own stylesheet
  * (`.style-sample[data-sample='<key>']`).
  */
-function StyleSample({ drawn: { style, variant, wears }, theme }: { drawn: Pick<ThemeFile, 'style' | 'variant' | 'wears'>; theme: ThemeFile }) {
+export function StyleSample({ drawn: { style, variant, wears }, theme }: { drawn: Pick<ThemeFile, 'style' | 'variant' | 'wears'>; theme: ThemeFile }) {
   const sample: ThemeFile = { ...theme, style, variant, wears, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
   const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
   useEffect(() => void lookFonts(style), [style]);

@@ -250,6 +250,8 @@ type RunEvent =
       /** A builder run: the widgets and the prepared copies whose folders its commits changed. */
       widgets?: string[];
       offers?: string[];
+      /** A builder run: the looks of the person's own its commits changed. */
+      looks?: string[];
       /** The model that answered, and a thinking level the CLI refused. */
       model?: string;
       effortIgnored?: true;

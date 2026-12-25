@@ -14,6 +14,7 @@ import { ConnectDialog } from './components/Connect.tsx';
 import { FileReadingWindow } from './components/FileReading.tsx';
 import { GalleryView } from './components/Gallery.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
+import { TryingLook } from './components/TryLook.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { GALLERY_ROUTE } from './gallery.ts';
 import { LookInUse } from './look.ts';
@@ -70,6 +71,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   return (
     <>
       {backdrop}
+      {!wall && <TryingLook state={state} client={client} />}
       <LookInUse value={lookOf(board.theme)}>
         <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
       </LookInUse>

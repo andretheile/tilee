@@ -4087,6 +4087,12 @@ export interface ChatMessage {
    * to read them (GET /api/playbooks).
    */
   playbooks?: string[];
+  /**
+   * On a builder's answer: the looks of the person's own (`looks/<name>.json`) the run wrote or
+   * changed, at most three. The page draws each under the answer, to try on the board and to keep,
+   * as long as the board has it.
+   */
+  looks?: string[];
   /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
   contents?: RunContents[];
   /** On an agent's answer, a routine's report included: the changes of tiles its run proposed, each waiting for the person (GET /api/proposed says how they stand). */
